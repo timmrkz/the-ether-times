@@ -592,8 +592,8 @@ messages, pull request text, code comments and chat replies.
   strokes run off at the top, the ring fills once, and the mark gives
   one small bounce as it fades back to rest. A story waiting its turn
   of research shows its place in the line as a numeral in a ring of
-  eight still dashes, and its Research says 2nd in line over the rule's
-  still dashes, `held` in `Rule.svelte`, and a story researched before
+  eight still dashes, and its Research says 2nd in line, with no rule,
+  and a story researched before
   keeps a small dot in its mark, as the user chose on 17 December 2026.
   Collect says the step at work in a word, Collecting, Grouping,
   Judging or Drafting, with no count, its rule sharing the run by the
@@ -700,9 +700,12 @@ messages, pull request text, code comments and chat replies.
   and sets what research found aside, and Redo brings both back.
   Research says Researching, then Drafting as it writes the drafts
   from what it found, on one rule, and its place while it waits its
-  turn. A line at the foot of the pane, under the note, says what
+  turn. A line at the foot of the pane, under the note, on every story
+  and every brief, says what
   research did, and opens on each run, the newest first, the pages it
-  read and when, as the user chose on 17 December 2026.
+  read and when, each opening in the browser, and the run going as it
+  goes, as the user chose on 17 December 2026. Research pressed while
+  it waits its turn leaves the line at once.
   Research or Draft pressed again while it runs, or S and R, asks in
   the box, and Stop ends the work at once, keeping what research found
   in its finished rounds, as the user asked on 16 December 2026. The

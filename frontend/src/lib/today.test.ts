@@ -350,6 +350,19 @@ describe("heardDraft", () => {
 });
 
 describe("heardResearch", () => {
+  // The run going is kept as told, through its drafts, and goes when
+  // the research ends, so the pane's line shows it as it goes.
+  test("keeps the run going until the research ends", () => {
+    const run = { n: 2, start: "2026-12-17T13:00:00Z", pages: [{ link: "https://a.example/", facts: 1 }] };
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.1, run, reading: "https://b.example/" });
+    expect(h.live?.a).toEqual({ run, reading: "https://b.example/" });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.85, drafting: true });
+    expect(h.live?.a).toEqual({ run, reading: "" });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 1, done: true });
+    expect(h.live).toBeUndefined();
+  });
+
   test("a pressed research's rule only moves forward, stops at full, and its end leaves it to the press", () => {
     let h: Heard = { started: [], done: {} };
     h = heardResearch(h, ["a"], { story: "a", fraction: 0.4 });

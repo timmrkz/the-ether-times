@@ -7,20 +7,27 @@
   // a run's start with the bigger dot, each page read with a small one,
   // filled for a page that found something, hollow for one with nothing
   // new, and red for one that could not be read, the one colour, and the
-  // drafts landing in words. A thin line joins the dots of one run. It is
-  // a disclosure as Finder's list view has it, its chevron pointing right
-  // while closed and down while open. A story never researched shows
-  // none of it.
-  import type { ResearchLine } from "../lib/api";
-  import { history, line, type Now } from "../lib/research";
+  // drafts landing in words. A thin line joins the dots of one run. The
+  // run going shows as it goes, the page it reads now on top, and a page
+  // kept opens in the browser. It is a disclosure as Finder's list view
+  // has it, its chevron pointing right while closed and down while open,
+  // the whole width of the pane. A story never researched shows none of
+  // it.
+  import { api, errorText, type ResearchLine } from "../lib/api";
+  import { dotless, history, line, type Now } from "../lib/research";
+  import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
 
-  let { research, now }: { research: ResearchLine | undefined; now: Now } = $props();
+  let { story, research, now }: { story: string; research: ResearchLine | undefined; now: Now } = $props();
 
   let open = $state(false);
   const words = $derived(line(research, now));
-  const rows = $derived(open ? history(research) : []);
-  const opens = $derived((research?.runs.length ?? 0) > 0);
+  const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
+  const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
+
+  function visit(link: string) {
+    api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));
+  }
 </script>
 
 {#if words.length > 0}
@@ -39,10 +46,14 @@
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
-              {#if r.kind !== "drafted"}<span class="dot"></span>{/if}
+              {#if !dotless(r)}<span class="dot"></span>{/if}
             </span>
-            <span class="time num">{r.time}</span>
-            <span class="words">{r.words}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span>
+            {#if r.timed}<span class="time num">{r.time}</span>{/if}
+            <span class="words"
+              >{#if r.link}<button class="link page" onclick={() => visit(r.link)}>{r.words}</button>{:else}{r.words}{/if}{#if r.more}<span
+                  class="more">{` · ${r.more}`}</span
+                >{/if}</span
+            >
           </li>
         {/each}
       </ol>
@@ -63,12 +74,15 @@
     color: var(--muted);
   }
 
+  /* The head runs the whole width of the pane, its words a control's
+     padding in, so its hover is a row of its own, found by Tim. */
   .head {
     display: flex;
     align-items: center;
     gap: 6px;
+    width: 100%;
     height: var(--control-h);
-    padding: 0;
+    padding: 0 var(--control-pad);
     min-width: 0;
     text-align: left;
   }
@@ -98,19 +112,22 @@
     transform: rotate(90deg);
   }
 
+  /* The rows start where the head's words do, the line of dots under
+     the chevron. */
   .history {
     list-style: none;
     margin: 0;
-    padding: 0 0 0 0;
+    padding: 0 var(--control-pad) 4px;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Each row 24 px high, the dots in a column 22 px wide, the line on
-     its 11th pixel, so a dot of an odd size sits whole on it. */
+  /* Each row 24 px high, the dots in a column 12 px wide, the line on
+     its 6th pixel, so a dot of an odd size sits whole on it. */
   .row {
     position: relative;
     display: flex;
     align-items: center;
+    gap: 8px;
     height: 24px;
     min-width: 0;
   }
@@ -118,14 +135,14 @@
   .gutter {
     position: relative;
     flex: none;
-    width: 22px;
+    width: 12px;
     align-self: stretch;
   }
 
   .up,
   .down {
     position: absolute;
-    left: 10px;
+    left: 5px;
     width: 0;
     border-left: 1px solid var(--btn-line);
   }
@@ -150,9 +167,20 @@
     top: 18px;
   }
 
+  /* A row with no dot carries the line through. */
+  .drafted .up,
+  .reading .up {
+    height: 12px;
+  }
+
+  .drafted .down,
+  .reading .down {
+    top: 12px;
+  }
+
   .dot {
     position: absolute;
-    left: 8px;
+    left: 3px;
     top: 10px;
     width: 5px;
     height: 5px;
@@ -174,7 +202,7 @@
 
   /* A run's start: the bigger dot, in ink. */
   .start .dot {
-    left: 5px;
+    left: 0;
     top: 7px;
     width: 11px;
     height: 11px;
@@ -187,21 +215,32 @@
     color: var(--faint);
   }
 
+  /* The pages in the faint ink, what each gave a step brighter, as the
+     canvas drew them. */
   .words {
     flex: 1;
     min-width: 0;
     white-space: pre;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--muted);
+    color: var(--faint);
+  }
+
+  .page {
+    color: inherit;
   }
 
   .more {
-    color: var(--faint);
+    color: var(--muted);
   }
 
   .start .words {
     color: var(--text);
     font-weight: 500;
+  }
+
+  .reading .words,
+  .drafted .words {
+    color: var(--muted);
   }
 </style>

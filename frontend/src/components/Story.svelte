@@ -269,7 +269,11 @@
   export function research() {
     if (!row || empty || redrafting) return;
     if (researching) {
-      if (!stopping) asking = "research";
+      // Waiting its turn, nothing is done yet that a stop would lose, so
+      // it leaves the line at once, as Tim asked on 17 December 2026.
+      // Only research at work asks first.
+      if (place > 0) void today.stop(id);
+      else if (!stopping) asking = "research";
       return;
     }
     void today.research(id);
@@ -347,7 +351,7 @@
     <button disabled={redrafting || stopping || empty} onclick={research}
       >{#if place}<span class="place num" class:two={place > 9} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
         class="word">{researchWord}</span
-      ><Rule on={researching} held={place > 0} fraction={today.researchDone(id)} /></button
+      ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
     <button disabled={researching || stopping || empty} onclick={redraft}
       ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
@@ -511,11 +515,16 @@
         {/each}
       </ul>
     {/if}
-    <!-- What research did, at the very foot of the pane, under the
-         note, as Tim asked on 17 December 2026. -->
-    {#if story && !own}
-      <ResearchLine research={story.research} now={{ researching, place, drafting: researchDrafts }} />
-    {/if}
+  {/if}
+  <!-- What research did, at the very foot of the pane, under the note,
+       as Tim asked on 17 December 2026: on every story, Tim's own too,
+       and on a brief that went out. -->
+  {#if story}
+    <ResearchLine
+      story={id}
+      research={story.research}
+      now={{ researching, place, drafting: researchDrafts, live: today.liveRun(id) }}
+    />
   {/if}
 </div>
 
@@ -686,8 +695,16 @@
     overflow-wrap: anywhere;
   }
 
+  /* The note of a brief that went out, in the frame of the note that
+     takes typing, Note.svelte, with nothing to type in, so a story
+     reads the same on every brief, found by Tim. */
   .note {
-    color: var(--muted);
+    box-sizing: border-box;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--ink-2);
+    color: var(--text);
+    padding: 10px 12px;
     white-space: pre-wrap;
   }
 

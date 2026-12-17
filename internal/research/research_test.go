@@ -181,10 +181,20 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	// Each run says when it started, and each page which run read it and
 	// when, for the story's pane.
 	at := time.Date(2026, 12, 17, 13, 6, 0, 0, time.UTC)
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return at }}
+	// The pane hears each page as it is read and as it is kept.
+	var reading []string
+	var kept []store.Read
+	run := Run{
+		Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return at },
+		Reading: func(link string) { reading = append(reading, link) },
+		Kept:    func(r store.Read) { kept = append(kept, r) },
+	}
 	first, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(kept) == 0 || !slices.Equal(kept, first.Trail) || len(reading) != len(kept) || reading[0] != kept[0].Link {
+		t.Errorf("heard reading %q and kept %+v, the trail is %+v", reading, kept, first.Trail)
 	}
 	notes := m.asks["note"]
 	s.Research = &first

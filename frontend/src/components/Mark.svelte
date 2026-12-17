@@ -284,13 +284,18 @@
     fill: var(--mark);
   }
 
-  /* How far the turn came: what is not done yet barely there, what is
-     done the lighter green, and the strokes in the full green inside it,
-     BI on the canvas. The fill eases forward as the turn tells it. */
+  /* How far the turn came: what is not done yet faint, what is done the
+     lighter green, and the strokes in ink inside it, as the rule's run
+     in its done part, so they read against the green, found by Tim. The
+     fill eases forward as the turn tells it. */
   .track {
     fill: none;
-    stroke: color-mix(in srgb, var(--mark) 12%, transparent);
+    stroke: color-mix(in srgb, var(--mark) 22%, transparent);
     stroke-width: 1.3;
+  }
+
+  .filled .stroke {
+    stroke: var(--text);
   }
 
   .reach {

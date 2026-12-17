@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard } from "./today";
+import { after, groupOf, heardDraft, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -415,7 +415,9 @@ class TodayState {
       delete done[id];
       delete places[id];
       const drafting = this.heardOf.drafting?.filter((s) => s !== id);
-      this.heardOf = { ...this.heardOf, done, places, drafting };
+      const live = { ...this.heardOf.live };
+      delete live[id];
+      this.heardOf = { ...this.heardOf, done, places, drafting, live };
     }
   }
 
@@ -458,6 +460,12 @@ class TodayState {
   // written, so Research says Drafting over the same rule.
   researchDrafts(story: string): boolean {
     return !!this.heardOf.drafting?.includes(story);
+  }
+
+  // liveRun is the run of research going on story, as the Go side last
+  // told it, for the line at the foot of its pane.
+  liveRun(story: string): Live | undefined {
+    return this.heardOf.live?.[story];
   }
 }
 

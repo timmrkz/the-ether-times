@@ -3,7 +3,7 @@
 // page in them, so each is tested on its own. Today.svelte draws it.
 
 import { actOf, NONE_CHOSEN, numbered, type Act } from "./shortcuts";
-import type { Collecting, StoryItem, StoryRow, Today } from "./api";
+import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
 import { matches } from "./match";
 
 export type Group = StoryRow["group"];
@@ -314,6 +314,15 @@ export interface Heard {
   done: Record<string, number>;
   places?: Record<string, number>;
   drafting?: string[];
+  // The run of research going on a story, as the Go side last told it.
+  live?: Record<string, Live>;
+}
+
+// A run of research as it goes: its pages the newest first, and the page
+// it reads now, empty between two.
+export interface Live {
+  run: ResearchRun;
+  reading: string;
 }
 
 // A place in the line of research as words: 1st in line, 2nd in line.
@@ -336,8 +345,15 @@ export function inLine(place: number): string {
 export function heardResearch(
   h: Heard,
   pressed: readonly string[],
-  r: { story: string; fraction: number; done?: boolean; place?: number; drafting?: boolean },
+  r: { story: string; fraction: number; done?: boolean; place?: number; drafting?: boolean; run?: ResearchRun; reading?: string },
 ): Heard {
+  const runs = { ...h.live };
+  // The run stays through its drafts, which tell no run, so its line
+  // shows it until the story is read again with the run kept.
+  if (r.run && !r.done) runs[r.story] = { run: r.run, reading: r.reading ?? "" };
+  else if (r.drafting && !r.done && runs[r.story]) runs[r.story] = { ...runs[r.story], reading: "" };
+  else delete runs[r.story];
+  const live = Object.keys(runs).length > 0 ? runs : undefined;
   const ours = pressed.includes(r.story);
   const line = { ...h.places };
   if (r.fraction < 0 && !r.done && (r.place ?? 0) > 0) line[r.story] = r.place!;
@@ -347,11 +363,11 @@ export function heardResearch(
   const writing = r.drafting && !r.done ? [...others, r.story] : others;
   const drafting = writing.length > 0 ? writing : undefined;
   if (r.done) {
-    if (!h.started.includes(r.story)) return h.places?.[r.story] || h.drafting?.includes(r.story) ? { ...h, places, drafting } : h;
+    if (!h.started.includes(r.story)) return h.places?.[r.story] || h.drafting?.includes(r.story) || h.live?.[r.story] ? { ...h, places, drafting, live } : h;
     const done = { ...h.done };
     if (!ours) delete done[r.story];
-    return { started: h.started.filter((s) => s !== r.story), done, places, drafting };
+    return { started: h.started.filter((s) => s !== r.story), done, places, drafting, live };
   }
   const started = ours || h.started.includes(r.story) ? h.started : [...h.started, r.story];
-  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) }, places, drafting };
+  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) }, places, drafting, live };
 }

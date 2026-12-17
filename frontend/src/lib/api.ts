@@ -404,6 +404,7 @@ export const api = {
   addStory: (group: string) => call<string>("AddStory", group),
   leaveStory: (brief: string, id: string) => call<void>("LeaveStory", brief, id),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
+  openReadPage: (id: string, link: string) => call<void>("OpenReadPage", id, link),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
@@ -1177,6 +1178,10 @@ export interface Researching {
   place?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
+  // The run as it goes, its pages the newest first, and the page it
+  // reads now, for the line at the foot of the pane.
+  run?: ResearchRun;
+  reading?: string;
   done?: boolean;
   error?: string;
 }

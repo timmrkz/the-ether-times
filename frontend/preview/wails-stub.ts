@@ -1079,6 +1079,9 @@ const Answers = {
       case "OpenItem":
         (window as any).__openedItem = [args[0], args[1]];
         return null;
+      case "OpenReadPage":
+        (window as any).__openedReadPage = [args[0], args[1]];
+        return null;
       case "OpenLink":
         (window as any).__openedLink = args[0];
         return null;

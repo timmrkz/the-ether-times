@@ -12,11 +12,6 @@
   //
   //   waiting  fraction -1: five strokes of ink travel round a loop the
   //            rule is a window onto, see lib/strokes.ts
-  //   in line  held, while the work waits its turn behind other work:
-  //            still dashes in place of the strokes, nothing moving, the
-  //            ring of a story's mark in line laid along the foot, as
-  //            Tim chose on 17 December 2026. They come and go as the
-  //            strokes do.
   //   working  fraction from 0 to 1: what is done starts at the rule's
   //            head, so begun work shows at once, see reach in
   //            lib/rule.ts, and grows only when work
@@ -44,12 +39,10 @@
   let {
     fraction = -1,
     on = true,
-    held = false,
     ondrained,
   }: {
     fraction?: number;
     on?: boolean;
-    held?: boolean;
     ondrained?: () => void;
   } = $props();
 
@@ -83,15 +76,7 @@
     else if (still) shut = true;
   });
   const ending = $derived(!on && !shut);
-  // Whether the waiting shows as still dashes: set while the work waits,
-  // and kept as it comes out of waiting, so the dashes are what runs
-  // out. Still dashes move nothing, so the frame loop rests while they
-  // show.
-  let dashes = $state(untrack(() => held));
-  $effect.pre(() => {
-    if (shown.phase === "waiting") dashes = held;
-  });
-  const runs = $derived((on || ending) && !(dashes && shown.phase === "waiting") && (moving(shown, drainedLap, still) || going || ending));
+  const runs = $derived((on || ending) && (moving(shown, drainedLap, still) || going || ending));
 
   // The done part is drawn once at nothing before it is told where the
   // work stands, by reading its style, so it slides in from the left. A
@@ -180,9 +165,7 @@
     ontransitioncancel={faded}
     ><span class="rule-line">
     {#if shown.phase === "waiting" || going}
-      {#if dashes}
-        <span class="ahead dashes" class:going={going || ending} ontransitionend={left} ontransitioncancel={left}></span>
-      {:else if !still}
+      {#if !still}
         <span class="ahead" class:going={going || ending} ontransitionend={left} ontransitioncancel={left}>
           {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
         </span>
@@ -265,17 +248,6 @@
   .ahead.going {
     transform: translateX(100%);
     transition: transform 320ms cubic-bezier(0.5, 0, 0.9, 0.5);
-  }
-
-  /* In line: dashes of ink, 4 px on and 4 px off, standing still. */
-  .dashes {
-    background: repeating-linear-gradient(to right, var(--text) 0 4px, transparent 4px 8px);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .ahead {
-      transition: none;
-    }
   }
 
   /* What is done slides in from nothing, quick and then slowing, and

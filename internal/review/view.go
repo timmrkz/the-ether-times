@@ -411,6 +411,11 @@ type ReadPage struct {
 	Failed bool      `json:"failed,omitempty"`
 }
 
+// PageOf is a page research read as the pane lists it.
+func PageOf(r store.Read) ReadPage {
+	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""}
+}
+
 // researchLine lists what research did on s for its pane. A page read
 // before runs were kept goes under the first run, and a run before their
 // times were kept has none.
@@ -429,7 +434,7 @@ func researchLine(s *store.Story) *ResearchLine {
 	}
 	for _, r := range f.Trail {
 		i := min(max(r.Run, 1), f.Runs) - 1
-		runs[i].Pages = append(runs[i].Pages, ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""})
+		runs[i].Pages = append(runs[i].Pages, PageOf(r))
 	}
 	for i := range runs {
 		slices.Reverse(runs[i].Pages)
@@ -527,6 +532,27 @@ func (r *Review) ItemLink(brief, id string, n int) (string, error) {
 	u, err := url.Parse(s.Items[n].URL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", errors.New("the item has no web page to open")
+	}
+	return u.String(), nil
+}
+
+// ReadLink is a page research read on story id, as the line at the foot
+// of its pane lists it, to open in the browser. The link must be one
+// the story's research kept, so the window opens only what research
+// read, never a link it makes up.
+func (r *Review) ReadLink(brief, id, link string) (string, error) {
+	s, err := r.Story(brief, id)
+	if err != nil {
+		return "", err
+	}
+	if s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
+		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link })
+	}) {
+		return "", errors.New("research read no such page")
+	}
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", errors.New("the page has no web address to open")
 	}
 	return u.String(), nil
 }

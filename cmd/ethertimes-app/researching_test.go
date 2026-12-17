@@ -239,7 +239,8 @@ func TestResearchRunsOneStoryAtATime(t *testing.T) {
 		return istore.Linked{}, errors.New("not found")
 	}
 	s.tell = emitterFunc(func(name string, data ...any) bool {
-		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done && (r.Fraction == 0 || r.Fraction == 1) {
+		// A page read or kept is told too, see liveRun, and left out here.
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done && (r.Fraction == 0 || r.Fraction == 1) && r.Reading == "" && (r.Run == nil || len(r.Run.Pages) == 0) {
 			mu.Lock()
 			order = append(order, fmt.Sprintf("%s %.0f", r.Story, r.Fraction))
 			mu.Unlock()
@@ -345,6 +346,13 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 		if r.Drafting {
 			t.Errorf("the research was told as drafting before its drafts: %+v", heard)
 		}
+	}
+	// Each page is told as it is read and once it is kept, the run's
+	// pages the newest first, so the pane shows the run as it goes.
+	reads := slices.IndexFunc(heard, func(r Researching) bool { return r.Reading != "" })
+	kept := slices.IndexFunc(heard, func(r Researching) bool { return r.Run != nil && len(r.Run.Pages) > 0 })
+	if reads < 0 || kept < reads || heard[kept].Run.N != 1 || heard[kept].Run.Start.IsZero() || heard[kept].Run.Pages[0].Link != heard[reads].Reading {
+		t.Errorf("the window heard %+v, want the page read told, then kept on run 1", heard)
 	}
 	if collected {
 		t.Error("taking a story in ran a collection, which Sources shows")

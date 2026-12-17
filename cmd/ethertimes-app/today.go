@@ -411,6 +411,18 @@ func (s *EtherTimes) storiesChanged() {
 	todayEvent.to(s.tell, t)
 }
 
+// OpenReadPage opens a page research read on a story, as the line at
+// the foot of its pane lists it, in the browser. A page read by the run
+// going now is not kept yet, so it opens once the run is kept, see
+// review.ReadLink.
+func (s *EtherTimes) OpenReadPage(id, link string) error {
+	u, err := s.review.ReadLink(s.shown(), id, link)
+	if err != nil {
+		return err
+	}
+	return s.openWeb(u)
+}
+
 // OpenItem opens item n of a story, as its pane lists them under
 // Sources, in the browser. The address is read from the brief, never
 // taken from the window, see review.ItemLink.

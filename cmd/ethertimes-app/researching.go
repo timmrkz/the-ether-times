@@ -62,7 +62,18 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	// each wait behind the other's asks and both end late. A run waiting
 	// its turn shows the rule's waiting strokes, and the story is read
 	// once its turn comes, with what changed meanwhile.
-	tell := func(f float64) { researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: f}) }
+	// The run as it goes, once its turn came, so the line at the foot of
+	// the pane shows each page as it is read, as Tim asked on 17
+	// December 2026. Only the research's own goroutine touches it.
+	var live *liveRun
+	tell := func(f float64) {
+		r := Researching{Brief: brief, Story: id, Fraction: f}
+		if live != nil {
+			live.fraction = f
+			r.Run, r.Reading = live.told(), live.reading
+		}
+		researchEvent.to(s.tell, r)
+	}
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
 	given, err := s.researchTurn.take(ctx, func(place int) {
@@ -82,6 +93,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		theLog.line(zerolog.InfoLevel, "research").Msg("a story taken in left the brief before its research")
 		return review.Today{}, nil
 	}
+	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
 	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
@@ -99,6 +111,15 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		// The rule fills by the pages read, out of the most the run may
 		// read, up to researchShare, and the drafts fill the rest.
 		Progress: func(read, most int) { tell(researchShare * float64(read) / float64(most)) },
+		Reading: func(link string) {
+			live.reading = link
+			tell(live.fraction)
+		},
+		Kept: func(r istore.Read) {
+			live.pages = append(live.pages, review.PageOf(r))
+			live.reading = ""
+			tell(live.fraction)
+		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
@@ -354,8 +375,41 @@ type Researching struct {
 	Fraction float64 `json:"fraction"`
 	Place    int     `json:"place,omitempty"`
 	Drafting bool    `json:"drafting,omitempty"`
-	Done     bool    `json:"done,omitempty"`
-	Error    string  `json:"error,omitempty"`
+	// Run is the run as it goes, Reading the page it reads now, see
+	// liveRun.
+	Run     *review.ResearchRun `json:"run,omitempty"`
+	Reading string              `json:"reading,omitempty"`
+	Done    bool                `json:"done,omitempty"`
+	Error   string              `json:"error,omitempty"`
+}
+
+// liveRun is a run of research as it goes: the pages it kept, oldest
+// first, the page it reads now, and how far it came.
+type liveRun struct {
+	run      review.ResearchRun
+	pages    []review.ReadPage
+	reading  string
+	fraction float64
+}
+
+// told is the run as the window hears it, its pages the newest first,
+// a copy of its own, since an event is sent after it is made.
+func (l *liveRun) told() *review.ResearchRun {
+	r := l.run
+	r.Pages = make([]review.ReadPage, len(l.pages))
+	for i, p := range l.pages {
+		r.Pages[len(l.pages)-1-i] = p
+	}
+	return &r
+}
+
+// runsOf is how many runs of research story had, none once Undo set
+// them aside.
+func runsOf(story istore.Story) int {
+	if f := story.Found(); f != nil {
+		return f.Runs
+	}
+	return 0
 }
 
 // researchShare is the part of the rule research fills, the drafts

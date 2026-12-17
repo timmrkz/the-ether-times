@@ -1633,7 +1633,7 @@ try {
   await page.mouse.move(700, 300);
   await openIs(drafted);
 
-  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line over still dashes, its row's mark shows 1 in a still ring, narrow its Research square shows 1, and Stop takes it out of the line. The first, once done, keeps a dot on its mark for researched before, and the line at the foot of its pane says how many runs, and opens on what each did");
+  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line, its row's mark shows 1 in a still ring, narrow its Research square shows 1, and Research pressed again takes it out of the line with no box. The first, once done, keeps a dot on its mark for researched before, and the line at the foot of its pane says how many runs, and opens on what each did");
   // The pane's Research, the third of its acts, and the open row's mark.
   const research = () =>
     page.evaluate(() => {
@@ -1641,8 +1641,7 @@ try {
       const mark = document.querySelector(".today .rows .row.open .mark");
       return {
         words: b?.querySelector(".word")?.textContent.trim(),
-        dashes: !!b?.querySelector(".rule-frame .dashes"),
-        strokes: !!b?.querySelector(".rule-frame .ahead:not(.dashes)"),
+        rule: !!b?.querySelector(".rule-frame"),
         waits: !!mark?.classList.contains("waits"),
         place: mark?.querySelector(".place")?.textContent ?? "",
         dot: !!mark?.querySelector(".dot"),
@@ -1669,11 +1668,10 @@ try {
   });
   await page.keyboard.press("s");
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "1st in line");
+  // The words say it, with no rule, as Tim asked on 17 December 2026.
+  await until(() => ![...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".rule-frame"));
   const inLine = await research();
-  expect(
-    inLine.dashes && !inLine.strokes && inLine.waits && inLine.place === "1" && !inLine.dot && inLine.label === "1st in line",
-    `the story in line showed ${JSON.stringify(inLine)}`,
-  );
+  expect(!inLine.rule && inLine.waits && inLine.place === "1" && !inLine.dot && inLine.label === "1st in line", `the story in line showed ${JSON.stringify(inLine)}`);
   // Narrow, the pane's acts are squares, and Research's says the place
   // in place of its icon, as Tim chose on 17 December 2026.
   const paneEdge = page.getByRole("separator", { name: "Width of the story" });
@@ -1689,12 +1687,13 @@ try {
   await paneEdge.focus();
   await page.keyboard.press("Home");
   await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
+  // Pressed again, it leaves the line at once, with no box, since
+  // nothing is done yet that a stop would lose.
   await page.locator(".pane .head > button", { hasText: "1st in line" }).click();
-  await until(() => !!document.querySelector("dialog[open]"));
-  await page.locator("dialog[open] .buttons button").last().click();
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
   const leftLine = await research();
-  expect(!leftLine.waits && leftLine.place === "", `the story stopped in line showed ${JSON.stringify(leftLine)}`);
+  const boxed = await page.evaluate(() => !!document.querySelector("dialog[open]"));
+  expect(!leftLine.waits && leftLine.place === "" && !boxed, `the story taken out of the line showed ${JSON.stringify(leftLine)}, a box: ${boxed}`);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
   await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();
@@ -1713,6 +1712,9 @@ try {
   await page.locator('.pane [aria-label="Research"] button').click();
   const opened = await researchBox();
   expect(opened.rows[0] === "row drafted" && opened.rows.at(-1) === "row start" && opened.rows.includes("row start"), `the research line opened on ${JSON.stringify(opened)}`);
+  // A page it read opens in the browser.
+  await page.locator('.pane [aria-label="Research"] .history .page').first().click();
+  await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

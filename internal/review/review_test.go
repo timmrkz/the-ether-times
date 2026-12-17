@@ -1777,6 +1777,13 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	if first.N != 1 || !first.Start.IsZero() || len(first.Pages) != 1 || first.Pages[0].Link != "https://old.example/a" {
 		t.Errorf("the first run shows %+v, want the untimed page under it", first)
 	}
+	// A page research read opens, and a link it never read does not.
+	if u, err := r.ReadLink(id, "a", "https://example.org/three"); err != nil || u != "https://example.org/three" {
+		t.Errorf("the page read opens %q, %v", u, err)
+	}
+	if u, err := r.ReadLink(id, "a", "https://elsewhere.example/"); err == nil {
+		t.Errorf("a page research never read opens %q", u)
+	}
 	found.Aside = true
 	if err := r.Researched(id, "a", found, false); err != nil {
 		t.Fatal(err)
