@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -27,7 +29,8 @@ type Saved struct {
 // ReadSaved is a kept sign-in, read from what the key file holds.
 func ReadSaved(raw string) (Saved, error) {
 	var s Saved
-	if err := json.Unmarshal([]byte(raw), &s); err != nil || !tokenLike.MatchString(s.ClientID) || !tokenLike.MatchString(s.Refresh) {
+	if err := json.Unmarshal([]byte(raw), &s); err != nil || !tokenLike.MatchString(s.ClientID) || !tokenLike.MatchString(s.Refresh) ||
+		!handle.MatchString(s.Account) || (s.Access != "" && !tokenLike.MatchString(s.Access)) {
 		return Saved{}, ErrSignedOut
 	}
 	return s, nil
@@ -103,7 +106,8 @@ func (x *X) Me(ctx context.Context) (string, error) {
 // Connect signs in to X for s: it opens X's page with open, waits on ln
 // for X to send the user back with this sign-in's answer, turns its code
 // into tokens and reads which account signed in. It ends with ctx, so a
-// sign-in nobody answers is called off.
+// sign-in nobody answers is called off: the error then wraps ctx's, so
+// context.Canceled says it was called off by hand.
 func (x *X) Connect(ctx context.Context, s SignIn, ln net.Listener, open func(string) error) (Saved, error) {
 	answers := make(chan answer, 1)
 	srv := &http.Server{Handler: backHandler(s, answers), ReadHeaderTimeout: 10 * time.Second}
@@ -122,7 +126,7 @@ func (x *X) Connect(ctx context.Context, s SignIn, ln net.Listener, open func(st
 	var code string
 	select {
 	case <-ctx.Done():
-		return Saved{}, errors.New("X sent no answer, so X is not connected")
+		return Saved{}, fmt.Errorf("X sent no answer, so X is not connected: %w", ctx.Err())
 	case a := <-answers:
 		if a.err != nil {
 			return Saved{}, a.err
@@ -150,7 +154,9 @@ type answer struct {
 
 // backHandler serves Callback's path: the first answer carrying the
 // sign-in's state is taken, and the browser told how it went, in a page
-// of its own. Anything else is no answer of this sign-in's.
+// of its own. Anything else is no answer of this sign-in's. The page is
+// sent whole before the answer is handed on, since Connect closes the
+// server once it has one.
 func backHandler(s SignIn, answers chan<- answer) http.Handler {
 	var once sync.Once
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -160,10 +166,7 @@ func backHandler(s SignIn, answers chan<- answer) http.Handler {
 		}
 		code, err := s.Code(r.URL)
 		took := false
-		once.Do(func() {
-			answers <- answer{code, err}
-			took = true
-		})
+		once.Do(func() { took = true })
 		says := "X is connected. You can close this tab and go back to The Ether Times."
 		switch {
 		case !took:
@@ -171,8 +174,16 @@ func backHandler(s SignIn, answers chan<- answer) http.Handler {
 		case err != nil:
 			says = "X is not connected: " + err.Error()
 		}
+		page := fmt.Sprintf("<!doctype html><meta charset=utf-8><title>The Ether Times</title><p style=\"font:16px -apple-system,sans-serif;margin:48px\">%s</p>\n", html.EscapeString(says))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'")
-		_, _ = fmt.Fprintf(w, "<!doctype html><meta charset=utf-8><title>The Ether Times</title><p style=\"font:16px -apple-system,sans-serif;margin:48px\">%s</p>\n", html.EscapeString(says))
+		w.Header().Set("Content-Length", strconv.Itoa(len(page)))
+		_, _ = io.WriteString(w, page)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		if took {
+			answers <- answer{code, err}
+		}
 	})
 }

@@ -20,6 +20,7 @@
     embeddingRow,
     speechRow,
     onAppLog,
+    onKeys,
     type Budget,
     type EditorSetting,
     type KeyState,
@@ -77,15 +78,19 @@
   }
 
   // The sign-in to X under way: Connect says Connecting with the rule
-  // along its foot until X sends Tim back, and pressed again calls it off.
-  let connecting = $state(false);
+  // along its foot until X sends Tim back, and pressed again calls it
+  // off. The Go side says whether one waits, so Settings opened again
+  // meanwhile shows it too, and pressed covers the frames before it says
+  // so, since a click shows at once.
+  let pressed = $state(false);
+  const connecting = (k: KeyState) => pressed || !!k.connecting;
   async function connectX(k: KeyState) {
-    if (connecting) {
+    if (connecting(k)) {
       void api.cancelConnectX();
       return;
     }
     refused[k.kind] = "";
-    connecting = true;
+    pressed = true;
     try {
       await api.connectX(typed[k.kind] ?? "");
       typed[k.kind] = "";
@@ -93,7 +98,7 @@
       refused[k.kind] = errorText(err);
     }
     await readKeys();
-    connecting = false;
+    pressed = false;
   }
 
   async function removeKey(k: KeyState) {
@@ -373,12 +378,14 @@
   onMount(() => {
     readLinks();
     readKeys();
+    const noKeys = onKeys((k) => (keys = k));
     readEditor();
     modelsChanged();
     const noLog = onAppLog((st) => (appLog = st));
     readLog();
     api.watchAppLog(true).catch(() => {});
     return () => {
+      noKeys();
       noLog();
       api.watchAppLog(false).catch(() => {});
     };
@@ -411,8 +418,8 @@
             </span>
             <div class="words">
               <span class="head">{k.title}</span>
-              {#if refused[k.kind]}
-                <span class="small error selectable">{refused[k.kind]}</span>
+              {#if refused[k.kind] || k.failed}
+                <span class="small error selectable">{refused[k.kind] || k.failed}</span>
               {:else}
                 <span class="small muted line">{keyLine(k)}</span>
               {/if}
@@ -435,10 +442,10 @@
                 spellcheck="false"
                 autocomplete="off"
                 bind:value={typed[k.kind]}
-                onkeydown={(e) => e.key === "Enter" && !connecting && connectX(k)}
+                onkeydown={(e) => e.key === "Enter" && !connecting(k) && connectX(k)}
               />
-              <button class="act" disabled={!connecting && !typed[k.kind]?.trim()} onclick={() => connectX(k)}
-                >{connecting ? "Connecting" : "Connect"}<Rule on={connecting} /></button
+              <button class="act" disabled={!connecting(k) && !typed[k.kind]?.trim()} onclick={() => connectX(k)}
+                >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
               >
             {:else}
               <input

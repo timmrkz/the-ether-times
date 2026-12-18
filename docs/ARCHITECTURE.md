@@ -120,6 +120,12 @@ link in the chosen browser profile, `/usr/bin/open` in
 `internal/browser`, and git and make for Build on this Mac, in
 `updates/build`.
 
+The app serves one address of its own, and only while Connect in
+Settings waits for X: `x.Callback`, port 47817 on the Mac's loopback
+alone, for at most ten minutes, where X sends the browser back with the
+sign-in, `Connect` in `internal/publish/x`. It takes the first answer
+carrying the sign-in's own state and closes.
+
 ## Where does it go?
 
 - A new screen: `frontend/src/screens/`, a row in the rail in
@@ -215,6 +221,9 @@ other side relies on, and the pull request says so.
 - The files of the app's folder, which an older
   and a newer build both read.
 - The update feed, which the builds people run read.
+- `x.Callback`, the address X sends the browser back to, which is
+  written into the app's settings in console.x.com by the user's hand,
+  so a change to it signs nobody in until they change it there too.
 
 ## Not to copy
 

@@ -27,16 +27,25 @@ import (
 // does not hold the callback's address for the rest of the day.
 const xWaits = 10 * time.Minute
 
-// xSigning is the sign-in to X under way, one at a time. A test hands in
-// its own X, listener and browser.
+// xSigning is the sign-in to X under way, one at a time, and why the
+// last one failed, which the row of X says until the next Connect or a
+// restart. A test hands in its own X, listener and browser.
 type xSigning struct {
 	mu     sync.Mutex
 	cancel context.CancelFunc
+	failed string
 	// x, listen and open stand in for X, the callback's address and the
 	// browser when a test sets them.
 	x      *x.X
 	listen func() (net.Listener, error)
 	open   func(string) error
+}
+
+// waiting says whether a sign-in waits for X, and why the last failed.
+func (g *xSigning) waiting() (bool, string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.cancel != nil, g.failed
 }
 
 // theX is X's API for a sign-in, through the client every source reads
@@ -50,8 +59,11 @@ func (s *EtherTimes) theX() *x.X {
 
 // ConnectX signs in to X with the app clientID and keeps the sign-in, so
 // the brief can be posted in that account's name. It returns once X sent
-// the user back, the sign-in was called off with CancelConnectX, or no
-// answer came within ten minutes.
+// the user back, the sign-in was called off with CancelConnectX, which
+// is no failure, or no answer came within ten minutes. Settings hears
+// the keys event when the sign-in starts and when it ends, so the row
+// of X says Connecting, and then how it went, on whatever screen was
+// open meanwhile.
 func (s *EtherTimes) ConnectX(clientID string) error {
 	sign, err := x.NewSignIn(clientID)
 	if err != nil {
@@ -64,13 +76,30 @@ func (s *EtherTimes) ConnectX(clientID string) error {
 		s.xSign.mu.Unlock()
 		return errors.New("X is being connected already")
 	}
-	s.xSign.cancel = cancel
+	s.xSign.cancel, s.xSign.failed = cancel, ""
 	s.xSign.mu.Unlock()
-	defer func() {
-		s.xSign.mu.Lock()
-		s.xSign.cancel = nil
-		s.xSign.mu.Unlock()
-	}()
+	keysEvent.to(s.tell, s.Keys())
+	err = s.connectX(ctx, sign)
+	s.xSign.mu.Lock()
+	s.xSign.cancel = nil
+	switch {
+	case errors.Is(err, context.Canceled):
+		err = nil
+		theLog.line(zerolog.InfoLevel, "keys").Msg("the sign-in to X was called off")
+	case err != nil:
+		s.xSign.failed = err.Error()
+		theLog.line(zerolog.WarnLevel, "keys").Err(err).Msg("X was not connected")
+	default:
+		theLog.line(zerolog.InfoLevel, "keys").Msg("X was connected")
+	}
+	s.xSign.mu.Unlock()
+	keysEvent.to(s.tell, s.Keys())
+	return err
+}
+
+// connectX is the sign-in itself, from the callback's address taken to
+// the sign-in kept.
+func (s *EtherTimes) connectX(ctx context.Context, sign x.SignIn) error {
 	listen, open := s.xSign.listen, s.xSign.open
 	if listen == nil {
 		listen = func() (net.Listener, error) {
@@ -87,14 +116,9 @@ func (s *EtherTimes) ConnectX(clientID string) error {
 	}
 	saved, err := s.theX().Connect(ctx, sign, ln, open)
 	if err != nil {
-		theLog.line(zerolog.WarnLevel, "keys").Err(err).Msg("X was not connected")
 		return err
 	}
-	if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
-		return err
-	}
-	theLog.line(zerolog.InfoLevel, "keys").Msg("X was connected")
-	return nil
+	return s.store.keys.Keep(keys.XPosting, saved.Text())
 }
 
 // CancelConnectX calls off the sign-in to X under way, if there is one.
@@ -106,15 +130,52 @@ func (s *EtherTimes) CancelConnectX() {
 	}
 }
 
-// xAccount is the account the kept sign-in to X posts as, "" for none.
+// xAccount is the account the kept sign-in to X posts as, "" for none
+// or for a sign-in the app cannot read, which is no sign-in.
 func (s *EtherTimes) xAccount() string {
-	raw, err := s.store.keys.Get(keys.XPosting)
-	if err != nil {
-		return ""
-	}
-	saved, err := x.ReadSaved(raw)
+	saved, err := s.xSaved()
 	if err != nil {
 		return ""
 	}
 	return saved.Account
 }
+
+// xSaved is the sign-in to X kept.
+func (s *EtherTimes) xSaved() (x.Saved, error) {
+	raw, err := s.store.keys.Get(keys.XPosting)
+	if err != nil {
+		return x.Saved{}, err
+	}
+	return x.ReadSaved(raw)
+}
+
+// removeX removes the sign-in to X, tells Settings at once, and then
+// tells X to take its tokens no more, so a copy left in a backup of the
+// Mac posts nothing. X not answering leaves the sign-in removed here,
+// and is only logged: what Remove promised, on this Mac, is done.
+func (s *EtherTimes) removeX() error {
+	saved, readErr := s.xSaved()
+	if err := s.store.keys.Remove(keys.XPosting); err != nil {
+		return err
+	}
+	keysEvent.to(s.tell, s.Keys())
+	if readErr != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), xRevokeWaits) //nolint:forbidigo // how long Remove waits on X
+	defer cancel()
+	for _, token := range []string{saved.Refresh, saved.Access} {
+		if token == "" {
+			continue
+		}
+		if err := s.theX().Revoke(ctx, saved.ClientID, token); err != nil {
+			theLog.line(zerolog.WarnLevel, "keys").Err(err).Msg("X was not told to take the removed sign-in no more")
+			return nil
+		}
+	}
+	theLog.line(zerolog.InfoLevel, "keys").Msg("X was told to take the removed sign-in no more")
+	return nil
+}
+
+// xRevokeWaits is how long Remove waits for X to take back the tokens.
+const xRevokeWaits = 20 * time.Second

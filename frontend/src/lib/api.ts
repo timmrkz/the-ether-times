@@ -131,6 +131,10 @@ export interface KeyState {
   saved: boolean;
   connect: boolean;
   account?: string;
+  // For the sign-in to X: whether one waits for X, and why the last one
+  // failed, until the next Connect.
+  connecting?: boolean;
+  failed?: string;
 }
 
 export interface Check {
@@ -1218,4 +1222,10 @@ export function onDrafting(fn: (d: Drafting) => void): () => void {
 
 export function onResearch(fn: (r: Researching) => void): () => void {
   return Events.On("research", (ev) => fn(ev.data as Researching));
+}
+
+// The keys again, as Keys gives them, when a sign-in to X starts or
+// ends, or the sign-in is removed, see xsignin.go.
+export function onKeys(fn: (k: KeyState[]) => void): () => void {
+  return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
 }

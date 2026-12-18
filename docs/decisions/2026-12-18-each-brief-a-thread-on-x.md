@@ -187,6 +187,18 @@ It is built in four pull requests, each one self-contained:
   uses. It never leaves the Mac, and X allows no https on 127.0.0.1. Only
   the code comes back on it, which is worth nothing without the
   verifier the app alone holds.
+- X comes back to the app through a listener on 127.0.0.1 rather than
+  a URL scheme of the app's own, `ethertimes://`. X's guide for native
+  apps names the loopback address, a scheme would need the bundle to
+  claim it in `Info.plist` and the signed build to reach the user before
+  Connect works, and any app may claim the same scheme. The listener is
+  there only while Connect waits, ten minutes at most, and takes only
+  the answer with its own state.
+- It is less safe, by a bounded trade that waits for the user's yes: for
+  up to ten minutes any program on the Mac, or a page in its browser,
+  can reach that address, and the worst it can do is end the sign-in.
+  The key file keeps a refresh token that posts as the user, mode 0600
+  like every key, and Remove tells X to take it back.
 - It would show wrong if X refused replies to the account's own posts
   in a row, or if a lost answer were common enough that the reads cost
   more than the posts. The log says each post's outcome, never its

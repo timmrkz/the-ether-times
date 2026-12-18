@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -107,7 +108,7 @@ func TestConnectTakesOnlyItsOwnAnswer(t *testing.T) {
 		t.Errorf("an answer of another sign-in shows %q", page)
 	}
 	cancel()
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "no answer") {
+	if err := <-done; !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "no answer") {
 		t.Errorf("a sign-in called off gave %v", err)
 	}
 
@@ -179,9 +180,49 @@ func TestARunOutTokenIsRefreshedOnceAndKeptFirst(t *testing.T) {
 // sign-in asks to connect again.
 func TestAKeptSignInThatIsNoneAsksToConnect(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{"", "token", `{"client_id":"a"}`, `{"client_id":"a b","refresh":"r"}`} {
+	for _, raw := range []string{"", "token", `{"client_id":"a"}`, `{"client_id":"a b","refresh":"r","account":"me"}`,
+		`{"client_id":"a","refresh":"r"}`, `{"client_id":"a","refresh":"r","account":"no one"}`,
+		`{"client_id":"a","refresh":"r","account":"me","access":"a b"}`} {
 		if _, err := ReadSaved(raw); !errors.Is(err, ErrSignedOut) {
 			t.Errorf("ReadSaved(%q) gave %v", raw, err)
 		}
 	}
+}
+
+// The callback reads queries from any program on the Mac and any page
+// in its browser: whatever comes, only an answer with the sign-in's own
+// state is taken, at most once, and nothing is taken for a code that is
+// not one.
+func FuzzTheCallback(f *testing.F) {
+	s := SignIn{ClientID: "client-id", Verifier: "verifier", State: "the-state"}
+	for _, seed := range []string{"/x?state=the-state&code=the-code", "/x?state=other&code=c", "/x?state=the-state&error=access_denied",
+		"/x?state=the-state&code=a%20b", "/y?state=the-state&code=c", "/x?state=the-state&state=other&code=c", "/x?code=c", "/x?state=&code=c"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, target string) {
+		req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:47817"+target, nil)
+		if err != nil {
+			return
+		}
+		answers := make(chan answer, 2)
+		h := backHandler(s, answers)
+		for range 2 {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if strings.Contains(w.Body.String(), "<script") {
+				t.Fatalf("the page carries a script: %q", w.Body.String())
+			}
+		}
+		mine := req.URL.Path == "/x" && req.URL.Query().Get("state") == s.State
+		switch {
+		case !mine && len(answers) > 0:
+			t.Fatalf("%q was taken as an answer", target)
+		case mine && len(answers) != 1:
+			t.Fatalf("%q was taken %d times", target, len(answers))
+		case mine:
+			if a := <-answers; a.err == nil && !tokenLike.MatchString(a.code) {
+				t.Fatalf("%q gave the code %q", target, a.code)
+			}
+		}
+	})
 }

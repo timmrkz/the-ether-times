@@ -60,7 +60,7 @@ func TestTheModelsTheSettingsNameAreKept(t *testing.T) {
 
 // Settings shows the keys and whether each is saved, never a key
 // itself, and saves and removes them.
-func TestSettingsSavesAndRemovesTheFiveKeys(t *testing.T) {
+func TestSettingsSavesAndRemovesTheKeys(t *testing.T) {
 	for _, a := range keys.All {
 		t.Setenv(a.Env, "")
 	}

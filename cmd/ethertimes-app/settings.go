@@ -216,6 +216,10 @@ type KeyState struct {
 	// Account is the account a sign-in posts as, for a key made by
 	// connecting.
 	Account string `json:"account,omitempty"`
+	// Connecting is true while a sign-in waits for X, and Failed says
+	// why the last one failed, for a key made by connecting.
+	Connecting bool   `json:"connecting,omitempty"`
+	Failed     string `json:"failed,omitempty"`
 }
 
 // Keys says which of the keys are there.
@@ -223,8 +227,11 @@ func (s *EtherTimes) Keys() []KeyState {
 	out := make([]KeyState, 0, len(keys.All))
 	for _, a := range keys.All {
 		k := KeyState{About: a, Saved: s.store.keys.Has(a.Kind)}
-		if a.Kind == keys.XPosting && k.Saved {
-			k.Account = s.xAccount()
+		if a.Kind == keys.XPosting {
+			k.Connecting, k.Failed = s.xSign.waiting()
+			if k.Saved {
+				k.Account = s.xAccount()
+			}
 		}
 		out = append(out, k)
 	}
@@ -236,9 +243,15 @@ func (s *EtherTimes) SaveKey(kind, key string) error {
 	return s.store.keys.Set(keys.Kind(kind), key)
 }
 
-// RemoveKey removes a saved key. A key in the environment stays.
+// RemoveKey removes a saved key. A key in the environment stays. The
+// sign-in to X is taken back at X too, see removeX.
 func (s *EtherTimes) RemoveKey(kind string) error {
-	err := s.store.keys.Remove(keys.Kind(kind))
+	var err error
+	if keys.Kind(kind) == keys.XPosting {
+		err = s.removeX()
+	} else {
+		err = s.store.keys.Remove(keys.Kind(kind))
+	}
 	if errors.Is(err, keys.ErrNoKey) {
 		return nil
 	}
