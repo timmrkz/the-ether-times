@@ -77,21 +77,13 @@ func Named(page []byte, base *url.URL) string {
 	}
 }
 
-// Page is the site a feed comes from, its address without the feed's own
-// ending, the page a person reads.
+// Page is what a feed's name in Sources opens: the feed's own link, the
+// one its row shows, as Tim asked on 18 December 2026, when etherworld.co's
+// row read its feed and opened the site.
 func Page(address string) string {
 	u, err := url.Parse(address)
 	if err != nil || u.Host == "" {
 		return ""
 	}
-	return u.Scheme + "://" + u.Host + feedless(u.Path)
-}
-
-// feedless is the path of a feed's address without the feed's ending.
-func feedless(path string) string {
-	path = strings.TrimSuffix(path, "/")
-	for _, end := range []string{"/feed", "/rss", "/atom.xml", "/feed.xml", "/rss.xml", "/index.xml", ".xml", "/latest"} {
-		path = strings.TrimSuffix(path, end)
-	}
-	return path
+	return address
 }

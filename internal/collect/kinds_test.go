@@ -164,7 +164,7 @@ func TestTitle(t *testing.T) {
 }
 
 // Each source's name in Sources opens its page on the web: the account,
-// the repository or what is read of it, the channel, the site of a feed,
+// the repository or what is read of it, the channel, the feed itself,
 // the forum, and nothing for a search.
 func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 	for _, c := range []struct {
@@ -176,7 +176,8 @@ func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "https://github.com/ethereum/pm/issues"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "https://farcaster.xyz/~/channel/ethereum"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
-		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en"},
+		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en/feed.xml"},
+		{store.Source{Kind: store.KindFeed, Address: "https://etherworld.co/rss/"}, "https://etherworld.co/rss/"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "https://ethresear.ch"},
 		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "https://www.ethereuminstitutional.org/insights"},
 		{store.Source{Kind: store.KindExa, Address: "search: blob fees"}, ""},
