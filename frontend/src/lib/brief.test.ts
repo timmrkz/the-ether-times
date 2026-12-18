@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview } from "./api";
-import { cardNames, numberedCard, failedStories, failing, handLabels, handNext, later, live, meter, out, paneChecks, publishWords, sendWords, stepWords, wentWords } from "./brief";
+import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, placeWords, publishWords, sendWords, stepWords, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -62,13 +62,12 @@ describe("the brief", () => {
     expect(stepWords("")).toBe("Not sent");
   });
 
-  // A brief handed to Substack: each press says the next, and a copy
-  // is never out, since only Substack knows whether it went.
-  test("hands a brief to Substack one press at a time", () => {
-    expect(handLabels[handNext("")]).toBe("Copy subject");
-    expect(handLabels[handNext("draft")]).toBe("Copy subject");
-    expect(handLabels[handNext("subject copied")]).toBe("Copy email");
-    expect(handLabels[handNext("email copied")]).toBe("Mark sent");
+  // A brief copied for Substack is never out, since only Substack
+  // knows whether it went, and the box names the places switched on.
+  test("names the places and keeps a copied brief open", () => {
+    expect(placeWords({ kit: true, substack: false })).toBe("Kit");
+    expect(placeWords({ kit: true, substack: true })).toBe("Kit and Substack");
+    expect(placeWords({ kit: false, substack: true })).toBe("Substack");
     expect(stepWords("email copied")).toBe("Email copied");
     expect(out("email copied", "")).toBe(false);
     expect(publishWords("sent", "https://theethertimes.substack.com/p/one", false)).toBe("Sent");

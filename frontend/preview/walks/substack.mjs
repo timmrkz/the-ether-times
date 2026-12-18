@@ -1,11 +1,11 @@
 // The walk of a brief handed to Substack against the real Go side,
 // through the bridge in cmd/ethertimes-app/bridge_test.go, with the
-// clipboard, the browser and the publication's feed stood in for: with
-// Substack picked in Settings, Publish says Copy subject, then Copy
-// email, then Mark sent, its arrow offers each again, and Mark sent,
-// with no post on the feed, asks first and marks the brief sent only
-// after the yes. Nothing goes through Kit. See The walks in
-// docs/TESTING.md.
+// clipboard, the browser and the publication's feed stood in for: Kit
+// switched off and Substack on under Publish to in Settings, the copy
+// buttons that show on the subject and the email while the pointer is on
+// them, and Publish, which then marks the brief sent, asking first, and
+// only once the email was copied. Nothing goes through Kit. See The
+// walks in docs/TESTING.md.
 //
 //   node preview/walks/substack.mjs http://127.0.0.1:PORT
 //
@@ -37,7 +37,6 @@ function expect(ok, what) {
   if (!ok) throw new Error(what);
 }
 const called = (name) => page.evaluate((name) => window.__calls.filter((c) => c.name === name && !c.failed).length, name);
-const mainHalf = () => page.evaluate(() => document.querySelector(".pane .head .split > button:not(.pick)")?.textContent.trim() ?? "");
 
 try {
   await page.addInitScript(() => {
@@ -50,13 +49,19 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Substack is picked in Settings under Send through, and its address typed beside it, and both are kept");
+  say("Under Publish to in Settings, Kit is switched off and Substack on, its address typed on its tile, and all is kept");
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.mouse.move(700, 300);
-  await page.getByRole("combobox", { name: "Send through", exact: true }).click();
-  await page.locator('[role="option"]', { hasText: "Substack" }).click();
-  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "send_through" && c.args?.[1] === "substack" && !c.failed));
+  const kit = page.getByRole("switch", { name: "Publish to Kit", exact: true });
+  const substack = page.getByRole("switch", { name: "Publish to Substack", exact: true });
+  expect((await kit.getAttribute("aria-checked")) === "true" && (await substack.getAttribute("aria-checked")) === "false", "Kit is not the one place on at first");
+  await kit.click();
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_kit" && c.args?.[1] === "false" && !c.failed));
+  await substack.click();
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_substack" && c.args?.[1] === "true" && !c.failed));
+  await until(() => document.querySelector('[role="switch"][aria-label="Publish to Substack"]')?.getAttribute("aria-checked") === "true");
+  expect((await kit.getAttribute("aria-checked")) === "false", "Kit's switch did not turn off");
   await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "substack_address" && !c.failed));
   await settled();
@@ -76,51 +81,49 @@ try {
   await page.locator('.today .tabs [data-tab="brief"]').click();
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 1);
 
-  say("The preview's Publish says Copy subject, its arrow offers Copy subject, Copy email and Mark sent, and nothing offers a test");
+  say("The preview's Publish is one button with no arrow, since nothing offers a test with Kit off");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
-  await until(() => document.querySelector(".pane .head .split > button:not(.pick)")?.textContent.trim() === "Copy subject");
-  await page.getByRole("combobox", { name: "What to copy", exact: true }).click();
-  const offered = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent.trim()));
-  expect(
-    ["Copy subject", "Copy email", "Mark sent"].every((w) => offered.some((o) => o.startsWith(w))) && !offered.some((o) => o.includes("test")),
-    `the arrow offers ${offered.join(", ")}`,
-  );
-  await press("Escape");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).waitFor();
+  expect((await page.locator(".pane .head .split").count()) === 0, "Publish still has its arrow with Kit off");
 
-  say("Copy subject copies it, the button goes on to Copy email, and the head says Subject copied");
-  await page.locator(".pane .head .split > button:not(.pick)").click();
-  await until(() => document.querySelector(".pane .head .split > button:not(.pick)")?.textContent.trim() === "Copy email");
-  await until(() => document.querySelector(".pane .head .status")?.textContent.includes("Subject copied"));
-  expect((await called("CopySubject")) === 1, "Copy subject was not asked once");
+  say("Publish before the email was copied opens no box, says so in a toast, and marks nothing");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator(".toast", { hasText: "Copy the email first" }).waitFor();
+  expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "a box opened before the email was copied");
+  expect((await called("MarkSent")) === 0, "Mark sent was asked before the email was copied");
 
-  say("Copy email, with a check failing (one story where Settings asks for 8 to 12), names it in the box first, and Cancel copies nothing");
-  await page.locator(".pane .head .split > button:not(.pick)").click();
-  await page.locator("dialog", { hasText: "Copy the email anyway?" }).waitFor();
-  expect(await page.locator("dialog .failed li").count() === 1, "the box does not name the failing check");
-  await page.locator("dialog button", { hasText: "Cancel" }).click();
-  await until(() => !document.querySelector("dialog[open]"));
-  expect((await called("CopyEmail")) === 0, "Cancel copied the email");
+  say("The pointer on the subject shows its copy button, and a click copies the subject and says Copied");
+  const copySubject = page.getByRole("button", { name: "Copy the subject", exact: true });
+  expect((await copySubject.evaluate((b) => getComputedStyle(b).opacity)) === "0", "the subject's copy button shows with the pointer elsewhere");
+  await page.locator(".pane .subject").hover();
+  await until(() => getComputedStyle(document.querySelector(".pane .subject .copy")).opacity === "1");
+  await copySubject.click();
+  await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
+  expect((await called("CopySubject")) === 1, "Copy the subject was not asked once");
 
-  say("Copy email, said yes to in the box, copies it, and the button goes on to Mark sent");
-  await page.locator(".pane .head .split > button:not(.pick)").click();
-  await page.locator("dialog button", { hasText: "Copy email" }).click();
-  await until(() => document.querySelector(".pane .head .split > button:not(.pick)")?.textContent.trim() === "Mark sent");
-  expect((await called("CopyEmail")) === 1, "Copy email was not asked once");
+  say("The pointer on the email shows Copy in its top right corner, and a click copies the email and says Copied");
+  await page.locator(".pane .mail").hover({ position: { x: 40, y: 200 } });
+  await until(() => getComputedStyle(document.querySelector(".pane .copy-email")).opacity === "1");
+  await page.locator(".pane .copy-email").click();
+  await until(() => document.querySelector(".pane .copy-email")?.textContent.trim() === "Copied");
+  expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
-  say("Mark sent finds no post on the feed and asks first, and Cancel marks nothing");
-  await page.locator(".pane .head .split > button:not(.pick)").click();
+  say("Publish asks first, Mark the brief sent?, naming the failing check (one story where Settings asks for 8 to 12), and Cancel marks nothing");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
   await page.locator("dialog", { hasText: "Mark the brief sent?" }).waitFor();
+  expect((await page.locator("dialog .failed li").count()) === 1, "the box does not name the failing check");
+  expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Kit off");
   await page.locator("dialog button", { hasText: "Cancel" }).click();
   await until(() => !document.querySelector("dialog[open]"));
-  expect((await mainHalf()) === "Mark sent", `after Cancel the button says ${await mainHalf()}`);
+  expect((await called("MarkSent")) === 0, "Cancel marked the brief sent");
 
   say("Mark sent, said yes to in the box, marks the brief sent, read only, and nothing went through Kit");
-  await page.locator(".pane .head .split > button:not(.pick)").click();
+  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
   await page.locator("dialog button.danger", { hasText: "Mark sent" }).click();
-  await until(() => document.querySelector(".pane .head .split > button:not(.pick)")?.textContent.trim() === "Sent");
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Kit");
+  expect((await page.locator(".pane .copy-email").count()) === 0, "the copy buttons stay on a brief that went out");
   expect(
     await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].every((b) => b.textContent.trim() !== "On the web")),
     "On the web is offered for a brief marked sent without its page",

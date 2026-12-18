@@ -421,7 +421,7 @@ try {
     "the box does not start on Cancel",
   );
   expect(
-    await page.evaluate(() => /A check fails:|Checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
+    await page.evaluate(() => document.querySelectorAll("dialog .failed li").length > 0),
     "the box does not name the checks that fail",
   );
   say("Every button of the box stands inside it, clear of its edge");

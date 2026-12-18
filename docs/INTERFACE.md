@@ -65,7 +65,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, with On the web in place of Publish |
-| `?substack` | the brief goes out through Substack, so Publish copies the subject, then the email, then marks it sent, and Mark sent finds no post on the feed and asks first, unless `?onfeed` |
+| `?substack` | Kit is switched off and Substack on, so the subject and the email show a copy button under the pointer, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
 | `?nobriefs` | there is no brief before the one of the day. Otherwise two went out before it, which the arrows and the calendar of the date in the head of Today go to |
 

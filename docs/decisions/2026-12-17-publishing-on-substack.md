@@ -10,6 +10,13 @@ migrate off of Kit." On a card the same night the user picked "Copy,
 paste, mark sent" over a draft made through Substack's private API and
 over staying on Kit.
 
+On 18 December 2026, 16:01 Berlin, the user asked why the brief goes
+through one service picked in Settings, and not through every place
+there is, each one switched on or off, Kit, Substack, and later X and
+Farcaster. From the mockups the user picked a tile for each place in
+Settings, copy buttons that show on the subject and the email while the
+pointer is on them in place of steps on Publish, and a quieter box.
+
 What was found, by web search, since substack.com cannot be reached from
 a cloud session:
 
@@ -43,10 +50,10 @@ keeps would hold for a service that does none of it.
 
 **2. What changes together: the hand-off in `publish`, a finder beside
 it.** `Publisher` gains `CopySubject`, `CopyEmail` and `MarkSent`, and
-two steps, `StepSubjectCopied` and `StepEmailCopied`, neither out.
+one step, `StepEmailCopied`, not out.
 `MarkSent` takes a `Finder`, which `publish/substack` gives from the feed,
 as `kit` gives `Service`. Three names cross from the app into `publish`,
-one from `publish/substack`. The window gets one field, `Preview.Through`.
+one from `publish/substack`. The window gets one field, `Preview.Places`.
 The next change, another service with no API, is a second finder.
 Costs one pull request.
 
@@ -80,24 +87,28 @@ for 2.
 
 Simulation 2, drawn as layers, each using only the ones under it:
 
-    window      Publish.svelte, Settings.svelte   Copy subject, Copy email, Mark sent, by Preview.through
-    bindings    cmd/ethertimes-app/briefing.go    CopySubject, CopyEmail, MarkSent, the clipboard, the browser
+    window      BriefPreview, Publish, Settings   the copy buttons, Publish, the tiles, by Preview.places
+    bindings    cmd/ethertimes-app/briefing.go    CopySubject, CopyEmail, MarkSent, the clipboard
     publish     handoff.go                        the steps, the email kept as copied, the log line
     finder      publish/substack                  the publication's feed, read by sources/feed
-    store       Brief.Step, Sent, SendAt, Link    StepSubjectCopied, StepEmailCopied
+    store       Brief.Step, Sent, SendAt, Link    StepEmailCopied, the switches publish_kit and publish_substack
 
-Settings' Send through picks Kit or Substack, and Substack address names
-the publication. The email goes on the Mac's clipboard as HTML with its
+Under Publish to in Settings each place has a tile with its switch: Kit
+with the tag a test goes to, Substack with the address of the
+publication. Publish goes to every place switched on. With Kit on it
+sends through Kit, and with only Substack on it marks the brief sent,
+once the email was copied, keeping the post's page when the feed shows
+it. The box says only where the brief goes, a check that fails, and,
+with both on, that a reader on both lists gets it twice. The email goes on the Mac's clipboard as HTML with its
 Markdown beside it, `clipboard_darwin.go`.
 
 ## What follows
 
-It costs two pastes and a window switch for each brief, and Substack's
-own Send. It buys publishing with no key, nothing stored that Substack
+It costs two copies, two pastes and a window switch for each brief, and
+Substack's own Send. It buys publishing with no key, nothing stored that Substack
 could turn down, and nothing that breaks when Substack changes its site.
 It would be wrong if Substack's editor dropped the links or headings of
-the pasted email, if `/publish/post?type=newsletter` stopped opening a
-new post, or if the feed came to name posts by something other than the
+the pasted email, or if the feed came to name posts by something other than the
 title they were sent under.
 
 A brief whose email was copied may have gone out on Substack before the

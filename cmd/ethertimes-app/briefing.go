@@ -361,7 +361,7 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 			s.service = &kit.Kit{Client: sources.Client(), Key: func() (string, error) { return s.store.keys.Get(keys.Kit) },
 				TestTag: func() string {
 					var tag string
-					s.store.data.Read(func(d *istore.Data) { tag = d.Text("kit_test_tag") })
+					s.store.data.Read(func(d *istore.Data) { tag = d.Text(istore.KitTestTag) })
 					return tag
 				}}
 		}
@@ -392,11 +392,24 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 // TestEmail sends the brief as it is now to the test tag in Kit only,
 // and a brief that went out as it went, as often as Tim likes.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
+	if !s.kitOn() {
+		return review.Preview{}, errKitOff
+	}
 	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
 	return s.sent(id, "test email", func(ctx context.Context) error { return s.publisher().Test(ctx, id) })
+}
+
+// errKitOff is a send through Kit with Kit switched off in Settings.
+var errKitOff = errors.New("Kit is switched off under Publish to in Settings")
+
+// kitOn says whether Publish sends through Kit, by Settings.
+func (s *EtherTimes) kitOn() bool {
+	var on bool
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishKit) })
+	return on
 }
 
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
@@ -407,6 +420,9 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
+	}
+	if !s.kitOn() {
+		return review.Preview{}, errKitOff
 	}
 	if _, err := s.open(); err != nil {
 		// Publish sends the newest brief, never one Today does not show.
@@ -534,14 +550,9 @@ func (s *EtherTimes) handed() (string, error) {
 	return id, nil
 }
 
-// CopySubject puts the subject of the brief, sent now, on the clipboard
-// and opens a new post on the publication in the browser, for the
-// subject to be pasted as its title.
+// CopySubject puts the subject of the brief, sent now, on the clipboard,
+// for it to be pasted as the title of a new post on Substack.
 func (s *EtherTimes) CopySubject() (review.Preview, error) {
-	host := s.substackHost()
-	if host == "" {
-		return review.Preview{}, errors.New("name your Substack address in Settings first, under The brief")
-	}
 	id, err := s.handed()
 	if err != nil {
 		return review.Preview{}, err
@@ -554,7 +565,7 @@ func (s *EtherTimes) CopySubject() (review.Preview, error) {
 		if !s.copyText(post.Subject) {
 			return errors.New("the clipboard did not take the subject")
 		}
-		return s.openWeb(substack.NewPost(host))
+		return nil
 	})
 }
 

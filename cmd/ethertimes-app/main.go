@@ -325,9 +325,8 @@ type EtherTimes struct {
 	clipboard     func(string) bool
 	richClipboard func(html, text string) bool
 	// substackFeed stands in for the publication's feed in tests, see
-	// MarkSent, and web for the browser, see openWeb.
+	// MarkSent.
 	substackFeed publish.Finder
-	web          func(link string) error
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
 	// redrafts are the stories Tim's Draft is writing now, see briefing.go.

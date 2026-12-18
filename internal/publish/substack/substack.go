@@ -30,12 +30,6 @@ type Feed struct {
 // ErrNoAddress is a feed asked for before Settings name the publication.
 var ErrNoAddress = errors.New("Settings name no Substack address yet")
 
-// NewPost is the page of a new post on the publication at host, the one
-// Substack's own New post button opens.
-func NewPost(host string) string {
-	return (&url.URL{Scheme: "https", Host: host, Path: "/publish/post", RawQuery: "type=newsletter"}).String()
-}
-
 // Find gives the page and the time of the newest post since since whose
 // title is subject, "" for none.
 func (f Feed) Find(ctx context.Context, subject string, since time.Time) (string, time.Time, error) {

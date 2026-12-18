@@ -364,7 +364,6 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// post opens nowhere, and the feed shows no post, so Mark sent asks.
 	s.clipboard = func(string) bool { return true }
 	s.richClipboard = func(string, string) bool { return true }
-	s.web = func(string) error { return nil }
 	s.substackFeed = &substackFeed{}
 	// A walk reads no page a note links to, so the pane says it did not.
 	s.pages = func(context.Context, string) (istore.Linked, error) {

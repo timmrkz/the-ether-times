@@ -684,9 +684,11 @@ messages, pull request text, code comments and chat replies.
   out shows none, since Settings now is not what it went out under.
   Publish, one split button whose arrow picks Send a test or
   Publish, kept, is first in the head of the preview of the email and
-  nowhere else, as the user asked on 15 December 2026. With Substack
-  in Settings it says Copy subject, Copy email, then Mark sent, since
-  Substack lets no app post, as the user chose on 17 December 2026. The space bar marks the story open done, and pressed again
+  nowhere else, as the user asked on 15 December 2026. It goes to every
+  place switched on under Publish to in Settings, a tile each, as the
+  user chose on 18 December 2026. Substack lets no app post, so with it
+  on a copy button shows on the subject and the email while the pointer
+  is on them, and with Kit off Publish marks the brief sent. The space bar marks the story open done, and pressed again
   takes the mark off and leaves the story where it is. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story

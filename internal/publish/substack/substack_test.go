@@ -67,7 +67,4 @@ func TestNoAddressAsksNothing(t *testing.T) {
 	if _, _, err := f.Find(context.Background(), "a", time.Time{}); !errors.Is(err, ErrNoAddress) {
 		t.Errorf("no address gave %v", err)
 	}
-	if got := NewPost("theethertimes.substack.com"); got != "https://theethertimes.substack.com/publish/post?type=newsletter" {
-		t.Errorf("a new post opens %q", got)
-	}
 }

@@ -360,38 +360,36 @@ func (f *substackFeed) Find(_ context.Context, subject string, since time.Time) 
 	return f.link, f.at, nil
 }
 
-// With Substack in Settings, Publish hands the brief over: the subject
-// on the clipboard as a new post opens, then the email as HTML with its
+// With Substack switched on and Kit off in Settings, the brief is handed
+// over: the subject on the clipboard, then the email as HTML with its
 // text beside it, and Mark sent asks first while the feed does not show
 // the post, then marks it sent with its page once it does. Nothing goes
-// through Kit.
+// through Kit, which refuses a test or a send while it is off.
 func TestABriefIsHandedToSubstack(t *testing.T) {
 	s, kit := publishingWith(t)
 	if err := s.store.data.Update(func(d *istore.Data) error {
-		if err := d.SetSetting(istore.SendThrough, []byte(`"substack"`), time.Now()); err != nil {
-			return err
-		}
-		return d.SetSetting(istore.SubstackAddress, []byte(`"theethertimes.substack.com"`), time.Now())
+		return substackOnly(d)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	var clip, rich, plain string
-	var opened []string
 	s.clipboard = func(text string) bool { clip = text; return true }
 	s.richClipboard = func(html, text string) bool { rich, plain = html, text; return true }
-	s.web = func(link string) error { opened = append(opened, link); return nil }
 	feed := &substackFeed{}
 	s.substackFeed = feed
+	if _, err := s.TestEmail(); !errors.Is(err, errKitOff) {
+		t.Errorf("a test email with Kit off answered %v", err)
+	}
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, errKitOff) {
+		t.Errorf("Publish through Kit with Kit off answered %v", err)
+	}
 
 	p, err := s.CopySubject()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Through != istore.ThroughSubstack || p.Step != istore.StepSubjectCopied || clip != p.TitleNow {
-		t.Errorf("after Copy subject: through %q, step %q, clipboard %q, want %q", p.Through, p.Step, clip, p.TitleNow)
-	}
-	if len(opened) != 1 || opened[0] != "https://theethertimes.substack.com/publish/post?type=newsletter" {
-		t.Errorf("Copy subject opened %q", opened)
+	if !p.Places.Substack || p.Places.Kit || p.Step == istore.StepEmailCopied || clip != p.TitleNow {
+		t.Errorf("after Copy subject: places %+v, step %q, clipboard %q, want %q", p.Places, p.Step, clip, p.TitleNow)
 	}
 	p, err = s.CopyEmail()
 	if err != nil {
@@ -440,16 +438,12 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 		t.Run(by, func(t *testing.T) {
 			s, kit := publishingWith(t)
 			if err := s.store.data.Update(func(d *istore.Data) error {
-				if err := d.SetSetting(istore.SendThrough, []byte(`"substack"`), time.Now()); err != nil {
-					return err
-				}
-				return d.SetSetting(istore.SubstackAddress, []byte(`"theethertimes.substack.com"`), time.Now())
+				return substackOnly(d)
 			}); err != nil {
 				t.Fatal(err)
 			}
 			s.clipboard = func(string) bool { return true }
 			s.richClipboard = func(string, string) bool { return true }
-			s.web = func(string) error { return nil }
 			feed := &substackFeed{}
 			s.substackFeed = feed
 			if _, err := s.CopySubject(); err != nil {
@@ -497,4 +491,15 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 			}
 		})
 	}
+}
+
+// substackOnly switches Substack on and Kit off, at the publication's
+// address.
+func substackOnly(d *istore.Data) error {
+	for key, value := range map[string]string{istore.PublishSubstack: "true", istore.PublishKit: "false", istore.SubstackAddress: `"theethertimes.substack.com"`} {
+		if err := d.SetSetting(key, []byte(value), time.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -481,7 +481,7 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		{XBudget, `1.5`},
 		{EditorialBrief, `"  "`},
 		{"no_such_setting", `1`},
-		{SendThrough, `"mailchimp"`},
+		{PublishSubstack, `"yes"`},
 		{SubstackAddress, `"http://theethertimes.substack.com"`},
 		{SubstackAddress, `"theethertimes.substack.com/p/one"`},
 		{SubstackAddress, `"localhost"`},
@@ -516,8 +516,33 @@ func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
 			t.Errorf("%q was kept as %q, want %q", typed, got, want)
 		}
 	}
-	if err := d.SetSetting(SendThrough, json.RawMessage(`"substack"`), time.Now()); err != nil || d.Text(SendThrough) != ThroughSubstack {
-		t.Errorf("Substack was not kept: %v", err)
+}
+
+// A place to publish to is a switch: typed on or off in Settings, it is
+// kept as true or false, and Kit is on and Substack off until Tim says.
+func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
+	var d Data
+	d.fill()
+	if !d.On(PublishKit) || d.On(PublishSubstack) {
+		t.Fatalf("Kit on %v, Substack on %v at first, want Kit alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	for key, typed := range map[string]string{PublishSubstack: "true", PublishKit: "false"} {
+		v, err := SettingText(key, typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.SetSetting(key, v, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.On(PublishKit) || !d.On(PublishSubstack) {
+		t.Errorf("switched: Kit on %v, Substack on %v, want Substack alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	if s, _ := d.Setting(PublishKit); s.Kind != "switch" || s.Group != GroupPublish {
+		t.Errorf("Kit's switch is a %q in %q", s.Kind, s.Group)
+	}
+	if _, err := SettingText(PublishKit, "maybe"); err == nil {
+		t.Error("a switch took maybe")
 	}
 }
 

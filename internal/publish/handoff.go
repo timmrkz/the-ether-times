@@ -2,9 +2,9 @@ package publish
 
 // Handing the brief to a service with no way for an app to post. Substack
 // takes posts only in its own editor, so the brief goes there by the
-// clipboard: its subject, then its email, pasted by Tim, who sends it
-// from Substack. The app cannot send it twice, since it sends nothing,
-// and it learns that the brief went out when Tim says so, from the
+// clipboard: its subject and its email, each copied from the preview
+// and pasted by Tim, who sends it from Substack. The app cannot send it
+// twice, since it sends nothing, and it learns that the brief went out when Tim says so, from the
 // service's public feed, which names the post and its page. See
 // docs/decisions/2026-12-17-publishing-on-substack.md.
 
@@ -41,7 +41,8 @@ var ErrNotCopied = errors.New("copy the email first, then paste it into a new po
 const Lead = 10 * time.Minute
 
 // CopySubject gives the brief id as it would go out now, for its subject
-// to be put on the clipboard, and writes that the subject was copied.
+// to be put on the clipboard. It writes nothing: the email copied is
+// what is kept, see CopyEmail.
 func (p *Publisher) CopySubject(id string) (Post, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -53,9 +54,8 @@ func (p *Publisher) CopySubject(id string) (Post, error) {
 		// The email copied before stays the one marked sent, and its
 		// subject the one Mark sent looks for on the feed.
 		post.Subject = b.Sent.Subject
-		return post, nil
 	}
-	return post, p.step(id, func(b *store.Brief) { b.Step = store.StepSubjectCopied })
+	return post, nil
 }
 
 // CopyEmail gives the brief id as it would go out now, and its Markdown

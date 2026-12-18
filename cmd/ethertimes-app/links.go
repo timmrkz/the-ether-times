@@ -91,9 +91,6 @@ func (s *EtherTimes) openWeb(link string) error {
 		theLog.line(zerolog.WarnLevel, "links").Str("site", siteOfLink(link)).Msg("a link that is not https was not opened")
 		return err
 	}
-	if s.web != nil {
-		return s.web(link)
-	}
 	why := "no browser with profiles on this Mac"
 	if s.browsers != nil {
 		at := opensIn(s.chosenWhere(), s.found())

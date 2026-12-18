@@ -5,7 +5,6 @@
 // check that asks the model or the web comes back.
 
 import { api, errorText, onPreview, onToday, type Preview } from "./api";
-import type { Hand } from "./brief";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -70,33 +69,36 @@ class PreviewState {
     });
   }
 
-  // The press of a brief handed to Substack while it runs, and why the
-  // post was not on the feed when Mark sent found none, so Publish asks
-  // before it marks the brief sent anyway.
-  handing = $state<Hand | null>(null);
-  missing = $state("");
-
-  // hand does one press of a brief handed to Substack: copies the
-  // subject and opens a new post, copies the email, or marks it sent,
-  // anyway after Tim's yes when the feed did not show the post.
-  async hand(what: Hand, anyway = false) {
-    if (this.handing) return;
-    this.handing = what;
-    this.missing = "";
+  // copy puts the subject or the email of the brief on the clipboard,
+  // for a new post on Substack, and says whether it did. The email is
+  // kept as it was copied, see internal/publish's handoff.go.
+  async copy(what: "subject" | "email"): Promise<boolean> {
     try {
-      if (what === "mark") {
-        const m = await api.markSent(anyway);
-        this.now = m.preview;
-        this.missing = m.missing;
-        if (!m.missing) today.load();
-      } else {
-        this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
-      }
+      this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
+      return true;
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+      return false;
+    }
+  }
+
+  // marking is Mark sent while it runs: with Kit off, Publish marks the
+  // brief sent on Substack once Tim said yes in the box, and keeps the
+  // post's page when the feed shows it.
+  marking = $state(false);
+
+  async mark() {
+    if (this.marking) return;
+    this.marking = true;
+    try {
+      const m = await api.markSent(true);
+      this.now = m.preview;
+      today.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
       void this.load();
     } finally {
-      this.handing = null;
+      this.marking = false;
     }
   }
 

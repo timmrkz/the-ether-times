@@ -41,6 +41,7 @@
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
   import Shortcuts from "../components/Shortcuts.svelte";
+  import Switch from "../components/Switch.svelte";
 
   let problem = $state("");
 
@@ -101,12 +102,32 @@
   }
 
   const settingOf = (key: string) => editor.find((s) => s.key === key);
-  // A setting of one service shows only while the brief goes out through
-  // it: the Substack address with Substack, the test tag with Kit.
-  const through = $derived((settingOf("send_through")?.value as string) || "kit");
-  const forService: Record<string, string> = { substack_address: "substack", kit_test_tag: "kit" };
-  const group = (name: EditorSetting["group"]) =>
-    editor.filter((s) => s.group === name && (forService[s.key] ?? through) === through);
+  const group = (name: EditorSetting["group"]) => editor.filter((s) => s.group === name);
+
+  // The places Publish sends the brief to, a tile for each, as Tim chose
+  // on 18 December 2026: its switch, what it sends, whether it is ready,
+  // and the one setting it needs, right on the tile. Publish goes to
+  // every place switched on.
+  const places = $derived([
+    {
+      name: "Kit",
+      on: settingOf("publish_kit"),
+      what: "Emails every subscriber",
+      ready: keys.some((k) => k.kind === "kit" && k.saved),
+      readyText: "Key saved",
+      needs: "Needs its API key, under Keys",
+      field: settingOf("kit_test_tag"),
+    },
+    {
+      name: "Substack",
+      on: settingOf("publish_substack"),
+      what: "Emails your Substack readers, by copy and paste",
+      ready: ((settingOf("substack_address")?.value as string) ?? "").trim() !== "",
+      readyText: "Ready",
+      needs: "Needs its address",
+      field: settingOf("substack_address"),
+    },
+  ]);
 
   // A change goes once the hand rests, and a refusal is said at the field
   // that was typed wrong.
@@ -139,7 +160,6 @@
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
     blurb_words: "Blurb words",
-    send_through: "Send through",
     substack_address: "Substack address",
     kit_test_tag: "Test tag in Kit",
     subject: "Subject",
@@ -151,15 +171,7 @@
   const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "research_questions" || s.key === "footer";
   // The parts of the newsletter that are one line, read whole under their
   // names like the long ones, as the mockup's The email draws them.
-  const line = (s: EditorSetting) =>
-    s.key === "subject" || s.key === "masthead" || s.key === "dateline" || s.key === "substack_address";
-  // The services the brief goes out through, picked from a list, see
-  // store.SendThrough. A pick saves at once.
-  const services = [
-    { value: "kit", label: "Kit" },
-    { value: "substack", label: "Substack" },
-  ];
-  const picked = (s: EditorSetting) => s.key === "send_through";
+  const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
@@ -474,6 +486,44 @@
       </div>
     </div>
 
+    {#if places.every((p) => p.on)}
+      <div class="group">
+        <h2>Publish to</h2>
+        <div class="places">
+          {#each places as p (p.name)}
+            {@const on = p.on?.value === true}
+            <!-- What the place does is behind the info mark after its
+                 name, which shows while the pointer is on its tile. -->
+            <div class="place asks" class:off={!on}>
+              <div class="top">
+                <span class="head"
+                  >{p.name}<span class="ask after"
+                    ><Info label="About publishing to {p.name}" side="left">{p.on?.description}.</Info></span
+                  ></span
+                >
+                <Switch {on} label="Publish to {p.name}" onturn={(v) => p.on && save(p.on, String(v))} />
+              </div>
+              <span class="small muted">{p.what}</span>
+              <span class="small" class:ok={p.ready} class:warn={!p.ready}>{p.ready ? p.readyText : p.needs}</span>
+              {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
+              {#if p.field}
+                {@const f = p.field}
+                <input
+                  class="line"
+                  type="text"
+                  value={f.value as string}
+                  aria-label={nameOf(f)}
+                  placeholder={nameOf(f)}
+                  oninput={(e) => change(f, e.currentTarget.value)}
+                />
+                {#if fieldError[f.key]}<span class="small error">{fieldError[f.key]}</span>{/if}
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
     {#each [{ name: "brief", head: "The brief" }, { name: "editor", head: "The editor" }] as g (g.name)}
       {@const rows = group(g.name as EditorSetting["group"])}
       {#if rows.length}
@@ -509,16 +559,7 @@
                     ></textarea>
                   {/if}
                 </div>
-                {#if picked(s)}
-                  <Pick
-                    value={s.value as string}
-                    options={services}
-                    label={nameOf(s)}
-                    align="right"
-                    fit
-                    onpick={(v) => save(s, v)}
-                  />
-                {:else if !long(s) && !line(s)}
+                {#if !long(s) && !line(s)}
                   <input
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}
@@ -853,6 +894,59 @@
   .headrow .ask {
     align-self: flex-start;
     margin: 1px 1px 0 0;
+  }
+
+  /* The places Publish sends to, a tile each, two to a row, like the
+     tiles of the shortcuts. A place switched off is drawn in outline. */
+  .places {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+
+  .place {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--ink-1);
+  }
+
+  .place.off {
+    background: transparent;
+    border-style: dashed;
+  }
+
+  .place .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .place .head {
+    position: relative;
+    font-weight: 600;
+  }
+
+  .place .small {
+    font-size: var(--size-s);
+  }
+
+  .place input.line {
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .ok {
+    color: var(--ok);
+  }
+
+  .warn {
+    color: var(--warn);
   }
 
   h2 {

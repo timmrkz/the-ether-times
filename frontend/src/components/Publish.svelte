@@ -25,11 +25,18 @@
   // the dark theme stood on one half and not the other, and came and went
   // as stories came into the brief during a collection, found by Tim on
   // 14 December 2026. A half that cannot be pressed says so by its words.
+  //
+  // It sends to every place switched on under Publish to in Settings, as
+  // Tim chose on 18 December 2026: Kit by its API, and Substack, which
+  // lets no app post, by the copy buttons on the subject and the email,
+  // see BriefPreview.svelte. With Kit off it is Mark sent, done once the
+  // brief went out on Substack. Its box says only where the brief goes
+  // and what needs Tim, which he found too noisy before, the same day.
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, handLabels, handNext, later, out, publishWords, sendWords, type Hand } from "../lib/brief";
+  import { failedStories, failing, later, out, placeWords, publishWords, sendWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -42,12 +49,25 @@
   const step = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.step : (t?.step ?? ""));
   const link = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.link : (t?.link ?? ""));
   const gone = $derived(out(step, link));
-  const busy = $derived(preview.publishing || reading);
+  const busy = $derived(preview.publishing || preview.marking || reading);
+  const places = $derived(preview.now?.places ?? { kit: true, substack: false });
+  // With Kit off and Substack on, Publish marks the brief sent, even an
+  // earlier one whose day went by after its email was copied.
+  const markOnly = $derived(!places.kit && places.substack);
+  const noPlace = $derived(!places.kit && !places.substack);
+  const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
 
   // The box shows the brief as it is now, its checks with it, so it is
   // read before the box opens.
   async function ask() {
-    if (busy || gone || !t?.brief) return;
+    if (busy || gone || !t?.brief || noPlace) return;
+    // Marked sent before the email was copied, there is nothing yet that
+    // went out: said in a toast, since the box is for what can't be taken
+    // back.
+    if (markOnly && step !== "email copied") {
+      toasts.say("today", "Copy the email first, with the pointer on it in the preview, and send it on Substack. Then Publish marks the brief sent.");
+      return;
+    }
     reading = true;
     const p = await preview.load();
     reading = false;
@@ -63,86 +83,30 @@
     void preview.publish(at, version);
   }
 
+  function mark() {
+    asking = null;
+    void preview.mark();
+  }
+
   const now = () => new Date();
-  const testing = $derived(preview.to === "test");
+  const testing = $derived(preview.to === "test" && places.kit);
   const aims = [
     { value: "test", label: "Send a test", detail: "to the test tag" },
     { value: "all", label: "Publish", detail: "to everyone, asks first" },
   ];
   const checks = $derived(failing(asking));
-
-  // With Substack in Settings the brief is handed over by the clipboard,
-  // as Tim chose on 17 December 2026: the button does the next press,
-  // Copy subject, Copy email, then Mark sent, and its arrow does any of
-  // them again. Substack sends the email, and its own test email takes
-  // the place of ours. See internal/publish's handoff.go.
-  const handOver = $derived(preview.now?.through === "substack");
-  const next = $derived(handNext(step));
-  const hands = (["subject", "email", "mark"] as Hand[]).map((h) => ({ value: h, label: handLabels[h] }));
-  const handBusy: Record<Hand, string> = { subject: "Copying", email: "Copying", mark: "Checking" };
-  const empty = $derived(!t?.brief || (t?.in_brief.length ?? 0) === 0);
-
-  // Substack sends the email, where the app cannot ask, so the checks
-  // that fail are named before the email is copied, in the box Publish
-  // shows for Kit. Copying sends nothing, so its button is no warning.
-  let copying = $state<Preview | null>(null);
-  const copyChecks = $derived(failing(copying));
-  async function hand(what: Hand) {
-    if (what !== "email") return preview.hand(what);
-    reading = true;
-    const p = await preview.load();
-    reading = false;
-    if (p && failing(p).failed.length > 0) copying = p;
-    else if (p) void preview.hand("email");
-  }
-  function copyAnyway() {
-    copying = null;
-    void preview.hand("email");
-  }
 </script>
 
-{#snippet failedList(failed: ReturnType<typeof failing>["failed"])}
-  {@const stories = failedStories(failed)}
-  <p>{failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
-  <ul class="failed" data-private>
-    {#each stories as s, i (i)}
-      <li>
-        <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
-      </li>
-    {/each}
-  </ul>
-{/snippet}
-
-{#if handOver}
-  <span class="split">
-    {#if t?.earlier && !gone && step === "email copied"}
-      <!-- An earlier brief whose email was copied and whose day went by
-           before it was marked sent: Mark sent still reaches it, see
-           store.carryQueued, which leaves its stories with it. -->
-      <button disabled={!!preview.handing} onclick={() => hand("mark")}
-        >{preview.handing ? handBusy[preview.handing] : handLabels.mark}</button
-      >
-    {:else if t?.earlier && !gone}
-      <button disabled>Not sent</button>
-    {:else if gone && t?.brief}
-      <button disabled>{publishWords(step, link, false)}</button>
-    {:else}
-      <button disabled={!!preview.handing || reading || empty} onclick={() => hand(next)}
-        >{preview.handing ? handBusy[preview.handing] : reading ? "Checking" : handLabels[next]}</button
-      >
-    {/if}
-    <Pick
-      value={next}
-      options={hands}
-      onpick={(v) => hand(v as Hand)}
-      label="What to copy"
-      face="icon"
-      icon="more"
-      split
-      disabled={empty || gone || t?.earlier || !!preview.handing || reading}
-    />
-    <Rule on={!!preview.handing || reading} />
-  </span>
+{#if markOnly}
+  {#if t?.earlier && !gone && !earlierCopied}
+    <button disabled>Not sent</button>
+  {:else if gone && t?.brief}
+    <button disabled>{publishWords(step, link, false)}</button>
+  {:else}
+    <button disabled={busy || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
+      >{preview.marking ? "Marking" : "Publish"}<Rule on={busy} /></button
+    >
+  {/if}
 {:else}
   <span class="split">
     {#if t?.earlier && !gone}
@@ -163,7 +127,7 @@
       <button disabled>{publishWords(step, link, false)}</button>
     {:else}
       <button
-        disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
+        disabled={busy || noPlace || !t?.brief || (t?.in_brief.length ?? 0) === 0}
         onclick={ask}>{publishWords(step, link, busy)}</button
       >
     {/if}
@@ -175,12 +139,12 @@
       face="icon"
       icon="more"
       split
-      disabled={!t?.brief || (t?.earlier && !gone)}
+      disabled={!t?.brief || (t?.earlier && !gone) || noPlace}
     />
     <Rule on={testing ? preview.testing : busy} />
   </span>
 {/if}
-{#if (handOver || !testing) && gone && link}
+{#if !testing && gone && link}
   <!-- Its page on Kit once Kit gives it, or on Substack once its feed
        showed it. -->
   <button
@@ -188,63 +152,43 @@
   >
 {/if}
 
-{#if preview.missing}
-  <!-- Mark sent found no post on the feed: the brief may have gone out
-       under another title, or be scheduled. Marked sent, it is out, and
-       the next Collect starts the next brief, so it asks first. -->
-  <Confirm title="Mark the brief sent?" oncancel={() => (preview.missing = "")}>
-    <p data-private>
-      “{preview.now?.title}” was not found on your Substack: {preview.missing}. Mark it sent anyway, without its page? The
-      next Collect then starts a new brief.
-    </p>
-    {#snippet actions()}
-      <button onclick={() => (preview.missing = "")}>Cancel</button>
-      <button class="danger" onclick={() => preview.hand("mark", true)}>Mark sent</button>
-    {/snippet}
-  </Confirm>
-{/if}
-
-{#if copying}
-  <Confirm title="Copy the email anyway?" oncancel={() => (copying = null)}>
-    <p>Substack sends what you paste, and the app cannot ask again there.</p>
-    {@render failedList(copyChecks.failed)}
-    {#snippet actions()}
-      <button onclick={() => (copying = null)}>Cancel</button>
-      <button onclick={copyAnyway}>Copy email</button>
-    {/snippet}
-  </Confirm>
-{/if}
-
 {#if asking}
   {@const at = asking.send_at}
-  {@const scheduled = later(at, now())}
-  {@const size = `${asking.stories === 1 ? "1 story" : `${asking.stories} stories`} and ${asking.seconds} seconds to read`}
-  <Confirm title="Send the brief to every subscriber?" oncancel={() => (asking = null)}>
-    <!-- Each button sends an email of its own: by Settings it is dated
-         the send day, sent now it is dated today, so the box names the
-         subject of each, see review.Preview's TitleNow. -->
-    {#if !scheduled || asking.title === asking.title_now}
-      <p data-private>
-        “{scheduled ? asking.title : asking.title_now}”, {size}, goes out through Kit to every subscriber and onto its page of past
-        briefs. It cannot be taken back.
-      </p>
+  {@const scheduled = !markOnly && later(at, now())}
+  <Confirm title={markOnly ? "Mark the brief sent?" : "Publish the brief?"} oncancel={() => (asking = null)}>
+    <!-- Where it goes and that it cannot be taken back, and nothing more
+         unless it needs Tim: a check that fails, or two places that both
+         email. The subject, the stories and the reading time are in the
+         preview behind the box. -->
+    {#if markOnly}
+      <p>Do it once you have sent it on Substack.</p>
     {:else}
-      <p>The brief, {size}, goes out through Kit to every subscriber and onto its page of past briefs. It cannot be taken back.</p>
-      <p data-private>
-        Sent {sendWords(at, now())}, its subject is “{asking.title}”. Sent now, it is “{asking.title_now}”.
-      </p>
+      <p>To {placeWords(places)}. It can't be taken back.</p>
     {/if}
     {#if checks.failed.length > 0}
-      {@render failedList(checks.failed)}
+      <ul class="failed" data-private>
+        {#each failedStories(checks.failed) as s, i (i)}
+          <li>
+            <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
+          </li>
+        {/each}
+      </ul>
     {:else if checks.waiting.length > 0}
       <p>Some checks are still running.</p>
     {/if}
+    {#if places.kit && places.substack}
+      <p class="twice">Kit and Substack both email. A reader on both lists gets the brief twice.</p>
+    {/if}
     {#snippet actions()}
       <button onclick={() => (asking = null)}>Cancel</button>
-      {#if scheduled}
-        <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
+      {#if markOnly}
+        <button class="danger" onclick={mark}>Mark sent</button>
+      {:else}
+        {#if scheduled}
+          <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
+        {/if}
+        <button class="danger" onclick={() => send("")}>Send now</button>
       {/if}
-      <button class="danger" onclick={() => send("")}>Send now</button>
     {/snippet}
   </Confirm>
 {/if}
@@ -258,7 +202,11 @@
     margin-bottom: 0;
     padding: 0;
     list-style: none;
-    color: var(--err);
+    color: var(--warn);
+  }
+
+  .twice {
+    color: var(--warn);
   }
 
   .failed .line {
@@ -271,7 +219,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--text);
   }
 
   .wrong {

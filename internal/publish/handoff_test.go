@@ -47,8 +47,8 @@ func TestABriefHandedOverIsMarkedSentFromTheFeed(t *testing.T) {
 	if subject.Subject != today.Subject {
 		t.Errorf("the subject copied is %q, want the one sent now, %q", subject.Subject, today.Subject)
 	}
-	if got, _ := st.Brief(b.ID); got.Step != store.StepSubjectCopied || got.Out() {
-		t.Errorf("after the subject the brief is at %q, out %v", got.Step, got.Out())
+	if got, _ := st.Brief(b.ID); got.Step != b.Step || got.Out() {
+		t.Errorf("copying the subject moved the brief to %q, out %v", got.Step, got.Out())
 	}
 	email, md, err := p.CopyEmail(b.ID)
 	if err != nil {
