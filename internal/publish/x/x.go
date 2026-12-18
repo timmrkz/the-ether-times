@@ -50,8 +50,8 @@ type X struct {
 	// Base is API, a test's server in a test.
 	Base string
 	// Token gives the account's access token, read when a call is made,
-	// one that is still good: the app refreshes it, see Refresh.
-	Token func() (string, error)
+	// one that is still good, see Session.
+	Token func(ctx context.Context) (string, error)
 	// Now is the clock a sign-in's tokens are timed by, a test's own in a
 	// test.
 	Now func() time.Time
@@ -168,7 +168,7 @@ func isID(id string) bool { return digits.MatchString(id) }
 // call makes one call to X with the account's access token, and reads
 // the answer into into, nil for none.
 func (x *X) call(ctx context.Context, method, path string, query url.Values, send any, into any) error {
-	token, err := x.Token()
+	token, err := x.Token(ctx)
 	if err != nil {
 		return err
 	}

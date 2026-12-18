@@ -34,7 +34,7 @@ func (s Settings) options() engine.Options {
 }
 
 // store is the app's folder as the app uses it: ethertimes.json, the
-// briefs and the decision log through internal/store, the five keys
+// briefs and the decision log through internal/store, the keys
 // through internal/keys, and the small files of updating beside them.
 // Plain files, no database.
 type store struct {
@@ -213,13 +213,20 @@ type KeyState struct {
 	keys.About
 	// Saved is true when a key is there, in its file or the environment.
 	Saved bool `json:"saved"`
+	// Account is the account a sign-in posts as, for a key made by
+	// connecting.
+	Account string `json:"account,omitempty"`
 }
 
-// Keys says which of the five keys are there.
+// Keys says which of the keys are there.
 func (s *EtherTimes) Keys() []KeyState {
 	out := make([]KeyState, 0, len(keys.All))
 	for _, a := range keys.All {
-		out = append(out, KeyState{About: a, Saved: s.store.keys.Has(a.Kind)})
+		k := KeyState{About: a, Saved: s.store.keys.Has(a.Kind)}
+		if a.Kind == keys.XPosting && k.Saved {
+			k.Account = s.xAccount()
+		}
+		out = append(out, k)
 	}
 	return out
 }

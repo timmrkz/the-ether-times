@@ -107,11 +107,11 @@ func TestTheCodeAndTheRefreshGiveTokensOnce(t *testing.T) {
 	if _, err := x.Exchange(ctx, s, "the-code"); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("a code taken twice gave %v", err)
 	}
-	if got, err := x.Refresh(ctx, "client-id", "refresh-1"); err != nil || got.Access != "good-token" {
+	if got, err := x.Refresh(ctx, "client-id", "refresh-1"); err != nil || got.Access != "good-token" || got.Refresh != "refresh-2" {
 		t.Errorf("Refresh gave %+v, %v", got, err)
 	}
-	if _, err := x.Refresh(ctx, "client-id", "refresh-0"); !errors.Is(err, ErrSignedOut) {
-		t.Errorf("a refresh token X does not take gave %v", err)
+	if _, err := x.Refresh(ctx, "client-id", "refresh-1"); !errors.Is(err, ErrSignedOut) {
+		t.Errorf("a refresh token used before gave %v", err)
 	}
 	if len(f.forms) != 4 || f.forms[0].Get("code_verifier") != s.Verifier || f.forms[2].Get("grant_type") != "refresh_token" {
 		t.Errorf("X was asked %v", f.forms)

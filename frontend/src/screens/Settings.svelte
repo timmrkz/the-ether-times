@@ -32,6 +32,7 @@
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
+  import { keyLine } from "../lib/apikeys";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
@@ -44,8 +45,8 @@
 
   let problem = $state("");
 
-  // The five keys, never read back: the Go side only says whether each is
-  // there. What is typed for each, until Save.
+  // The keys, never read back: the Go side only says whether each is
+  // there. What is typed for each, until Save or Connect.
   let keys = $state<KeyState[]>([]);
   let typed = $state<Record<string, string>>({});
   let refused = $state<Record<string, string>>({});
@@ -73,6 +74,26 @@
     }
     await readKeys();
     savingKey = "";
+  }
+
+  // The sign-in to X under way: Connect says Connecting with the rule
+  // along its foot until X sends Tim back, and pressed again calls it off.
+  let connecting = $state(false);
+  async function connectX(k: KeyState) {
+    if (connecting) {
+      void api.cancelConnectX();
+      return;
+    }
+    refused[k.kind] = "";
+    connecting = true;
+    try {
+      await api.connectX(typed[k.kind] ?? "");
+      typed[k.kind] = "";
+    } catch (err) {
+      refused[k.kind] = errorText(err);
+    }
+    await readKeys();
+    connecting = false;
   }
 
   async function removeKey(k: KeyState) {
@@ -393,7 +414,7 @@
               {#if refused[k.kind]}
                 <span class="small error selectable">{refused[k.kind]}</span>
               {:else}
-                <span class="small muted line">{k.saved ? "Saved" : "Not saved"}</span>
+                <span class="small muted line">{keyLine(k)}</span>
               {/if}
             </div>
             {#if k.saved}
@@ -405,6 +426,20 @@
               >
                 <Icon name="trash" />
               </button>
+            {:else if k.connect}
+              <input
+                type="text"
+                class="key"
+                placeholder="Paste the Client ID"
+                aria-label="{k.title}, the Client ID"
+                spellcheck="false"
+                autocomplete="off"
+                bind:value={typed[k.kind]}
+                onkeydown={(e) => e.key === "Enter" && !connecting && connectX(k)}
+              />
+              <button class="act" disabled={!connecting && !typed[k.kind]?.trim()} onclick={() => connectX(k)}
+                >{connecting ? "Connecting" : "Connect"}<Rule on={connecting} /></button
+              >
             {:else}
               <input
                 type="password"
@@ -756,11 +791,18 @@
 
   {#if removingKey}
     {@const k = removingKey}
-    <Confirm title="Remove the {k.title}?" oncancel={() => (removingKey = null)}>
-      <p>
-        Its file leaves this Mac, and the key is not kept anywhere else by the app. Using it again
-        means pasting it again from {k.where}.
-      </p>
+    <Confirm title={k.connect ? "Remove the sign-in to X?" : `Remove the ${k.title}?`} oncancel={() => (removingKey = null)}>
+      {#if k.connect}
+        <p>
+          Its file leaves this Mac, and the app posts nothing on X until you connect again. X keeps
+          the app among those your account allowed, until you take it away in X's settings.
+        </p>
+      {:else}
+        <p>
+          Its file leaves this Mac, and the key is not kept anywhere else by the app. Using it again
+          means pasting it again from {k.where}.
+        </p>
+      {/if}
       {#snippet actions()}
         <button onclick={() => (removingKey = null)}>Cancel</button>
         <button class="danger" onclick={() => removeKey(k)}>Remove</button>
@@ -875,6 +917,13 @@
   .item input[type="text"] {
     width: 96px;
     flex: none;
+  }
+
+  /* The Client ID of X is typed like a key, so its field is as wide as a
+     key's, not as a short setting's. */
+  .item input[type="text"].key {
+    width: auto;
+    flex: 0 1 240px;
   }
 
   /* The editorial brief and the house style are read whole, under their

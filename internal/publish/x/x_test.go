@@ -84,8 +84,11 @@ type fake struct {
 	reads int
 	since []string
 	forms []url.Values
-	// challenge is the hash of the verifier X was shown at Authorize.
+	// challenge is the hash of the verifier X was shown at Authorize,
+	// and refresh the one refresh token X takes now, the refreshes-th.
 	challenge string
+	refresh   string
+	refreshes int
 	lose      map[string]bool
 	auth      []string
 }
@@ -169,15 +172,20 @@ func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 		good = r.PostForm.Get("code") == "the-code" && r.PostForm.Get("redirect_uri") == "http://127.0.0.1:47817/x" &&
 			Challenge(r.PostForm.Get("code_verifier")) == f.challenge
 	case "refresh_token":
-		good = r.PostForm.Get("refresh_token") == "refresh-1"
+		good = r.PostForm.Get("refresh_token") == f.refresh && f.refresh != ""
 	}
 	if !good || r.PostForm.Get("client_id") != "client-id" {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"Value passed for the token was invalid."}`))
 		return
 	}
+	// A code and a refresh token are each taken once, and every answer
+	// gives the next refresh token.
 	f.challenge = ""
-	_, _ = w.Write([]byte(`{"token_type":"bearer","expires_in":7200,"access_token":"good-token","scope":"tweet.read tweet.write users.read offline.access","refresh_token":"refresh-1"}`))
+	f.refreshes++
+	f.refresh = fmt.Sprint("refresh-", f.refreshes)
+	_ = json.NewEncoder(w).Encode(map[string]any{"token_type": "bearer", "expires_in": 7200, "access_token": "good-token",
+		"scope": "tweet.read tweet.write users.read offline.access", "refresh_token": f.refresh})
 }
 
 func client(t *testing.T, f *fake) *X {
@@ -186,7 +194,7 @@ func client(t *testing.T, f *fake) *X {
 	t.Cleanup(srv.Close)
 	return &X{
 		Client: srv.Client(), Base: srv.URL,
-		Token: func() (string, error) { return "good-token", nil },
+		Token: func(context.Context) (string, error) { return "good-token", nil },
 		Now:   func() time.Time { return time.Date(2026, 12, 18, 13, 2, 0, 0, time.UTC) },
 	}
 }
@@ -281,7 +289,7 @@ func TestTheKeysAndARedirect(t *testing.T) {
 	t.Parallel()
 	f := &fake{}
 	x := client(t, f)
-	x.Token = func() (string, error) { return "old-token", nil }
+	x.Token = func(context.Context) (string, error) { return "old-token", nil }
 	if _, err := x.Post(context.Background(), "Hello", ""); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("a token X does not take gave %v", err)
 	}
@@ -311,7 +319,7 @@ func TestAnIDThatIsNoNumberIsRefused(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"id":"../users/42","text":"Hello"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	x := &X{Client: srv.Client(), Base: srv.URL, Token: func() (string, error) { return "t", nil }}
+	x := &X{Client: srv.Client(), Base: srv.URL, Token: func(context.Context) (string, error) { return "t", nil }}
 	if id, err := x.Post(context.Background(), "Hello", ""); err == nil {
 		t.Errorf("the ID %q was taken", id)
 	}
@@ -336,7 +344,7 @@ func TestNoCallCarriesAnIDThatIsNoNumber(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"id":"1000","text":"Hello"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	x := &X{Client: srv.Client(), Base: srv.URL, Token: func() (string, error) { return "t", nil }}
+	x := &X{Client: srv.Client(), Base: srv.URL, Token: func(context.Context) (string, error) { return "t", nil }}
 	ctx := context.Background()
 	if _, err := x.Post(ctx, "Hello", "../users/42"); err == nil {
 		t.Error("a reply to an ID that is no number was taken")
@@ -367,7 +375,7 @@ func TestAnAnswerTooLargeIsRefused(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"id":"1000","text":"` + strings.Repeat("a", answerMost) + `"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	x := &X{Client: srv.Client(), Base: srv.URL, Token: func() (string, error) { return "t", nil }}
+	x := &X{Client: srv.Client(), Base: srv.URL, Token: func(context.Context) (string, error) { return "t", nil }}
 	if id, err := x.Post(context.Background(), "Hello", ""); err == nil || !strings.Contains(err.Error(), "larger") {
 		t.Errorf("an answer over %d bytes gave %q, %v", answerMost, id, err)
 	}

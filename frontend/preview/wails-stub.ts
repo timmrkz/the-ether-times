@@ -146,9 +146,24 @@ const keyList = [
     where: "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only",
   },
   { kind: "kit", title: "Kit API key", where: "app.kit.com, Settings, Developer, a V4 API key" },
+  {
+    kind: "x-posting",
+    title: "X posting",
+    where: "console.x.com, your app's OAuth 2.0 Client ID under keys and tokens, with Read and write and the callback http://127.0.0.1:47817/x",
+    connect: true,
+  },
 ];
 const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
-const keysNow = () => keyList.map((k) => ({ ...k, saved: keysSaved.has(k.kind) }));
+const keysNow = () =>
+  keyList.map((k) => ({
+    connect: false,
+    ...k,
+    saved: keysSaved.has(k.kind),
+    account: k.kind === "x-posting" && keysSaved.has(k.kind) ? "ethertimes" : undefined,
+  }));
+// The sign-in to X under way, which X answers after a few seconds, as a
+// person signing in would, unless it is called off first.
+let connectingX: (() => void) | null = null;
 
 // The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
@@ -749,6 +764,26 @@ const Answers = {
       case "RemoveKey":
         keysSaved.delete(String(args[0]));
         return keysNow();
+      case "ConnectX": {
+        if (!/^[A-Za-z0-9._~+/=-]+$/.test(String(args[0]).trim())) {
+          throw new Error("that does not look like a Client ID. Copy the OAuth 2.0 Client ID from console.x.com, under your app's keys and tokens");
+        }
+        return new Promise<null>((done, fail) => {
+          const timer = setTimeout(() => {
+            connectingX = null;
+            keysSaved.add("x-posting");
+            done(null);
+          }, 3000);
+          connectingX = () => {
+            clearTimeout(timer);
+            fail(new Error("X sent no answer, so X is not connected"));
+          };
+        });
+      }
+      case "CancelConnectX":
+        connectingX?.();
+        connectingX = null;
+        return null;
 
       case "Models":
         return modelsNow();

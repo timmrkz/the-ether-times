@@ -117,16 +117,20 @@ export interface Budget {
   budget_micros: number;
 }
 
-// The five keys, see internal/keys.
-export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit";
+// The keys, see internal/keys: the five of the spec and the sign-in that
+// posts on X.
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit" | "x-posting";
 
-// One of the five keys, never with the key itself: only whether it is
-// there, in its file or the environment, see internal/keys.
+// One of the keys, never with the key itself: only whether it is there,
+// in its file or the environment, see internal/keys. A key the app makes
+// by connecting, connect, says the account it posts as.
 export interface KeyState {
   kind: KeyKind;
   title: string;
   where: string;
   saved: boolean;
+  connect: boolean;
+  account?: string;
 }
 
 export interface Check {
@@ -329,6 +333,9 @@ export const api = {
   keys: () => call<KeyState[]>("Keys"),
   saveKey: (kind: KeyKind, key: string) => call<void>("SaveKey", kind, key),
   removeKey: (kind: KeyKind) => call<void>("RemoveKey", kind),
+  // The sign-in to X, see xsignin.go: it returns once X sent Tim back.
+  connectX: (clientID: string) => call<void>("ConnectX", clientID),
+  cancelConnectX: () => call<void>("CancelConnectX"),
   // Updates, see updates.go.
   updates: () => call<UpdateState>("Updates"),
   followChannel: (channel: string) => call<void>("FollowChannel", channel),

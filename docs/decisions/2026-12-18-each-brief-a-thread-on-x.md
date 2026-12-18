@@ -155,17 +155,19 @@ publish/x   Count and Fit to X's weight, the sign-in, Post and Find
 keys        the X sign-in: the app's Client ID and the refresh token
 ```
 
-It is built in three pull requests, each one self-contained:
+It is built in four pull requests, each one self-contained:
 
 1. The words and the calls: `brief.Thread`, `internal/publish/x/` with
    its counting, cutting, posting and finding, the sign-in's page, code
    and tokens, and this record. Nothing calls it yet.
-2. Publishing: `Brief.Threads`, `Publisher.Share`, Connect X in
-   Settings, which listens on the callback address for the one answer
-   and keeps the tokens in a key file, the refresh before a token runs
-   out, the setting that turns it on, off by default, and the posts
-   counted in the X budget.
-3. The interface: the status and its panel, shown only when posting
+2. Connect X in Settings: the Client ID pasted, X's page opened in the
+   browser profile links open in, the one answer taken on the callback
+   address, and the sign-in kept in a key file of its own,
+   `keys.XPosting`, refreshed once when it runs out, the new pair kept
+   before it is used. Nothing posts yet.
+3. Publishing: `Brief.Threads`, `Publisher.Share`, the setting that
+   turns it on, off by default, and the posts counted in the X budget.
+4. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 
 ## What follows
