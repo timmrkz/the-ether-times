@@ -102,16 +102,19 @@ try {
   await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
   expect((await called("CopySubject")) === 1, "Copy the subject was not asked once");
 
-  say("The pointer on the email shows Copy in its top right corner, and a click copies the email and says Copied");
+  say("The pointer on the email shows the same copy button in its top right corner, an icon with no words, and a click copies the email and turns it into a check");
+  const copyEmail = page.locator(".pane .mail .copy");
+  expect((await copyEmail.evaluate((b) => getComputedStyle(b).opacity)) === "0", "the email's copy button shows with the pointer elsewhere");
   await page.locator(".pane .mail").hover({ position: { x: 40, y: 200 } });
-  await until(() => getComputedStyle(document.querySelector(".pane .copy-email")).opacity === "1");
-  await page.locator(".pane .copy-email").click();
-  await until(() => document.querySelector(".pane .copy-email")?.textContent.trim() === "Copied");
+  await until(() => getComputedStyle(document.querySelector(".pane .mail .copy")).opacity === "1");
+  expect((await copyEmail.textContent()).trim() === "", "the email's copy button has words, the subject's has none");
+  await page.getByRole("button", { name: "Copy the email", exact: true }).click();
+  await until(() => document.querySelector(".pane .mail .copy")?.getAttribute("aria-label") === "Copied");
   expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
-  say("Publish asks first, Mark the brief sent?, naming the failing check (one story where Settings asks for 8 to 12), and Cancel marks nothing");
+  say("Publish asks first, Sent on Substack?, naming the failing check (one story where Settings asks for 8 to 12), and Cancel marks nothing");
   await page.locator(".pane .head > button", { hasText: "Publish" }).click();
-  await page.locator("dialog", { hasText: "Mark the brief sent?" }).waitFor();
+  await page.locator("dialog", { hasText: "Sent on Substack?" }).waitFor();
   expect((await page.locator("dialog .failed li").count()) === 1, "the box does not name the failing check");
   expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Kit off");
   await page.locator("dialog button", { hasText: "Cancel" }).click();
@@ -123,7 +126,7 @@ try {
   await page.locator("dialog button.danger", { hasText: "Mark sent" }).click();
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Kit");
-  expect((await page.locator(".pane .copy-email").count()) === 0, "the copy buttons stay on a brief that went out");
+  expect((await page.locator(".pane .copy").count()) === 0, "the copy buttons stay on a brief that went out");
   expect(
     await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].every((b) => b.textContent.trim() !== "On the web")),
     "On the web is offered for a brief marked sent without its page",

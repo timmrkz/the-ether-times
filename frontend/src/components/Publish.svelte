@@ -155,13 +155,16 @@
 {#if asking}
   {@const at = asking.send_at}
   {@const scheduled = !markOnly && later(at, now())}
-  <Confirm title={markOnly ? "Mark the brief sent?" : "Publish the brief?"} oncancel={() => (asking = null)}>
+  <Confirm title={markOnly ? "Sent on Substack?" : "Publish the brief?"} oncancel={() => (asking = null)}>
     <!-- Where it goes and that it cannot be taken back, and nothing more
          unless it needs Tim: a check that fails, or two places that both
          email. The subject, the stories and the reading time are in the
          preview behind the box. -->
     {#if markOnly}
-      <p>Do it once you have sent it on Substack.</p>
+      <!-- The app cannot send on Substack nor see the post go, so Tim
+           says it went, which he found unclear worded as an order on 18
+           December 2026. -->
+      <p>The app can't send on Substack or see the post go out. Once you've sent it there, Mark sent closes the brief and links it to the post.</p>
     {:else}
       <p>To {placeWords(places)}. It can't be taken back.</p>
     {/if}

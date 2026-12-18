@@ -264,8 +264,15 @@
     <div class="mail">
       <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge)}></iframe>
       {#if substack}
-        <button class="copy-email" class:shown={onMail} class:copied={copied === "email"} onclick={() => copy("email")}
-          >{#if copied === "email"}<Icon name="check" size={14} />Copied{:else}<Icon name="copy" size={14} />Copy{/if}</button
+        <!-- The same button as the subject's, a copy icon that turns
+             into a check, with no words, as Tim asked on 18 December 2026. -->
+        <button
+          class="quiet copy corner"
+          class:shown={onMail}
+          class:copied={copied === "email"}
+          aria-label={copied === "email" ? "Copied" : "Copy the email"}
+          onclick={() => copy("email")}
+          >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
         >
       {/if}
     </div>
@@ -355,8 +362,7 @@
     opacity: 1;
   }
 
-  .copy.copied,
-  .copy-email.copied {
+  .copy.copied {
     color: var(--ok);
   }
 
@@ -367,21 +373,15 @@
     display: flex;
   }
 
-  .copy-email {
+  .copy.corner {
     position: absolute;
     top: var(--gap);
     right: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    opacity: 0;
   }
 
-  .mail:hover .copy-email,
-  .copy-email.shown,
-  .copy-email:hover,
-  .copy-email:focus-visible,
-  .copy-email.copied {
+  .mail:hover .copy.corner,
+  .copy.corner.shown,
+  .copy.corner:hover {
     opacity: 1;
   }
 
