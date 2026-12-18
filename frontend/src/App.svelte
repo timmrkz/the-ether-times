@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { keymap } from "./lib/keymap.svelte";
-  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
+  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onKeys } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { buildName, updatesDot, updates } from "./lib/updates.svelte";
   import { models, settingsDot } from "./lib/downloads.svelte";
@@ -165,7 +165,10 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(updatesDot(update));
-  const settingsMark = $derived(settingsDot(models.state));
+  // Whether a sign-in to X waits for X, heard from the start like the
+  // models, see xsignin.go.
+  let xConnecting = $state(false);
+  const settingsMark = $derived(settingsDot(models.state, xConnecting));
   // Work running out of sight, as Settings shows a model downloading:
   // Sources while Find sources runs, Today while a collection runs or
   // the stories are worked on, see pulses.
@@ -236,6 +239,7 @@
     // The models and their downloads, heard from the start, so Settings
     // opened during a download picks it up, see lib/downloads.svelte.ts.
     const noModels = models.listen();
+    const noKeys = onKeys((k) => (xConnecting = k.some((key) => key.connecting)));
     // Check for Updates in the app menu shows the answer where it is kept.
     const noShowUpdates = onShowUpdates(() => nav.go({ name: "updates" }));
     // The question lasts as long as the Go side waits for the second
@@ -265,6 +269,7 @@
       noUndo();
       noUpdates();
       noModels();
+      noKeys();
       noShowUpdates();
     };
   });

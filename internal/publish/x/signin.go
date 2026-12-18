@@ -139,6 +139,19 @@ func (x *X) Refresh(ctx context.Context, clientID, refresh string) (Tokens, erro
 	})
 }
 
+// Revoke tells X to take token, a refresh or an access token of the app
+// clientID, no more, so a copy of the sign-in left in a backup posts
+// nothing. X answers 200 for a token it knew and for one it did not.
+func (x *X) Revoke(ctx context.Context, clientID, token string) error {
+	form := url.Values{"token": {token}, "client_id": {clientID}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, x.address("/2/oauth2/revoke", nil), strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return x.do(req, nil)
+}
+
 // token asks X's token address for tokens with form.
 func (x *X) token(ctx context.Context, form url.Values) (Tokens, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, x.address("/2/oauth2/token", nil), strings.NewReader(form.Encode()))

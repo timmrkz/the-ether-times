@@ -68,6 +68,7 @@ const (
 	previewEvent          event[review.Preview] = "preview"
 	researchEvent         event[Researching]    = "research"
 	draftingEvent         event[Drafting]       = "drafting"
+	keysEvent             event[[]KeyState]     = "keys"
 )
 
 // tellWindow hands every part of the Go side that tells the window by
