@@ -386,7 +386,7 @@ func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []in
 		handles = append(handles, fmt.Sprintf("https://x.com/a%d", i))
 	}
 	ids := add(t, st, store.KindX, handles...)
-	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel,
+	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel, PerHost: parallel,
 		Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: xLike}}}
 	return col, st, c, ids
 }
@@ -916,5 +916,70 @@ func TestACollectOverMidnightKeepsTheBriefOnItsDay(t *testing.T) {
 	}
 	if day := b.Day().Format(time.DateOnly); day != "2026-12-10" {
 		t.Errorf("the brief is on %s, want 2026-12-10, the day Collect was pressed", day)
+	}
+}
+
+// The sources that took longest in the collections their health keeps
+// are read first, so a collection does not end waiting for a slow one
+// started last, issue 190. One never read keeps its place.
+func TestTheSlowestSourcesAreReadFirst(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindFeed, "https://a.example/feed", "https://b.example/feed", "https://c.example/feed", "https://d.example/feed")
+	took := map[int64][]time.Duration{ids[1]: {time.Second, 16 * time.Second}, ids[2]: {2 * time.Second}, ids[3]: {500 * time.Millisecond}}
+	if err := st.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			for _, t := range took[s.ID] {
+				s.Health = append(s.Health, store.Collection{At: start.Add(-24 * time.Hour), Took: t})
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var order []string
+	col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		mu.Lock()
+		order = append(order, req.Source.Address)
+		mu.Unlock()
+		return sources.Result{}, nil
+	})}}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://b.example/feed", "https://c.example/feed", "https://d.example/feed", "https://a.example/feed"}
+	if !slices.Equal(order, want) {
+		t.Errorf("read %q, want %q", order, want)
+	}
+}
+
+// A host is asked by at most PerHost sources at once, and the readers go
+// on to the sources of other hosts meanwhile, the next in order first.
+func TestAHostIsAskedByAtMostFourAtOnce(t *testing.T) {
+	var round []store.Source
+	for i := range 6 {
+		round = append(round, store.Source{ID: int64(i + 1), Address: fmt.Sprintf("https://x.com/a%d", i)})
+	}
+	round = append(round, store.Source{ID: 7, Address: "https://github.com/ethereum/EIPs"}, store.Source{ID: 8, Address: "https://www.X.com/b"})
+	l := newLine(round, PerHost)
+	var taken []int64
+	for {
+		l.mu.Lock()
+		s, ok := l.next()
+		l.mu.Unlock()
+		if !ok {
+			break
+		}
+		taken = append(taken, s.ID)
+	}
+	if want := []int64{1, 2, 3, 4, 7}; !slices.Equal(taken, want) {
+		t.Errorf("took %v at once, want %v: four of x.com and the one of GitHub", taken, want)
+	}
+	l.done(round[0])
+	l.mu.Lock()
+	s, ok := l.next()
+	l.mu.Unlock()
+	if !ok || s.ID != 5 {
+		t.Errorf("once one of x.com is read, the next taken is %d, %v, want 5", s.ID, ok)
 	}
 }

@@ -34,11 +34,14 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,8 +56,15 @@ import (
 const Kept = 60 * 24 * time.Hour
 
 // Parallel is how many sources are read at once when the collector does
-// not say.
-const Parallel = 4
+// not say, and PerHost how many of them at most from one host, so the 51
+// X accounts and the 20 repositories on GitHub of Tim's sources are
+// never asked more than 4 at a time, as before. With 4 at a time a
+// Collect of 124 sources took 28 s in Tim's logs of 17 December 2026,
+// issue 190.
+const (
+	Parallel = 8
+	PerHost  = 4
+)
 
 // Kind is one kind of source: how the collection reads it, and how what
 // Tim types becomes one. Everything about the kind itself comes from its
@@ -161,8 +171,9 @@ type Collector struct {
 	// Budgets holds the months of the paid APIs, the app's one holder,
 	// see Budgets. A collection with none holds them alone.
 	Budgets *Budgets
-	// Parallel is how many sources are read at once, Parallel when 0.
-	Parallel int
+	// Parallel is how many sources are read at once, Parallel when 0,
+	// and PerHost how many of them from one host, PerHost when 0.
+	Parallel, PerHost int
 	// Wait waits d before a source that failed is asked again, or until
 	// ctx is done, and then says ctx's error. The app hands in Sleep. Nil
 	// asks again at once.
@@ -289,6 +300,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			}
 		}
 	})
+	// The slowest first, so the collection does not end waiting for one
+	// slow source started last, as it waited 16 s for Ethproofs, added
+	// last, issue 190. A source never read keeps its place.
+	slices.SortStableFunc(due, func(a, b store.Source) int { return cmp.Compare(slowest(b), slowest(a)) })
 	w := &writer{c: c, brief: brief.ID, at: now, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
 	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
@@ -297,9 +312,12 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		budgets = &Budgets{Store: c.Store}
 	}
 
-	parallel := c.Parallel
+	parallel, perHost := c.Parallel, c.PerHost
 	if parallel <= 0 {
 		parallel = Parallel
+	}
+	if perHost <= 0 {
+		perHost = PerHost
 	}
 	// Every due source is read once. One that failed in a way that may
 	// pass is asked again once the others are read, after a wait that
@@ -310,7 +328,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		if try > 0 && c.Wait != nil && c.Wait(ctx, Waits[try-1]) != nil {
 			break
 		}
-		round = c.readAll(ctx, p, round, try, parallel)
+		round = c.readAll(ctx, p, round, try, parallel, perHost)
 	}
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
@@ -365,14 +383,19 @@ type pass struct {
 // gave as soon as it is read, try being how many times each was asked
 // before. It gives the sources to ask again: those that failed in a way
 // that may pass, while waits are left and MostRetried allows, see again.
-func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel int) []store.Source {
+func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
 	var later []store.Source
-	work := make(chan store.Source)
+	l := newLine(round, perHost)
 	var wg sync.WaitGroup
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
-			for src := range work {
+			for {
+				src, ok := l.take(ctx)
+				if !ok {
+					return
+				}
 				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen)
+				l.done(src)
 				if c.again(ctx, p, src, r, try) {
 					p.mu.Lock()
 					later = append(later, src)
@@ -390,18 +413,6 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 			}
 		})
 	}
-feed:
-	for _, src := range round {
-		if ctx.Err() != nil {
-			break
-		}
-		select {
-		case work <- src:
-		case <-ctx.Done():
-			break feed
-		}
-	}
-	close(work)
 	wg.Wait()
 	// In the order the collection read them, so the next round reads
 	// them in it too.
@@ -411,6 +422,80 @@ feed:
 	}
 	slices.SortFunc(later, func(a, b store.Source) int { return order[a.ID] - order[b.ID] })
 	return later
+}
+
+// slowest is the longest the source took to read in the collections its
+// health keeps, the time it is read in again most likely.
+func slowest(s store.Source) time.Duration {
+	var most time.Duration
+	for _, c := range s.Health {
+		most = max(most, c.Took)
+	}
+	return most
+}
+
+// line is the sources of a round still to read, in order, and how many
+// are being read from each host, so a host is asked by at most perHost
+// at once and the readers go on to other hosts meanwhile.
+type line struct {
+	mu      sync.Mutex
+	free    *sync.Cond
+	left    []store.Source
+	busy    map[string]int
+	perHost int
+}
+
+func newLine(round []store.Source, perHost int) *line {
+	l := &line{left: slices.Clone(round), busy: map[string]int{}, perHost: perHost}
+	l.free = sync.NewCond(&l.mu)
+	return l
+}
+
+// take gives the next source to read, the first whose host is asked by
+// fewer than perHost, and waits while every one left is on a host that
+// many read. It gives none once the round is read or ctx is done.
+func (l *line) take(ctx context.Context) (store.Source, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for {
+		if ctx.Err() != nil || len(l.left) == 0 {
+			return store.Source{}, false
+		}
+		if s, ok := l.next(); ok {
+			return s, true
+		}
+		// A source being read ends, with ctx done too, and says so.
+		l.free.Wait()
+	}
+}
+
+// next takes the first source left whose host has room, l.mu held.
+func (l *line) next() (store.Source, bool) {
+	for i, s := range l.left {
+		if h := hostOf(s.Address); l.busy[h] < l.perHost {
+			l.left = slices.Delete(l.left, i, i+1)
+			l.busy[h]++
+			return s, true
+		}
+	}
+	return store.Source{}, false
+}
+
+// done says src is read, so its host has room again.
+func (l *line) done(src store.Source) {
+	l.mu.Lock()
+	l.busy[hostOf(src.Address)]--
+	l.mu.Unlock()
+	l.free.Broadcast()
+}
+
+// hostOf is the host a source's address names, the address itself when
+// it names none.
+func hostOf(address string) string {
+	if u, err := url.Parse(address); err == nil && u.Host != "" {
+		return strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	}
+	return address
 }
 
 // again says src, which r read on its try+1th ask, is to be asked again
