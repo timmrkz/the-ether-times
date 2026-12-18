@@ -414,7 +414,7 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 // stability": it says who reads, that a term is explained or left out,
 // and that a sentence only saying something matters is filler. What a
 // blurb tells after what happened is its angle's, see
-// TestTheDraftsOfARoundTellFactsOfTheirOwn.
+// TestTheDraftingAsksEachDraftForFactsOfItsOwn.
 func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 	t.Parallel()
 	ask := func(words int) string {
@@ -697,7 +697,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.HasSuffix(a.User, "Write 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works, as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what came just before it, never a cause of your own\n") {
+	if !strings.HasSuffix(a.User, "Write 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works, as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
@@ -782,13 +782,13 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	}
 }
 
-// The drafts of a round share no plan, so they share no facts but the
-// one the story is about, and none ends on a meaning the items do not
-// state: told what happened, what it is and why it matters, every draft
+// The drafting gives the drafts of a round no plan in common, asks each
+// for facts of its own past the one the story is about, and asks none
+// to end on a meaning the items do not state: told what happened, what it is and why it matters, every draft
 // of a round said the same things in that order, report of 17 December
 // 2026, issue 203. A data story's angles each ask for a number of their
 // own of the finding, under the same keys.
-func TestTheDraftsOfARoundTellFactsOfTheirOwn(t *testing.T) {
+func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	items := map[string]store.Item{
@@ -796,12 +796,12 @@ func TestTheDraftsOfARoundTellFactsOfTheirOwn(t *testing.T) {
 		"n": {ID: "n", URL: "https://news.example/circle", Kind: "article", Text: "Circle sets 31 March 2027 to make its keys safe from quantum computers."},
 	}
 	news := DraftAsk(store.Story{ID: "n", Items: []string{"n"}}, "Brief.", "Style.", "", Angles[:4], 40, day, items, nil, "", nil)
-	for _, plan := range []string{"First what happened", "why it matters and for whom"} {
+	for _, plan := range []string{"First what happened", "why it matters and for whom", "Its first sentence says what happened"} {
 		if strings.Contains(news.System, plan) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"each carries facts of its own", "End on a fact the items state", "never with a guess"} {
+	for _, rule := range []string{"each carries facts of its own", "never one made up", "End on a fact the items state", "never with a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}
