@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -23,14 +22,29 @@ const (
 // fakeBuilder is a builder that runs nothing: it answers the newest commit
 // it is told, and a build of it, or the failure it is told. hold, when set,
 // keeps each build in hand until it is closed, and started hears each
-// build begin.
+// build begin. pulls is the open pull requests GitHub's API answers, pull
+// request 20 of this repository when it is nil, or openFail.
 type fakeBuilder struct {
-	mu      sync.Mutex
-	newest  string
-	fail    error
-	built   []string
-	hold    chan struct{}
-	started chan string
+	mu       sync.Mutex
+	newest   string
+	fail     error
+	built    []string
+	hold     chan struct{}
+	started  chan string
+	pulls    []build.Pull
+	openFail error
+}
+
+func (f *fakeBuilder) Open(context.Context) ([]build.Pull, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.openFail != nil {
+		return nil, f.openFail
+	}
+	if f.pulls == nil {
+		return []build.Pull{{Number: 20, Title: "twenty", Head: pushed, Ours: true}}, nil
+	}
+	return slices.Clone(f.pulls), nil
 }
 
 func (f *fakeBuilder) Newest(context.Context, string) (string, error) {
@@ -155,20 +169,92 @@ func TestABuildThatFailedIsNotMadeAgainByItself(t *testing.T) {
 	}
 }
 
-// A pull request is built only when the channel list names it with a
-// claim of the update key, which a fork's pull request never has.
-func TestAPullRequestWithoutAClaimIsNotBuilt(t *testing.T) {
+// A pull request is built only when GitHub's API says its branch is in
+// this repository, which a fork's never is, whatever the channel list
+// says.
+func TestAPullRequestFromAForkIsNotBuilt(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
-	f := &fakeBuilder{newest: pushed}
+	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{{Number: 20, Title: "twenty", Head: pushed}}}
 	c := buildingAs(t, cs, f, "pr-20")
-	// A list signed with another key: its claims are nobody's.
-	other := newChannelServer(t)
-	c.src.Key = other.key.Public().(ed25519.PublicKey)
 	c.checkNow()
-	if s := c.State(); s.Phase != "failed" || !strings.Contains(s.Problem, "not one of this repository's own") || len(f.builds()) != 0 {
+	if s := c.State(); s.Phase != "gone" || len(f.builds()) != 0 {
 		t.Errorf("%+v, built %v", c.State(), f.builds())
 	}
+	if got := channelIDs(c.State()); got != "main" {
+		t.Errorf("built here, the page lists %s", got)
+	}
+}
+
+// Built here, the page lists the open pull requests GitHub's API names,
+// whether a build of them was published or not, and builds one: on 18
+// December 2026 the workflows had used up their calls to GitHub, no build
+// of pull request 209 was published, and Tim could not pick it. From
+// GitHub, the page lists the channel list as it did.
+func TestAPullRequestWithNoBuildPublishedIsBuiltHere(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{
+		{Number: 209, Title: "Keep a brief that did not go out on its own day", Head: pushed, Ours: true},
+		{Number: 208, Title: "From a fork", Head: pushed},
+	}}
+	c := buildingAs(t, cs, f, "main")
+	c.checkNow()
+	if got := channelIDs(c.State()); got != "main pr-209" {
+		t.Errorf("built here, the page lists %s", got)
+	}
+	if err := c.Follow("pr-209"); err != nil {
+		t.Fatal(err)
+	}
+	s := waitDone(t, c, "pr-209 ready", func(s UpdateState) bool { return s.Phase == "ready" && s.Follows == "pr-209" })
+	if s.Next != "0.4.0-pr209.9f8e7d6" {
+		t.Errorf("%+v", s)
+	}
+
+	if err := c.SetMode(""); err != nil {
+		t.Fatal(err)
+	}
+	s = waitDone(t, c, "from GitHub", func(s UpdateState) bool { return s.Mode == "" && s.Phase != "checking" })
+	if got := channelIDs(s); got != "main" || s.Gone != "pr-209" {
+		t.Errorf("from GitHub, the page lists %s and has gone %q", got, s.Gone)
+	}
+}
+
+// A pull request GitHub's API no longer names as open has been merged or
+// closed, and nothing is built of it.
+func TestAPullRequestNoLongerOpenIsNotBuilt(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.merged = []string{"pr-20"}
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{}}
+	c := buildingAs(t, cs, f, "pr-20")
+	c.checkNow()
+	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || s.Ended != "merged" || len(f.builds()) != 0 {
+		t.Errorf("%+v, built %v", s, f.builds())
+	}
+}
+
+// Whether a pull request conflicts with main only the channel list says,
+// and built here the page says so too.
+func TestAPullRequestThatConflictsSaysSoBuiltHere(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.conflict = map[string]bool{"pr-20": true}
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "main")
+	c.checkNow()
+	s := c.State()
+	if len(s.Channels) != 2 || s.Channels[1].ID != "pr-20" || !s.Channels[1].Conflict {
+		t.Errorf("listed %+v", s.Channels)
+	}
+}
+
+func channelIDs(s UpdateState) string {
+	var ids []string
+	for _, ch := range s.Channels {
+		ids = append(ids, ch.ID)
+	}
+	return strings.Join(ids, " ")
 }
 
 // Picking the mode keeps it and looks at once, the new way, and a Mac
@@ -325,30 +411,30 @@ func TestANewerCommitThatDoesNotBuildIsSaidBesideTheReadyOne(t *testing.T) {
 }
 
 // Whether a pull request is this repository's own never changes, so one
-// found to be is built while the list cannot be read, when Actions, which
-// writes the list, is down and the build here is all there is. One never
-// found to be is not.
-func TestAPullRequestFoundOursIsBuiltWhileTheListIsDown(t *testing.T) {
+// found to be is built while GitHub's API cannot be asked, and the build
+// here is all there is. One never found to be is not. The channel list
+// plays no part: built here, a pull request is built while the list is
+// down too.
+func TestAPullRequestFoundOursIsBuiltWhileTheAPIIsDown(t *testing.T) {
 	cs := newChannelServer(t)
-	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
-	f := &fakeBuilder{newest: pushed}
-	c := buildingAs(t, cs, f, "pr-20")
-	c.checkNow()
 	cs.mu.Lock()
 	cs.status = http.StatusServiceUnavailable
 	cs.mu.Unlock()
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "pr-20")
+	c.checkNow()
 	later := "2222222" + pushed[7:]
 	f.mu.Lock()
-	f.newest = later
+	f.newest, f.openFail = later, errors.New("GitHub answered 403 Forbidden to the open pull requests")
 	f.mu.Unlock()
 	c.checkNow()
 	if s := c.State(); s.Phase != "ready" || s.NextCommit != later {
-		t.Errorf("with the list down: %+v, built %v", s, f.builds())
+		t.Errorf("with the API down: %+v, built %v", s, f.builds())
 	}
 
-	other := buildingAs(t, cs, &fakeBuilder{newest: pushed}, "pr-20")
+	other := buildingAs(t, cs, &fakeBuilder{newest: pushed, openFail: errors.New("GitHub answered 403 Forbidden")}, "pr-20")
 	other.checkNow()
-	if s := other.State(); s.Phase != "failed" {
-		t.Errorf("a pull request never found ours was built with the list down: %+v", s)
+	if s := other.State(); s.Phase != "failed" || len(other.builder.(*fakeBuilder).builds()) != 0 {
+		t.Errorf("a pull request never found ours was built with the API down: %+v", s)
 	}
 }

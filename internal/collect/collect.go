@@ -289,7 +289,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			}
 		}
 	})
-	w := &writer{c: c, brief: brief.ID, seen: seen, linked: linked(brief), told: told, total: len(due)}
+	w := &writer{c: c, brief: brief.ID, at: now, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
 	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
@@ -525,6 +525,10 @@ type writer struct {
 	seen  map[string]bool
 	// linked is where each finding of the open brief links to, by ID.
 	linked map[string]string
+	// at is when the collection started, what the brief's window ends
+	// at, so a Collect that runs over midnight leaves the brief on the
+	// day it was pressed, see store.Brief.Over.
+	at     time.Time
 	done   int
 	result Result
 	err    error
@@ -572,8 +576,8 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 				}
 			}
 			b.Items = append(b.Items, fresh...)
-			if r.at.After(b.Window.To) {
-				b.Window.To = r.at
+			if w.at.After(b.Window.To) {
+				b.Window.To = w.at
 			}
 			return nil
 		})

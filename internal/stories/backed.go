@@ -194,7 +194,7 @@ func (e *Editor) checked(ctx context.Context, set settings, want int, r *Result,
 	// Drafts, issue 187.
 	again, err := e.roundFrom(ctx, set, len(drafts), r, before, good, func(angles []Angle) Ask {
 		a := ask(angles)
-		a.User += unbackedSaid(said)
+		a = a.add(unbackedSaid(said))
 		a.Think = 0
 		return a
 	})

@@ -519,7 +519,7 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 // Queue puts the story in Queued, out of the brief, as Q, the Queue
 // button and a drop on Queued's tab do, whatever the judge says of it.
 // It waits there, and the next brief starts with it once this one went
-// out, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
+// out or its day is over, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
 // Queue, Reject and Reopen also reach a story the newest brief did not
 // send once it went out, so a story found in Rejected after Publish is
 // queued for the next brief, as Tim asked on 15 December 2026, see

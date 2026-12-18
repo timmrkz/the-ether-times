@@ -58,12 +58,44 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 }
 
 // sourcesText is what a draft is written from and checked against: the
-// story's research file once research found a fact, which already holds
-// what its items say and the pages behind them, or else its items.
+// story's research file once research found a fact, which holds what
+// its items say and the pages behind them, or else its items. The
+// newest finding, the numbers a dashboard shows, is read beside the
+// research too, see numbersText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	if file := ResearchFile(s.Found()); file != "" {
-		return "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
+		return numbersText(s, items, names) + "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file
 	}
 	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items)))
+}
+
+// numbersRule is what the drafting of a data story, every item a
+// finding, is told: its drafts say the change the finding states, with
+// the finding's numbers. Told to say the dashboard's numbers, the drafts
+// could take another number of the same page, BOB's fall of 7.47 % in a
+// day, for the finding's 83 % in a week. A story of news with a finding
+// grouped into it is told nothing, so the news leads. Only the drafting
+// reads it: the fact check says nothing of what a draft leaves out.
+const numbersRule = "\nThis is a data story. Every draft says early on the change the finding states, with the finding's own numbers, before any other number of the same dashboard.\n"
+
+// numbersText is the newest finding of s, the numbers a dashboard shows,
+// as a researched story is drafted and checked from it beside its
+// research file. Empty for a story with none. The newest finding of a
+// place holds the others' days, see newestSeries, so one is read.
+// Research once read the dashboard only as it stood that day, so from
+// the research file alone none of BOB's 8 drafts had its 83 % fall in
+// a week and none of Convex's 12 its 48 % rise, report of 17 December
+// 2026.
+func numbersText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
+	var newest store.Item
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" && (newest.ID == "" || it.At.After(newest.At)) {
+			newest = it
+		}
+	}
+	if newest.ID == "" {
+		return ""
+	}
+	return "The story's numbers, the finding of a dashboard:\n\n" + storyText(store.Story{Items: []string{newest.ID}}, items, names, drafted(1)) + "\n"
 }
