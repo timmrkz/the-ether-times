@@ -200,6 +200,11 @@ type Progress struct {
 	// Last is the source read in this step and how its reading went,
 	// for the app's log. Its Source is 0 in the first, before any read.
 	Last Outcome `json:"-"`
+	// New is the items the source read in this step brought that the
+	// brief did not have, as they were written into it, so the
+	// embedding model is asked about them while the other sources are
+	// read, see stories.Ahead.
+	New []store.Item `json:"-"`
 }
 
 // Outcome is how one source's reading went: the line it adds to the
@@ -707,7 +712,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		w.result.Failed++
 	}
 	if w.told != nil {
-		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found,
+		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found, New: fresh,
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
 				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
 	}

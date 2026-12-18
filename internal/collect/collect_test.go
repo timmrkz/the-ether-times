@@ -159,6 +159,11 @@ func TestASecondCollectionFindsNothingNew(t *testing.T) {
 			t.Errorf("a step says %+v of its source", p.Last)
 		}
 		named = append(named, p.Last.Source)
+		// And the items it brought, as written, so the embedding model is
+		// asked about them while the other source is read, issue 191.
+		if len(p.New) != 2 || p.New[0].Source != p.Last.Source || p.New[1].Source != p.Last.Source {
+			t.Errorf("a step tells the new items %+v of source %d", p.New, p.Last.Source)
+		}
 	}
 	if slices.Sort(named); !slices.Equal(named, ids) {
 		t.Errorf("the steps named the sources %v, want %v", named, ids)

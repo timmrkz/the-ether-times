@@ -144,6 +144,9 @@ type Editor struct {
 	// read as another's.
 	Embed    Embed
 	Embedder string
+	// Hold starts the embedding model for the texts of a whole Collect,
+	// see Ahead, nil to ask each through Embed.
+	Hold Hold
 }
 
 // settings are what the editor reads of Settings for one run.

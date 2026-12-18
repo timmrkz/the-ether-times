@@ -49,6 +49,23 @@ func (s *EtherTimes) editor() *stories.Editor {
 			theLog.line(zerolog.InfoLevel, "stories").Int("texts", len(texts)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model answered")
 			return points, err
 		}
+		// While a Collect reads its sources the model is started once and
+		// asked about each source's new items, see stories.Ahead. Each
+		// answer is a line of the log, held marking it as one of those.
+		e.Hold = func(ctx context.Context) (stories.Embed, func(), error) {
+			started := time.Now()
+			m, err := eng.StartEmbedding(ctx, opts.LLMServer)
+			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model started for the collection")
+			if err != nil {
+				return nil, nil, err
+			}
+			return func(ctx context.Context, texts []string) ([][]float32, error) {
+				started := time.Now()
+				points, err := m.Embed(ctx, texts)
+				theLog.line(zerolog.InfoLevel, "stories").Int("texts", len(texts)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Bool("held", true).Msg("the embedding model answered")
+				return points, err
+			}, m.Stop, nil
+		}
 	}
 	if !s.hasModel(opts) {
 		return e

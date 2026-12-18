@@ -624,3 +624,55 @@ func TestKeepEndPutsEachStepsTimeWithItsUnits(t *testing.T) {
 		t.Errorf("kept took %v and units %v, want %v and %v", end.Took, end.Units, wantTook, wantUnits)
 	}
 }
+
+// pointsOf is an embedding model that gives every text the same point,
+// and counts the texts it was asked about.
+type pointsOf struct {
+	mu    sync.Mutex
+	asked int
+}
+
+func (p *pointsOf) embed(_ context.Context, texts []string) ([][]float32, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.asked += len(texts)
+	out := make([][]float32, len(texts))
+	for i := range out {
+		out[i] = []float32{1, 0}
+	}
+	return out, nil
+}
+
+// A collection asks the embedding model about each source's new items
+// as it is read, on one start of the model, stopped once they are
+// answered, and grouping then asks it nothing more. Collect says
+// Grouping while the last of them are answered, since that wait was
+// grouping's, issue 191.
+func TestTheEmbeddingModelIsAskedWhileTheSourcesAreRead(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	s, heard, mu, idle := collectingWith(t, h)
+	ahead, grouping := &pointsOf{}, &pointsOf{}
+	starts, stops := 0, 0
+	s.collecting.editor = func() *stories.Editor {
+		return &stories.Editor{Store: s.store.data, Embed: grouping.embed, Embedder: "qwen3",
+			Hold: func(context.Context) (stories.Embed, func(), error) {
+				starts++
+				return ahead.embed, func() { stops++ }, nil
+			}}
+	}
+	s.Collect()
+	<-h.asked
+	close(h.let)
+	ended(t, s, idle)
+	if ahead.asked == 0 || grouping.asked != 0 {
+		t.Errorf("asked %d texts while reading and %d while grouping, want them all while reading", ahead.asked, grouping.asked)
+	}
+	if starts != 1 || stops != 1 {
+		t.Errorf("the model started %d times and stopped %d, want once each", starts, stops)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.ContainsFunc(*heard, func(c Collecting) bool { return c.Running && c.Stage == stories.StageGroup }) {
+		t.Errorf("Collect never said Grouping: %+v", *heard)
+	}
+}

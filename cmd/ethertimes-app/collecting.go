@@ -199,10 +199,19 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// so the next run's rule fills by the share each step takes.
 	var laps istore.Laps
 	defer func() { c.keepEnd(&end, laps.End(time.Now()), laps.Units()) }()
+	// Made once for the run, before the reading, so the embedding model
+	// is asked about each source's new items while the others are read.
+	var ed *stories.Editor
+	if c.editor != nil {
+		ed = c.editor()
+	}
 	if collecting {
 		laps.At(stepRead, time.Now())
-		end = c.collect(ctx)
+		var brief string
+		ahead := ed.Ahead(ctx)
+		end, brief = c.collect(ctx, ahead)
 		laps.Count(stepRead, end.Sources)
+		c.keepAhead(ahead, brief, &laps, !end.Stopped && end.Error == "")
 		if end.Stopped || end.Error != "" {
 			return
 		}
@@ -214,7 +223,35 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	if collecting {
 		c.age()
 	}
-	c.edit(ctx, &end, &laps)
+	c.edit(ctx, ed, &end, &laps)
+}
+
+// keepAhead waits for the embedding model to answer the last of the
+// texts the collection asked it ahead, and keeps the points with the
+// brief, where grouping finds them, see stories.Ahead. The wait is
+// grouping's, so Collect says Grouping through it when the work goes on
+// to group. A collection stopped keeps what was answered, for Continue.
+func (c *collecting) keepAhead(ahead *stories.Ahead, brief string, laps *istore.Laps, grouping bool) {
+	if ahead == nil {
+		return
+	}
+	started := time.Now()
+	if grouping {
+		laps.At(stories.StageGroup, started)
+		c.mu.Lock()
+		c.state.Stage = stories.StageGroup
+		c.state.Units = laps.Units()
+		c.unlockTell()
+	}
+	made := ahead.Keep(brief)
+	if made.Asked == 0 {
+		return
+	}
+	ev := theLog.line(zerolog.InfoLevel, "stories").Int("asked", made.Asked).Int("kept", made.Kept).Int64("ms", time.Since(started).Milliseconds())
+	if made.Failed != "" {
+		ev = ev.Str("error", made.Failed)
+	}
+	ev.Msg("the embedding model's points of the new items were made while the sources were read")
 }
 
 // stepRead is how Took names the reading of the sources, the step before
@@ -286,7 +323,7 @@ func (c *collecting) age() {
 }
 
 // collect is one collection, and how it ended.
-func (c *collecting) collect(ctx context.Context) CollectionEnd {
+func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (CollectionEnd, string) {
 	started := time.Now()
 	theLog.line(zerolog.InfoLevel, "collect").Msg("a collection starts")
 	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
@@ -303,6 +340,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 			return
 		}
 		logRead(p.Last)
+		ahead.Add(p.New)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
 		c.unlockTell()
@@ -319,18 +357,17 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		Int("carried", res.Carried).Int("forgot", res.Forgot).Int("failed", res.Failed).Int("followed", res.Followed.Read).
 		Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
-	return end
+	return end, res.Brief
 }
 
 // edit is the work after a collection: the stories grouped and judged,
 // see stories.Editor, said in end, and the stories that wait queued,
 // see autoQueue.
-func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
-	if c.editor == nil {
+func (c *collecting) edit(ctx context.Context, ed *stories.Editor, end *CollectionEnd, laps *istore.Laps) {
+	if ed == nil {
 		return
 	}
 	started := time.Now()
-	ed := c.editor()
 	res, err := ed.Run(ctx, func(p stories.Progress) {
 		c.mu.Lock()
 		c.state.Stage, c.state.StageDone, c.state.StageTotal, c.state.Working = p.Stage, p.Done, p.Total, p.Stories
