@@ -40,6 +40,11 @@ type Map struct {
 	// Kept is the answers of the site the reader asks for only about
 	// once a day, by their address, cut to what it reads of them.
 	Kept map[string]Kept `json:"kept,omitempty"`
+	// Series is what a site of prices keeps of each place, by its key:
+	// an asset's daily closes since it was listed, grown by the days it
+	// lacks at each collection. See the decision record
+	// 2026-12-18-prices-read-from-exchanges.md.
+	Series map[string]Series `json:"series,omitempty"`
 }
 
 // Kept is one answer kept on a map: when it was read, and what the
