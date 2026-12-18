@@ -1,0 +1,666 @@
+package data
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// A site of prices is an exchange: its places are the assets it lists
+// against the dollar that DefiLlama counts as Ethereum's, all of them
+// read at every collection rather than walked, and each asset's daily
+// closes kept on the site's map from the day it was listed, so a
+// collection asks only for the days it lacks. What stands out in them
+// is told by the rules of a dashboard's numbers, read as prices are, see
+// the decision record 2026-12-18-prices-read-from-exchanges.md.
+
+// A venue is how an exchange is asked: the address of every product's
+// last day, read into a quote for each asset by its symbol, the address
+// of a product's daily candles over a span, the most candles one call
+// gives. The site's kind "price" reads the candles and names a
+// product's page.
+type venue struct {
+	stats   string
+	quotes  func(doc []byte) (map[string]quote, error)
+	candles func(product string, from, to time.Time) string
+	most    int
+	// every is the time kept between two calls for candles, under the
+	// exchange's limit of requests.
+	every time.Duration
+}
+
+// A quote is an exchange's product of an asset against the dollar, and
+// its last price.
+type quote struct {
+	product string
+	last    float64
+}
+
+// The addresses the asset list is read from: DefiLlama's protocols, its
+// index of chains, its chains with their tokens, and its prices.
+const (
+	llamaAll         = "https://api.llama.fi/protocols"
+	llamaAllMost     = 32 << 20
+	llamaChainTokens = "https://api.llama.fi/v2/chains"
+	llamaPrices      = "https://coins.llama.fi/prices/current/"
+)
+
+// The assets, see ethereumAssets: an app's token counts once its protocol
+// holds assetLeast, assetShare of it on Ethereum and the chains on it, and
+// an asset is a venue's product of the same symbol only when their prices
+// are within priceTolerance of each other. assetsMost is the most assets a
+// venue reads.
+const (
+	assetLeast     = 100_000_000
+	assetShare     = 0.5
+	priceTolerance = 0.2
+	assetsMost     = 200
+)
+
+// priceBar is how strongly a price's finding must stand out to be told:
+// a move seen about once a year, or rarer, as Tim's proposal chose on 18
+// December 2026, about one story in two days over 80 assets.
+const priceBar = 2.5
+
+// pricesAtOnce is how many assets of a venue are read at once.
+const pricesAtOnce = 4
+
+// historyCalls is the most calls a venue is asked for an asset's history
+// the first time, 300 days each on Coinbase, back to 2015.
+const historyCalls = 14
+
+// coinbase is Coinbase's exchange, read through its public API, which
+// needs no key.
+var coinbase = site{
+	Address: "https://www.coinbase.com",
+	Name:    "Coinbase",
+	Section: "defi",
+	kinds: map[string]kind{
+		"price": {
+			address: func(product string) string {
+				return coinbaseCandles(product, time.Time{}, time.Time{})
+			},
+			page:  coinbasePage,
+			name:  func(name string) string { return name },
+			unit:  Price,
+			parse: parseCoinbaseCandles,
+		},
+	},
+	kept: map[string]keep{
+		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
+		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+	},
+	venue: &venue{
+		stats:   "https://api.exchange.coinbase.com/products/stats",
+		quotes:  coinbaseQuotes,
+		candles: coinbaseCandles,
+		most:    300,
+		// Coinbase allows 10 requests a second from one address, and
+		// bursts of 15: 8 a second keep under it.
+		every: time.Second / 8,
+	},
+}
+
+// product is a product of an exchange against the dollar as the reader
+// asks for it, AAVE-USD.
+var product = regexp.MustCompile(`^[A-Z0-9]{1,15}-USD$`)
+
+func coinbaseCandles(product string, from, to time.Time) string {
+	u := "https://api.exchange.coinbase.com/products/" + url.PathEscape(product) + "/candles?granularity=86400"
+	if !from.IsZero() {
+		u += "&start=" + from.UTC().Format(time.RFC3339) + "&end=" + to.UTC().Format(time.RFC3339)
+	}
+	return u
+}
+
+func coinbasePage(product string) string {
+	base, _, _ := strings.Cut(product, "-")
+	return "https://www.coinbase.com/price/" + url.PathEscape(strings.ToLower(base))
+}
+
+// coinbaseQuotes reads Coinbase's last day of every product, the products
+// against the dollar that traded, by their asset's symbol.
+func coinbaseQuotes(doc []byte) (map[string]quote, error) {
+	var v map[string]struct {
+		Day struct {
+			Last   string `json:"last"`
+			Volume string `json:"volume"`
+		} `json:"stats_24hour"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	out := map[string]quote{}
+	for id, s := range v {
+		if !product.MatchString(id) {
+			continue
+		}
+		last, err1 := strconv.ParseFloat(s.Day.Last, 64)
+		volume, err2 := strconv.ParseFloat(s.Day.Volume, 64)
+		if err1 != nil || err2 != nil || !(last > 0) || last > maxValue || !(volume > 0) {
+			continue
+		}
+		base, _, _ := strings.Cut(id, "-")
+		out[base] = quote{product: id, last: last}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it lists no product against the dollar")
+	}
+	return out, nil
+}
+
+// parseCoinbaseCandles reads Coinbase's candles, each [time, low, high,
+// open, close, volume], into their closes.
+func parseCoinbaseCandles(doc []byte) ([]point, error) {
+	var rows [][]float64
+	if err := decode(doc, &rows); err != nil {
+		return nil, err
+	}
+	points := make([]point, 0, len(rows))
+	for _, r := range rows {
+		if len(r) < 5 || r[0] != math.Trunc(r[0]) || math.Abs(r[0]) > 1e11 {
+			return nil, errors.New("a candle is not a time and four prices")
+		}
+		points = append(points, point{At: time.Unix(int64(r[0]), 0).UTC(), Value: r[4]})
+	}
+	return checked(points)
+}
+
+// An asset is what DefiLlama counts as Ethereum's: its CoinGecko ID, its
+// symbol and its name.
+type asset struct {
+	gecko, symbol, name string
+}
+
+// gecko is a CoinGecko ID as the reader asks DefiLlama for its price.
+var gecko = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// symbolOK is a symbol the reader can ask an exchange for.
+var symbolOK = regexp.MustCompile(`^[A-Z0-9]{1,15}$`)
+
+// The categories of protocol whose token is no app's of Ethereum: an
+// exchange's, a chain's and a bridge's, which other chains' money fills.
+var notApps = []string{"CEX", "Chain", "Bridge", "Canonical Bridge", "Cross Chain Bridge"}
+
+// tvlKinds are the parts of a protocol's TVL DefiLlama names beside its
+// chains, which no chain holds.
+var tvlKinds = []string{"staking", "pool2", "borrowed", "doublecounted", "liquidstaking", "vesting", "treasury", "offers", "dcAndLsOverlap"}
+
+// protocolsCut is what the reader keeps of DefiLlama's protocols: each
+// with assetLeast/10 or more locked, with its name, symbol, CoinGecko ID,
+// parent, category and what it holds on each chain, about 200 KB of the
+// 10 MB.
+type cutProtocol struct {
+	Name     string             `json:"name"`
+	Symbol   string             `json:"symbol,omitempty"`
+	Gecko    string             `json:"gecko_id,omitempty"`
+	Parent   string             `json:"parentProtocol,omitempty"`
+	Category string             `json:"category,omitempty"`
+	Chains   map[string]float64 `json:"chainTvls"`
+}
+
+// A cutParent is a parent of protocols as the reader keeps it from
+// DefiLlama's index: its ID, name, symbol and CoinGecko ID.
+type cutParent struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Symbol string `json:"symbol,omitempty"`
+	Gecko  string `json:"gecko_id,omitempty"`
+}
+
+// or is the string p points to, or none.
+func or(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// protocolsCut cuts DefiLlama's protocols to what ethereumAssets reads.
+func protocolsCut(doc []byte) ([]byte, error) {
+	var v []struct {
+		Name     string             `json:"name"`
+		Symbol   *string            `json:"symbol"`
+		Gecko    *string            `json:"gecko_id"`
+		Parent   *string            `json:"parentProtocol"`
+		Category *string            `json:"category"`
+		TVL      float64            `json:"tvl"`
+		Chains   map[string]float64 `json:"chainTvls"`
+	}
+	if err := json.Unmarshal(doc, &v); err != nil {
+		return nil, err
+	}
+	var out []cutProtocol
+	for _, p := range v {
+		if !(p.TVL >= assetLeast/10) || p.TVL > maxValue {
+			continue
+		}
+		c := cutProtocol{Name: p.Name, Symbol: or(p.Symbol), Gecko: or(p.Gecko), Parent: or(p.Parent), Category: or(p.Category), Chains: map[string]float64{}}
+		for name, tvl := range p.Chains {
+			if !strings.Contains(name, "-") && !slices.Contains(tvlKinds, name) && tvl > 0 && tvl <= maxValue {
+				c.Chains[name] = tvl
+			}
+		}
+		out = append(out, c)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it lists no protocol")
+	}
+	return json.Marshal(out)
+}
+
+// assetsIndexCut is what the reader of prices keeps of DefiLlama's index
+// of everything it lists: the chains on Ethereum, as llamaChainsCut keeps
+// them, and every parent of protocols with a symbol and a CoinGecko ID.
+func assetsIndexCut(doc []byte) ([]byte, error) {
+	chains, err := llamaChainsCut(doc)
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Parents []struct {
+			ID     string  `json:"id"`
+			Name   string  `json:"name"`
+			Symbol *string `json:"symbol"`
+			Gecko  *string `json:"gecko_id"`
+		} `json:"parentProtocols"`
+	}
+	if err := json.Unmarshal(doc, &v); err != nil {
+		return nil, err
+	}
+	var out struct {
+		Chains  json.RawMessage `json:"chainCoingeckoIds"`
+		Parents []cutParent     `json:"parentProtocols"`
+	}
+	var c map[string]json.RawMessage
+	if err := json.Unmarshal(chains, &c); err != nil {
+		return nil, err
+	}
+	out.Chains = c["chainCoingeckoIds"]
+	for _, p := range v.Parents {
+		if or(p.Gecko) != "" && or(p.Symbol) != "" {
+			out.Parents = append(out.Parents, cutParent{ID: p.ID, Name: p.Name, Symbol: or(p.Symbol), Gecko: or(p.Gecko)})
+		}
+	}
+	return json.Marshal(out)
+}
+
+// ethereumAssets is every asset DefiLlama counts as Ethereum's, by its
+// CoinGecko ID: ETH, the token of each app, a protocol or its parent,
+// with assetLeast or more locked, assetShare of it on Ethereum and the
+// chains on it, and the token of each chain on Ethereum. protocols is
+// the cut of its protocols, config its index of chains, and chains its
+// chains with their tokens.
+func ethereumAssets(protocols, config, chains []byte) (map[string]asset, error) {
+	on, err := sources.ParseChains(config)
+	if err != nil {
+		return nil, err
+	}
+	var v []cutProtocol
+	if err := decode(protocols, &v); err != nil {
+		return nil, err
+	}
+	var index struct {
+		Parents []cutParent `json:"parentProtocols"`
+	}
+	if err := decode(config, &index); err != nil {
+		return nil, err
+	}
+	parents := map[string]cutParent{}
+	for _, p := range index.Parents {
+		parents[p.ID] = p
+	}
+	type held struct {
+		all, eth float64
+		asset    asset
+	}
+	apps := map[string]*held{}
+	for _, p := range v {
+		if slices.Contains(notApps, p.Category) {
+			continue
+		}
+		a, key := asset{gecko: p.Gecko, symbol: p.Symbol, name: p.Name}, "protocol:"+p.Name
+		if par, ok := parents[p.Parent]; ok && p.Parent != "" {
+			a, key = asset{gecko: par.Gecko, symbol: par.Symbol, name: par.Name}, "parent:"+par.ID
+		}
+		h := apps[key]
+		if h == nil {
+			h = &held{asset: a}
+			apps[key] = h
+		}
+		for chain, tvl := range p.Chains {
+			h.all += tvl
+			if _, ok := slices.BinarySearch(on, chain); ok {
+				h.eth += tvl
+			}
+		}
+	}
+	out := map[string]asset{"ethereum": {gecko: "ethereum", symbol: "ETH", name: "Ether"}}
+	add := func(a asset) {
+		a.symbol = strings.ToUpper(strings.TrimSpace(a.symbol))
+		a.name = cleanName(a.name)
+		if _, ok := out[a.gecko]; ok || !gecko.MatchString(a.gecko) || !symbolOK.MatchString(a.symbol) || a.name == "" || len(out) >= assetsMost {
+			return
+		}
+		out[a.gecko] = a
+	}
+	for _, key := range slices.Sorted(maps.Keys(apps)) {
+		if h := apps[key]; h.all >= assetLeast && h.eth >= assetShare*h.all {
+			add(h.asset)
+		}
+	}
+	var tokens []struct {
+		Name   string  `json:"name"`
+		Gecko  *string `json:"gecko_id"`
+		Symbol *string `json:"tokenSymbol"`
+	}
+	if err := decode(chains, &tokens); err != nil {
+		return nil, err
+	}
+	for _, c := range tokens {
+		if _, ok := slices.BinarySearch(on, c.Name); ok && c.Name != "Ethereum" && c.Gecko != nil && c.Symbol != nil {
+			add(asset{gecko: *c.Gecko, symbol: *c.Symbol, name: c.Name})
+		}
+	}
+	return out, nil
+}
+
+// parseLlamaPrices reads DefiLlama's current prices, by CoinGecko ID.
+func parseLlamaPrices(doc []byte) (map[string]float64, error) {
+	var v struct {
+		Coins map[string]struct {
+			Price float64 `json:"price"`
+		} `json:"coins"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for id, c := range v.Coins {
+		if g, ok := strings.CutPrefix(id, "coingecko:"); ok && c.Price > 0 && c.Price <= maxValue {
+			out[g] = c.Price
+		}
+	}
+	return out, nil
+}
+
+// remapPrices reads the venue's places again: every asset DefiLlama
+// counts as Ethereum's that the venue lists against the dollar at a
+// price within priceTolerance of DefiLlama's, so a token that shares
+// its symbol with another is never read for it. Each place already on
+// the map keeps when it was visited. It asks for answers through fetch.
+func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
+	var docs [4][]byte
+	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats} {
+		doc, err := fetch(address)
+		if err != nil {
+			return fmt.Errorf("the assets of %s could not be read: %w", st.Name, err)
+		}
+		docs[i] = doc
+	}
+	assets, err := ethereumAssets(docs[0], docs[1], docs[2])
+	if err != nil {
+		return fmt.Errorf("DefiLlama's assets could not be read: %w", err)
+	}
+	quotes, err := st.venue.quotes(docs[3])
+	if err != nil {
+		return fmt.Errorf("%s's prices could not be read: %w", st.Name, err)
+	}
+	var listed []asset
+	for _, id := range slices.Sorted(maps.Keys(assets)) {
+		if _, ok := quotes[assets[id].symbol]; ok {
+			listed = append(listed, assets[id])
+		}
+	}
+	ids := make([]string, len(listed))
+	for i, a := range listed {
+		ids[i] = "coingecko:" + a.gecko
+	}
+	doc, err := fetch(llamaPrices + strings.Join(ids, ","))
+	if err != nil {
+		return fmt.Errorf("DefiLlama's prices could not be read: %w", err)
+	}
+	llamas, err := parseLlamaPrices(doc)
+	if err != nil {
+		return fmt.Errorf("DefiLlama's prices could not be read: %w", err)
+	}
+	known := map[string]store.Place{}
+	for _, p := range m.Places {
+		known[p.Key()] = p
+	}
+	var places []store.Place
+	for _, a := range listed {
+		q, want := quotes[a.symbol], llamas[a.gecko]
+		if !(want > 0) || math.Abs(q.last/want-1) > priceTolerance {
+			continue
+		}
+		p := store.Place{Kind: "price", Subject: q.product, Name: a.symbol}
+		if old, ok := known[p.Key()]; ok {
+			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
+		}
+		places = append(places, p)
+	}
+	if len(places) == 0 {
+		return fmt.Errorf("%s lists none of Ethereum's assets", st.Name)
+	}
+	slices.SortFunc(places, func(a, b store.Place) int { return cmp.Compare(a.Name, b.Name) })
+	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, nil, briefs, "", st.version
+	return nil
+}
+
+// grow is the daily closes of product kept, with the days up to the one
+// before today it lacks, asked of the venue through fetch: from the day
+// after its last, or for none kept, back from today a call at a time
+// until the venue has no older ones. A day that closed is final, so a
+// day kept is never asked again.
+func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, today time.Time) (store.Series, error) {
+	end := today.AddDate(0, 0, -1)
+	var points []point
+	if len(kept.Values) == 0 {
+		to := today
+		for range historyCalls {
+			from := to.AddDate(0, 0, 1-v.most)
+			got, err := v.span(fetch, k, product, from, to)
+			if err != nil {
+				if len(points) > 0 && errors.Is(err, errNoSeries) {
+					break
+				}
+				return store.Series{}, err
+			}
+			points = append(points, got...)
+			if len(got) < v.most/2 || from.Before(firstDay) {
+				break
+			}
+			to = from.AddDate(0, 0, -1)
+		}
+	} else {
+		for i, x := range kept.Values {
+			points = append(points, point{At: kept.Day(i), Value: x})
+		}
+		// A call asks for at most most days, both ends counted.
+		for from := kept.Day(len(kept.Values)); !from.After(end); from = from.AddDate(0, 0, v.most) {
+			to := from.AddDate(0, 0, v.most-1)
+			if to.After(end) {
+				to = end
+			}
+			got, err := v.span(fetch, k, product, from, to)
+			if err != nil && !errors.Is(err, errNoSeries) {
+				return store.Series{}, err
+			}
+			points = append(points, got...)
+		}
+	}
+	points = slices.DeleteFunc(points, func(p point) bool { return !p.At.Before(today) })
+	if len(points) == 0 {
+		return store.Series{}, errNoSeries
+	}
+	return Daily(points, Price), nil
+}
+
+// span is the venue's candles of product from one day to another, held
+// to the days asked.
+func (v venue) span(fetch func(address string) ([]byte, error), k kind, product string, from, to time.Time) ([]point, error) {
+	doc, err := fetch(v.candles(product, from, to))
+	if err != nil {
+		return nil, err
+	}
+	got, err := k.parse(doc)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(got, func(p point) bool { return p.At.Before(from) || p.At.After(to) }), nil
+}
+
+// A pacer keeps every calls of a venue apart: each call takes the next
+// free moment and waits for it, however many ask at once.
+type pacer struct {
+	mu    sync.Mutex
+	next  time.Time
+	every time.Duration
+	now   func() time.Time
+	wait  func(ctx context.Context, d time.Duration) error
+}
+
+// take waits for the next free moment of p.
+func (p *pacer) take(ctx context.Context) error {
+	p.mu.Lock()
+	now := p.now()
+	at := p.next
+	if at.Before(now) {
+		at = now
+	}
+	p.next = at.Add(p.every)
+	p.mu.Unlock()
+	if d := at.Sub(now); d > 0 {
+		return p.wait(ctx, d)
+	}
+	return ctx.Err()
+}
+
+// sleep waits for d, or until ctx ends.
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// readPrices reads every asset of the venue st: its map again from
+// DefiLlama and the venue every remap briefs, then each asset's days it
+// lacks, and what stands out in them from a day before since on.
+func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m store.Map) (sources.Result, error) {
+	now := r.now()
+	m.Kept, m.Series = maps.Clone(m.Kept), maps.Clone(m.Series)
+	if m.Series == nil {
+		m.Series = map[string]store.Series{}
+	}
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
+		fetch := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, now, address) }
+		if err := st.remap(fetch, &m, req.Briefs); err != nil {
+			if ctx.Err() != nil || len(m.Places) == 0 {
+				return sources.Result{}, err
+			}
+			m.Unmapped = short(err.Error())
+		}
+	}
+	// Only the assets on the map are kept.
+	for key := range m.Series {
+		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == key }) {
+			delete(m.Series, key)
+		}
+	}
+	pace := &pacer{every: st.venue.every, now: r.now, wait: r.Wait}
+	if pace.wait == nil {
+		pace.now, pace.wait = time.Now, sleep
+	}
+	fetch := func(address string) ([]byte, error) {
+		if err := pace.take(ctx); err != nil {
+			return nil, err
+		}
+		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
+		return ans.Body, err
+	}
+	today := now.UTC().Truncate(24 * time.Hour)
+	// The day Since falls on closes after it: its move is the window's.
+	from := req.Since.UTC().Truncate(24 * time.Hour)
+	k := st.kinds["price"]
+	type read struct {
+		series store.Series
+		found  []found
+		err    error
+	}
+	got := make([]read, len(m.Places))
+	var wg sync.WaitGroup
+	at := make(chan struct{}, pricesAtOnce)
+	for i, p := range m.Places {
+		wg.Go(func() {
+			at <- struct{}{}
+			defer func() { <-at }()
+			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], today)
+			if err != nil {
+				got[i].err = err
+				return
+			}
+			got[i].series = s
+			page := k.page(p.Subject)
+			ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: Price}
+			told := func(f Finding) bool { return req.Seen != nil && req.Seen(f.Item(ser).ID) }
+			f, ok := strongest(s, from, prices, told)
+			if !ok || f.stands(0) < priceBar {
+				return
+			}
+			item := f.Item(ser)
+			item.Place, item.Section = p.Key(), st.Section
+			got[i].found = []found{{item: item, weight: ruleWeight[f.Rule]}}
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return sources.Result{}, err
+	}
+	var all []found
+	var failed []error
+	visits := []sources.Visit{}
+	for i := range m.Places {
+		p := &m.Places[i]
+		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
+		v := sources.Visit{Place: p.Key(), Name: p.Name}
+		if err := got[i].err; err != nil {
+			p.Failed = short(err.Error())
+			v.Failed = p.Failed
+			failed = append(failed, fmt.Errorf("%s: %w", p.Name, err))
+		} else {
+			m.Series[p.Key()] = got[i].series
+			v.Findings = len(got[i].found)
+			all = append(all, got[i].found...)
+		}
+		visits = append(visits, v)
+	}
+	if len(failed) > 0 && len(failed) == len(m.Places) {
+		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
+	}
+	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.item.Stands, a.item.Stands) })
+	res := sources.Result{Map: &m, Walk: visits}
+	for _, f := range all {
+		res.Items = append(res.Items, f.item)
+	}
+	return res, nil
+}

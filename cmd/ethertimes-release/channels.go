@@ -14,41 +14,25 @@ import (
 	"time"
 
 	"ethertimes/updates"
+	"ethertimes/updates/github"
 )
 
 // becameOf says what GitHub says now of the build of a channel's newest
 // commit, the one its entry is not of: it is still coming, it ended
-// without one, or there is none to come. Each answer is a fact read at
-// this moment and nothing is worked out from rules, so nothing that is
-// not read, a run GitHub has not made yet or a run that cannot be read,
-// says a build is coming. A run that built and ended well is coming
-// until its publish puts it up, unless its publish refused it and said
-// so on the commit. A build run again is the same run, so its newest
-// attempt is what counts. See
-// docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
+// without one, or there is none to come, by github.Became, the one rule
+// the app goes by too.
 func becameOf(gh gitHub, commit string) (coming, failed bool, why string) {
 	r, err := gh.buildRun(commit)
-	switch {
-	case err != nil:
+	if err != nil {
 		return false, false, fmt.Sprintf("the builds of %s cannot be read, so the list says nothing of them: %v", commit, err)
-	case r.status == "":
-		return false, false, "no build of " + commit + " has started"
-	case r.status != "completed":
-		return true, false, "the build of " + commit + " is " + strings.ReplaceAll(r.status, "_", " ")
-	case r.conclusion != "success":
-		return false, true, "the build of " + commit + " ended as " + strings.ReplaceAll(r.conclusion, "_", " ")
 	}
-	n, err := gh.builds(r.id)
-	switch {
-	case err != nil:
-		return false, false, fmt.Sprintf("what the build of %s left cannot be read, so the list says nothing of it: %v", commit, err)
-	case n == 0:
-		return false, false, commit + " needed no build"
+	built := func() (bool, error) {
+		n, err := gh.builds(r.id)
+		return n > 0, err
 	}
-	if state, err := gh.ready(commit); err == nil && state == "failure" {
-		return false, true, commit + " was not published, see its Ready to update to"
-	}
-	return true, false, "the build of " + commit + " ended well and is being published"
+	ready := func() (string, error) { return gh.ready(commit) }
+	what, why, _ := github.Became(commit, github.Run{Status: r.status, Conclusion: r.conclusion}, built, ready)
+	return what == github.Building, what == github.Failed, why
 }
 
 // makeList is the channel list from every channel's entry. Each entry is

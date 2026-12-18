@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/updates/github"
 )
 
 // gitHub is everything the release tool asks of GitHub, as the workflows
@@ -290,25 +292,19 @@ type runsOf struct {
 }
 
 func (g *restGitHub) buildRun(commit string) (buildRun, error) {
-	var runs runsOf
-	// GitHub lists the newest run first, and a run run again is still
-	// one run. A commit is built by its push or by the opening of its
-	// pull request, so the run of either event counts.
+	// Read by the app's own reader, so the two take the same run: the
+	// newest of a push or a pull request of a branch of this repository,
+	// at that commit.
+	var raw json.RawMessage
 	q := url.Values{"head_sha": {commit}, "per_page": {"10"}}
-	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
+	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &raw); err != nil {
 		return buildRun{}, err
 	}
-	for _, r := range runs.Runs {
-		if !g.ours(r.Event, r.HeadRepo) {
-			continue
-		}
-		b := buildRun{id: strconv.FormatInt(r.ID, 10), commit: r.HeadSHA, status: r.Status, created: r.Created}
-		if r.Conclusion != nil {
-			b.conclusion = *r.Conclusion
-		}
-		return b, nil
+	r, err := github.ParseRuns(raw, g.repo, commit)
+	if err != nil || r.ID == 0 {
+		return buildRun{}, err
 	}
-	return buildRun{}, nil
+	return buildRun{id: strconv.FormatInt(r.ID, 10), commit: commit, status: r.Status, conclusion: r.Conclusion}, nil
 }
 
 // ours says whether a run of builds.yml is a build of a push or of the

@@ -1,5 +1,6 @@
 // Package github reads what is happening on GitHub from its REST API,
-// for now which pull requests are open, with the GitHub token from
+// which pull requests are open and whether a channel's newest commit is
+// being built, with the GitHub token from
 // Settings, whose calls are the user's and not the workflows'. The app
 // owns one Client, for both ways of updating. Before, publish.yml read
 // what is happening on every start and end of a build and wrote it into
