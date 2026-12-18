@@ -82,7 +82,11 @@
 //	    what it wrote, see behind.go
 //	ethertimes-release conflicts [-branch B -pushed X]
 //	    for conflicts.yml: comment on each pull request that no longer
-//	    merges into main, in a checkout of main, see conflicts.go
+//	    merges into main, in a checkout of main, and start CI's build of
+//	    each one that does, merged with main, see conflicts.go
+//	ethertimes-release with-main -title T -head X -conclusion C -run U
+//	    for with-main.yml: set Builds with main from that build, while
+//	    main has not moved on, see conflicts.go
 //	ethertimes-release toolchain [-running | -all]
 //	    for make: what this machine is missing for building, or with
 //	    -running for running, and how to get it, see internal/appbuild
@@ -174,6 +178,8 @@ func main() {
 		err = keepCommand(args, toolReleaseFromEnv(), os.Stdout)
 	case "conflicts":
 		err = conflictsCommand(args, gitHubFromEnv(), os.Stdout)
+	case "with-main":
+		err = withMainCommand(args, gitHubFromEnv(), os.Stdout)
 	default:
 		step, ok := appbuild.Steps[os.Args[1]]
 		if !ok {
@@ -188,7 +194,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | channels | failed | again | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | channels | failed | again | behind | walks | fits | self | keep | conflicts | with-main | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 

@@ -288,20 +288,33 @@ when `main` moved. It happened on 14 December and again on 18 December.
 
 So `main`'s rules require one status before a pull request merges,
 **Builds with main**. Every time `conflicts.yml` tries a pull request,
-after a push to `main`, a push to its branch or its opening, it sets the
-status to pending at once, so the merge button waits from the moment
-`main` moves. Then it starts `ci.yml` on the pull request's branch by
-hand, with the pull request's commit and `main`'s, and there only `build`
-runs, `make lint all` on the two merged, about a minute. Its job
-`with-main` sets the status to what it found. A pull request that no
-longer builds with `main` gets a red check, which reaches its session
-like any failing CI, and it merges `main` in and fixes the call.
+after a push to `main` or a push to its branch, it sets the status to
+pending, naming `main`'s commit. A push to a branch with no pull request
+yet gets it too, so it is there when the pull request opens. Then it
+starts `ci.yml` on the branch by hand, with the pull request's commit and
+`main`'s, and the run is named for both, `Builds <commit> with main
+<commit>`. There only `build` runs, `make lint all` on the two merged.
+When it ends, `with-main.yml`, from `main`'s own copy, sets the status
+from how it ended, but only while `main` is still the commit it was
+merged with. So a build that ended just after another merge, or one run
+again by hand, never passes a pull request against an older `main`. The
+branch's code, which the build ran, never writes the status itself. A
+pull request that no longer builds with `main` gets a red check, which
+reaches its session like any failing CI, and it merges `main` in and
+fixes the call. A session does nothing when such a build passes, and
+never runs one again by hand: the next push to `main` starts another.
+
+The status turns pending only once `conflicts.yml` has started, 16 to
+34 s after the push to `main` in the runs measured on 18 December. A
+merge inside that window is not held back. The two merges that broke
+`main` were four minutes apart.
 
 What it costs: after every merge, every other open pull request waits
-about a minute and a half before it can merge, and each takes one Linux
-job. No commit is added and no build is made for the app to take, so a
-go to merge still holds. A `make unit` that fails only on the merge is
-not caught here, `main`'s own CI still catches it after.
+about a minute and a half before it can merge, and each takes three
+short Linux jobs, the build, the image it runs in and the decision. No
+commit is added and no build is made for the app to take, so a go to
+merge still holds. A test that fails only on the merge is not caught
+here. `main`'s own CI still catches it after.
 
 GitHub's merge queue would do this for us, but GitHub offers it only for
 repositories of an organisation, and this one belongs to a person.
@@ -309,10 +322,13 @@ Requiring a branch to be up to date before it merges would add a merge
 of `main`, a CI run and a build to every pull request after each merge,
 and end every go to merge.
 
-A branch whose `ci.yml` is older than this cannot be started by hand, so
-its status says to merge `main` into it, once. A pull request from a
-fork gets no status, so it cannot merge while the rule stands. None has
-come so far.
+A branch older than this has a `ci.yml` that cannot be started by hand,
+so its status says to merge `main` into it, once. That is why the rule
+is turned on only after the pull requests open at the time have merged
+`main` or are merged. A Dependabot branch is not pushed to by hand: a
+comment of `@dependabot rebase` makes Dependabot bring it up to date. A
+pull request from a fork gets no status, so it cannot merge while the
+rule stands. None has come so far.
 
 ## What stays on your Mac
 

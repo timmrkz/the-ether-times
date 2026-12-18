@@ -82,17 +82,30 @@ func tellConflicts(gh gitHub, g checkout, branch, pushed string, log io.Writer) 
 	if err != nil {
 		return err
 	}
+	// What is tried: after a push to main every open pull request into
+	// main, after a push to a branch its pull request at the commit
+	// pushed, or the commit alone when it has none yet, so the status is
+	// there when it opens. A branch is pushed before its pull request is
+	// opened, and GitHub runs nothing for an opening that conflicts.
+	var tries []pull
+	found := false
 	for _, p := range pulls {
-		if p.base != "main" {
-			continue
-		}
-		head := p.head
 		if branch != "" {
 			if p.branch != branch {
 				continue
 			}
-			head = pushed
+			found = true
+			p.head = pushed
 		}
+		if p.base == "main" {
+			tries = append(tries, p)
+		}
+	}
+	if branch != "" && !found {
+		tries = append(tries, pull{branch: branch, head: pushed, base: "main"})
+	}
+	for _, p := range tries {
+		head := p.head
 		// First, so a success of an older main says nothing from now on.
 		withMain(gh, p.number, head, "pending", "Trying it merged with main at "+shortCommit(base), log)
 		if err := g.fetch(head); err != nil {
@@ -116,6 +129,10 @@ func tellConflicts(gh gitHub, g checkout, branch, pushed string, log io.Writer) 
 			continue
 		}
 		withMain(gh, p.number, head, "failure", "Conflicts with main at "+shortCommit(base), log)
+		if p.number == 0 {
+			fmt.Fprintf(log, "%s at %s conflicts, with no pull request to tell\n", p.branch, shortCommit(head))
+			continue
+		}
 		said, err := gh.comments(p.number)
 		if err != nil {
 			fmt.Fprintf(log, "::warning::#%d: could not read its comments: %v\n", p.number, err)
@@ -137,11 +154,62 @@ func tellConflicts(gh gitHub, g checkout, branch, pushed string, log io.Writer) 
 // with main, on the pull request's branch.
 const ciWorkflow = "ci.yml"
 
+// withMainRun is the name ci.yml gives a run that conflicts started, its
+// run-name, with the pull request's commit and main's. GitHub keeps no
+// inputs in a run's record, so the name is how with-main knows which
+// main a build was of.
+var withMainRun = regexp.MustCompile(`^Builds ([0-9a-f]{40}(?:[0-9a-f]{24})?) with main ([0-9a-f]{40}(?:[0-9a-f]{24})?)$`)
+
+// withMainCommand is ethertimes-release with-main, run from main's own
+// with-main.yml when a run of CI that conflicts started has ended.
+func withMainCommand(args []string, gh gitHub, log io.Writer) error {
+	fs := flag.NewFlagSet("with-main", flag.ContinueOnError)
+	title := fs.String("title", "", "the run's name")
+	head := fs.String("head", "", "the commit the run was of")
+	conclusion := fs.String("conclusion", "", "how the run ended")
+	run := fs.String("run", "", "the run's address")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	return judgeWithMain(gh, *title, *head, *conclusion, *run, log)
+}
+
+// judgeWithMain sets a commit's Builds with main to how CI's build of it
+// merged with main went, but only while main is still the commit it was
+// merged with. A build of an older main, one that ended just after main
+// moved or one run again by hand, says nothing: the newer main's build
+// says it. A run that was stopped says nothing either, since the run that
+// stopped it says it.
+func judgeWithMain(gh gitHub, title, head, conclusion, run string, log io.Writer) error {
+	m := withMainRun.FindStringSubmatch(title)
+	if m == nil || m[1] != head {
+		return fmt.Errorf("the run %q of %s is not a build conflicts started", title, shortCommit(head))
+	}
+	if conclusion != "success" && conclusion != "failure" && conclusion != "timed_out" {
+		fmt.Fprintf(log, "the build of %s with main %s ended %s, which says nothing\n", shortCommit(head), shortCommit(m[2]), conclusion)
+		return nil
+	}
+	now, err := gh.mainCommit()
+	if err != nil {
+		return err
+	}
+	if now != m[2] {
+		fmt.Fprintf(log, "the build of %s was with main %s, and main is at %s now: its own build says\n", shortCommit(head), shortCommit(m[2]), shortCommit(now))
+		return nil
+	}
+	state, said := "failure", "Does not build merged with main at "+shortCommit(now)
+	if conclusion == "success" {
+		state, said = "success", "Builds merged with main at "+shortCommit(now)
+	}
+	fmt.Fprintf(log, "%s: %s\n", shortCommit(head), said)
+	return gh.setWithMain(head, state, said, run)
+}
+
 // withMain sets a pull request's Builds with main, and only warns when
 // GitHub refuses: the status is then left as it was, and the next push
 // to main or to the branch sets it again.
 func withMain(gh gitHub, number int, head, state, description string, log io.Writer) {
-	if err := gh.setWithMain(head, state, description); err != nil {
+	if err := gh.setWithMain(head, state, description, ""); err != nil {
 		fmt.Fprintf(log, "::warning::#%d: could not set Builds with main to %s: %v\n", number, state, err)
 	}
 }

@@ -320,8 +320,9 @@ see [UPDATES.md](UPDATES.md#the-developer-id).
 
 Main's rules require one status, Builds with main, and no job's check:
 `conflicts.yml` sets it for every open pull request whenever main or the
-branch moves, and `ci.yml`'s `build` on the pull request merged with main
-ends it, see [WORKFLOW.md](WORKFLOW.md#when-main-moves). The Updates page
+branch moves, and `with-main.yml` decides it from `ci.yml`'s `build` of
+the pull request merged with main, see
+[WORKFLOW.md](WORKFLOW.md#when-main-moves). The Updates page
 does not read CI at all: it follows the builds of `builds.yml`, see
 [UPDATES.md](UPDATES.md). A second push to a branch cancels the run the
 first one started, and on main only the newest commit is tested.

@@ -13,32 +13,32 @@
 # A pull request that merges in its text may still not build merged, so
 # each one tried gets the status Builds with main, which main's rules
 # require before it merges. It is pending at once, and CI's build is
-# started on the pull request's branch, merged with this main, and sets
-# it to what it found, see the job with-main in ci.yml. Two pull requests
-# that each passed CI alone broke main together, issue 78: one changed
-# how a function is called, the other added a call the old way.
+# started on the pull request's branch, merged with this main, and
+# with-main.yml sets it from how that ended. Two pull requests that each
+# passed CI alone broke main together: one changed how a function is
+# called, the other added a call the old way. A push to a branch with no
+# pull request yet is tried too, at the commit pushed, so its status is
+# there when the pull request opens.
 #
 # After a push to main every open pull request is tried, and after a push
-# to another branch of this repository or the opening of its pull request,
-# the pull request of that branch, at the commit pushed. What is tried and
-# what is said is decided in Go, ethertimes-release conflicts, see
+# to another branch of this repository, the pull request of that branch,
+# or the branch alone, at the commit pushed. What is tried and what is
+# said is decided in Go, ethertimes-release conflicts, see
 # cmd/ethertimes-release/conflicts.go. git merge-tree merges in memory,
 # without a checkout of either side, and no code of the pull request runs
 # here. A pull request from a fork is left alone.
 #
 # It writes a comment and a status, so it runs from main alone, the way
 # publish.yml does: on a push to main, and when builds.yml starts on a
-# push to any other branch or the opening of a pull request, which GitHub
-# always runs from main. A branch's own copy of this file never gets the
-# token, because a branch is code nobody has
-# reviewed yet, see builds.yml. pull_request runs on no pull request that
+# push to any other branch, which GitHub always runs from main. A
+# branch's own copy of this file never gets the token, because a branch
+# is code nobody has reviewed yet, see builds.yml. pull_request runs on no pull request that
 # conflicts. pull_request_target runs main's workflow for a stranger's
 # pull request with a token that writes, so one step that reads the pull
 # request's code hands that token over, which is why GitHub blocks it in
 # a public repository. A pull request that conflicts from its first push
-# is not open yet when that push runs this, and GitHub runs nothing for
-# the opening of one that conflicts, so the session checks it after
-# opening. The comment says what is so and asks nothing: a session reads
+# is not open yet when that push runs this, so the session checks it
+# after opening. The comment says what is so and asks nothing: a session reads
 # it as news and checks on GitHub itself. See When main moves in
 # docs/WORKFLOW.md.
 name: Conflicts
@@ -56,8 +56,8 @@ on:
 # main's, keeps a run that was stopped halfway from telling a pull request
 # twice about the same two commits. The event is in the group, so
 # a build of main, which this skips, stops no run of main. So is the
-# event that started the build, so the opening of a pull request stops no
-# check of the push before it.
+# event that started the build, so the build of a pull request's opening,
+# which this skips too, stops no check of the push before it.
 concurrency:
   group: conflicts-${{ github.event_name }}-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
@@ -66,7 +66,7 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
-  # To set Builds with main, and to start CI's build that ends it.
+  # To set Builds with main, and to start CI's build that decides it.
   statuses: write
   actions: write
   # To check the release tool's signature.
@@ -74,11 +74,10 @@ permissions:
 
 jobs:
   tell:
-    # A build of a push to a branch of this repository other than main,
-    # or of the opening of its pull request.
+    # A build of a push to a branch of this repository other than main.
     if: >-
       github.event_name == 'push' || (
-        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
+        github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.head_branch != 'main')
     runs-on: ubuntu-24.04
@@ -98,8 +97,7 @@ jobs:
       - name: Tell each pull request that no longer merges
         env:
           # Empty on a push to main. On a branch, the commit pushed, which
-          # the pull request may not show as its head yet, or the head of
-          # the pull request opened.
+          # the pull request may not show as its head yet.
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           PUSHED: ${{ github.event.workflow_run.head_sha }}
         run: ethertimes-release conflicts -branch "$BRANCH" -pushed "$PUSHED"

@@ -102,7 +102,7 @@ func (f *fakeGitHub) setReady(commit, state, description, target string) error {
 	return f.failing()
 }
 
-func (f *fakeGitHub) setWithMain(commit, state, description string) error {
+func (f *fakeGitHub) setWithMain(commit, state, description, target string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.did = append(f.did, fmt.Sprintf("with main %s %s: %s", commit, state, description))
@@ -489,7 +489,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	heard = nil
 	for _, err := range []error{
 		gh.setReady("c", "success", "On the Updates page as pr-7", ""),
-		gh.setWithMain("h", "pending", "Trying it merged with main at m2"),
+		gh.setWithMain("h", "pending", "Trying it merged with main at m2", ""),
 		gh.dispatch("ci.yml", "b", map[string]string{"head": "h", "main": "m2"}),
 		gh.upload("channels.json", []byte("new")),
 		gh.rename(as[0], "channels-a.json"),

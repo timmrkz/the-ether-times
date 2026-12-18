@@ -45,7 +45,7 @@ type gitHub interface {
 	setReady(commit, state, description, target string) error
 	// setWithMain sets the commit's Builds with main, the check main's
 	// rules require before a pull request merges.
-	setWithMain(commit, state, description string) error
+	setWithMain(commit, state, description, target string) error
 	// dispatch starts a workflow on a branch, at the branch's own copy of
 	// the workflow, with the inputs it takes.
 	dispatch(workflow, branch string, inputs map[string]string) error
@@ -375,8 +375,8 @@ func (g *restGitHub) setReady(commit, state, description, target string) error {
 // conflicts.go.
 const withMainContext = "Builds with main"
 
-func (g *restGitHub) setWithMain(commit, state, description string) error {
-	return g.setStatus(commit, withMainContext, state, description, "")
+func (g *restGitHub) setWithMain(commit, state, description, target string) error {
+	return g.setStatus(commit, withMainContext, state, description, target)
 }
 
 // setStatus sets one of a commit's statuses, the newest of a name being

@@ -381,8 +381,10 @@ thing belongs. In short:
   So whenever main moves, CI builds every open pull request merged with
   it, and the status Builds with main, which main requires, goes red on
   one that does not build. That is a failing check like any other, and
-  so a reason to merge main in and fix it, and the one other. A branch
+  the one reason besides a conflict to merge main in and fix it. A branch
   older than that check is told by the status to merge main in once.
+  When such a build passes there is nothing to do, and it is never run
+  again by hand: the next push to main starts another.
 
 ## Writing rules
 

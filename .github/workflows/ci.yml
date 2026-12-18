@@ -19,11 +19,16 @@
 # to pending for each open pull request whenever main or its branch
 # moves, and starts this workflow on the pull request's branch by hand,
 # workflow_dispatch, with the two commits to merge. Then only build runs,
-# on the merge, and with-main sets the status to what it found. A pull
-# request's own CI builds it merged with main as it was at its push,
-# and two that each passed so broke main together once both were in,
-# issue 78. See When main moves in docs/WORKFLOW.md.
+# on the merge, under the name the two commits give it, and main's
+# with-main.yml sets the status from how it ended. A pull request's own CI
+# builds it merged with main as it was at its push, and two that each
+# passed so broke main together once both were in. See When main moves
+# in docs/WORKFLOW.md.
 name: CI
+# conflicts.yml's builds carry both commits in their name, which
+# with-main.yml reads, since GitHub keeps no inputs in a run's record.
+# Every other run keeps the name GitHub gives it.
+run-name: ${{ inputs.main && format('Builds {0} with main {1}', inputs.head, inputs.main) || '' }}
 
 on:
   pull_request:
@@ -76,6 +81,7 @@ jobs:
   # The interface is frontend/, the Makefile, the workflows and the Node
   # pin. See One way to test in docs/BUILD.md.
   changes:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -159,15 +165,16 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.head }}
           fetch-depth: ${{ inputs.main && '0' || '1' }}
-      - if: inputs.main
-        env:
-          MAIN: ${{ inputs.main }}
-        run: git -c user.name=CI -c user.email=ci@localhost merge --quiet --no-edit "$MAIN"
       - uses: ./.github/actions/prepare
         with:
           key: go-v2-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: go-v2-build-${{ runner.os }}-
           node: npm
+      # After prepare, which tells git the checkout is safe to work in.
+      - if: inputs.main
+        env:
+          MAIN: ${{ inputs.main }}
+        run: git -c user.name=CI -c user.email=ci@localhost merge --quiet --no-edit "$MAIN"
       - id: build
         run: make lint all NOTOOLS=1
       - if: steps.build.outcome == 'success'
@@ -175,27 +182,6 @@ jobs:
         with:
           key: go-v2-build-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
-
-  # Sets the pull request's Builds with main to how build went on it
-  # merged with main, when conflicts.yml started this run. A run stopped
-  # by a newer one says nothing, and the newer one sets it. A token that
-  # writes statuses, in a job of its own that runs no code of the pull
-  # request.
-  with-main:
-    needs: build
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      statuses: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ inputs.head }}
-          STATE: ${{ needs.build.result == 'success' && 'success' || 'failure' }}
-          SAID: ${{ needs.build.result == 'success' && 'Builds merged with main' || 'Does not build merged with main' }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD" -f state="$STATE" -f context="Builds with main" -f description="$SAID" -f target_url="$RUN"
 
   # The Go tests under the race detector, the seeds of the fuzz targets
   # among them, on three machines, a third of the tests each by their

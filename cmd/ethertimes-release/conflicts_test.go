@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // fakeCheckout stands in for git in a checkout of main: which commits
@@ -159,9 +161,9 @@ func TestAPushToMainBuildsEachPullRequestMergedWithIt(t *testing.T) {
 	}
 }
 
-// A push to a branch, or the opening of its pull request, builds that
-// pull request alone with main, at the commit pushed, so a commit is
-// never left without the check main's rules wait for.
+// A push to a branch builds that pull request alone with main, at the
+// commit pushed, so a commit is never left without the check main's
+// rules wait for.
 func TestAPushToABranchBuildsItWithMainAtTheCommitPushed(t *testing.T) {
 	t.Parallel()
 	gh := &fakeGitHub{open: []pull{
@@ -175,6 +177,31 @@ func TestAPushToABranchBuildsItWithMainAtTheCommitPushed(t *testing.T) {
 	want := []string{"with main " + pr3 + " pending: Trying it merged with main at bbbbbbb", "dispatch ci.yml on drafts head " + pr3 + " main " + mainB}
 	if !slices.Equal(gh.did, want) {
 		t.Errorf("a push to drafts did\n%q\nwant\n%q", gh.did, want)
+	}
+}
+
+// A branch is pushed before its pull request is opened, so a push to a
+// branch with no pull request yet is built with main too, and the status
+// is on its commit when the pull request opens. One that conflicts fails
+// its check, with no pull request to comment on.
+func TestAPushBeforeThePullRequestOpensIsBuiltWithMain(t *testing.T) {
+	t.Parallel()
+	gh := &fakeGitHub{open: []pull{{number: 44, branch: "drafts", head: pr1, base: "main"}}}
+	g := &fakeCheckout{base: mainA, conflicts: map[string][]string{pr3: {"Makefile"}}}
+	if err := tellConflicts(gh, g, "fresh", pr2, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tellConflicts(gh, g, "clashing", pr3, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"with main " + pr2 + " pending: Trying it merged with main at aaaaaaa",
+		"dispatch ci.yml on fresh head " + pr2 + " main " + mainA,
+		"with main " + pr3 + " pending: Trying it merged with main at aaaaaaa",
+		"with main " + pr3 + " failure: Conflicts with main at aaaaaaa",
+	}
+	if !slices.Equal(gh.did, want) {
+		t.Errorf("pushes to branches with no pull request did\n%q\nwant\n%q", gh.did, want)
 	}
 }
 
@@ -333,26 +360,121 @@ func TestGitMergeTreeNamesTheFilesInConflict(t *testing.T) {
 	}
 }
 
-// What conflicts starts and what ends the status are in two places, the
-// dispatch here and the job with-main in ci.yml. If the two drift, a
-// pull request waits on a status nothing ends, or its build never
-// starts, and no pull request can merge.
+// What conflicts starts and what decides the status are in three
+// places, the dispatch here, ci.yml and with-main here. If they drift, a
+// pull request waits on a status nothing decides, or its build never
+// starts, and no pull request can merge. The merge comes after prepare,
+// which tells git the container's checkout is safe, and before the build,
+// on the commit asked for.
 //
 // On the real disk: what is read is the repository's own workflow.
-func TestCIEndsTheStatusConflictsStarts(t *testing.T) {
+func TestCIBuildsWhatConflictsAsksFor(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", ciWorkflow))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ci := string(b)
-	for _, want := range []string{
-		"\n  workflow_dispatch:\n    inputs:\n      head:",
-		"\n      main:\n",
-		`context="` + withMainContext + `"`,
+	var wf struct {
+		RunName string `yaml:"run-name"`
+		On      struct {
+			Dispatch struct {
+				Inputs map[string]any `yaml:"inputs"`
+			} `yaml:"workflow_dispatch"`
+		} `yaml:"on"`
+		Jobs map[string]struct {
+			Steps []struct {
+				Uses string            `yaml:"uses"`
+				If   string            `yaml:"if"`
+				Run  string            `yaml:"run"`
+				With map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := wf.On.Dispatch.Inputs["head"]; !ok {
+		t.Error("ci.yml takes no input head, which conflicts dispatches")
+	}
+	if _, ok := wf.On.Dispatch.Inputs["main"]; !ok {
+		t.Error("ci.yml takes no input main, which conflicts dispatches")
+	}
+	if want := "${{ inputs.main && format('Builds {0} with main {1}', inputs.head, inputs.main) || '' }}"; wf.RunName != want {
+		t.Errorf("ci.yml's run-name is %q, want %q, which with-main reads", wf.RunName, want)
+	}
+	at := map[string]int{"checkout": -1, "prepare": -1, "merge": -1, "make": -1}
+	for i, s := range wf.Jobs["build"].Steps {
+		switch {
+		case strings.HasPrefix(s.Uses, "actions/checkout@") && s.With["ref"] == "${{ inputs.head }}":
+			at["checkout"] = i
+		case s.Uses == "./.github/actions/prepare":
+			at["prepare"] = i
+		case s.If == "inputs.main" && strings.Contains(s.Run, " merge ") && strings.Contains(s.Run, `"$MAIN"`):
+			at["merge"] = i
+		case strings.HasPrefix(s.Run, "make "):
+			at["make"] = i
+		}
+	}
+	if !(at["checkout"] >= 0 && at["checkout"] < at["prepare"] && at["prepare"] < at["merge"] && at["merge"] < at["make"]) {
+		t.Errorf("ci.yml's build has its steps at %v: want the checkout of inputs.head, prepare, the merge of inputs.main and then make, in that order", at)
+	}
+}
+
+// with-main reads the name ci.yml gives a build, so the name the
+// workflow writes is the name with-main reads.
+func TestWithMainReadsTheNameCIGivesABuild(t *testing.T) {
+	t.Parallel()
+	title := "Builds " + pr1 + " with main " + mainA
+	gh := &fakeGitHub{main: mainA}
+	if err := judgeWithMain(gh, title, pr1, "success", "https://github.com/o/r/actions/runs/9", &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"with main " + pr1 + " success: Builds merged with main at aaaaaaa"}; !slices.Equal(gh.did, want) {
+		t.Errorf("did %q, want %q", gh.did, want)
+	}
+}
+
+// How a build of a pull request merged with main ends sets its Builds
+// with main, but only while main is still the main it was merged with. A
+// build that ended just after another merge, or one run again by hand
+// after main moved, would otherwise pass a pull request against an older
+// main, which is how two pull requests broke main together.
+func TestOnlyABuildOfMainAsItIsDecides(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name       string
+		main       string // main now
+		conclusion string
+		want       []string
+	}{
+		{"passed", mainA, "success", []string{"with main " + pr1 + " success: Builds merged with main at aaaaaaa"}},
+		{"failed", mainA, "failure", []string{"with main " + pr1 + " failure: Does not build merged with main at aaaaaaa"}},
+		{"ran out of time", mainA, "timed_out", []string{"with main " + pr1 + " failure: Does not build merged with main at aaaaaaa"}},
+		{"passed, but main moved on", mainB, "success", nil},
+		{"failed, but main moved on", mainB, "failure", nil},
+		{"stopped by a newer build", mainA, "cancelled", nil},
 	} {
-		if !strings.Contains(ci, want) {
-			t.Errorf("%s has no %q: conflicts starts its build with the inputs head and main, and waits for it to set %q", ciWorkflow, want, withMainContext)
+		gh := &fakeGitHub{main: c.main}
+		err := judgeWithMain(gh, "Builds "+pr1+" with main "+mainA, pr1, c.conclusion, "u", &strings.Builder{})
+		if err != nil || !slices.Equal(gh.did, c.want) {
+			t.Errorf("%s: did %q, %v, want %q", c.name, gh.did, err, c.want)
+		}
+	}
+}
+
+// A run that is not a build conflicts started, or whose name names
+// another commit than the one it ran on, decides nothing.
+func TestARunNotStartedByConflictsDecidesNothing(t *testing.T) {
+	t.Parallel()
+	for _, title := range []string{
+		"Make Collect faster",
+		"Builds " + pr2 + " with main " + mainA,
+		"Builds " + pr1 + " with main " + mainA + " and more",
+		"",
+	} {
+		gh := &fakeGitHub{main: mainA}
+		if err := judgeWithMain(gh, title, pr1, "success", "u", &strings.Builder{}); err == nil || len(gh.did) != 0 {
+			t.Errorf("%q of %s did %q, %v, want an error and nothing done", title, pr1, gh.did, err)
 		}
 	}
 }
