@@ -669,9 +669,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	// story's note, as Draft's are, and the fact check takes the note's
 	// facts as sources. Only its pages are not read again, which
 	// research read already. Turned into other words, the note never
-	// reached the drafts after research, and on Sky's vault none of 13
-	// said why the money left, though research found it, report of 17
-	// December 2026. With no note either, a story with drafts gets them
+	// reached the drafts after research, and on Sky's vault 12 of 13
+	// never said why the money left, though research found it, report
+	// of 17 December 2026. With no note either, a story with drafts gets them
 	// in other words, and one with none its first drafts.
 	if strings.TrimSpace(asked) == "" {
 		asked, note = s.Note, s.Note

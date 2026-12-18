@@ -1294,13 +1294,13 @@ try {
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
 
-  say("S researches the story open, its button says Researching meanwhile, it drafts the story from what research found, and Z takes those drafts back");
+  say("S researches the story open, its button says Researching meanwhile, it drafts the story from what research found as its note asks, though it has drafts, and Z takes those drafts back");
   await press("s");
-  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Other words: "));
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Research")), "Research was not asked");
   await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Research" && !b.disabled));
   await press("z");
-  await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Other words: "));
+  await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
 
   say("R reads the pages the note links to, and a link it could not read is said under the note until Z takes the redraft back");

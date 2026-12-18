@@ -174,8 +174,8 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 // The drafts research writes, with nothing asked, follow the story's
 // note as Draft's do, and the fact check reads the note's facts, though
 // the story has drafts already. Asked for other words, the drafts after
-// research never saw the note: on Sky's vault none of 13 said why the
-// money left, which research had found, report of 17 December 2026.
+// research never saw the note: on Sky's vault 12 of 13 never said why
+// the money left, which research had found, report of 17 December 2026.
 // With no note, a story with drafts still gets them in other words.
 func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 	t.Parallel()
