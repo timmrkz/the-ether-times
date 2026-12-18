@@ -134,7 +134,7 @@ func TestARunJudgesEveryStoryAndLeavesTheBriefToTim(t *testing.T) {
 }
 
 // The brief keeps the order Tim gave it, and a story newly in it goes
-// at the end, the judge's best first.
+// on top, the judge's best first, as Tim asked on 17 December 2026.
 func TestOrderKeepsTimsPlaceAndAddsTheBetterFirst(t *testing.T) {
 	t.Parallel()
 	b := store.Brief{Order: []string{"kept", "gone"}, Stories: []store.Story{
@@ -145,7 +145,7 @@ func TestOrderKeepsTimsPlaceAndAddsTheBetterFirst(t *testing.T) {
 		{ID: "out", Score: 5},
 	}}
 	Order(&b)
-	if want := []string{"kept", "high", "low"}; !slices.Equal(b.Order, want) {
+	if want := []string{"high", "low", "kept"}; !slices.Equal(b.Order, want) {
 		t.Errorf("order %v, want %v", b.Order, want)
 	}
 }
