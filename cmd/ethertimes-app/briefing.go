@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -74,7 +75,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	// afterAct, and the drafting after an act leaves the story to this
 	// Draft while it runs, see redrafts, from before the move, so a
 	// drafting that starts as the story comes in leaves it too.
-	ctx, done := s.redrafts.begin(brief, id)
+	ctx, done := s.redrafts.begin(brief, id, false)
 	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
@@ -153,58 +154,101 @@ func draftShare(asks int) float64 {
 // drafting after any act would write it a second time meanwhile, and
 // Tim's Draft would wait behind it at the model. The first drafts leave
 // such a story to the Draft, see stories.Editor.Drafting. Each piece of
-// work holds a context Stop ends, see StopStory.
+// work holds a context Stop ends, see StopStory, and the research of a
+// story taken in ends too when the story leaves the brief, see left.
 type redrafts struct {
 	mu  sync.Mutex
-	now map[string][]*context.CancelCauseFunc
+	now map[string][]*work
+}
+
+// work is one Draft or Research on a story: the context it runs in,
+// what ends it, and whether it is the research of a story taken in,
+// which nobody pressed.
+type work struct {
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	taken  bool
 }
 
 // errStopped is why work Tim stopped by hand ended.
 var errStopped = errors.New("stopped by hand")
 
+// errLeft is why the research of a story taken in ended: the story left
+// the brief, by Undo, Reject, Queue or Remove, so nobody asks for it.
+var errLeft = errors.New("the story left the brief")
+
 // begin says Draft or Research writes story id of brief, until the func
 // it gives is called, and gives the context the work runs in, which
-// stop ends.
-func (r *redrafts) begin(brief, id string) (context.Context, func()) {
+// stop ends. taken is the research of a story taken in, see takenIn.
+func (r *redrafts) begin(brief, id string, taken bool) (context.Context, func()) {
 	key := brief + "/" + id
 	ctx, cancel := context.WithCancelCause(context.Background())
+	w := &work{ctx: ctx, cancel: cancel, taken: taken}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.now == nil {
-		r.now = map[string][]*context.CancelCauseFunc{}
+		r.now = map[string][]*work{}
 	}
-	r.now[key] = append(r.now[key], &cancel)
+	r.now[key] = append(r.now[key], w)
 	return ctx, func() {
 		cancel(nil)
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.now[key] = slices.DeleteFunc(r.now[key], func(c *context.CancelCauseFunc) bool { return c == &cancel })
+		r.now[key] = slices.DeleteFunc(r.now[key], func(o *work) bool { return o == w })
 		if len(r.now[key]) == 0 {
 			delete(r.now, key)
 		}
 	}
 }
 
-// has says whether Draft or Research writes story id of brief now.
+// has says whether Draft or Research writes story id of brief now. Work
+// that was ended and is on its way out writes nothing more, so a story
+// taken in again as it goes is researched again.
 func (r *redrafts) has(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.now[brief+"/"+id]) > 0
+	return slices.ContainsFunc(r.now[brief+"/"+id], func(w *work) bool { return w.ctx.Err() == nil })
 }
 
 // stop ends the work on story id of brief, and says whether any ran.
 func (r *redrafts) stop(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, cancel := range r.now[brief+"/"+id] {
-		(*cancel)(errStopped)
+	for _, w := range r.now[brief+"/"+id] {
+		w.cancel(errStopped)
 	}
 	return len(r.now[brief+"/"+id]) > 0
 }
 
-// stopped says whether the work of ctx was stopped by hand.
+// left ends the research of every story of brief taken in that is no
+// longer in it, waiting its turn or running, and gives their IDs. It
+// went on for minutes on the one model, every other research waiting
+// behind it, and drafted a story Tim had thrown out. What Tim pressed
+// himself runs on until he stops it.
+func (r *redrafts) left(brief string, in func(id string) bool) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var ids []string
+	for key, all := range r.now {
+		b, id, _ := strings.Cut(key, "/")
+		if b != brief || in(id) {
+			continue
+		}
+		for _, w := range all {
+			if w.taken && w.ctx.Err() == nil {
+				w.cancel(errLeft)
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
+}
+
+// stopped says whether the work of ctx was stopped, by hand or because
+// its story left the brief: it ends quietly, keeping what it found.
 func stopped(ctx context.Context) bool {
-	return errors.Is(context.Cause(ctx), errStopped)
+	cause := context.Cause(ctx)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errLeft)
 }
 
 // StopStory stops the Research or the Draft running on story id, at
@@ -247,6 +291,16 @@ func (s *EtherTimes) Retitle(title string) error {
 // Research works on now is left to it. The work shows on the story, not
 // on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
+	// A story taken in and out again is not researched on, and taking
+	// it in once more researches it then.
+	in := map[string]bool{}
+	for _, row := range t.InBrief {
+		in[row.ID] = true
+	}
+	for _, id := range s.redrafts.left(t.Brief, func(id string) bool { return in[id] }) {
+		s.researchAsked.forget(t.Brief + "/" + id)
+		theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story taken in ended, as the story left the brief")
+	}
 	var todo []string
 	for _, row := range t.InBrief {
 		if row.ToDraft && !s.redrafts.has(t.Brief, row.ID) {
@@ -497,8 +551,14 @@ func (s *EtherTimes) settle(ids []string) {
 	for _, id := range ids {
 		was, _ := s.store.data.Brief(id)
 		now, err := s.publisher().Settle(context.Background(), id)
+		if errors.Is(err, publish.ErrAborted) {
+			theLog.line(zerolog.WarnLevel, "brief").Msg("Kit stopped sending a brief, which stays as it is")
+			continue
+		}
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Kit could not be read")
+		}
+		if now.ID == "" {
 			continue
 		}
 		changed = changed || now.Step != was.Step || now.Link != was.Link

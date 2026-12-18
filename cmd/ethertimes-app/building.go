@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +24,7 @@ import (
 	"ethertimes/engine/tool"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 // buildPath is the folders a build's programs are looked for in, before
@@ -38,7 +38,7 @@ var buildPath = []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/b
 // and the Mac has what a build needs, see canBuildHere. key is the GitHub
 // token from Settings, which the open pull requests are read with, ""
 // when there is none.
-func (c *updating) setUpBuilds(exe string, key func() string) {
+func (c *updating) setUpBuilds(exe string) {
 	// A mode kept from before, on a Mac that has since lost a tool, is
 	// GitHub's until the tool is back.
 	defer func() {
@@ -62,13 +62,6 @@ func (c *updating) setUpBuilds(exe string, key func() string) {
 		Run:    programs{tool.Runner{Group: true}},
 		Fs:     afero.NewOsFs(),
 		Step:   c.stepped,
-		Pulls: &build.Pulls{
-			API:    githubAPI + "/repos/" + build.RepoOf(updates.Repository),
-			Repo:   build.RepoOf(updates.Repository),
-			Client: &http.Client{Timeout: 30 * time.Second},
-			Key:    key,
-			Now:    time.Now,
-		},
 	}
 	if !canBuildHere(b) {
 		return
@@ -76,9 +69,6 @@ func (c *updating) setUpBuilds(exe string, key func() string) {
 	c.builder = b
 	c.state.CanBuild = true
 }
-
-// githubAPI is GitHub's REST API, which says which pull requests are open.
-const githubAPI = "https://api.github.com"
 
 // programs starts a build's programs, git, make and ditto, through the
 // engine's one runner, each in a group of its own, so a build that is
@@ -235,7 +225,7 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 	case err == nil:
 		// Merged or closed, or a fork's, which is not listed: the state
 		// already says it has gone.
-		if p, ok := build.Find(pulls, channel); !ok || !p.Ours {
+		if p, ok := github.Find(pulls, channel); !ok || !p.Ours {
 			c.drop(round)
 			mine(func(s *UpdateState) { s.Checked = time.Now() })
 			return

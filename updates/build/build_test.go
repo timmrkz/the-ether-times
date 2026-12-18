@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/spf13/afero"
+
+	"ethertimes/updates/github"
 )
 
 const (
@@ -281,7 +283,7 @@ func FuzzRemoteCommit(f *testing.F) {
 			}
 			return
 		}
-		if !fullCommit.MatchString(commit) {
+		if !github.FullCommit.MatchString(commit) {
 			t.Errorf("read %q, which is no full commit", commit)
 		}
 	})

@@ -1,0 +1,196 @@
+# The app asks GitHub what is happening, and the channel list goes
+
+Builds on [a build made on the Mac](2026-12-17-a-build-made-on-the-mac.md),
+Later, and changes part of
+[how a build reaches the app](2026-12-14-how-a-build-reaches-the-app.md).
+
+## The problem
+
+On 18 December 2026, from 13:09 UTC, every workflow of the repository was
+refused by GitHub: "API rate limit exceeded for installation". The first
+refusal was the `list` job of `publish.yml`, then CI's `changes` and the
+`which` of `builds.yml`. All workflows share one allowance of calls an
+hour on the workflows' own token.
+
+The user: "Why is this publish step running at the start and at the end
+for every commit?" And: "it sounds like we could maybe just do this in
+general for everything and just drop the first step altogether", meaning
+what Build on this Mac does since that record's Later: the app reads the open pull
+requests from GitHub's API itself.
+
+What was measured that day, from GitHub's run history:
+
+| Busiest hour | builds.yml runs | workflow runs that did work |
+| --- | --- | --- |
+| 17 December, from 20:59 UTC | 34 | 151 |
+| 18 December, from 12:27 UTC | 59 | 261 |
+
+Of the 261, 124 were `publish.yml`. It runs on every start and every end
+of a build, a build that built nothing too, and every run reads every
+channel again. Its read alone, `publish-waiting`, made 14 calls with main
+and 4 pull requests, run by hand that day. From the code, not measured:
+`list` adds about 25 to 45 calls, re-downloading every entry and every
+kept parts file, asking each pull request whether it conflicts, reading
+the 200 pull requests closed last and uploading the list three times. A
+publish job adds its uploads. So about 150 to 200 calls a build, against
+a handful for CI, conflicts.yml and builds.yml each. GitHub shows one
+counter for all workflows, so the split is reasoned, not seen.
+
+The run at a build's start exists for one fact. The channel list is the
+only thing the app reads, and `publish.yml` the only thing that writes it,
+so to say "a newer commit is being built" it has to run when a build
+starts. Four more facts in the list are of the same kind, none signed,
+all read from GitHub's API by the workflow and passed on: `Newest`,
+`Failed`, `Conflict`, `Merged` and `Closed`.
+
+## Five simulations
+
+### 1. Who may know about whom
+
+The list says what was signed, GitHub says what is happening. The app
+reads both and puts them together, the workflow only signs and lists.
+`build.Pulls`, which Build on this Mac reads them with, moves to a package of its own,
+`updates/github`, since both modes use it, with two readers beside it:
+the build of a commit (builds.yml's run by `head_sha`, and the commit's
+Ready to update to) and one pull request (state, merged, mergeable).
+Crossing into the app: `Pulls`, `Pull`, `Coming`, three types. Leaving
+the list: the five fields. The release tool loses `becameOf`,
+`noteNewest`, `endedPulls`, `conflicts` and its reads of them. Next
+likely change, a new fact about a pull request on Updates: one reader in
+`updates/github`, no workflow. Cost: two pull requests.
+
+### 2. What changes together
+
+The facts change when GitHub's state changes, on a push, an end of a
+build, a merge. The signed builds change when publish ends. Today both
+are written together, so every change of the first kind costs a publish
+run. Variant kept for comparison: leave the facts in the list but have
+the workflow read them with ETags, whose answers of no change GitHub
+counts against no limit. Dropped: runs stay two a build, each still
+downloads every entry and parts file, which ETags on the release's assets
+do not spare, and the list is still a copy that lags. Converges on 1.
+
+### 3. Where state lives
+
+The truth of a pull request and its build is on GitHub, and a copy of it
+in a list goes stale. It already did: on 14 December the page said "a
+newer commit is being built" for five hours, because a lost run never
+wrote the list again. The app keeps what it read in memory only, read
+again on every look with GitHub's ETag, as Build on this Mac does. Nothing new in the
+app's folder, nothing new on the release. The list holds the signed
+builds and `Written`. Converges on 1.
+
+### 4. What runs together
+
+`publish.yml` runs only when a build ends, and one run at a time: one
+concurrency group for the workflow, so GitHub keeps one run waiting and
+drops the one it replaces, which the design of 14 December already
+allows, since every run does all that is left to do. A burst of ten
+builds ends in two or three runs, not twenty. `list` writes the list only
+when an entry was added or a pull request's entry has to go. On the app's
+side, a look reads the list and asks the API at the same time. Variant
+weighed: drop the matrix of publish jobs too. Dropped: it is what puts up
+a burst's builds side by side, and it costs no calls a run
+would not make anyway.
+
+### 5. What a test has to build
+
+API answers are untrusted, so each reader is a parser made for it, held
+to a schema, fuzzed, and tested against GitHub's real answers recorded
+in `testdata/`, the way `pulls_test.go` is. The rule of what a build's
+state means moves from `becameOf` in the release tool to `Coming` in
+`updates/github`, tested once, in a table. The app's tests hand in a fake
+of the three readers, as they hand in a fake builder now. The release
+tool's tests lose the cases of the facts.
+
+## What converges
+
+All five: the app asks GitHub for the facts, the list holds only what is
+signed, publish runs once a build ends. From 1, 3 and 5: one package,
+`updates/github`, with Build on this Mac's `Pulls` and two readers beside it, and the
+rule `Coming` in Go there, not in the release tool. From 4: one publish
+run at a time, none at a build's start. From 2, only the measure: ETags
+on every API call the app makes.
+
+The list then held only the signed builds and their names, which the
+next section takes further.
+
+### Then: no channel list at all
+
+The user, on the list holding only signed builds: "Why do we still need
+this file if we are asking the API anyway?" Once the app asks GitHub
+which pull requests are open, the list says only which channels have a
+signed build, and each build's signed entry is already a file of its
+own on the release, `channel-<channel>.json`, uploaded with its build.
+The app reads the entry of the channel it follows from that file today,
+see `Source.fresher`, by an address it can work out, through
+github.com's downloads, which take no token and count against no limit
+of the API. So the list is a copy of the entries plus the facts, and
+both have a source of their own now. It goes, and with it the `list` job,
+the two copies `channels-a.json` and `channels-b.json` kept because
+GitHub cannot replace a file in one step, and the clean-up of old files
+moves into the publish job that just uploaded.
+
+## The decision
+
+```
+interface   Updates page: the channels, Building, Failed, Conflicts, Merged or closed
+app         cmd/ethertimes-app: puts the entries and GitHub's answers together
+updates     updates (a channel's signed entry)    updates/github (Client: Open, State, Coming)
+outside     the release dev, its downloads        api.github.com, the user's token
+```
+
+Which channels there are: main and the open pull requests of this
+repository's branches, from the API, as Build on this Mac lists them in
+Build on this Mac. A pull request with no entry yet says so beside its name. What
+can be installed: the channel's signed entry, read by its address,
+checked against the update key as today.
+
+With a token from Settings, each look of the app, once a minute:
+
+- the open pull requests, mostly an answer of no change, counted against no limit,
+- the followed channel's entry, a download that is no call of the API,
+- when the channel's newest commit is not the entry's: the build of that commit,
+- for a pull request followed: whether it conflicts, or was merged or closed, with an ETag.
+
+About 2 counted calls a minute while something is being built, of the
+token's 5,000 an hour. With no token, GitHub allows 60 an hour, so the
+app reads the open pull requests every two minutes, as Build on this Mac does, and
+the followed channel's entry every minute, and says nothing of a build
+being built.
+
+`publish.yml`: `types: [completed]`, one concurrency group for the run,
+`plan` and the publish jobs, no `list`. `updates.List`, `ListCopies`,
+`ListURL` and the release tool's `channels` command go.
+
+## What follows
+
+- Cost: four pull requests. First `updates/github`, the client the app
+  owns, with the reader of the open pull requests moved into it, used by
+  Build on this Mac as before. Then, since that first step spares no
+  call, `publish.yml` runs its read and its list one at a time, a run
+  waiting replaced by a newer one, which cuts a burst's runs at once and
+  loses nothing, every run doing all that is left to do. Then the app
+  takes its channels and facts from GitHub, with `State` and `Coming`
+  beside the reader and their caller, and its entries by their address,
+  in both modes. Last, publish runs only at a build's end and stops
+  writing the list, and `becameOf` goes with it, so the rule of a
+  build's state lives in one place. In that order, since every app built
+  before the third reads only the list. The list is still written until
+  the user runs a build of the third, and the fourth takes it away.
+- Buys: about a third of the calls per build or fewer, far fewer in a
+  burst, and one job less per run. Building shows the moment GitHub
+  creates the run. One rule for a build's state, not two, and no copy to
+  go stale, as the list did on 14 December.
+- Costs the user: Updates needs the GitHub token in Settings to say a
+  build is coming. An app built before the third pull request finds no
+  updates once the fourth is merged, so the user takes the third before
+  the fourth merges.
+- Security: the same. What is installed is still only an entry signed
+  with the update key, its claim naming its channel, read as today. The
+  facts were never signed and came from the same API, now read by the
+  app over HTTPS and parsed as untrusted. The token goes only to
+  `api.github.com` and is never logged.
+- It would show it was wrong if the workflows ran short of calls again
+  with builds at today's rate, or a look took longer than the slower of
+  its reads.

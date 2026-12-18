@@ -20,6 +20,8 @@ type model struct {
 	mu                 sync.Mutex
 	note, narrow, plan func(user string) string
 	asks               map[string]int
+	// schemas is the schema of each ask, by the ask.
+	schemas map[string]string
 }
 
 func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -34,6 +36,10 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		return m.note(a.User), nil
 	case narrowSystem:
 		m.asks["narrow"]++
+		if m.schemas == nil {
+			m.schemas = map[string]string{}
+		}
+		m.schemas["narrow"] = a.Schema
 		return m.narrow(a.User), nil
 	case askSystem:
 		m.asks["ask"]++
@@ -43,18 +49,9 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 }
 
 // keepAll is a narrowing that keeps every fact it is shown, old and new,
-// as it was.
-func keepAll(user string) string {
-	var facts []string
-	for _, line := range strings.Split(user, "\n") {
-		var id int
-		var says string
-		if n, _ := fmt.Sscanf(line, "%d. ", &id); n == 1 {
-			says = strings.SplitN(line, ". ", 2)[1]
-			facts = append(facts, fmt.Sprintf(`{"id":%d,"says":%q}`, id, says))
-		}
-	}
-	return `{"core":"A devnet started","background":"","facts":[` + strings.Join(facts, ",") + `],"same":[],"sides":[]}`
+// as it was: it drops none.
+func keepAll(string) string {
+	return `{"core":"A devnet started","background":"","drop":[],"same":[],"sides":[]}`
 }
 
 func noPlan(string) string { return `{"answered":[],"leads":[],"own":[]}` }
@@ -313,7 +310,7 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 // it keeps is one its page states.
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"says":"x","quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"why":"y","for":[1,99]}],"note":"n"}`,
-		`{"core":"c","background":"b","facts":[{"id":1,"says":"s"},{"id":1,"says":"s"},{"id":-4,"says":""}],"same":[{"id":1,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
+		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
 		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`)
 	f.Add("", "null", "[]")
 	f.Fuzz(func(t *testing.T, note, narrow, plan string) {
@@ -760,13 +757,12 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	m := &model{plan: noPlan, narrow: func(user string) string {
-		kept := strings.Replace(keepAll(user), `"says":"Devnet 3 started on Monday"`, `"says":"Devnet 3 started on Monday (1)"`, 1)
-		kept = strings.Replace(kept, `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
+		kept := strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
 		kept = strings.Replace(kept, `"background":""`, `"background":"Client teams test a fork on a devnet [1, 2]."`, 1)
 		return strings.Replace(kept, `"sides":[]`, `"sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}]`, 1)
 	}, note: func(user string) string {
 		if strings.Contains(user, "Page: https://news.example/devnet") {
-			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
+			return `{"facts":[{"says":"Devnet 3 started on Monday (1)","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -783,5 +779,102 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	}
 	if len(res.Sides) != 1 || res.Sides[0].Says != "Devnet 3 runs every change." || fmt.Sprint(res.Sides[0].Facts) != "[1]" {
 		t.Errorf("sides %+v, want one without the fact ids in its words, with them in its facts", res.Sides)
+	}
+}
+
+// Sorting new facts into the file answers only what changes, issue 188:
+// the facts that leave and the new ones that repeat another, old or new.
+// The facts that stay keep the words of their page's note, a repeat adds
+// its page to the fact it repeats and answers by it, and a repeat of a
+// fact that leaves, or a fact that leaves, is no repeat.
+func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	res := store.Research{Facts: []store.Fact{
+		{ID: 1, Says: "Devnet 3 started on Monday", Page: "https://a.example"},
+		{ID: 2, Says: "The call was long", Page: "https://a.example"},
+	}}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	pool := []store.Fact{
+		{ID: 3, Says: "Devnet 3 began Monday", Page: "https://b.example"},
+		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example"},
+		{ID: 5, Says: "Lunch was served", Page: "https://b.example"},
+		{ID: 6, Says: "Nine EIPs are in it", Page: "https://c.example"},
+		{ID: 7, Says: "The call ran long", Page: "https://c.example"},
+		{ID: 8, Says: "Devnet 3 started Monday", Page: "https://a.example"},
+	}
+	var asked string
+	m := &model{narrow: func(user string) string {
+		asked = user
+		return `{"core":"A devnet started","background":"","drop":[2,5],"same":[{"id":3,"as":1},{"id":6,"as":4},{"id":7,"as":2},{"id":8,"as":1}],"sides":[],"maker":""}`
+	}}
+	answers := map[int][]int{1: {3}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, answers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(asked, "1. Devnet 3 started on Monday") || !strings.Contains(asked, "4. It holds nine EIPs") ||
+		!strings.Contains(asked, "hold 8 facts") || !strings.Contains(asked, "Drop at least 0.") {
+		t.Errorf("the model was not shown the old and the new facts by id, and how many to drop: %q", asked)
+	}
+	want := fmt.Sprint([]store.Fact{
+		{ID: 1, Says: "Devnet 3 started on Monday", Page: "https://a.example", Also: []string{"https://b.example"}},
+		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example", Also: []string{"https://c.example"}},
+		{ID: 7, Says: "The call ran long", Page: "https://c.example"},
+	})
+	if fmt.Sprint(res.Facts) != want || got != (sorted{added: 2, dropped: 2}) {
+		t.Errorf("facts %v, %+v, want %s, 2 added, 2 dropped", res.Facts, got, want)
+	}
+	if fmt.Sprint(answers) != "map[1:[1]]" {
+		t.Errorf("the repeat answers %v, want by the fact it repeats", answers)
+	}
+}
+
+// A file with more facts than it holds tells the model how many to
+// drop, and holds it to dropping them. When it drops too few, the app
+// cuts the newest fact that answers no question first, so a fact read
+// for a question still open stays.
+func TestAFullFileCutsWhatAnswersNothingFirst(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	full := store.Research{}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
+	}
+	st := newState(&full, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: keepAll}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{1: {maxFacts + 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.schemas["narrow"], `"drop":{"type":"array","minItems":1,`) {
+		t.Errorf("the model is not held to dropping one fact: %s", m.schemas["narrow"])
+	}
+	last := full.Facts[len(full.Facts)-1].ID
+	if len(full.Facts) != maxFacts || got != (sorted{added: 1, cut: 1}) || last != maxFacts+1 || slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.ID == maxFacts }) {
+		t.Errorf("a full file kept %d facts, the last %d, %+v, want %d, the new one that answers kept and the newest old one cut", len(full.Facts), last, got, maxFacts)
+	}
+}
+
+// The plan is asked with each fact once, by its id, without the quotes
+// and pages a draft is shown, issue 188.
+func TestThePlanReadsEachFactOnce(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	res := store.Research{Core: "A devnet started", Facts: []store.Fact{
+		{ID: 1, Says: "Devnet 3 started on Monday", Quote: "started devnet 3 on Monday", Page: "https://a.example", Kind: "news"},
+	}}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	var asked string
+	m := &model{plan: func(user string) string {
+		asked = user
+		return noPlan(user)
+	}}
+	if _, err := (Run{Model: m.ask}).ask(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(asked, "Devnet 3 started on Monday"); n != 1 || strings.Contains(asked, "started devnet 3 on Monday") ||
+		!strings.Contains(asked, "Core: A devnet started") {
+		t.Errorf("the plan read the fact %d times, or its quote, or not the core: %q", n, asked)
 	}
 }

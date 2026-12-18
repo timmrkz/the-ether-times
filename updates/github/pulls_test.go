@@ -1,4 +1,4 @@
-package build
+package github
 
 import (
 	"context"
@@ -71,13 +71,13 @@ type clock struct{ now time.Time }
 
 func (c *clock) Now() time.Time { return c.now }
 
-func (s *pullsServer) pulls(key *string, at *clock) *Pulls {
-	return &Pulls{
-		API:    s.srv.URL + "/repos/timmrkz/the-ether-times",
-		Repo:   ours,
-		Client: s.srv.Client(),
-		Key:    func() string { return *key },
-		Now:    at.Now,
+func (s *pullsServer) pulls(key *string, at *clock) *Client {
+	return &Client{
+		API:  s.srv.URL + "/repos/timmrkz/the-ether-times",
+		Repo: ours,
+		HTTP: s.srv.Client(),
+		Key:  func() string { return *key },
+		Now:  at.Now,
 	}
 }
 
@@ -234,7 +234,7 @@ func FuzzParsePulls(f *testing.F) {
 			return
 		}
 		for i, p := range pulls {
-			if !fullCommit.MatchString(p.Head) || p.Number < 1 || strings.ContainsAny(p.Title, "\n\r\x00") || len(p.Title) > 200 {
+			if !FullCommit.MatchString(p.Head) || p.Number < 1 || strings.ContainsAny(p.Title, "\n\r\x00") || len(p.Title) > 200 {
 				t.Fatalf("read %+v", p)
 			}
 			if i > 0 && pulls[i-1].Number <= p.Number {
