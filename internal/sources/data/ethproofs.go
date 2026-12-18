@@ -36,9 +36,12 @@ var ethproofs = site{
 	Address: "https://ethproofs.org",
 	Name:    "Ethproofs",
 	Section: "protocol",
-	// Ethproofs takes about 8 s for each answer, 16 s of a Collect of 28
-	// in Tim's logs of 17 December 2026, issue 190, and a week's proofs
-	// change little in a day, so both are kept on the map for the day.
+	// Ethproofs took 16 s of a Collect of 28 in Tim's logs of 17
+	// December 2026, issue 190: about 6 s for the week's answer and 10 s
+	// for the fortnight's, asked from the cloud on 18 December. A week's
+	// proofs change little in a day, so both are kept on the map and
+	// asked again once they are keptFor old: a Collect at noon may read
+	// what the evening's Collect before it was told.
 	kept: map[string]keep{
 		ethproofsWeek:      {most: ethproofsMost, cut: ethproofsCut},
 		ethproofsFortnight: {most: ethproofsMost, cut: ethproofsCut},

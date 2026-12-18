@@ -983,3 +983,34 @@ func TestAHostIsAskedByAtMostFourAtOnce(t *testing.T) {
 		t.Errorf("once one of x.com is read, the next taken is %d, %v, want 5", s.ID, ok)
 	}
 }
+
+// A Collect holds a host to the sources it may read at once: with one
+// for each host, the second source of a host waits for the first to end,
+// and a reader goes on to another host meanwhile. Here the first source
+// of the host ends only once the other host's source is read, which
+// with no room kept for each host would be read after the second.
+func TestACollectionWaitsForRoomOnAHost(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindFeed, "https://same.example/one", "https://www.same.example/two", "https://other.example/feed")
+	otherRead := make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	col := &Collector{Store: st, Parallel: 2, PerHost: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		switch req.Source.Address {
+		case "https://same.example/one":
+			<-otherRead
+		case "https://other.example/feed":
+			close(otherRead)
+		}
+		mu.Lock()
+		order = append(order, req.Source.Address)
+		mu.Unlock()
+		return sources.Result{}, nil
+	})}}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"https://other.example/feed", "https://same.example/one", "https://www.same.example/two"}; !slices.Equal(order, want) {
+		t.Errorf("read %q, want %q", order, want)
+	}
+}

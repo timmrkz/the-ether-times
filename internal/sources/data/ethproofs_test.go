@@ -2,8 +2,11 @@ package data
 
 import (
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -198,4 +201,60 @@ func TestTwoAnswersOfAPlaceAreAskedAtOnce(t *testing.T) {
 	if err != nil || string(x) != "A" || string(y) != "B" {
 		t.Errorf("%q, %q, %v", x, y, err)
 	}
+}
+
+// Ethproofs' two answers are asked at once: here the week's is given
+// only once the fortnight's was asked for, so asking them one after the
+// other ends in the week's failing.
+func TestEthproofsAsksForBothAnswersAtOnce(t *testing.T) {
+	fortnight := make(chan struct{})
+	var once sync.Once
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := "ethproofs-week.json"
+		if r.URL.Query().Get("days") == "14" {
+			name = "ethproofs-fortnight.json"
+			once.Do(func() { close(fortnight) })
+		} else {
+			select {
+			case <-fortnight:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		b, err := testdata.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write(b)
+	}))
+	t.Cleanup(srv.Close)
+	c := sources.Client()
+	c.Transport = to{srv}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }}
+	place := store.Place{Kind: "provers-week", Name: "Teams by proofs in a week"}
+	m := store.Map{Mapped: 3, Version: ethproofs.version, Places: []store.Place{place}}
+	res, err := read(t, r, "https://ethproofs.org", &m, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) == 0 || len(res.Walk) != 1 || res.Walk[0].Failed != "" {
+		t.Errorf("found %d items, walk %+v, want the week's findings read", len(res.Items), res.Walk)
+	}
+}
+
+// A panic while the second answer is read comes back on the caller's
+// goroutine, where the collection's recover fails the source alone.
+func TestAPanicReadingTheSecondAnswerReachesTheCaller(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "a fault reading b" {
+			t.Errorf("recovered %v, want the fault reading b", p)
+		}
+	}()
+	_, _, _ = both(func(address string) ([]byte, error) {
+		if address == "b" {
+			panic("a fault reading b")
+		}
+		return nil, nil
+	}, "a", "b")
+	t.Error("both returned after the second answer's reader panicked")
 }

@@ -582,14 +582,24 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *s
 
 // both asks fetch for the answers at a and b at once, so a place read
 // from two answers waits for the slower one, not for the two one after
-// the other: Ethproofs' two took 16 s, issue 190. It fails as the first
-// of them that failed.
+// the other: Ethproofs' two took 16 s, issue 190. It fails with a's
+// error when a failed, else with b's. A panic while b is read, in the
+// cut of a kept answer, is raised again here, on the caller's
+// goroutine, so the recover of the collection fails this source alone
+// rather than the app.
 func both(fetch func(address string) ([]byte, error), a, b string) (x, y []byte, err error) {
 	var wg sync.WaitGroup
 	var errB error
-	wg.Go(func() { y, errB = fetch(b) })
+	var fault any
+	wg.Go(func() {
+		defer func() { fault = recover() }()
+		y, errB = fetch(b)
+	})
 	x, err = fetch(a)
 	wg.Wait()
+	if fault != nil {
+		panic(fault)
+	}
 	if err == nil {
 		err = errB
 	}

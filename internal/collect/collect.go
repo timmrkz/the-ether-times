@@ -41,7 +41,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -489,11 +488,12 @@ func (l *line) done(src store.Source) {
 	l.free.Broadcast()
 }
 
-// hostOf is the host a source's address names, the address itself when
+// hostOf is the site a source's address names, by its one domain, see
+// sources.Site, so twitter.com is x.com. It is the address itself when
 // it names none.
 func hostOf(address string) string {
-	if u, err := url.Parse(address); err == nil && u.Host != "" {
-		return strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	if u, err := url.Parse(address); err == nil && u.Hostname() != "" {
+		return sources.Site(u.Hostname())
 	}
 	return address
 }
