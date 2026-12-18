@@ -25,6 +25,7 @@ import (
 	"ethertimes/internal/wake"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 // What the build workflow says about a build, with -ldflags -X. A build
@@ -192,8 +193,11 @@ type updating struct {
 	// pick, so a broken commit does not take the processor every minute.
 	builder     localBuilder
 	builtFailed string
+	// github reads what is happening on GitHub with the token from
+	// Settings, one for both ways of updating. Nil reads nothing.
+	github openPulls
 	// ours is the pull requests GitHub's API said are this repository's
-	// own, see build.Pull, which a build here goes on trusting while the
+	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
 	ours map[string]bool
 	// list is the channel list last read, and pulls the open pull
@@ -202,7 +206,7 @@ type updating struct {
 	// published can be built here.
 	list                updates.List
 	listRead, pullsRead bool
-	pulls               []build.Pull
+	pulls               []github.Pull
 	// loadMode and saveMode keep the mode, in updates.json beside the
 	// channel. Nil keeps it nowhere.
 	loadMode func() string
@@ -312,8 +316,16 @@ type staged interface{ DownloadedPath() string }
 type localBuilder interface {
 	Newest(ctx context.Context, channel string) (string, error)
 	Build(ctx context.Context, channel, commit string) (build.Built, error)
-	Open(ctx context.Context) ([]build.Pull, error)
 }
+
+// openPulls is what reads the open pull requests, *github.Client in the
+// app.
+type openPulls interface {
+	Open(ctx context.Context) ([]github.Pull, error)
+}
+
+// githubAPI is GitHub's REST API, which says which pull requests are open.
+const githubAPI = "https://api.github.com"
 
 func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func(), bool), emit func(UpdateState)) *updating {
 	c := &updating{
@@ -376,10 +388,17 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		Save: func(made map[string]time.Time) error { return st.save("update-order.json", made) },
 	}
 	c.setUp(u, updateKeyText, src, exe, runtime.GOOS)
-	c.setUpBuilds(exe, func() string {
-		key, _ := st.keys.Get(keys.GitHub)
-		return key
-	})
+	c.github = &github.Client{
+		API:  githubAPI + "/repos/" + github.RepoOf(updates.Repository),
+		Repo: github.RepoOf(updates.Repository),
+		HTTP: &http.Client{Timeout: 30 * time.Second},
+		Key: func() string {
+			key, _ := st.keys.Get(keys.GitHub)
+			return key
+		},
+		Now: time.Now,
+	}
+	c.setUpBuilds(exe)
 	return c
 }
 
@@ -589,7 +608,7 @@ func (c *updating) seen(l updates.List) {
 
 // pullsSeen keeps the open pull requests GitHub's API answered, and
 // lists them in the mode build.
-func (c *updating) pullsSeen(pulls []build.Pull) {
+func (c *updating) pullsSeen(pulls []github.Pull) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.pulls, c.pullsRead = pulls, true
@@ -775,7 +794,7 @@ func (c *updating) readChannels(ctx context.Context) error {
 // whether one conflicts with main. It is never asked what to trust, and
 // when it cannot be read the page says neither. The two are asked at
 // once, so a look waits for the slower of them, not for both.
-func (c *updating) readPulls(ctx context.Context) ([]build.Pull, error) {
+func (c *updating) readPulls(ctx context.Context) ([]github.Pull, error) {
 	listed := make(chan struct{})
 	go func() {
 		defer close(listed)
@@ -783,7 +802,7 @@ func (c *updating) readPulls(ctx context.Context) ([]build.Pull, error) {
 			theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the channel list could not be read for what became of the pull requests")
 		}
 	}()
-	pulls, err := c.builder.Open(ctx)
+	pulls, err := c.openPulls(ctx)
 	<-listed
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the open pull requests could not be read")
@@ -791,6 +810,13 @@ func (c *updating) readPulls(ctx context.Context) ([]build.Pull, error) {
 	}
 	c.pullsSeen(pulls)
 	return pulls, nil
+}
+
+func (c *updating) openPulls(ctx context.Context) ([]github.Pull, error) {
+	if c.github == nil {
+		return nil, errors.New("this build does not read the open pull requests")
+	}
+	return c.github.Open(ctx)
 }
 
 // Follow picks a channel and looks at once. The wait for a download of the

@@ -12,6 +12,7 @@ import (
 
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 const (
@@ -31,18 +32,18 @@ type fakeBuilder struct {
 	built    []string
 	hold     chan struct{}
 	started  chan string
-	pulls    []build.Pull
+	pulls    []github.Pull
 	openFail error
 }
 
-func (f *fakeBuilder) Open(context.Context) ([]build.Pull, error) {
+func (f *fakeBuilder) Open(context.Context) ([]github.Pull, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openFail != nil {
 		return nil, f.openFail
 	}
 	if f.pulls == nil {
-		return []build.Pull{{Number: 20, Title: "twenty", Head: pushed, Ours: true}}, nil
+		return []github.Pull{{Number: 20, Title: "twenty", Head: pushed, Ours: true}}, nil
 	}
 	return slices.Clone(f.pulls), nil
 }
@@ -95,7 +96,7 @@ func buildingAs(t *testing.T, cs *channelServer, f *fakeBuilder, channel string)
 	t.Helper()
 	c, _ := testUpdating(t, cs, false, channel, "")
 	c.after = never
-	c.builder = f
+	c.builder, c.github = f, f
 	c.state.CanBuild, c.state.Mode, c.state.Commit = true, "build", running
 	return c
 }
@@ -175,7 +176,7 @@ func TestABuildThatFailedIsNotMadeAgainByItself(t *testing.T) {
 func TestAPullRequestFromAForkIsNotBuilt(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
-	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{{Number: 20, Title: "twenty", Head: pushed}}}
+	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{{Number: 20, Title: "twenty", Head: pushed}}}
 	c := buildingAs(t, cs, f, "pr-20")
 	c.checkNow()
 	if s := c.State(); s.Phase != "gone" || len(f.builds()) != 0 {
@@ -194,7 +195,7 @@ func TestAPullRequestFromAForkIsNotBuilt(t *testing.T) {
 func TestAPullRequestWithNoBuildPublishedIsBuiltHere(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
-	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{
+	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{
 		{Number: 209, Title: "Keep a brief that did not go out on its own day", Head: pushed, Ours: true},
 		{Number: 208, Title: "From a fork", Head: pushed},
 	}}
@@ -226,7 +227,7 @@ func TestAPullRequestNoLongerOpenIsNotBuilt(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.merged = []string{"pr-20"}
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
-	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{}}
+	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{}}
 	c := buildingAs(t, cs, f, "pr-20")
 	c.checkNow()
 	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || s.Ended != "merged" || len(f.builds()) != 0 {
@@ -271,7 +272,7 @@ func TestTheModeIsKeptAndLooksAtOnce(t *testing.T) {
 	if err := c.SetMode("build"); err == nil {
 		t.Error("a Mac with no builder took the mode build")
 	}
-	c.builder = f
+	c.builder, c.github = f, f
 	c.state.CanBuild = true
 	if err := c.SetMode("nonsense"); err == nil {
 		t.Error("SetMode took a mode that is none")
@@ -354,7 +355,7 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 			f := &fakeBuilder{newest: c.newest}
 			c2, _ := testUpdating(t, cs, false, "main", "")
 			c2.after = never
-			c2.builder = f
+			c2.builder, c2.github = f, f
 			c2.state.Commit, c2.state.Here = running, true
 			cleanStaged(t, c2)
 			c2.checkNow()
