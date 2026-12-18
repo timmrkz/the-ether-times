@@ -102,6 +102,12 @@
   // little plus or add thingy under every list". Not under Rejected, where nothing is added, not while a
   // search narrows the list, and not on a brief that is only read.
   const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "queued"));
+  // The story open, one of Tim's own still called New story with
+  // nothing in its note yet, is one being added, so the slot under the
+  // list stays out of sight and takes no click until he has written it,
+  // as he asked on 17 December 2026. Only the one open: an empty one
+  // left behind, done or kept over a restart, is no story being added.
+  const adding = $derived(shown.some((row) => row.id === today.open && row.own && !row.headline));
 
   // New story shows while the hand has the pointer on it and goes when it
   // leaves, as Tim asked on 14 December 2026. Not :hover: while another
@@ -111,6 +117,13 @@
   // going to the back, or a leave of any kind, puts it away.
   let onSlot = $state(false);
   const handMoved = hand();
+  // add adds a story of Tim's own under the tab shown, from the slot, C
+  // or Cmd+N. Its row takes the slot's place under a pointer that may
+  // not move, so no move would put the slot away: the add does.
+  function add() {
+    onSlot = false;
+    void today.add(today.tab);
+  }
   function pointerMoved(e: PointerEvent) {
     dragMove(e);
     if (handMoved(e)) onSlot = !!(e.target as Element | null)?.closest?.(".slot");
@@ -171,7 +184,7 @@
     // Tim's own, as C is.
     if (e.key === "n" && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && canAdd && !e.repeat) {
       e.preventDefault();
-      void today.add(today.tab);
+      add();
       return;
     }
     // A key in a field is the field's, Escape too, which lets go of it
@@ -227,7 +240,7 @@
       }
       case "add":
         if (!canAdd) return;
-        void today.add(today.tab);
+        add();
         break;
       case "takeIn":
         // A takes the story into the brief, done only if it was: Done is the space bar's.
@@ -586,8 +599,9 @@
               class="quiet slot"
               class:alone={shown.length === 0}
               class:on={onSlot}
+              disabled={adding}
               onpointerleave={() => (onSlot = false)}
-              onclick={() => today.add(today.tab)}
+              onclick={add}
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
             </button>
@@ -1030,8 +1044,10 @@
     color: var(--text);
   }
 
-  /* Out of the way while a story is dragged. */
-  .rows.sorting .slot {
+  /* Out of the way while a story is dragged, and while one is being
+     added, see adding. */
+  .rows.sorting .slot,
+  .slot:disabled {
     opacity: 0;
   }
 

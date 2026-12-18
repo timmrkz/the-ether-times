@@ -216,7 +216,10 @@ it, as WebKit on a Mac takes no move of the pointer while another app is
 in front, so what the pointer was on when the app went to the back keeps
 `:hover`. What shows only while the pointer is on it reads the hand's moves,
 `lib/hand.ts`, and goes on any leave and when the window loses the
-focus, as the sidebar and New story do, never on `:hover` alone.
+focus, as the sidebar and New story do, never on `:hover` alone. A
+click that moves the thing out from under a still pointer is a leave
+too, which a browser need not tell: New story, C and Cmd+N put the slot away, since
+the row it adds takes its place.
 
 ### What a hand feels
 
