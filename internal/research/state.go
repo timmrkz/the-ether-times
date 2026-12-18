@@ -29,6 +29,9 @@ type state struct {
 	headline string
 	own      map[string]bool
 	searched map[int]bool
+	// findings are the links of the story's findings, whose numbers
+	// their page is read under, see itemPage.
+	findings map[string]bool
 	// lastFact is the last fact ID given in this run.
 	lastFact int
 }
@@ -44,7 +47,7 @@ const maxFrontier = 100
 // of Settings and Tim's note open, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}}
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
@@ -82,6 +85,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		}
 		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
 		st.own[link] = true
+		st.findings[link] = it.Kind == "finding"
 		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})
 	}
 	for _, it := range items {
@@ -296,7 +300,7 @@ func (st *state) drop(link string) {
 // page is what link leads to: the item's own, or the page read.
 func (st *state) page(ctx context.Context, read Read, link string) (Page, error) {
 	if p, ok := st.items[link]; ok {
-		return st.itemPage(ctx, read, p), nil
+		return st.itemPage(ctx, read, p, st.findings[link]), nil
 	}
 	p, err := read(ctx, link)
 	if err != nil {
@@ -310,9 +314,12 @@ func (st *state) page(ctx context.Context, read Read, link string) (Page, error)
 // links, since the item as the app kept it rarely has them, a feed's
 // article without the report it cites, a site's page without its links.
 // The longer of the two texts is read, so a summary in a feed gives
-// way to the article and a finding keeps what its numbers say. The item
-// as it was kept stands in for a page that cannot be read.
-func (st *state) itemPage(ctx context.Context, read Read, item Page) Page {
+// way to the article. A finding's numbers come first and its page after
+// them: the dashboard as it stands that day is longer and holds no
+// change of a week, so research read BOB's page, 7.47 % down in a day,
+// and never the finding's 83 % in a week, report of 17 December 2026.
+// The item as it was kept stands in for a page that cannot be read.
+func (st *state) itemPage(ctx context.Context, read Read, item Page, finding bool) Page {
 	web, err := read(ctx, item.Link)
 	if err != nil {
 		return item
@@ -321,7 +328,10 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page) Page {
 	if web.Title == "" {
 		web.Title = item.Title
 	}
-	if len(stories.Words(web.Text)) < len(stories.Words(item.Text)) {
+	switch {
+	case finding && web.Text != "":
+		web.Text = item.Text + "\n\n" + web.Text
+	case len(stories.Words(web.Text)) < len(stories.Words(item.Text)):
 		web.Text = item.Text
 	}
 	for _, l := range item.Links {

@@ -591,6 +591,33 @@ func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
 	}
 }
 
+// Research reads a finding's numbers first and the dashboard's page
+// after them, where it read the longer of the two. The page as it
+// stands that day is longer and holds no change of a week, so research
+// read BOB's page, 7.47 % down in a day, and never the finding's 83 %
+// in a week, report of 17 December 2026. Another item is still read as
+// the longer of its own text and its page.
+func TestAFindingIsReadBeforeItsDashboardsPage(t *testing.T) {
+	t.Parallel()
+	finding := "Weekly operations on BOB was 13,656 on 13 December 2026. A week before: 78,599, -83 %."
+	dashboard := strings.Repeat("BOB is an OP Stack rollup. Value secured $7.92 M, down 7.47 % in a day. ", 20)
+	items := []store.Item{
+		{ID: "f", Kind: "finding", URL: "https://ethbeat.org/scaling/projects/bob", Title: "Weekly operations on BOB down 83 % in a week", Text: finding},
+		{ID: "n", Kind: "article", URL: "https://news.example/bob", Text: "BOB opens a gateway."},
+	}
+	st := newState(&store.Research{}, store.Story{}, items, nil)
+	read := func(_ context.Context, link string) (Page, error) {
+		return Page{Link: link, Title: "BOB", Text: dashboard}, nil
+	}
+	got, err := st.page(context.Background(), read, "https://ethbeat.org/scaling/projects/bob")
+	if err != nil || !strings.HasPrefix(got.Text, finding) || !strings.Contains(got.Text, "down 7.47 % in a day") {
+		t.Errorf("the finding's page was read as %q, %v, want its numbers first and the dashboard after", got.Text, err)
+	}
+	if got, err := st.page(context.Background(), read, "https://news.example/bob"); err != nil || got.Text != dashboard {
+		t.Errorf("an article's page was read as %q, %v, want the longer page alone", got.Text, err)
+	}
+}
+
 // A run that fails keeps what its whole turns found, so Research again
 // goes on from there rather than reading the same pages again.
 func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
