@@ -587,8 +587,8 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 }
 
 // Every ask of a round ends on Tim's note, the asks again too: what
-// they add, the drafts written already, the copies left out and the
-// claims the fact check threw out, comes before it. Added after it, the
+// they add, the drafts written already, the copies and echoes left out
+// and the claims the fact check threw out, comes before it. Added after it, the
 // note was no longer the last the model read before it wrote, issue
 // 208.
 func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
@@ -601,11 +601,11 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 	draft := func(headline string) string {
 		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline))
 	}
-	// The first answer holds a copy of the draft before, so the second
-	// asks again, told of it. The fact check throws out the first draft,
+	// The first answer holds a copy of the draft before and an echo of
+	// its own first draft, so the second asks again, told of both. The fact check throws out the first draft,
 	// so a third asks for it again, told of its claim.
 	answers := []string{
-		`{"drafts":[` + draft("Devnet set") + `,` + draft("Clients test") + `,` + draft("Bugs first") + `,{"headline":"Copy","blurb":` + fmt.Sprintf("%q", before.Blurb) + `}]}`,
+		`{"drafts":[` + draft("Devnet date set") + `,` + draft("Clients test") + `,` + draft("Bugs first") + `,{"headline":"Copy","blurb":` + fmt.Sprintf("%q", before.Blurb) + `},` + draft("Devnet date set today") + `]}`,
 		`{"drafts":[` + draft("Testnet later") + `]}`,
 		`{"drafts":[` + draft("Date agreed") + `]}`,
 	}
@@ -631,7 +631,7 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 	if len(asks) != 3 {
 		t.Fatalf("%d asks, want the first, one again for the copy and one for the draft the fact check threw out", len(asks))
 	}
-	for i, said := range map[int][]string{1: {"written already", "repeated the sentences"}, 2: {"written already", "left out for saying"}} {
+	for i, said := range map[int][]string{1: {"written already", "repeated the sentences", "shared phrases with another draft"}, 2: {"written already", "left out for saying"}} {
 		for _, w := range said {
 			if !strings.Contains(asks[i], w) {
 				t.Errorf("ask %d does not say %q:\n%s", i+1, w, asks[i])
