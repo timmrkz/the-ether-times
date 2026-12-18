@@ -55,3 +55,39 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 		}
 	}
 }
+
+// A researched story with a finding is drafted and checked from the
+// finding's numbers beside its research file, and its drafts are told
+// to say the change they show. Research reads the dashboard as it stands
+// and keeps no change of a week: from the research file alone, none of
+// BOB's 8 drafts had its 83 % fall, report of 17 December 2026. A
+// researched story of news alone still reads only its file.
+func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
+	t.Parallel()
+	const saysTheChange = "the change the dashboard's numbers show"
+	finding := "Weekly operations on BOB was 13,656 on 13 December 2026. A week before: 78,599, -83 %."
+	items := map[string]store.Item{
+		"f": {ID: "f", URL: "https://ethbeat.org/scaling/projects/bob", Kind: "finding", Title: "Weekly operations on BOB down 83 % in a week", Text: finding},
+		"n": {ID: "n", URL: "https://news.example/bob", Kind: "article", Text: "A retelling of BOB's gateway."},
+	}
+	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"}}}
+	data := store.Story{ID: "d", Items: []string{"f", "n"}, Research: research}
+	for _, a := range []Ask{
+		DraftAsk(data, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil),
+		BackedAsk(data, nil, items, nil, "", nil),
+	} {
+		numbers, file := strings.Index(a.User, finding), strings.Index(a.User, "- BOB is an OP Stack rollup.")
+		if numbers < 0 || file < numbers || !strings.Contains(a.User, saysTheChange) || strings.Contains(a.User, "A retelling") {
+			t.Errorf("a researched data story was not asked from its numbers first, then its research file:\n%s", a.User)
+		}
+	}
+	unresearched := store.Story{ID: "u", Items: []string{"f"}}
+	if a := DraftAsk(unresearched, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, finding) || !strings.Contains(a.User, saysTheChange) {
+		t.Errorf("a data story with no research was not told to say its numbers:\n%s", a.User)
+	}
+	news := store.Story{ID: "n", Items: []string{"n"}, Research: research}
+	if a := DraftAsk(news, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); strings.Contains(a.User, saysTheChange) || strings.Contains(a.User, "A retelling") {
+		t.Errorf("a researched story of news alone read more than its research file:\n%s", a.User)
+	}
+}

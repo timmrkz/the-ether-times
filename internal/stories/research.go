@@ -58,12 +58,42 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 }
 
 // sourcesText is what a draft is written from and checked against: the
-// story's research file once research found a fact, which already holds
-// what its items say and the pages behind them, or else its items.
+// story's research file once research found a fact, which holds what
+// its items say and the pages behind them, or else its items. A
+// finding, the numbers a dashboard shows, is read beside the research
+// too, see numbersText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	if file := ResearchFile(s.Found()); file != "" {
-		return "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
+		return numbersText(s, items, names) + "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file
 	}
-	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items)))
+	text := "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items)))
+	if hasFinding(s, items) {
+		text += "\n" + numbersRule + "\n"
+	}
+	return text
+}
+
+// numbersRule is what a drafting is told of a story with a finding in
+// it: its drafts say the change the numbers show, with the numbers.
+const numbersRule = "Every draft says early on the change the dashboard's numbers show, with those numbers as they stand there."
+
+// numbersText is the findings of s, the numbers a dashboard shows, as a
+// researched story is drafted and checked from them beside its research
+// file. Empty for a story with none. Research reads the dashboard as it
+// stands that day and keeps no change of a week, so drafted from the
+// research file alone, none of BOB's 8 drafts had its 83 % fall in a
+// week and none of Convex's 12 its 48 % rise, report of 17 December
+// 2026.
+func numbersText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
+	var found store.Story
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" {
+			found.Items = append(found.Items, id)
+		}
+	}
+	if len(found.Items) == 0 {
+		return ""
+	}
+	return "The story's numbers, as a dashboard shows them:\n\n" + storyText(found, items, names, drafted(len(found.Items))) + "\n" + numbersRule + "\n\n"
 }
