@@ -1,0 +1,200 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"ethertimes/internal/keys"
+	"ethertimes/internal/publish/x"
+)
+
+// xServer is X's token, account and revoke addresses, as its reference
+// says they answer, taking any code. It sends the tokens it is told to
+// take no more on revoked.
+func xServer(t *testing.T, revoked chan<- string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/2/oauth2/token":
+			_ = json.NewEncoder(w).Encode(map[string]any{"token_type": "bearer", "expires_in": 7200,
+				"access_token": "access-1", "refresh_token": "refresh-1"})
+		case "/2/oauth2/revoke":
+			_ = r.ParseForm()
+			if revoked != nil {
+				revoked <- r.PostForm.Get("token")
+			}
+			_, _ = w.Write([]byte(`{"revoked":true}`))
+		case "/2/users/me":
+			if r.Header.Get("Authorization") != "Bearer access-1" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":{"id":"42","username":"ethertimes"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// xRow is the row of X as Settings is told it.
+func xRow(s *EtherTimes) KeyState {
+	for _, k := range s.Keys() {
+		if k.Kind == keys.XPosting {
+			return k
+		}
+	}
+	return KeyState{}
+}
+
+// heardKeys is the window, keeping the rows of X each keys event carried.
+type heardKeys struct {
+	mu   sync.Mutex
+	rows []KeyState
+}
+
+func (h *heardKeys) Emit(name string, data ...any) bool {
+	if name != string(keysEvent) {
+		return true
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, k := range data[0].([]KeyState) {
+		if k.Kind == keys.XPosting {
+			h.rows = append(h.rows, k)
+		}
+	}
+	return true
+}
+
+// Connect in Settings keeps the sign-in in its key file, Settings then
+// says which account posts and never shows a token, and a second Connect
+// while one waits is refused rather than started twice. The window hears
+// the row say Connecting when the sign-in starts and Connected when it
+// ends, whatever screen it shows. Remove takes the sign-in back at X.
+func TestConnectXKeepsTheSignInAndNamesTheAccount(t *testing.T) {
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	revoked := make(chan string, 2)
+	srv := xServer(t, revoked)
+	heard := &heardKeys{}
+	s := &EtherTimes{store: memoryStore(), tell: heard}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The address is taken once: a second sign-in that got past the
+	// guard fails here rather than waiting on X.
+	listens := 0
+	s.xSign.listen = func() (net.Listener, error) {
+		if listens++; listens > 1 {
+			return nil, errors.New("the callback's address was taken twice")
+		}
+		return ln, nil
+	}
+	opened := make(chan string, 1)
+	s.xSign.open = func(page string) error {
+		opened <- page
+		u, _ := url.Parse(page)
+		// The second Connect, pressed while X's page is open.
+		if err := s.ConnectX("client-id"); err == nil || !strings.Contains(err.Error(), "already") {
+			t.Errorf("a second Connect gave %v", err)
+		}
+		if row := xRow(s); !row.Connecting {
+			t.Errorf("while X's page is open Settings shows %+v", row)
+		}
+		go func() {
+			resp, err := http.Get("http://" + ln.Addr().String() + "/x?state=" + url.QueryEscape(u.Query().Get("state")) + "&code=the-code")
+			if err == nil {
+				resp.Body.Close()
+			}
+		}()
+		return nil
+	}
+	if err := s.ConnectX("client-id"); err != nil {
+		t.Fatal(err)
+	}
+	if page := <-opened; !strings.HasPrefix(page, "https://x.com/i/oauth2/authorize?") {
+		t.Errorf("the page opened was %s", page)
+	}
+	row := xRow(s)
+	if !row.Saved || row.Account != "ethertimes" || !row.Connect || row.Connecting || row.Failed != "" {
+		t.Errorf("Settings shows %+v", row)
+	}
+	if len(heard.rows) != 2 || !heard.rows[0].Connecting || heard.rows[1].Connecting || heard.rows[1].Account != "ethertimes" {
+		t.Errorf("the window heard the rows %+v", heard.rows)
+	}
+	raw, _ := json.Marshal(s.Keys())
+	if strings.Contains(string(raw), "access-1") || strings.Contains(string(raw), "refresh-1") {
+		t.Errorf("what Settings is told holds a token: %s", raw)
+	}
+	kept, err := s.store.keys.Get(keys.XPosting)
+	if err != nil || !strings.Contains(kept, `"refresh":"refresh-1"`) {
+		t.Errorf("the key file holds %q, %v", kept, err)
+	}
+	if err := s.RemoveKey(string(keys.XPosting)); err != nil || s.store.keys.Has(keys.XPosting) {
+		t.Errorf("Remove left the sign-in: %v", err)
+	}
+	close(revoked)
+	var taken []string
+	for token := range revoked {
+		taken = append(taken, token)
+	}
+	if !slices.Equal(taken, []string{"refresh-1", "access-1"}) {
+		t.Errorf("X was told to take back %v", taken)
+	}
+	if last := heard.rows[len(heard.rows)-1]; last.Saved {
+		t.Errorf("after Remove the window heard %+v", last)
+	}
+}
+
+// Connecting pressed again calls the sign-in off: that is no failure,
+// so the row goes back to Not connected with nothing in red. A sign-in
+// that failed says why on the row until the next Connect.
+func TestConnectXCalledOffByHandIsNoFailure(t *testing.T) {
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	s := &EtherTimes{store: memoryStore()}
+	s.xSign.listen = func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }
+	s.xSign.open = func(string) error {
+		s.CancelConnectX()
+		return nil
+	}
+	if err := s.ConnectX("client-id"); err != nil {
+		t.Errorf("a sign-in called off gave %v", err)
+	}
+	if row := xRow(s); row.Saved || row.Connecting || row.Failed != "" {
+		t.Errorf("after the sign-in was called off Settings shows %+v", row)
+	}
+	s.xSign.open = func(string) error { return errors.New("no browser") }
+	if err := s.ConnectX("client-id"); err == nil {
+		t.Error("a sign-in whose page did not open gave no error")
+	}
+	if row := xRow(s); row.Failed != "no browser" {
+		t.Errorf("after a failed sign-in Settings shows %+v", row)
+	}
+}
+
+// A Client ID that is none is said at the field, before any page opens,
+// and Cancel with no sign-in under way does nothing.
+func TestConnectXRefusesAClientIDThatIsNone(t *testing.T) {
+	s := &EtherTimes{store: memoryStore()}
+	s.xSign.open = func(string) error { t.Error("a page opened"); return nil }
+	s.xSign.listen = func() (net.Listener, error) { t.Error("the callback's address was taken"); return nil, nil }
+	if err := s.ConnectX("not one"); err == nil || !strings.Contains(err.Error(), "Client ID") {
+		t.Errorf("ConnectX gave %v", err)
+	}
+	s.CancelConnectX()
+}

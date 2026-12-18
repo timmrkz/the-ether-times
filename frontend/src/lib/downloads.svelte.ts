@@ -29,8 +29,9 @@ export const models = new Models();
 // updatesDot in updates.svelte.ts. Only work in hand is marked: a download that failed is said on
 // the Settings page, which clears it when another model is chosen, and a
 // dot kept here would outlive it. Asked for by Tim, so work on Settings is
-// seen from any page.
-export function settingsDot(state: ModelsState | null): "" | "busy" {
+// seen from any page. A sign-in to X waiting for X is work in hand too,
+// connecting.
+export function settingsDot(state: ModelsState | null, connecting = false): "" | "busy" {
   const downloads = state?.downloads ?? [];
-  return downloads.some((d) => d.state === "running") ? "busy" : "";
+  return connecting || downloads.some((d) => d.state === "running") ? "busy" : "";
 }

@@ -369,6 +369,8 @@ type EtherTimes struct {
 	publishOnce sync.Once
 	service     publish.Service
 	publishing  *publish.Publisher
+	// xSign is the sign-in to X under way, see xsignin.go.
+	xSign xSigning
 }
 
 // idle says whether the app may quit into a new build now, and what to

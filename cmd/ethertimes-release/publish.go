@@ -21,10 +21,10 @@ import (
 // build it cannot download yet.
 //
 // The commit is marked here, the moment the entry is up, and not when the
-// list is written: the list shares its queue with the list written as a
-// build starts, GitHub keeps one waiting job a queue and cancels the one
-// before, and a cancelled list took the mark with it, so two builds
-// never said they were ready. The app reads the entry
+// list is written: the list shares its queue with the lists of other
+// runs, GitHub keeps one waiting job a queue and cancels the one before,
+// and a cancelled list took the mark with it, so two builds never said
+// they were ready, when a list was also written as a build started. The app reads the entry
 // of the channel it follows, so the build is there to update to once the
 // entry is up, whenever the list follows.
 //

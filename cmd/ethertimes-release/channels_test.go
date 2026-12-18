@@ -15,7 +15,7 @@ import (
 
 // The channel list, written from what the release dev holds and what
 // GitHub says of the open pull requests and main, the way publish.yml
-// writes it as a build starts and when it ends.
+// writes it when a build ends.
 //
 // On the real disk: the release tool reads the zips and the entries it signs as files.
 func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {

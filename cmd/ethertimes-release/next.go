@@ -30,8 +30,8 @@ type waitingBuild struct {
 // publishWaiting looks at every channel, main and each open pull request,
 // and names those whose newest finished build is not up yet, for
 // publish.yml to publish each of them at the same time, in a job of its
-// own. It does not matter which build's start or end ran it, or how many
-// runs GitHub dropped before it, since each run looks at all of them. It
+// own. It does not matter which build's end ran it, or how many runs
+// GitHub dropped before it, since each run looks at all of them. It
 // reads and writes nothing else, so the job it runs in holds no key and no
 // token that can write. A build whose publish failed, and said so on its
 // commit, is left out: a refusal fails the same way every time, and

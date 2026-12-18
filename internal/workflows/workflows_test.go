@@ -766,14 +766,14 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	}
 }
 
-// Every start and end of a build runs publish.yml's one job, the start of
-// a build run again too, which GitHub requests no run for, so the list
-// says its commit is coming for the whole of its re-run. The start of a
-// first attempt runs nothing more than its request did. A run started by
-// hand runs too, and a build of another repository's branch runs nothing.
+// Every end of a build runs publish.yml, of a build run again too, and a
+// run started by hand. Its start does not: on 18 December 2026 the runs
+// at every start, each reading every channel, used up the workflows'
+// calls to GitHub's API, and the app asks GitHub itself whether a commit
+// is being built. A build of another repository's branch runs nothing.
 //
 // On the real disk: what is read is the repository's own workflows.
-func TestEveryBuildStartsAndEndsARun(t *testing.T) {
+func TestEveryEndOfABuildStartsARun(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
 	if err != nil {
@@ -790,8 +790,8 @@ func TestEveryBuildStartsAndEndsARun(t *testing.T) {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(wf.On.WorkflowRun.Types, " "); got != "requested in_progress completed" {
-		t.Errorf("publish.yml starts on %s, want every request, start and end of a build", got)
+	if got := strings.Join(wf.On.WorkflowRun.Types, " "); got != "completed" {
+		t.Errorf("publish.yml starts on %s, want every end of a build and nothing more", got)
 	}
 	if !strings.Contains(string(b), "\n  workflow_dispatch:") {
 		t.Error("publish.yml cannot be started by hand to try a refused build again")
@@ -800,8 +800,7 @@ func TestEveryBuildStartsAndEndsARun(t *testing.T) {
 	// Whole, so the check of the repository holds for every event: a
 	// parenthesis lost would leave it on one of them.
 	want := "github.event_name == 'workflow_dispatch' || " +
-		"(github.event.workflow_run.head_repository.full_name == github.repository && " +
-		"(github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))"
+		"github.event.workflow_run.head_repository.full_name == github.repository"
 	if got := strings.Join(strings.Fields(cond), " "); got != want {
 		t.Errorf("plan runs on %q, want %q", got, want)
 	}
