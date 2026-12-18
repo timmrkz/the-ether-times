@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -55,15 +56,18 @@ import (
 const Kept = 60 * 24 * time.Hour
 
 // Parallel is how many sources are read at once when the collector does
-// not say, and PerHost how many of them at most from one host, so the 51
-// X accounts and the 20 repositories on GitHub of Tim's sources are
-// never asked more than 4 at a time, as before. With 4 at a time a
-// Collect of 124 sources took 28 s in Tim's logs of 17 December 2026,
-// issue 190.
-const (
-	Parallel = 8
-	PerHost  = 4
-)
+// not say: one for each core the machine gives the program, so a Mac
+// with more cores reads more at once, 12 on Tim's M2 Max. Reading is
+// waiting on the network mostly, and parsing what came back takes a
+// core. With 4 at a time a Collect of 124 sources took 28 s in Tim's
+// logs of 17 December 2026, issue 190.
+func Parallel() int { return max(runtime.GOMAXPROCS(0), 1) }
+
+// PerHost is how many of parallel reads at most go to one site at once:
+// half of them, so the X accounts and the repositories on GitHub, most
+// of Tim's sources, never take every reader, and the other sites are
+// read beside them.
+func PerHost(parallel int) int { return max(parallel/2, 1) }
 
 // Kind is one kind of source: how the collection reads it, and how what
 // Tim types becomes one. Everything about the kind itself comes from its
@@ -170,8 +174,8 @@ type Collector struct {
 	// Budgets holds the months of the paid APIs, the app's one holder,
 	// see Budgets. A collection with none holds them alone.
 	Budgets *Budgets
-	// Parallel is how many sources are read at once, Parallel when 0,
-	// and PerHost how many of them from one host, PerHost when 0.
+	// Parallel is how many sources are read at once, Parallel() when 0,
+	// and PerHost how many of them from one site, PerHost of it when 0.
 	Parallel, PerHost int
 	// Wait waits d before a source that failed is asked again, or until
 	// ctx is done, and then says ctx's error. The app hands in Sleep. Nil
@@ -313,10 +317,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 
 	parallel, perHost := c.Parallel, c.PerHost
 	if parallel <= 0 {
-		parallel = Parallel
+		parallel = Parallel()
 	}
 	if perHost <= 0 {
-		perHost = PerHost
+		perHost = PerHost(parallel)
 	}
 	// Every due source is read once. One that failed in a way that may
 	// pass is asked again once the others are read, after a wait that

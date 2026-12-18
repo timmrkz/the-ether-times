@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -953,15 +954,16 @@ func TestTheSlowestSourcesAreReadFirst(t *testing.T) {
 	}
 }
 
-// A host is asked by at most PerHost sources at once, and the readers go
-// on to the sources of other hosts meanwhile, the next in order first.
-func TestAHostIsAskedByAtMostFourAtOnce(t *testing.T) {
+// A host is asked by at most its share of the readers at once, and the
+// readers go on to the sources of other hosts meanwhile, the next in
+// order first.
+func TestAHostIsAskedByAtMostItsShareAtOnce(t *testing.T) {
 	var round []store.Source
 	for i := range 6 {
 		round = append(round, store.Source{ID: int64(i + 1), Address: fmt.Sprintf("https://x.com/a%d", i)})
 	}
 	round = append(round, store.Source{ID: 7, Address: "https://github.com/ethereum/EIPs"}, store.Source{ID: 8, Address: "https://www.X.com/b"})
-	l := newLine(round, PerHost)
+	l := newLine(round, PerHost(8))
 	var taken []int64
 	for {
 		l.mu.Lock()
@@ -1012,5 +1014,18 @@ func TestACollectionWaitsForRoomOnAHost(t *testing.T) {
 	}
 	if want := []string{"https://other.example/feed", "https://same.example/one", "https://www.same.example/two"}; !slices.Equal(order, want) {
 		t.Errorf("read %q, want %q", order, want)
+	}
+}
+
+// How many sources are read at once comes from the machine: one for each
+// core the program is given, and half of them at most from one site.
+func TestReadersComeFromTheMachine(t *testing.T) {
+	if got, want := Parallel(), runtime.GOMAXPROCS(0); got != want {
+		t.Errorf("reads %d at once on a machine that gives %d cores", got, want)
+	}
+	for _, c := range []struct{ parallel, want int }{{12, 6}, {8, 4}, {3, 1}, {1, 1}} {
+		if got := PerHost(c.parallel); got != c.want {
+			t.Errorf("%d readers: %d a site, want %d", c.parallel, got, c.want)
+		}
 	}
 }
