@@ -62,6 +62,8 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 			tweet("2", at, "https://z-once.org/p"),
 			tweet("3", at, "https://z-once.org/p")), "https://z-once.org/p", 2},
 		{"only retold", story("e", store.Item{ID: "1", Source: 1, URL: "https://cointelegraph.com/a", At: at, Links: []string{"https://www.coindesk.com/a"}}), "", 0},
+		{"a cast read itself is retold", story("m",
+			store.Item{ID: "1", Source: 2, URL: "https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678", At: at, Kind: "cast"}), "", 0},
 		{"a post that quotes another", story("f", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "https://x.com/other/status/9", 1},
 		{"a post that links nowhere else", story("k", tweet("1", at, "https://x.com/someone/status/1/photo/1", "https://cointelegraph.com/a")), "https://x.com/someone/status/1", 1},
 		{"a post's picture is no start", story("l",
