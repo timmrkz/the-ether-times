@@ -452,6 +452,9 @@ type fakeGitHub struct {
 	}
 	// coming counts the asks about a build.
 	coming int
+	// states is what it says of pull requests by number, nothing of one
+	// it does not hold, as with no token.
+	states map[int]github.State
 }
 
 func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
@@ -474,6 +477,16 @@ func (f *fakeGitHub) Head(context.Context, string) (string, error) {
 		return "", github.ErrNoKey
 	}
 	return f.newest, f.err
+}
+
+func (f *fakeGitHub) State(_ context.Context, number int) (github.State, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st, ok := f.states[number]
+	if !ok {
+		return github.State{}, github.ErrNoKey
+	}
+	return st, nil
 }
 
 func (f *fakeGitHub) Coming(context.Context, string) (github.Coming, error) {
@@ -573,6 +586,44 @@ func TestAPullRequestInConflictIsListedAndSaysSo(t *testing.T) {
 	if !said["pr-20"] || said["main"] {
 		t.Errorf("the channels say %v, want pr-20 in conflict and main not", said)
 	}
+}
+
+// With the GitHub token, the app asks GitHub itself which pull requests
+// conflict with main and what became of the one followed, so the page
+// says it whatever the list, written once a build ends, says yet. What
+// GitHub does not say, with no token, the list says as before.
+func TestGitHubSaysWhichPullRequestsConflictOrEnded(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
+		[3]string{"pr-18", "0.3.0-pr18.2", "eighteen"}, [3]string{"pr-17", "0.3.0-pr17.1", "seventeen"})
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	gh := &fakeGitHub{states: map[int]github.State{20: {Open: true, Conflict: true}, 18: {Merged: true}}}
+	c.github = gh
+	_ = c.Follow("pr-18")
+	waitDone(t, c, "merged", func(s UpdateState) bool { return s.Gone == "pr-18" && s.Ended == "merged" })
+	// The first look asks only of the one followed, the list not read
+	// yet: the next asks of every pull request it lists.
+	c.check()
+	s := waitFor(t, c, "in conflict", func(s UpdateState) bool {
+		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.Conflict })
+	})
+	said := map[string]bool{}
+	for _, ch := range s.Channels {
+		said[ch.ID] = ch.Conflict
+	}
+	if _, listed := said["pr-18"]; listed || !said["pr-20"] || said["pr-17"] || said["main"] {
+		t.Errorf("the channels say %v, want pr-20 in conflict, pr-18 gone, the rest listed and not", said)
+	}
+	// GitHub says nothing of 17: the list says it conflicts.
+	cs.conflict = map[string]bool{"pr-17": true}
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
+		[3]string{"pr-17", "0.3.0-pr17.1", "seventeen"})
+	_ = c.Follow("pr-17")
+	waitFor(t, c, "the list's", func(s UpdateState) bool {
+		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-17" && ch.Conflict })
+	})
 }
 
 // never is a wait between two looks that does not end, so a test looks

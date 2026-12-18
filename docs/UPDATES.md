@@ -736,6 +736,13 @@ GitHub's API whether a newer commit is being built, see below:
   says which became of it. Without them the page called a merged pull
   request closed. One the list names in neither, because it ended long
   ago or GitHub could not be read, is said to be not open any more.
+  With the GitHub token in Settings, the app asks GitHub itself on every
+  look what became of each pull request the page lists and of the one
+  followed, `State` in `updates/github`, so a merged or closed one leaves
+  the page and says which at once, and a pull request in conflict says
+  so, whatever the list, written once a build ends, says yet. What
+  GitHub cannot say the list says. See
+  [the decision record](decisions/2026-12-18-the-app-asks-github.md).
 - **The channel followed is read from its own entry too.** A build and
   its entry, `channel-<channel>.json`, are uploaded one after the other,
   and the list is written from the entries only after that, in a job

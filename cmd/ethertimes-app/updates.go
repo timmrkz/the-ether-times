@@ -204,6 +204,10 @@ type updating struct {
 	coming      comingFact
 	asks        int
 	refusedSaid bool
+	// states is what GitHub said last of each pull request the page
+	// lists, and of the one followed, see askStates. A pull request it
+	// does not hold is said as the list says it.
+	states map[string]github.State
 	// ours is the pull requests GitHub's API said are this repository's
 	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
@@ -333,6 +337,7 @@ type askGitHub interface {
 	Open(ctx context.Context) ([]github.Pull, error)
 	Head(ctx context.Context, channel string) (string, error)
 	Coming(ctx context.Context, commit string) (github.Coming, error)
+	State(ctx context.Context, number int) (github.State, error)
 }
 
 // comingFact is what GitHub said of the build of a channel's newest
@@ -739,15 +744,18 @@ func (c *updating) listLocked(s *UpdateState) {
 			if ch.Name == "" {
 				ch.Name = "Pull request " + strconv.Itoa(p.Number)
 			}
-			// Whether it merges into main only the list says.
-			if b, ok := c.list.Find(ch.ID); ok {
-				ch.Conflict = b.Conflict
-			}
+			b, _ := c.list.Find(ch.ID)
+			ch.Conflict = c.conflictLocked(b)
 			chans = append(chans, ch)
 		}
 	case s.Mode != "build" && c.listRead:
 		for _, b := range c.list.Channels {
-			chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: b.Conflict})
+			// One GitHub says is merged or closed has gone, though the
+			// list, written once a build ends, still names it.
+			if st, ok := c.states[b.Channel]; ok && !st.Open {
+				continue
+			}
+			chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: c.conflictLocked(b)})
 		}
 	default:
 		// Nothing read yet for this mode: what the page lists stays.
@@ -765,6 +773,78 @@ func (c *updating) listLocked(s *UpdateState) {
 	}
 	s.Gone = followed
 	s.Ended = c.list.Ended(followed)
+	if st, ok := c.states[followed]; ok {
+		s.Ended = st.Ended()
+	}
+}
+
+// conflictLocked says whether the pull request of b, a build the list
+// has or none, no longer merges into main, with c.mu held: as GitHub said
+// last, see askStates, or as the list says.
+func (c *updating) conflictLocked(b updates.Build) bool {
+	if st, ok := c.states[b.Channel]; ok {
+		return st.Conflict
+	}
+	return b.Conflict
+}
+
+// maxStates is the most pull requests a look asks GitHub about. The page
+// lists the open ones, a handful.
+const maxStates = 30
+
+// askStates asks GitHub what became of each pull request the page lists,
+// and of the one followed, and lists them by that: whether each conflicts
+// with main, and whether the one followed was merged or closed. Each is
+// one call, mostly an answer of no change, which counts against no limit.
+// publish.yml wrote that into the list once a build ended, and the app
+// asks GitHub itself so the list can go, see
+// docs/decisions/2026-12-18-the-app-asks-github.md. Only with the GitHub
+// token from Settings: with none, or any pull request GitHub cannot say,
+// the list says it as before.
+func (c *updating) askStates(ctx context.Context) {
+	if c.github == nil {
+		return
+	}
+	c.mu.Lock()
+	var asked []string
+	add := func(channel string) {
+		if strings.HasPrefix(channel, "pr-") && !slices.Contains(asked, channel) && len(asked) < maxStates {
+			asked = append(asked, channel)
+		}
+	}
+	add(updates.Followed(c.state.Picked, c.own))
+	if c.state.Mode == "build" {
+		for _, p := range c.pulls {
+			if p.Ours {
+				add(p.Channel())
+			}
+		}
+	} else {
+		for _, b := range c.list.Channels {
+			add(b.Channel)
+		}
+	}
+	c.mu.Unlock()
+	states := map[string]github.State{}
+	for _, channel := range asked {
+		n, err := strconv.Atoi(strings.TrimPrefix(channel, "pr-"))
+		if err != nil {
+			continue
+		}
+		st, err := c.github.State(ctx, n)
+		if err != nil {
+			if !errors.Is(err, github.ErrNoKey) && ctx.Err() == nil {
+				theLog.line(zerolog.DebugLevel, "updates").Str("channel", channel).Err(err).
+					Msg("GitHub could not say what became of the pull request, so the list says it")
+			}
+			continue
+		}
+		states[channel] = st
+	}
+	c.change(func(s *UpdateState) {
+		c.states = states
+		c.listLocked(s)
+	})
 }
 
 // newerEntry says in the log that the followed channel's own entry was of
@@ -1081,17 +1161,19 @@ func (c *updating) checkOnce() {
 	})
 	// Its own time, not the look's: a look that finds its build at once
 	// ends before GitHub has answered, and what GitHub says still counts
-	// until another channel is picked. shutDown waits for it. Not for a
-	// build made here, whose page says nothing of GitHub's builds.
-	if c.mode() != "build" {
-		c.running.Add(1)
-		go func() {
-			defer c.running.Done()
-			ctx, cancel := context.WithTimeout(c.life, time.Minute)
-			defer cancel()
+	// until another channel is picked. shutDown waits for it. Whether a
+	// commit is being built is not asked for a build made here, whose
+	// page says nothing of GitHub's builds.
+	c.running.Add(1)
+	go func() {
+		defer c.running.Done()
+		ctx, cancel := context.WithTimeout(c.life, time.Minute)
+		defer cancel()
+		if c.mode() != "build" {
 			c.askComing(ctx, round)
-		}()
-	}
+		}
+		c.askStates(ctx)
+	}()
 	if c.mode() == "build" {
 		c.checkBuild(ctx, round, hand, mine)
 		return
