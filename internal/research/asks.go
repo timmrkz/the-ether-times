@@ -58,10 +58,10 @@ const noteSystem = `You read one web page for the research of a news story about
 List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
 For each fact give its words, the exact words of the page that state it as quote, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.
-Then pick up to 8 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard. Say why and which questions each may answer.
+Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard. Say why in a few words, and which questions each may answer.
 Note is one line on what the page is and what it gave.`
 
-const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"says":{"type":"string"},"quote":{"type":"string"},"answers":{"type":"array","items":{"type":"integer"}}},"required":["says","quote","answers"]}},"links":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"n":{"type":"integer"},"why":{"type":"string"},"for":{"type":"array","items":{"type":"integer"}}},"required":["n","why","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
+const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"says":{"type":"string"},"quote":{"type":"string"},"answers":{"type":"array","items":{"type":"integer"}}},"required":["says","quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"why":{"type":"string"},"for":{"type":"array","items":{"type":"integer"}}},"required":["n","why","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
 
 // note asks the model what page states for the open questions, and
 // which of its links to read next. The links it is shown are kept, so
@@ -99,16 +99,16 @@ func (r Run) note(ctx context.Context, st *state, page Page) (noted, error) {
 	return ask[noted](ctx, r.Model, stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200})
 }
 
-// narrowed is the model's rewrite of the file.
+// narrowed is the model's answer on the file: which facts leave it,
+// which new ones only repeat an old one, and what is written from all
+// of them. The facts themselves are not in it: each is written once, by
+// the note of its page, and kept in those words, issue 188.
 type narrowed struct {
 	Maker      string `json:"maker"`
 	Core       string `json:"core"`
 	Background string `json:"background"`
-	Facts      []struct {
-		ID   int    `json:"id"`
-		Says string `json:"says"`
-	} `json:"facts"`
-	Same []struct {
+	Drop       []int  `json:"drop"`
+	Same       []struct {
 		ID int `json:"id"`
 		As int `json:"as"`
 	} `json:"same"`
@@ -120,15 +120,19 @@ type narrowed struct {
 }
 
 const narrowSystem = `You keep the research file of a news story about Ethereum, for readers who do not follow Ethereum every day.
-Rewrite the file from its old facts and the new facts the last pages gave. Keep what such a reader needs most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. Drop what matters less: at most 30 facts and 1200 words in all.
-Every fact you keep is an old or a new fact by its id. You may reword it, never add to it. A new fact that only repeats an old one goes in same, with the id of the old one as as.
-Core is the story in one sentence. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background, every fact and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+The file has its old facts, and the last pages gave new ones, each by its id. Every fact stays in the file in its own words, unless you list its id in drop.
+Drop, old or new, what such a reader needs least, so the file holds at most 30 facts and 1200 words in all. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. A new fact that only repeats an old one goes in same, with the id of the old one as as.
+Core is the story in one sentence. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
-const narrowSchema = `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"facts":{"type":"array","maxItems":30,"items":{"type":"object","properties":{"id":{"type":"integer"},"says":{"type":"string"}},"required":["id","says"]}},"same":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","facts","same","sides","maker"]}`
+const narrowSchema = `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"drop":{"type":"array","items":{"type":"integer"}},"same":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","drop","same","sides","maker"]}`
 
-// narrow rewrites the file from its facts and the pool of new ones, and
-// says how many new facts entered it. A fact enters only by its ID, so
-// none comes without its page.
+// narrow sorts the pool of new facts into the file, and says how many
+// entered it. The model answers only what changes: the facts that leave,
+// the new ones that repeat an old one, and the core, the background and
+// the sides, which it writes again from all of them. It no longer writes
+// the file's facts out again each turn, about 1,000 tokens, issue 188.
+// A fact enters only from the pool, so none comes without its page, and
+// the file is held to maxFacts and maxWords, the newest cut first.
 func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact) (int, error) {
 	var w strings.Builder
 	if st.res.Core != "" {
@@ -145,44 +149,55 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact) (int, err
 	for _, f := range pool {
 		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Says)
 	}
-	got, err := ask[narrowed](ctx, r.Model, stories.Ask{System: narrowSystem, User: w.String(), Schema: narrowSchema, MaxTokens: 3000})
+	got, err := ask[narrowed](ctx, r.Model, stories.Ask{System: narrowSystem, User: w.String(), Schema: narrowSchema, MaxTokens: 1500})
 	if err != nil {
 		return 0, err
 	}
-	byID := map[int]store.Fact{}
-	isNew := map[int]bool{}
-	for _, f := range st.res.Facts {
-		byID[f.ID] = f
+	drop := map[int]bool{}
+	for _, id := range got.Drop {
+		drop[id] = true
 	}
-	for _, f := range pool {
-		byID[f.ID], isNew[f.ID] = f, true
+	old := map[int]bool{}
+	for _, f := range st.res.Facts {
+		old[f.ID] = !drop[f.ID]
+	}
+	// A new fact the model says repeats an old one that stays adds its
+	// page to that one's, and does not enter itself.
+	repeats := map[int]int{}
+	for _, s := range got.Same {
+		if old[s.As] && !old[s.ID] {
+			repeats[s.ID] = s.As
+		}
 	}
 	var facts []store.Fact
 	words, added := 0, 0
-	for _, g := range got.Facts {
-		f, ok := byID[g.ID]
-		if !ok || slices.ContainsFunc(facts, func(k store.Fact) bool { return k.ID == g.ID }) {
-			continue
-		}
-		if says := oneLine(stories.Uncited(g.Says), 400); says != "" {
-			f.Says = says
-		}
-		words += len(strings.Fields(f.Says))
-		if len(facts) == maxFacts || words > maxWords {
-			break
+	keep := func(f store.Fact, isNew bool) {
+		if words += len(strings.Fields(f.Says)); len(facts) == maxFacts || words > maxWords {
+			return
 		}
 		facts = append(facts, f)
-		if isNew[f.ID] {
+		if isNew {
 			added++
 		}
 	}
-	for _, s := range got.Same {
-		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.ID == s.As })
-		n, ok := byID[s.ID]
-		if i < 0 || !ok || !isNew[s.ID] || n.Page == facts[i].Page || slices.Contains(facts[i].Also, n.Page) {
+	for _, f := range st.res.Facts {
+		if !drop[f.ID] {
+			keep(f, false)
+		}
+	}
+	for _, n := range pool {
+		as, same := repeats[n.ID]
+		if !same {
+			if !drop[n.ID] {
+				keep(n, true)
+			}
 			continue
 		}
-		facts[i].Also = append(facts[i].Also, n.Page)
+		i := slices.IndexFunc(facts, func(f store.Fact) bool { return f.ID == as })
+		if i < 0 || n.Page == facts[i].Page || slices.Contains(facts[i].Also, n.Page) {
+			continue
+		}
+		facts[i].Also = append(slices.Clone(facts[i].Also), n.Page)
 	}
 	st.res.Facts = facts
 	st.res.Core = oneLine(stories.Uncited(got.Core), 400)
@@ -190,9 +205,9 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact) (int, err
 		st.res.Maker = maker
 	}
 	// The model numbers its text by the facts it was shown, "[6, 15]"
-	// or "(21, 44)", in the core, the background, the facts and the
-	// sides, and a draft copied those numbers as footnotes, report of
-	// 16 December 2026. The ids of a side are in its Facts.
+	// or "(21, 44)", in the core, the background and the sides, and a
+	// draft copied those numbers as footnotes, report of 16 December
+	// 2026. The ids of a side are in its Facts.
 	st.res.Background = oneLine(stories.Uncited(got.Background), 1500)
 	st.res.Sides = st.res.Sides[:0]
 	for _, s := range got.Sides {
@@ -245,7 +260,18 @@ const maxShownLeads = 40
 func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	leads := st.pick(maxShownLeads, false)
 	var w strings.Builder
-	w.WriteString(stories.ResearchFile(st.res))
+	// The file is shown once, its facts by their ids below, without the
+	// quotes and pages a draft is shown, about 1,000 tokens fewer to
+	// read, issue 188.
+	if st.res.Core != "" {
+		fmt.Fprintf(&w, "Core: %s\n", stories.Uncited(st.res.Core))
+	}
+	if st.res.Background != "" {
+		fmt.Fprintf(&w, "Background: %s\n", stories.Uncited(st.res.Background))
+	}
+	for _, s := range st.res.Sides {
+		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, stories.Uncited(s.Says))
+	}
 	w.WriteString("\nResearch questions:\n")
 	fixed := 0
 	for _, q := range st.res.Questions {
