@@ -15,28 +15,6 @@ import (
 	"time"
 )
 
-// X's own worked example of signing a call, from its documentation's
-// "Creating a signature": the keys, the nonce, the time and the fields
-// are its, and so is the signature it says they make.
-func TestTheSignatureOfXsOwnExample(t *testing.T) {
-	t.Parallel()
-	keys := Keys{
-		APIKey:      "xvz1evFS4wEEPTGEFPHBog",
-		APISecret:   "kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw",
-		Token:       "370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb",
-		TokenSecret: "LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE",
-	}
-	params := url.Values{"include_entities": {"true"}, "status": {"Hello Ladies + Gentlemen, a signed OAuth request!"}}
-	got := authorization("post", "https://api.twitter.com/1.1/statuses/update.json", params, keys,
-		"kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg", 1318622958)
-	if !strings.Contains(got, `oauth_signature="hCtSmYh%2BiHYCEqBWrE7C7hYmtUk%3D"`) {
-		t.Errorf("header %s\ndoes not carry X's signature hCtSmYh+iHYCEqBWrE7C7hYmtUk=", got)
-	}
-	if !strings.HasPrefix(got, "OAuth ") || !strings.Contains(got, `oauth_token="370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb"`) {
-		t.Errorf("header %s", got)
-	}
-}
-
 // A post is counted as X counts it, or more, never less, so a post the
 // app thinks fits is never refused as too long.
 func TestAPostIsCountedAsXCountsIt(t *testing.T) {
@@ -105,15 +83,22 @@ type fake struct {
 	posts []post
 	reads int
 	since []string
-	lose  map[string]bool
-	auth  []string
+	forms []url.Values
+	// challenge is the hash of the verifier X was shown at Authorize.
+	challenge string
+	lose      map[string]bool
+	auth      []string
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
-	if !strings.Contains(r.Header.Get("Authorization"), `oauth_consumer_key="api-key"`) {
+	if r.URL.Path == "/2/oauth2/token" {
+		f.token(w, r)
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer good-token" {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = w.Write([]byte(`{"title":"Unauthorized","type":"about:blank","status":401,"detail":"Unauthorized"}`))
 		return
@@ -173,22 +158,36 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// token is X's token address: a code made for the verifier of the
+// sign-in, or the one refresh token it gave last, each taken once.
+func (f *fake) token(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	f.forms = append(f.forms, r.PostForm)
+	good := false
+	switch r.PostForm.Get("grant_type") {
+	case "authorization_code":
+		good = r.PostForm.Get("code") == "the-code" && r.PostForm.Get("redirect_uri") == "http://127.0.0.1:47817/x" &&
+			Challenge(r.PostForm.Get("code_verifier")) == f.challenge
+	case "refresh_token":
+		good = r.PostForm.Get("refresh_token") == "refresh-1"
+	}
+	if !good || r.PostForm.Get("client_id") != "client-id" {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"Value passed for the token was invalid."}`))
+		return
+	}
+	f.challenge = ""
+	_, _ = w.Write([]byte(`{"token_type":"bearer","expires_in":7200,"access_token":"good-token","scope":"tweet.read tweet.write users.read offline.access","refresh_token":"refresh-1"}`))
+}
+
 func client(t *testing.T, f *fake) *X {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	n := 0
-	var mu sync.Mutex
 	return &X{
 		Client: srv.Client(), Base: srv.URL,
-		Keys: func() (Keys, error) { return Keys{"api-key", "api-secret", "token", "token-secret"}, nil },
-		Now:  func() time.Time { return time.Date(2026, 12, 18, 13, 2, 0, 0, time.UTC) },
-		Nonce: func() string {
-			mu.Lock()
-			defer mu.Unlock()
-			n++
-			return fmt.Sprint("nonce", n)
-		},
+		Token: func() (string, error) { return "good-token", nil },
+		Now:   func() time.Time { return time.Date(2026, 12, 18, 13, 2, 0, 0, time.UTC) },
 	}
 }
 
@@ -214,8 +213,8 @@ func TestAThreadIsEachPostAReplyToTheOneBefore(t *testing.T) {
 		t.Errorf("posts %+v are not a thread", f.posts)
 	}
 	for _, a := range f.auth {
-		if !strings.Contains(a, `oauth_token="token"`) || !strings.Contains(a, "oauth_signature=") {
-			t.Errorf("a call was not signed: %q", a)
+		if a != "Bearer good-token" {
+			t.Errorf("a call went with %q, not the account's token", a)
 		}
 	}
 }
@@ -276,15 +275,15 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	}
 }
 
-// Keys X does not take say where to fix them, and the signature never
+// A sign-in X does not take says where to fix it, and the token never
 // follows a redirect to another address.
 func TestTheKeysAndARedirect(t *testing.T) {
 	t.Parallel()
 	f := &fake{}
 	x := client(t, f)
-	x.Keys = func() (Keys, error) { return Keys{"wrong", "s", "t", "ts"}, nil }
-	if _, err := x.Post(context.Background(), "Hello", ""); err == nil || !strings.Contains(err.Error(), "X posting in Settings") {
-		t.Errorf("wrong keys gave %v", err)
+	x.Token = func() (string, error) { return "old-token", nil }
+	if _, err := x.Post(context.Background(), "Hello", ""); !errors.Is(err, ErrSignedOut) {
+		t.Errorf("a token X does not take gave %v", err)
 	}
 	var elsewhere []string
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -299,7 +298,7 @@ func TestTheKeysAndARedirect(t *testing.T) {
 		t.Error("a redirected post was taken as made")
 	}
 	if len(elsewhere) != 0 {
-		t.Errorf("the signed call went on to another address: %q", elsewhere)
+		t.Errorf("the call with the token went on to another address: %q", elsewhere)
 	}
 }
 
@@ -312,7 +311,7 @@ func TestAnIDThatIsNoNumberIsRefused(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"id":"../users/42","text":"Hello"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	x := &X{Client: srv.Client(), Base: srv.URL, Keys: func() (Keys, error) { return Keys{"a", "b", "c", "d"}, nil }}
+	x := &X{Client: srv.Client(), Base: srv.URL, Token: func() (string, error) { return "t", nil }}
 	if id, err := x.Post(context.Background(), "Hello", ""); err == nil {
 		t.Errorf("the ID %q was taken", id)
 	}
@@ -337,7 +336,7 @@ func TestNoCallCarriesAnIDThatIsNoNumber(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"id":"1000","text":"Hello"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	x := &X{Client: srv.Client(), Base: srv.URL, Keys: func() (Keys, error) { return Keys{"a", "b", "c", "d"}, nil }}
+	x := &X{Client: srv.Client(), Base: srv.URL, Token: func() (string, error) { return "t", nil }}
 	ctx := context.Background()
 	if _, err := x.Post(ctx, "Hello", "../users/42"); err == nil {
 		t.Error("a reply to an ID that is no number was taken")
@@ -368,7 +367,7 @@ func TestAnAnswerTooLargeIsRefused(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"id":"1000","text":"` + strings.Repeat("a", answerMost) + `"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	x := &X{Client: srv.Client(), Base: srv.URL, Keys: func() (Keys, error) { return Keys{"a", "b", "c", "d"}, nil }}
+	x := &X{Client: srv.Client(), Base: srv.URL, Token: func() (string, error) { return "t", nil }}
 	if id, err := x.Post(context.Background(), "Hello", ""); err == nil || !strings.Contains(err.Error(), "larger") {
 		t.Errorf("an answer over %d bytes gave %q, %v", answerMost, id, err)
 	}
@@ -386,6 +385,7 @@ func FuzzParse(f *testing.F) {
 		{403, `{"detail":"You are not allowed to create a Tweet with duplicate content.","title":"Forbidden"}`},
 		{402, `{"title":"Payment Required","detail":"Your account has no credits left.\nTop up."}`},
 		{400, `{"errors":[{"message":"Invalid reply"}]}`},
+		{400, `{"error":"invalid_grant","error_description":"Value passed for the token was invalid."}`},
 		{429, ``},
 		{500, `<html>`},
 		{200, `{"data":`},

@@ -32,11 +32,19 @@ What was found on the code and on X as they are.
   failure the service is asked how the brief stands before anything is
   tried again.
 - The X key in `internal/keys/` is an app-only Bearer token. It reads
-  and cannot post. Posting for an account takes OAuth 1.0a in its name:
-  four values, the app's API key and secret and the account's access
-  token and secret, made in console.x.com by the account that owns the
-  developer app, with its permission set to Read and write before the
-  token is made.
+  and cannot post. Posting for an account takes a sign-in in its name.
+  X turned OAuth 1.0a, four values pasted from the console, off for apps
+  made from 1 December 2026, and turns it off for every app on 31 March
+  2027. What is left is OAuth 2.0's authorization code flow with PKCE:
+  the app, a Native App with no secret, opens X's page in the browser,
+  the user lets it post, X sends them back to an address on the Mac
+  written exactly in the console, `http://127.0.0.1:47817/x`, and the
+  code it carries becomes an access token good for two hours and a
+  refresh token that makes the next pair, once. Any account can sign
+  in, not only the one that owns the developer app. Found on 18
+  December, after the first version of this pull request was written
+  on OAuth 1.0a, from search results quoting X's docs, which cannot be
+  opened from the cloud.
 - A thread is a post and replies to it, each naming the one before in
   `reply.in_reply_to_tweet_id` of `POST /2/tweets`. The call takes no
   key that makes a repeat a no-op. X refuses a post that says the same
@@ -103,8 +111,8 @@ step after Publish that the interface has to show when it stops.
 The words of the thread, root and stories, are a pure function of
 `brief.Brief`, tested by table. Counting and cutting to X's weight are
 pure functions of a string, tested with hand-counted cases and the
-weights of `v3.json`. The OAuth signature is tested against the worked
-example in X's own documentation. The calls go to a fake X in a test
+weights of `v3.json`. The sign-in's hash is tested against RFC 7636's
+own example. The calls go to a fake X in a test
 server, the answers are read by one parser that is fuzzed, and posting a
 thread with an answer lost is tested on the fake that keeps what it
 took. Nothing needs Kit, a model or the network. This simulation asks
@@ -143,18 +151,20 @@ publish     Publisher.Share: one thread per network, a post at a time,
             Brief.Threads written before each call and after it
 brief       Thread: the first post, fewer headlines when it is long,
             and one per story, whole
-publish/x   Count and Fit to X's weight, OAuth 1.0a, Post and Find
-keys        one key of four values for posting on X
+publish/x   Count and Fit to X's weight, the sign-in, Post and Find
+keys        the X sign-in: the app's Client ID and the refresh token
 ```
 
 It is built in three pull requests, each one self-contained:
 
 1. The words and the calls: `brief.Thread`, `internal/publish/x/` with
-   its counting, cutting, signing, posting and finding, and this record.
-   Nothing calls it yet.
-2. Publishing: `Brief.Threads`, `Publisher.Share`, the key of four
-   values in Settings, the setting that turns it on, off by default, and
-   the posts counted in the X budget.
+   its counting, cutting, posting and finding, the sign-in's page, code
+   and tokens, and this record. Nothing calls it yet.
+2. Publishing: `Brief.Threads`, `Publisher.Share`, Connect X in
+   Settings, which listens on the callback address for the one answer
+   and keeps the tokens in a key file, the refresh before a token runs
+   out, the setting that turns it on, off by default, and the posts
+   counted in the X budget.
 3. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 
@@ -171,6 +181,10 @@ It is built in three pull requests, each one self-contained:
   post a post with a link, counted as 23 and paid as a link. It is
   counted that way here, so the cut stays right. Whether to break such
   words waits until one is seen in a brief.
+- The callback address is plain http, the one such address the app
+  uses. It never leaves the Mac, and X allows no https on 127.0.0.1. Only
+  the code comes back on it, which is worth nothing without the
+  verifier the app alone holds.
 - It would show wrong if X refused replies to the account's own posts
   in a row, or if a lost answer were common enough that the reads cost
   more than the posts. The log says each post's outcome, never its

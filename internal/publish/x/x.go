@@ -3,9 +3,11 @@
 // docs/decisions/2026-12-18-each-brief-a-thread-on-x.md. A post is
 // POST /2/tweets, a reply names the post before it, and a post whose
 // answer was lost is found again among the account's own recent posts,
-// since X takes no key that makes a repeat a no-op. Posting is OAuth 1.0a
-// in the account's name, with four values: the app's API key and secret,
-// and the account's access token and secret.
+// since X takes no key that makes a repeat a no-op. Posting is OAuth 2.0
+// in the account's name, an access token the account gave the app when
+// the user signed in, see signin.go. X turned OAuth 1.0a off for apps
+// made from 1 December 2026, and turns it off for every app on 31 March
+// 2027.
 //
 // Every answer is untrusted, read by parse, which is fuzzed.
 package x
@@ -13,11 +15,6 @@ package x
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha1" //nolint:gosec // OAuth 1.0a signs with HMAC-SHA1, as X asks
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,28 +44,17 @@ const answerMost = 1 << 20
 // after a failure.
 const looked = 10
 
-// Keys are the four values that post in an account's name.
-type Keys struct {
-	// APIKey and APISecret are the developer app's, its consumer key.
-	APIKey, APISecret string
-	// Token and TokenSecret are the account's access token, made by the
-	// account that owns the app, with the app's permission Read and
-	// write.
-	Token, TokenSecret string
-}
-
-// X is X's API with the user's keys.
+// X is X's API in the name of the account the user signed in with.
 type X struct {
 	Client *http.Client
 	// Base is API, a test's server in a test.
 	Base string
-	// Keys gives the keys, read when a call is made.
-	Keys func() (Keys, error)
-	// Now is the clock a call is signed at, and Nonce gives the word
-	// that makes each signature once only. Both are a test's own in a
+	// Token gives the account's access token, read when a call is made,
+	// one that is still good: the app refreshes it, see Refresh.
+	Token func() (string, error)
+	// Now is the clock a sign-in's tokens are timed by, a test's own in a
 	// test.
-	Now   func() time.Time
-	Nonce func() string
+	Now func() time.Time
 }
 
 // ErrDuplicate is a post X refused as saying the same as one the
@@ -179,10 +165,10 @@ var digits = regexp.MustCompile(`^[0-9]{1,20}$`)
 // isID says whether id is one of X's IDs, a number.
 func isID(id string) bool { return digits.MatchString(id) }
 
-// call makes one call to X, signed with the keys, and reads the answer
-// into into, nil for none.
+// call makes one call to X with the account's access token, and reads
+// the answer into into, nil for none.
 func (x *X) call(ctx context.Context, method, path string, query url.Values, send any, into any) error {
-	keys, err := x.Keys()
+	token, err := x.Token()
 	if err != nil {
 		return err
 	}
@@ -194,30 +180,32 @@ func (x *X) call(ctx context.Context, method, path string, query url.Values, sen
 		}
 		payload = bytes.NewReader(raw)
 	}
+	req, err := http.NewRequestWithContext(ctx, method, x.address(path, query), payload)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	if send != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return x.do(req, into)
+}
+
+// address is path on X's API, with query.
+func (x *X) address(path string, query url.Values) string {
 	base := x.Base
 	if base == "" {
 		base = API
 	}
-	address := base + path
 	if len(query) > 0 {
-		address += "?" + query.Encode()
+		return base + path + "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, address, payload)
-	if err != nil {
-		return err
-	}
-	now, nonce := time.Now, x.Nonce
-	if x.Now != nil {
-		now = x.Now
-	}
-	if nonce == nil {
-		nonce = randomNonce
-	}
-	req.Header.Set("Authorization", authorization(method, base+path, query, keys, nonce(), now().Unix()))
+	return base + path
+}
+
+// do sends req and reads X's answer into into.
+func (x *X) do(req *http.Request, into any) error {
 	req.Header.Set("Accept", "application/json")
-	if send != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	status, raw, err := publish.Call(x.Client, req, "X", answerMost)
 	if err != nil {
 		return err
@@ -235,6 +223,9 @@ func parse(status int, raw []byte, into any) error {
 			Errors []struct {
 				Message string `json:"message"`
 			} `json:"errors"`
+			// An OAuth answer says what went wrong in these.
+			Error       string `json:"error"`
+			Description string `json:"error_description"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		says := e.Detail
@@ -242,11 +233,17 @@ func parse(status int, raw []byte, into any) error {
 			says = e.Errors[0].Message
 		}
 		if says == "" {
+			says = e.Description
+		}
+		if says == "" {
 			says = e.Title
 		}
+		if says == "" {
+			says = e.Error
+		}
 		switch {
-		case status == http.StatusUnauthorized:
-			return errors.New("X did not take the keys. Check X posting in Settings")
+		case status == http.StatusUnauthorized, e.Error == "invalid_grant", e.Error == "invalid_client", e.Error == "unauthorized_client":
+			return ErrSignedOut
 		case status == http.StatusTooManyRequests:
 			return errors.New("X asks to wait before the next post")
 		case status == http.StatusForbidden && strings.Contains(strings.ToLower(says), "duplicate"):
@@ -263,77 +260,4 @@ func parse(status int, raw []byte, into any) error {
 		return errors.New("X's answer is not what its API reference says")
 	}
 	return nil
-}
-
-// authorization is the OAuth 1.0a header that signs a call to address,
-// its query and form fields in params, with keys, as RFC 5849 says: the
-// method, the address and every field, sorted and joined, signed with
-// HMAC-SHA1 by the two secrets. A JSON body is not signed.
-func authorization(method, address string, params url.Values, keys Keys, nonce string, at int64) string {
-	oauth := [][2]string{
-		{"oauth_consumer_key", keys.APIKey},
-		{"oauth_nonce", nonce},
-		{"oauth_signature_method", "HMAC-SHA1"},
-		{"oauth_timestamp", strconv.FormatInt(at, 10)},
-		{"oauth_token", keys.Token},
-		{"oauth_version", "1.0"},
-	}
-	// Each field encoded, then sorted by its name and, for a name given
-	// twice, by its value, as RFC 5849 section 3.4.1.3.2 says.
-	var fields [][2]string
-	for _, kv := range oauth {
-		fields = append(fields, [2]string{escape(kv[0]), escape(kv[1])})
-	}
-	for k, vs := range params {
-		for _, v := range vs {
-			fields = append(fields, [2]string{escape(k), escape(v)})
-		}
-	}
-	slices.SortFunc(fields, func(a, b [2]string) int {
-		if c := strings.Compare(a[0], b[0]); c != 0 {
-			return c
-		}
-		return strings.Compare(a[1], b[1])
-	})
-	pairs := make([]string, len(fields))
-	for i, f := range fields {
-		pairs[i] = f[0] + "=" + f[1]
-	}
-	base := strings.ToUpper(method) + "&" + escape(address) + "&" + escape(strings.Join(pairs, "&"))
-	mac := hmac.New(sha1.New, []byte(escape(keys.APISecret)+"&"+escape(keys.TokenSecret)))
-	mac.Write([]byte(base))
-	oauth = append(oauth, [2]string{"oauth_signature", base64.StdEncoding.EncodeToString(mac.Sum(nil))})
-	slices.SortFunc(oauth, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
-	var h strings.Builder
-	h.WriteString("OAuth ")
-	for i, kv := range oauth {
-		if i > 0 {
-			h.WriteString(", ")
-		}
-		fmt.Fprintf(&h, `%s="%s"`, escape(kv[0]), escape(kv[1]))
-	}
-	return h.String()
-}
-
-// escape is RFC 3986's percent-encoding, as OAuth 1.0a asks: every byte
-// but letters, digits and -._~ as %XX in capitals.
-func escape(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~' {
-			b.WriteByte(c)
-			continue
-		}
-		fmt.Fprintf(&b, "%%%02X", c)
-	}
-	return b.String()
-}
-
-// randomNonce is a word used once, 32 hex digits from the system's
-// random source.
-func randomNonce() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
 }
