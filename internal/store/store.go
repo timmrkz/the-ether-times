@@ -71,6 +71,9 @@
 //   - The stories a new brief starts with, those queued in the brief
 //     before it, and those it took in when it never went out, whole:
 //     only the store, as Store.OpenBrief starts it, see carryQueued.
+//   - Putting back on its day a brief a later day's Collect added to,
+//     as builds before Brief.Over let it: only Store.Mend, as the app
+//     opens.
 //   - What research found on a story, Story.Research: only
 //     internal/review, as Researched keeps what internal/research gave.
 //   - The checks: only internal/brief.

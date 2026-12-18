@@ -566,15 +566,25 @@ func (s *Store) NewBrief(at, from time.Time) (Brief, error) {
 	return s.newBrief(ids, at, from, nil)
 }
 
-// newBrief is NewBrief with the lock held and the briefs there are.
-func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, error) {
-	day := at.In(Berlin).Format("2006-01-02")
+// newID is the ID of a new brief for the day of at in Berlin, numbered
+// when the day has one already.
+func newID(ids []string, at time.Time) (string, error) {
+	day := at.In(Berlin).Format(time.DateOnly)
 	id := day
 	for n := 2; slices.Contains(ids, id); n++ {
 		if n > 999 {
-			return Brief{}, fmt.Errorf("%s has too many briefs", day)
+			return "", fmt.Errorf("%s has too many briefs", day)
 		}
 		id = fmt.Sprintf("%s-%d", day, n)
+	}
+	return id, nil
+}
+
+// newBrief is NewBrief with the lock held and the briefs there are.
+func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, error) {
+	id, err := newID(ids, at)
+	if err != nil {
+		return Brief{}, err
 	}
 	b := Brief{ID: id, Window: Window{From: from, To: at}}
 	b.fill()
