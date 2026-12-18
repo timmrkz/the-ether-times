@@ -434,3 +434,53 @@ func TestAStoryOfAHackLinksToWhoReportedIt(t *testing.T) {
 		t.Errorf("the story links to %q, want the post", got)
 	}
 }
+
+// The thread on X says what the email says, story by story, in the
+// brief's order: a first post with the title, the first three headlines
+// and where the newsletter is, then each story's headline over its
+// blurb, with no links and no source names.
+func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	b.Stories = append(b.Stories,
+		store.Story{ID: "bridge", Headline: "A bridge  pauses", Drafts: []store.Draft{{Headline: "A bridge pauses", Blurb: "Withdrawals stop\nfor an audit."}}},
+		store.Story{ID: "date", Headline: "Testnet date set"})
+	b.Order = []string{"l2", "fork", "bridge", "date"}
+	out := Of(&b, issue())
+	out.Title = "Friday's brief · No. 12 · 11 December"
+	got := Thread(out)
+	want := []string{
+		"Friday's brief · No. 12 · 11 December\n\nRollup fees fall\nClients ship fork releases\nA bridge pauses\n\n4 stories below. Full newsletter: link in bio.",
+		"Rollup fees fall\n\nBoth rollups cut fees a day after the blob change. Swaps cost cents.",
+		"Clients ship fork releases\n\nEvery execution client has a release for the fork. Operators upgrade before the date.",
+		"A bridge pauses\n\nWithdrawals stop for an audit.",
+		"Testnet date set",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("thread of %d posts %q, want %d", len(got), got, len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("post %d is\n%q\nwant\n%q", i, got[i], want[i])
+		}
+	}
+	for i, p := range got {
+		if strings.Contains(p, "https://") || strings.Contains(p, "Example blog") || strings.Contains(p, "**") {
+			t.Errorf("post %d carries a link, a source or bold: %q", i, p)
+		}
+	}
+}
+
+// A brief of one story says so in the singular, and a brief with none
+// has no thread to post.
+func TestAThreadOfOneStoryAndOfNone(t *testing.T) {
+	t.Parallel()
+	one := Brief{Title: "Brief", Sections: []Section{{Entries: []Entry{{Headline: "Only one", Blurb: "It is all."}}}}}
+	got := Thread(one)
+	if len(got) != 2 || got[0] != "Brief\n\nOnly one\n\n1 story below. Full newsletter: link in bio." {
+		t.Errorf("thread of one story %q", got)
+	}
+	if got := Thread(Brief{Title: "Empty"}); got != nil {
+		t.Errorf("a brief with no stories has the thread %q", got)
+	}
+}

@@ -1,0 +1,317 @@
+package x
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// X's own worked example of signing a call, from its documentation's
+// "Creating a signature": the keys, the nonce, the time and the fields
+// are its, and so is the signature it says they make.
+func TestTheSignatureOfXsOwnExample(t *testing.T) {
+	t.Parallel()
+	keys := Keys{
+		APIKey:      "xvz1evFS4wEEPTGEFPHBog",
+		APISecret:   "kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3WpwPAoE3Z7kBw",
+		Token:       "370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb",
+		TokenSecret: "LswwdoUaIvS8ltyTt5jkRh4J50vUPVVHtR2YPi5kE",
+	}
+	params := url.Values{"include_entities": {"true"}, "status": {"Hello Ladies + Gentlemen, a signed OAuth request!"}}
+	got := authorization("post", "https://api.twitter.com/1.1/statuses/update.json", params, keys,
+		"kYjzVBB8Y0ZFabxSWbWovY3uYSQ2pTgmZeNu2VS4cg", 1318622958)
+	if !strings.Contains(got, `oauth_signature="hCtSmYh%2BiHYCEqBWrE7C7hYmtUk%3D"`) {
+		t.Errorf("header %s\ndoes not carry X's signature hCtSmYh+iHYCEqBWrE7C7hYmtUk=", got)
+	}
+	if !strings.HasPrefix(got, "OAuth ") || !strings.Contains(got, `oauth_token="370773112-GmHxMAgYyLbNEtIKZeRNFsMKPR9EyMZeS9weJAEb"`) {
+		t.Errorf("header %s", got)
+	}
+}
+
+// A post is counted as X counts it, or more, never less, so a post the
+// app thinks fits is never refused as too long.
+func TestAPostIsCountedAsXCountsIt(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text string
+		want int
+	}{
+		{"", 0},
+		{"Blob fees get a floor", 21},
+		{"Line\n\nnext", 10},
+		{"Ether’s fee · 3 % lower", 23},
+		{"Ends…", 6},
+		{"Énergie", 7},
+		{"日本", 4},
+		{"Up 😀", 5},
+		{"See ethereum.org now", 31},
+		{"https://a.io", 23},
+		// X counts this link as 23. Counting it as its own 56 cuts a
+		// post sooner than X would, never later.
+		{"Read https://example.org/a/very/long/path/that/goes/on/and/on", 61},
+		{"v1.2.3 and e.g. this", 20},
+	} {
+		if got := Count(c.text); got != c.want {
+			t.Errorf("Count(%q) = %d, want %d", c.text, got, c.want)
+		}
+	}
+}
+
+// A story longer than a post is cut at the last whole word that fits,
+// with three dots, as the user chose, and one that fits goes whole.
+func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
+	t.Parallel()
+	headline := "A rollup bridge pauses after a bug report\n\n"
+	long := headline + "A researcher reported a flaw in how the bridge checks withdrawal proofs, with working code that shows it. The team paused withdrawals within the hour, says no funds were lost, and will reopen once an outside audit firm has reviewed and signed off on the fix."
+	want := headline + "A researcher reported a flaw in how the bridge checks withdrawal proofs, with working code that shows it. The team paused withdrawals within the hour, says no funds were lost, and will reopen once an outside audit firm has reviewed and…"
+	if got := Fit(long); got != want {
+		t.Errorf("Fit gave\n%q\nwant\n%q", got, want)
+	}
+	if n := Count(want); n > Most {
+		t.Errorf("the cut post weighs %d", n)
+	}
+	fits := headline + "The teams agreed on the first public testnet."
+	if got := Fit(fits); got != fits {
+		t.Errorf("a post that fits was changed to %q", got)
+	}
+	// A comma before the cut goes, the dots stand right after the word.
+	comma := strings.Repeat("word ", 54) + "last, and more words after it"
+	if got := Fit(comma); !strings.HasSuffix(got, " last…") || Count(got) > Most {
+		t.Errorf("Fit gave %q, %d", got, Count(got))
+	}
+	// One word longer than a post is cut where it runs over.
+	word := strings.Repeat("a", 300)
+	if got := Fit(word); got != strings.Repeat("a", 278)+"…" {
+		t.Errorf("Fit of one long word gave %d letters: %q", len(got), got)
+	}
+}
+
+// fake is X's API as its reference describes it, in memory: the posts it
+// took, a post with the same text as one before refused, and a post
+// named in lose taken with its answer lost, as a dropped connection
+// loses it.
+type fake struct {
+	mu    sync.Mutex
+	posts []post
+	reads int
+	lose  map[string]bool
+	auth  []string
+}
+
+func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auth = append(f.auth, r.Header.Get("Authorization"))
+	if !strings.Contains(r.Header.Get("Authorization"), `oauth_consumer_key="api-key"`) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"title":"Unauthorized","type":"about:blank","status":401,"detail":"Unauthorized"}`))
+		return
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/2/tweets":
+		var in struct {
+			Text  string `json:"text"`
+			Reply *struct {
+				To string `json:"in_reply_to_tweet_id"`
+			} `json:"reply"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		for _, p := range f.posts {
+			if p.Text == in.Text {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"detail":"You are not allowed to create a Tweet with duplicate content.","type":"about:blank","title":"Forbidden","status":403}`))
+				return
+			}
+		}
+		p := post{ID: fmt.Sprint(1000 + len(f.posts)), Text: in.Text}
+		if in.Reply != nil {
+			p.Referenced = append(p.Referenced, struct {
+				Type string `json:"type"`
+				ID   string `json:"id"`
+			}{"replied_to", in.Reply.To})
+		}
+		f.posts = append(f.posts, p)
+		if f.lose[in.Text] {
+			delete(f.lose, in.Text)
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"id": p.ID, "text": p.Text}})
+	case r.Method == http.MethodGet && r.URL.Path == "/2/users/me":
+		_, _ = w.Write([]byte(`{"data":{"id":"42","name":"The Ether Times","username":"ethertimes"}}`))
+	case r.Method == http.MethodGet && r.URL.Path == "/2/users/42/tweets":
+		var page []map[string]any
+		for i := len(f.posts) - 1; i >= 0 && len(page) < 10; i-- {
+			p := f.posts[i]
+			f.reads++
+			// X writes & as an entity in a post's text.
+			page = append(page, map[string]any{"id": p.ID, "text": strings.ReplaceAll(p.Text, "&", "&amp;"), "referenced_tweets": p.Referenced})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": page})
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func client(t *testing.T, f *fake) *X {
+	t.Helper()
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	n := 0
+	var mu sync.Mutex
+	return &X{
+		Client: srv.Client(), Base: srv.URL,
+		Keys: func() (Keys, error) { return Keys{"api-key", "api-secret", "token", "token-secret"}, nil },
+		Now:  func() time.Time { return time.Date(2026, 12, 18, 13, 2, 0, 0, time.UTC) },
+		Nonce: func() string {
+			mu.Lock()
+			defer mu.Unlock()
+			n++
+			return fmt.Sprint("nonce", n)
+		},
+	}
+}
+
+// A thread is each post a reply to the one before, in order, every call
+// signed in the account's name.
+func TestAThreadIsEachPostAReplyToTheOneBefore(t *testing.T) {
+	t.Parallel()
+	f := &fake{}
+	x := client(t, f)
+	ctx := context.Background()
+	before := ""
+	for _, text := range []string{"Friday's brief", "Fees fall", "Clients ship & test"} {
+		id, err := x.Post(ctx, text, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before = id
+	}
+	if len(f.posts) != 3 {
+		t.Fatalf("X took %d posts, want 3", len(f.posts))
+	}
+	if len(f.posts[0].Referenced) != 0 || !f.posts[1].repliesTo(f.posts[0].ID) || !f.posts[2].repliesTo(f.posts[1].ID) {
+		t.Errorf("posts %+v are not a thread", f.posts)
+	}
+	for _, a := range f.auth {
+		if !strings.Contains(a, `oauth_token="token"`) || !strings.Contains(a, "oauth_signature=") {
+			t.Errorf("a call was not signed: %q", a)
+		}
+	}
+}
+
+// A post whose answer was lost is found among the account's posts, by
+// its text and the post it answers, so it is never posted twice, and X
+// refusing it again as a duplicate says so.
+func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
+	t.Parallel()
+	f := &fake{lose: map[string]bool{"Clients ship & test": true}}
+	x := client(t, f)
+	ctx := context.Background()
+	first, err := x.Post(ctx, "Friday's brief", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.Post(ctx, "Clients ship & test", first); err == nil {
+		t.Fatal("a lost answer was taken as a post made")
+	}
+	if _, err := x.Post(ctx, "Clients ship & test", first); !errors.Is(err, ErrDuplicate) {
+		t.Errorf("posting again gave %v, want ErrDuplicate", err)
+	}
+	got, err := x.Find(ctx, "Clients ship & test", first)
+	if err != nil || got != "1001" {
+		t.Errorf("Find gave %q, %v, want 1001", got, err)
+	}
+	if got, err := x.Find(ctx, "Clients ship & test", "999"); err != nil || got != "" {
+		t.Errorf("a post answering another post was found: %q, %v", got, err)
+	}
+	if got, err := x.Find(ctx, "Never posted", ""); err != nil || got != "" {
+		t.Errorf("a post never made was found: %q, %v", got, err)
+	}
+	if len(f.posts) != 2 {
+		t.Errorf("X holds %d posts, want 2", len(f.posts))
+	}
+}
+
+// Keys X does not take say where to fix them, and the signature never
+// follows a redirect to another address.
+func TestTheKeysAndARedirect(t *testing.T) {
+	t.Parallel()
+	f := &fake{}
+	x := client(t, f)
+	x.Keys = func() (Keys, error) { return Keys{"wrong", "s", "t", "ts"}, nil }
+	if _, err := x.Post(context.Background(), "Hello", ""); err == nil || !strings.Contains(err.Error(), "X posting in Settings") {
+		t.Errorf("wrong keys gave %v", err)
+	}
+	var elsewhere []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		elsewhere = append(elsewhere, r.Header.Get("Authorization"))
+	}))
+	t.Cleanup(other.Close)
+	moved := httptest.NewServer(http.RedirectHandler(other.URL+"/2/tweets", http.StatusTemporaryRedirect))
+	t.Cleanup(moved.Close)
+	y := client(t, f)
+	y.Base = moved.URL
+	if _, err := y.Post(context.Background(), "Hello", ""); err == nil {
+		t.Error("a redirected post was taken as made")
+	}
+	if len(elsewhere) != 0 {
+		t.Errorf("the signed call went on to another address: %q", elsewhere)
+	}
+}
+
+// An ID from X is a number, or the answer is not taken: an ID goes into
+// an address and into the brief.
+func TestAnIDThatIsNoNumberIsRefused(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"../users/42","text":"Hello"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	x := &X{Client: srv.Client(), Base: srv.URL, Keys: func() (Keys, error) { return Keys{"a", "b", "c", "d"}, nil }}
+	if id, err := x.Post(context.Background(), "Hello", ""); err == nil {
+		t.Errorf("the ID %q was taken", id)
+	}
+	if _, err := x.Post(context.Background(), "Hello", "../users/42"); err == nil {
+		t.Error("a reply to an ID that is no number was sent")
+	}
+}
+
+// FuzzParse holds parse to its promise on any answer: an error or a
+// value, never a panic, and X's words on one line of at most 300 letters.
+func FuzzParse(f *testing.F) {
+	for _, seed := range []struct {
+		status int
+		body   string
+	}{
+		{201, `{"data":{"id":"1000","text":"Hello"}}`},
+		{200, `{"data":[{"id":"1","text":"a &amp; b","referenced_tweets":[{"type":"replied_to","id":"0"}]}]}`},
+		{403, `{"detail":"You are not allowed to create a Tweet with duplicate content.","title":"Forbidden"}`},
+		{402, `{"title":"Payment Required","detail":"Your account has no credits left.\nTop up."}`},
+		{400, `{"errors":[{"message":"Invalid reply"}]}`},
+		{429, ``},
+		{500, `<html>`},
+		{200, `{"data":`},
+	} {
+		f.Add(seed.status, []byte(seed.body))
+	}
+	f.Fuzz(func(t *testing.T, status int, raw []byte) {
+		var into struct {
+			Data *post `json:"data"`
+		}
+		err := parse(status, raw, &into)
+		if err != nil && (strings.ContainsAny(err.Error(), "\n\r") || len([]rune(err.Error())) > 320) {
+			t.Errorf("parse said %q", err)
+		}
+	})
+}
