@@ -8,7 +8,12 @@
 // A collection reads a few sources at a time, each on a goroutine of its
 // own behind a recover, and writes what each gave as soon as it is read,
 // so a collection that is stopped, or a source that panics, loses none of
-// what the others gave.
+// what the others gave. A source that failed in a way that may pass, a
+// site down for a moment or a connection that broke, see sources.Passing,
+// is asked again once the others are read, after 3 seconds and then 10,
+// see Waits,
+// and only what its last ask gave is kept: one line of health a
+// collection. A page a source does not have is not asked for again.
 //
 // The findings of the last briefs that no brief ran are offered again,
 // see docs/decisions/2026-12-12-stories-told-by-numbers.md, and what the
@@ -77,7 +82,9 @@ type Kind struct {
 	// once every other kind said it is not: a site's list of articles,
 	// which a blog with a feed has too, and its feed is read instead.
 	ProbeLast bool
-	// Title names a source of this kind in Sources, its address when nil.
+	// Title names a source of this kind in Sources by a name that is no
+	// link, like a dashboard's or a repository's. Nil names it by the
+	// link its name opens, see Kinds.Title.
 	Title func(address string) string
 	// Page is where a person looks at a source of this kind on the web,
 	// which its name in Sources opens, see Kinds.Page.
@@ -156,6 +163,10 @@ type Collector struct {
 	Budgets *Budgets
 	// Parallel is how many sources are read at once, Parallel when 0.
 	Parallel int
+	// Wait waits d before a source that failed is asked again, or until
+	// ctx is done, and then says ctx's error. The app hands in Sleep. Nil
+	// asks again at once.
+	Wait func(ctx context.Context, d time.Duration) error
 	// one keeps one collection at a time: a second waits for the first,
 	// and then finds what the first wrote as seen.
 	one sync.Mutex
@@ -190,6 +201,9 @@ type Outcome struct {
 	Given int
 	Seen  int
 	Walk  []sources.Visit
+	// Tries is how many times the collection asked the source, more
+	// than 1 when it failed in a way that may pass, see Waits.
+	Tries int
 }
 
 // Result is what a collection did.
@@ -223,9 +237,10 @@ const (
 	errPanicPlain = "the reader stopped on a fault of its own"
 )
 
-// Collect reads every due source once, and tells told how far it came
-// before the first and after each, from the goroutine that read it, one
-// at a time.
+// Collect reads every due source, one that failed in a way that may pass
+// up to len(Waits) more times, see again, and tells told how far it came
+// before the first and after each source is kept, from the goroutine
+// that read it, one at a time.
 func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, error) {
 	c.one.Lock()
 	defer c.one.Unlock()
@@ -286,36 +301,17 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if parallel <= 0 {
 		parallel = Parallel
 	}
-	work := make(chan store.Source)
-	var wg sync.WaitGroup
-	for range min(parallel, max(len(due), 1)) {
-		wg.Go(func() {
-			for src := range work {
-				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID], w.isSeen)
-				// A wire's items retell, and link many pages, so what
-				// their links lead to is never read here, and leaves the
-				// links a collection reads to the sources that tell
-				// first. Find sources follows them, see store.Wire.
-				if r.err == nil && r.skipped == "" && src.State != store.Wire {
-					fl.follow(ctx, r.res.Items, w.isSeen)
-				}
-				w.write(ctx, src, r)
-			}
-		})
-	}
-feed:
-	for _, src := range due {
-		if ctx.Err() != nil {
+	// Every due source is read once. One that failed in a way that may
+	// pass is asked again once the others are read, after a wait that
+	// grows each time, see Waits and MostRetried.
+	p := &pass{from: brief.Window.From, budgets: budgets, briefs: len(sent), ran: ran, w: w, fl: fl, left: MostRetried}
+	round := due
+	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
+		if try > 0 && c.Wait != nil && c.Wait(ctx, Waits[try-1]) != nil {
 			break
 		}
-		select {
-		case work <- src:
-		case <-ctx.Done():
-			break feed
-		}
+		round = c.readAll(ctx, p, round, try, parallel)
 	}
-	close(work)
-	wg.Wait()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
 	// as part of a collection, so nothing runs on a timer. Once what was
@@ -335,6 +331,125 @@ feed:
 		})
 	}
 	return w.result, w.err
+}
+
+// Waits are how long a collection waits before it asks the sources that
+// failed in a way that may pass, see sources.Passing, again: a source is
+// asked at most once more than there are waits. A site that is busy for
+// a moment, or a connection that broke, mostly answers a few seconds
+// later, and the sources that did answer are read in the meantime, so a
+// collection where nothing failed waits for none of them.
+var Waits = []time.Duration{3 * time.Second, 10 * time.Second}
+
+// MostRetried is how many sources one collection asks again. More
+// failing at once is the Mac's connection, not the sources, and asking
+// all of them again would hold the collection for nothing.
+const MostRetried = 10
+
+// pass is what every read of one collection shares.
+type pass struct {
+	from    time.Time
+	budgets *Budgets
+	briefs  int
+	ran     map[int64]map[string]store.PlaceCount
+	w       *writer
+	fl      *follower
+	// mu holds left, how many more sources may be asked again, and
+	// retried, the ones that were.
+	mu      sync.Mutex
+	left    int
+	retried map[int64]bool
+}
+
+// readAll reads round, parallel sources at a time, and keeps what each
+// gave as soon as it is read, try being how many times each was asked
+// before. It gives the sources to ask again: those that failed in a way
+// that may pass, while waits are left and MostRetried allows, see again.
+func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel int) []store.Source {
+	var later []store.Source
+	work := make(chan store.Source)
+	var wg sync.WaitGroup
+	for range min(parallel, len(round)) {
+		wg.Go(func() {
+			for src := range work {
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen)
+				if c.again(ctx, p, src, r, try) {
+					p.mu.Lock()
+					later = append(later, src)
+					p.mu.Unlock()
+					continue
+				}
+				// A wire's items retell, and link many pages, so what
+				// their links lead to is never read here, and leaves the
+				// links a collection reads to the sources that tell
+				// first. Find sources follows them, see store.Wire.
+				if r.err == nil && r.skipped == "" && src.State != store.Wire {
+					p.fl.follow(ctx, r.res.Items, p.w.isSeen)
+				}
+				p.w.write(ctx, src, r, try+1)
+			}
+		})
+	}
+feed:
+	for _, src := range round {
+		if ctx.Err() != nil {
+			break
+		}
+		select {
+		case work <- src:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(work)
+	wg.Wait()
+	// In the order the collection read them, so the next round reads
+	// them in it too.
+	order := map[int64]int{}
+	for i, s := range round {
+		order[s.ID] = i
+	}
+	slices.SortFunc(later, func(a, b store.Source) int { return order[a.ID] - order[b.ID] })
+	return later
+}
+
+// again says src, which r read on its try+1th ask, is to be asked again
+// later in the collection: it failed in a way that may pass, a wait is
+// left, and MostRetried allows one more source asked again. Never a
+// source of a paid kind, whose read may have spent, nor one that walks,
+// whose failed places are kept for the next walk to go elsewhere.
+func (c *Collector) again(ctx context.Context, p *pass, src store.Source, r read, try int) bool {
+	kind := c.Kinds[src.Kind]
+	if ctx.Err() != nil || r.err == nil || try >= len(Waits) || kind.Paid != "" || kind.Walks || !sources.Passing(r.err) {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.retried[src.ID] {
+		return true
+	}
+	if p.left == 0 {
+		return false
+	}
+	p.left--
+	if p.retried == nil {
+		p.retried = map[int64]bool{}
+	}
+	p.retried[src.ID] = true
+	return true
+}
+
+// Sleep waits d on the system's clock, or until ctx is done, and says
+// ctx's error, the Collector's Wait in the app.
+func Sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // read is what one source gave, or why it gave nothing.
@@ -415,11 +530,12 @@ type writer struct {
 	err    error
 }
 
-// write keeps what src gave: its new items in the brief, and its cursor
-// and health in ethertimes.json. A read the collection's stop cut short
-// is not the source's failure and is not kept at all, so the next
-// collection asks it again from the same cursor.
-func (w *writer) write(ctx context.Context, src store.Source, r read) {
+// write keeps what src gave on its tries-th ask: its new items in the
+// brief, and its cursor and health in ethertimes.json. A read the
+// collection's stop cut short is not the source's failure and is not
+// kept at all, so the next collection asks it again from the same
+// cursor.
+func (w *writer) write(ctx context.Context, src store.Source, r read, tries int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if r.err != nil && ctx.Err() != nil {
@@ -500,7 +616,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found,
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
-				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk}})
+				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
 	}
 }
 

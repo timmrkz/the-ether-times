@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -102,6 +105,86 @@ var (
 	ErrLimited = fmt.Errorf("%w, its limit of requests is spent for now", ErrStatus)
 )
 
+// statusError is an answer that was neither the document nor a 304,
+// with its status kept, and how long the source asked to be left alone,
+// its Retry-After in seconds, so Passing can tell one that may pass.
+type statusError struct {
+	code  int
+	after time.Duration
+	err   error
+}
+
+func (e *statusError) Error() string { return e.err.Error() }
+func (e *statusError) Unwrap() error { return e.err }
+
+// answered is the error of res from host, which ends with the status,
+// 503 Service Unavailable.
+func answered(host string, kind error, res *http.Response) error {
+	code := res.StatusCode
+	after := time.Duration(0)
+	if secs, err := strconv.Atoi(strings.TrimSpace(res.Header.Get("Retry-After"))); err == nil && secs > 0 {
+		after = time.Duration(secs) * time.Second
+	}
+	return &statusError{code: code, after: after, err: fmt.Errorf("%s: %w, %d %s", host, kind, code, http.StatusText(code))}
+}
+
+// brokeError is a request whose connection could not be made, broke, or
+// was reset, told by Fetch alone, from the connection and the answer's
+// body, never from what the app made of the answer.
+type brokeError struct{ err error }
+
+func (e *brokeError) Error() string { return e.err.Error() }
+func (e *brokeError) Unwrap() error { return e.err }
+
+// broke marks err from the connection when it may pass: a connection
+// refused, reset or cut short, or a name the resolver could not look up
+// for now. A name that does not exist, a certificate refused, a redirect
+// the app would not follow and a request that took longer than Timeout
+// are left as they are: each says the same a little later, or costs
+// Timeout again.
+func broke(err error) error {
+	var dns *net.DNSError
+	var netErr net.Error
+	switch {
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return err
+	case errors.As(err, &dns):
+		if dns.IsNotFound {
+			return err
+		}
+		return &brokeError{err}
+	case errors.As(err, new(*net.OpError)), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return &brokeError{err}
+	}
+	return err
+}
+
+// MostAfter is the longest a source may ask to be left alone, by its
+// Retry-After, and still be asked again within one collection.
+const MostAfter = 10 * time.Second
+
+// Passing says a source that failed with err from Fetch may well answer
+// when asked again a little later: it said it is down for a moment, 500,
+// 502, 503 or 504, or too busy for no longer than MostAfter, a 429 with
+// a Retry-After, or the connection could not be made or broke. A page it
+// does not have, a request it refused, an answer the app would not read,
+// a limit GitHub keeps for the hour or a source that took longer than
+// Timeout say the same the next time, or cost as much again, and are not
+// passing.
+func Passing(err error) bool {
+	var status *statusError
+	if errors.As(err, &status) {
+		switch status.code {
+		case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		case http.StatusTooManyRequests:
+			return status.after > 0 && status.after <= MostAfter
+		}
+		return false
+	}
+	return errors.As(err, new(*brokeError))
+}
+
 // Call is one request to a source.
 type Call struct {
 	// Method is GET when empty. A search API is asked with a POST.
@@ -177,24 +260,25 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	if err != nil {
 		// The error names the address, which carries no token: a token
 		// goes in a header, never in an address.
-		return Answer{}, err
+		return Answer{}, broke(err)
 	}
 	defer res.Body.Close()
+	code := res.StatusCode
 	switch {
-	case res.StatusCode == http.StatusNotModified:
+	case code == http.StatusNotModified:
 		return Answer{Validators: v, Unchanged: true}, nil
-	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
-		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrMissing, res.StatusCode, http.StatusText(res.StatusCode))
-	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
-		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrLimited, res.StatusCode, http.StatusText(res.StatusCode))
-	case res.StatusCode != http.StatusOK:
-		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrStatus, res.StatusCode, http.StatusText(res.StatusCode))
+	case code == http.StatusNotFound || code == http.StatusGone:
+		return Answer{}, answered(u.Host, ErrMissing, res)
+	case code == http.StatusTooManyRequests || code == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
+		return Answer{}, answered(u.Host, ErrLimited, res)
+	case code != http.StatusOK:
+		return Answer{}, answered(u.Host, ErrStatus, res)
 	case res.ContentLength > most:
 		return Answer{}, fmt.Errorf("%s answered with %d bytes, more than the %d a source may", u.Host, res.ContentLength, most)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, most+1))
 	if err != nil {
-		return Answer{}, err
+		return Answer{}, broke(err)
 	}
 	if int64(len(body)) > most {
 		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, most)
