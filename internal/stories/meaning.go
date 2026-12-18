@@ -62,6 +62,24 @@ func meaningText(it store.Item) string {
 	return it.Title + "\n" + it.Text
 }
 
+// asksOf is what the embedding model is asked about it: its text for
+// grouping, event, and for an item that names nothing of crypto its
+// text for what it is about, topic, each "" when it is asked none. A
+// finding is asked nothing: it is numbers of a dashboard, told by its
+// place. Grouping asks these, and so does Ahead while the sources are
+// read, so the two ask the same texts and the points of one are the
+// other's.
+func asksOf(it store.Item) (event, topic string) {
+	if it.Kind == "finding" {
+		return "", ""
+	}
+	text := meaningText(it)
+	if CryptoWords(it) {
+		return SameEvent(text), ""
+	}
+	return SameEvent(text), Meant(topicTask, text)
+}
+
 // meanings is what the embedding model said of a brief's items: the
 // point of each for grouping, event, and of those that name nothing of
 // crypto for what they are about, topic, by item ID, and the centres of
@@ -101,17 +119,16 @@ func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embe
 	}
 	unworded := false
 	for _, it := range b.Items {
-		if it.Kind == "finding" {
-			// A finding is numbers of a dashboard, told by its place.
+		event, topic := asksOf(it)
+		if event == "" {
 			continue
 		}
-		text := meaningText(it)
-		add(m.event, it.ID, SameEvent(text))
-		if CryptoWords(it) {
+		add(m.event, it.ID, event)
+		if topic == "" {
 			continue
 		}
 		unworded = true
-		add(m.topic, it.ID, Meant(topicTask, text))
+		add(m.topic, it.ID, topic)
 	}
 	if unworded {
 		for _, text := range topicExamples.texts() {
