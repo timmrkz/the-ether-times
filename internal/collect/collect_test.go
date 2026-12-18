@@ -1003,15 +1003,17 @@ func TestACollectionWaitsForRoomOnAHost(t *testing.T) {
 	var mu sync.Mutex
 	var order []string
 	col := &Collector{Store: st, Parallel: 2, PerHost: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
-		switch req.Source.Address {
-		case "https://same.example/one":
+		if req.Source.Address == "https://same.example/one" {
 			<-otherRead
-		case "https://other.example/feed":
-			close(otherRead)
 		}
 		mu.Lock()
 		order = append(order, req.Source.Address)
 		mu.Unlock()
+		// Said read only once it is in the order, or the source it lets
+		// go may be put there first.
+		if req.Source.Address == "https://other.example/feed" {
+			close(otherRead)
+		}
 		return sources.Result{}, nil
 	})}}}
 	if _, err := col.Collect(context.Background(), nil); err != nil {
