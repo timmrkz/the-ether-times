@@ -33,8 +33,8 @@ func TestWhatBecameOfAPullRequest(t *testing.T) {
 		{211, State{Merged: true}, "merged"},
 		{212, State{Open: true, Conflict: true}, ""},
 		{213, State{}, "closed"},
-		// GitHub has not worked it out yet after a push: no conflict.
-		{214, State{Open: true}, ""},
+		// GitHub has not worked it out yet after a push.
+		{214, State{Open: true, Unknown: true}, ""},
 	} {
 		got, err := c.State(context.Background(), w.number)
 		if err != nil {
@@ -72,7 +72,7 @@ func FuzzParseState(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if s.Open && s.Merged || !s.Open && s.Conflict {
+		if s.Open && s.Merged || !s.Open && (s.Conflict || s.Unknown) || s.Conflict && s.Unknown {
 			t.Fatalf("read %+v", s)
 		}
 	})

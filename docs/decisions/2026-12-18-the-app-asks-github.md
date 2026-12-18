@@ -151,10 +151,13 @@ With a token from Settings, each look of the app, once a minute:
 - the open pull requests, mostly an answer of no change, counted against no limit,
 - the followed channel's entry, a download that is no call of the API,
 - when the channel's newest commit is not the entry's: the build of that commit,
-- for a pull request followed: whether it conflicts, or was merged or closed, with an ETag.
+- for each pull request listed: whether it conflicts, or was merged or closed, with an ETag.
 
-About 2 counted calls a minute while something is being built, of the
-token's 5,000 an hour. With no token, GitHub allows 60 an hour, so the
+The answers of no change count against no limit, and they are most of
+them: an answer changes only when a pull request, its checks or main
+change. About 2 counted calls a minute while something is being built,
+and one more for each pull request a push or a merge into main moved,
+of the token's 5,000 an hour. With no token, GitHub allows 60 an hour, so the
 app reads the open pull requests every two minutes, as Build on this Mac does, and
 the followed channel's entry every minute, and says nothing of a build
 being built.

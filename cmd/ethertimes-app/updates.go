@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -58,9 +59,11 @@ const checkEvery = time.Minute
 // checkBuilding is how often it looks while the channel followed has a
 // commit being built. A build takes a few minutes, and at the pace above
 // it was found up to a minute after it was there. A look is one small
-// file and, with the GitHub token, a few calls to GitHub's API, about
-// three a minute at this pace that count against the token's 5,000 an
-// hour, and only a build it does not have yet is downloaded.
+// file and, with the GitHub token, a few calls to GitHub's API, one for
+// each pull request listed among them. Most are answers of no change,
+// which count against no limit, so about three a minute at this pace
+// count against the token's 5,000 an hour, and one more for each pull
+// request a push moved. Only a build it does not have yet is downloaded.
 const checkBuilding = 20 * time.Second
 
 // nextCheck is how long to wait before looking again.
@@ -206,8 +209,10 @@ type updating struct {
 	refusedSaid bool
 	// states is what GitHub said last of each pull request the page
 	// lists, and of the one followed, see askStates. A pull request it
-	// does not hold is said as the list says it.
-	states map[string]github.State
+	// does not hold is said as the list says it. askingStates is set
+	// while an ask runs, so asks never overlap.
+	states       map[string]github.State
+	askingStates bool
 	// ours is the pull requests GitHub's API said are this repository's
 	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
@@ -624,6 +629,7 @@ func (c *updating) seen(l updates.List) {
 	c.list, c.listRead = l, true
 	c.factsLocked(&c.state)
 	c.listLocked(&c.state)
+	c.askStatesLocked()
 	c.state.settle()
 	c.changed.WakeLocked()
 }
@@ -721,6 +727,7 @@ func (c *updating) pullsSeen(pulls []github.Pull) {
 		}
 	}
 	c.listLocked(&c.state)
+	c.askStatesLocked()
 	c.state.settle()
 	c.changed.WakeLocked()
 }
@@ -792,20 +799,15 @@ func (c *updating) conflictLocked(b updates.Build) bool {
 // lists the open ones, a handful.
 const maxStates = 30
 
-// askStates asks GitHub what became of each pull request the page lists,
-// and of the one followed, and lists them by that: whether each conflicts
-// with main, and whether the one followed was merged or closed. Each is
-// one call, mostly an answer of no change, which counts against no limit.
-// publish.yml wrote that into the list once a build ended, and the app
-// asks GitHub itself so the list can go, see
-// docs/decisions/2026-12-18-the-app-asks-github.md. Only with the GitHub
-// token from Settings: with none, or any pull request GitHub cannot say,
-// the list says it as before.
-func (c *updating) askStates(ctx context.Context) {
-	if c.github == nil {
+// askStatesLocked starts asking GitHub what became of each pull request
+// the page lists, and of the one followed, with c.mu held, once the
+// channels are read, so it knows which. One ask at a time: one already
+// running answers for this look too. It runs beside the look and adds no
+// time to it.
+func (c *updating) askStatesLocked() {
+	if c.github == nil || c.life == nil || c.halted || c.askingStates {
 		return
 	}
-	c.mu.Lock()
 	var asked []string
 	add := func(channel string) {
 		if strings.HasPrefix(channel, "pr-") && !slices.Contains(asked, channel) && len(asked) < maxStates {
@@ -824,8 +826,33 @@ func (c *updating) askStates(ctx context.Context) {
 			add(b.Channel)
 		}
 	}
-	c.mu.Unlock()
-	states := map[string]github.State{}
+	if len(asked) == 0 {
+		return
+	}
+	c.askingStates = true
+	c.running.Add(1)
+	go func() {
+		defer c.running.Done()
+		ctx, cancel := context.WithTimeout(c.life, time.Minute)
+		defer cancel()
+		c.askStates(ctx, asked)
+	}()
+}
+
+// askStates asks GitHub what became of each pull request in asked, and
+// lists them by that: whether each conflicts with main, and whether the
+// one followed was merged or closed. Each is one call, mostly an answer
+// of no change, which counts against no limit until the pull request,
+// its checks or main change. publish.yml wrote that into the list once a
+// build ended, and the app asks GitHub itself so the list can go, see
+// docs/decisions/2026-12-18-the-app-asks-github.md. Only with the GitHub
+// token from Settings. A pull request GitHub does not answer for keeps
+// what it said last, and one it never answered for the list says. So
+// does whether one conflicts, while GitHub works it out again after a
+// push: on every merge into main every pull request lost its mark for a
+// look.
+func (c *updating) askStates(ctx context.Context, asked []string) {
+	answers := map[string]github.State{}
 	for _, channel := range asked {
 		n, err := strconv.Atoi(strings.TrimPrefix(channel, "pr-"))
 		if err != nil {
@@ -835,14 +862,39 @@ func (c *updating) askStates(ctx context.Context) {
 		if err != nil {
 			if !errors.Is(err, github.ErrNoKey) && ctx.Err() == nil {
 				theLog.line(zerolog.DebugLevel, "updates").Str("channel", channel).Err(err).
-					Msg("GitHub could not say what became of the pull request, so the list says it")
+					Msg("GitHub could not say what became of the pull request, so what it said last stands")
 			}
 			continue
 		}
-		states[channel] = st
+		answers[channel] = st
+	}
+	c.mu.Lock()
+	next := map[string]github.State{}
+	for _, channel := range asked {
+		st, ok := answers[channel]
+		before, had := c.states[channel]
+		switch {
+		case !ok && had:
+			next[channel] = before
+		case !ok:
+		case st.Unknown && had && before.Open:
+			st.Conflict, st.Unknown = before.Conflict, false
+			next[channel] = st
+		case st.Unknown:
+		default:
+			next[channel] = st
+		}
+	}
+	same := maps.Equal(c.states, next)
+	if same {
+		c.askingStates = false
+	}
+	c.mu.Unlock()
+	if same {
+		return
 	}
 	c.change(func(s *UpdateState) {
-		c.states = states
+		c.states, c.askingStates = next, false
 		c.listLocked(s)
 	})
 }
@@ -966,8 +1018,9 @@ func (c *updating) readChannels(ctx context.Context) error {
 // readPulls asks GitHub's API for the open pull requests, and lists them.
 // The channel list is read first, only for what the API's list does not
 // say: whether a pull request that has gone was merged or closed, and
-// whether one conflicts with main. It is never asked what to trust, and
-// when it cannot be read the page says neither. The two are asked at
+// whether one conflicts with main, where askStates has no answer of
+// GitHub's for it yet. It is never asked what to trust, and when it
+// cannot be read the page says neither. The two are asked at
 // once, so a look waits for the slower of them, not for both.
 func (c *updating) readPulls(ctx context.Context) ([]github.Pull, error) {
 	listed := make(chan struct{})
@@ -1161,24 +1214,32 @@ func (c *updating) checkOnce() {
 	})
 	// Its own time, not the look's: a look that finds its build at once
 	// ends before GitHub has answered, and what GitHub says still counts
-	// until another channel is picked. shutDown waits for it. Whether a
-	// commit is being built is not asked for a build made here, whose
-	// page says nothing of GitHub's builds.
-	c.running.Add(1)
-	go func() {
-		defer c.running.Done()
-		ctx, cancel := context.WithTimeout(c.life, time.Minute)
-		defer cancel()
-		if c.mode() != "build" {
+	// until another channel is picked. shutDown waits for it. Not for a
+	// build made here, whose page says nothing of GitHub's builds.
+	if c.mode() != "build" {
+		c.running.Add(1)
+		go func() {
+			defer c.running.Done()
+			ctx, cancel := context.WithTimeout(c.life, time.Minute)
+			defer cancel()
 			c.askComing(ctx, round)
-		}
-		c.askStates(ctx)
-	}()
+		}()
+	}
 	if c.mode() == "build" {
 		c.checkBuild(ctx, round, hand, mine)
 		return
 	}
-	rel, err := c.u.Check(ctx)
+	// A pull request GitHub says has ended is gone, though the list,
+	// written once a build ends, may still name its build: nothing of it
+	// downloads.
+	c.mu.Lock()
+	st, said := c.states[updates.Followed(c.state.Picked, c.own)]
+	c.mu.Unlock()
+	var rel *updater.Release
+	var err error
+	if !said || st.Open {
+		rel, err = c.u.Check(ctx)
+	}
 	if err != nil {
 		if ctx.Err() == context.Canceled {
 			return

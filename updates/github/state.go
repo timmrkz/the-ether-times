@@ -20,9 +20,11 @@ type State struct {
 	// Merged is true for one that was merged, Open false then.
 	Merged bool
 	// Conflict is true for an open one that no longer merges into main.
-	// GitHub works that out after a push and says unknown until then,
-	// which is no conflict.
 	Conflict bool
+	// Unknown is true for an open one whose conflict GitHub has not
+	// worked out yet. It does after every push to the branch or to main,
+	// and says unknown for a few seconds, so Conflict says nothing then.
+	Unknown bool
 }
 
 // Ended is what became of a pull request that is not open: merged or
@@ -68,7 +70,8 @@ func ParseState(data []byte, number int) (State, error) {
 	switch raw.State {
 	case "open":
 		// dirty is GitHub's word for a pull request with a merge conflict.
-		return State{Open: true, Conflict: raw.Mergeable == "dirty"}, nil
+		unknown := raw.Mergeable == "unknown" || raw.Mergeable == ""
+		return State{Open: true, Conflict: raw.Mergeable == "dirty", Unknown: unknown}, nil
 	case "closed":
 		return State{Merged: raw.MergedAt != nil && *raw.MergedAt != ""}, nil
 	}
