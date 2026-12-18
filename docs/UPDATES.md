@@ -696,16 +696,14 @@ with its newest build, so one fetch is the whole check:
 }
 ```
 
-- **The workflow keeps it true.** Every end of a build runs
+- **The workflow keeps it true.** Every start and end of a build runs
   `publish.yml`, which publishes the newest finished build of every
   channel that is not up yet, each channel in a job of its own at the
   same time, and then writes the list from what GitHub says at that
-  moment. One plan and one list run at a time, the one waiting replaced
-  by a newer one, so a burst of builds costs a few runs. It ran at every
-  start of a build too, until those runs used up the workflows' calls
-  to GitHub's API on 18 December 2026, so a build that starts while no
-  other ends is named only once one ends, until the app asks GitHub
-  itself, see [the decision record](decisions/2026-12-18-the-app-asks-github.md).
+  moment. One plan and one list run at a time, and a newer one waiting
+  replaces an older one waiting, so a burst of builds reads every
+  channel a few times and not once for each build, see
+  [the decision record](decisions/2026-12-18-the-app-asks-github.md).
   `newest` is there while a pull request, or main,
   has a newest commit whose build is queued, running, or finished and
   not up yet. It is `failed` instead when that build failed, was
@@ -713,7 +711,9 @@ with its newest build, so one fetch is the whole check:
   commit that needed no build, or whose build GitHub has not started or
   cannot say, is named as neither, so the page never says for good that
   a build is coming. See `becameOf` in `cmd/ethertimes-release/channels.go`.
-  The page says **A newer commit is being built** and names
+  A build run again is the same run, and GitHub starts nothing when it
+  is requested, so the list is written again when its next attempt starts
+  on a runner. The page says **A newer commit is being built** and names
   it, rather than offering the build before as the newest. That build
   can still be installed. It says **The build of** it **failed** in red,
   rather than Up to date, until a build of the channel comes or its next
