@@ -465,8 +465,9 @@ func TestTheServerIsToldWhatItMayKeepOfEarlierPrompts(t *testing.T) {
 
 // The copies of earlier prompts take what the machine has beyond what
 // the model needs and the headroom kept for everything else, at most
-// 3 GiB, two prompts of Gemma 4 of up to 16,384 tokens. A Mac on which
-// the model fits only tightly keeps none, and so does one that does not
+// 3 GiB, two prompts of Gemma 4 of up to 16,384 tokens. A Mac with room
+// for less than two copies keeps none, as does one on which the model
+// fits only tightly, and so does one that does not
 // say how much memory it has, or a model that is not known.
 func TestEarlierPromptsAreKeptInMemoryToSpare(t *testing.T) {
 	const gemma = "/models/gemma-4-26B_q4_0-it.gguf"
@@ -478,7 +479,8 @@ func TestEarlierPromptsAreKeptInMemoryToSpare(t *testing.T) {
 		want  int
 	}{
 		{"much to spare", gemma, need + memoryHeadroom + 16<<30, 3072},
-		{"1 GiB to spare", gemma, need + memoryHeadroom + 1<<30, 1024},
+		{"2.5 GiB to spare", gemma, need + memoryHeadroom + 5<<29, 2560},
+		{"room for one copy", gemma, need + memoryHeadroom + 1<<30, 0},
 		{"a tight fit", gemma, need + memoryHeadroom - 1<<20, 0},
 		{"memory not known", gemma, 0, 0},
 		{"a model not known", "/nowhere/own.gguf", need + memoryHeadroom + 16<<30, 0},
