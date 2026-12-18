@@ -993,13 +993,20 @@ channel's newest commit by itself, holds it ready and offers
   asks GitHub's git server for the commit of `refs/heads/main` or of the
   pull request's `refs/pull/N/head`. That answers while Actions and the
   channel list stand still.
+- **It lists the open pull requests GitHub's API names,** not the
+  channel list, so a pull request whose build GitHub never published can
+  be built here. On 18 December 2026 the workflows had used up their
+  calls to GitHub, no build of the newest pull request was published, and
+  the user could not pick it. The app asks `api.github.com` with the GitHub
+  token from Settings, whose calls are its own and not the workflows'.
+  An answer of no change costs no call. With no token GitHub allows an
+  address 60 calls an hour, so the answer is used again for two minutes.
+  Update from GitHub lists the channel list as it always did.
 - **It builds only this repository's own commits.** A pull request from
   a fork has a `refs/pull/N/head` too, so a pull request is built only
-  once the channel list names it with a claim signed by the update key,
-  which only builds of this repository's branches get, see
-  `List.Ours`. So a new pull request is built here only after GitHub
-  has published its first build. Once found to be ours it stays ours,
-  and is built while the list cannot be read.
+  when GitHub's API says its branch is in this repository, see
+  `build.Pull`. A fork's is not listed. Once found to be ours it stays
+  ours, and is built while the API cannot be asked.
 - **It builds with make,** in a copy of the code of its own in the
   user's caches, `~/Library/Caches/The Ether Times/source`, one commit
   fetched at a time. `make app` is stamped as `builds.yml` stamps it,

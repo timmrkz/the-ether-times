@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"ethertimes/engine"
+	"ethertimes/internal/keys"
 	"ethertimes/internal/wake"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
@@ -189,10 +192,17 @@ type updating struct {
 	// pick, so a broken commit does not take the processor every minute.
 	builder     localBuilder
 	builtFailed string
-	// ours is the channels found to be this repository's own, see
-	// updates.List.Ours, which a build here goes on trusting while the
-	// list cannot be read.
+	// ours is the pull requests GitHub's API said are this repository's
+	// own, see build.Pull, which a build here goes on trusting while the
+	// API cannot be asked.
 	ours map[string]bool
+	// list is the channel list last read, and pulls the open pull
+	// requests last read, in the mode build. The page lists the channels
+	// of the one for the mode, so a pull request whose build GitHub never
+	// published can be built here.
+	list                updates.List
+	listRead, pullsRead bool
+	pulls               []build.Pull
 	// loadMode and saveMode keep the mode, in updates.json beside the
 	// channel. Nil keeps it nowhere.
 	loadMode func() string
@@ -302,6 +312,7 @@ type staged interface{ DownloadedPath() string }
 type localBuilder interface {
 	Newest(ctx context.Context, channel string) (string, error)
 	Build(ctx context.Context, channel, commit string) (build.Built, error)
+	Open(ctx context.Context) ([]build.Pull, error)
 }
 
 func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func(), bool), emit func(UpdateState)) *updating {
@@ -365,7 +376,10 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		Save: func(made map[string]time.Time) error { return st.save("update-order.json", made) },
 	}
 	c.setUp(u, updateKeyText, src, exe, runtime.GOOS)
-	c.setUpBuilds(exe)
+	c.setUpBuilds(exe, func() string {
+		key, _ := st.keys.Get(keys.GitHub)
+		return key
+	})
 	return c
 }
 
@@ -561,23 +575,82 @@ func (c *updating) picked() string {
 }
 
 func (c *updating) seen(l updates.List) {
-	var chans []UpdateChannel
-	for _, b := range l.Channels {
-		chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: b.Conflict})
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.state.Channels = chans
-	c.state.Follows, c.state.Gone, c.state.Ended, c.state.Building, c.state.Failed = "", "", "", "", ""
+	c.list, c.listRead = l, true
+	c.state.Building, c.state.Failed = "", ""
 	if b, ok := l.Follow(c.state.Picked, c.own); ok {
-		c.state.Follows = b.Channel
 		c.state.Building, c.state.Failed = b.Newest, b.Failed
-	} else {
-		c.state.Gone = updates.Followed(c.state.Picked, c.own)
-		c.state.Ended = l.Ended(c.state.Gone)
 	}
+	c.listLocked(&c.state)
 	c.state.settle()
 	c.changed.WakeLocked()
+}
+
+// pullsSeen keeps the open pull requests GitHub's API answered, and
+// lists them in the mode build.
+func (c *updating) pullsSeen(pulls []build.Pull) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pulls, c.pullsRead = pulls, true
+	for _, p := range pulls {
+		if p.Ours {
+			if c.ours == nil {
+				c.ours = map[string]bool{}
+			}
+			c.ours[p.Channel()] = true
+		}
+	}
+	c.listLocked(&c.state)
+	c.state.settle()
+	c.changed.WakeLocked()
+}
+
+// listLocked lists the channels of the mode in s, with c.mu held: from
+// GitHub, the channel list, whose builds are what there is to download,
+// and built here, main and the open pull requests of this repository's
+// own branches, as GitHub's API says, whether a build of them was
+// published or not. Each says whether the channel followed is there, or
+// has gone.
+func (c *updating) listLocked(s *UpdateState) {
+	var chans []UpdateChannel
+	switch {
+	case s.Mode == "build" && c.pullsRead:
+		chans = append(chans, UpdateChannel{ID: "main", Name: "main"})
+		for _, p := range c.pulls {
+			if !p.Ours {
+				continue
+			}
+			ch := UpdateChannel{ID: p.Channel(), Name: p.Title}
+			if ch.Name == "" {
+				ch.Name = "Pull request " + strconv.Itoa(p.Number)
+			}
+			// Whether it merges into main only the list says.
+			if b, ok := c.list.Find(ch.ID); ok {
+				ch.Conflict = b.Conflict
+			}
+			chans = append(chans, ch)
+		}
+	case s.Mode != "build" && c.listRead:
+		for _, b := range c.list.Channels {
+			chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: b.Conflict})
+		}
+	default:
+		// Nothing read yet for this mode: what the page lists stays.
+		return
+	}
+	s.Channels = chans
+	s.Follows, s.Gone, s.Ended = "", "", ""
+	followed := updates.Followed(s.Picked, c.own)
+	if followed == "" {
+		return
+	}
+	if slices.ContainsFunc(chans, func(ch UpdateChannel) bool { return ch.ID == followed }) {
+		s.Follows = followed
+		return
+	}
+	s.Gone = followed
+	s.Ended = c.list.Ended(followed)
 }
 
 // newerEntry says in the log that the followed channel's own entry was of
@@ -676,11 +749,35 @@ func (c *updating) refreshList() {
 	if !due {
 		return
 	}
-	if _, err := c.src.Fetch(context.Background()); err != nil {
-		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the channels could not be read")
+	if err := c.readChannels(context.Background()); err != nil {
 		return
 	}
 	c.change(func(*UpdateState) {})
+}
+
+// readChannels reads what the page lists in the mode: the channel list,
+// or in the mode build the open pull requests.
+func (c *updating) readChannels(ctx context.Context) error {
+	if c.mode() == "build" && c.builder != nil {
+		_, err := c.readPulls(ctx)
+		return err
+	}
+	_, err := c.src.Fetch(ctx)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the channels could not be read")
+	}
+	return err
+}
+
+// readPulls asks GitHub's API for the open pull requests, and lists them.
+func (c *updating) readPulls(ctx context.Context) ([]build.Pull, error) {
+	pulls, err := c.builder.Open(ctx)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the open pull requests could not be read")
+		return nil, err
+	}
+	c.pullsSeen(pulls)
+	return pulls, nil
 }
 
 // Follow picks a channel and looks at once. The wait for a download of the
@@ -760,9 +857,7 @@ func (c *updating) checkNow() {
 	c.byHand = true
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	if _, err := c.src.Fetch(ctx); err != nil {
-		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the channels could not be read")
-	} else {
+	if err := c.readChannels(ctx); err == nil {
 		c.change(func(*UpdateState) {})
 	}
 	cancel()
