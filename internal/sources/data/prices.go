@@ -29,17 +29,28 @@ import (
 // the decision record 2026-12-18-prices-read-from-exchanges.md.
 
 // A venue is how an exchange is asked: the address of every product's
-// last day, read into a quote for each asset by its symbol, the address
-// of a product's daily candles over a span, the most candles one call
-// gives. The site's kind "price" reads the candles and names a
-// product's page.
+// last price, and of its list of products where the prices do not say
+// it, read together into a quote for each asset by its symbol, the
+// address of a product's daily candles over a span, and the most
+// candles one call gives. The site's kind "price" reads the candles and
+// names a product's page.
 type venue struct {
 	stats   string
-	quotes  func(doc []byte) (map[string]quote, error)
+	pairs   string
+	quotes  func(stats, pairs []byte) (map[string]quote, error)
 	candles func(product string, from, to time.Time) string
 	most    int
-	// every is the time kept between two calls for candles, under the
-	// exchange's limit of requests.
+	// older says the venue gives candles older than its newest most,
+	// asked a call at a time back to the listing.
+	older bool
+	// opens is the address of the price each product opened today at,
+	// the close of yesterday, of many products in one call, and
+	// readOpens reads it by product. A day a collection lacks then costs
+	// no call an asset. Nil for a venue that has none.
+	opens     func(products []string) string
+	readOpens func(doc []byte) (map[string]float64, error)
+	// every is the time kept between two calls, under the exchange's
+	// limit of requests.
 	every time.Duration
 }
 
@@ -106,9 +117,10 @@ var coinbase = site{
 	},
 	venue: &venue{
 		stats:   "https://api.exchange.coinbase.com/products/stats",
-		quotes:  coinbaseQuotes,
+		quotes:  func(stats, _ []byte) (map[string]quote, error) { return coinbaseQuotes(stats) },
 		candles: coinbaseCandles,
 		most:    300,
+		older:   true,
 		// Coinbase allows 10 requests a second from one address, and
 		// bursts of 15: 8 a second keep under it.
 		every: time.Second / 8,
@@ -404,8 +416,11 @@ func parseLlamaPrices(doc []byte) (map[string]float64, error) {
 // its symbol with another is never read for it. Each place already on
 // the map keeps when it was visited. It asks for answers through fetch.
 func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
-	var docs [4][]byte
-	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats} {
+	var docs [5][]byte
+	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs} {
+		if address == "" {
+			continue
+		}
 		doc, err := fetch(address)
 		if err != nil {
 			return fmt.Errorf("the assets of %s could not be read: %w", st.Name, err)
@@ -416,7 +431,7 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	if err != nil {
 		return fmt.Errorf("DefiLlama's assets could not be read: %w", err)
 	}
-	quotes, err := st.venue.quotes(docs[3])
+	quotes, err := st.venue.quotes(docs[3], docs[4])
 	if err != nil {
 		return fmt.Errorf("%s's prices could not be read: %w", st.Name, err)
 	}
@@ -466,9 +481,15 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 // before today it lacks, asked of the venue through fetch: from the day
 // after its last, or for none kept, back from today a call at a time
 // until the venue has no older ones. A day that closed is final, so a
-// day kept is never asked again.
-func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, today time.Time) (store.Series, error) {
+// day kept is never asked again. open is the price the product opened
+// at today, 0 for none: when yesterday is the one day lacking, it is
+// yesterday's close, and nothing is asked.
+func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, open float64, today time.Time) (store.Series, error) {
 	end := today.AddDate(0, 0, -1)
+	if n := len(kept.Values); n > 0 && kept.Day(n).Equal(end) && open > 0 {
+		kept.Values = append(slices.Clone(kept.Values), open)
+		return kept, nil
+	}
 	var points []point
 	if len(kept.Values) == 0 {
 		to := today
@@ -482,7 +503,7 @@ func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product 
 				return store.Series{}, err
 			}
 			points = append(points, got...)
-			if len(got) < v.most/2 || from.Before(firstDay) {
+			if !v.older || len(got) < v.most/2 || from.Before(firstDay) {
 				break
 			}
 			to = from.AddDate(0, 0, -1)
@@ -523,6 +544,37 @@ func (v venue) span(fetch func(address string) ([]byte, error), k kind, product 
 		return nil, err
 	}
 	return slices.DeleteFunc(got, func(p point) bool { return p.At.Before(from) || p.At.After(to) }), nil
+}
+
+// opened is the price each product of places opened at today, from the
+// venue's one call for many, for the products whose kept days end the
+// day before yesterday, or none when the venue has no such call, no
+// product lacks only yesterday, or the call could not be read: each
+// asset then asks for its candles.
+func (st site) opened(fetch func(address string) ([]byte, error), places []store.Place, kept map[string]store.Series, today time.Time) map[string]float64 {
+	v := st.venue
+	if v.opens == nil {
+		return nil
+	}
+	end := today.AddDate(0, 0, -1)
+	var products []string
+	for _, p := range places {
+		if s := kept[p.Key()]; len(s.Values) > 0 && s.Day(len(s.Values)).Equal(end) {
+			products = append(products, p.Subject)
+		}
+	}
+	if len(products) == 0 {
+		return nil
+	}
+	doc, err := fetch(v.opens(products))
+	if err != nil {
+		return nil
+	}
+	opens, err := v.readOpens(doc)
+	if err != nil {
+		return nil
+	}
+	return opens
 }
 
 // A pacer keeps every calls of a venue apart: each call takes the next
@@ -605,6 +657,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// The day Since falls on closes after it: its move is the window's.
 	from := req.Since.UTC().Truncate(24 * time.Hour)
 	k := st.kinds["price"]
+	opens := st.opened(fetch, m.Places, m.Series, today)
 	type read struct {
 		series store.Series
 		found  []found
@@ -617,7 +670,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		wg.Go(func() {
 			at <- struct{}{}
 			defer func() { <-at }()
-			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], today)
+			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], opens[p.Subject], today)
 			if err != nil {
 				got[i].err = err
 				return

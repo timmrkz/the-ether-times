@@ -66,12 +66,20 @@ var recorded = map[string]string{
 	llamaAll:             "llama-protocols.json",
 	llamaChainTokens:     "llama-chain-tokens.json",
 	coinbase.venue.stats: "coinbase-stats.json",
+	// Recorded on 18 December 2026, at 16:17 UTC: Kraken's ticker of
+	// every pair and its list of pairs, both cut to the pairs against the
+	// dollar and the fields the reader reads.
+	krakenTicker: "kraken-ticker.json",
+	krakenPairs:  "kraken-pairs.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
 // answer, or for DefiLlama's current prices the ones of every asset the
 // reader could ask for, for Coinbase's candles ETH's daily ones of the
 // two years to 17 December 2026, whatever product and span it asks for,
+// for Kraken's ETH's newest 720 to 18 December, and for Kraken's ticker
+// of the pairs asked the opens of every pair against the dollar, ETH
+// at $1,435.43,
 // for a protocol's chart the one recorded for Aave V3's fees
 // or Uniswap V4's volume, whatever protocol it asks for, for a chain's
 // fundamental on growthepie Ethereum's transactions or active addresses,
@@ -97,6 +105,10 @@ func answer(address string) (string, bool) {
 		return "llama-prices.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
 		return "coinbase-candles.json", true
+	case strings.HasPrefix(address, krakenTicker+"?pair="):
+		return "kraken-opens.json", true
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?"):
+		return "kraken-candles.json", true
 	}
 	return "", false
 }

@@ -210,3 +210,23 @@ func TestFindingsJoinOnlyByTheirPlace(t *testing.T) {
 		t.Error("two findings of one place are two stories")
 	}
 }
+
+// A price's finding joins the same asset's on another exchange, so a fall
+// Coinbase and Kraken both show is one story, and never another asset's.
+func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
+	t.Parallel()
+	price := func(id string, source int64, place, symbol, url string) store.Item {
+		title := symbol + " down 12 % in a day"
+		return store.Item{ID: id, Source: source, Kind: "finding", Place: place, Author: symbol, At: day, URL: url, Title: title,
+			Text: title + ". A fall this large over a day came once in the 730 days before."}
+	}
+	coinbase := price("a", 7, "price/ETH-USD", "ETH", "https://www.coinbase.com/price/eth")
+	kraken := price("b", 8, "price/ETH-USD", "ETH", "https://www.kraken.com/convert/eth/usd")
+	if !grouped(t, coinbase, kraken) {
+		t.Error("ETH's fall on two exchanges is two stories")
+	}
+	aave := price("c", 8, "price/AAVE-USD", "AAVE", "https://www.kraken.com/convert/aave/usd")
+	if grouped(t, coinbase, aave) {
+		t.Error("ETH's and AAVE's falls became one story")
+	}
+}

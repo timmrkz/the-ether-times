@@ -1,0 +1,217 @@
+package data
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// kraken is Kraken's exchange, read through its public API, which needs
+// no key. It gives only an asset's newest 720 daily candles, about two
+// years, so its history starts there. Its ticker says every product's
+// price at the day's open in one call, so a collection a day after the
+// last asks for no candles at all.
+var kraken = site{
+	Address: "https://www.kraken.com",
+	Name:    "Kraken",
+	Section: "defi",
+	kinds: map[string]kind{
+		"price": {
+			address: func(product string) string {
+				return krakenCandles(product, time.Time{}, time.Time{})
+			},
+			page:  krakenPage,
+			name:  func(name string) string { return name },
+			unit:  Price,
+			parse: parseKrakenCandles,
+		},
+	},
+	kept: map[string]keep{
+		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
+		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+	},
+	venue: &venue{
+		stats:     krakenTicker,
+		pairs:     krakenPairs,
+		quotes:    krakenQuotes,
+		candles:   krakenCandles,
+		most:      720,
+		opens:     krakenOpensAddress,
+		readOpens: krakenOpens,
+		// Kraken names no limit for its public calls, and its own guide
+		// to reading history waits a second between them.
+		every: time.Second,
+	},
+}
+
+// Kraken's ticker of every pair, and its list of pairs, which names each
+// by the asset's symbol, ETH/USD, where the ticker of every pair keys
+// some by older names, XETHZUSD.
+const (
+	krakenTicker = "https://api.kraken.com/0/public/Ticker"
+	krakenPairs  = "https://api.kraken.com/0/public/AssetPairs"
+)
+
+// krakenProduct is a pair of Kraken against the dollar as Kraken names
+// it, ETH/USD. The reader names it as Coinbase does, ETH-USD, so one
+// asset is one subject on every exchange, see krakenPair.
+var krakenProduct = regexp.MustCompile(`^[A-Z0-9]{1,15}/USD$`)
+
+// krakenPair is Kraken's name of the product, ETH/USD for ETH-USD.
+func krakenPair(product string) string {
+	return strings.TrimSuffix(product, "-USD") + "/USD"
+}
+
+// krakenOpensAddress is the address of the ticker of the products, which
+// says what each opened at today.
+func krakenOpensAddress(products []string) string {
+	pairs := make([]string, len(products))
+	for i, p := range products {
+		pairs[i] = krakenPair(p)
+	}
+	return krakenTicker + "?pair=" + strings.Join(pairs, ",")
+}
+
+// krakenCandles is the address of a product's daily candles from the day
+// from on, the newest 720 for none. Kraken gives no more than those, and
+// no end: span holds them to the days asked.
+func krakenCandles(product string, from, _ time.Time) string {
+	u := "https://api.kraken.com/0/public/OHLC?pair=" + url.QueryEscape(krakenPair(product)) + "&interval=1440"
+	if !from.IsZero() {
+		u += "&since=" + strconv.FormatInt(from.Add(-time.Second).Unix(), 10)
+	}
+	return u
+}
+
+// krakenPage is the page of a product's price on Kraken, the asset in
+// dollars.
+func krakenPage(product string) string {
+	base, _, _ := strings.Cut(product, "-")
+	return "https://www.kraken.com/convert/" + url.PathEscape(strings.ToLower(base)) + "/usd"
+}
+
+// krakenAnswer reads Kraken's answer into its result, or the errors it
+// gives in its place.
+func krakenAnswer(doc []byte, result any) error {
+	var v struct {
+		Error  []string        `json:"error"`
+		Result json.RawMessage `json:"result"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return err
+	}
+	if len(v.Error) > 0 {
+		return errors.New(short(strings.Join(v.Error, ", ")))
+	}
+	if len(v.Result) == 0 {
+		return errors.New("it gives no result")
+	}
+	return decode(v.Result, result)
+}
+
+// krakenNumber reads a number Kraken gives as a string.
+func krakenNumber(s string) (float64, bool) {
+	x, err := strconv.ParseFloat(s, 64)
+	return x, err == nil && x > 0 && x <= maxValue
+}
+
+// krakenQuotes reads Kraken's ticker of every pair with its list of
+// pairs: the pairs against the dollar that are traded and traded today,
+// by their asset's symbol.
+func krakenQuotes(ticker, pairs []byte) (map[string]quote, error) {
+	var listed map[string]struct {
+		Name   string `json:"wsname"`
+		Quote  string `json:"quote"`
+		Status string `json:"status"`
+	}
+	if err := krakenAnswer(pairs, &listed); err != nil {
+		return nil, err
+	}
+	var ticks map[string]struct {
+		Last   []string `json:"c"`
+		Volume []string `json:"v"`
+	}
+	if err := krakenAnswer(ticker, &ticks); err != nil {
+		return nil, err
+	}
+	out := map[string]quote{}
+	for key, p := range listed {
+		t, ok := ticks[key]
+		if !ok || p.Quote != "ZUSD" || p.Status != "online" || !krakenProduct.MatchString(p.Name) || len(t.Last) == 0 || len(t.Volume) < 2 {
+			continue
+		}
+		last, ok1 := krakenNumber(t.Last[0])
+		_, ok2 := krakenNumber(t.Volume[1])
+		if !ok1 || !ok2 {
+			continue
+		}
+		base, _, _ := strings.Cut(p.Name, "/")
+		out[base] = quote{product: base + "-USD", last: last}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it lists no pair against the dollar")
+	}
+	return out, nil
+}
+
+// krakenOpens reads Kraken's ticker of the pairs asked, keyed by their
+// names as asked: the price each product opened at today.
+func krakenOpens(doc []byte) (map[string]float64, error) {
+	var ticks map[string]struct {
+		Open string `json:"o"`
+	}
+	if err := krakenAnswer(doc, &ticks); err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for name, t := range ticks {
+		if x, ok := krakenNumber(t.Open); ok && krakenProduct.MatchString(name) {
+			out[strings.TrimSuffix(name, "/USD")+"-USD"] = x
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it gives no price a pair opened at")
+	}
+	return out, nil
+}
+
+// parseKrakenCandles reads Kraken's candles of a pair, each [time, open,
+// high, low, close, average, volume, trades], into their closes. The
+// answer holds them under the pair's name, beside "last".
+func parseKrakenCandles(doc []byte) ([]point, error) {
+	var v map[string]json.RawMessage
+	if err := krakenAnswer(doc, &v); err != nil {
+		return nil, err
+	}
+	var points []point
+	for name, raw := range v {
+		if name == "last" {
+			continue
+		}
+		var rows [][]any
+		if err := json.Unmarshal(raw, &rows); err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if len(r) < 5 {
+				return nil, errors.New("a candle is not a time and four prices")
+			}
+			at, ok := r[0].(float64)
+			closed, okc := r[4].(string)
+			if !ok || at != math.Trunc(at) || math.Abs(at) > 1e11 || !okc {
+				return nil, errors.New("a candle is not a time and four prices")
+			}
+			x, err := strconv.ParseFloat(closed, 64)
+			if err != nil {
+				return nil, err
+			}
+			points = append(points, point{At: time.Unix(int64(at), 0).UTC(), Value: x})
+		}
+	}
+	return checked(points)
+}

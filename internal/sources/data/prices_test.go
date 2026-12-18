@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"math/rand/v2"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -32,6 +33,12 @@ var (
 // kept between them.
 func readCoinbase(t *testing.T, a *apis, now time.Time, m *store.Map) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readVenue(t, a, coinbase, now, m)
+}
+
+// readVenue is readCoinbase for the venue st.
+func readVenue(t *testing.T, a *apis, st site, now time.Time, m *store.Map) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
@@ -46,7 +53,7 @@ func readCoinbase(t *testing.T, a *apis, now time.Time, m *store.Map) (sources.R
 	a.mu.Lock()
 	before := len(a.asked)
 	a.mu.Unlock()
-	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address}, Since: pricesSince, Map: m, Briefs: 3}
+	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3}
 	res, err := r.Read(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -56,11 +63,12 @@ func readCoinbase(t *testing.T, a *apis, now time.Time, m *store.Map) (sources.R
 	return res, slices.Clone(a.asked[before:]), waits
 }
 
-// candleCalls is how many of the addresses asked Coinbase for candles.
+// candleCalls is how many of the addresses asked an exchange for
+// candles.
 func candleCalls(asked []string) int {
 	n := 0
 	for _, a := range asked {
-		if strings.Contains(a, "/candles?") {
+		if strings.Contains(a, "/candles?") || strings.Contains(a, "/OHLC?") {
 			n++
 		}
 	}
@@ -343,20 +351,48 @@ func TestAPacerKeepsCallsApart(t *testing.T) {
 
 // FuzzPriceAnswers feeds every reader of the answers an exchange's assets
 // are made from bytes no API would send: Coinbase's last day of every
-// product, DefiLlama's protocols, index and prices. What they read are
+// product, Kraken's ticker, list of pairs and opens, DefiLlama's
+// protocols, index and prices. What they read are
 // products, symbols and IDs the reader can ask for, and prices.
 func FuzzPriceAnswers(f *testing.F) {
-	for _, address := range []string{coinbase.venue.stats, llamaAll, llamaChains, llamaChainTokens, llamaPrices} {
+	for _, address := range []string{coinbase.venue.stats, llamaAll, llamaChains, llamaChainTokens, llamaPrices, krakenTicker, krakenPairs, krakenTicker + "?pair=ETH/USD"} {
 		b := fixture(f, address)
 		f.Add(b[:min(len(b), 4096)])
 	}
 	f.Add([]byte(`{"ETH-USD":{"stats_24hour":{"last":"1e308","volume":"5"}},"X-USD":{"stats_24hour":{"last":"NaN","volume":"1"}}}`))
 	f.Add([]byte(`[{"name":"A","symbol":"A","gecko_id":"a","category":"Dexs","tvl":2e8,"chainTvls":{"Ethereum":2e8,"Ethereum-borrowed":1e9}}]`))
+	// The answer beside the bytes is two pairs of Kraken's, so each run
+	// reads a few hundred bytes, not the whole recorded list.
+	pairs := []byte(`{"error":[],"result":{"XETHZUSD":{"wsname":"ETH/USD","quote":"ZUSD","status":"online"},"AAVEUSD":{"wsname":"AAVE/USD","quote":"ZUSD","status":"online"}}}`)
+	ticker := []byte(`{"error":[],"result":{"XETHZUSD":{"c":["1485.9","3.2"],"v":["10","35887.1"],"o":"1435.43"},"AAVEUSD":{"c":["93.6","1"],"v":["5","900"],"o":"91.6"}}}`)
+	f.Add(pairs)
+	f.Add(ticker)
 	f.Fuzz(func(t *testing.T, doc []byte) {
 		if q, err := coinbaseQuotes(doc); err == nil {
 			for symbol, x := range q {
 				if !product.MatchString(x.product) || !strings.HasPrefix(x.product, symbol+"-") || !(x.last > 0) || x.last > maxValue {
 					t.Fatalf("quote %s %+v", symbol, x)
+				}
+			}
+		}
+		// Kraken's quotes are read from two answers, each given the bytes
+		// in turn beside the other's recorded answer.
+		for _, q := range []func() (map[string]quote, error){
+			func() (map[string]quote, error) { return krakenQuotes(doc, pairs) },
+			func() (map[string]quote, error) { return krakenQuotes(ticker, doc) },
+		} {
+			if got, err := q(); err == nil {
+				for symbol, x := range got {
+					if !product.MatchString(x.product) || x.product != symbol+"-USD" || !(x.last > 0) || x.last > maxValue {
+						t.Fatalf("quote %s %+v", symbol, x)
+					}
+				}
+			}
+		}
+		if opens, err := krakenOpens(doc); err == nil {
+			for name, x := range opens {
+				if !product.MatchString(name) || !(x > 0) || x > maxValue {
+					t.Fatalf("open %s %v", name, x)
 				}
 			}
 		}
@@ -392,4 +428,54 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// Kraken is read for the assets it lists the same way, but for its
+// history: it gives only an asset's newest 720 days, so the first read
+// asks once an asset and starts there. A day later its ticker says what
+// every asset opened at today, yesterday's close, in one call, and no
+// asset asks for candles. When that call fails, each asks for its own.
+func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	res, asked, waits := readVenue(t, a, kraken, pricesAt, nil)
+	m := res.Map
+	if len(m.Places) < 30 {
+		t.Fatalf("%d assets mapped: %+v", len(m.Places), m.Places)
+	}
+	eth := store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"}.Key()
+	last := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	for _, p := range m.Places {
+		s := m.Series[p.Key()]
+		if p.Failed != "" || len(s.Values) < 700 || !s.Day(len(s.Values)-1).Equal(last) {
+			t.Errorf("%s: %+v, %d days to %s", p.Name, p, len(s.Values), s.Day(len(s.Values)-1))
+		}
+	}
+	if calls := candleCalls(asked); calls != len(m.Places) || len(asked) != calls+6 {
+		t.Errorf("%d calls for candles of %d assets, %d in all: %v", calls, len(m.Places), len(asked), asked)
+	}
+	if slices.Max(waits) != time.Duration(len(m.Places)-1)*kraken.venue.every {
+		t.Errorf("waits up to %s for %d calls", slices.Max(waits), len(m.Places))
+	}
+	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && it.URL == "https://www.kraken.com/convert/eth/usd" }) {
+		t.Errorf("ETH's low is not told: %+v", res.Items)
+	}
+
+	next := pricesAt.AddDate(0, 0, 1)
+	day, asked, _ := readVenue(t, a, kraken, next, m)
+	if len(asked) != 1 || !strings.HasPrefix(asked[0], krakenTicker+"?pair=") {
+		t.Fatalf("the next day asked %v", asked)
+	}
+	s := day.Map.Series[eth]
+	if n := len(s.Values); !s.Day(n-1).Equal(last.AddDate(0, 0, 1)) || s.Values[n-1] != 1435.43 {
+		t.Errorf("ETH's 18 December is %v on %s", s.Values[n-1], s.Day(n-1))
+	}
+
+	a.mu.Lock()
+	a.broken = map[string]int{asked[0]: http.StatusBadGateway}
+	a.mu.Unlock()
+	_, asked, _ = readVenue(t, a, kraken, next, m)
+	if calls := candleCalls(asked); calls != len(m.Places) {
+		t.Errorf("with the ticker down, %d calls for candles of %d assets", calls, len(m.Places))
+	}
 }

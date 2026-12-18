@@ -164,6 +164,31 @@ side, and the asset list read once a venue and once for Venues.
   Bridge are left out.
 - The map of a venue is about 0.6 MB, 49,341 days for 43 assets and
   the cut answers of DefiLlama, written whole each Collect.
+
+## Later: Kraken
+
+Built after Coinbase merged, on 18 December 2026.
+
+- Kraken is a second venue, `kraken.go`, with no change to the design.
+  It lists 53 of the assets. It gives an asset's newest 720 daily
+  candles and nothing older, so its history starts two years back.
+- Its ticker says, for many pairs in one call, the price each opened at
+  today, the first trade after midnight UTC, which is yesterday's close
+  to within a trade: ETH's opened at $1,435.43 on 18 December after
+  closing at $1,435.42. A Collect a day after the last takes the day it
+  lacks from that one call, `venue.opens`, and asks for no candles. An
+  asset that lacks more days, or a ticker that fails, asks for its
+  candles as on Coinbase, a second apart, since Kraken names no limit
+  and its own guide waits a second between calls.
+- A product is named the same way on every venue, ETH-USD, Kraken's
+  ETH/USD read and asked under it, so an asset is one subject
+  everywhere, `store.PlaceAbout`.
+- A price's finding joins the same asset's on every exchange, by its
+  symbol, a key of `stories.keys`: a fall Coinbase and Kraken both show
+  is one story with both findings.
+- Measured from the cloud on 18 December 2026, one run each: the first
+  read of Kraken, 53 assets, took 64.5 s, once, beside Coinbase's 28.3 s.
+  Each later read took 0.18, 0.04 and 0.03 s, three runs.
 - It would be wrong if a venue's prices disagree with the others for
   days at a time, if the map grows past a few MB, or if price stories
   crowd Today: about one in two days was measured on 20 assets at a
