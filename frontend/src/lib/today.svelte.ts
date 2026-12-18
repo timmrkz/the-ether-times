@@ -226,9 +226,8 @@ class TodayState {
   }
 
   // act does an act on a story and shows Today as it is after it. A
-  // story that left its group goes at once, a rejected one to its place
-  // by score in Rejected, with no card left in its place: Z brings it
-  // back. The pane
+  // story that left its group goes at once, a rejected one to the top
+  // of Rejected, with no card left in its place: Z brings it back. The pane
   // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
@@ -322,8 +321,8 @@ class TodayState {
   }
 
   // place puts a story before another of its list, or last for "",
-  // where a drag let go of it, in the brief or Queued. Rejected is in
-  // score order and takes no drag within it.
+  // where a drag let go of it, in the brief or Queued. Rejected takes no
+  // drag within it.
   async place(id: string, before: string) {
     if (this.readOnly) return;
     try {

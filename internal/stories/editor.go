@@ -58,9 +58,9 @@ type Result struct {
 	Drafted int `json:"drafted"`
 	Drafts  int `json:"drafts"`
 	// DraftAsks is how often the model was asked for those drafts, and
-	// OffWords how many of the blurbs it wrote were left out for their
-	// words, so the log shows what holding blurbs to Settings' words
-	// costs.
+	// OffWords how many of the blurbs kept fall outside the Band of
+	// Settings' words, which leaves none out, so the log shows how well
+	// the model keeps to the words it is asked for.
 	DraftAsks int `json:"draft_asks"`
 	OffWords  int `json:"off_words"`
 	// Copies is how many drafts were left out as copies of others, see

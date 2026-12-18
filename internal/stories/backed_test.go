@@ -65,11 +65,39 @@ func TestADraftThatSaysWhatNoSourceStatesIsWrittenAgain(t *testing.T) {
 	if !strings.Contains(again, "Angles: how ") || !strings.Contains(again, "- the devnet starts on 3 March") || !strings.Contains(again, "- Fork date set: ") {
 		t.Errorf("the drafting asked again is not told the angle it lacks, the claim and the draft it keeps:\n%s", again)
 	}
-	if m.asks[2].Think != draftThink {
-		t.Errorf("the drafting asked again thinks for %d tokens, want %d: it writes the draft anew", m.asks[2].Think, draftThink)
+	if m.asks[2].Think != 0 {
+		t.Errorf("the drafting asked again thinks for %d tokens, want none: it only leaves out the claims named, issue 187", m.asks[2].Think)
 	}
 	if second := m.asks[3].User; !strings.Contains(second, "1. How devnets work: ") || strings.Contains(second, "Fork date set") {
 		t.Errorf("the second fact check does not read the new draft alone:\n%s", second)
+	}
+}
+
+// A draft written again for a claim no source states mends the draft
+// it replaces, so it may keep most of its words: it is taken, not left
+// out as a copy of the draft it mends and asked for again, issue 187,
+// when that pushed Drafts to eight asks.
+func TestADraftThatMendsAnUnbackedOneIsNoCopy(t *testing.T) {
+	t.Parallel()
+	unbacked := told(aBlurb, "how")
+	mended := strings.TrimSuffix(unbacked, " "+strings.Fields(unbacked)[len(strings.Fields(unbacked))-1]) + " soon"
+	m := &backedModel{
+		drafts: []string{
+			`{"drafts":[{"angle":"change","headline":"Fork date set","blurb":"` + told(aBlurb, "change") + `"},{"angle":"how","headline":"Devnet in March","blurb":"` + unbacked + `"}]}`,
+			`{"drafts":[{"angle":"how","headline":"Devnet soon","blurb":"` + mended + `"}]}`,
+		},
+		checks: []string{`{"unbacked":[{"draft":2,"says":["the devnet starts in March"]}]}`, `{"unbacked":[]}`},
+	}
+	e := &Editor{Model: m.ask}
+	r := &Result{}
+	drafts, err := e.checked(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
+		return Ask{Think: draftThink}
+	}, func(drafts []store.Draft) Ask { return BackedAsk(store.Story{}, drafts, nil, nil, "", nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := draftHeadlines(drafts); got != "Fork date set|Devnet soon" || r.Copies != 0 || len(m.asks) != 4 {
+		t.Errorf("the round is %v after %d asks and %d copies, want the mended draft taken at once", got, len(m.asks), r.Copies)
 	}
 }
 

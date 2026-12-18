@@ -344,12 +344,13 @@ type Brief struct {
 	Title string `json:"title,omitempty"`
 	// Order is the stories in the brief, in order, by ID.
 	Order []string `json:"order"`
-	// Hand is the order Tim dragged the stories of Queued into, by ID,
-	// under the key "queued", "undecided" in a brief from before Queued.
-	// A story of the list that is not in it shows first, where its list
-	// would put it. Rejected is in score order and keeps none, though a
-	// brief from before Queued may have one under "left out", which
-	// nothing reads.
+	// Hand is the order Tim gave the stories of a list outside the
+	// brief, by ID, under the list's key. Under "queued", "undecided" in
+	// a brief from before Queued, the order he dragged Queued into or
+	// moved a story into: a story of the list that is not in it shows
+	// first, where its list would put it. Under "left out", the stories
+	// he moved into Rejected, the last first, over the rest in the
+	// judge's order. See review's listed.
 	Hand    map[string][]string `json:"hand,omitempty"`
 	Items   []Item              `json:"items"`
 	Stories []Story             `json:"stories"`

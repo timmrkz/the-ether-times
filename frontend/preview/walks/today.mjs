@@ -421,7 +421,7 @@ try {
   await menu("undo");
   await briefIs(first);
 
-  say("X rejects the story: it goes at once to Rejected, at the top as the judge scored it best, no card in its place, and Z brings it back");
+  say("X rejects the story: it goes at once to the top of Rejected, no card in its place, and Z brings it back");
   await press("k");
   await openIs(first[0]);
   await press("x");
@@ -684,7 +684,7 @@ try {
   expect((await page.evaluate(() => window.__calls.filter((c) => c.name === "Place").length)) === placed, "a drag in Rejected asked to place the story");
   await tab("brief");
 
-  say("A story dragged onto a tab moves to that list: Queued, then Rejected, then back to Brief");
+  say("A story dragged onto a tab moves to the top of that list, whatever its score, as Tim asked on 17 December 2026: Queued, then Rejected, then back to Brief");
   async function dropOn(headline, name) {
     const box = await page.locator(".today .rows .row", { hasText: headline }).boundingBox();
     const target = await page.locator(`.today .tabs [data-tab="${name}"]`).boundingBox();
@@ -701,26 +701,33 @@ try {
     await page.mouse.up();
     await settled();
   }
+  // first[0] waits in Queued first, so the story dropped there has one
+  // to come in over.
+  await page.locator(".today .row", { hasText: first[0] }).click();
+  await openIs(first[0]);
+  await press("q");
+  await press("Escape");
   await dropOn(first[1], "queued");
-  await countIs("brief", 2);
-  await countIs("queued", 1);
+  await countIs("brief", 1);
+  await countIs("queued", 2);
   await tab("queued");
+  await listIs([first[1], first[0]]);
   await dropOn(first[1], "left out");
-  await countIs("queued", 0);
+  await countIs("queued", 1);
   await countIs("left out", 4);
   await tab("left out");
+  expect((await shownRows())[0] === first[1], `Rejected reads ${await shownRows()}, want the story dropped there on top`);
   await dropOn(first[1], "brief");
-  await countIs("brief", 3);
+  await countIs("brief", 2);
   await countIs("left out", 3);
   await tab("brief");
+  await briefIs([first[1], first[2]]);
   expect(
     await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0),
     "a story dropped on Brief is done, want it in the brief and not done",
   );
   await tab("left out");
-  await press("z");
-  await press("z");
-  await press("z");
+  for (let i = 0; i < 4; i++) await press("z");
   await countIs("queued", 0);
   await countIs("left out", 3);
   await tab("brief");
