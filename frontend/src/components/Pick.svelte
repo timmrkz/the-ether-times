@@ -28,6 +28,9 @@
   import Icon from "./Icon.svelte";
   import SearchField from "./SearchField.svelte";
   import { matches } from "../lib/match";
+  // The name of what is picked, marked where a search in Settings found
+  // it, see Marked.svelte. Anywhere else it is drawn as it is.
+  import Marked from "./Marked.svelte";
   import { tick } from "svelte";
 
   let {
@@ -328,7 +331,7 @@
           class:unpicked
           class:shown={!!picked?.font}
           style:font-family={picked?.font}
-          style:font-weight={picked?.font ? picked.weight : undefined}>{shown}</span
+          style:font-weight={picked?.font ? picked.weight : undefined}><Marked text={shown} /></span
         >
       </span>
       <span class="mark"><Icon name="pick" size={12} /></span>
