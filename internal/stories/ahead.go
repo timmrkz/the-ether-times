@@ -3,7 +3,6 @@ package stories
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -28,14 +27,15 @@ type Hold func(ctx context.Context) (Embed, func(), error)
 // Ahead asks the embedding model about the items of one Collect as each
 // source brings them, on a goroutine of its own, one request after
 // another: whatever came in while one was asked is the next. It asks
-// the texts grouping asks, see asksOf, each once, and Keep puts the
-// points with those of the brief, where grouping finds them. A nil
-// Ahead asks nothing.
+// the texts grouping asks, see asksOf, each once. Keep then has
+// grouping's own meaningsOf keep the points with the brief, asking on
+// the same start of the model whatever is still missing, so grouping
+// asks nothing. A nil Ahead asks nothing.
 type Ahead struct {
 	ctx      context.Context
+	cancel   context.CancelFunc
 	st       *store.Store
 	embedder string
-	embed    Embed
 	hold     Hold
 
 	mu       sync.Mutex
@@ -46,20 +46,27 @@ type Ahead struct {
 	made     map[[32]byte][]float32
 	failed   error
 
+	// embed asks the model, started through hold when ready is false,
+	// and stop ends it. Only run touches them, and Keep once run is done.
+	embed Embed
+	ready bool
+	stop  func()
+
 	wake chan struct{}
 	done chan struct{}
 }
 
 // Ahead starts asking ahead for one Collect, nil when there is no
 // embedding model to ask. It asks through Hold when there is one, so
-// the model is started once, at the first item, and stopped once every
-// text asked is answered and Keep was called, and through Embed when
-// not. It ends with ctx too.
+// the model is started once, at the first text, and stopped by Keep or
+// Drop, and through Embed when not. It ends with ctx too.
 func (e *Editor) Ahead(ctx context.Context) *Ahead {
 	if e == nil || e.Embed == nil && e.Hold == nil {
 		return nil
 	}
-	a := &Ahead{ctx: ctx, st: e.Store, embedder: e.Embedder, embed: e.Embed, hold: e.Hold,
+	ctx, cancel := context.WithCancel(ctx)
+	a := &Ahead{ctx: ctx, cancel: cancel, st: e.Store, embedder: e.Embedder, hold: e.Hold,
+		embed: e.Embed, ready: e.Hold == nil, stop: func() {},
 		asked: map[[32]byte]bool{}, made: map[[32]byte][]float32{},
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 	go a.run()
@@ -67,7 +74,8 @@ func (e *Editor) Ahead(ctx context.Context) *Ahead {
 }
 
 // Add asks about items, new in the brief. It only queues them, so the
-// source that brought them is not held up.
+// source that brought them is not held up. Items added after Keep or
+// Drop are left to grouping.
 func (a *Ahead) Add(items []store.Item) {
 	if a == nil || len(items) == 0 {
 		return
@@ -82,7 +90,9 @@ func (a *Ahead) Add(items []store.Item) {
 		a.ask(event)
 		a.ask(topic)
 		if topic != "" && !a.examples {
-			// What an item is about is held against these, see aside.go.
+			// What an item is about is held against these, see aside.go:
+			// asked now rather than after the reading, though Keep would
+			// ask them too.
 			a.examples = true
 			for _, t := range topicExamples.texts() {
 				a.ask(t)
@@ -113,13 +123,11 @@ func (a *Ahead) poke() {
 	}
 }
 
-// run asks what is queued until Keep closes the queue and it is empty,
-// or ctx ends, or the model fails: then the texts not answered are left
-// to grouping, which asks them again.
+// run asks what is queued until the queue is closed and empty, or ctx
+// ends, or the model fails: then the texts not answered are left to
+// grouping, which asks them again.
 func (a *Ahead) run() {
-	stop := func() {}
 	defer close(a.done)
-	defer func() { stop() }()
 	defer func() {
 		// A fault here costs only the head start: grouping asks again.
 		if v := recover(); v != nil {
@@ -128,8 +136,6 @@ func (a *Ahead) run() {
 			a.mu.Unlock()
 		}
 	}()
-	embed := a.embed
-	ready := a.hold == nil
 	for {
 		a.mu.Lock()
 		texts, closed := a.todo, a.closed
@@ -148,79 +154,126 @@ func (a *Ahead) run() {
 			}
 			continue
 		}
-		if !ready {
-			e, s, err := a.hold(a.ctx)
-			if err != nil {
-				a.fail(err)
-				return
+		if err := a.answer(texts); err != nil {
+			a.mu.Lock()
+			if a.ctx.Err() == nil {
+				a.failed = err
 			}
-			embed, stop, ready = e, s, true
-		}
-		points, err := embed(a.ctx, texts)
-		if err == nil && len(points) != len(texts) {
-			err = fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
-		}
-		if err != nil {
-			a.fail(err)
+			a.mu.Unlock()
 			return
 		}
-		a.mu.Lock()
-		for i, t := range texts {
-			a.made[sha256.Sum256([]byte(t))] = points[i]
-		}
-		a.mu.Unlock()
 	}
 }
 
-func (a *Ahead) fail(err error) {
+// answer asks the model about texts, starting it first when it is not,
+// and keeps their points in made.
+func (a *Ahead) answer(texts []string) error {
+	if !a.ready {
+		embed, stop, err := a.hold(a.ctx)
+		if err != nil {
+			return err
+		}
+		a.embed, a.stop, a.ready = embed, stop, true
+	}
+	points, err := a.embed(a.ctx, texts)
+	if err == nil && len(points) != len(texts) {
+		err = fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+	}
+	if err != nil {
+		return err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.ctx.Err() == nil {
-		a.failed = err
+	for i, t := range texts {
+		a.made[sha256.Sum256([]byte(t))] = points[i]
 	}
+	return nil
 }
 
 // Made is what asking ahead did, for the app's log: how many texts it
-// was given, how many points it kept, and why it stopped early, empty
-// when it did not.
+// asked while the sources were read, Asked, how many grouping still
+// needed once they were, After, which Keep asked on the same start of
+// the model, and why it stopped early, empty when it did not.
 type Made struct {
 	Asked  int
-	Kept   int
+	After  int
 	Failed string
 }
 
 // Keep takes no more items, waits until every text queued is answered,
-// and keeps the points with those of the brief id, store.Points, where
-// grouping finds them, so it asks the model only about what came after.
-// A brief that went out meanwhile keeps none.
+// and has meaningsOf, as grouping asks it, keep the points of the brief
+// id: those made ahead, and, asked on the same start of the model,
+// those still missing, like the items a new brief carried in with its
+// queued stories. Grouping then finds every point kept. The model is
+// stopped once that is done. When asking ahead failed, or nothing was
+// new, nothing more is asked here, and grouping asks what it needs, as
+// it did before.
 func (a *Ahead) Keep(id string) Made {
 	if a == nil {
 		return Made{}
 	}
+	a.close()
+	defer a.end()
+	out := Made{Asked: len(a.made)}
+	switch {
+	case a.failed != nil:
+		out.Failed = a.failed.Error()
+		return out
+	case len(a.made) == 0 || a.ctx.Err() != nil || a.st == nil:
+		return out
+	}
+	b, err := a.st.Brief(id)
+	if err != nil {
+		out.Failed = "the brief could not be read: " + err.Error()
+		return out
+	}
+	embed := func(_ context.Context, texts []string) ([][]float32, error) {
+		var missing []string
+		for _, t := range texts {
+			if _, ok := a.made[sha256.Sum256([]byte(t))]; !ok {
+				missing = append(missing, t)
+			}
+		}
+		out.After += len(missing)
+		if len(missing) > 0 {
+			if err := a.answer(missing); err != nil {
+				return nil, err
+			}
+		}
+		points := make([][]float32, len(texts))
+		for i, t := range texts {
+			points[i] = a.made[sha256.Sum256([]byte(t))]
+		}
+		return points, nil
+	}
+	if _, err := meaningsOf(a.ctx, a.st, &b, embed, a.embedder); err != nil && a.ctx.Err() == nil {
+		out.Failed = err.Error()
+	}
+	return out
+}
+
+// Drop takes no more items, stops asking at once, and keeps nothing: the
+// collection stopped or failed, and the work after it does not run.
+func (a *Ahead) Drop() {
+	if a == nil {
+		return
+	}
+	a.cancel()
+	a.close()
+	a.end()
+}
+
+// close ends the queue and waits for run to be done with it.
+func (a *Ahead) close() {
 	a.mu.Lock()
 	a.closed = true
 	a.mu.Unlock()
 	a.poke()
 	<-a.done
-	out := Made{Asked: len(a.asked), Kept: len(a.made)}
-	if a.failed != nil {
-		out.Failed = a.failed.Error()
-	}
-	if len(a.made) == 0 || a.st == nil {
-		return out
-	}
-	kept, err := a.st.Points(id)
-	if err != nil || kept.Model != a.embedder || kept.Of == nil {
-		// Points that cannot be read, or of another embedder, are no
-		// points, as grouping reads them.
-		kept = store.Points{Model: a.embedder, Of: map[[32]byte][]float32{}}
-	}
-	for sum, p := range a.made {
-		kept.Of[sum] = p
-	}
-	if err := a.st.WritePoints(id, kept); err != nil && !errors.Is(err, store.ErrOut) && !errors.Is(err, store.ErrEarlier) {
-		out.Kept = 0
-		out.Failed = "the points could not be kept: " + err.Error()
-	}
-	return out
+}
+
+// end stops the model and the context of the asking.
+func (a *Ahead) end() {
+	a.stop()
+	a.cancel()
 }

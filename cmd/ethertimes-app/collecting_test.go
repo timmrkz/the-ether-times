@@ -643,36 +643,75 @@ func (p *pointsOf) embed(_ context.Context, texts []string) ([][]float32, error)
 	return out, nil
 }
 
+// slowAndFast is two feeds: the one whose address ends in /slow answers
+// only once let, the other at once.
+type slowAndFast struct{ let chan struct{} }
+
+func (r slowAndFast) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	id := "feed:fast"
+	if strings.HasSuffix(req.Source.Address, "/slow") {
+		select {
+		case <-r.let:
+		case <-ctx.Done():
+			return sources.Result{}, ctx.Err()
+		}
+		id = "feed:slow"
+	}
+	return sources.Result{Items: []istore.Item{{ID: id, Title: "A post from " + id, At: req.Since}}}, nil
+}
+
 // A collection asks the embedding model about each source's new items
-// as it is read, on one start of the model, stopped once they are
-// answered, and grouping then asks it nothing more. Collect says
-// Grouping while the last of them are answered, since that wait was
-// grouping's, issue 191.
+// while the other sources are still read, on one start of the model,
+// stopped once they are answered, and grouping then asks it nothing
+// more. Collect says Grouping while the last of them are answered,
+// since that wait was grouping's, issue 191.
 func TestTheEmbeddingModelIsAskedWhileTheSourcesAreRead(t *testing.T) {
-	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
-	s, heard, mu, idle := collectingWith(t, h)
+	slow := slowAndFast{let: make(chan struct{})}
+	s, _, _, idle := collectingWith(t, slow)
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://example.org/slow", State: istore.Active})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	grouped := make(chan struct{}, 1)
+	told := s.collecting.told
+	s.collecting.told = func(c Collecting) {
+		told(c)
+		if c.Running && c.Stage == stories.StageGroup {
+			select {
+			case grouped <- struct{}{}:
+			default:
+			}
+		}
+	}
 	ahead, grouping := &pointsOf{}, &pointsOf{}
+	asking, answer := make(chan int, 16), make(chan struct{})
 	starts, stops := 0, 0
 	s.collecting.editor = func() *stories.Editor {
 		return &stories.Editor{Store: s.store.data, Embed: grouping.embed, Embedder: "qwen3",
 			Hold: func(context.Context) (stories.Embed, func(), error) {
 				starts++
-				return ahead.embed, func() { stops++ }, nil
+				return func(ctx context.Context, texts []string) ([][]float32, error) {
+					asking <- len(texts)
+					<-answer
+					return ahead.embed(ctx, texts)
+				}, func() { stops++ }, nil
 			}}
 	}
 	s.Collect()
-	<-h.asked
-	close(h.let)
+	// The fast feed's item is asked about while the slow feed still reads.
+	<-asking
+	close(slow.let)
+	// The reading is done, and the model has not answered: Collect says
+	// Grouping while it waits.
+	<-grouped
+	close(answer)
 	ended(t, s, idle)
 	if ahead.asked == 0 || grouping.asked != 0 {
 		t.Errorf("asked %d texts while reading and %d while grouping, want them all while reading", ahead.asked, grouping.asked)
 	}
 	if starts != 1 || stops != 1 {
 		t.Errorf("the model started %d times and stopped %d, want once each", starts, stops)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !slices.ContainsFunc(*heard, func(c Collecting) bool { return c.Running && c.Stage == stories.StageGroup }) {
-		t.Errorf("Collect never said Grouping: %+v", *heard)
 	}
 }

@@ -62,8 +62,12 @@ The reading waits on the network, and the model waits for the reading.
    collection tells them. It asks the model on a goroutine of its own,
    whatever came in while the last request was answered being the next.
    When the reading ends, `Ahead.Keep` waits for the last answer and
-   puts the points in `points.bin`, where grouping finds them kept. The
-   texts come from one function, `asksOf`, which grouping uses too.
+   runs grouping's own `meaningsOf` on the same start of the model: the
+   points made ahead are its answers, and it asks only what is still
+   missing, like the items of queued stories a new brief carried in,
+   which no source brought. It keeps them all in `points.bin`, where
+   grouping finds them kept. The texts come from one function,
+   `asksOf`, which grouping uses too.
    Names crossing: `Progress.New` out of `collect`, `stories.Ahead`,
    `stories.Hold` and `Editor.Hold` out of `stories`, and
    `engine.Embedding` out of the engine. `collect` learns nothing.
@@ -106,8 +110,10 @@ another lever, left for later.
 
 Design 2. The app feeds the stories' `Ahead` with each source's new
 items, `Ahead` asks one start of the embedding model about them while
-the other sources are read, and `Keep` puts the points in `points.bin`
-before grouping. Collect says Grouping while the last of them are
+the other sources are read, and `Keep` has `meaningsOf` put every point
+of the brief in `points.bin` before grouping, asking what is missing on
+that same start. A collection that stopped or failed drops it all at
+once, `Ahead.Drop`, since no grouping follows. Collect says Grouping while the last of them are
 answered, since that wait was grouping's.
 
 ```
@@ -124,9 +130,12 @@ engine                Embedding: StartEmbedding, Embed, Stop
 
 - Replayed on the user's logs of 16 and 17 December, with the reading
   of now and the model's own rate in each Collect: from Collect
-  pressed to every point made, 30 to 40 % faster, about 10 s a Collect.
-  The replay assumes the model answers as fast while the network is
-  read as after it.
+  pressed to every point made, 30 to 40 % faster, 5.5 to 9.7 s a
+  Collect, one replay of each, so no spread. The whole run, judging and
+  drafting with it, gets 4 to 8 % faster. The replay assumes the model
+  answers as fast while the network is read as after it, that its time
+  grows with the number of texts, while small requests cost more a
+  text, and that every source brings as many texts per item.
 - A Collect with nothing new starts no model. A model that fails ahead
   costs only the head start: grouping asks again, as before.
 - The log says what was asked ahead and how long the wait after the

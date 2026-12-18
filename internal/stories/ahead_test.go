@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -72,8 +73,8 @@ func TestItemsAreAskedAboutWhileTheSourcesAreRead(t *testing.T) {
 	writeItems(t, st, id, append(first, second...)...)
 	made := ahead.Keep(id)
 	close(h.asking)
-	if made.Asked != 4+examples || made.Kept != 4+examples || made.Failed != "" {
-		t.Errorf("made %+v, want every text asked and kept, the finding asked nothing", made)
+	if made.Asked != 4+examples || made.After != 0 || made.Failed != "" {
+		t.Errorf("made %+v, want every text asked while reading, the finding asked nothing", made)
 	}
 	if h.starts != 1 || h.stops != 1 {
 		t.Errorf("the model started %d times and stopped %d, want once each for the collection", h.starts, h.stops)
@@ -89,6 +90,62 @@ func TestItemsAreAskedAboutWhileTheSourcesAreRead(t *testing.T) {
 	got, _ := st.Brief(id)
 	if len(got.Stories) == 0 || !storyOf(got, "a", "b") {
 		t.Errorf("stories %+v, want a and b one story by the points made ahead", got.Stories)
+	}
+}
+
+// A new brief starts with the items of the stories queued in the one
+// before, which no source brought. Keep asks about them too, on the
+// start of the model the new items were asked on, so grouping still
+// asks nothing.
+func TestItemsTheBriefHadAreAskedOnTheSameStart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	carried := store.Item{ID: "q", URL: "https://q.example/1", Title: "Lido adds a module", At: now, Kind: "post"}
+	fresh := store.Item{ID: "a", URL: "https://a.example/2", Title: "Devnet 3 for the next fork starts today", At: now, Kind: "post"}
+	id := withItems(t, st, now, carried)
+	h := &heldModel{m: &embedder{}}
+	grouping := &embedder{}
+	e := &Editor{Store: st, Embed: grouping.embed, Hold: h.hold, Embedder: "qwen3"}
+	ahead := e.Ahead(context.Background())
+	ahead.Add([]store.Item{fresh})
+	writeItems(t, st, id, fresh)
+	if made := ahead.Keep(id); made.Asked != 1 || made.After != 1 || made.Failed != "" {
+		t.Errorf("made %+v, want the new item asked while reading and the carried one after", made)
+	}
+	if h.starts != 1 || h.stops != 1 {
+		t.Errorf("the model started %d times and stopped %d, want once each", h.starts, h.stops)
+	}
+	res, err := e.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grouping.asked != 0 || res.PointsKept != 2 {
+		t.Errorf("grouping asked about %d texts and found %d kept, want none asked and both kept", grouping.asked, res.PointsKept)
+	}
+}
+
+// A collection that stopped or failed drops what was asked ahead at
+// once, and stops the model, even while it answers.
+func TestDropStopsTheModelAtOnce(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	asked := make(chan struct{})
+	stops := 0
+	hold := func(context.Context) (Embed, func(), error) {
+		return func(ctx context.Context, texts []string) ([][]float32, error) {
+			close(asked)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}, func() { stops++ }, nil
+	}
+	ahead := (&Editor{Store: st, Hold: hold, Embedder: "qwen3"}).Ahead(context.Background())
+	ahead.Add([]store.Item{{ID: "a", Title: "Devnet 3 starts", Kind: "post"}})
+	<-asked
+	ahead.Drop()
+	if stops != 1 {
+		t.Errorf("the model was stopped %d times, want once", stops)
 	}
 }
 
@@ -144,8 +201,8 @@ func TestAModelThatFailsAheadLeavesTheTextsToGrouping(t *testing.T) {
 			ahead := e.Ahead(context.Background())
 			ahead.Add(items)
 			made := ahead.Keep(id)
-			if made.Kept != 0 || made.Failed == "" {
-				t.Errorf("made %+v, want nothing kept and why", made)
+			if made.Asked != 0 || made.Failed == "" {
+				t.Errorf("made %+v, want nothing made and why", made)
 			}
 			if _, err := e.Run(context.Background(), nil); err != nil {
 				t.Fatal(err)
@@ -176,8 +233,8 @@ func TestAStoppedCollectionStopsAskingAhead(t *testing.T) {
 	ahead.Add([]store.Item{{ID: "a", Title: "Devnet 3 starts", Kind: "post"}})
 	<-asked
 	cancel()
-	if made := ahead.Keep(id); made.Kept != 0 || made.Failed != "" {
-		t.Errorf("made %+v, want nothing kept and no failure: Stop is no fault", made)
+	if made := ahead.Keep(id); made.Asked != 0 || made.Failed != "" {
+		t.Errorf("made %+v, want nothing made and no failure: Stop is no fault", made)
 	}
 }
 
@@ -205,7 +262,7 @@ func TestItemsFromSeveralSourcesAtOnceAreEachAskedOnce(t *testing.T) {
 	}
 	wg.Wait()
 	made := ahead.Keep(id)
-	if made.Asked != each || made.Kept != each || m.asked != each {
+	if made.Asked != each || made.After != 0 || m.asked != each {
 		t.Errorf("made %+v and the model asked %d, want %d texts, each once", made, m.asked, each)
 	}
 	ahead.Add(all)
@@ -240,5 +297,22 @@ func writeItems(t *testing.T, st *store.Store, id string, items ...store.Item) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Add runs inside the collection's lock on what it writes, so it is
+// timed: a first Collect's 790 items of about 2,200 characters that
+// name nothing of crypto, each asked twice.
+func BenchmarkAddingTheItemsOfACollect(b *testing.B) {
+	text := strings.Repeat("Bread prices rise in the bakeries of Berlin as flour costs more. ", 34)
+	items := make([]store.Item, 790)
+	for i := range items {
+		items[i] = store.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Bakery %d", i), Text: text, Kind: "post"}
+	}
+	m := &embedder{}
+	for b.Loop() {
+		ahead := (&Editor{Embed: m.embed}).Ahead(context.Background())
+		ahead.Add(items)
+		ahead.Drop()
 	}
 }

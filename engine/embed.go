@@ -112,7 +112,8 @@ type Embedding struct {
 }
 
 // StartEmbedding starts the embedding model's server, which runs until
-// Stop is called or ctx ends.
+// Stop is called: ctx bounds only the start, so whoever starts it stops
+// it.
 func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding, error) {
 	model := EmbeddingModel()
 	path := filepath.Join(EmbeddingDir(), model.Name)
