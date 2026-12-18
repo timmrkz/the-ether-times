@@ -6,8 +6,8 @@
 // A channel is main or one pull request. The build workflow publishes each
 // channel's newest build of the app as a zip, and one small public file,
 // the channel list, says for every channel which build that is, where it
-// is, and its checksum and signature. The app fetches that one file. It
-// never asks GitHub's API and has no idea what a pull request is.
+// is, and its checksum and signature. The app fetches that one file.
+// This package never asks GitHub's API, updates/github does.
 //
 // The channel list is untrusted: anybody on the way could change it. What
 // makes a build safe to install is the signature, made with a key only the
