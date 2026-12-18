@@ -125,7 +125,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
-				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
+				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
 	earlier, err := s.earlierStories(brief)

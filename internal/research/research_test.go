@@ -20,6 +20,8 @@ type model struct {
 	mu                 sync.Mutex
 	note, narrow, plan func(user string) string
 	asks               map[string]int
+	// schemas is the schema of each ask, by the ask.
+	schemas map[string]string
 }
 
 func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -34,6 +36,10 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		return m.note(a.User), nil
 	case narrowSystem:
 		m.asks["narrow"]++
+		if m.schemas == nil {
+			m.schemas = map[string]string{}
+		}
+		m.schemas["narrow"] = a.Schema
 		return m.narrow(a.User), nil
 	case askSystem:
 		m.asks["ask"]++
@@ -750,10 +756,10 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 }
 
 // Sorting new facts into the file answers only what changes, issue 188:
-// the facts that leave and the new ones that repeat an old one. The
-// facts that stay keep the words of their page's note, a repeat adds
-// its page to the fact it repeats, and the file stays within maxFacts,
-// the newest cut first.
+// the facts that leave and the new ones that repeat another, old or new.
+// The facts that stay keep the words of their page's note, a repeat adds
+// its page to the fact it repeats and answers by it, and a repeat of a
+// fact that leaves, or a fact that leaves, is no repeat.
 func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -766,40 +772,60 @@ func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 		{ID: 3, Says: "Devnet 3 began Monday", Page: "https://b.example"},
 		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example"},
 		{ID: 5, Says: "Lunch was served", Page: "https://b.example"},
+		{ID: 6, Says: "Nine EIPs are in it", Page: "https://c.example"},
+		{ID: 7, Says: "The call ran long", Page: "https://c.example"},
+		{ID: 8, Says: "Devnet 3 started Monday", Page: "https://a.example"},
 	}
 	var asked string
 	m := &model{narrow: func(user string) string {
 		asked = user
-		return `{"core":"A devnet started","background":"","drop":[2,5],"same":[{"id":3,"as":1}],"sides":[],"maker":""}`
+		return `{"core":"A devnet started","background":"","drop":[2,5],"same":[{"id":3,"as":1},{"id":6,"as":4},{"id":7,"as":2},{"id":8,"as":1}],"sides":[],"maker":""}`
 	}}
-	added, err := Run{Model: m.ask}.narrow(context.Background(), st, pool)
+	answers := map[int][]int{1: {3}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, answers)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(asked, "1. Devnet 3 started on Monday") || !strings.Contains(asked, "4. It holds nine EIPs") {
-		t.Errorf("the model was not shown the old and the new facts by id: %q", asked)
+	if !strings.Contains(asked, "1. Devnet 3 started on Monday") || !strings.Contains(asked, "4. It holds nine EIPs") ||
+		!strings.Contains(asked, "hold 8 facts") || !strings.Contains(asked, "Drop at least 0.") {
+		t.Errorf("the model was not shown the old and the new facts by id, and how many to drop: %q", asked)
 	}
-	got := fmt.Sprint(res.Facts)
 	want := fmt.Sprint([]store.Fact{
 		{ID: 1, Says: "Devnet 3 started on Monday", Page: "https://a.example", Also: []string{"https://b.example"}},
-		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example"},
+		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example", Also: []string{"https://c.example"}},
+		{ID: 7, Says: "The call ran long", Page: "https://c.example"},
 	})
-	if got != want || added != 1 {
-		t.Errorf("facts %s, %d added, want %s, 1 added", got, added, want)
+	if fmt.Sprint(res.Facts) != want || got != (sorted{added: 2, dropped: 2}) {
+		t.Errorf("facts %v, %+v, want %s, 2 added, 2 dropped", res.Facts, got, want)
 	}
+	if fmt.Sprint(answers) != "map[1:[1]]" {
+		t.Errorf("the repeat answers %v, want by the fact it repeats", answers)
+	}
+}
 
+// A file with more facts than it holds tells the model how many to
+// drop, and holds it to dropping them. When it drops too few, the app
+// cuts the newest fact that answers no question first, so a fact read
+// for a question still open stays.
+func TestAFullFileCutsWhatAnswersNothingFirst(t *testing.T) {
+	t.Parallel()
+	s, items := story()
 	full := store.Research{}
 	for i := range maxFacts {
 		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
 	}
-	st = newState(&full, s, items, []string{"What exactly happened?"})
-	m = &model{narrow: keepAll}
-	added, err = Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}})
+	st := newState(&full, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: keepAll}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{1: {maxFacts + 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(full.Facts) != maxFacts || added != 0 || full.Facts[maxFacts-1].ID != maxFacts {
-		t.Errorf("a full file the model dropped nothing from holds %d facts, %d added, want %d, the newest cut", len(full.Facts), added, maxFacts)
+	if !strings.Contains(m.schemas["narrow"], `"drop":{"type":"array","minItems":1,`) {
+		t.Errorf("the model is not held to dropping one fact: %s", m.schemas["narrow"])
+	}
+	last := full.Facts[len(full.Facts)-1].ID
+	if len(full.Facts) != maxFacts || got != (sorted{added: 1, cut: 1}) || last != maxFacts+1 || slices.ContainsFunc(full.Facts, func(f store.Fact) bool { return f.ID == maxFacts }) {
+		t.Errorf("a full file kept %d facts, the last %d, %+v, want %d, the new one that answers kept and the newest old one cut", len(full.Facts), last, got, maxFacts)
 	}
 }
 
