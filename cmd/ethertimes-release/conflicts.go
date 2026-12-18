@@ -1,18 +1,31 @@
 package main
 
-// conflicts tells a pull request that no longer merges into main so, in a
-// comment that names the files in conflict, once for each commit of it
-// and each commit of main it fails to merge into. GitHub sends no event
-// when a pull request starts to conflict, and runs no CI on one, so
-// without the comment nothing wakes the session that owns it. A comment
-// can get lost on its way to the session, so the next push to main
-// that still leaves the pull request in conflict tells it again.
+// conflicts tries each open pull request against main as it is now, and
+// does two things with what it finds.
+//
+// A pull request that no longer merges is told so in a comment that
+// names the files in conflict, once for each commit of it and each
+// commit of main it fails to merge into. GitHub sends no event when a
+// pull request starts to conflict, and runs no CI on one, so without the
+// comment nothing wakes the session that owns it. A comment can get lost
+// on its way to the session, so the next push to main that still leaves
+// the pull request in conflict tells it again.
+//
+// A pull request that merges in its text may still not build merged:
+// one changed how a function is called, another added a call the old
+// way, and each passed CI alone, against the main of its own last push.
+// So every pull request tried gets the status Builds with main, which
+// main's rules require before it merges. It is set to pending at once,
+// so a merge waits from the moment main moves, and CI's build is started
+// on the pull request's branch, merged with this main, and sets it to
+// what it found, see the job with-main in ci.yml. Issue 78.
 //
 // After a push to main every open pull request into main is tried, and
-// after a push to another branch, the pull request of that branch, at the
-// commit pushed. git merge-tree merges in memory, without a checkout of
-// either side, and no code of the pull request runs. A pull request from
-// a fork is left alone, since pulls lists none.
+// after a push to another branch or the opening of its pull request, the
+// pull request of that branch, at the commit pushed. git merge-tree
+// merges in memory, without a checkout of either side, and no code of
+// the pull request runs here. A pull request from a fork is left alone,
+// since pulls lists none.
 //
 // It was a loop in shell in conflicts.yml, the last decision about
 // building and updating that was not here. See When main moves in
@@ -55,10 +68,11 @@ func conflictsCommand(args []string, gh gitHub, log io.Writer) error {
 	return tellConflicts(gh, gitCheckout{}, *branch, *pushed, log)
 }
 
-// tellConflicts tries each pull request that the push concerns and
-// comments on each one that no longer merges and was not told about this
-// pair of commits yet. A pull request it cannot try is a warning in the
-// log, and the others are still tried.
+// tellConflicts tries each pull request that the push concerns, comments
+// on each one that no longer merges and was not told about this pair of
+// commits yet, and starts CI's build of each one that merges, merged with
+// main. A pull request it cannot try is a warning in the log and an error
+// in its Builds with main, and the others are still tried.
 func tellConflicts(gh gitHub, g checkout, branch, pushed string, log io.Writer) error {
 	pulls, err := gh.pulls()
 	if err != nil {
@@ -79,19 +93,29 @@ func tellConflicts(gh gitHub, g checkout, branch, pushed string, log io.Writer) 
 			}
 			head = pushed
 		}
+		// First, so a success of an older main says nothing from now on.
+		withMain(gh, p.number, head, "pending", "Trying it merged with main at "+shortCommit(base), log)
 		if err := g.fetch(head); err != nil {
 			fmt.Fprintf(log, "::warning::#%d: could not fetch it: %v\n", p.number, err)
+			withMain(gh, p.number, head, "error", "Could not fetch it, run Conflicts again", log)
 			continue
 		}
 		files, err := g.merge(head)
 		if err != nil {
 			fmt.Fprintf(log, "::warning::#%d: git merge-tree could not merge it: %v\n", p.number, err)
+			withMain(gh, p.number, head, "error", "git could not merge it, run Conflicts again", log)
 			continue
 		}
 		if len(files) == 0 {
-			fmt.Fprintf(log, "#%d at %s merges\n", p.number, shortCommit(head))
+			fmt.Fprintf(log, "#%d at %s merges, building it with main\n", p.number, shortCommit(head))
+			err := gh.dispatch(ciWorkflow, p.branch, map[string]string{"head": head, "main": base})
+			if err != nil {
+				fmt.Fprintf(log, "::warning::#%d: could not start CI on %s: %v\n", p.number, p.branch, err)
+				withMain(gh, p.number, head, "error", "Could not start CI on its branch: merge main into it", log)
+			}
 			continue
 		}
+		withMain(gh, p.number, head, "failure", "Conflicts with main at "+shortCommit(base), log)
 		said, err := gh.comments(p.number)
 		if err != nil {
 			fmt.Fprintf(log, "::warning::#%d: could not read its comments: %v\n", p.number, err)
@@ -107,6 +131,19 @@ func tellConflicts(gh gitHub, g checkout, branch, pushed string, log io.Writer) 
 		}
 	}
 	return nil
+}
+
+// ciWorkflow is the workflow whose build tries a pull request merged
+// with main, on the pull request's branch.
+const ciWorkflow = "ci.yml"
+
+// withMain sets a pull request's Builds with main, and only warns when
+// GitHub refuses: the status is then left as it was, and the next push
+// to main or to the branch sets it again.
+func withMain(gh gitHub, number int, head, state, description string, log io.Writer) {
+	if err := gh.setWithMain(head, state, description); err != nil {
+		fmt.Fprintf(log, "::warning::#%d: could not set Builds with main to %s: %v\n", number, state, err)
+	}
 }
 
 // conflictMark is the hidden mark a comment carries. It holds both

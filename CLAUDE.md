@@ -377,6 +377,12 @@ thing belongs. In short:
   is, the tests of what it touches first and CI after, see the tests
   rule below. Read this file again after the merge, because main may have
   changed it. See [docs/WORKFLOW.md](docs/WORKFLOW.md).
+  A pull request that merges in its text can still not build with main.
+  So whenever main moves, CI builds every open pull request merged with
+  it, and the status Builds with main, which main requires, goes red on
+  one that does not build. That is a failing check like any other, and
+  so a reason to merge main in and fix it, and the one other. A branch
+  older than that check is told by the status to merge main in once.
 
 ## Writing rules
 

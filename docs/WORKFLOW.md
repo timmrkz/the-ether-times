@@ -278,6 +278,42 @@ pull request that still merges is left alone: merging `main` into it
 would only add a commit, a CI run and a build to take, and change
 nothing being tested.
 
+### Two pull requests that break main together
+
+Two pull requests can each pass CI and still break `main` once both are
+in, with no conflict in their text: one changes how a function is
+called, the other adds a call the old way. A pull request's CI builds it
+merged with `main` as it was at its push, and nothing built it again
+when `main` moved. It happened on 14 December and again on 18 December.
+
+So `main`'s rules require one status before a pull request merges,
+**Builds with main**. Every time `conflicts.yml` tries a pull request,
+after a push to `main`, a push to its branch or its opening, it sets the
+status to pending at once, so the merge button waits from the moment
+`main` moves. Then it starts `ci.yml` on the pull request's branch by
+hand, with the pull request's commit and `main`'s, and there only `build`
+runs, `make lint all` on the two merged, about a minute. Its job
+`with-main` sets the status to what it found. A pull request that no
+longer builds with `main` gets a red check, which reaches its session
+like any failing CI, and it merges `main` in and fixes the call.
+
+What it costs: after every merge, every other open pull request waits
+about a minute and a half before it can merge, and each takes one Linux
+job. No commit is added and no build is made for the app to take, so a
+go to merge still holds. A `make unit` that fails only on the merge is
+not caught here, `main`'s own CI still catches it after.
+
+GitHub's merge queue would do this for us, but GitHub offers it only for
+repositories of an organisation, and this one belongs to a person.
+Requiring a branch to be up to date before it merges would add a merge
+of `main`, a CI run and a build to every pull request after each merge,
+and end every go to merge.
+
+A branch whose `ci.yml` is older than this cannot be started by hand, so
+its status says to merge `main` into it, once. A pull request from a
+fork gets no status, so it cannot merge while the rule stands. None has
+come so far.
+
 ## What stays on your Mac
 
 - Trying the app, since a cloud machine has no screen.

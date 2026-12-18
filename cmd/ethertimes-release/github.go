@@ -43,6 +43,12 @@ type gitHub interface {
 	ready(commit string) (string, error)
 	// setReady sets the commit's Ready to update to.
 	setReady(commit, state, description, target string) error
+	// setWithMain sets the commit's Builds with main, the check main's
+	// rules require before a pull request merges.
+	setWithMain(commit, state, description string) error
+	// dispatch starts a workflow on a branch, at the branch's own copy of
+	// the workflow, with the inputs it takes.
+	dispatch(workflow, branch string, inputs map[string]string) error
 	// pulls are the open pull requests from this repository's own
 	// branches. A fork's are left out: a fork can have a branch of the
 	// same name.
@@ -361,7 +367,22 @@ func (g *restGitHub) ready(commit string) (string, error) {
 const readyContext = "Ready to update to"
 
 func (g *restGitHub) setReady(commit, state, description, target string) error {
-	fields := map[string]string{"state": state, "context": readyContext, "description": description}
+	return g.setStatus(commit, readyContext, state, description, target)
+}
+
+// withMainContext is the name of the status main's rules require: the
+// pull request's commit builds merged with main as it is now. See
+// conflicts.go.
+const withMainContext = "Builds with main"
+
+func (g *restGitHub) setWithMain(commit, state, description string) error {
+	return g.setStatus(commit, withMainContext, state, description, "")
+}
+
+// setStatus sets one of a commit's statuses, the newest of a name being
+// the one GitHub reads.
+func (g *restGitHub) setStatus(commit, context, state, description, target string) error {
+	fields := map[string]string{"state": state, "context": context, "description": description}
 	// Only an address: GitHub's statuses take a link or none.
 	if target != "" {
 		fields["target_url"] = target
@@ -685,6 +706,11 @@ func (g *restGitHub) newIssue(title, body string, labels []string) (int, error) 
 	var made struct{ Number int }
 	err := g.call(http.MethodPost, "issues", bytes.NewReader(fields), "application/json", &made)
 	return made.Number, err
+}
+
+func (g *restGitHub) dispatch(workflow, branch string, inputs map[string]string) error {
+	body, _ := json.Marshal(map[string]any{"ref": branch, "inputs": inputs})
+	return g.call(http.MethodPost, "actions/workflows/"+url.PathEscape(workflow)+"/dispatches", bytes.NewReader(body), "application/json", nil)
 }
 
 func (g *restGitHub) comment(number int, body string) error {

@@ -318,8 +318,11 @@ built from. A build that is published takes none more: `publish` in
 `publish.yml` signs it with the Developer ID on Linux, with rcodesign,
 see [UPDATES.md](UPDATES.md#the-developer-id).
 
-No branch rule requires a check today. The Updates page does not read CI
-at all: it follows the builds of `builds.yml`, see
+Main's rules require one status, Builds with main, and no job's check:
+`conflicts.yml` sets it for every open pull request whenever main or the
+branch moves, and `ci.yml`'s `build` on the pull request merged with main
+ends it, see [WORKFLOW.md](WORKFLOW.md#when-main-moves). The Updates page
+does not read CI at all: it follows the builds of `builds.yml`, see
 [UPDATES.md](UPDATES.md). A second push to a branch cancels the run the
 first one started, and on main only the newest commit is tested.
 

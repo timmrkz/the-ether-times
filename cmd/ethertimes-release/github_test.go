@@ -37,7 +37,9 @@ type fakeGitHub struct {
 	green    string          // the commit the workflow last passed on
 	issues   map[string]int  // the open issues a workflow opened, by title
 	said     map[int]string  // the comments of an issue or a pull request
-	down     bool
+	// The branches whose copy of a workflow cannot be started by hand.
+	undispatchable map[string]bool
+	down           bool
 	// What was done, in order, for the tests to read.
 	did []string
 	ids int64
@@ -97,6 +99,25 @@ func (f *fakeGitHub) setReady(commit, state, description, target string) error {
 	}
 	f.readies[commit] = state
 	f.did = append(f.did, fmt.Sprintf("mark %s %s: %s %s", commit, state, description, target))
+	return f.failing()
+}
+
+func (f *fakeGitHub) setWithMain(commit, state, description string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.did = append(f.did, fmt.Sprintf("with main %s %s: %s", commit, state, description))
+	return f.failing()
+}
+
+// dispatch fails for a branch in undispatchable, the way GitHub refuses
+// a branch whose copy of the workflow cannot be started by hand.
+func (f *fakeGitHub) dispatch(workflow, branch string, inputs map[string]string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.undispatchable[branch] {
+		return errors.New("GitHub answered 422 Unprocessable Entity: Workflow does not have 'workflow_dispatch' trigger")
+	}
+	f.did = append(f.did, fmt.Sprintf("dispatch %s on %s head %s main %s", workflow, branch, inputs["head"], inputs["main"]))
 	return f.failing()
 }
 
@@ -468,6 +489,8 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	heard = nil
 	for _, err := range []error{
 		gh.setReady("c", "success", "On the Updates page as pr-7", ""),
+		gh.setWithMain("h", "pending", "Trying it merged with main at m2"),
+		gh.dispatch("ci.yml", "b", map[string]string{"head": "h", "main": "m2"}),
 		gh.upload("channels.json", []byte("new")),
 		gh.rename(as[0], "channels-a.json"),
 		gh.comment(22, "Failed again"),
@@ -481,6 +504,8 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	}
 	want := []string{
 		`POST /repos/o/r/statuses/c application/json {"context":"Ready to update to","description":"On the Updates page as pr-7","state":"success"}`,
+		`POST /repos/o/r/statuses/h application/json {"context":"Builds with main","description":"Trying it merged with main at m2","state":"pending"}`,
+		`POST /repos/o/r/actions/workflows/ci.yml/dispatches application/json {"inputs":{"head":"h","main":"m2"},"ref":"b"}`,
 		`GET /repos/o/r/releases/tags/dev`,
 		// The file of the same name goes first, as gh release upload
 		// --clobber did.

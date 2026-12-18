@@ -39,6 +39,21 @@ func told(gh *fakeGitHub, number int) []string {
 	return out
 }
 
+// withMains are the states a commit's Builds with main was set to, in
+// order, and the builds of it CI was asked for, as "dispatch".
+func withMains(gh *fakeGitHub, commit string) []string {
+	var out []string
+	for _, d := range gh.did {
+		if rest, ok := strings.CutPrefix(d, "with main "+commit+" "); ok {
+			out = append(out, rest[:strings.Index(rest, ":")])
+		}
+		if strings.HasPrefix(d, "dispatch ") && strings.Contains(d, " head "+commit+" ") {
+			out = append(out, "dispatch")
+		}
+	}
+	return out
+}
+
 const (
 	mainA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	mainB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -112,6 +127,82 @@ func TestAConflictIsToldAgainWhenMainMoves(t *testing.T) {
 	}
 }
 
+// Two pull requests that each passed CI alone broke main together when
+// both merged: one changed how a function is called, the other added a
+// call the old way, and nothing built them merged once main moved. So
+// after a push to main, each pull request into main that merges waits,
+// pending, from before it is tried, and CI's build is started on its
+// branch with the commits it is to merge. One that conflicts fails its
+// check, and one into another branch is left alone.
+func TestAPushToMainBuildsEachPullRequestMergedWithIt(t *testing.T) {
+	t.Parallel()
+	gh := &fakeGitHub{open: []pull{
+		{number: 44, branch: "drafts", head: pr1, base: "main"},
+		{number: 46, branch: "flat", head: pr2, base: "main"},
+		{number: 50, branch: "stacked", head: pr3, base: "drafts"},
+	}}
+	g := &fakeCheckout{base: mainA, conflicts: map[string][]string{pr1: {"Makefile"}, pr3: {"Makefile"}}}
+	if err := tellConflicts(gh, g, "", "", &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := withMains(gh, pr2); !slices.Equal(got, []string{"pending", "dispatch"}) {
+		t.Errorf("#46, which merges, got %q, want pending and then its build", got)
+	}
+	if !slices.Contains(gh.did, "dispatch ci.yml on flat head "+pr2+" main "+mainA) {
+		t.Errorf("#46's build was not started on its branch with both commits: %v", gh.did)
+	}
+	if got := withMains(gh, pr1); !slices.Equal(got, []string{"pending", "failure"}) {
+		t.Errorf("#44, which conflicts, got %q, want pending and then failure", got)
+	}
+	if got := withMains(gh, pr3); len(got) != 0 {
+		t.Errorf("#50, into another branch, got %q, want nothing", got)
+	}
+}
+
+// A push to a branch, or the opening of its pull request, builds that
+// pull request alone with main, at the commit pushed, so a commit is
+// never left without the check main's rules wait for.
+func TestAPushToABranchBuildsItWithMainAtTheCommitPushed(t *testing.T) {
+	t.Parallel()
+	gh := &fakeGitHub{open: []pull{
+		{number: 44, branch: "drafts", head: pr1, base: "main"},
+		{number: 46, branch: "flat", head: pr2, base: "main"},
+	}}
+	g := &fakeCheckout{base: mainB}
+	if err := tellConflicts(gh, g, "drafts", pr3, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"with main " + pr3 + " pending: Trying it merged with main at bbbbbbb", "dispatch ci.yml on drafts head " + pr3 + " main " + mainB}
+	if !slices.Equal(gh.did, want) {
+		t.Errorf("a push to drafts did\n%q\nwant\n%q", gh.did, want)
+	}
+}
+
+// A pull request whose build cannot be started, like a branch older than
+// the check whose ci.yml cannot be started by hand, is not left pending
+// with nothing to end it: its check says what to do, and the others are
+// still built.
+func TestAPullRequestWhoseBuildCannotStartSaysWhatToDo(t *testing.T) {
+	t.Parallel()
+	gh := &fakeGitHub{open: []pull{
+		{number: 44, branch: "drafts", head: pr1, base: "main"},
+		{number: 46, branch: "flat", head: pr2, base: "main"},
+	}, undispatchable: map[string]bool{"drafts": true}}
+	var log strings.Builder
+	if err := tellConflicts(gh, &fakeCheckout{base: mainA}, "", "", &log); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(gh.did, "with main "+pr1+" error: Could not start CI on its branch: merge main into it") {
+		t.Errorf("#44, whose build could not start, was not told to merge main: %v", gh.did)
+	}
+	if !strings.Contains(log.String(), "::warning::#44: could not start CI on drafts") {
+		t.Errorf("no warning for #44:\n%s", log.String())
+	}
+	if got := withMains(gh, pr2); !slices.Equal(got, []string{"pending", "dispatch"}) {
+		t.Errorf("#46 got %q after #44 could not start, want pending and its build", got)
+	}
+}
+
 // After a push to a branch only that branch's pull request is tried, at
 // the commit pushed, which GitHub may not show as its head yet.
 func TestAPushToABranchTriesItsPullRequestAtTheCommitPushed(t *testing.T) {
@@ -153,6 +244,9 @@ func TestAPullRequestGitCannotTryLeavesTheOthers(t *testing.T) {
 	}
 	if n := len(told(gh, 46)); n != 1 {
 		t.Errorf("#46 was told %d times after #44 failed, want once", n)
+	}
+	if got := withMains(gh, pr1); !slices.Equal(got, []string{"pending", "error"}) {
+		t.Errorf("#44, which git could not try, got %q, want pending and then error, never left as it was", got)
 	}
 }
 
@@ -236,5 +330,29 @@ func TestGitMergeTreeNamesTheFilesInConflict(t *testing.T) {
 	}
 	if _, err := g.merge(strings.Repeat("0", 40)); err == nil {
 		t.Error("a commit that is not there merged")
+	}
+}
+
+// What conflicts starts and what ends the status are in two places, the
+// dispatch here and the job with-main in ci.yml. If the two drift, a
+// pull request waits on a status nothing ends, or its build never
+// starts, and no pull request can merge.
+//
+// On the real disk: what is read is the repository's own workflow.
+func TestCIEndsTheStatusConflictsStarts(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", ciWorkflow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ci := string(b)
+	for _, want := range []string{
+		"\n  workflow_dispatch:\n    inputs:\n      head:",
+		"\n      main:\n",
+		`context="` + withMainContext + `"`,
+	} {
+		if !strings.Contains(ci, want) {
+			t.Errorf("%s has no %q: conflicts starts its build with the inputs head and main, and waits for it to set %q", ciWorkflow, want, withMainContext)
+		}
 	}
 }
