@@ -309,6 +309,31 @@ func TestEveryRuleOfParse(t *testing.T) {
 			t.Errorf("links %q, want %q", it.Links, want)
 		}
 	})
+	t.Run("a reply in a forum's topic is left out, its first post kept", func(t *testing.T) {
+		// A forum's feed of posts, research.lido.fi/posts.rss, gives
+		// every reply with its topic's title, so a new reply to Welcome
+		// to Lido DAO came as news, and a topic came again each day it
+		// was talked about, report of 18 December 2026.
+		forum, _ := url.Parse("https://research.lido.fi/posts.rss")
+		doc := rssOf(
+			"<title>Welcome to Lido DAO</title><link>https://research.lido.fi/t/welcome-to-lido-dao/7?page=2#post_52</link>"+dated,
+			"<title>Request for compensation</title><link>https://research.lido.fi/t/request-for-compensation/12323#post_1</link>"+dated,
+			"<title>Request for compensation</title><link>https://research.lido.fi/t/request-for-compensation/12323#post_2</link>"+dated,
+			"<title>An article</title><link>https://blog.example.org/a#post_2</link>"+dated,
+		)
+		items, err := Parse(doc, forum, since, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range items {
+			got = append(got, it.URL)
+		}
+		want := []string{"https://research.lido.fi/t/request-for-compensation/12323#post_1", "https://blog.example.org/a#post_2"}
+		if !slices.Equal(got, want) {
+			t.Errorf("items %q, want only the topic's first post and the article", got)
+		}
+	})
 	t.Run("a post whose link changes keeps the ID its guid gives", func(t *testing.T) {
 		a := one(t, rssOf("<title>A</title><guid>post-7</guid><link>https://blog.example.org/a</link>"+dated))
 		b := one(t, rssOf("<title>A</title><guid>post-7</guid><link>https://blog.example.org/a?utm=x</link>"+dated))
