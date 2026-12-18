@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -24,6 +25,7 @@ import (
 
 	"ethertimes/internal/wake"
 	"ethertimes/updates"
+	"ethertimes/updates/github"
 )
 
 const inApp = "/Applications/The Ether Times.app/Contents/MacOS/ethertimes-app"
@@ -435,6 +437,71 @@ func TestACommitWhoseBuildFailedIsSaid(t *testing.T) {
 	if s := c.State(); s.Failed != "" {
 		t.Errorf("still says the build of %q failed", s.Failed)
 	}
+}
+
+// fakeGitHub says what GitHub says of a channel's newest commit and its
+// build, or that it cannot be asked.
+type fakeGitHub struct {
+	mu     sync.Mutex
+	newest string
+	what   github.Coming
+	err    error
+}
+
+func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.newest, f.what, f.err = newest, what, err
+}
+
+func (f *fakeGitHub) Open(context.Context) ([]github.Pull, error) { return nil, nil }
+
+func (f *fakeGitHub) Newest(context.Context, string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.newest, f.err
+}
+
+func (f *fakeGitHub) Coming(context.Context, string) (github.Coming, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.what, f.err
+}
+
+// With the GitHub token, the app asks GitHub itself whether the followed
+// channel's newest commit is being built, or its build failed, so the
+// page says so from the moment GitHub starts the build, whatever the list
+// says. publish.yml wrote it into the list at every start of a build,
+// and on 18 December 2026 those runs used up the workflows' calls. What
+// GitHub cannot say, with no token, the list says as before.
+func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
+	const newer = "def5678abcdef0123456789abcdef0123456789a"
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	gh := &fakeGitHub{}
+	gh.says(newer, github.Building, nil)
+	c.github = gh
+	_ = c.Follow("pr-20")
+	s := waitFor(t, c, "being built", func(s UpdateState) bool { return s.Phase == "ready" && s.Building == newer })
+	if s.Failed != "" || s.Next != "0.3.0-pr20.9" {
+		t.Errorf("%+v", s)
+	}
+	gh.says(newer, github.Failed, nil)
+	c.check()
+	waitFor(t, c, "failed", func(s UpdateState) bool { return s.Failed == newer && s.Building == "" })
+	// The newest commit is the build's own: nothing more to say.
+	gh.says("abc1234"+newer[7:], github.Building, nil)
+	c.check()
+	waitFor(t, c, "said nothing", func(s UpdateState) bool { return s.Failed == "" && s.Building == "" })
+	// GitHub cannot be asked: the list says it.
+	cs.newest = map[string]string{"pr-20": "0123456789ab"}
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	gh.says("", github.Nothing, github.ErrNoKey)
+	c.check()
+	waitFor(t, c, "the list's", func(s UpdateState) bool { return s.Building == "0123456789ab" })
 }
 
 // A pull request that no longer merges into main is listed and says so,

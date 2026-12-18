@@ -57,6 +57,12 @@ func (f *fakeBuilder) Newest(context.Context, string) (string, error) {
 	return f.newest, nil
 }
 
+// Coming says nothing, as GitHub does to an app with no token, so the
+// list says whether a newer commit is being built.
+func (f *fakeBuilder) Coming(context.Context, string) (github.Coming, error) {
+	return github.Nothing, github.ErrNoKey
+}
+
 func (f *fakeBuilder) Build(ctx context.Context, channel, commit string) (build.Built, error) {
 	f.mu.Lock()
 	f.built = append(f.built, commit)

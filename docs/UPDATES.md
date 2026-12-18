@@ -709,7 +709,13 @@ with its newest build, so one fetch is the whole check:
   a build is coming. See `becameOf` in `cmd/ethertimes-release/channels.go`.
   A build run again is the same run, and GitHub starts nothing when it
   is requested, so the list is written again when its next attempt starts
-  on a runner. The page says **A newer commit is being built** and names
+  on a runner. With the GitHub token in Settings, the app asks GitHub
+  the same itself on every look, by the same rules, `Coming` in
+  `updates/github`, so the page says a commit is being built from the
+  moment GitHub starts its build, and goes by the list only when GitHub
+  cannot be asked, see
+  [the decision record](decisions/2026-12-18-the-app-asks-github.md).
+  The page says **A newer commit is being built** and names
   it, rather than offering the build before as the newest. That build
   can still be installed. It says **The build of** it **failed** in red,
   rather than Up to date, until a build of the channel comes or its next

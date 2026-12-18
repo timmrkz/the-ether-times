@@ -195,7 +195,10 @@ type updating struct {
 	builtFailed string
 	// github reads what is happening on GitHub with the token from
 	// Settings, one for both ways of updating. Nil reads nothing.
-	github openPulls
+	github askGitHub
+	// coming is what GitHub said last of the build of the followed
+	// channel's newest commit, see askComing.
+	coming comingFact
 	// ours is the pull requests GitHub's API said are this repository's
 	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
@@ -318,10 +321,21 @@ type localBuilder interface {
 	Build(ctx context.Context, channel, commit string) (build.Built, error)
 }
 
-// openPulls is what reads the open pull requests, *github.Client in the
-// app.
-type openPulls interface {
+// askGitHub is what reads what is happening on GitHub, *github.Client in
+// the app: the open pull requests, a channel's newest commit, and what
+// became of its build.
+type askGitHub interface {
 	Open(ctx context.Context) ([]github.Pull, error)
+	Newest(ctx context.Context, channel string) (string, error)
+	Coming(ctx context.Context, commit string) (github.Coming, error)
+}
+
+// comingFact is what GitHub said of the build of a channel's newest
+// commit. ok is false when it said nothing: no key, or no answer.
+type comingFact struct {
+	channel, commit string
+	what            github.Coming
+	ok              bool
 }
 
 // githubAPI is GitHub's REST API, which says which pull requests are open.
@@ -597,13 +611,66 @@ func (c *updating) seen(l updates.List) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.list, c.listRead = l, true
-	c.state.Building, c.state.Failed = "", ""
-	if b, ok := l.Follow(c.state.Picked, c.own); ok {
-		c.state.Building, c.state.Failed = b.Newest, b.Failed
-	}
+	c.factsLocked(&c.state)
 	c.listLocked(&c.state)
 	c.state.settle()
 	c.changed.WakeLocked()
+}
+
+// factsLocked says in s whether a newer commit of the channel followed is
+// being built, or its build failed, with c.mu held: from what GitHub said
+// of it, see askComing, or with no answer from GitHub, from the list as
+// publish.yml wrote it. Only of a channel the list has a build of, and
+// never of the commit that build is of.
+func (c *updating) factsLocked(s *UpdateState) {
+	s.Building, s.Failed = "", ""
+	followed := updates.Followed(s.Picked, c.own)
+	b, ok := c.list.Find(followed)
+	switch {
+	case !ok || followed == "":
+	case c.coming.ok && c.coming.channel == followed:
+		if sameCommit(b.Commit, c.coming.commit) {
+			return
+		}
+		switch c.coming.what {
+		case github.Building:
+			s.Building = c.coming.commit
+		case github.Failed:
+			s.Failed = c.coming.commit
+		}
+	default:
+		s.Building, s.Failed = b.Newest, b.Failed
+	}
+}
+
+// askComing asks GitHub for the followed channel's newest commit and
+// what became of its build, beside the look of round, so it adds no time
+// to the look, and says so on the page once it is known. publish.yml
+// wrote that into the list on every start of a build, and on 18 December
+// 2026 those runs used up the workflows' calls to GitHub's API, see
+// docs/decisions/2026-12-18-the-app-asks-github.md. Only with the GitHub
+// token from Settings: with none, or no answer, the list says it as
+// before.
+func (c *updating) askComing(ctx context.Context, round int) {
+	followed := updates.Followed(c.picked(), c.own)
+	if c.github == nil || followed == "" {
+		return
+	}
+	fact := comingFact{channel: followed}
+	commit, err := c.github.Newest(ctx, followed)
+	if err == nil {
+		fact.commit = commit
+		fact.what, err = c.github.Coming(ctx, commit)
+	}
+	if err != nil && !errors.Is(err, github.ErrNoKey) && ctx.Err() == nil {
+		theLog.line(zerolog.DebugLevel, "updates").Str("channel", followed).Err(err).
+			Msg("GitHub could not say whether a newer commit is being built, so the list says it")
+	}
+	fact.ok = err == nil
+	c.changeIn(round, func(s *UpdateState) {
+		c.coming = fact
+		c.factsLocked(s)
+	})
 }
 
 // pullsSeen keeps the open pull requests GitHub's API answered, and
@@ -984,6 +1051,16 @@ func (c *updating) checkOnce() {
 			s.Problem, s.Detail = "", ""
 		}
 	})
+	// Its own time, not the look's: a look that finds its build at once
+	// ends before GitHub has answered, and what GitHub says still counts
+	// until another channel is picked. shutDown waits for it.
+	c.running.Add(1)
+	go func() {
+		defer c.running.Done()
+		ctx, cancel := context.WithTimeout(c.life, time.Minute)
+		defer cancel()
+		c.askComing(ctx, round)
+	}()
 	if c.mode() == "build" {
 		c.checkBuild(ctx, round, hand, mine)
 		return

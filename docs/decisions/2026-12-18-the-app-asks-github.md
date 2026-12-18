@@ -167,17 +167,22 @@ being built.
 
 - Cost: four pull requests. First `updates/github`, the client the app
   owns, with the reader of the open pull requests moved into it, used by
-  Build on this Mac as before. Then, since that first step spares no
-  call, `publish.yml` runs its read and its list one at a time, a run
-  waiting replaced by a newer one, which cuts a burst's runs at once and
-  loses nothing, every run doing all that is left to do. Then the app
-  takes its channels and facts from GitHub, with `State` and `Coming`
-  beside the reader and their caller, and its entries by their address,
-  in both modes. Last, publish runs only at a build's end and stops
-  writing the list, and `becameOf` goes with it, so the rule of a
-  build's state lives in one place. In that order, since every app built
-  before the third reads only the list. The list is still written until
-  the user runs a build of the third, and the fourth takes it away.
+  Build on this Mac as before. Then the app asks GitHub itself whether
+  the followed channel's newest commit is being built, with `Coming`
+  beside the reader, and goes by the list only when GitHub cannot be
+  asked. Then publish runs only at a build's end. Last, the app takes
+  its channels and facts from GitHub and its entries by their address,
+  in both modes, publish stops writing the list, and `becameOf` goes
+  with it, so the rule of a build's state lives in one place. In that
+  order, since every app built before the second reads Building only
+  from the list, and every app before the last reads only the list.
+- A queue for the runs of `publish.yml`, one plan at a time with a run
+  waiting replaced by a newer one, was the second step for a while. It
+  cut calls only where plans overlapped, and made a publish in a burst
+  wait behind the plan before it, up to 41 seconds. The user turned it
+  down: "every build has to be as fast as possible, and it's actually
+  exactly those moments when many things happen at once where the builds
+  should be faster."
 - Buys: about a third of the calls per build or fewer, far fewer in a
   burst, and one job less per run. Building shows the moment GitHub
   creates the run. One rule for a build's state, not two, and no copy to
