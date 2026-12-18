@@ -80,8 +80,10 @@ thread is kept beside it, `Brief.Threads`, one per network: the texts as
 they were made when Publish was pressed, and for each post whether it
 was asked for and the ID X gave it. A post is marked asked before the
 call and gets its ID after it. A post asked for with no ID is first
-looked for among the account's own recent posts, and only posted when it
-is not found. Post again goes on from the first post with no ID, so
+looked for, and only posted when it is not found: a reply as the
+account's own reply to the post before, among the posts made since it,
+since X rewrites a word it takes for a link and a thread answers each
+post once, and a first post by its words, those links aside. Post again goes on from the first post with no ID, so
 nothing is posted twice and nothing is posted that the user did not see
 as Publish was pressed. The decision log is not the place: it records
 the user's acts, and the email's publish line is already there. Costs
@@ -119,9 +121,17 @@ for the same parts as 1 and 3.
   already goes.
 - 3 and 4 keep the thread in the brief, made when Publish is pressed,
   each post written as asked before its call and with its ID after.
-- Only 1 names `Network` as an interface now. It is kept, because the
-  user asked for a design that takes Farcaster as a second network and
-  not a copy, and it costs one interface.
+- Only 1 names `Network` as an interface now. Casting each brief to
+  Farcaster is designed beside this, so a second network is in sight,
+  and the interface costs little. Whether it comes in the second pull
+  request or waits for Farcaster is decided there, by whether the
+  publisher reads simpler with it.
+- The review asked for three alternatives the simulations did not draw:
+  the thread in a file of its own beside `brief.json`, posting as a job
+  of the queue, and finding a lost post by its place in the thread. The
+  third is taken, see 3. The first splits one brief's publishing over two
+  files written apart. The second is how the email is not sent either,
+  so a post would wait behind a collection.
 
 ## The decision
 
@@ -131,7 +141,8 @@ interface   the status in the preview's head, its panel over the email,
 app         the binding that starts the thread after the email went
 publish     Publisher.Share: one thread per network, a post at a time,
             Brief.Threads written before each call and after it
-brief       Thread: the first post and one per story, whole
+brief       Thread: the first post, fewer headlines when it is long,
+            and one per story, whole
 publish/x   Count and Fit to X's weight, OAuth 1.0a, Post and Find
 keys        one key of four values for posting on X
 ```
@@ -149,8 +160,11 @@ It is built in three pull requests, each one self-contained:
 
 ## What follows
 
-- It costs about $4 a month in posts, and a read for each post looked
-  for after an answer was lost, $0.005 each.
+- It costs about $4 a month in posts. A post looked for after its answer
+  was lost costs a look up of the account and up to ten posts read,
+  $0.010 and $0.005 each, about $0.015 for a reply, since only the posts
+  made after the one it answers are read. These count in the X budget
+  too.
 - It buys every brief on X with no work by hand, story by story, each
   one liked, reposted and answered on its own.
 - A word in a blurb that X takes for a link, `ethereum.org`, makes that

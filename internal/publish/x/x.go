@@ -30,6 +30,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/internal/publish"
 )
 
 // API is X's address.
@@ -96,9 +98,16 @@ func (x *X) Post(ctx context.Context, text, replyTo string) (string, error) {
 	return answer.Data.ID, nil
 }
 
-// Find gives the ID of the account's own recent post that says text, a
-// reply to replyTo when it is not empty, or "" for none.
+// Find gives the ID of the account's own post that says text, or ""
+// for none. A reply is the account's reply to replyTo, whatever X made of
+// its words, looked for among the posts made since replyTo: X writes a
+// word it takes for a link as a link of its own in a post's text, and a
+// thread answers each post once. A first post, replyTo empty, is looked
+// for by its words among the account's latest, those links aside.
 func (x *X) Find(ctx context.Context, text, replyTo string) (string, error) {
+	if replyTo != "" && !isID(replyTo) {
+		return "", fmt.Errorf("%q is no post of X's", replyTo)
+	}
 	var me struct {
 		Data *struct {
 			ID string `json:"id"`
@@ -111,6 +120,9 @@ func (x *X) Find(ctx context.Context, text, replyTo string) (string, error) {
 		return "", errors.New("X did not say which account the keys are for")
 	}
 	q := url.Values{"max_results": {strconv.Itoa(looked)}, "tweet.fields": {"referenced_tweets"}}
+	if replyTo != "" {
+		q.Set("since_id", replyTo)
+	}
 	var page struct {
 		Data []post `json:"data"`
 	}
@@ -118,36 +130,47 @@ func (x *X) Find(ctx context.Context, text, replyTo string) (string, error) {
 		return "", err
 	}
 	for _, p := range page.Data {
-		if isID(p.ID) && same(p.Text, text) && (replyTo == "" || p.repliesTo(replyTo)) {
+		if !isID(p.ID) {
+			continue
+		}
+		if replyTo != "" && p.repliesTo(replyTo) || replyTo == "" && p.repliesTo("") && same(p.Text, text) {
 			return p.ID, nil
 		}
 	}
 	return "", nil
 }
 
+// reference is a post another post names, the one it answers among them.
+type reference struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
 // post is a post as X writes it, what of it the app reads.
 type post struct {
-	ID         string `json:"id"`
-	Text       string `json:"text"`
-	Referenced []struct {
-		Type string `json:"type"`
-		ID   string `json:"id"`
-	} `json:"referenced_tweets"`
+	ID         string      `json:"id"`
+	Text       string      `json:"text"`
+	Referenced []reference `json:"referenced_tweets"`
 }
 
+// repliesTo says whether p answers the post id, or, for "", answers none.
 func (p post) repliesTo(id string) bool {
-	return slices.ContainsFunc(p.Referenced, func(r struct {
-		Type string `json:"type"`
-		ID   string `json:"id"`
-	}) bool {
-		return r.Type == "replied_to" && r.ID == id
-	})
+	i := slices.IndexFunc(p.Referenced, func(r reference) bool { return r.Type == "replied_to" })
+	if id == "" {
+		return i < 0
+	}
+	return i >= 0 && p.Referenced[i].ID == id
 }
 
-// same says whether X's text of a post is text: X writes &, < and > as
-// HTML entities and may end a line differently.
+// same says whether X's text of a post says text: X writes &, < and > as
+// HTML entities, may end a line differently, and puts a link of its own
+// where it took a word for a link, so words that look like links are
+// left out on both sides.
 func same(theirs, text string) bool {
-	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	norm := func(s string) string {
+		s = linkLike.ReplaceAllString(strings.ReplaceAll(s, "\r\n", "\n"), "")
+		return strings.Join(strings.Fields(s), " ")
+	}
 	return norm(html.UnescapeString(theirs)) == norm(text)
 }
 
@@ -195,28 +218,11 @@ func (x *X) call(ctx context.Context, method, path string, query url.Values, sen
 	if send != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	// A call carries the account's signature, which Go would pass on to
-	// wherever a redirect sends it, so a call is never sent on.
-	client := http.Client{}
-	if x.Client != nil {
-		client = *x.Client
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return errors.New("X sent the call on to another address, and the keys do not go with it")
-	}
-	resp, err := client.Do(req)
+	status, raw, err := publish.Call(x.Client, req, "X", answerMost)
 	if err != nil {
-		return fmt.Errorf("X could not be reached: %w", err)
+		return err
 	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, answerMost+1))
-	if err != nil {
-		return fmt.Errorf("X's answer was cut off: %w", err)
-	}
-	if len(raw) > answerMost {
-		return errors.New("X's answer is larger than any answer it gives")
-	}
-	return parse(resp.StatusCode, raw, into)
+	return parse(status, raw, into)
 }
 
 // parse reads an answer of X's with status into into, or says what went
@@ -246,7 +252,7 @@ func parse(status int, raw []byte, into any) error {
 		case status == http.StatusForbidden && strings.Contains(strings.ToLower(says), "duplicate"):
 			return ErrDuplicate
 		case says != "":
-			return fmt.Errorf("X says: %s", oneLine(says))
+			return fmt.Errorf("X says: %s", publish.OneLine(says))
 		}
 		return fmt.Errorf("X answered %d", status)
 	}
@@ -257,15 +263,6 @@ func parse(status int, raw []byte, into any) error {
 		return errors.New("X's answer is not what its API reference says")
 	}
 	return nil
-}
-
-// oneLine is X's words on one line, at most 300 letters.
-func oneLine(s string) string {
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r < ' ' || r == ' ' || r == 0x7f }), " ")
-	if r := []rune(s); len(r) > 300 {
-		return string(r[:299]) + "…"
-	}
-	return s
 }
 
 // authorization is the OAuth 1.0a header that signs a call to address,
@@ -281,16 +278,27 @@ func authorization(method, address string, params url.Values, keys Keys, nonce s
 		{"oauth_token", keys.Token},
 		{"oauth_version", "1.0"},
 	}
-	var pairs []string
+	// Each field encoded, then sorted by its name and, for a name given
+	// twice, by its value, as RFC 5849 section 3.4.1.3.2 says.
+	var fields [][2]string
 	for _, kv := range oauth {
-		pairs = append(pairs, escape(kv[0])+"="+escape(kv[1]))
+		fields = append(fields, [2]string{escape(kv[0]), escape(kv[1])})
 	}
 	for k, vs := range params {
 		for _, v := range vs {
-			pairs = append(pairs, escape(k)+"="+escape(v))
+			fields = append(fields, [2]string{escape(k), escape(v)})
 		}
 	}
-	slices.Sort(pairs)
+	slices.SortFunc(fields, func(a, b [2]string) int {
+		if c := strings.Compare(a[0], b[0]); c != 0 {
+			return c
+		}
+		return strings.Compare(a[1], b[1])
+	})
+	pairs := make([]string, len(fields))
+	for i, f := range fields {
+		pairs[i] = f[0] + "=" + f[1]
+	}
 	base := strings.ToUpper(method) + "&" + escape(address) + "&" + escape(strings.Join(pairs, "&"))
 	mac := hmac.New(sha1.New, []byte(escape(keys.APISecret)+"&"+escape(keys.TokenSecret)))
 	mac.Write([]byte(base))

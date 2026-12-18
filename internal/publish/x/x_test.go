@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -54,6 +55,7 @@ func TestAPostIsCountedAsXCountsIt(t *testing.T) {
 		{"Up 😀", 5},
 		{"See ethereum.org now", 31},
 		{"https://a.io", 23},
+		{"例え.jp", 23},
 		// X counts this link as 23. Counting it as its own 56 cuts a
 		// post sooner than X would, never later.
 		{"Read https://example.org/a/very/long/path/that/goes/on/and/on", 61},
@@ -102,6 +104,7 @@ type fake struct {
 	mu    sync.Mutex
 	posts []post
 	reads int
+	since []string
 	lose  map[string]bool
 	auth  []string
 }
@@ -149,12 +152,20 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/2/users/me":
 		_, _ = w.Write([]byte(`{"data":{"id":"42","name":"The Ether Times","username":"ethertimes"}}`))
 	case r.Method == http.MethodGet && r.URL.Path == "/2/users/42/tweets":
+		f.since = append(f.since, r.URL.Query().Get("since_id"))
+		since, _ := strconv.Atoi(r.URL.Query().Get("since_id"))
 		var page []map[string]any
 		for i := len(f.posts) - 1; i >= 0 && len(page) < 10; i-- {
 			p := f.posts[i]
+			if id, _ := strconv.Atoi(p.ID); id <= since {
+				break
+			}
 			f.reads++
-			// X writes & as an entity in a post's text.
-			page = append(page, map[string]any{"id": p.ID, "text": strings.ReplaceAll(p.Text, "&", "&amp;"), "referenced_tweets": p.Referenced})
+			// X writes & as an entity in a post's text, and a word it
+			// takes for a link as a link of its own.
+			text := strings.ReplaceAll(p.Text, "&", "&amp;")
+			text = strings.ReplaceAll(text, "ethereum.org", "https://t.co/Ab12Cd34Ef")
+			page = append(page, map[string]any{"id": p.ID, "text": text, "referenced_tweets": p.Referenced})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": page})
 	default:
@@ -214,7 +225,7 @@ func TestAThreadIsEachPostAReplyToTheOneBefore(t *testing.T) {
 // refusing it again as a duplicate says so.
 func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	t.Parallel()
-	f := &fake{lose: map[string]bool{"Clients ship & test": true}}
+	f := &fake{lose: map[string]bool{"Clients ship & test": true, "Read it on ethereum.org": true}}
 	x := client(t, f)
 	ctx := context.Background()
 	first, err := x.Post(ctx, "Friday's brief", "")
@@ -239,6 +250,29 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	}
 	if len(f.posts) != 2 {
 		t.Errorf("X holds %d posts, want 2", len(f.posts))
+	}
+	if len(f.since) == 0 || f.since[0] != first {
+		t.Errorf("a reply was looked for since %q, want since the post it answers, %s", f.since, first)
+	}
+	// A post with a word X took for a link: X's text is not the text
+	// posted, and the post is still found, a reply by its place in the
+	// thread and a first post by its other words.
+	if _, err := x.Post(ctx, "Read it on ethereum.org", "1001"); err == nil {
+		t.Fatal("a lost answer was taken as a post made")
+	}
+	if got, err := x.Find(ctx, "Read it on ethereum.org", "1001"); err != nil || got != "1002" {
+		t.Errorf("Find of a reply with a link word gave %q, %v, want 1002", got, err)
+	}
+	g := &fake{lose: map[string]bool{"Brief\n\nSee ethereum.org": true}}
+	y := client(t, g)
+	if _, err := y.Post(ctx, "Brief\n\nSee ethereum.org", ""); err == nil {
+		t.Fatal("a lost answer was taken as a post made")
+	}
+	if got, err := y.Find(ctx, "Brief\n\nSee ethereum.org", ""); err != nil || got != "1000" {
+		t.Errorf("Find of a first post with a link word gave %q, %v, want 1000", got, err)
+	}
+	if got, err := y.Find(ctx, "Brief\n\nSee another page", ""); err != nil || got != "" {
+		t.Errorf("a first post with other words was found: %q, %v", got, err)
 	}
 }
 
@@ -282,8 +316,61 @@ func TestAnIDThatIsNoNumberIsRefused(t *testing.T) {
 	if id, err := x.Post(context.Background(), "Hello", ""); err == nil {
 		t.Errorf("the ID %q was taken", id)
 	}
-	if _, err := x.Post(context.Background(), "Hello", "../users/42"); err == nil {
-		t.Error("a reply to an ID that is no number was sent")
+}
+
+// A post that is no number is never sent on to X, neither as the post a
+// reply answers nor as the account read from X's answer, and no call goes
+// out with it in its address.
+func TestNoCallCarriesAnIDThatIsNoNumber(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		if r.URL.Path == "/2/users/me" {
+			_, _ = w.Write([]byte(`{"data":{"id":"42/../../2/tweets"}}`))
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"1000","text":"Hello"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	x := &X{Client: srv.Client(), Base: srv.URL, Keys: func() (Keys, error) { return Keys{"a", "b", "c", "d"}, nil }}
+	ctx := context.Background()
+	if _, err := x.Post(ctx, "Hello", "../users/42"); err == nil {
+		t.Error("a reply to an ID that is no number was taken")
+	}
+	if _, err := x.Find(ctx, "Hello", "../users/42"); err == nil {
+		t.Error("a reply to an ID that is no number was looked for")
+	}
+	mu.Lock()
+	if len(paths) != 0 {
+		t.Errorf("calls went out for an ID that is no number: %q", paths)
+	}
+	mu.Unlock()
+	if _, err := x.Find(ctx, "Hello", ""); err == nil {
+		t.Error("an account that is no number was taken")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 1 || paths[0] != "/2/users/me" {
+		t.Errorf("calls %q, want only /2/users/me", paths)
+	}
+}
+
+// An answer larger than any X gives is not read on, however it goes.
+func TestAnAnswerTooLargeIsRefused(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"1000","text":"` + strings.Repeat("a", answerMost) + `"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	x := &X{Client: srv.Client(), Base: srv.URL, Keys: func() (Keys, error) { return Keys{"a", "b", "c", "d"}, nil }}
+	if id, err := x.Post(context.Background(), "Hello", ""); err == nil || !strings.Contains(err.Error(), "larger") {
+		t.Errorf("an answer over %d bytes gave %q, %v", answerMost, id, err)
 	}
 }
 

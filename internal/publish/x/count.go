@@ -19,10 +19,11 @@ const linkWeight = 23
 var light = [][2]rune{{0, 4351}, {8192, 8205}, {8208, 8223}, {8242, 8247}}
 
 // linkLike is a word X may take for a link: an address with a scheme, or
-// a name with a dot and letters after it, ethereum.org. It takes more
+// a name with a dot and letters after it, ethereum.org or 例え.jp, in
+// any script. It takes more
 // than X does, Node.js too, which only counts such a word as longer than
 // X would.
-var linkLike = regexp.MustCompile(`(?i)(?:https?://)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/?#]\S*)?`)
+var linkLike = regexp.MustCompile(`(?i)(?:https?://)?(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+\p{L}{2,}(?:[/?#]\S*)?`)
 
 // Count is the weight of text as X counts it, or more, never less: a
 // code point one or two by its range, and a word X may take for a link

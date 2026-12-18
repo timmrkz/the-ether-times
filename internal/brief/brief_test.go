@@ -448,7 +448,7 @@ func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
 	b.Order = []string{"l2", "fork", "bridge", "date"}
 	out := Of(&b, issue())
 	out.Title = "Friday's brief · No. 12 · 11 December"
-	got := Thread(out)
+	got := Thread(out, nil)
 	want := []string{
 		"Friday's brief · No. 12 · 11 December\n\nRollup fees fall\nClients ship fork releases\nA bridge pauses\n\n4 stories below. Full newsletter: link in bio.",
 		"Rollup fees fall\n\nBoth rollups cut fees a day after the blob change. Swaps cost cents.",
@@ -476,11 +476,38 @@ func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
 func TestAThreadOfOneStoryAndOfNone(t *testing.T) {
 	t.Parallel()
 	one := Brief{Title: "Brief", Sections: []Section{{Entries: []Entry{{Headline: "Only one", Blurb: "It is all."}}}}}
-	got := Thread(one)
+	got := Thread(one, nil)
 	if len(got) != 2 || got[0] != "Brief\n\nOnly one\n\n1 story below. Full newsletter: link in bio." {
 		t.Errorf("thread of one story %q", got)
 	}
-	if got := Thread(Brief{Title: "Empty"}); got != nil {
+	if got := Thread(Brief{Title: "Empty"}, nil); got != nil {
 		t.Errorf("a brief with no stories has the thread %q", got)
+	}
+}
+
+// A first post too long for the network names fewer headlines, so it
+// still says where the newsletter is, and never cuts that line off.
+func TestAFirstPostTooLongNamesFewerHeadlines(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("Long headline words ", 3)
+	b := Brief{Title: "Friday's brief", Sections: []Section{{Entries: []Entry{
+		{Headline: long + "one"}, {Headline: long + "two"}, {Headline: long + "three"}, {Headline: "Four"},
+	}}}}
+	under := func(n int) func(string) bool { return func(p string) bool { return len(p) <= n } }
+	for _, c := range []struct {
+		most int
+		want string
+	}{
+		{1000, "Friday's brief\n\n" + long + "one\n" + long + "two\n" + long + "three\n\n4 stories below. Full newsletter: link in bio."},
+		{200, "Friday's brief\n\n" + long + "one\n" + long + "two\n\n4 stories below. Full newsletter: link in bio."},
+		{40, "Friday's brief\n\n4 stories below. Full newsletter: link in bio."},
+	} {
+		got := Thread(b, under(c.most))
+		if got[0] != c.want {
+			t.Errorf("at most %d, the first post is\n%q\nwant\n%q", c.most, got[0], c.want)
+		}
+		if len(got) != 5 || got[4] != "Four" {
+			t.Errorf("at most %d, the stories are %q", c.most, got[1:])
+		}
 	}
 }
