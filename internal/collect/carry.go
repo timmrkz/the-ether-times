@@ -17,8 +17,9 @@ const Carried = 7
 // Carried briefs, the one it came in first. See
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 //
-// A brief is only made once the one before it went out, so the briefs
-// before the open one are all out, and a finding still offered is in
+// A brief is only made once the one before it went out or its day was
+// over, see store.Brief.Over, so the briefs before the open one are all
+// done with, and a finding still offered is in
 // every brief from its first on: one in the Carried-th brief before the
 // open one was offered Carried times. Which items a brief used is the
 // brief's to say, Brief.Used.

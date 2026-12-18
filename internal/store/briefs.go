@@ -810,19 +810,31 @@ func (b *Brief) Used() map[string]bool {
 
 // Day is the day the brief belongs to, in Berlin, as the head of Today
 // and its calendar say it: the day of its latest collection, since the day
-// Tim works on it is the day he looks for, 12 December 2026. A brief takes no collection once it is out, so its day stays,
-// and a newer brief never has an earlier day. The day of the email is
-// another, see brief.SendDay.
+// Tim works on it is the day he looks for, 12 December 2026. A brief
+// takes no collection once it is out, nor on a later day, see Over, so
+// its day stays, and a newer brief never has an earlier day. The day of
+// the email is another, see brief.SendDay.
 func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
+
+// Over says the brief's day is over at now without it having gone out:
+// now is a later day in Berlin than its latest collection. A collection
+// then starts the next brief rather than adding to it, so a brief Tim
+// could not send, or did not, stays whole on its own day, as he asked
+// on 18 December 2026 after Kit refused a send and the next day's
+// Collect moved the brief to that day. See BriefToCollect.
+func (b *Brief) Over(now time.Time) bool {
+	return !b.Out() && now.In(Berlin).Format(time.DateOnly) > b.Day().Format(time.DateOnly)
+}
 
 // FirstWindow is how far back the first brief there is reaches.
 const FirstWindow = 24 * time.Hour
 
-// OpenBrief is the brief a collection at now adds to: the newest that
-// has not started going out, or else a new one, whose window starts
-// where the last one's ended, or FirstWindow before now for the first.
-// A new brief starts with the stories queued in the one before, see
-// carryQueued.
+// OpenBrief is the brief a collection at now adds to: the newest, while
+// it has not started going out and its day is not over, see Brief.Over,
+// or else a new one, whose window starts where the last one's ended, or
+// FirstWindow before now for the first. A new brief starts with the
+// stories queued in the one before, and those it took in when it never
+// went out, see carryQueued.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 	b, _, err := s.BriefToCollect(now)
 	return b, err
@@ -843,7 +855,7 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 		if last, err = s.readBrief(ids[len(ids)-1]); err != nil {
 			return Brief{}, false, err
 		}
-		if !last.Out() {
+		if !last.Out() && !last.Over(now) {
 			return last, false, nil
 		}
 		if last.Window.To.Before(now) {
@@ -856,7 +868,11 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 
 // carryQueued starts next with the stories queued in last, whole: the
 // items they have, the note, the drafts, the draft picked and Tim's own
-// wording, each still queued, in Queued's order. The same news keeps one story ID
+// wording, each still queued, in Queued's order. When last never went
+// out, its day over, the stories it took in were sent to nobody, so
+// they come too, queued on top of Queued in the brief's order, done
+// where they were done: Tim takes in again what still counts, and
+// nothing reaches the new brief without his hand, see Brief.Over. The same news keeps one story ID
 // across briefs, so grouping joins the new items of a queued story's
 // news to it. Only the store writes it, as it starts next: nothing above
 // it knows a story came from the brief before, as Tim asked on 14
@@ -865,7 +881,15 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
+	var unsent []string
+	if !last.Out() {
+		unsent = last.Order
+	}
 	for _, st := range last.Stories {
+		if slices.Contains(unsent, st.ID) {
+			st.Done = st.Done || st.State == StateAccept
+			st.State = StateQueued
+		}
 		if st.State != StateQueued {
 			continue
 		}
@@ -891,11 +915,17 @@ func carryQueued(last, next *Brief) {
 		}
 	}
 	next.Stories = append(next.Stories, queued...)
-	if hand := last.Hand[StateQueued]; len(hand) > 0 {
+	hand := slices.Clone(unsent)
+	for _, id := range last.Hand[StateQueued] {
+		if !slices.Contains(unsent, id) {
+			hand = append(hand, id)
+		}
+	}
+	if len(hand) > 0 {
 		if next.Hand == nil {
 			next.Hand = map[string][]string{}
 		}
-		next.Hand[StateQueued] = slices.Clone(hand)
+		next.Hand[StateQueued] = hand
 	}
 }
 
