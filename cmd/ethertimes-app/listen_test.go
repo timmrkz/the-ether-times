@@ -471,6 +471,60 @@ func TestAMicrophoneThatCannotStart(t *testing.T) {
 	})
 }
 
+// A Mac that was told not to let the app use the microphone says so the
+// moment Dictate is pressed, in words that say where to allow it, and
+// records nothing. On 18 December 2026 Tim answered Don't Allow, and
+// Dictate recorded zeros on while it said the microphone heard nothing.
+func TestDictateWhereTheMicrophoneIsNotAllowed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := listenTo(t, tone(3))
+		f.listening.mic = func() microphone { return deniedMicrophone{} }
+		_, err := f.Listen("report#1")
+		if err == nil || err.Error() != micDeniedSaid {
+			t.Fatalf("a microphone the app may not use gave %v, want %q", err, micDeniedSaid)
+		}
+		if d, err := f.StopListening(); len(d.Said) != 0 || err != nil || d.Recording != 0 {
+			t.Errorf("stopping after the microphone was refused gave recording %d %q, %v", d.Recording, d.Said, err)
+		}
+	})
+}
+
+// deniedMicrophone is the system's microphone where the app may not use
+// it: mayListen refuses it before Core Audio opens.
+type deniedMicrophone struct{ brokenMicrophone }
+
+func (deniedMicrophone) start(func([]float32)) error {
+	return mayListen(micDenied, func() bool { panic("asked again where the answer was no") })
+}
+
+// The system is asked only when it has no answer yet, and a no, now or
+// before, keeps the microphone shut.
+func TestMayListen(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		state  micPermission
+		answer bool
+		asks   bool
+		allows bool
+	}{
+		{micUnknown, false, false, true},
+		{micGranted, false, false, true},
+		{micDenied, true, false, false},
+		{micUndetermined, true, true, true},
+		{micUndetermined, false, true, false},
+	} {
+		asked := false
+		err := mayListen(c.state, func() bool { asked = true; return c.answer })
+		if asked != c.asks || (err == nil) != c.allows {
+			t.Errorf("state %d, answer %v: asked %v, gave %v, want asked %v, allowed %v", c.state, c.answer, asked, err, c.asks, c.allows)
+		}
+		if err != nil && !errors.Is(err, errMicDenied) {
+			t.Errorf("state %d gave %v, want errMicDenied", c.state, err)
+		}
+	}
+}
+
 // A speech model that cannot load ends the recording while the person is
 // still talking, and says why, rather than letting them talk on for
 // nothing.

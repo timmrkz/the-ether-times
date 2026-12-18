@@ -447,8 +447,12 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	l.running.Go(func() { l.write(r, dir, every, quiet) })
 	l.running.Go(func() { l.measure(r) })
 	if err := r.mic.start(r.heard); err != nil {
-		theLog.line(zerolog.WarnLevel, "listen").Err(err).Msg("the microphone could not start")
 		l.drop(r)
+		if errors.Is(err, errMicDenied) {
+			theLog.line(zerolog.WarnLevel, "listen").Msg("the app may not use the microphone")
+			return 0, err
+		}
+		theLog.line(zerolog.WarnLevel, "listen").Err(err).Msg("the microphone could not start")
 		return 0, fmt.Errorf("the microphone could not start: %s", err)
 	}
 	if !r.open() {
@@ -984,6 +988,41 @@ func (f *EtherTimes) CancelListening() {
 	r.line(zerolog.InfoLevel).Msg("the recording was dropped")
 }
 
+// micPermission is what the system says of the app's use of the
+// microphone, see micState in microphone_darwin.go.
+type micPermission int
+
+const (
+	// micUnknown is a system that cannot say: Windows, Linux and macOS 13,
+	// where Core Audio asks by itself the first time it opens.
+	micUnknown micPermission = iota
+	micUndetermined
+	micDenied
+	micGranted
+)
+
+// errMicDenied is Dictate when the app may not use the microphone, said at
+// once in place of a recording of nothing but zeros. On 18 December 2026
+// Tim answered macOS's prompt with Don't Allow, and Dictate recorded on,
+// said the microphone heard nothing while he talked, and said it again at
+// Stop. macOS asks only once, so it says where to allow it.
+var errMicDenied = errors.New(micDeniedSaid)
+
+// mayListen says whether a recording may open the microphone: at once
+// when the system has an answer, after asking with ask when it has none
+// yet, and always when it cannot say.
+func mayListen(state micPermission, ask func() bool) error {
+	switch state {
+	case micDenied:
+		return errMicDenied
+	case micUndetermined:
+		if !ask() {
+			return errMicDenied
+		}
+	}
+	return nil
+}
+
 // silent says whether a recording is nothing but zeros. A microphone that
 // is there always hears a little noise, and macOS hands over zeros when
 // the app is not allowed to use it.
@@ -1012,6 +1051,11 @@ type systemMicrophone struct {
 }
 
 func (m *systemMicrophone) start(took func([]float32)) error {
+	// Asked before Core Audio opens and outside audio, since the person
+	// may take a while to answer.
+	if err := mayListen(micState(), micAsk); err != nil {
+		return err
+	}
 	m.audio.Lock()
 	defer m.audio.Unlock()
 	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
