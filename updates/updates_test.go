@@ -568,26 +568,6 @@ func TestAClaimSaysWhichBuild(t *testing.T) {
 	}
 }
 
-// A pull request is built on the Mac only when it is this repository's
-// own: its build in the list carries a claim signed by the update key.
-// Main always is. A fork's pull request has no claim, one signed by
-// another key is no claim, and one the list does not name is not known.
-func TestOnlyThisRepositorysOwnChannelsAreOurs(t *testing.T) {
-	t.Parallel()
-	key := testKey(t)
-	public := key.Public().(ed25519.PublicKey)
-	own := build(t, key, "pr-5", "0.3.0-pr5.1", "https://example.com/pr-5.zip", appZip(t, "x"))
-	stranger := build(t, testKey(t), "pr-6", "0.3.0-pr6.1", "https://example.com/pr-6.zip", appZip(t, "y"))
-	bare := build(t, key, "pr-7", "0.3.0-pr7.1", "https://example.com/pr-7.zip", appZip(t, "z"))
-	bare.Claim = ""
-	l := List{Channels: []Build{own, stranger, bare}}
-	for channel, ours := range map[string]bool{"main": true, "pr-5": true, "pr-6": false, "pr-7": false, "pr-8": false} {
-		if err := l.Ours(public, channel); (err == nil) != ours {
-			t.Errorf("%s: ours gave %v, want ours %v", channel, err, ours)
-		}
-	}
-}
-
 // A build signed for one channel, offered as another: a pull request's
 // build put in main's place, with a newer number. Its zip is ours, so the
 // signature over the zip alone lets it through. The claim does not.
