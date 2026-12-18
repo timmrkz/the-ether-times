@@ -27,6 +27,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -295,16 +296,24 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// A walk asks each address once, though two places read the same
 	// answer, like DefiLlama's fees and its lists of them, and an answer
 	// the site keeps no more than about once a day, see site.kept.
+	// Two answers a place reads together are asked at once, see both,
+	// so mu holds answers and what the map keeps.
 	answers := map[string][]byte{}
+	var mu sync.Mutex
 	fetch := func(address string) ([]byte, error) {
-		if body, ok := answers[address]; ok {
+		mu.Lock()
+		body, ok := answers[address]
+		mu.Unlock()
+		if ok {
 			return body, nil
 		}
-		body, err := st.get(ctx, r.Client, &m, now, address)
+		body, err := st.get(ctx, r.Client, &m, &mu, now, address)
 		if err != nil {
 			return nil, err
 		}
+		mu.Lock()
 		answers[address] = body
+		mu.Unlock()
 		return body, nil
 	}
 	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
@@ -539,14 +548,16 @@ func (ix index) fetch(fetch func(address string) ([]byte, error)) (listed, error
 // site.kept, is read past sources.MaxAnswer and cut to what the reader
 // reads, kept on m, and read again only once it is keptFor old. One
 // that cannot be read again is the one kept, however old, while there
-// is one.
-func (st site) get(ctx context.Context, client *http.Client, m *store.Map, now time.Time, address string) ([]byte, error) {
+// is one. mu holds what m keeps, since two answers can be asked at once.
+func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *sync.Mutex, now time.Time, address string) ([]byte, error) {
 	k, ok := st.kept[address]
 	if !ok {
 		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address})
 		return ans.Body, err
 	}
+	mu.Lock()
 	old, have := m.Kept[address]
+	mu.Unlock()
 	if have && !old.At.After(now) && now.Sub(old.At) < keptFor {
 		return old.Body, nil
 	}
@@ -554,10 +565,12 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, now t
 	if err == nil {
 		var body []byte
 		if body, err = k.cut(ans.Body); err == nil {
+			mu.Lock()
 			if m.Kept == nil {
 				m.Kept = map[string]store.Kept{}
 			}
 			m.Kept[address] = store.Kept{At: now, Body: body}
+			mu.Unlock()
 			return body, nil
 		}
 	}
@@ -565,6 +578,32 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, now t
 		return old.Body, nil
 	}
 	return nil, err
+}
+
+// both asks fetch for the answers at a and b at once, so a place read
+// from two answers waits for the slower one, not for the two one after
+// the other: Ethproofs' two took 16 s, issue 190. It fails with a's
+// error when a failed, else with b's. A panic while b is read, in the
+// cut of a kept answer, is raised again here, on the caller's
+// goroutine, so the recover of the collection fails this source alone
+// rather than the app.
+func both(fetch func(address string) ([]byte, error), a, b string) (x, y []byte, err error) {
+	var wg sync.WaitGroup
+	var errB error
+	var fault any
+	wg.Go(func() {
+		defer func() { fault = recover() }()
+		y, errB = fetch(b)
+	})
+	x, err = fetch(a)
+	wg.Wait()
+	if fault != nil {
+		panic(fault)
+	}
+	if err == nil {
+		err = errB
+	}
+	return x, y, err
 }
 
 // keptFor is how long an answer kept on a map is read from there: a
@@ -585,17 +624,19 @@ type keep struct {
 // stands out on the day of now. It asks for answers through fetch.
 func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, from, now time.Time) ([]found, *mover, error) {
 	k := st.kinds[p.Kind]
-	body, err := fetch(k.address(p.Subject))
+	var body, with []byte
+	var err error
+	if k.with != nil {
+		body, with, err = both(fetch, k.address(p.Subject), k.with(p.Subject))
+	} else {
+		body, err = fetch(k.address(p.Subject))
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 	if !k.chart() {
 		var boards []board
 		if k.pair != nil {
-			var with []byte
-			if with, err = fetch(k.with(p.Subject)); err != nil {
-				return nil, nil, err
-			}
 			boards, err = k.pair(body, with)
 		} else {
 			boards, err = k.boards(body)
@@ -622,10 +663,6 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
 	}
 	if k.with != nil {
-		with, err := fetch(k.with(p.Subject))
-		if err != nil {
-			return nil, nil, err
-		}
 		more, err := s.parse(with)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)

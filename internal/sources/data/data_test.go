@@ -624,8 +624,9 @@ func BenchmarkMapASite(b *testing.B) {
 	for b.Loop() {
 		for _, st := range sites {
 			m := &store.Map{Mapped: 0}
+			var mu sync.Mutex
 			fetch := func(address string) ([]byte, error) {
-				return st.get(context.Background(), r.Client, m, recordedAt, address)
+				return st.get(context.Background(), r.Client, m, &mu, recordedAt, address)
 			}
 			if err := st.remap(fetch, m, remap); err != nil {
 				b.Fatal(err)
