@@ -1,5 +1,9 @@
 # A queued story carries into the next brief
 
+Replaced in part on 17 December 2026: a story the user moves into Rejected
+or Queued goes on top of it, not to its place by score, see the Today
+paragraph of [CLAUDE.md](../../CLAUDE.md).
+
 14 December 2026, for the good stories that miss a brief and were lost.
 
 ## The problem

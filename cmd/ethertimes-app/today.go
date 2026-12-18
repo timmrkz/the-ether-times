@@ -343,7 +343,7 @@ func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 }
 
 // Place puts a story before another of its list, or last for "", where a
-// drag let go of it: the brief or Queued. Rejected is in score order.
+// drag let go of it: the brief or Queued. Rejected takes no drag.
 func (s *EtherTimes) Place(id, before string) (review.Today, error) {
 	return s.acted(s.review.Place(s.shown(), id, before))
 }

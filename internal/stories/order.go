@@ -70,17 +70,19 @@ func CodeIn(b *store.Brief, s store.Story) bool {
 
 // Order keeps the brief's order to the stories in the brief: what is in
 // it stays where it is, what is in it no more goes, and what newly is
-// goes at the end, the better first.
+// goes at the top, the better first, so a story Tim takes in is seen
+// arriving, as a story moved into Queued or Rejected is, as he asked on
+// 17 December 2026.
 func Order(b *store.Brief) {
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
 		byID[b.Stories[i].ID] = &b.Stories[i]
 	}
-	var order []string
+	var kept []string
 	placed := map[string]bool{}
 	for _, id := range b.Order {
 		if s := byID[id]; s != nil && InBrief(*s) && !placed[id] {
-			order = append(order, id)
+			kept = append(kept, id)
 			placed[id] = true
 		}
 	}
@@ -91,10 +93,11 @@ func Order(b *store.Brief) {
 		}
 	}
 	slices.SortStableFunc(fresh, Better)
+	order := make([]string, 0, len(fresh)+len(kept))
 	for _, s := range fresh {
 		order = append(order, s.ID)
 	}
-	b.Order = order
+	b.Order = append(order, kept...)
 }
 
 // Proposed says the judge thinks the story belongs in a brief: a score
