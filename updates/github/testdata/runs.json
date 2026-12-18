@@ -1,0 +1,15 @@
+{
+  "total_count": 1,
+  "workflow_runs": [
+    {
+      "id": 50307373228,
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "764324c24b251e4fbd3be33b10c22556b992e0f0",
+      "head_repository": {
+        "full_name": "timmrkz/the-ether-times"
+      }
+    }
+  ]
+}

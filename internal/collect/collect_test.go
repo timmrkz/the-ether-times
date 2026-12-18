@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -386,7 +387,7 @@ func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []in
 		handles = append(handles, fmt.Sprintf("https://x.com/a%d", i))
 	}
 	ids := add(t, st, store.KindX, handles...)
-	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel,
+	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel, PerHost: parallel,
 		Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: xLike}}}
 	return col, st, c, ids
 }
@@ -887,5 +888,144 @@ func TestAFixedLinkOutlivesTheNextWalk(t *testing.T) {
 	}
 	if len(b.Items) != 1 || b.Items[0].URL != mine || !b.Items[0].Fixed {
 		t.Errorf("the brief's items are %+v, want one, linking to %s as fixed", b.Items, mine)
+	}
+}
+
+// A Collect pressed before midnight in Berlin that reads past it keeps
+// the brief on the day it was pressed, so the brief is not moved to the
+// next day, report of 18 December 2026.
+func TestACollectOverMidnightKeepsTheBriefOnItsDay(t *testing.T) {
+	st, c := open(t)
+	// 22:59:30 UTC is 23:59:30 in Berlin, 10 December.
+	c.move(time.Date(2026, 12, 10, 22, 59, 30, 0, time.UTC).Sub(start))
+	add(t, st, store.KindFeed, "https://example.org/feed")
+	late := reader(func(_ context.Context, _ sources.Request) (sources.Result, error) {
+		c.move(time.Minute)
+		return sources.Result{Items: []store.Item{item("a", c.now())}}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: late}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 1 {
+		t.Fatalf("found %d, want the one item read after midnight", res.Found)
+	}
+	b, err := st.Brief(res.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if day := b.Day().Format(time.DateOnly); day != "2026-12-10" {
+		t.Errorf("the brief is on %s, want 2026-12-10, the day Collect was pressed", day)
+	}
+}
+
+// The sources that took longest in the collections their health keeps
+// are read first, so a collection does not end waiting for a slow one
+// started last, issue 190. One never read keeps its place.
+func TestTheSlowestSourcesAreReadFirst(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindFeed, "https://a.example/feed", "https://b.example/feed", "https://c.example/feed", "https://d.example/feed")
+	took := map[int64][]time.Duration{ids[1]: {time.Second, 16 * time.Second}, ids[2]: {2 * time.Second}, ids[3]: {500 * time.Millisecond}}
+	if err := st.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			for _, t := range took[s.ID] {
+				s.Health = append(s.Health, store.Collection{At: start.Add(-24 * time.Hour), Took: t})
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var order []string
+	col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		mu.Lock()
+		order = append(order, req.Source.Address)
+		mu.Unlock()
+		return sources.Result{}, nil
+	})}}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://b.example/feed", "https://c.example/feed", "https://d.example/feed", "https://a.example/feed"}
+	if !slices.Equal(order, want) {
+		t.Errorf("read %q, want %q", order, want)
+	}
+}
+
+// A host is asked by at most its share of the readers at once, and the
+// readers go on to the sources of other hosts meanwhile, the next in
+// order first.
+func TestAHostIsAskedByAtMostItsShareAtOnce(t *testing.T) {
+	var round []store.Source
+	for i := range 6 {
+		round = append(round, store.Source{ID: int64(i + 1), Address: fmt.Sprintf("https://x.com/a%d", i)})
+	}
+	round = append(round, store.Source{ID: 7, Address: "https://github.com/ethereum/EIPs"}, store.Source{ID: 8, Address: "https://www.X.com/b"})
+	l := newLine(round, PerHost(8))
+	var taken []int64
+	for {
+		l.mu.Lock()
+		s, ok := l.next()
+		l.mu.Unlock()
+		if !ok {
+			break
+		}
+		taken = append(taken, s.ID)
+	}
+	if want := []int64{1, 2, 3, 4, 7}; !slices.Equal(taken, want) {
+		t.Errorf("took %v at once, want %v: four of x.com and the one of GitHub", taken, want)
+	}
+	l.done(round[0])
+	l.mu.Lock()
+	s, ok := l.next()
+	l.mu.Unlock()
+	if !ok || s.ID != 5 {
+		t.Errorf("once one of x.com is read, the next taken is %d, %v, want 5", s.ID, ok)
+	}
+}
+
+// A Collect holds a host to the sources it may read at once: with one
+// for each host, the second source of a host waits for the first to end,
+// and a reader goes on to another host meanwhile. Here the first source
+// of the host ends only once the other host's source is read, which
+// with no room kept for each host would be read after the second.
+func TestACollectionWaitsForRoomOnAHost(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindFeed, "https://same.example/one", "https://www.same.example/two", "https://other.example/feed")
+	otherRead := make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	col := &Collector{Store: st, Parallel: 2, PerHost: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		switch req.Source.Address {
+		case "https://same.example/one":
+			<-otherRead
+		case "https://other.example/feed":
+			close(otherRead)
+		}
+		mu.Lock()
+		order = append(order, req.Source.Address)
+		mu.Unlock()
+		return sources.Result{}, nil
+	})}}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"https://other.example/feed", "https://same.example/one", "https://www.same.example/two"}; !slices.Equal(order, want) {
+		t.Errorf("read %q, want %q", order, want)
+	}
+}
+
+// How many sources are read at once comes from the machine: one for each
+// core the program is given, and half of them at most from one site.
+func TestReadersComeFromTheMachine(t *testing.T) {
+	if got, want := Parallel(), runtime.GOMAXPROCS(0); got != want {
+		t.Errorf("reads %d at once on a machine that gives %d cores", got, want)
+	}
+	for _, c := range []struct{ parallel, want int }{{12, 6}, {8, 4}, {3, 1}, {1, 1}} {
+		if got := PerHost(c.parallel); got != c.want {
+			t.Errorf("%d readers: %d a site, want %d", c.parallel, got, c.want)
+		}
 	}
 }

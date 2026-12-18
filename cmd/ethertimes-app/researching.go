@@ -48,7 +48,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
 // taking back what Tim did, not work that ended meanwhile.
 func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
-	ctx, done := s.redrafts.begin(brief, id)
+	ctx, done := s.redrafts.begin(brief, id, !pressed)
 	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
@@ -92,6 +92,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	// Undo, Reject or Queue, is not researched: nobody asks for it now.
 	if !pressed && !s.inBrief(brief, id) {
 		theLog.line(zerolog.InfoLevel, "research").Msg("a story taken in left the brief before its research")
+		s.researchAsked.forget(brief + "/" + id)
 		return review.Today{}, nil
 	}
 	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
@@ -125,7 +126,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
-				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
+				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
 	earlier, err := s.earlierStories(brief)
@@ -363,6 +364,13 @@ func (o *once) first(key string) bool {
 	}
 	o.seen[key] = true
 	return true
+}
+
+// forget makes key asked for the first time again.
+func (o *once) forget(key string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.seen, key)
 }
 
 // Researching is how far the research of a story has come, -1 while it

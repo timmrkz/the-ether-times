@@ -6,8 +6,8 @@
 // A channel is main or one pull request. The build workflow publishes each
 // channel's newest build of the app as a zip, and one small public file,
 // the channel list, says for every channel which build that is, where it
-// is, and its checksum and signature. The app fetches that one file. It
-// never asks GitHub's API and has no idea what a pull request is.
+// is, and its checksum and signature. The app fetches that one file.
+// This package never asks GitHub's API, updates/github does.
 //
 // The channel list is untrusted: anybody on the way could change it. What
 // makes a build safe to install is the signature, made with a key only the
@@ -359,27 +359,6 @@ func (l List) Find(channel string) (Build, bool) {
 		}
 	}
 	return Build{}, false
-}
-
-// Ours says whether channel is this repository's own, the one check of
-// trust a build made on the Mac has: main always is, and a pull request is
-// when the list names its build with a claim signed by public, which a
-// build of this repository's branches gets from publish.yml and a fork's
-// never does. A fork's pull request has a ref on GitHub all the same, so
-// git alone cannot tell the two apart.
-func (l List) Ours(public ed25519.PublicKey, channel string) error {
-	if channel == "main" {
-		return nil
-	}
-	b, ok := l.Find(channel)
-	if !ok {
-		return fmt.Errorf("the channel list has no build of %s yet", channel)
-	}
-	installed, _ := b.AsStored()
-	if installed.Channel != channel {
-		return fmt.Errorf("the channel list names %s as %s", channel, installed.Channel)
-	}
-	return VerifyClaim(public, installed)
 }
 
 // Follow is the build of the channel followed: the one picked, or with

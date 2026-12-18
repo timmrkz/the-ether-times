@@ -672,9 +672,10 @@ before the copies, and the app falls back on it, with the seven seconds
 of waiting, when neither copy can be read. Any other answer is said at
 once.
 
-The app fetches it the way it fetches any file. It does not call GitHub's
-API and has no idea what a pull request is. The file lists every channel
-with its newest build, so one fetch is the whole check:
+The app fetches it the way it fetches any file. The file lists every
+channel with its newest build, so one fetch is the whole check of what
+can be installed. With the GitHub token in Settings, a look also asks
+GitHub's API whether a newer commit is being built, see below:
 
 ```json
 {
@@ -709,7 +710,13 @@ with its newest build, so one fetch is the whole check:
   a build is coming. See `becameOf` in `cmd/ethertimes-release/channels.go`.
   A build run again is the same run, and GitHub starts nothing when it
   is requested, so the list is written again when its next attempt starts
-  on a runner. The page says **A newer commit is being built** and names
+  on a runner. With the GitHub token in Settings, the app asks GitHub
+  the same itself on every look, by the same rules, `Coming` in
+  `updates/github`, so the page says a commit is being built from the
+  moment GitHub starts its build, and goes by the list only when GitHub
+  cannot be asked, see
+  [the decision record](decisions/2026-12-18-the-app-asks-github.md).
+  The page says **A newer commit is being built** and names
   it, rather than offering the build before as the newest. That build
   can still be installed. It says **The build of** it **failed** in red,
   rather than Up to date, until a build of the channel comes or its next
@@ -993,13 +1000,23 @@ channel's newest commit by itself, holds it ready and offers
   asks GitHub's git server for the commit of `refs/heads/main` or of the
   pull request's `refs/pull/N/head`. That answers while Actions and the
   channel list stand still.
+- **It lists the open pull requests GitHub's API names,** not the
+  channel list, so a pull request whose build GitHub never published can
+  be built here. On 18 December 2026 the workflows had used up their
+  calls to GitHub, no build of the newest pull request was published, and
+  the user could not pick it. The app asks `api.github.com` with the GitHub
+  token from Settings, whose calls are its own and not the workflows'.
+  An answer of no change costs no call. With no token GitHub allows an
+  address 60 calls an hour, so the answer is used again for two minutes.
+  A token GitHub refuses is left out and the API asked with none. The
+  channel list is read beside it only to say whether a pull request that
+  has gone was merged or closed, and whether one conflicts. Update from
+  GitHub lists the channel list as it always did.
 - **It builds only this repository's own commits.** A pull request from
   a fork has a `refs/pull/N/head` too, so a pull request is built only
-  once the channel list names it with a claim signed by the update key,
-  which only builds of this repository's branches get, see
-  `List.Ours`. So a new pull request is built here only after GitHub
-  has published its first build. Once found to be ours it stays ours,
-  and is built while the list cannot be read.
+  when GitHub's API says its branch is in this repository, see
+  `build.Pull`. A fork's is not listed. Once found to be ours it stays
+  ours, and is built while the API cannot be asked.
 - **It builds with make,** in a copy of the code of its own in the
   user's caches, `~/Library/Caches/The Ether Times/source`, one commit
   fetched at a time. `make app` is stamped as `builds.yml` stamps it,

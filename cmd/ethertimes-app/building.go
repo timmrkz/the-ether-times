@@ -24,6 +24,7 @@ import (
 	"ethertimes/engine/tool"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 // buildPath is the folders a build's programs are looked for in, before
@@ -34,7 +35,9 @@ import (
 var buildPath = []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/bin"}
 
 // setUpBuilds gives the app its builder, when this build updates itself
-// and the Mac has what a build needs, see canBuildHere.
+// and the Mac has what a build needs, see canBuildHere. key is the GitHub
+// token from Settings, which the open pull requests are read with, ""
+// when there is none.
 func (c *updating) setUpBuilds(exe string) {
 	// A mode kept from before, on a Mac that has since lost a tool, is
 	// GitHub's until the tool is back.
@@ -127,6 +130,8 @@ func (c *updating) SetMode(mode string) error {
 		}
 		s.Problem, s.Detail, s.Step = "", "", ""
 		s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "", "", "", 0, 0
+		// The channels of the new mode, as far as they were read.
+		c.listLocked(s)
 	})
 	c.picking.Unlock()
 	theLog.line(zerolog.InfoLevel, "updates").Str("mode", modeName(mode)).Msg("the way updates come was picked, and a newer build is looked for")
@@ -184,11 +189,13 @@ func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool
 
 // checkBuild is a look in the mode build: the channel's newest commit,
 // asked of GitHub's git server, built here when it is not the one
-// running. The channel list is read first, for what the page lists and
-// for the one check of trust a build here has: a pull request is built
-// only when the list names it with a claim signed by the update key,
-// which builds of this repository's own branches get and a fork's never
-// do. Main is always this repository's.
+// running. The open pull requests are read first, from GitHub's API, for
+// what the page lists and for the one check of trust a build here has: a
+// pull request is built only when its branch is in this repository, which
+// a fork's never is. Main is always this repository's. The channel list,
+// which the workflows write, plays no part: on 18 December 2026 they had
+// used up their calls to GitHub, no build of pull request 209 was
+// published, and Tim could not build it here.
 func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine func(func(*UpdateState))) {
 	channel := updates.Followed(c.picked(), c.own)
 	fail := func(problem string, err error) {
@@ -201,36 +208,28 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 			s.Checked = time.Now()
 		})
 	}
-	// Whether a channel is ours never changes, so a channel found to be
-	// is built even while the list cannot be read.
+	// Whether a pull request is ours never changes, so one found to be is
+	// built even while GitHub's API cannot be asked.
 	c.mu.Lock()
 	known := c.ours[channel]
 	c.mu.Unlock()
-	list, err := c.src.Fetch(ctx)
+	pulls, err := c.readPulls(ctx)
 	switch {
-	case err != nil && channel != "main" && !known:
+	case channel == "main":
+	case err != nil && !known:
 		if ctx.Err() == context.Canceled {
 			return
 		}
-		fail("Could not read the list of pull requests, so nothing was built. Try again in a few minutes.", err)
+		fail("Could not read the open pull requests from GitHub, so nothing was built. Try again in a few minutes.", err)
 		return
 	case err == nil:
-		if _, ok := list.Follow(c.picked(), c.own); !ok {
-			// Merged or closed, which the state already says.
+		// Merged or closed, or a fork's, which is not listed: the state
+		// already says it has gone.
+		if p, ok := github.Find(pulls, channel); !ok || !p.Ours {
 			c.drop(round)
 			mine(func(s *UpdateState) { s.Checked = time.Now() })
 			return
 		}
-		if err := list.Ours(c.src.Key, channel); err != nil {
-			fail("This pull request is not one of this repository's own, so it is not built here.", err)
-			return
-		}
-		c.mu.Lock()
-		if c.ours == nil {
-			c.ours = map[string]bool{}
-		}
-		c.ours[channel] = true
-		c.mu.Unlock()
 	}
 	commit, err := c.builder.Newest(ctx, channel)
 	if err != nil {

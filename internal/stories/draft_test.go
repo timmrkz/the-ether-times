@@ -584,6 +584,65 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 	}
 }
 
+// Every ask of a round ends on Tim's note, the asks again too: what
+// they add, the drafts written already, the copies and echoes left out
+// and the claims the fact check threw out, comes before it. Added after it, the
+// note was no longer the last the model read before it wrote, issue
+// 208.
+func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"a": {ID: "a", URL: "https://a.example/1", Kind: "post", Text: aBlurb}}
+	before := store.Draft{Headline: "Before", Blurb: told(aBlurb, "Before")}
+	s := store.Story{Items: []string{"a"}, Drafts: []store.Draft{before}}
+	note := "Lead with the devnet date."
+	tail := "Tim asks for new drafts: " + note + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	draft := func(headline string) string {
+		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline))
+	}
+	// The first answer holds a copy of the draft before and an echo of
+	// its own first draft, so the second asks again, told of both. The fact check throws out the first draft,
+	// so a third asks for it again, told of its claim.
+	answers := []string{
+		`{"drafts":[` + draft("Devnet date set") + `,` + draft("Clients test") + `,` + draft("Bugs first") + `,{"headline":"Copy","blurb":` + fmt.Sprintf("%q", before.Blurb) + `},` + draft("Devnet date set today") + `]}`,
+		`{"drafts":[` + draft("Testnet later") + `]}`,
+		`{"drafts":[` + draft("Date agreed") + `]}`,
+	}
+	checks := []string{`{"unbacked":[{"draft":1,"says":["the devnet is public"]}]}`, `{"unbacked":[]}`}
+	var asks []string
+	checked := 0
+	e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+		if a.System == backedSystem {
+			checked++
+			return checks[min(checked, len(checks))-1], nil
+		}
+		asks = append(asks, a.User)
+		return answers[min(len(asks), len(answers))-1], nil
+	}}
+	drafts, err := e.checked(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
+		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), items, nil, note, nil)
+	}, func(drafts []store.Draft) Ask {
+		return BackedAsk(s, drafts, items, nil, note, nil)
+	})
+	if err != nil || len(drafts) != 4 {
+		t.Fatalf("%d drafts, err %v, want 4", len(drafts), err)
+	}
+	if len(asks) != 3 {
+		t.Fatalf("%d asks, want the first, one again for the copy and one for the draft the fact check threw out", len(asks))
+	}
+	for i, said := range map[int][]string{1: {"written already", "repeated the sentences", "shared phrases with another draft"}, 2: {"written already", "left out for saying"}} {
+		for _, w := range said {
+			if !strings.Contains(asks[i], w) {
+				t.Errorf("ask %d does not say %q:\n%s", i+1, w, asks[i])
+			}
+		}
+	}
+	for i, a := range asks {
+		if !strings.HasSuffix(a, "\n\n"+tail) || strings.Count(a, "Tim asks for new drafts") != 1 {
+			t.Errorf("ask %d does not end with Tim's note:\n%s", i+1, a)
+		}
+	}
+}
+
 // The model says what the drafts are to do before it writes them, its
 // aim, since it thinks before none of its answers: the schema asks for
 // the aim first and keeps it short. An answer is read with its aim or

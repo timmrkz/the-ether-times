@@ -65,6 +65,13 @@ func appStore() (*store, error) {
 		return nil, err
 	}
 	st.machine.UseSystem()
+	// A brief an earlier build let a later day's Collect add to goes back
+	// on its day, once, see istore.Store.Mend. The app opens either way.
+	if id, err := st.data.Mend(); err != nil {
+		theLog.line(zerolog.WarnLevel, "store").Err(err).Msg("a brief that ran into the next day could not be put back on its day")
+	} else if id != "" {
+		theLog.line(zerolog.InfoLevel, "store").Str("brief", id).Msg("a brief that ran into the next day was put back on its day, the rest starts this brief")
+	}
 	return st, nil
 }
 

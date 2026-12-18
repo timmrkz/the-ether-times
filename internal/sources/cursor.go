@@ -53,3 +53,23 @@ func (c *Cursor) Past(at time.Time) {
 		c.After = at
 	}
 }
+
+// Upto is the cursor never past now, for a list whose dates are guessed,
+// like a search's: one result dated next year moved it there, and every
+// read after asked only for what is newer than that, so it found nothing
+// until then. A cursor already past now reads from the window again.
+func (c Cursor) Upto(now time.Time) Cursor {
+	if c.After.After(now) {
+		c.After = time.Time{}
+	}
+	return c
+}
+
+// PastBy moves the cursor past at, when at is newer and not after now:
+// a date ahead of the read is a guess, and the cursor stays on the
+// newest date that can be true, see Upto.
+func (c *Cursor) PastBy(at, now time.Time) {
+	if !at.After(now) {
+		c.Past(at)
+	}
+}

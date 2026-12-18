@@ -188,3 +188,85 @@ Developer ID in the keychain is the next change, in the builder alone.
 It would show it was wrong if a build here took much longer than 60 s
 after the first, or if the copy of the code drifted from what GitHub
 builds, which the shared version would then hide.
+
+## Later: the open pull requests from GitHub's API
+
+On 18 December 2026 the workflows used up their hourly calls to GitHub,
+"API rate limit exceeded for installation", and every publish run
+failed from 13:12 UTC. No build of the newest pull request was published, so
+the channel list did not name it, Updates did not offer it, and Build on
+this Mac would have refused it for lack of a claim. The user: "we don't
+need a workflow in order to know which pull requests are up, in order
+to know which commits to fetch." And: "the mechanism of just going via
+the available pull requests should only be used if I select the build
+on this Mac option in the updates page. Updating via the GitHub builds
+should just stay as it is."
+
+What was measured that day. The 4 open pull requests were all of this
+repository's branches. `git ls-remote` named 139 `refs/pull/N/head` and
+13 branches. Of the 8 pull requests whose head was a branch's head, 4
+were closed, their branches never deleted.
+
+### Five simulations
+
+1. **Who may know about whom.** `updates/build` learns which pull
+   requests are open from GitHub's API, beside the commits it asks git
+   for, and the app asks it in the mode build. What crosses: `Pull`,
+   with its number, title, head and `Ours`, `Builder.Open` and `Find`.
+   The app lists and trusts from that in the mode build and from the
+   list in the other. One package, one field, one method on the
+   builder's interface.
+2. **What changes together.** `updates.Source` reads the pull requests
+   too and lays them into the one `List` as builds with no zip, so both
+   modes list the same. Dropped: Update from GitHub would change, which
+   the user ruled out, and builds that are not builds would cross the
+   one check of trust every download passes.
+3. **What a program may reach: git alone.** `git ls-remote` on the
+   branches and the pull request heads, a pull request being ours when
+   its head is one of the branches' heads. No API and no key. Dropped:
+   git does not say what is open. It offered the 4 closed pull requests
+   above, and missed one whose head had moved on from its branch for a
+   moment.
+4. **Where state lives.** The pull requests read are kept in memory
+   only, read again on every look, with GitHub's ETag so an answer of no
+   change costs no call. What is ours never changes, so it is kept in
+   memory as before, and a pull request found ours is built while the
+   API cannot be asked. Nothing new in the app's folder. Kept.
+5. **What a test has to build.** The app reads the API itself in
+   `cmd/ethertimes-app`, with `net/http`. Dropped: an API answer is
+   untrusted and needs a reader made for it and a fuzz target, which
+   belong in a package, and the app's tests already hand in a fake
+   builder, which can answer the pull requests too.
+
+### What converges
+
+From 1, 4 and 5: `build.Pulls` reads `GET /repos/timmrkz/the-ether-times/pulls?state=open`
+with the GitHub token from Settings, whose 5,000 calls an hour are the
+user's and not the workflows', and `ParsePulls` reads the answer,
+fuzzed. A pull request is ours when GitHub says its head's repository is
+this one. With no token an answer is used again for two minutes, since
+GitHub allows an address 60 calls an hour and the app looks every
+minute. In the mode build the page lists main and the open pull
+requests of our own branches, the build's trust is that, and the
+channel list is still read, at the same time, but only for what the
+API's list does not say: whether a pull request that has gone was merged
+or closed, and whether one conflicts with main. It is never asked what to
+trust. A token GitHub refuses, one that has expired, is left out and the
+API is asked with none. From GitHub, nothing changed. `List.Ours` is
+gone, since nothing asks it any more.
+
+Two more were weighed after the review. A pull request found ours only
+by the list's claim is no longer built while the API cannot be asked
+and the list can: a second path of trust for a case that needs both
+GitHub's API down and Actions up is not worth its upkeep. And the
+build could fetch `refs/heads/` and the branch the API names, in place
+of `refs/pull/N/head`, so git could only ever fetch code that is in
+this repository. Not chosen: the head repository of a pull request
+never changes, so the check already holds, and a branch name is one
+more untrusted text to hold to a schema and pass to git.
+
+It costs one small call a minute in the mode build, an answer of no
+change on most. Its trust is GitHub's API over HTTPS in place of the
+update key's claim. Both come from GitHub in the end, since publish.yml
+gave a claim to the branches the same API named, and only someone who
+can push to the repository can make a branch in it.

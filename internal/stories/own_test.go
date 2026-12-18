@@ -134,3 +134,16 @@ func TestAStoryOfYourOwnIsNoVerdict(t *testing.T) {
 		t.Errorf("decisions %q, want the collected story alone", got)
 	}
 }
+
+// A story in two briefs, taken in by a brief that never went out and
+// taken in again in the next one, is one of Tim's decisions, not two,
+// and the newest brief says which, report of 18 December 2026.
+func TestAStoryInTwoBriefsIsOneDecision(t *testing.T) {
+	t.Parallel()
+	newer := store.Brief{Stories: []store.Story{{ID: "a", State: store.StateReject, Headline: "The fork has a date"}}}
+	left := store.Brief{Order: []string{"a"}, Stories: []store.Story{{ID: "a", State: store.StateAccept, Headline: "The fork has a date"}}}
+	got := Decisions([]store.Brief{newer, left})
+	if strings.Count(got, "The fork has a date") != 1 || !strings.Contains(got, "rejected: The fork has a date") {
+		t.Errorf("decisions %q, want the story once, rejected as the newest brief says", got)
+	}
+}

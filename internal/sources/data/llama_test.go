@@ -282,7 +282,7 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 	t.Cleanup(server.Close)
 	c := sources.Client()
 	c.Transport = to{server}
-	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
 	m := &store.Map{Mapped: 0, Version: llama.version, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum"}}}
 	src := store.Source{Kind: store.KindData, Address: llama.Address}
 	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
