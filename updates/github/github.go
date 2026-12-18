@@ -5,7 +5,7 @@
 // owns one Client, for both ways of updating. Before, publish.yml read
 // what is happening on every start and end of a build and wrote it into
 // the channel list, and on 18 December 2026 that used up the workflows'
-// calls. See docs/decisions/2026-12-18-the-app-asks-github.md.
+// calls. It runs only at a build's end now. See docs/decisions/2026-12-18-the-app-asks-github.md.
 //
 // Every answer is untrusted, read by a parser made for it and fuzzed.
 // Nothing here says what may be installed: that is still only a build

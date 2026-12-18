@@ -697,7 +697,7 @@ GitHub's API whether a newer commit is being built, see below:
 }
 ```
 
-- **The workflow keeps it true.** Every start and end of a build runs
+- **The workflow keeps it true.** Every end of a build runs
   `publish.yml`, which publishes the newest finished build of every
   channel that is not up yet, each channel in a job of its own at the
   same time, and then writes the list from what GitHub says at that
@@ -708,13 +708,13 @@ GitHub's API whether a newer commit is being built, see below:
   commit that needed no build, or whose build GitHub has not started or
   cannot say, is named as neither, so the page never says for good that
   a build is coming. See `becameOf` in `cmd/ethertimes-release/channels.go`.
-  A build run again is the same run, and GitHub starts nothing when it
-  is requested, so the list is written again when its next attempt starts
-  on a runner. With the GitHub token in Settings, the app asks GitHub
-  the same itself on every look, by the same rules, `Coming` in
-  `updates/github`, so the page says a commit is being built from the
-  moment GitHub starts its build, and goes by the list only when GitHub
-  cannot be asked, see
+  With the GitHub token in Settings, the app asks GitHub the same
+  itself on every look, by the same rules, `Coming` in `updates/github`,
+  so the page says a commit is being built from the moment GitHub starts
+  its build, and goes by the list only when GitHub cannot be asked. The
+  list says it only when another build ends while it is built: publish ran
+  at every start of a build too, until those runs used up the
+  workflows' calls to GitHub's API on 18 December 2026, see
   [the decision record](decisions/2026-12-18-the-app-asks-github.md).
   The page says **A newer commit is being built** and names
   it, rather than offering the build before as the newest. That build
@@ -830,9 +830,9 @@ GitHub's API whether a newer commit is being built, see below:
    wears the pulse while it works, as the page's line does, and a dot in the accent once the build is ready. The user clicks **Relaunch**, and the app comes back as that pull
    request. The sidebar says `PR #N`, and the page gives the whole
    version, `0.3.0-prN.a1b2c3d`, and the commit, which opens on GitHub.
-4. **Claude pushes to that pull request.** About a minute later the list
-   says a newer commit is being built, and the page says so, naming it,
-   the next time it looks. A few minutes later the workflow
+4. **Claude pushes to that pull request.** Once GitHub starts its build,
+   the app hears it from GitHub with the token in Settings, and the page
+   says a newer commit is being built, naming it, the next time it looks. A few minutes later the workflow
    has built `0.3.0-prN.e4f5a6b`, signed it, and put it in the channel list.
    The app looks by itself the moment it starts and every minute after,
    and every twenty seconds while a commit is being built, so the build
@@ -1156,7 +1156,7 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   against the build there is, gets no build, decided by `needsBuild` in
   `cmd/ethertimes-release`.
 - **The publishing**, `.github/workflows/publish.yml`: three jobs on
-  Linux, run from main whenever a build starts or ends. Each run looks
+  Linux, run from main whenever a build ends. Each run looks
   at every channel, publishes the newest finished build of each that is
   not up yet, every one in a job of its own at the same time, in a queue
   of its channel, and then writes the list, so a run GitHub dropped or

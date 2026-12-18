@@ -11,7 +11,7 @@
 # branch, and a branch's copy can ask for a token that writes. What holds
 # the update key away from a branch is the environment updates, limited
 # to main, which no branch's workflow can enter. publish.yml runs from
-# main whenever this workflow starts or ends, takes the zip this one
+# main whenever this workflow ends, takes the zip this one
 # leaves as an artifact, and signs and publishes it with main's own tools.
 # The zip is the only thing it takes from here: which channel, which
 # commit and which version it works out again from GitHub's own record of
