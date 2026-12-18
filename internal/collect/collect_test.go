@@ -889,3 +889,32 @@ func TestAFixedLinkOutlivesTheNextWalk(t *testing.T) {
 		t.Errorf("the brief's items are %+v, want one, linking to %s as fixed", b.Items, mine)
 	}
 }
+
+// A Collect pressed before midnight in Berlin that reads past it keeps
+// the brief on the day it was pressed, so the brief is not moved to the
+// next day, report of 18 December 2026.
+func TestACollectOverMidnightKeepsTheBriefOnItsDay(t *testing.T) {
+	st, c := open(t)
+	// 22:59:30 UTC is 23:59:30 in Berlin, 10 December.
+	c.move(time.Date(2026, 12, 10, 22, 59, 30, 0, time.UTC).Sub(start))
+	add(t, st, store.KindFeed, "https://example.org/feed")
+	late := reader(func(_ context.Context, _ sources.Request) (sources.Result, error) {
+		c.move(time.Minute)
+		return sources.Result{Items: []store.Item{item("a", c.now())}}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: late}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 1 {
+		t.Fatalf("found %d, want the one item read after midnight", res.Found)
+	}
+	b, err := st.Brief(res.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if day := b.Day().Format(time.DateOnly); day != "2026-12-10" {
+		t.Errorf("the brief is on %s, want 2026-12-10, the day Collect was pressed", day)
+	}
+}

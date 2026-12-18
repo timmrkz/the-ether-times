@@ -245,6 +245,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	if err := e.roomForModel(m.Model, contextSize); err != nil {
 		return "", nil, err
 	}
+	keep := e.promptCacheMiB(m.Model, contextSize)
 	server, err := e.serverToRun(m.Server)
 	if err != nil {
 		return "", nil, err
@@ -273,25 +274,30 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		"--no-slots",
 		// The prompt is read in pieces of promptBatch.
 		"-b", itoa(promptBatch),
-		// No more copies of the window than the memory a model is judged
-		// by holds, see checkpoints in language.go. The transcript read
+		// No more copies of the window in the slot than the memory a model
+		// is judged by holds, see checkpoints in language.go. Each copy of
+		// an earlier prompt, below, keeps as many of its own. The transcript read
 		// ahead of a search, see readahead.go, makes two with every read,
 		// and llama.cpp keeps 32 of them by itself, gigabytes of them.
 		"--ctx-checkpoints", itoa(checkpoints),
-		// No copies of earlier prompts. Left to itself the server keeps up
-		// to 8 GiB of them in ordinary memory, a copy of the whole slot,
-		// its checkpoints too, whenever an ask keeps less than half of
-		// what the slot holds. After a search the window moves on, so
-		// every search left the window before it there, about a gigabyte
-		// for a half hour window with Gemma 4, kept until the app quits.
-		// The memory a model is judged by counts none of it. What the copy
-		// saved is read again instead: a window searched again after
-		// another, and the transcript of a new video read ahead, when the
-		// read gave way to a search of another video. Both are rare, and
-		// a half hour window is read in about 30 seconds.
-		"--cache-ram", "0",
-		// Without the cache the server says at every start that it cannot
-		// keep idle slots in it, a warning about nothing.
+		// Copies of the prompts it read last, in ordinary memory, at most
+		// keep MiB, see promptCacheMiB, kept until that is full and then
+		// the oldest given up. With one slot, an ask that starts otherwise
+		// than the one before, a fact check after a drafting, the next page of
+		// research after its sorting, threw away all it had read, and the
+		// window of Gemma 4 lets nothing be kept but from a checkpoint.
+		// So the drafting after a fact check read its 4,500 tokens again,
+		// about 6 s. Tim's logs of 15 to 17 December 2026 show 861 asks
+		// read whole again that way, 2,675 s of 14,580 s of model time.
+		// The server copies the slot, its checkpoints too, when an ask
+		// keeps less than half of what the slot holds, and takes it back
+		// for an ask that starts as it did. It was 0, written for the
+		// windows of a video searched one after another, which never came
+		// back.
+		"--cache-ram", itoa(keep),
+		// The slot is copied when an ask would throw it away, above.
+		// Copied also each time it goes idle, it would be copied for
+		// nothing after every ask.
 		"--no-cache-idle-slots"}
 	if m.Embeddings {
 		// Every text is read whole in one batch, its meaning taken off

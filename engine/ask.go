@@ -60,8 +60,11 @@ type Question struct {
 // Answer is what the model wrote and what it took.
 type Answer struct {
 	Text string
-	// PromptTokens is what it read, Written what it wrote.
-	PromptTokens, Written int
+	// PromptTokens is what it read, Written what it wrote. Kept is how
+	// much of what it read it had read before and kept, so did not read
+	// again: what the slot still held of the ask before, and what a copy
+	// of an earlier prompt brought back, see --cache-ram in startServer.
+	PromptTokens, Written, Kept int
 	// Finish is why it stopped: stop, or length when it ran into
 	// MaxTokens.
 	Finish string
@@ -230,8 +233,8 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		return Answer{}, renderErr("the local model wrote nothing")
 	}
 	if e.Log != nil {
-		e.Log.Info("local model answered in %ss  read %s tok  wrote %s tok", num.Fixed(a.Took.Seconds(), 1),
-			num.Thousands(a.PromptTokens), num.Thousands(a.Written))
+		e.Log.Info("local model answered in %ss  read %s tok  wrote %s tok  kept %s tok", num.Fixed(a.Took.Seconds(), 1),
+			num.Thousands(a.PromptTokens), num.Thousands(a.Written), num.Thousands(a.Kept))
 	}
 	return a, nil
 }
@@ -260,6 +263,9 @@ type piece struct {
 	Usage *struct {
 		PromptTokens     int `json:"prompt_tokens"`
 		CompletionTokens int `json:"completion_tokens"`
+		Details          *struct {
+			Cached int `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
@@ -311,6 +317,9 @@ func readAnswer(r io.Reader, came func()) (Answer, error) {
 		}
 		if p.Usage != nil {
 			a.PromptTokens, a.Written = p.Usage.PromptTokens, p.Usage.CompletionTokens
+			if p.Usage.Details != nil {
+				a.Kept = min(max(p.Usage.Details.Cached, 0), a.PromptTokens)
+			}
 		}
 	}
 	if err := lines.Err(); err != nil {

@@ -315,6 +315,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n"))
 	} else {
 		user.WriteString(sourcesText(s, items, names))
+		if dataStory(s, items) {
+			user.WriteString(numbersRule)
+		}
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
@@ -355,8 +358,10 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	user.WriteString(anglesAsked(angles))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
-	user.WriteString("\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n")
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}}
+	// An ask again puts what it adds before it too, see Ask.add.
+	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	user.WriteString(last)
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}, last: last}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -436,7 +441,9 @@ func ParseDrafts(answer string, words int) ([]store.Draft, error) {
 			return nil, errors.New("it left out a part of a draft")
 		}
 		h := strings.TrimRight(Uncited(oneLine(*d.Headline)), ".")
-		b := Uncited(uncounted(oneLine(*d.Blurb)))
+		// Footnotes come off first, so a count of words they stood
+		// after, "(40 words) (2)", is at the end when it is looked for.
+		b := uncounted(Uncited(oneLine(*d.Blurb)))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -688,15 +695,18 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked
-	// Drafts again with nothing asked are other words for the drafts
-	// shown. A story with none yet, drafted after its research, gets its
-	// first drafts as a collection writes them, steered by its note,
-	// whose pages only Tim's Draft reads.
+	// Research drafts with nothing asked: its drafts are steered by the
+	// story's note, as Draft's are, and the fact check takes the note's
+	// facts as sources. Only its pages are not read again, which
+	// research read already. Turned into other words, the note never
+	// reached the drafts after research, and on Sky's vault 12 of 13
+	// never said why the money left, though research found it, report
+	// of 17 December 2026. With no note either, a story with drafts gets
+	// them in other words, and one with none its first drafts.
 	if strings.TrimSpace(asked) == "" {
-		if len(s.Shown()) > 0 {
+		asked, note = s.Note, s.Note
+		if strings.TrimSpace(asked) == "" && len(s.Shown()) > 0 {
 			asked = "other words"
-		} else {
-			asked, note = s.Note, s.Note
 		}
 	}
 	want, at := set.variants, -1
@@ -816,13 +826,13 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 		asked++
 		if len(drafts) > 0 {
-			a.User += kept(drafts)
+			a = a.add(kept(drafts))
 		}
 		if len(copies) > 0 {
-			a.User += repeated
+			a = a.add(repeated)
 		}
 		if len(echo) > 0 {
-			a.User += echoesSaid(echo)
+			a = a.add(echoesSaid(echo))
 		}
 		// Fitted here, the one door a drafting goes through, once its
 		// thinking and what an ask again adds are known.
