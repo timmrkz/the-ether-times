@@ -411,8 +411,9 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 // The drafting writes for a reader who does not follow Ethereum every
 // day, as Tim chose on 12 December 2026, when drafts copied the posts'
 // terms and closed on "clarity for operators is essential for
-// stability": it says who reads, that a term is explained or left out,
-// and that a sentence only saying something matters is filler. What a
+// stability": it says who reads, that only the idea a story turns on is
+// explained and any other term left out, and that a sentence only
+// saying something matters is filler. What a
 // blurb tells after what happened is its angle's, see
 // TestTheDraftingAsksEachDraftForFactsOfItsOwn.
 func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
@@ -756,7 +757,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.HasSuffix(a.User, "Write 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works, as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.HasSuffix(a.User, "Write 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
@@ -849,14 +850,27 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 // fact check let through as background, issue 204.
 func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 	t.Parallel()
-	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
-	draft := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 40, day, nil, nil, "", nil).System
+	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	e := &Editor{Store: st}
+	if style := e.settings().style; !strings.HasSuffix(style, "The reader knows these words: "+store.DefaultReaderKnows+".") || !strings.HasPrefix(style, store.DefaultHouseStyle) {
+		t.Errorf("the drafting does not read the words the reader knows after the house style:\n%s", style)
+	}
+	if err := st.Update(func(d *store.Data) error {
+		return d.SetSetting(store.ReaderKnows, json.RawMessage(`""`), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if style := e.settings().style; style != store.DefaultHouseStyle {
+		t.Errorf("with no words known, the house style reads %q, want it alone", style)
+	}
+
+	draft := DraftAsk(store.Story{}, "Brief.", knowing("Style.", "USDT, wallets"), "", Angles[:4], 40, now, nil, nil, "", nil).System
 	for _, want := range []string{
-		"Explain the one idea the story turns on",
-		"Never explain what a reader of crypto news knows, like ETH, Bitcoin, stablecoins such as USDT",
-		"nor what the house style says they know",
-		"what a thing the story names is or does, a product, a vault, a token or an upgrade",
-		"the one idea a reader needs explained",
+		"The house style: Style.\n\nThe reader knows these words: USDT, wallets.",
+		"Never explain the words the house style says the reader knows",
+		"only as the items state them, and so is " + namedThings,
+		"the one idea a reader needs explained, if there is one",
 	} {
 		if !strings.Contains(draft, want) {
 			t.Errorf("the drafting does not say %q:\n%s", want, draft)
@@ -866,7 +880,7 @@ func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 		t.Errorf("the drafting still asks to explain every term:\n%s", draft)
 	}
 	check := BackedAsk(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).System
-	if !strings.Contains(check, "what a thing the story names is or does, a product, a vault, a token or an upgrade, and what it is for, is a claim") {
+	if !strings.Contains(check, "But "+namedThings+" is a claim, checked like any other") {
 		t.Errorf("the fact check lets what the story's own things are through as background:\n%s", check)
 	}
 }

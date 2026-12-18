@@ -197,6 +197,13 @@ const editorSettings = [
     group: "editor",
   },
   {
+    key: "reader_knows",
+    value: "ETH, Ethereum, Bitcoin, crypto, blockchains, stablecoins like USDT and USDC, crypto exchanges, wallets",
+    description: "Words the reader knows, which a draft never explains. A draft explains only the one new idea its story turns on. Empty to have every other term explained or left out",
+    kind: "text",
+    group: "editor",
+  },
+  {
     key: "research_questions",
     value: "What is actually new about this?\nWhat exactly happened: who did it, with which numbers and on which date?\nCompared to what?",
     description: "The questions research answers on a story, one a line, the first served first.",
