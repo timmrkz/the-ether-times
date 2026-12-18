@@ -2,10 +2,15 @@ package data
 
 import (
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -123,4 +128,133 @@ func TestADashboardIsRecognisedByItsFrontPage(t *testing.T) {
 			t.Errorf("%s gave %q, %v: want %q", link, got, err, want)
 		}
 	}
+}
+
+// Ethproofs' two answers are kept on the map for the day, so only the
+// first Collect of a day waits for its slow server, issue 190, and what
+// is kept is read as the answer was: the next Collect tells the same.
+func TestEthproofsIsAskedOnceADay(t *testing.T) {
+	a := serve(t)
+	at := recordedAt
+	r := a.reader(1)
+	r.Now = func() time.Time { return at }
+	asked := func() int {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		n := 0
+		for _, u := range a.asked {
+			if u == ethproofsWeek || u == ethproofsFortnight {
+				n++
+			}
+		}
+		return n
+	}
+	first, err := read(t, r, "https://ethproofs.org", nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked() != 2 || len(first.Map.Kept) != 2 {
+		t.Fatalf("the first Collect asked %d times and kept %d answers, want 2 and 2", asked(), len(first.Map.Kept))
+	}
+	at = recordedAt.Add(6 * time.Hour)
+	again, err := read(t, r, "https://ethproofs.org", first.Map, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked() != 2 {
+		t.Errorf("6 hours later Ethproofs was asked again, %d times in all", asked())
+	}
+	titles := func(res sources.Result) []string {
+		var out []string
+		for _, it := range res.Items {
+			out = append(out, it.Title)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if !slices.Equal(titles(first), titles(again)) || len(titles(again)) == 0 {
+		t.Errorf("what was kept told %q, the answers %q", titles(again), titles(first))
+	}
+	at = recordedAt.Add(21 * time.Hour)
+	if _, err := read(t, r, "https://ethproofs.org", again.Map, 4); err != nil {
+		t.Fatal(err)
+	}
+	if asked() != 4 {
+		t.Errorf("21 hours later Ethproofs was asked %d times in all, want 4", asked())
+	}
+}
+
+// A place read from two answers asks for both at once: here the first
+// answer is only given once the second is asked for, so asking them one
+// after the other would never end.
+func TestTwoAnswersOfAPlaceAreAskedAtOnce(t *testing.T) {
+	second := make(chan struct{})
+	fetch := func(address string) ([]byte, error) {
+		if address == "b" {
+			close(second)
+			return []byte("B"), nil
+		}
+		<-second
+		return []byte("A"), nil
+	}
+	x, y, err := both(fetch, "a", "b")
+	if err != nil || string(x) != "A" || string(y) != "B" {
+		t.Errorf("%q, %q, %v", x, y, err)
+	}
+}
+
+// Ethproofs' two answers are asked at once: here the week's is given
+// only once the fortnight's was asked for, so asking them one after the
+// other ends in the week's failing.
+func TestEthproofsAsksForBothAnswersAtOnce(t *testing.T) {
+	fortnight := make(chan struct{})
+	var once sync.Once
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := "ethproofs-week.json"
+		if r.URL.Query().Get("days") == "14" {
+			name = "ethproofs-fortnight.json"
+			once.Do(func() { close(fortnight) })
+		} else {
+			select {
+			case <-fortnight:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		b, err := testdata.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write(b)
+	}))
+	t.Cleanup(srv.Close)
+	c := sources.Client()
+	c.Transport = to{srv}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }}
+	place := store.Place{Kind: "provers-week", Name: "Teams by proofs in a week"}
+	m := store.Map{Mapped: 3, Version: ethproofs.version, Places: []store.Place{place}}
+	res, err := read(t, r, "https://ethproofs.org", &m, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) == 0 || len(res.Walk) != 1 || res.Walk[0].Failed != "" {
+		t.Errorf("found %d items, walk %+v, want the week's findings read", len(res.Items), res.Walk)
+	}
+}
+
+// A panic while the second answer is read comes back on the caller's
+// goroutine, where the collection's recover fails the source alone.
+func TestAPanicReadingTheSecondAnswerReachesTheCaller(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "a fault reading b" {
+			t.Errorf("recovered %v, want the fault reading b", p)
+		}
+	}()
+	_, _, _ = both(func(address string) ([]byte, error) {
+		if address == "b" {
+			panic("a fault reading b")
+		}
+		return nil, nil
+	}, "a", "b")
+	t.Error("both returned after the second answer's reader panicked")
 }

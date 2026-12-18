@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -63,7 +64,8 @@ type Service interface {
 	// Read says how the post id stands.
 	Read(ctx context.Context, id string) (State, error)
 	// Send sends the post id to every subscriber at at, public on the
-	// web from then on. It cannot be taken back.
+	// web from then on. It cannot be taken back. The post holds at from
+	// then on, which Read gives as SendAt, whatever its status says.
 	Send(ctx context.Context, id string, p Post, at time.Time) error
 	// Test sends p to the test address only.
 	Test(ctx context.Context, p Post) error
@@ -212,6 +214,20 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		if err != nil {
 			return b, err
 		}
+		if state.Status == StatusAborted {
+			// Nobody may have got it, or some did: never logged as
+			// published, and never sent again.
+			return b, ErrAborted
+		}
+		sent, err := p.published(id)
+		if err != nil {
+			return b, err
+		}
+		if state.Status == StatusDraft && (sent || !neverSent(state)) {
+			// The service took the send, and only its status has not
+			// caught up: the next look says, see Settle.
+			return b, nil
+		}
 		if state.Status != StatusDraft {
 			if err := p.logged(id, md); err != nil {
 				return b, err
@@ -242,8 +258,8 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
 		// Whether the send arrived is not known. When the service says
 		// it has a draft still, it did not, and the brief is open again.
-		if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && state.Status == StatusDraft {
-			_ = p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepDraft, time.Time{}, nil })
+		if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && neverSent(state) {
+			_, _ = p.reopened(id)
 		}
 		return b, err
 	}
@@ -263,14 +279,9 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 // went out, once: a send whose answer was lost and that is found sent
 // later is logged then.
 func (p *Publisher) logged(id, md string) error {
-	all, err := p.Store.Decisions().All()
-	if err != nil {
+	sent, err := p.published(id)
+	if err != nil || sent {
 		return err
-	}
-	for _, d := range all {
-		if d.Act == store.ActPublish && d.Brief == id {
-			return nil
-		}
 	}
 	after, err := json.Marshal(md)
 	if err != nil {
@@ -278,6 +289,33 @@ func (p *Publisher) logged(id, md string) error {
 	}
 	_, err = p.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: id, After: after})
 	return err
+}
+
+// neverSent says the service has the post as a draft with no send
+// time, so no send reached it: a send sets the time in the same call,
+// see Service.Send. A draft that holds a send time took the send, and
+// only its status has not caught up.
+func neverSent(state State) bool {
+	return state.Status == StatusDraft && state.SendAt.IsZero()
+}
+
+// reopened opens the brief id again after a send that never reached the
+// service, so Publish asks first again and sends it.
+func (p *Publisher) reopened(id string) (store.Brief, error) {
+	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepDraft, time.Time{}, nil }); err != nil {
+		return store.Brief{}, err
+	}
+	return p.Store.Brief(id)
+}
+
+// published says whether the decision log holds the publish act of the
+// brief id: the service took its send.
+func (p *Publisher) published(id string) (bool, error) {
+	all, err := p.Store.Decisions().All()
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(all, func(d store.Decision) bool { return d.Act == store.ActPublish && d.Brief == id }), nil
 }
 
 // settled writes how the post stands in the service into the brief.
@@ -323,10 +361,23 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 	if err != nil {
 		return b, err
 	}
+	if state.Status == StatusAborted {
+		// Stopped in the service: some may have got it. It is never
+		// logged as published, and never sent again.
+		return b, ErrAborted
+	}
 	if state.Status == StatusDraft {
-		// Sending was asked for, and the service has it as a draft: the
-		// ask never arrived. Send asks again.
-		return b, nil
+		sent, err := p.published(id)
+		if err != nil || sent || !neverSent(state) || b.Step != store.StepSending {
+			return b, err
+		}
+		// Sending was asked for, and the service has the post as a
+		// draft with no send time, and no publish line says it took the
+		// send: the ask never arrived. Nobody got it, so the brief is
+		// open again, and Publish can ask first and send it. Left as it
+		// was, it said Sending for good: Publish refuses a brief that is
+		// out, and so does every act on it.
+		return p.reopened(id)
 	}
 	if b.Step == store.StepSending {
 		// A send whose answer was lost is found sent here: its act is

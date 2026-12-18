@@ -108,9 +108,9 @@ tool's tests lose the cases of the facts.
 All five: the app asks GitHub for the facts, the list holds only what is
 signed, publish runs once a build ends. From 1, 3 and 5: one package,
 `updates/github`, with Build on this Mac's `Pulls` and two readers beside it, and the
-rule `Coming` in Go there, not in the release tool. From 4: one publish
-run at a time, none at a build's start. From 2, only the measure: ETags
-on every API call the app makes.
+rule `Coming` in Go there, not in the release tool. From 4: no publish
+run at a build's start, its queue turned down later, see What follows.
+From 2, only the measure: ETags on every API call the app makes.
 
 The list then held only the signed builds and their names, which the
 next section takes further.
@@ -159,33 +159,37 @@ app reads the open pull requests every two minutes, as Build on this Mac does, a
 the followed channel's entry every minute, and says nothing of a build
 being built.
 
-`publish.yml`: `types: [completed]`, one concurrency group for the run,
-`plan` and the publish jobs, no `list`. `updates.List`, `ListCopies`,
+`publish.yml`: `types: [completed]`, no `list`. `updates.List`, `ListCopies`,
 `ListURL` and the release tool's `channels` command go.
 
 ## What follows
 
 - Cost: four pull requests. First `updates/github`, the client the app
   owns, with the reader of the open pull requests moved into it, used by
-  Build on this Mac as before. Then, since that first step spares no
-  call, `publish.yml` runs its read and its list one at a time, a run
-  waiting replaced by a newer one, which cuts a burst's runs at once and
-  loses nothing, every run doing all that is left to do. Then the app
-  takes its channels and facts from GitHub, with `State` and `Coming`
-  beside the reader and their caller, and its entries by their address,
-  in both modes. Last, publish runs only at a build's end and stops
-  writing the list, and `becameOf` goes with it, so the rule of a
-  build's state lives in one place. In that order, since every app built
-  before the third reads only the list. The list is still written until
-  the user runs a build of the third, and the fourth takes it away.
+  Build on this Mac as before. Then the app asks GitHub itself whether
+  the followed channel's newest commit is being built, with `Coming`
+  beside the reader, and goes by the list only when GitHub cannot be
+  asked. Then publish runs only at a build's end. Last, the app takes
+  its channels and facts from GitHub and its entries by their address,
+  in both modes, publish stops writing the list, and `becameOf` goes
+  with it, so the rule of a build's state lives in one place. In that
+  order, since every app built before the second reads Building only
+  from the list, and every app before the last reads only the list.
+- A queue for the runs of `publish.yml`, one plan at a time with a run
+  waiting replaced by a newer one, was the second step for a while. It
+  cut calls only where plans overlapped, and made a publish in a burst
+  wait behind the plan before it, up to 41 seconds. The user turned it
+  down: "every build has to be as fast as possible, and it's actually
+  exactly those moments when many things happen at once where the builds
+  should be faster."
 - Buys: about a third of the calls per build or fewer, far fewer in a
   burst, and one job less per run. Building shows the moment GitHub
   creates the run. One rule for a build's state, not two, and no copy to
   go stale, as the list did on 14 December.
 - Costs the user: Updates needs the GitHub token in Settings to say a
-  build is coming. An app built before the third pull request finds no
-  updates once the fourth is merged, so the user takes the third before
-  the fourth merges.
+  build is coming. An app built before the last pull request finds no
+  updates once the list is gone, so the user takes a build of the last
+  before its change to the workflow merges.
 - Security: the same. What is installed is still only an entry signed
   with the update key, its claim naming its channel, read as today. The
   facts were never signed and came from the same API, now read by the

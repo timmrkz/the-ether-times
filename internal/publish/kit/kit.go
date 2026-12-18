@@ -301,28 +301,11 @@ func (k *Kit) call(ctx context.Context, method, path string, send any, into any)
 	if send != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	// A call carries the key in a header of Kit's own, which Go would
-	// pass on to wherever a redirect sends it, so a call is never sent on.
-	client := http.Client{}
-	if k.Client != nil {
-		client = *k.Client
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return errors.New("Kit sent the call on to another address, and the key does not go with it")
-	}
-	resp, err := client.Do(req)
+	status, raw, err := publish.Call(k.Client, req, "Kit", answerMost)
 	if err != nil {
-		return fmt.Errorf("Kit could not be reached: %w", err)
+		return err
 	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, answerMost+1))
-	if err != nil {
-		return fmt.Errorf("Kit's answer was cut off: %w", err)
-	}
-	if len(raw) > answerMost {
-		return errors.New("Kit's answer is larger than any answer it gives")
-	}
-	return parse(resp.StatusCode, raw, into)
+	return parse(status, raw, into)
 }
 
 // parse reads an answer of Kit's with status into into, or says what
@@ -338,7 +321,7 @@ func parse(status int, raw []byte, into any) error {
 			Errors []string `json:"errors"`
 		}
 		if json.Unmarshal(raw, &e) == nil && len(e.Errors) > 0 {
-			return fmt.Errorf("Kit says: %s", oneLine(strings.Join(e.Errors, ". ")))
+			return fmt.Errorf("Kit says: %s", publish.OneLine(strings.Join(e.Errors, ". ")))
 		}
 		return fmt.Errorf("Kit answered %d", status)
 	}
@@ -349,13 +332,4 @@ func parse(status int, raw []byte, into any) error {
 		return errors.New("Kit's answer is not what its API reference says")
 	}
 	return nil
-}
-
-// oneLine is Kit's words on one line, at most 300 letters.
-func oneLine(s string) string {
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r < ' ' || r == ' ' || r == 0x7f }), " ")
-	if r := []rune(s); len(r) > 300 {
-		return string(r[:299]) + "…"
-	}
-	return s
 }
