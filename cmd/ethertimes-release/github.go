@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/updates/github"
 )
 
 // gitHub is everything the release tool asks of GitHub, as the workflows
@@ -361,8 +363,9 @@ func (g *restGitHub) ready(commit string) (string, error) {
 }
 
 // readyContext is the name of the status a pull request reads to know
-// its build is on the Updates page.
-const readyContext = "Ready to update to"
+// its build is on the Updates page, and the app reads to know whether
+// its publish failed.
+const readyContext = github.ReadyContext
 
 func (g *restGitHub) setReady(commit, state, description, target string) error {
 	fields := map[string]string{"state": state, "context": readyContext, "description": description}

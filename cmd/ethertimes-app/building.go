@@ -25,6 +25,7 @@ import (
 	"ethertimes/engine/tool"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 // buildPath is the folders a build's programs are looked for in, before
@@ -62,12 +63,12 @@ func (c *updating) setUpBuilds(exe string, key func() string) {
 		Run:    programs{tool.Runner{Group: true}},
 		Fs:     afero.NewOsFs(),
 		Step:   c.stepped,
-		Pulls: &build.Pulls{
-			API:    githubAPI + "/repos/" + build.RepoOf(updates.Repository),
-			Repo:   build.RepoOf(updates.Repository),
-			Client: &http.Client{Timeout: 30 * time.Second},
-			Key:    key,
-			Now:    time.Now,
+		GitHub: &github.Client{
+			API:  githubAPI + "/repos/" + github.RepoOf(updates.Repository),
+			Repo: github.RepoOf(updates.Repository),
+			HTTP: &http.Client{Timeout: 30 * time.Second},
+			Key:  key,
+			Now:  time.Now,
 		},
 	}
 	if !canBuildHere(b) {
@@ -235,7 +236,7 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 	case err == nil:
 		// Merged or closed, or a fork's, which is not listed: the state
 		// already says it has gone.
-		if p, ok := build.Find(pulls, channel); !ok || !p.Ours {
+		if p, ok := github.Find(pulls, channel); !ok || !p.Ours {
 			c.drop(round)
 			mine(func(s *UpdateState) { s.Checked = time.Now() })
 			return

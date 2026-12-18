@@ -12,6 +12,7 @@ import (
 
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 const (
@@ -31,18 +32,18 @@ type fakeBuilder struct {
 	built    []string
 	hold     chan struct{}
 	started  chan string
-	pulls    []build.Pull
+	pulls    []github.Pull
 	openFail error
 }
 
-func (f *fakeBuilder) Open(context.Context) ([]build.Pull, error) {
+func (f *fakeBuilder) Open(context.Context) ([]github.Pull, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openFail != nil {
 		return nil, f.openFail
 	}
 	if f.pulls == nil {
-		return []build.Pull{{Number: 20, Title: "twenty", Head: pushed, Ours: true}}, nil
+		return []github.Pull{{Number: 20, Title: "twenty", Head: pushed, Ours: true}}, nil
 	}
 	return slices.Clone(f.pulls), nil
 }
@@ -175,7 +176,7 @@ func TestABuildThatFailedIsNotMadeAgainByItself(t *testing.T) {
 func TestAPullRequestFromAForkIsNotBuilt(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
-	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{{Number: 20, Title: "twenty", Head: pushed}}}
+	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{{Number: 20, Title: "twenty", Head: pushed}}}
 	c := buildingAs(t, cs, f, "pr-20")
 	c.checkNow()
 	if s := c.State(); s.Phase != "gone" || len(f.builds()) != 0 {
@@ -194,7 +195,7 @@ func TestAPullRequestFromAForkIsNotBuilt(t *testing.T) {
 func TestAPullRequestWithNoBuildPublishedIsBuiltHere(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
-	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{
+	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{
 		{Number: 209, Title: "Keep a brief that did not go out on its own day", Head: pushed, Ours: true},
 		{Number: 208, Title: "From a fork", Head: pushed},
 	}}
@@ -226,7 +227,7 @@ func TestAPullRequestNoLongerOpenIsNotBuilt(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.merged = []string{"pr-20"}
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
-	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{}}
+	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{}}
 	c := buildingAs(t, cs, f, "pr-20")
 	c.checkNow()
 	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || s.Ended != "merged" || len(f.builds()) != 0 {

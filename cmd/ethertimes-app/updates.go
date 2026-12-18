@@ -25,6 +25,7 @@ import (
 	"ethertimes/internal/wake"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
+	"ethertimes/updates/github"
 )
 
 // What the build workflow says about a build, with -ldflags -X. A build
@@ -193,7 +194,7 @@ type updating struct {
 	builder     localBuilder
 	builtFailed string
 	// ours is the pull requests GitHub's API said are this repository's
-	// own, see build.Pull, which a build here goes on trusting while the
+	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
 	ours map[string]bool
 	// list is the channel list last read, and pulls the open pull
@@ -202,7 +203,7 @@ type updating struct {
 	// published can be built here.
 	list                updates.List
 	listRead, pullsRead bool
-	pulls               []build.Pull
+	pulls               []github.Pull
 	// loadMode and saveMode keep the mode, in updates.json beside the
 	// channel. Nil keeps it nowhere.
 	loadMode func() string
@@ -312,7 +313,7 @@ type staged interface{ DownloadedPath() string }
 type localBuilder interface {
 	Newest(ctx context.Context, channel string) (string, error)
 	Build(ctx context.Context, channel, commit string) (build.Built, error)
-	Open(ctx context.Context) ([]build.Pull, error)
+	Open(ctx context.Context) ([]github.Pull, error)
 }
 
 func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func(), bool), emit func(UpdateState)) *updating {
@@ -589,7 +590,7 @@ func (c *updating) seen(l updates.List) {
 
 // pullsSeen keeps the open pull requests GitHub's API answered, and
 // lists them in the mode build.
-func (c *updating) pullsSeen(pulls []build.Pull) {
+func (c *updating) pullsSeen(pulls []github.Pull) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.pulls, c.pullsRead = pulls, true
@@ -775,7 +776,7 @@ func (c *updating) readChannels(ctx context.Context) error {
 // whether one conflicts with main. It is never asked what to trust, and
 // when it cannot be read the page says neither. The two are asked at
 // once, so a look waits for the slower of them, not for both.
-func (c *updating) readPulls(ctx context.Context) ([]build.Pull, error) {
+func (c *updating) readPulls(ctx context.Context) ([]github.Pull, error) {
 	listed := make(chan struct{})
 	go func() {
 		defer close(listed)

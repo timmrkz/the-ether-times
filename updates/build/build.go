@@ -16,7 +16,7 @@
 // A build here never passes through the update key. It is trusted because
 // this Mac made it, from a commit git fetched over HTTPS from the
 // repository. Which pull requests are open and this repository's own,
-// GitHub's API says, see Pulls, and the app asks before it builds one.
+// GitHub's API says, see github.Pull, and the app asks before it builds one.
 package build
 
 import (
@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 
@@ -33,6 +32,7 @@ import (
 
 	"ethertimes/internal/appbuild"
 	"ethertimes/updates"
+	"ethertimes/updates/github"
 )
 
 // Runner starts a program in a folder with the environment given, and
@@ -72,8 +72,8 @@ type Builder struct {
 	Fs  afero.Fs
 	// Step is told each step as it starts. Nil tells nobody.
 	Step func(step string)
-	// Pulls reads the open pull requests, the ones there are to build.
-	Pulls *Pulls
+	// GitHub reads the open pull requests, the ones there are to build.
+	GitHub *github.Client
 
 	// One build at a time in the copy: a build that was stopped can take
 	// a moment to end, and the next must not fetch under it.
@@ -93,12 +93,10 @@ type Built struct {
 // names the build it holds, so the app holds either the same way.
 func (b Built) DownloadedPath() string { return b.App }
 
-var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
-
 // Ref is the git ref a channel's newest commit is at: main's branch, or
 // the head GitHub keeps for every pull request. A pull request from a fork
 // has one too, so the app builds a pull request only once GitHub's API
-// says its branch is in this repository, see Pulls.
+// says its branch is in this repository, see github.Pull.
 func Ref(channel string) (string, error) {
 	if !updates.ValidChannel(channel) {
 		return "", fmt.Errorf("%q is not a channel", channel)
@@ -124,12 +122,12 @@ func (b *Builder) Newest(ctx context.Context, channel string) (string, error) {
 	return remoteCommit(out, ref)
 }
 
-// Open is the open pull requests, see Pulls.
-func (b *Builder) Open(ctx context.Context) ([]Pull, error) {
-	if b.Pulls == nil {
+// Open is the open pull requests, see github.Client.Open.
+func (b *Builder) Open(ctx context.Context) ([]github.Pull, error) {
+	if b.GitHub == nil {
 		return nil, errors.New("this build does not read the open pull requests")
 	}
-	return b.Pulls.Open(ctx)
+	return b.GitHub.Open(ctx)
 }
 
 // remoteCommit reads the commit of ref from what git ls-remote said, which
@@ -137,7 +135,7 @@ func (b *Builder) Open(ctx context.Context) ([]Pull, error) {
 func remoteCommit(out []byte, ref string) (string, error) {
 	for line := range strings.SplitSeq(string(out), "\n") {
 		commit, name, ok := strings.Cut(strings.TrimSpace(line), "\t")
-		if ok && name == ref && fullCommit.MatchString(commit) {
+		if ok && name == ref && github.FullCommit.MatchString(commit) {
 			return commit, nil
 		}
 	}
@@ -155,7 +153,7 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 	if err != nil {
 		return Built{}, err
 	}
-	if !fullCommit.MatchString(commit) {
+	if !github.FullCommit.MatchString(commit) {
 		return Built{}, fmt.Errorf("%q is not a commit", commit)
 	}
 	b.step(StepFetch)
@@ -220,7 +218,7 @@ func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 	}
 	out, err := git("rev-parse", "HEAD")
 	got := string(bytes.TrimSpace(out))
-	if err != nil || !fullCommit.MatchString(got) {
+	if err != nil || !github.FullCommit.MatchString(got) {
 		return "", fmt.Errorf("git did not say which commit it checked out: %v: %s", err, Last(out))
 	}
 	return got, nil
