@@ -5,9 +5,9 @@
 // turn, as the decision record of 15 December 2026 lays out, see
 // docs/decisions/2026-12-15-research-on-a-story.md.
 //
-// The app holds the cycle and the model only reads a page, rewrites the
-// file and asks. Every fact names the page that states it, in the page's
-// own words, and progress is counted by the facts and the answers a turn
+// The app holds the cycle and the model only reads a page, sorts its
+// facts into the file and asks. Every fact names the page that states
+// it, in the page's own words, and progress is counted by the facts and the answers a turn
 // adds, never judged by the model.
 package research
 
@@ -88,10 +88,12 @@ type Run struct {
 }
 
 // Turn is what one turn did, for the log: counts, never text. Archive
-// is how many leads the archive put on the frontier in the turn.
+// is how many leads the archive put on the frontier in the turn, Dropped
+// how many facts the model dropped from the file as it sorted the new
+// ones in, and Cut how many the app cut when it dropped too few.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Facts, Closed, Archive int
-	Explore                                           bool
+	Turn, Pages, Dead, Failed, Facts, Closed, Archive, Dropped, Cut int
+	Explore                                                         bool
 }
 
 // Counts is what a run did, and why it stopped.
@@ -295,15 +297,14 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			st.deadAt[host(p.lead.Link)]++
 		}
 	}
-	added := 0
 	if len(pool) > 0 {
 		r.doing(StepSorting, "")
-		var err error
-		if added, err = r.narrow(ctx, st, pool); err != nil {
+		got, err := r.narrow(ctx, st, pool, answers)
+		if err != nil {
 			return t, err
 		}
+		t.Facts, t.Dropped, t.Cut = got.added, got.dropped, got.cut
 	}
-	t.Facts = added
 	t.Closed = st.answer(answers)
 	r.doing(StepPlanning, "")
 	closed, err := r.ask(ctx, st)
