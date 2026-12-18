@@ -49,7 +49,7 @@ func Find(pulls []Pull, channel string) (Pull, bool) {
 // Open is the open pull requests, the newest first. A key GitHub refuses
 // is left out and they are asked for with none.
 func (c *Client) Open(ctx context.Context) ([]Pull, error) {
-	data, err := c.get(ctx, "pulls?state=open&per_page=100", "the open pull requests", true)
+	data, err := c.get(ctx, "pulls?state=open&per_page=100", "the open pull requests")
 	if err != nil {
 		return nil, err
 	}

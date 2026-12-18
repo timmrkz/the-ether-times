@@ -1,11 +1,10 @@
-// Package github reads what is happening on GitHub from its REST API:
-// which pull requests are open, what became of one, and whether a
-// commit's build is on its way. The app asks it on every look of the
-// Updates page, with the GitHub token from Settings, whose calls are the
-// user's and not the workflows'. Before, publish.yml read all of it on
-// every start and end of a build and wrote it into the channel list, and
-// on 18 December 2026 that used up the workflows' calls. See
-// docs/decisions/2026-12-18-the-app-asks-github.md.
+// Package github reads what is happening on GitHub from its REST API,
+// for now which pull requests are open, with the GitHub token from
+// Settings, whose calls are the user's and not the workflows'. The app
+// owns one Client, for both ways of updating. Before, publish.yml read
+// what is happening on every start and end of a build and wrote it into
+// the channel list, and on 18 December 2026 that used up the workflows'
+// calls. See docs/decisions/2026-12-18-the-app-asks-github.md.
 //
 // Every answer is untrusted, read by a parser made for it and fuzzed.
 // Nothing here says what may be installed: that is still only a build
@@ -29,10 +28,12 @@ import (
 // With a key it asks on every call, naming the answer it has with
 // If-None-Match, and GitHub counts an answer of no change against no
 // limit when the request carries the key. Without one GitHub allows an
-// address 60 calls an hour and the app looks every minute, so only the
-// open pull requests are asked for, and an answer is used again for
-// anonymousEvery. A key GitHub refuses, one that has expired, is left
-// out there, so the list goes on while the key in Settings is renewed.
+// address 60 calls an hour and the app looks every minute, so an answer
+// is used again for anonymousEvery. A key GitHub refuses, one that has
+// expired, is left out, so the list goes on while the key in Settings is
+// renewed. It may be asked from several goroutines at once, and holds its
+// lock only while it reads or keeps an answer, never while GitHub answers,
+// so one slow answer does not hold up another.
 type Client struct {
 	// API is the repository in GitHub's API,
 	// https://api.github.com/repos/ and its owner and name.
@@ -65,10 +66,6 @@ const anonymousEvery = 2 * time.Minute
 // about 1 MB.
 const maxAnswer = 8 << 20
 
-// ErrNoKey is the answer to what is only asked with a key, when there is
-// none or GitHub refused it.
-var ErrNoKey = errors.New("no GitHub token in Settings")
-
 // errRefused is GitHub's answer to a key it does not take.
 var errRefused = errors.New("GitHub refused the key")
 
@@ -79,24 +76,15 @@ var FullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // updates.Repository in the app.
 func RepoOf(address string) string { return strings.TrimPrefix(address, "https://github.com/") }
 
-// get is what GitHub answers at path, under API. With anonymous a key
-// that is missing or refused asks with none, without it that is ErrNoKey.
-// what names the answer in an error.
-func (c *Client) get(ctx context.Context, path, what string, anonymous bool) ([]byte, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+// get is what GitHub answers at path, under API, with the key or, when
+// GitHub refuses it, with none. what names the answer in an error.
+func (c *Client) get(ctx context.Context, path, what string) ([]byte, error) {
 	key := ""
 	if c.Key != nil {
 		key = strings.TrimSpace(c.Key())
 	}
-	if key == "" && !anonymous {
-		return nil, ErrNoKey
-	}
 	data, err := c.ask(ctx, path, what, key)
 	if errors.Is(err, errRefused) && key != "" {
-		if !anonymous {
-			return nil, fmt.Errorf("%w: %w", ErrNoKey, err)
-		}
 		return c.ask(ctx, path, what, "")
 	}
 	return data, err
@@ -104,7 +92,9 @@ func (c *Client) get(ctx context.Context, path, what string, anonymous bool) ([]
 
 func (c *Client) ask(ctx context.Context, path, what, key string) ([]byte, error) {
 	now := c.Now()
+	c.mu.Lock()
 	before, read := c.seen[path]
+	c.mu.Unlock()
 	if key == "" && read && before.key == "" && now.Sub(before.at) < anonymousEvery {
 		return before.data, nil
 	}
@@ -128,7 +118,7 @@ func (c *Client) ask(ctx context.Context, path, what, key string) ([]byte, error
 	switch {
 	case resp.StatusCode == http.StatusNotModified && read && before.key == key:
 		before.at = now
-		c.seen[path] = before
+		c.keep(path, before)
 		return before.data, nil
 	case resp.StatusCode == http.StatusUnauthorized:
 		return nil, fmt.Errorf("%w: GitHub answered %s to %s", errRefused, resp.Status, what)
@@ -142,27 +132,30 @@ func (c *Client) ask(ctx context.Context, path, what, key string) ([]byte, error
 	if len(data) > maxAnswer {
 		return nil, fmt.Errorf("GitHub's answer to %s is larger than any it sends", what)
 	}
-	if c.seen == nil {
-		c.seen = map[string]answer{}
-	}
-	c.seen[path] = answer{data: data, etag: resp.Header.Get("ETag"), key: key, at: now}
-	c.forget()
+	c.keep(path, answer{data: data, etag: resp.Header.Get("ETag"), key: key, at: now})
 	return data, nil
 }
 
-// maxSeen is the most answers kept. Each commit pushed is another address
-// of its build, so an app left open for days would keep them all.
-const maxSeen = 64
-
-// forget drops the answers read longest ago beyond maxSeen.
-func (c *Client) forget() {
+// keep keeps an answer, and drops the ones read longest ago beyond
+// maxSeen.
+func (c *Client) keep(path string, a answer) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.seen == nil {
+		c.seen = map[string]answer{}
+	}
+	c.seen[path] = a
 	for len(c.seen) > maxSeen {
 		oldest := ""
-		for path, a := range c.seen {
-			if oldest == "" || a.at.Before(c.seen[oldest].at) {
-				oldest = path
+		for p, kept := range c.seen {
+			if oldest == "" || kept.at.Before(c.seen[oldest].at) {
+				oldest = p
 			}
 		}
 		delete(c.seen, oldest)
 	}
 }
+
+// maxSeen is the most answers kept. Each commit pushed is another address
+// of its build, so an app left open for days would keep them all.
+const maxSeen = 64

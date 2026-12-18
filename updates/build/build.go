@@ -72,8 +72,6 @@ type Builder struct {
 	Fs  afero.Fs
 	// Step is told each step as it starts. Nil tells nobody.
 	Step func(step string)
-	// GitHub reads the open pull requests, the ones there are to build.
-	GitHub *github.Client
 
 	// One build at a time in the copy: a build that was stopped can take
 	// a moment to end, and the next must not fetch under it.
@@ -120,14 +118,6 @@ func (b *Builder) Newest(ctx context.Context, channel string) (string, error) {
 		return "", fmt.Errorf("git could not ask GitHub for the newest commit: %w: %s", err, Last(out))
 	}
 	return remoteCommit(out, ref)
-}
-
-// Open is the open pull requests, see github.Client.Open.
-func (b *Builder) Open(ctx context.Context) ([]github.Pull, error) {
-	if b.GitHub == nil {
-		return nil, errors.New("this build does not read the open pull requests")
-	}
-	return b.GitHub.Open(ctx)
 }
 
 // remoteCommit reads the commit of ref from what git ls-remote said, which

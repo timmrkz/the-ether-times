@@ -136,7 +136,7 @@ moves into the publish job that just uploaded.
 ```
 interface   Updates page: the channels, Building, Failed, Conflicts, Merged or closed
 app         cmd/ethertimes-app: puts the entries and GitHub's answers together
-updates     updates (a channel's signed entry)    updates/github (Pulls, Pull, Coming)
+updates     updates (a channel's signed entry)    updates/github (Client: Open, State, Coming)
 outside     the release dev, its downloads        api.github.com, the user's token
 ```
 
@@ -165,21 +165,27 @@ being built.
 
 ## What follows
 
-- Cost: three pull requests. First `updates/github`, with its readers
-  and their tests, used by Build on this Mac as before. Then the app
-  takes its channels and facts from GitHub and its entries by their
-  address, in both modes. Last, publish runs only at a build's end and
-  stops writing the list. In that order, since every app built before
-  the second reads only the list. The list is still written until the
-  user runs a build of the second, and the third takes it away.
+- Cost: four pull requests. First `updates/github`, the client the app
+  owns, with the reader of the open pull requests moved into it, used by
+  Build on this Mac as before. Then, since that first step spares no
+  call, `publish.yml` runs its read and its list one at a time, a run
+  waiting replaced by a newer one, which cuts a burst's runs at once and
+  loses nothing, every run doing all that is left to do. Then the app
+  takes its channels and facts from GitHub, with `State` and `Coming`
+  beside the reader and their caller, and its entries by their address,
+  in both modes. Last, publish runs only at a build's end and stops
+  writing the list, and `becameOf` goes with it, so the rule of a
+  build's state lives in one place. In that order, since every app built
+  before the third reads only the list. The list is still written until
+  the user runs a build of the third, and the fourth takes it away.
 - Buys: about a third of the calls per build or fewer, far fewer in a
   burst, and one job less per run. Building shows the moment GitHub
   creates the run. One rule for a build's state, not two, and no copy to
   go stale, as the list did on 14 December.
 - Costs the user: Updates needs the GitHub token in Settings to say a
-  build is coming. An app built before the second pull request finds no
-  updates once the third is merged, so the user takes the second before
-  the third merges.
+  build is coming. An app built before the third pull request finds no
+  updates once the fourth is merged, so the user takes the third before
+  the fourth merges.
 - Security: the same. What is installed is still only an entry signed
   with the update key, its claim naming its channel, read as today. The
   facts were never signed and came from the same API, now read by the

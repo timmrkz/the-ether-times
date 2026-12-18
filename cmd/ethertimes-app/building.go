@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +38,7 @@ var buildPath = []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/local/go/b
 // and the Mac has what a build needs, see canBuildHere. key is the GitHub
 // token from Settings, which the open pull requests are read with, ""
 // when there is none.
-func (c *updating) setUpBuilds(exe string, key func() string) {
+func (c *updating) setUpBuilds(exe string) {
 	// A mode kept from before, on a Mac that has since lost a tool, is
 	// GitHub's until the tool is back.
 	defer func() {
@@ -63,13 +62,6 @@ func (c *updating) setUpBuilds(exe string, key func() string) {
 		Run:    programs{tool.Runner{Group: true}},
 		Fs:     afero.NewOsFs(),
 		Step:   c.stepped,
-		GitHub: &github.Client{
-			API:  githubAPI + "/repos/" + github.RepoOf(updates.Repository),
-			Repo: github.RepoOf(updates.Repository),
-			HTTP: &http.Client{Timeout: 30 * time.Second},
-			Key:  key,
-			Now:  time.Now,
-		},
 	}
 	if !canBuildHere(b) {
 		return
@@ -77,9 +69,6 @@ func (c *updating) setUpBuilds(exe string, key func() string) {
 	c.builder = b
 	c.state.CanBuild = true
 }
-
-// githubAPI is GitHub's REST API, which says which pull requests are open.
-const githubAPI = "https://api.github.com"
 
 // programs starts a build's programs, git, make and ditto, through the
 // engine's one runner, each in a group of its own, so a build that is
