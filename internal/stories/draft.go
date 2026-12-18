@@ -355,8 +355,10 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	user.WriteString(anglesAsked(angles))
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
-	user.WriteString("\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n")
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}}
+	// An ask again puts what it adds before it too, see Ask.add.
+	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
+	user.WriteString(last)
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}, last: last}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -819,13 +821,13 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 		asked++
 		if len(drafts) > 0 {
-			a.User += kept(drafts)
+			a = a.add(kept(drafts))
 		}
 		if len(copies) > 0 {
-			a.User += repeated
+			a = a.add(repeated)
 		}
 		if len(echo) > 0 {
-			a.User += echoesSaid(echo)
+			a = a.add(echoesSaid(echo))
 		}
 		// Fitted here, the one door a drafting goes through, once its
 		// thinking and what an ask again adds are known.
