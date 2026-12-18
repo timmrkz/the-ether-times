@@ -54,7 +54,7 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 			t.Errorf("%q gave %+v, %v: want %+v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "   ", "@example_client", "/ethereum", "@vitalik.eth", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "geth", "Ethereum protocol upgrades", "search:"} {
+	for _, bad := range []string{"", "   ", "@example_client", "/ethereum", "@vitalik.eth", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678", "geth", "Ethereum protocol upgrades", "search:"} {
 		if got, err := kinds.Recognise(bad); err == nil {
 			t.Errorf("%q was taken as %+v", bad, got)
 		}
