@@ -115,7 +115,14 @@
 
 {#if handOver}
   <span class="split">
-    {#if t?.earlier && !gone}
+    {#if t?.earlier && !gone && step === "email copied"}
+      <!-- An earlier brief whose email was copied and whose day went by
+           before it was marked sent: Mark sent still reaches it, see
+           store.carryQueued, which leaves its stories with it. -->
+      <button disabled={!!preview.handing} onclick={() => hand("mark")}
+        >{preview.handing ? handBusy[preview.handing] : handLabels.mark}</button
+      >
+    {:else if t?.earlier && !gone}
       <button disabled>Not sent</button>
     {:else if gone && t?.brief}
       <button disabled>{publishWords(step, link, false)}</button>

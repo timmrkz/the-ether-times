@@ -893,7 +893,11 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // out, its day over, the stories it took in were sent to nobody, so
 // they come too, queued on top of Queued in the brief's order, done
 // where they were done: Tim takes in again what still counts, and
-// nothing reaches the new brief without his hand, see Brief.Over. The same news keeps one story ID
+// nothing reaches the new brief without his hand, see Brief.Over. A
+// brief whose email was copied for Substack may have gone out there
+// before the app heard of it, so its stories stay with it, never sent
+// twice: Mark sent, or the next Collect's look at the feed, settles it
+// on its own day. The same news keeps one story ID
 // across briefs, so grouping joins the new items of a queued story's
 // news to it. Only the store writes it, as it starts next: nothing above
 // it knows a story came from the brief before, as Tim asked on 14
@@ -903,7 +907,7 @@ func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
 	var unsent []string
-	if !last.Out() {
+	if !last.Out() && last.Step != StepEmailCopied {
 		unsent = last.Order
 	}
 	for _, st := range last.Stories {

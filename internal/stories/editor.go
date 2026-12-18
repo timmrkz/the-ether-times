@@ -195,6 +195,30 @@ func Current(st *store.Store) (string, error) {
 	return "", nil
 }
 
+// Copied is the ID of every brief whose email was copied for Substack
+// and that is not marked sent, newest first: the newest, and those its
+// day left behind since the last brief that went out, see store.Brief.Over.
+func Copied(st *store.Store) ([]string, error) {
+	ids, err := st.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	var copied []string
+	for i := len(ids) - 1; i >= 0; i-- {
+		b, err := st.Brief(ids[i])
+		if err != nil {
+			return copied, err
+		}
+		if b.Out() {
+			break
+		}
+		if b.Step == store.StepEmailCopied {
+			copied = append(copied, b.ID)
+		}
+	}
+	return copied, nil
+}
+
 // briefsBefore reads the briefs before id, newest first: at most n, and
 // only those that went out when sent says so.
 func briefsBefore(st *store.Store, id string, n int, sent bool) ([]store.Brief, error) {

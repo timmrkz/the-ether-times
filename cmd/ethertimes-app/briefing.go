@@ -588,7 +588,7 @@ type Marked struct {
 // MarkSent marks the brief sent once the publication's feed shows the
 // post, or anyway when Tim said so after the feed did not.
 func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
-	id, err := s.handed()
+	id, err := s.marked()
 	if err != nil {
 		return Marked{}, err
 	}
@@ -606,6 +606,18 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 	return Marked{Preview: p, Missing: missing}, err
 }
 
+// marked is the brief Mark sent is for: the one Today shows when its
+// email was copied, even an earlier one whose day went by before it was
+// marked sent, see store.Brief.Over, or else the newest.
+func (s *EtherTimes) marked() (string, error) {
+	if id := s.shown(); id != "" {
+		if b, err := s.store.data.Brief(id); err == nil && b.Step == istore.StepEmailCopied {
+			return id, nil
+		}
+	}
+	return s.handed()
+}
+
 // substackFinder is the feed Mark sent reads, the publication's by
 // Settings unless a test hands in its own.
 func (s *EtherTimes) substackFinder() publish.Finder {
@@ -615,21 +627,28 @@ func (s *EtherTimes) substackFinder() publish.Finder {
 	return substack.Feed{Client: sources.Client(), Host: s.substackHost}
 }
 
-// sentFromSubstack marks the newest brief sent, before a collection,
-// when its email was copied and the feed shows the post: Tim sent it
-// and did not press Mark sent. A brief the feed does not show stays as
-// it is, and the collection adds to it.
+// sentFromSubstack marks a brief sent, before a collection, when its
+// email was copied and the feed shows the post: Tim sent it and did not
+// press Mark sent. That is the newest brief, or one its day left behind,
+// see stories.Copied. A brief the feed does not show stays as it is: the
+// collection adds to it on its own day, and starts the next brief on a
+// later one, without its stories, see store.Brief.Over.
 func (s *EtherTimes) sentFromSubstack(ctx context.Context) {
-	id := s.current()
-	b, err := s.store.data.Brief(id)
-	if id == "" || err != nil || b.Step != istore.StepEmailCopied {
+	ids, err := stories.Copied(s.store.data)
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "brief").Err(err).Msg("the briefs could not be read")
+	}
+	if len(ids) == 0 {
 		return
 	}
-	if _, err := s.publisher().MarkSent(ctx, id, s.substackFinder(), false); err != nil {
-		theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
-		return
+	feed := s.substackFinder()
+	for _, id := range ids {
+		if _, err := s.publisher().MarkSent(ctx, id, feed, false); err != nil {
+			theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
+			continue
+		}
+		theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
 	}
-	theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
 }
 
 // copyRich puts html on the clipboard with text beside it, for a paste

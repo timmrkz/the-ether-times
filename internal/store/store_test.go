@@ -640,6 +640,40 @@ func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	}
 }
 
+// A brief whose email was copied for Substack may have gone out there
+// before the app heard, so when its day is over the next brief starts
+// without the stories it took in, only those queued: nothing is sent
+// twice, report of 18 December 2026.
+func TestABriefCopiedForSubstackKeepsItsStoriesWhenLeftBehind(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", At: at}, {ID: "c", At: at}}
+		b.Stories = []Story{{ID: "in", Items: []string{"a"}, State: StateBrief}, {ID: "waits", Items: []string{"c"}, State: StateQueued}}
+		b.Order = []string{"in"}
+		b.Hand = map[string][]string{StateQueued: {"waits"}}
+		b.Step = StepEmailCopied
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, opened, err := s.BriefToCollect(time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, st := range next.Stories {
+		ids = append(ids, st.ID)
+	}
+	if !opened || !slices.Equal(ids, []string{"waits"}) || !slices.Equal(next.Hand[StateQueued], []string{"waits"}) {
+		t.Errorf("the next brief opened %v with stories %v, Queued %v: want only the queued one", opened, ids, next.Hand[StateQueued])
+	}
+}
+
 // A story Tim queued is in the next brief whole, still queued, with its
 // items, note, drafts and Queued's order. The rest of the brief that went out stays
 // there.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -427,5 +428,73 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	}
 	if kit.sends != 0 || len(kit.posts) != 0 {
 		t.Errorf("Kit was asked for %d posts and %d sends", len(kit.posts), kit.sends)
+	}
+}
+
+// A brief copied for Substack whose day went by before it was marked
+// sent stays behind with its stories, and is still marked sent: by the
+// next collection's look at the feed, or by Mark sent with it shown on
+// Today, report of 18 December 2026.
+func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
+	for _, by := range []string{"collect", "mark sent"} {
+		t.Run(by, func(t *testing.T) {
+			s, kit := publishingWith(t)
+			if err := s.store.data.Update(func(d *istore.Data) error {
+				if err := d.SetSetting(istore.SendThrough, []byte(`"substack"`), time.Now()); err != nil {
+					return err
+				}
+				return d.SetSetting(istore.SubstackAddress, []byte(`"theethertimes.substack.com"`), time.Now())
+			}); err != nil {
+				t.Fatal(err)
+			}
+			s.clipboard = func(string) bool { return true }
+			s.richClipboard = func(string, string) bool { return true }
+			s.web = func(string) error { return nil }
+			feed := &substackFeed{}
+			s.substackFeed = feed
+			if _, err := s.CopySubject(); err != nil {
+				t.Fatal(err)
+			}
+			p, err := s.CopyEmail()
+			if err != nil {
+				t.Fatal(err)
+			}
+			copied := p.Brief
+			// The next day's Collect: the feed does not show it yet.
+			s.sentFromSubstack(context.Background())
+			b, _ := s.store.data.Brief(copied)
+			next, opened, err := s.store.data.BriefToCollect(b.Day().Add(36 * time.Hour))
+			if err != nil || !opened {
+				t.Fatalf("the next day opened no brief: %v", err)
+			}
+			for _, st := range next.Stories {
+				if slices.Contains(b.Order, st.ID) {
+					t.Errorf("story %s of the copied brief came into the next as unsent", st.ID)
+				}
+			}
+			feed.mu.Lock()
+			feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
+			feed.mu.Unlock()
+			if by == "collect" {
+				s.sentFromSubstack(context.Background())
+			} else {
+				if _, err := s.ShowBrief(copied); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.MarkSent(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b, _ = s.store.data.Brief(copied)
+			if b.Step != istore.StepSent || b.Link != "https://theethertimes.substack.com/p/one" {
+				t.Errorf("the brief left behind is %q with %q, want sent with its page", b.Step, b.Link)
+			}
+			if n, _ := s.store.data.Brief(next.ID); n.Out() {
+				t.Error("the next brief was marked sent")
+			}
+			if kit.sends != 0 {
+				t.Errorf("Kit was asked for %d sends", kit.sends)
+			}
+		})
 	}
 }

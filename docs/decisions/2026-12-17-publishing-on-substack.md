@@ -99,3 +99,10 @@ It would be wrong if Substack's editor dropped the links or headings of
 the pasted email, if `/publish/post?type=newsletter` stopped opening a
 new post, or if the feed came to name posts by something other than the
 title they were sent under.
+
+A brief whose email was copied may have gone out on Substack before the
+app hears of it. When its day is over, see `Brief.Over`, the next brief
+starts without the stories it took in, so none is sent twice, and Mark
+sent and the next Collect's look at the feed still reach it on its own
+day. A brief copied but never sent keeps its stories there, and Tim
+queues back what still counts.
