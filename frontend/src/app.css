@@ -1068,13 +1068,13 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   overflow: auto;
 }
 
-/* The letters a search found, see Marked.svelte. The room it takes on
-   either side is given back, so a word marked is as wide as unmarked. */
+/* The letters a search found, see Marked.svelte. A shadow widens the
+   mark by a pixel on either side without taking room, so a word marked is
+   as wide as unmarked, and two marks keep the space between them. */
 mark {
-  padding: 0 1px;
-  margin: 0 -1px;
   border-radius: 2px;
   background: var(--found);
+  box-shadow: 0 0 0 1px var(--found);
   color: var(--on-found);
 }
 

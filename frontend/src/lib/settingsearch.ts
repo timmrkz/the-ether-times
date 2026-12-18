@@ -4,16 +4,21 @@
 // Substack setting.
 //
 // A row answers by its name, by a choice in its list, by the choice it
-// has, or by the area of shortcuts it stands under, each the way a list
-// answers its search field, see match.ts. The words behind its info mark
-// answer only when they hold what was typed, see heldAt. An area whose
-// head answers, or whose own info mark's words do, shows whole. Nothing
-// typed shows everything.
+// has, or by the area of shortcuts it stands under, and an area whose
+// head answers shows whole. Three ways of answering are tried in turn,
+// and the first that finds anything is the one the search shows and
+// marks, so what is marked is always why it shows:
 //
-// Where any setting holds what was typed as it stands, only those show:
-// the letters picked out in order are for a word typed wrong, and theme
-// found Fix the main source's link by them, beside Theme.
-import { heldAt, matchedAt } from "./match";
+// - exact: a name holds what was typed as it stands,
+// - notes: the words behind an info mark hold it from the start of a
+//   word, see heldAt, lighting the mark, and an area's own mark shows it
+//   whole,
+// - fuzzy: a name holds the letters typed in order, as a list answers
+//   its search field, see match.ts, for a word typed wrong.
+//
+// Names come first, as theme found Fix the main source's link by its
+// letters and key every shortcut by the words of its note.
+import { containedAt, heldAt, matchedAt } from "./match";
 import { FIXED, MAC_DEFAULTS, NUMBERED, NUMBERED_ID, SHORTCUTS, fixedId } from "./shortcuts";
 
 export type SearchRow = {
@@ -30,62 +35,67 @@ export type SearchRow = {
 
 export type SearchArea = { id: string; head: string; note?: string; rows: SearchRow[] };
 
+export type Mode = "exact" | "notes" | "fuzzy";
+
 export type Found = {
   searching: boolean;
-  // How many rows show.
+  mode: Mode;
+  // How many rows show, an area that shows whole with no rows of its own
+  // counting as one.
   count: number;
   area: (id: string) => boolean;
   row: (area: string, id: string) => boolean;
 };
 
-export function rowAnswers(row: SearchRow, typed: string, exact = false): boolean {
-  const by = (text: string | undefined) => !!text && answers(text, typed, exact);
-  return (
-    by(row.name) ||
-    by(row.chosen) ||
-    by(row.group) ||
-    (row.choices ?? []).some(by) ||
-    (!!row.note && heldAt(row.note, typed) !== null)
-  );
+// Which letters of a text a search marks: of a name in exact and fuzzy,
+// of the words behind an info mark in notes, and nothing otherwise.
+export function marksOf(text: string, typed: string, mode: Mode, note = false): number[] | null {
+  if (typed.trim() === "" || !text) return null;
+  if (note) return mode === "notes" ? heldAt(text, typed) : null;
+  if (mode === "exact") return containedAt(text, typed);
+  return mode === "fuzzy" ? matchedAt(text, typed) : null;
 }
 
-// Whether a name answers, as it stands when exact.
-function answers(text: string, typed: string, exact: boolean): boolean {
-  return exact ? text.toLowerCase().includes(typed.trim().toLowerCase().replace(/\s+/g, " ")) : matchedAt(text, typed) !== null;
+const answers = (text: string | undefined, typed: string, mode: Mode, note = false) =>
+  !!text && marksOf(text, typed, mode, note) !== null;
+
+export function rowAnswers(row: SearchRow, typed: string, mode: Mode): boolean {
+  if (mode === "notes") return answers(row.note, typed, mode, true);
+  return [row.name, row.chosen, row.group, ...(row.choices ?? [])].some((t) => answers(t, typed, mode));
 }
 
 export function search(areas: SearchArea[], typed: string): Found {
   const searching = typed.trim() !== "";
   if (!searching) {
-    return { searching, count: areas.reduce((n, a) => n + a.rows.length, 0), area: () => true, row: () => true };
+    return {
+      searching,
+      mode: "exact",
+      count: areas.reduce((n, a) => n + (a.rows.length || 1), 0),
+      area: () => true,
+      row: () => true,
+    };
   }
-  const found = (exact: boolean) => {
+  for (const mode of ["exact", "notes", "fuzzy"] as const) {
     const shown = new Map<string, Set<string>>();
     let count = 0;
     for (const a of areas) {
-      const whole = answers(a.head, typed, exact) || (!!a.note && heldAt(a.note, typed) !== null);
-      const rows = a.rows.filter((r) => whole || rowAnswers(r, typed, exact));
+      const whole = mode === "notes" ? answers(a.note, typed, mode, true) : answers(a.head, typed, mode);
+      const rows = a.rows.filter((r) => whole || rowAnswers(r, typed, mode));
       if (!whole && rows.length === 0) continue;
       shown.set(a.id, new Set(rows.map((r) => r.id)));
-      count += rows.length;
+      count += rows.length || 1;
     }
-    return { shown, count };
-  };
-  const exact = found(true);
-  const { shown, count } = exact.shown.size > 0 ? exact : found(false);
-  return {
-    searching,
-    count,
-    area: (id) => shown.has(id),
-    row: (area, id) => shown.get(area)?.has(id) ?? false,
-  };
+    if (shown.size > 0) {
+      return { searching, mode, count, area: (id) => shown.has(id), row: (area, id) => shown.get(area)?.has(id) ?? false };
+    }
+  }
+  return { searching, mode: "exact", count: 0, area: () => false, row: () => false };
 }
 
 // The choices of a list other than the one it has that answer, which the
 // row names under it, since they are out of sight until the list opens.
-export function otherChoices(choices: string[], chosen: string | undefined, typed: string): string[] {
-  if (typed.trim() === "") return [];
-  return choices.filter((c) => c !== chosen && matchedAt(c, typed) !== null);
+export function otherChoices(choices: string[], chosen: string | undefined, typed: string, mode: Mode): string[] {
+  return choices.filter((c) => c !== chosen && answers(c, typed, mode));
 }
 
 // Every tile of the shortcuts as a row, under the area of the app it

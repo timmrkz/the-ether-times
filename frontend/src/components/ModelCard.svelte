@@ -40,11 +40,7 @@
     room,
     list,
     children = undefined,
-    // What a search in Settings typed, marked in the head, the model
-    // chosen and the other models that answer it, see Choices.svelte.
-    found = "",
   }: {
-    found?: string;
     head: string;
     line: Line;
     install: Install;
@@ -90,14 +86,14 @@
       {/if}
     </span>
     <div class="words">
-      <span class="head"><Marked text={head} typed={found} /></span>
+      <span class="head"><Marked text={head} /></span>
       <span
         class="small line"
         class:muted={!line.tone}
         class:warn={line.tone === "warn"}
         class:error={line.tone === "err"}>{line.text}</span
       >
-      <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} typed={found} />
+      <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} />
     </div>
     {#if install.running}
       <button
@@ -124,7 +120,6 @@
       align="right"
       tone={line.state === "warn" || line.state === "err" ? line.state : undefined}
       disabled={!!install.running || install.starting}
-      {found}
     />
   </div>
   {@render children?.()}

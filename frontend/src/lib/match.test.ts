@@ -80,6 +80,12 @@ describe("heldAt", () => {
     expect(heldAt(note, "brln")).toBeNull();
   });
 
+  it("takes what was typed from the start of a word", () => {
+    expect(heldAt("The models folder", "odel")).toBeNull();
+    expect(heldAt("The models folder", "model")).toEqual([4, 5, 6, 7, 8]);
+    expect(heldAt("in English, then the language", "lang")).toEqual([21, 22, 23, 24]);
+  });
+
   it("takes no fewer than three letters", () => {
     expect(heldAt("Berlin time", "be")).toBeNull();
   });

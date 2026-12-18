@@ -62,13 +62,25 @@ export function matchedAt(name: string, typed: string): number[] | null {
 }
 
 // Where a longer text, like what an info mark explains, holds what was
-// typed, as it stands. Letters picked out of a long text in order would
-// answer almost anything, so these take it whole, and from three letters
-// on, as fewer are found in any text.
+// typed, as it stands and from the start of a word. Letters picked out of
+// a long text in order would answer almost anything, and so would a few
+// letters inside its words, so these take it whole, and from three
+// letters on, as fewer are found in any text.
 export function heldAt(text: string, typed: string): number[] | null {
-  const want = typed.trim().replace(/\s+/g, " ");
+  const want = typed.trim().replace(/\s+/g, " ").toLowerCase();
   if (want.length < 3) return null;
-  const at = text.toLowerCase().indexOf(want.toLowerCase());
+  const have = text.toLowerCase();
+  for (let at = have.indexOf(want); at >= 0; at = have.indexOf(want, at + 1)) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return run(at, want.length);
+  }
+  return null;
+}
+
+// Where a name holds what was typed as it stands, anywhere in it.
+export function containedAt(name: string, typed: string): number[] | null {
+  const want = typed.trim().replace(/\s+/g, " ").toLowerCase();
+  if (!want) return [];
+  const at = name.toLowerCase().indexOf(want);
   return at < 0 ? null : run(at, want.length);
 }
 

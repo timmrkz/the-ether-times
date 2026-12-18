@@ -33,9 +33,9 @@
   import Marked from "./Marked.svelte";
 
   // A search in Settings shows only the tiles it found, by the id
-  // shortcutRows in lib/settingsearch.ts gives each, and marks the
-  // letters typed, see Marked.svelte. An area with no tile found goes.
-  let { typed = "", shows = () => true }: { typed?: string; shows?: (id: string) => boolean } = $props();
+  // shortcutRows in lib/settingsearch.ts gives each, and marks what it
+  // found, see Marked.svelte. An area with no tile found goes.
+  let { shows = () => true }: { shows?: (id: string) => boolean } = $props();
   const fixed = $derived(FIXED.filter((f) => shows(fixedId(f.name))));
 
   // The tile waiting for its new key, and the key Escape keeps.
@@ -134,7 +134,7 @@
     {#if tiles.length > 0 || numbered}
     <section class="area">
       <div class="head">
-        <h3><Marked text={area} {typed} /></h3>
+        <h3><Marked text={area} /></h3>
         {#if says.length > 0}
           <p class="says">
             {#each says as x, i (i)}<span class={x.tone} role={x.tone === "muted" ? undefined : "status"}>{x.text}</span>{/each}
@@ -148,7 +148,7 @@
                colour of a warning until it has one again, after a restart too. -->
           <div class="tile" class:warn={!key} class:err={wrong === s.act}>
             {#if !key}<span class="mark" aria-hidden="true"><Icon name="warn" /></span>{/if}
-            <span class="name"><Marked text={s.name} {typed} /></span>
+            <span class="name"><Marked text={s.name} /></span>
             {#if key !== s.key}
               <button
                 class="quiet undo-mark"
@@ -176,7 +176,7 @@
              take a digit. -->
         {#if numbered}
           <div class="tile">
-            <span class="name"><Marked text={NUMBERED.name} {typed} /></span>
+            <span class="name"><Marked text={NUMBERED.name} /></span>
             <span class="caps">
               {#each NUMBERED.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
             </span>
@@ -189,11 +189,11 @@
 
   {#if fixed.length > 0}
   <section class="area">
-    <div class="head"><h3><Marked text={MAC_DEFAULTS} {typed} /></h3></div>
+    <div class="head"><h3><Marked text={MAC_DEFAULTS} /></h3></div>
     <div class="tiles">
       {#each fixed as f (f.name)}
         <div class="tile fixed">
-          <span class="name"><Marked text={f.name} {typed} /></span>
+          <span class="name"><Marked text={f.name} /></span>
           <span class="caps">
             {#each f.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
           </span>
