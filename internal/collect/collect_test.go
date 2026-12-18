@@ -159,6 +159,11 @@ func TestASecondCollectionFindsNothingNew(t *testing.T) {
 			t.Errorf("a step says %+v of its source", p.Last)
 		}
 		named = append(named, p.Last.Source)
+		// And the items it brought, as written, so the embedding model is
+		// asked about them while the other source is read, issue 191.
+		if len(p.New) != 2 || p.New[0].Source != p.Last.Source || p.New[1].Source != p.Last.Source {
+			t.Errorf("a step tells the new items %+v of source %d", p.New, p.Last.Source)
+		}
 	}
 	if slices.Sort(named); !slices.Equal(named, ids) {
 		t.Errorf("the steps named the sources %v, want %v", named, ids)
@@ -998,15 +1003,17 @@ func TestACollectionWaitsForRoomOnAHost(t *testing.T) {
 	var mu sync.Mutex
 	var order []string
 	col := &Collector{Store: st, Parallel: 2, PerHost: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
-		switch req.Source.Address {
-		case "https://same.example/one":
+		if req.Source.Address == "https://same.example/one" {
 			<-otherRead
-		case "https://other.example/feed":
-			close(otherRead)
 		}
 		mu.Lock()
 		order = append(order, req.Source.Address)
 		mu.Unlock()
+		// Said read only once it is in the order, or the source it lets
+		// go may be put there first.
+		if req.Source.Address == "https://other.example/feed" {
+			close(otherRead)
+		}
 		return sources.Result{}, nil
 	})}}}
 	if _, err := col.Collect(context.Background(), nil); err != nil {
