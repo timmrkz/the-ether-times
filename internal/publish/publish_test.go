@@ -280,33 +280,41 @@ func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
 	}
 }
 
-// A schedule taken back in the service leaves its post a draft there,
-// and the brief is open again, so it can be published.
-func TestAScheduleTakenBackOpensTheBriefAgain(t *testing.T) {
+// A send Kit took whose status still says draft, as an answer that lags
+// may, never opens the brief again, so it is never sent twice. Kit holds
+// the send time from the send on, and the decision log the publish line.
+func TestASendKitTookIsNeverOpenedAgain(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)
-	post, _, err := PostOf(st, &b)
+	post, _, err := PostAt(st, &b, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit := &shakyKit{status: StatusScheduled}
+	kit := &shakyKit{status: StatusDraft}
 	p := &Publisher{Store: st, Service: kit}
 	ctx := context.Background()
-	if _, err := p.Send(ctx, b.ID, now.Add(24*time.Hour), Version(post)); err != nil {
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ = st.Brief(b.ID); b.Step != store.StepScheduled {
-		t.Fatalf("a scheduled brief is %q", b.Step)
+	if b, err = p.Settle(ctx, b.ID); err != nil || !b.Out() {
+		t.Fatalf("a send Kit took left the brief %q, out %v, %v", b.Step, b.Out(), err)
 	}
-	kit.status = StatusDraft
-	if b, err = p.Settle(ctx, b.ID); err != nil || b.Out() {
-		t.Fatalf("a schedule taken back in Kit left the brief %q, %v", b.Step, err)
+	// The answer to the send was lost, and Kit still says draft, with
+	// the send time it took: Publish pressed again sends nothing.
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = store.StepSending; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err != nil {
+		t.Fatal(err)
+	}
+	if kit.sends != 1 || published(t, st, b.ID) != 1 {
+		t.Errorf("Kit sent %d times, %d publish lines, want 1 and 1", kit.sends, published(t, st, b.ID))
 	}
 }
 
-// A send the service stopped is never logged as published, nobody got
-// it, and the brief is open again with no post, so Publish asks first
-// and makes a new one rather than sending the stopped one again.
+// A send the service stopped is never logged as published and never
+// opened again: some readers may have it. Settle and Publish pressed
+// again both say why.
 func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)
@@ -322,15 +330,8 @@ func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
 	}
 	kit.status = StatusAborted
 	b, err = p.Settle(ctx, b.ID)
-	if !errors.Is(err, ErrAborted) {
-		t.Fatalf("a stopped send answered %v, want ErrAborted", err)
-	}
-	if b.Out() || b.Post != "" {
-		t.Errorf("a stopped send left the brief %q with post %q, want open with none", b.Step, b.Post)
-	}
-	// Publish pressed while the brief still said sending reads the same.
-	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step, b.Post = store.StepSending, "1"; return nil }); err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, ErrAborted) || !b.Out() {
+		t.Fatalf("a stopped send answered %v and left the brief %q, want ErrAborted and out", err, b.Step)
 	}
 	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); !errors.Is(err, ErrAborted) {
 		t.Fatalf("Publish of a stopped send answered %v, want ErrAborted", err)
