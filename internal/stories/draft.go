@@ -315,6 +315,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n"))
 	} else {
 		user.WriteString(sourcesText(s, items, names))
+		if dataStory(s, items) {
+			user.WriteString(numbersRule)
+		}
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
