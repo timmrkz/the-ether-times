@@ -194,7 +194,7 @@ It is built in four pull requests, each one self-contained:
   Connect works, and any app may claim the same scheme. The listener is
   there only while Connect waits, ten minutes at most, and takes only
   the answer with its own state.
-- It is less safe, by a bounded trade that waits for the user's yes: for
+- It is less safe, by a bounded trade the user said yes to on 18 December 2026: for
   up to ten minutes any program on the Mac, or a page in its browser,
   can reach that address, and the worst it can do is end the sign-in.
   The key file keeps a refresh token that posts as the user, mode 0600
