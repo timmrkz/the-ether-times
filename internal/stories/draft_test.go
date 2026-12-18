@@ -423,8 +423,8 @@ func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 	long := ask(50)
 	for _, want := range []string{
 		"does not follow Ethereum every day",
-		"Explain every term the reader may not know",
-		"or leave it out",
+		"Explain the one idea the story turns on",
+		"is left out, not explained",
 		"says something is important, essential or needed without saying why",
 		"Take that word from the items, or leave the name out",
 		"Facts about the news, its names, numbers, dates and claims, only as the items state them",
@@ -838,6 +838,36 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	// An angle the model made up is kept as none.
 	if strings.Join(got, ",") != "change,how,why," {
 		t.Errorf("the drafts were told %q, want change, how, why and none", got)
+	}
+}
+
+// A draft explains the one idea its story turns on, never a word a
+// reader of crypto news knows, and says what a thing the story names is
+// only as the items do, which the fact check checks: Tim asked to stop
+// explaining USDT on 14 December 2026, and 12 of Sky's 13 drafts of 17
+// December called its savings vault a reserve backing USDS, which the
+// fact check let through as background, issue 204.
+func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	draft := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 40, day, nil, nil, "", nil).System
+	for _, want := range []string{
+		"Explain the one idea the story turns on",
+		"Never explain what a reader of crypto news knows, like ETH, Bitcoin, stablecoins such as USDT",
+		"nor what the house style says they know",
+		"what a thing the story names is or does, a product, a vault, a token or an upgrade",
+		"the one idea a reader needs explained",
+	} {
+		if !strings.Contains(draft, want) {
+			t.Errorf("the drafting does not say %q:\n%s", want, draft)
+		}
+	}
+	if strings.Contains(draft, "Explain every term") {
+		t.Errorf("the drafting still asks to explain every term:\n%s", draft)
+	}
+	check := BackedAsk(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).System
+	if !strings.Contains(check, "what a thing the story names is or does, a product, a vault, a token or an upgrade, and what it is for, is a claim") {
+		t.Errorf("the fact check lets what the story's own things are through as background:\n%s", check)
 	}
 }
 
