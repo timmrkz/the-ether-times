@@ -126,8 +126,8 @@ func TestANewsSearchOfTheWindow(t *testing.T) {
 }
 
 // A result Exa dated in the future, like an event page dated the day of
-// the event, never moves the search's cursor past the moment it was
-// read. Before, the cursor stood in 2028, and every search after asked
+// the event, never moves the search's cursor: it stays after the newest
+// result dated before the search. Before, the cursor stood in 2028, and every search after asked
 // only for what is newer than that, found nothing and was paid for.
 // A cursor already past now, kept by an earlier build, reads from the
 // window again.
@@ -145,8 +145,8 @@ func TestADateAheadNeverStopsASearch(t *testing.T) {
 	if _, err := a.read("Devconnect", res.Cursor, b); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.bodies[1].StartPublishedDate; got != "2026-12-09T07:00:00.000Z" {
-		t.Errorf("the search after one dated 2028 starts at %s, want the moment of the first", got)
+	if got := a.bodies[1].StartPublishedDate; got != "2026-12-08T16:20:00.000Z" {
+		t.Errorf("the search after one dated 2028 starts at %s, want after the newest result dated before it", got)
 	}
 	ahead := sources.Cursor{After: time.Date(2028, 11, 1, 0, 0, 0, 0, time.UTC)}.String()
 	if _, err := a.read("Devconnect", ahead, b); err != nil {

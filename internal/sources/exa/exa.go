@@ -173,7 +173,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	next := sources.Cursor{After: cur.After}
 	for i := range items {
 		items[i].Source = req.Source.ID
-		next.PastUpto(items[i].At, now)
+		next.PastBy(items[i].At, now)
 	}
 	return sources.Result{Items: items, Cursor: next.String()}, nil
 }

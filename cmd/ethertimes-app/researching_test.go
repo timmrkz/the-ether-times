@@ -461,6 +461,55 @@ func TestResearchOfAStoryTakenBackOutEnds(t *testing.T) {
 	}
 }
 
+// A story taken back out and in again at once, while its ended research
+// still winds down, is researched again: work that was ended counts as
+// none.
+func TestAStoryTakenOutAndInAgainAtOnceIsResearched(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	rollup := mustToday(t, s).LeftOut[1].ID
+	var mu sync.Mutex
+	asks, first, unwind := 0, make(chan struct{}), make(chan struct{})
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"quote"`) {
+			mu.Lock()
+			asks++
+			n := asks
+			mu.Unlock()
+			if n == 1 {
+				close(first)
+				<-ctx.Done()
+				<-unwind
+				return "", context.Cause(ctx)
+			}
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.TakeIn(rollup); err != nil {
+		t.Fatal(err)
+	}
+	<-first
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TakeIn(rollup); err != nil {
+		t.Fatal(err)
+	}
+	close(unwind)
+	s.researchRuns.Wait()
+	mu.Lock()
+	again := asks
+	mu.Unlock()
+	if again < 2 {
+		t.Errorf("the story taken in again at once was not researched, %d asks", again)
+	}
+	if st, err := s.Story(rollup); err != nil || len(st.Cards) == 0 {
+		t.Errorf("the story taken in again at once has %d cards, %v", len(st.Cards), err)
+	}
+}
+
 // A story taken in that leaves the brief while it waits its turn, by
 // Undo, is not researched, and the story after it gets its turn at once.
 // Stories in the brief with no drafts as the app starts are no story an

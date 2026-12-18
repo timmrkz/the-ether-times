@@ -65,10 +65,11 @@ func (c Cursor) Upto(now time.Time) Cursor {
 	return c
 }
 
-// PastUpto moves the cursor past at, but never past now, see Upto.
-func (c *Cursor) PastUpto(at, now time.Time) {
-	if at.After(now) {
-		at = now
+// PastBy moves the cursor past at, when at is newer and not after now:
+// a date ahead of the read is a guess, and the cursor stays on the
+// newest date that can be true, see Upto.
+func (c *Cursor) PastBy(at, now time.Time) {
+	if !at.After(now) {
+		c.Past(at)
 	}
-	c.Past(at)
 }
