@@ -39,6 +39,15 @@ const MaxQuery = 300
 type Reader struct {
 	Client *http.Client
 	API    string
+	// Now is the time a search is read at, time.Now when nil.
+	Now func() time.Time
+}
+
+func (r Reader) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
 }
 
 // Search is what a source asks Exa.
@@ -125,7 +134,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if api == "" {
 		api = API
 	}
-	cur := sources.ParseCursor(req.Source.Cursor)
+	// Exa guesses when a page was published, at times a year ahead, so
+	// its dates never move the cursor past the moment of the search.
+	now := r.now()
+	cur := sources.ParseCursor(req.Source.Cursor).Upto(now)
 	from := cur.From(req.Since)
 	body := request{Query: search.Query, Type: "auto", Category: search.Category, NumResults: Results,
 		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z")}
@@ -161,7 +173,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	next := sources.Cursor{After: cur.After}
 	for i := range items {
 		items[i].Source = req.Source.ID
-		next.Past(items[i].At)
+		next.PastUpto(items[i].At, now)
 	}
 	return sources.Result{Items: items, Cursor: next.String()}, nil
 }

@@ -34,6 +34,9 @@ func fixture(t testing.TB, name string) []byte {
 
 var since = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
+// searched is when the tests search.
+var searched = time.Date(2026, 12, 9, 7, 0, 0, 0, time.UTC)
+
 type budget struct {
 	mu          sync.Mutex
 	room, spent int64
@@ -59,6 +62,9 @@ func (b *budget) Once(held, spent int64) { b.Spend(held, spent) }
 type api struct {
 	*httptest.Server
 	bodies []request
+	// answer is the fixture each search is answered with, news.json
+	// when "".
+	answer string
 }
 
 func serve(t *testing.T) *api {
@@ -75,7 +81,11 @@ func serve(t *testing.T) *api {
 			t.Errorf("the search sent %s", raw)
 		}
 		a.bodies = append(a.bodies, body)
-		_, _ = w.Write(fixture(t, "news.json"))
+		answer := a.answer
+		if answer == "" {
+			answer = "news.json"
+		}
+		_, _ = w.Write(fixture(t, answer))
 	}))
 	t.Cleanup(a.Close)
 	return a
@@ -85,7 +95,7 @@ func (a *api) read(address, cursor string, b sources.Budget) (sources.Result, er
 	c := sources.Client()
 	c.Transport = a.Client().Transport
 	src := store.Source{ID: 6, Kind: store.KindExa, Address: address, Cursor: cursor, State: store.Active}
-	return Reader{Client: c, API: a.URL}.Read(context.Background(), sources.Request{Source: src, Key: "exa-secret", Since: since, Budget: b})
+	return Reader{Client: c, API: a.URL, Now: func() time.Time { return searched }}.Read(context.Background(), sources.Request{Source: src, Key: "exa-secret", Since: since, Budget: b})
 }
 
 func TestANewsSearchOfTheWindow(t *testing.T) {
@@ -112,6 +122,38 @@ func TestANewsSearchOfTheWindow(t *testing.T) {
 	second, _ := a.read("Ethereum protocol upgrades", res.Cursor, b)
 	if a.bodies[1].StartPublishedDate != "2026-12-08T16:20:00.000Z" || len(second.Items) != 0 {
 		t.Errorf("the second search sent %+v and found %d: want it to start after the newest found", a.bodies[1], len(second.Items))
+	}
+}
+
+// A result Exa dated in the future, like an event page dated the day of
+// the event, never moves the search's cursor past the moment it was
+// read. Before, the cursor stood in 2028, and every search after asked
+// only for what is newer than that, found nothing and was paid for.
+// A cursor already past now, kept by an earlier build, reads from the
+// window again.
+func TestADateAheadNeverStopsASearch(t *testing.T) {
+	a := serve(t)
+	a.answer = "ahead.json"
+	b := &budget{room: store.Micros}
+	res, err := a.read("Devconnect", "", b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("%d items, want both", len(res.Items))
+	}
+	if _, err := a.read("Devconnect", res.Cursor, b); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.bodies[1].StartPublishedDate; got != "2026-12-09T07:00:00.000Z" {
+		t.Errorf("the search after one dated 2028 starts at %s, want the moment of the first", got)
+	}
+	ahead := sources.Cursor{After: time.Date(2028, 11, 1, 0, 0, 0, 0, time.UTC)}.String()
+	if _, err := a.read("Devconnect", ahead, b); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.bodies[2].StartPublishedDate; got != "2026-12-01T00:00:00.000Z" {
+		t.Errorf("a cursor kept in 2028 searched from %s, want the window's start", got)
 	}
 }
 
