@@ -60,7 +60,7 @@ type X struct {
 // ErrDuplicate is a post X refused as saying the same as one the
 // account made a moment ago: most likely this very post, made by a call
 // whose answer was lost. Find gives its ID.
-var ErrDuplicate = errors.New("X already has a post that says the same")
+var ErrDuplicate = publish.ErrDuplicate
 
 // Post posts text, as a reply to the post replyTo when it is not empty,
 // and gives the new post's ID. It cannot be taken back.

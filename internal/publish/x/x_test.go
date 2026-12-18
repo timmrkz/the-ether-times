@@ -410,3 +410,21 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// X as a network of publish: a post costs a post, or a post with a link
+// when X may take a word in it for one, and a look up the account and
+// the ten posts it reads.
+func TestXIsANetworkThatSaysWhatAPostCosts(t *testing.T) {
+	t.Parallel()
+	x := &X{}
+	if x.Name() != "x" || x.Cost("Fees fall on rollups.") != PostCost || x.Cost("Read ethereum.org first.") != LinkPostCost {
+		t.Errorf("X is %q, a post costs %d, one with a link %d", x.Name(), x.Cost("Fees fall on rollups."), x.Cost("Read ethereum.org first."))
+	}
+	if x.FindCost() != LookupCost+10*ReadCost {
+		t.Errorf("a look up costs %d", x.FindCost())
+	}
+	long := strings.Repeat("word ", 80)
+	if x.Fits(long) || !x.Fits(x.Fit(long)) || x.Fit("short") != "short" {
+		t.Errorf("a long post fits %v, cut %q", x.Fits(long), x.Fit(long))
+	}
+}

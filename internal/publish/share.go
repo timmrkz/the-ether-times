@@ -1,0 +1,237 @@
+package publish
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"ethertimes/internal/brief"
+	"ethertimes/internal/store"
+)
+
+// Network is a social network the brief is told on as a thread, post by
+// post, X in internal/publish/x. Every post it makes costs money, so it
+// says what each costs, and the thread holds that from the network's
+// monthly budget before the call.
+type Network interface {
+	// Name is the network as Brief.Threads and the budgets name it,
+	// store.PaidX for X.
+	Name() string
+	// Fits says whether text is one post as it is, and Fit cuts text to
+	// one post.
+	Fits(text string) bool
+	Fit(text string) string
+	// Cost is what posting text costs, and FindCost the most looking a
+	// post up costs, in millionths of a dollar.
+	Cost(text string) int64
+	FindCost() int64
+	// Post posts text, as a reply to replyTo when it is not empty, and
+	// gives its ID. It cannot be taken back. ErrDuplicate is a post the
+	// network refused as saying what the account said a moment ago.
+	Post(ctx context.Context, text, replyTo string) (string, error)
+	// Find gives the ID of the account's own post of text, the reply to
+	// replyTo when it is not empty, or "" for none.
+	Find(ctx context.Context, text, replyTo string) (string, error)
+}
+
+// Budget is a paid API's month, as collect.Budgets holds it for the
+// whole app: Hold sets aside up to most for one call, and Spend counts
+// what it cost and gives back the rest.
+type Budget interface {
+	Hold(most int64) int64
+	Spend(held, spent int64)
+}
+
+// ErrDuplicate is a post a network refused as saying the same as one the
+// account made a moment ago: most likely this very post, made by a call
+// whose answer was lost.
+var ErrDuplicate = errors.New("X already has a post that says the same")
+
+// errSpent is a thread its network's budget for the month has no room
+// for.
+var errSpent = errors.New("this month's budget for X is spent, so the rest of the thread was not posted. Raise it in Settings")
+
+// threadsOf is the brief out as a thread on each network the app is
+// signed in to, every post fitted to it.
+func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
+	if p.Networks == nil {
+		return nil
+	}
+	var threads []store.Thread
+	for _, n := range p.Networks() {
+		texts := brief.Thread(out, n.Fits)
+		if len(texts) == 0 {
+			continue
+		}
+		t := store.Thread{Network: n.Name()}
+		for _, text := range texts {
+			t.Posts = append(t.Posts, store.ThreadPost{Text: n.Fit(text)})
+		}
+		threads = append(threads, t)
+	}
+	return threads
+}
+
+// Share posts the threads of the brief id, once the newsletter service
+// took its send: never before, and never in place of the email, whose
+// step it never touches. A thread is posted a post at a time, each a
+// reply to the one before. A post is marked asked before its call and
+// gets its ID after, and one asked for with no ID is looked for before
+// it is posted again, so a Share cut off and run again goes on where it
+// stopped and posts nothing twice. Why a thread stopped is kept in it,
+// and the next Share tries again. It gives the brief as it is then.
+func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
+	p.sharing.Lock()
+	defer p.sharing.Unlock()
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	if b.Step != store.StepSent && b.Step != store.StepSending {
+		return b, nil
+	}
+	if took, err := p.published(id); err != nil || !took {
+		return b, err
+	}
+	var errs []error
+	for i, t := range b.Threads {
+		if t.Posted() {
+			continue
+		}
+		n := p.network(t.Network)
+		if n == nil {
+			// Signed out since Publish: said on the thread, kept for
+			// when it is signed in again.
+			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s. Connect it again in Settings", t.Network)))
+			continue
+		}
+		if err := p.thread(ctx, id, i, n); err != nil {
+			errs = append(errs, p.failed(id, i, err))
+		}
+	}
+	b, err = p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	return b, errors.Join(errs...)
+}
+
+// network is the network named name that the app is signed in to now.
+func (p *Publisher) network(name string) Network {
+	if p.Networks == nil {
+		return nil
+	}
+	for _, n := range p.Networks() {
+		if n.Name() == name {
+			return n
+		}
+	}
+	return nil
+}
+
+// failed keeps why the thread i of the brief id stopped, and gives err.
+func (p *Publisher) failed(id string, i int, err error) error {
+	_ = p.step(id, func(b *store.Brief) {
+		if i < len(b.Threads) {
+			b.Threads[i].Failed = err.Error()
+		}
+	})
+	return err
+}
+
+// thread posts what is left of the thread i of the brief id on n.
+func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) error {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	posts := b.Threads[i].Posts
+	replyTo := ""
+	for j, post := range posts {
+		if post.ID != "" {
+			replyTo = post.ID
+			continue
+		}
+		got := ""
+		if post.Asked {
+			// Asked for before, and its answer never came back: it may
+			// be there.
+			if got, err = p.find(ctx, n, post.Text, replyTo); err != nil {
+				return err
+			}
+		}
+		if got == "" {
+			if got, err = p.post(ctx, id, i, j, n, post.Text, replyTo); err != nil {
+				return err
+			}
+		}
+		if err := p.step(id, func(b *store.Brief) {
+			b.Threads[i].Posts[j].ID = got
+			b.Threads[i].Failed = ""
+		}); err != nil {
+			return err
+		}
+		replyTo = got
+	}
+	return nil
+}
+
+// post posts text on n as the post j of the thread i of the brief id,
+// marked asked first, with its cost held from the month before the call
+// and spent once it has an ID.
+func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, text, replyTo string) (string, error) {
+	budget := p.budget(n)
+	cost := n.Cost(text)
+	held := budget.Hold(cost)
+	if held < cost {
+		budget.Spend(held, 0)
+		return "", errSpent
+	}
+	if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j].Asked = true }); err != nil {
+		budget.Spend(held, 0)
+		return "", err
+	}
+	got, err := n.Post(ctx, text, replyTo)
+	if errors.Is(err, ErrDuplicate) {
+		// Most likely this very post, whose answer was lost.
+		got, err = p.find(ctx, n, text, replyTo)
+		if err == nil && got == "" {
+			err = fmt.Errorf("%s refused a post as said already, and it is not among the account's latest posts", n.Name())
+		}
+	}
+	if err != nil {
+		budget.Spend(held, 0)
+		return "", err
+	}
+	budget.Spend(held, cost)
+	return got, nil
+}
+
+// find looks for the post text on n, its cost held from the month first.
+func (p *Publisher) find(ctx context.Context, n Network, text, replyTo string) (string, error) {
+	budget := p.budget(n)
+	cost := n.FindCost()
+	held := budget.Hold(cost)
+	if held < cost {
+		budget.Spend(held, 0)
+		return "", errSpent
+	}
+	got, err := n.Find(ctx, text, replyTo)
+	// A look up is paid whether it found the post or not.
+	budget.Spend(held, cost)
+	return got, err
+}
+
+// budget is n's month, or none at all, which has room for nothing.
+func (p *Publisher) budget(n Network) Budget {
+	if p.Budgets == nil {
+		return noBudget{}
+	}
+	return p.Budgets(n.Name())
+}
+
+// noBudget is a month with no room.
+type noBudget struct{}
+
+func (noBudget) Hold(int64) int64   { return 0 }
+func (noBudget) Spend(int64, int64) {}

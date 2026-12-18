@@ -1,0 +1,294 @@
+package publish
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// network stands in for X: it keeps every post it took, refuses a post
+// that says what one before said, and loses the answer of a post named
+// in lose, as a dropped connection loses it. A post named in fail is
+// refused outright.
+type network struct {
+	mu    sync.Mutex
+	posts []netPost
+	lose  map[string]bool
+	fail  map[string]bool
+	finds int
+}
+
+type netPost struct{ id, text, replyTo string }
+
+func (n *network) Name() string           { return store.PaidX }
+func (n *network) Fits(text string) bool  { return len(text) <= 280 }
+func (n *network) Fit(text string) string { return text[:min(len(text), 280)] }
+func (n *network) Cost(text string) int64 { return 15_000 }
+func (n *network) FindCost() int64        { return 60_000 }
+func (n *network) said() []netPost {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]netPost(nil), n.posts...)
+}
+func (n *network) Post(_ context.Context, text, replyTo string) (string, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.fail[text] {
+		delete(n.fail, text)
+		return "", errors.New("X could not be reached")
+	}
+	for _, p := range n.posts {
+		if p.text == text {
+			return "", ErrDuplicate
+		}
+	}
+	id := fmt.Sprint(100 + len(n.posts))
+	n.posts = append(n.posts, netPost{id, text, replyTo})
+	if n.lose[text] {
+		delete(n.lose, text)
+		return "", errors.New("the connection to X was cut")
+	}
+	return id, nil
+}
+
+func (n *network) Find(_ context.Context, text, replyTo string) (string, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.finds++
+	for _, p := range n.posts {
+		if p.text == text && p.replyTo == replyTo {
+			return p.id, nil
+		}
+	}
+	return "", nil
+}
+
+// month is a budget with room for room, counting what was spent.
+type month struct {
+	mu          sync.Mutex
+	room, spent int64
+}
+
+func (m *month) Hold(most int64) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	take := min(most, m.room)
+	m.room -= take
+	return take
+}
+
+func (m *month) Spend(held, spent int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.room += held - spent
+	m.spent += spent
+}
+
+// threeStories is a brief of three stories, past its send time, sent
+// through a Publisher signed in to n with the month m.
+func threeStories(t *testing.T, n *network, m *month) (*Publisher, *oneKit, string) {
+	t.Helper()
+	st, b, _ := pastSendTime(t)
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		for _, id := range []string{"fork", "fees", "bridge"} {
+			b.Stories = append(b.Stories, store.Story{ID: id, Headline: id,
+				Drafts: []store.Draft{{Headline: "The " + id + " story", Blurb: "What happened to the " + id + "."}}})
+			b.Order = append(b.Order, id)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	kit := &oneKit{}
+	p := &Publisher{Store: st, Service: kit, Networks: func() []Network { return []Network{n} },
+		Budgets: func(api string) Budget {
+			if api != store.PaidX {
+				t.Errorf("the thread spent from %s's month", api)
+			}
+			return m
+		}}
+	return p, kit, b.ID
+}
+
+// send sends the brief id now, as the box showed it.
+func send(t *testing.T, p *Publisher, id string) store.Brief {
+	t.Helper()
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, _, err := PostAt(p.Store, &b, p.Store.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err = p.Send(context.Background(), id, time.Time{}, Version(post))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Publish keeps the brief's thread as it was when Publish was pressed,
+// and Share posts it once Kit took the send: the first post, then one
+// reply per story, each to the one before, every post paid from X's
+// month. Share run again posts nothing more.
+func TestTheThreadIsPostedOnceTheEmailWentOut(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, kit, id := threeStories(t, n, m)
+	b := send(t, p, id)
+	if kit.sent == nil || len(b.Threads) != 1 || len(b.Threads[0].Posts) != 4 {
+		t.Fatalf("sent %v, the brief keeps the threads %+v", kit.sent != nil, b.Threads)
+	}
+	if first := b.Threads[0].Posts[0].Text; !strings.Contains(first, "3 stories below. Full newsletter: link in bio.") {
+		t.Errorf("the first post says %q", first)
+	}
+	if len(n.said()) != 0 {
+		t.Fatal("Send posted on X itself")
+	}
+	b, err := p.Share(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := n.said()
+	if len(said) != 4 || said[0].replyTo != "" || said[1].text != "The fork story\n\nWhat happened to the fork." {
+		t.Fatalf("X took %+v", said)
+	}
+	for i := 1; i < len(said); i++ {
+		if said[i].replyTo != said[i-1].id {
+			t.Errorf("post %d answers %s, want %s", i, said[i].replyTo, said[i-1].id)
+		}
+	}
+	if !b.Threads[0].Posted() || b.Threads[0].Failed != "" || m.spent != 4*15_000 {
+		t.Errorf("the brief keeps %+v, the month spent %d", b.Threads, m.spent)
+	}
+	if b.Step != store.StepSent {
+		t.Errorf("posting changed the email's step to %s", b.Step)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 4 {
+		t.Errorf("Share again gave %v and X holds %d posts", err, len(n.said()))
+	}
+}
+
+// A post whose answer was lost stops the thread, and the next Share
+// looks for it before it posts it again, and goes on from it. A post X
+// refused stops the thread and says why on it, and the next Share goes
+// on from there. A post X refused as said already is found rather than
+// taken for a failure.
+func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
+	t.Parallel()
+	n, m := &network{lose: map[string]bool{}, fail: map[string]bool{}}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	b := send(t, p, id)
+	posts := b.Threads[0].Posts
+	n.lose[posts[1].Text] = true
+	n.fail[posts[2].Text] = true
+	b, err := p.Share(context.Background(), id)
+	if err == nil || !strings.Contains(b.Threads[0].Failed, "cut") {
+		t.Fatalf("a lost answer gave %v, the thread says %q", err, b.Threads[0].Failed)
+	}
+	if got := b.Threads[0].Posts; got[1].ID != "" || !got[1].Asked || got[2].Asked {
+		t.Fatalf("after a lost answer the thread keeps %+v", got)
+	}
+	// The lost post is found, not posted again, and the next is refused.
+	b, err = p.Share(context.Background(), id)
+	if err == nil || !strings.Contains(b.Threads[0].Failed, "could not be reached") || b.Threads[0].Posts[1].ID == "" || n.finds != 1 {
+		t.Fatalf("gave %v, the thread keeps %+v after %d look ups", err, b.Threads[0], n.finds)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	said := n.said()
+	// The refused post was asked for too, so it is looked for first:
+	// a refusal reads the same as an answer lost on its way.
+	if len(said) != 4 || n.finds != 2 {
+		t.Fatalf("X holds %d posts after %d look ups, want 4 after 2: %+v", len(said), n.finds, said)
+	}
+	b, _ = p.Store.Brief(id)
+	if !b.Threads[0].Posted() || said[2].replyTo != said[1].id || said[3].replyTo != said[2].id || b.Threads[0].Failed != "" {
+		t.Errorf("the thread keeps %+v, X holds %+v", b.Threads[0], said)
+	}
+
+	// Asked for with its answer lost, and refused as said already when
+	// the look up did not see it yet.
+	n2, m2 := &network{}, &month{room: 1_000_000}
+	p2, _, id2 := threeStories(t, n2, m2)
+	first := send(t, p2, id2).Threads[0].Posts[0].Text
+	n2.posts = append(n2.posts, netPost{"99", first, ""})
+	if b, err := p2.Share(context.Background(), id2); err != nil || b.Threads[0].Posts[0].ID != "99" || len(n2.said()) != 4 {
+		t.Errorf("a post said already gave %v, the first post is %+v, X holds %d", err, b.Threads[0].Posts[0], len(n2.said()))
+	}
+}
+
+// Nothing is posted before Kit took the send: a brief scheduled for
+// later waits, and a brief published while the app was signed in to no
+// network has no thread at all.
+func TestNoThreadBeforeTheEmailOrWithoutASignIn(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, kit, id := threeStories(t, n, m)
+	kit.at = time.Date(2026, 12, 10, 13, 0, 0, 0, store.Berlin)
+	if err := p.step(id, func(b *store.Brief) {
+		b.Step = store.StepScheduled
+		b.Threads = []store.Thread{{Network: store.PaidX, Posts: []store.ThreadPost{{Text: "later"}}}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 0 {
+		t.Errorf("a scheduled brief gave %v and posted %d", err, len(n.said()))
+	}
+
+	p2, _, id2 := threeStories(t, n, m)
+	p2.Networks = func() []Network { return nil }
+	if b := send(t, p2, id2); len(b.Threads) != 0 {
+		t.Errorf("a brief published signed in to nothing keeps %+v", b.Threads)
+	}
+}
+
+// A month with no room left for a post stops the thread before the
+// call, says why on it, and spends nothing. A sign-in removed since
+// Publish says so on the thread too.
+func TestAThreadStopsAtTheBudgetAndWithoutASignIn(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 2*15_000 + 1}
+	p, _, id := threeStories(t, n, m)
+	send(t, p, id)
+	b, err := p.Share(context.Background(), id)
+	if err == nil || !strings.Contains(b.Threads[0].Failed, "budget") || len(n.said()) != 2 || m.spent != 2*15_000 || m.room != 1 {
+		t.Errorf("gave %v, the thread says %q, X holds %d, spent %d, room %d", err, b.Threads[0].Failed, len(n.said()), m.spent, m.room)
+	}
+	if b.Threads[0].Posts[2].Asked {
+		t.Error("a post the month had no room for was marked asked")
+	}
+	p.Networks = func() []Network { return nil }
+	if b, err := p.Share(context.Background(), id); err == nil || !strings.Contains(b.Threads[0].Failed, "Connect it again in Settings") {
+		t.Errorf("signed out, Share gave %v and the thread says %q", err, b.Threads[0].Failed)
+	}
+}
+
+// Share pressed while one runs, from the window and from the look at
+// Kit at once, posts each post once.
+func TestSharesAtOncePostEachPostOnce(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	send(t, p, id)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := p.Share(context.Background(), id); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if len(n.said()) != 4 || m.spent != 4*15_000 {
+		t.Errorf("X holds %d posts, the month spent %d", len(n.said()), m.spent)
+	}
+}

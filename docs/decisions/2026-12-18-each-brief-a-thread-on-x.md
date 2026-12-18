@@ -131,9 +131,10 @@ for the same parts as 1 and 3.
   each post written as asked before its call and with its ID after.
 - Only 1 names `Network` as an interface now. Casting each brief to
   Farcaster is designed beside this, so a second network is in sight,
-  and the interface costs little. Whether it comes in the second pull
-  request or waits for Farcaster is decided there, by whether the
-  publisher reads simpler with it.
+  and the interface costs little. It came in the publishing pull
+  request: `internal/publish/x` already imports `internal/publish`, so
+  the publisher can only reach X through an interface, and its tests
+  post on a fake network with no server.
 - The review asked for three alternatives the simulations did not draw:
   the thread in a file of its own beside `brief.json`, posting as a job
   of the queue, and finding a lost post by its place in the thread. The
@@ -165,8 +166,11 @@ It is built in four pull requests, each one self-contained:
    address, and the sign-in kept in a key file of its own,
    `keys.XPosting`, refreshed once when it runs out, the new pair kept
    before it is used. Nothing posts yet.
-3. Publishing: `Brief.Threads`, `Publisher.Share`, the setting that
-   turns it on, off by default, and the posts counted in the X budget.
+3. Publishing: `Brief.Threads`, `Publisher.Share` and `publish.Network`,
+   with the posts and the look ups counted in the X budget. No setting
+   turns it on: a brief is posted on X while X is connected in
+   Settings, and Remove there stops it, since a switch beside the
+   sign-in would say the same thing twice.
 4. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 

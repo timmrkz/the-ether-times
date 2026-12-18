@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -14,6 +15,7 @@ import (
 
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish/x"
+	istore "ethertimes/internal/store"
 )
 
 // xServer is X's token, account and revoke addresses, as its reference
@@ -197,4 +199,33 @@ func TestConnectXRefusesAClientIDThatIsNone(t *testing.T) {
 		t.Errorf("ConnectX gave %v", err)
 	}
 	s.CancelConnectX()
+}
+
+// Publish posts on X only once X is connected, through one sign-in for
+// the whole app: a token that ran out is refreshed once and the new pair
+// kept, whoever posts with it.
+func TestTheBriefPostsOnXOnlyOnceConnected(t *testing.T) {
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	srv := xServer(t, nil)
+	s := &EtherTimes{store: memoryStore()}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	if n := s.networks(); len(n) != 0 {
+		t.Fatalf("with X not connected the brief is posted on %v", n)
+	}
+	saved := x.Saved{ClientID: "client-id", Access: "old", Refresh: "refresh-0", Account: "ethertimes"}
+	if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
+		t.Fatal(err)
+	}
+	n := s.networks()
+	if len(n) != 1 || n[0].Name() != istore.PaidX || n[0] != s.networks()[0] {
+		t.Fatalf("connected, the brief is posted on %v", n)
+	}
+	// The kept token ran out: the post's call refreshes it first.
+	account, err := s.xPosting().Me(context.Background())
+	kept, _ := s.xSaved()
+	if err != nil || account != "ethertimes" || kept.Refresh != "refresh-1" || kept.Access != "access-1" {
+		t.Errorf("the call gave %q, %v, and the key file keeps %+v", account, err, kept)
+	}
 }

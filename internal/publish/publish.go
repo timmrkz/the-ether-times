@@ -4,7 +4,9 @@
 // be taken back, so it is never made twice. Before each call the step it
 // makes is written into the brief, Brief.Step, and after a failure the
 // service is asked how the brief stands before anything is tried again.
-// It is the one writer of a brief's post, step, link and send time.
+// It is the one writer of a brief's post, step, link and send time, and
+// of its threads, the brief told post by post on a social network once
+// its email went out, see Share.
 // Its draft in the service is made once and found again when an answer
 // was lost, and what is sent or scheduled is the very version the user
 // confirmed, asked for once and read back rather than asked again. See
@@ -82,7 +84,15 @@ var ErrAborted = errors.New("the newsletter service stopped sending this brief. 
 type Publisher struct {
 	Store   *store.Store
 	Service Service
-	mu      sync.Mutex
+	// Networks are the social networks the app is signed in to now, the
+	// brief told on each as a thread once its email went out, see
+	// Share, and Budgets each one's month, by its name. nil for none.
+	Networks func() []Network
+	Budgets  func(api string) Budget
+	mu       sync.Mutex
+	// sharing makes one Share at a time, apart from mu, so a thread
+	// posting never holds a send or a look at Kit.
+	sharing sync.Mutex
 }
 
 // PostOf is the brief id as the service takes it: its title as the
@@ -94,13 +104,20 @@ func PostOf(st *store.Store, b *store.Brief) (Post, string, error) {
 
 // PostAt is PostOf for the brief sent at at, dated that day.
 func PostAt(st *store.Store, b *store.Brief, at time.Time) (Post, string, error) {
+	post, md, _, err := postAt(st, b, at)
+	return post, md, err
+}
+
+// postAt is PostAt with the brief as it goes out, which the threads are
+// made from.
+func postAt(st *store.Store, b *store.Brief, at time.Time) (Post, string, brief.Brief, error) {
 	is, err := brief.IssueAt(st, b, at)
 	if err != nil {
-		return Post{}, "", err
+		return Post{}, "", brief.Brief{}, err
 	}
 	out := brief.Of(b, is)
 	md := brief.Markdown(out)
-	return Post{Subject: out.Title, HTML: brief.Email(out), Marker: Marker(b.ID)}, md, nil
+	return Post{Subject: out.Title, HTML: brief.Email(out), Marker: Marker(b.ID)}, md, out, nil
 }
 
 // Marker names the brief id in the service.
@@ -201,7 +218,7 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		// A send asked for before carries the day it was asked for.
 		day = b.SendAt
 	}
-	post, md, err := PostAt(p.Store, &b, day)
+	post, md, out, err := postAt(p.Store, &b, day)
 	if err != nil {
 		return b, err
 	}
@@ -252,7 +269,16 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// reading time too.
 	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
-	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepSending, at, sent }); err != nil {
+	// The threads too, as they are now, so what is posted once the email
+	// went out is what Tim saw when he pressed Publish. A send asked for
+	// again keeps the threads of the first ask.
+	threads := b.Threads
+	if b.Step != store.StepSending {
+		threads = p.threadsOf(out)
+	}
+	if err := p.step(id, func(b *store.Brief) {
+		b.Step, b.SendAt, b.Sent, b.Threads = store.StepSending, at, sent, threads
+	}); err != nil {
 		return b, err
 	}
 	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
@@ -302,7 +328,9 @@ func neverSent(state State) bool {
 // reopened opens the brief id again after a send that never reached the
 // service, so Publish asks first again and sends it.
 func (p *Publisher) reopened(id string) (store.Brief, error) {
-	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepDraft, time.Time{}, nil }); err != nil {
+	if err := p.step(id, func(b *store.Brief) {
+		b.Step, b.SendAt, b.Sent, b.Threads = store.StepDraft, time.Time{}, nil, nil
+	}); err != nil {
 		return store.Brief{}, err
 	}
 	return p.Store.Brief(id)

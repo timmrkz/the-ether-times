@@ -1,0 +1,42 @@
+package x
+
+import (
+	"ethertimes/internal/publish"
+	"ethertimes/internal/store"
+)
+
+// What X charges, in millionths of a dollar, as the guides read on 18
+// December 2026 give it, since docs.x.com could not be read from where
+// this was written: a post, a post with a link, the account looked up
+// and one post read. Held from the X budget before each call, see
+// publish.Share.
+const (
+	PostCost     = 15_000
+	LinkPostCost = 200_000
+	LookupCost   = 10_000
+	ReadCost     = 5_000
+)
+
+// X is a publish.Network.
+var _ publish.Network = (*X)(nil)
+
+// Name is X as the budgets and Brief.Threads name it.
+func (x *X) Name() string { return store.PaidX }
+
+// Fits says whether text is one post as it is.
+func (x *X) Fits(text string) bool { return Count(text) <= Most }
+
+// Fit is text cut to one post, see Fit.
+func (x *X) Fit(text string) string { return Fit(text) }
+
+// Cost is what posting text costs: more when X may take a word in it for
+// a link, as Count does.
+func (x *X) Cost(text string) int64 {
+	if linkLike.MatchString(text) {
+		return LinkPostCost
+	}
+	return PostCost
+}
+
+// FindCost is the most a look up costs: the account, and the posts read.
+func (x *X) FindCost() int64 { return LookupCost + looked*ReadCost }
