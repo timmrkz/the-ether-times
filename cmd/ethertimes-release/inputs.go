@@ -92,11 +92,17 @@ const setID = fs.ModeSetuid | fs.ModeSetgid
 // UCKeyTranslate and LMGetKbdType. They read the layout's table and see
 // no key that is pressed.
 //
+// The app links AVFAudio to ask macOS whether it may use the microphone,
+// and to show macOS's prompt, before a recording opens Core Audio, with
+// AVAudioApplication. It records nothing with it, and it is not
+// AVFoundation, whose AVCaptureDevice reaches the camera.
+//
 // The app links Metal to ask how much memory the graphics side of a Mac
 // may use at once, recommendedMaxWorkingSetSize, so a local model is
 // judged by what llama-server can keep there. It draws nothing with it.
 var linked = map[string][]string{
 	"ethertimes-app": {
+		"/System/Library/Frameworks/AVFAudio.framework/Versions/A/AVFAudio",
 		"/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
 		"/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon",
 		"/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa",

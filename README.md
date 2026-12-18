@@ -71,7 +71,7 @@ cmd/
     dist/             the built interface, made by make, not in git
   ethertimes-release/ makes the update key, signs builds to update to
 internal/store/       the app's files, no database
-internal/keys/        the five API keys, one file each
+internal/keys/        the API keys and the sign-in to X, one file each
 engine/               the models, and the small libraries under it
 asr/                  the speech recogniser, the only native code
 updates/              the channel list the app updates itself from

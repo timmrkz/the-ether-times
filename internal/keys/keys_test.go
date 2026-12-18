@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -19,6 +20,14 @@ func keysOn(files afero.Fs, env map[string]string, log *bytes.Buffer) *Keys {
 	return k
 }
 
+// put saves key as Settings would: pasted, or kept by the sign-in.
+func put(k *Keys, a About, key string) error {
+	if a.Connect {
+		return k.Keep(a.Kind, key)
+	}
+	return k.Set(a.Kind, key)
+}
+
 func TestEveryKeyHasAFileOfItsOwn(t *testing.T) {
 	seen := map[string]bool{}
 	for _, a := range All {
@@ -27,8 +36,8 @@ func TestEveryKeyHasAFileOfItsOwn(t *testing.T) {
 		}
 		seen[a.File], seen[a.Env] = true, true
 	}
-	if len(All) != 5 {
-		t.Errorf("%d keys, want the five of the spec", len(All))
+	if len(All) != 6 {
+		t.Errorf("%d keys, want the five of the spec and the sign-in to X", len(All))
 	}
 }
 
@@ -83,7 +92,7 @@ func TestAKeyFileIsReadableByItsOwnerOnly(t *testing.T) {
 	k := New(afero.NewOsFs(), dir, nil)
 	k.env = func(string) string { return "" }
 	for _, a := range All {
-		if err := k.Set(a.Kind, "key-"+string(a.Kind)); err != nil {
+		if err := put(k, a, "key-"+string(a.Kind)); err != nil {
 			t.Fatal(err)
 		}
 		info, err := os.Stat(filepath.Join(dir, a.File))
@@ -102,7 +111,7 @@ func TestTheKeysAreSavedAndReadFromSeveralGoroutines(t *testing.T) {
 	for _, a := range All {
 		for i := range 10 {
 			wg.Go(func() {
-				if err := k.Set(a.Kind, fmt.Sprintf("key-%d", i)); err != nil {
+				if err := put(k, a, fmt.Sprintf("key-%d", i)); err != nil {
 					t.Error(err)
 				}
 			})
@@ -119,5 +128,37 @@ func TestTheKeysAreSavedAndReadFromSeveralGoroutines(t *testing.T) {
 		if !k.Has(a.Kind) {
 			t.Errorf("%s is not saved", a.Kind)
 		}
+	}
+}
+
+// The sign-in to X is kept as the app made it, never pasted, and only a
+// key the app makes is kept that way, so Keep never takes a pasted key's
+// checks away.
+func TestTheSignInToXIsKeptNotPasted(t *testing.T) {
+	var log bytes.Buffer
+	k := keysOn(afero.NewMemMapFs(), nil, &log)
+	signIn := `{"client_id":"abc","refresh":"r-1","access":"a-1","expires":"2026-12-18T15:02:00Z","account":"ethertimes"}`
+	if err := k.Set(XPosting, "pasted"); err == nil {
+		t.Error("the sign-in to X was taken pasted")
+	}
+	if err := k.Keep(X, "token"); err == nil {
+		t.Error("a pasted key was kept without its checks")
+	}
+	if err := k.Keep(XPosting, signIn); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.Get(XPosting); err != nil || got != signIn {
+		t.Errorf("the sign-in reads %q, %v", got, err)
+	}
+	for _, bad := range []string{"", "two\nlines", strings.Repeat("a", 9000)} {
+		if err := k.Keep(XPosting, bad); err == nil {
+			t.Errorf("%.20q was kept", bad)
+		}
+	}
+	if got, _ := k.Get(XPosting); got != signIn {
+		t.Errorf("a refused sign-in changed the kept one to %q", got)
+	}
+	if bytes.Contains(log.Bytes(), []byte("r-1")) {
+		t.Errorf("the log names the sign-in:\n%s", log.String())
 	}
 }

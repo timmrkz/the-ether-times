@@ -5,7 +5,7 @@
 # secret and no token that can write. That is no wall: a push runs the
 # workflow file of the branch pushed, and whatever that file asks for, any
 # branch can ask for. What holds is the environment below. This workflow is
-# started by GitHub whenever builds.yml starts or ends, and GitHub always
+# started by GitHub whenever builds.yml ends, and GitHub always
 # runs it from main, whatever branch the build was of. So the update key,
 # the token that writes the release and the tools that use them are
 # main's, and nothing a branch holds runs beside them.
@@ -31,11 +31,16 @@
 # request, of this repository, and only a commit that main's history
 # holds, or the history of the pull request's newest commit.
 #
-# Every start and every end of a build runs it, and each run looks at
-# every channel, main and each open pull request, and does what is left
-# to do, whatever event started it, so a run GitHub drops loses nothing
-# the next run does not do. See
-# docs/decisions/2026-12-14-how-a-build-reaches-the-app.md. Three jobs:
+# Every end of a build runs it, and each run looks at every channel, main
+# and each open pull request, and does what is left to do, whatever event
+# started it, so a run GitHub drops loses nothing the next run does not
+# do. See docs/decisions/2026-12-14-how-a-build-reaches-the-app.md. It
+# ran at every start of a build too, only to write into the list that a
+# newer commit was coming, until those runs used up the workflows' calls
+# to GitHub's API on 18 December 2026. The app asks GitHub that itself
+# now, see docs/decisions/2026-12-18-the-app-asks-github.md. A run GitHub
+# drops is made up by the next build's end, which came sooner while every
+# start ran too. Three jobs:
 # plan names each channel whose newest finished build is not up yet,
 # publish signs and uploads each of them at the same time, one job a
 # channel, and list writes the channel list from what GitHub says once
@@ -53,10 +58,8 @@ on:
   # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, the job plan checks head_repository
   workflow_run:
     workflows: ["Builds to update to"]
-    # Every start and end, and the start of a build run again, which
-    # GitHub requests no run for: each writes the list, and an end
-    # publishes.
-    types: [requested, in_progress, completed]
+    # Every end of a build, of a build run again too.
+    types: [completed]
   # Started by hand with retry, a run also tries again a build whose
   # publish failed before.
   workflow_dispatch:
@@ -73,13 +76,9 @@ jobs:
   # GitHub's record of the runs and not from anything a build wrote. It
   # holds no key and writes nothing, so it waits on no queue.
   plan:
-    # The first attempt of a build starts no run when it starts on a
-    # runner, its request did already. An attempt after it starts one,
-    # since GitHub requests none.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

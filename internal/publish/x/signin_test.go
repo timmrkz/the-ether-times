@@ -3,6 +3,8 @@ package x
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -107,13 +109,37 @@ func TestTheCodeAndTheRefreshGiveTokensOnce(t *testing.T) {
 	if _, err := x.Exchange(ctx, s, "the-code"); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("a code taken twice gave %v", err)
 	}
-	if got, err := x.Refresh(ctx, "client-id", "refresh-1"); err != nil || got.Access != "good-token" {
+	if got, err := x.Refresh(ctx, "client-id", "refresh-1"); err != nil || got.Access != "good-token" || got.Refresh != "refresh-2" {
 		t.Errorf("Refresh gave %+v, %v", got, err)
 	}
-	if _, err := x.Refresh(ctx, "client-id", "refresh-0"); !errors.Is(err, ErrSignedOut) {
-		t.Errorf("a refresh token X does not take gave %v", err)
+	if _, err := x.Refresh(ctx, "client-id", "refresh-1"); !errors.Is(err, ErrSignedOut) {
+		t.Errorf("a refresh token used before gave %v", err)
 	}
 	if len(f.forms) != 4 || f.forms[0].Get("code_verifier") != s.Verifier || f.forms[2].Get("grant_type") != "refresh_token" {
 		t.Errorf("X was asked %v", f.forms)
+	}
+}
+
+// Remove in Settings tells X to take the sign-in's tokens no more, each
+// with the app's Client ID, as a public client revokes them.
+func TestRevokeTellsXToTakeTheTokenNoMore(t *testing.T) {
+	t.Parallel()
+	var got []url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.Method != http.MethodPost || r.URL.Path != "/2/oauth2/revoke" || r.Header.Get("Authorization") != "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		got = append(got, r.PostForm)
+		_, _ = w.Write([]byte(`{"revoked":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	x := &X{Client: srv.Client(), Base: srv.URL}
+	if err := x.Revoke(context.Background(), "client-id", "refresh-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Get("token") != "refresh-1" || got[0].Get("client_id") != "client-id" {
+		t.Errorf("X was asked %v", got)
 	}
 }

@@ -117,16 +117,24 @@ export interface Budget {
   budget_micros: number;
 }
 
-// The five keys, see internal/keys.
-export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit";
+// The keys, see internal/keys: the five of the spec and the sign-in that
+// posts on X.
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit" | "x-posting";
 
-// One of the five keys, never with the key itself: only whether it is
-// there, in its file or the environment, see internal/keys.
+// One of the keys, never with the key itself: only whether it is there,
+// in its file or the environment, see internal/keys. A key the app makes
+// by connecting, connect, says the account it posts as.
 export interface KeyState {
   kind: KeyKind;
   title: string;
   where: string;
   saved: boolean;
+  connect: boolean;
+  account?: string;
+  // For the sign-in to X: whether one waits for X, and why the last one
+  // failed, until the next Connect.
+  connecting?: boolean;
+  failed?: string;
 }
 
 export interface Check {
@@ -329,6 +337,9 @@ export const api = {
   keys: () => call<KeyState[]>("Keys"),
   saveKey: (kind: KeyKind, key: string) => call<void>("SaveKey", kind, key),
   removeKey: (kind: KeyKind) => call<void>("RemoveKey", kind),
+  // The sign-in to X, see xsignin.go: it returns once X sent Tim back.
+  connectX: (clientID: string) => call<void>("ConnectX", clientID),
+  cancelConnectX: () => call<void>("CancelConnectX"),
   // Updates, see updates.go.
   updates: () => call<UpdateState>("Updates"),
   followChannel: (channel: string) => call<void>("FollowChannel", channel),
@@ -1230,4 +1241,10 @@ export function onDrafting(fn: (d: Drafting) => void): () => void {
 
 export function onResearch(fn: (r: Researching) => void): () => void {
   return Events.On("research", (ev) => fn(ev.data as Researching));
+}
+
+// The keys again, as Keys gives them, when a sign-in to X starts or
+// ends, or the sign-in is removed, see xsignin.go.
+export function onKeys(fn: (k: KeyState[]) => void): () => void {
+  return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
 }

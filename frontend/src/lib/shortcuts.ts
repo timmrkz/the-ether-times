@@ -81,6 +81,12 @@ export const AREAS: Area[] = ["News list", "Details page", "History"];
 // They are one tile in Settings, under the Details page, and never
 // change, so no other act can be given a bare digit, see refused.
 export const NUMBERED = { area: "Details page" as Area, name: "Pick a draft", keys: ["1 to 9"] };
+// How a search in Settings tells the tile of the number keys, and each
+// key every Mac uses the same way, from the shortcuts' own acts.
+export const NUMBERED_ID = "pick-draft";
+export const fixedId = (name: string) => `fixed:${name}`;
+// The area of the keys every Mac uses the same way, which never change.
+export const MAC_DEFAULTS = "Mac defaults";
 
 // The draft a key pressed picks, 1 to 9, or null. Only a digit on its
 // own: with Shift a digit is another character, and Cmd or Option with

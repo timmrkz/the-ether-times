@@ -53,7 +53,14 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.mouse.move(700, 300);
+  say("A search for Substack in Settings shows its tile under Publish to, and only that tile");
+  const searchField = page.getByRole("textbox", { name: "Search settings", exact: true });
+  await searchField.fill("substack");
+  await page.getByRole("switch", { name: "Publish to Substack", exact: true }).waitFor();
+  expect((await page.getByRole("switch", { name: "Publish to Kit", exact: true }).count()) === 0, "the search for Substack shows Kit's tile");
+  await searchField.fill("");
   const kit = page.getByRole("switch", { name: "Publish to Kit", exact: true });
+  await kit.waitFor();
   const substack = page.getByRole("switch", { name: "Publish to Substack", exact: true });
   expect((await kit.getAttribute("aria-checked")) === "true" && (await substack.getAttribute("aria-checked")) === "false", "Kit is not the one place on at first");
   await kit.click();

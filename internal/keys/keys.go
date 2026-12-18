@@ -1,6 +1,7 @@
-// Package keys keeps the five API keys of the app, each in a file of its
+// Package keys keeps the API keys of the app, each in a file of its
 // own in the app's folder that only Tim's account can read: X, Exa,
-// Neynar, GitHub and Kit. Ported from Speaker Trail's
+// Neynar, GitHub and Kit, and the sign-in that posts on X, which the app
+// makes when Tim connects X rather than one he pastes. Ported from Speaker Trail's
 // internal/keys, which keeps its one Exa key this way. Not in the
 // keychain: every build macOS did not know yet asked for the keychain
 // password to read it (Tim, 26 November 2026). The new app has no keys in
@@ -29,13 +30,17 @@ import (
 // Kind names one of the keys.
 type Kind string
 
-// The five keys, see the spec's Differences, named.
+// The keys, the five of the spec's Differences and the sign-in that
+// posts on X, named.
 const (
 	X      Kind = "x"
 	Exa    Kind = "exa"
 	Neynar Kind = "neynar"
 	GitHub Kind = "github"
 	Kit    Kind = "kit"
+	// XPosting is the sign-in that posts on X in an account's name, see
+	// internal/publish/x.
+	XPosting Kind = "x-posting"
 )
 
 // About is what the app knows of one key: its file, the variable that
@@ -49,15 +54,19 @@ type About struct {
 	Env string `json:"-"`
 	// Where says where the key is made.
 	Where string `json:"where"`
+	// Connect is a key the app makes by signing in, from what Where
+	// names, kept with Keep. It is never pasted whole.
+	Connect bool `json:"connect"`
 }
 
 // All is every key, in the order Settings shows them.
 var All = []About{
-	{X, "X Bearer token", "x-key", "X_BEARER_TOKEN", "console.x.com, under your app's keys and tokens"},
-	{Exa, "Exa API key", "exa-key", "EXA_API_KEY", "dashboard.exa.ai, under API keys"},
-	{Neynar, "Neynar API key", "neynar-key", "NEYNAR_API_KEY", "dev.neynar.com, under your app"},
-	{GitHub, "GitHub token", "github-key", "ETHERTIMES_GITHUB_TOKEN", "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only"},
-	{Kit, "Kit API key", "kit-key", "KIT_API_KEY", "app.kit.com, Settings, Developer, a V4 API key"},
+	{X, "X Bearer token", "x-key", "X_BEARER_TOKEN", "console.x.com, under your app's keys and tokens", false},
+	{Exa, "Exa API key", "exa-key", "EXA_API_KEY", "dashboard.exa.ai, under API keys", false},
+	{Neynar, "Neynar API key", "neynar-key", "NEYNAR_API_KEY", "dev.neynar.com, under your app", false},
+	{GitHub, "GitHub token", "github-key", "ETHERTIMES_GITHUB_TOKEN", "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only", false},
+	{Kit, "Kit API key", "kit-key", "KIT_API_KEY", "app.kit.com, Settings, Developer, a V4 API key", false},
+	{XPosting, "X posting", "x-posting", "X_SIGN_IN", "console.x.com, your app's OAuth 2.0 Client ID under keys and tokens, with Read and write and the callback http://127.0.0.1:47817/x", true},
 }
 
 // about finds a key by its kind.
@@ -155,10 +164,30 @@ func (k *Keys) Set(kind Kind, key string) error {
 	if key == "" {
 		return fmt.Errorf("paste the key from %s", a.Where)
 	}
+	if a.Connect {
+		return fmt.Errorf("the %s is made by connecting, not pasted", a.Title)
+	}
 	if strings.ContainsAny(key, " \t\r\n") || len(key) > 400 {
 		return fmt.Errorf("that does not look like the %s. Copy it from %s", a.Title, a.Where)
 	}
 	return k.save(a, key)
+}
+
+// keptMost is the most a key the app makes may hold.
+const keptMost = 8 << 10
+
+// Keep saves what the app made for a key it makes by signing in, whole,
+// as the sign-in's own code wrote it. Only such a key is kept this way.
+func (k *Keys) Keep(kind Kind, value string) error {
+	a, ok := about(kind)
+	if !ok || !a.Connect {
+		return fmt.Errorf("there is no key %q the app makes", kind)
+	}
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > keptMost || strings.ContainsAny(value, "\r\n") {
+		return fmt.Errorf("the %s could not be kept", a.Title)
+	}
+	return k.save(a, value)
 }
 
 // Remove deletes the saved key, leaving its file empty.

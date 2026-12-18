@@ -64,10 +64,10 @@ rest.
 | 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
 | 3 | `internal/sources/page/` | any web page read with no model, `Reader`, a `sources.Follower` on the client it is handed: its title, its description, its readable text and when it was published, for the links the user gives in a note, on `sources.PublicClient`, and the articles of the kind `site`. See [the decision record](decisions/2026-12-12-the-pages-a-note-links-to.md) | a rule about one site, which its kind gives, or a link on the page it read |
 | 4 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the shortcuts chosen, the sources, what each paid API spent, the searches of Find sources and the sites they leave out, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
-| 4 | `internal/keys/` | the five API keys, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
+| 4 | `internal/keys/` | the API keys, and the sign-in that posts on X, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
 | 4 | `updates/`, `notices/` | finding, checking and fetching a newer build, see [UPDATES.md](UPDATES.md), and the licences of what the app is made of | a second check of trust beside Wails' |
 | 4 | `updates/build/` | a build of a channel's newest commit made on the Mac, with git and make, for Build on this Mac on Updates. See [the decision record](decisions/2026-12-17-a-build-made-on-the-mac.md) | anything about the app, the page or Wails' updater |
-| 4 | `updates/github/` | what is happening on GitHub, from its API with the token from Settings, in one client the app owns for both ways of updating: the open pull requests. See [the decision record](decisions/2026-12-18-the-app-asks-github.md) | what may be installed, which only a signed build says |
+| 4 | `updates/github/` | what is happening on GitHub, from its API with the token from Settings, in one client the app owns for both ways of updating: the open pull requests, and whether a channel's newest commit is being built. See [the decision record](decisions/2026-12-18-the-app-asks-github.md) | what may be installed, which only a signed build says |
 | 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own for each call, with their downloads and checks | anything about the screen, a binding or a click |
 | 5 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
 | 6 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step, one edit of a file at a time | anything about a brief |
@@ -96,8 +96,8 @@ waiting for the day the two disagree.
 | one brief, with its items and stories | `briefs/<id>/brief.json` in the app's folder, see `internal/store/briefs.go` | `internal/store/`, `Store.UpdateBrief`, and `Store.UpdateOpen` for the work on a brief, which refuses a brief that went out and one that is not the newest. `Store.UpdateUnsent` keeps what went out, see [its record](decisions/2026-12-15-queue-after-publish.md). Which package writes which part is in the comment of `internal/store/store.go` |
 | every act on a story, a draft, a source or a search, and every undo of one | `decisions.jsonl` in the app's folder, only ever appended to. An undo is a line of its own that names the line it takes back | `internal/store/decisions.go`, `Log.Append`, `Log.Undo` and `Log.Redo`. The acts on a story, a draft and the brief only from `internal/review/`, and publish with the Markdown that went out only from `internal/publish/` |
 | what the embedding model said of the open brief's texts, so a Collect after a restart asks it only about new items | `briefs/<id>/points.bin` beside the brief, written whole and unflushed, see `internal/store/points.go` and [its record](decisions/2026-12-16-points-kept-with-their-brief.md) | only `internal/stories/`, as it groups. The next brief removes it as it starts |
-| the map of a site the app walks, its places and when each was visited | `maps/<source id>.json` in the app's folder, written whole, see `internal/store/maps.go` | only the collection, `internal/collect/`, from what the reader of the kind gave back, `sources.Result.Map` |
-| the five API keys | one file each in the app's folder, mode 0600. A key in the environment stands in while none is saved | `internal/keys/` |
+| the map of a site the app walks, its places and when each was visited, and an exchange's daily prices of each asset | `maps/<source id>.json` in the app's folder, written whole, see `internal/store/maps.go` | only the collection, `internal/collect/`, from what the reader of the kind gave back, `sources.Result.Map` |
+| the API keys and the sign-in to X | one file each in the app's folder, mode 0600. A key in the environment stands in while none is saved. The sign-in to X is made by Connect in Settings, not pasted | `internal/keys/` |
 | the models the app runs, which models are installed | the models picked in `ethertimes.json`, and the models themselves in `~/.ethertimes/models` | `internal/store/` for the pick, the engine for the downloads |
 | what Updates follows and how a build comes, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
 | the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
@@ -120,6 +120,12 @@ own, for a recording, a report, showing a file in Finder and opening a
 link in the chosen browser profile, `/usr/bin/open` in
 `internal/browser`, and git and make for Build on this Mac, in
 `updates/build`.
+
+The app serves one address of its own, and only while Connect in
+Settings waits for X: `x.Callback`, port 47817 on the Mac's loopback
+alone, for at most ten minutes, where X sends the browser back with the
+sign-in, `Connect` in `internal/publish/x`. It takes the first answer
+carrying the sign-in's own state and closes.
 
 ## Where does it go?
 
@@ -216,6 +222,9 @@ other side relies on, and the pull request says so.
 - The files of the app's folder, which an older
   and a newer build both read.
 - The update feed, which the builds people run read.
+- `x.Callback`, the address X sends the browser back to, which is
+  written into the app's settings in console.x.com by the user's hand,
+  so a change to it signs nobody in until they change it there too.
 
 ## Not to copy
 

@@ -1,6 +1,7 @@
 package data
 
 import (
+	"encoding/json"
 	"math"
 	"net/url"
 
@@ -35,6 +36,16 @@ var ethproofs = site{
 	Address: "https://ethproofs.org",
 	Name:    "Ethproofs",
 	Section: "protocol",
+	// Ethproofs took 16 s of a Collect of 28 in Tim's logs of 17
+	// December 2026, issue 190: about 6 s for the week's answer and 10 s
+	// for the fortnight's, asked from the cloud on 18 December. A week's
+	// proofs change little in a day, so both are kept on the map and
+	// asked again once they are keptFor old: a Collect at noon may read
+	// what the evening's Collect before it was told.
+	kept: map[string]keep{
+		ethproofsWeek:      {most: ethproofsMost, cut: ethproofsCut},
+		ethproofsFortnight: {most: ethproofsMost, cut: ethproofsCut},
+	},
 	kinds: map[string]kind{
 		"provers-week": {address: fixedAddress(ethproofsWeek), with: fixedAddress(ethproofsFortnight), pair: ethproofsBoards,
 			board: func(string) string { return "ethproofs:week" }},
@@ -64,6 +75,26 @@ type ethproofsTeam struct {
 	Name   string   `json:"teamName"`
 	Slug   string   `json:"teamSlug"`
 	Proofs *float64 `json:"totalProofs"`
+}
+
+// ethproofsMost is the most of an answer of /api/teams/volume read, far
+// more than its few teams.
+const ethproofsMost = 1 << 20
+
+// ethproofsCut is what is kept of an answer of /api/teams/volume: its
+// teams, each by its name, its slug and its proofs, which readEthproofs
+// reads as it reads the answer.
+func ethproofsCut(doc []byte) ([]byte, error) {
+	teams, err := readEthproofs(doc)
+	if err != nil {
+		return nil, err
+	}
+	if teams == nil {
+		teams = []ethproofsTeam{}
+	}
+	return json.Marshal(struct {
+		Teams []ethproofsTeam `json:"teams"`
+	}{teams})
 }
 
 // readEthproofs reads the teams of an answer of /api/teams/volume.

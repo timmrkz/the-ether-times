@@ -20,6 +20,7 @@
     embeddingRow,
     speechRow,
     onAppLog,
+    onKeys,
     type Budget,
     type EditorSetting,
     type KeyState,
@@ -32,6 +33,7 @@
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
+  import { keyLine } from "../lib/apikeys";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
@@ -42,11 +44,18 @@
   import Pick from "../components/Pick.svelte";
   import Shortcuts from "../components/Shortcuts.svelte";
   import Switch from "../components/Switch.svelte";
+  import Choices from "../components/Choices.svelte";
+  import Marked from "../components/Marked.svelte";
+  import SearchField from "../components/SearchField.svelte";
+  import { marksOf, search, shortcutRows, type SearchArea } from "../lib/settingsearch";
+  import { giveSought } from "../lib/sought";
+  import { asleep, findKey, keysElsewhere } from "../lib/keys";
+  import { keymap } from "../lib/keymap.svelte";
 
   let problem = $state("");
 
-  // The five keys, never read back: the Go side only says whether each is
-  // there. What is typed for each, until Save.
+  // The keys, never read back: the Go side only says whether each is
+  // there. What is typed for each, until Save or Connect.
   let keys = $state<KeyState[]>([]);
   let typed = $state<Record<string, string>>({});
   let refused = $state<Record<string, string>>({});
@@ -74,6 +83,30 @@
     }
     await readKeys();
     savingKey = "";
+  }
+
+  // The sign-in to X under way: Connect says Connecting with the rule
+  // along its foot until X sends Tim back, and pressed again calls it
+  // off. The Go side says whether one waits, so Settings opened again
+  // meanwhile shows it too, and pressed covers the frames before it says
+  // so, since a click shows at once.
+  let pressed = $state(false);
+  const connecting = (k: KeyState) => pressed || !!k.connecting;
+  async function connectX(k: KeyState) {
+    if (connecting(k)) {
+      void api.cancelConnectX();
+      return;
+    }
+    refused[k.kind] = "";
+    pressed = true;
+    try {
+      await api.connectX(typed[k.kind] ?? "");
+      typed[k.kind] = "";
+    } catch (err) {
+      refused[k.kind] = errorText(err);
+    }
+    await readKeys();
+    pressed = false;
   }
 
   async function removeKey(k: KeyState) {
@@ -376,39 +409,208 @@
     }
   }
 
+  // The search over the page, as Chrome searches its settings, which Tim
+  // asked for on 18 December 2026: only the areas and rows that answer
+  // what was typed show, with its letters marked, see
+  // lib/settingsearch.ts. What the info marks explain is searched too, so
+  // each is written here once, as words, and drawn from these.
+  let sought = $state("");
+  let field = $state<HTMLInputElement>();
+  let here = $state<HTMLElement>();
+
+  type Part = { text: string; bold?: boolean };
+  // What is searched of a note: its words, not the names in bold, a
+  // folder like ~/.ethertimes/models above all, whose letters would find
+  // time in every model's note.
+  const plain = (parts: Part[]) =>
+    parts
+      .filter((p) => !p.bold)
+      .map((p) => p.text)
+      .join("");
+  const keysNote = $derived<Part[]>([
+    {
+      text: "Each key is kept in a file of its own beside the app's settings, which only you can read, and is never shown again once saved. A key in the environment counts as well, until one is saved here.",
+    },
+    ...keys.flatMap((k) => [{ text: "\n" }, { text: k.title, bold: true }, { text: `: made at ${k.where}.` }]),
+  ]);
+  const budgetsNote: Part[] = [
+    {
+      text: "What each paid API may spend in a month, in US dollars. Once it is spent, collecting stops asking that API until the month turns, in Berlin.",
+    },
+  ];
+  const languageNote = $derived<Part[]>([
+    {
+      text: `A language model on this Mac judges every story and drafts the brief. Nothing is sent to a paid model. It runs from memory, and this Mac has ${(known?.memory ?? 0) > 0 ? memorySize(known?.memory ?? 0) : "not said how much"}. A model is downloaded once from its source into `,
+    },
+    { text: modelsFolder, bold: true },
+    { text: "." },
+  ]);
+  const embeddingNote = $derived<Part[]>([
+    {
+      text: "A small model on this Mac that says which items tell the same news in other words, so Collect groups them into one story, and which are not about crypto at all, so they wait at the foot of Rejected unjudged. Without it, stories are grouped by their links, names and words alone, and nothing is set aside. It is downloaded once from its source into ",
+    },
+    { text: modelsFolder, bold: true },
+    { text: "." },
+  ]);
+  const speechNote = $derived<Part[]>([
+    { text: "Dictate hears with it, on this Mac, and nothing you say is sent anywhere. It is downloaded once from its source into " },
+    { text: modelsFolder, bold: true },
+    { text: "." },
+  ]);
+  const shortcutsNote: Part[] = [
+    {
+      text: "Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had leaves that one with none. The arrow beside a key gives back the one it came with. A key in grey is the same on every Mac and does not change.",
+    },
+  ];
+  const labelOf = (options: { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label;
+
+  // The groups of the settings the store keeps, drawn from its list, so
+  // a new setting is drawn and found by itself.
+  const editorGroups: { name: EditorSetting["group"]; head: string }[] = [
+    { name: "brief", head: "The brief" },
+    { name: "editor", head: "The editor" },
+  ];
+
+  // Every area of the page and every row in it, as the search reads
+  // them, in the order they are drawn. A setting of the store, a key and
+  // a shortcut are found by themselves. An area or a row drawn by hand
+  // below needs its entry here, under the id its markup asks found about.
+  const areas = $derived<SearchArea[]>([
+    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title })) },
+    {
+      id: "budgets",
+      head: "Budgets",
+      note: plain(budgetsNote),
+      rows: budgets.map((b) => ({ id: b.api, name: b.api === "x" ? "X" : "Exa" })),
+    },
+    // The places Publish sends to: a tile answers by its name, by what
+    // it sends, by the words behind its mark, and by the name of its
+    // field, Test tag in Kit or Substack address, which the tile holds.
+    {
+      id: "publish",
+      head: "Publish to",
+      rows: places.flatMap((p) => [
+        { id: p.name, name: p.name, note: p.on?.description, choices: [p.what] },
+        ...(p.field ? [{ id: p.field.key, name: nameOf(p.field), group: p.name }] : []),
+      ]),
+    },
+    ...editorGroups.map((g) => ({
+      id: g.name,
+      head: g.head,
+      rows: group(g.name).map((s) => ({ id: s.key, name: nameOf(s), note: s.description })),
+    })),
+    {
+      id: "language",
+      head: "Language model",
+      note: plain(languageNote),
+      rows: [
+        {
+          id: "model",
+          name: "Judge and draft with",
+          choices: languageOptions(language).map((o) => o.label),
+          chosen: inUse?.title,
+        },
+      ],
+    },
+    {
+      id: "embedding",
+      head: "Embedding model",
+      note: plain(embeddingNote),
+      rows: [{ id: "model", name: "Group with", choices: embeddingOptions(embedding).map((o) => o.label), chosen: embeddingModel?.title }],
+    },
+    {
+      id: "speech",
+      head: "Speech model",
+      note: plain(speechNote),
+      rows: [{ id: "model", name: "Dictate with", choices: speechOptions(speech).map((o) => o.label), chosen: speechInUse?.title }],
+    },
+    {
+      id: "appearance",
+      head: "Appearance",
+      rows: [{ id: "theme", name: "Theme", choices: themes.map((t) => t.label), chosen: labelOf(themes, theme) }],
+    },
+    { id: "shortcuts", head: "Shortcuts", note: plain(shortcutsNote), rows: shortcutRows() },
+    {
+      id: "links",
+      head: "Links",
+      rows: [
+        {
+          id: "open",
+          name: "Links open in",
+          choices: linksOptions(links).map((o) => o.label),
+          chosen: labelOf(linksOptions(links), linksChosen(links)),
+        },
+      ],
+    },
+    { id: "logs", head: "Logs", rows: [] },
+  ]);
+  const found = $derived(search(areas, sought));
+  giveSought(() => ({ typed: sought, mode: found.mode }));
+  // Whether the words behind an info mark found what was typed, which
+  // marks the mark, see Info.svelte.
+  const lit = (note: string | undefined) => !!note && marksOf(note, sought, found.mode, true) !== null;
+  const areaNote = (id: string) => areas.find((a) => a.id === id)?.note;
+
+  // The slash puts the keyboard in the search, as on Today and Sources,
+  // or the key Settings gave Search. In the field Escape empties it, as
+  // it does everywhere.
+  function key(e: KeyboardEvent) {
+    if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
+    if (!findKey(e, keymap.chosen)) return;
+    e.preventDefault();
+    field?.focus();
+    field?.select();
+  }
+
   onMount(() => {
     readLinks();
     readKeys();
+    const noKeys = onKeys((k) => (keys = k));
     readEditor();
     modelsChanged();
     const noLog = onAppLog((st) => (appLog = st));
     readLog();
     api.watchAppLog(true).catch(() => {});
     return () => {
+      noKeys();
       noLog();
       api.watchAppLog(false).catch(() => {});
     };
   });
 </script>
 
-<section class="scroll">
+{#snippet note(parts: Part[])}{#each parts as p, i (i)}{#if p.text === "\n"}<br />{:else if p.bold}<b>{p.text}</b>{:else}<Marked text={p.text} note />{/if}{/each}{/snippet}
+
+{#snippet head(id: string, text: string, label: string, parts: Part[])}
+  <div class="headrow">
+    <h2><Marked text={text} /></h2>
+    <span class="ask" class:found={lit(areaNote(id))}>
+      <Info {label} side="left" found={lit(areaNote(id))}>{@render note(parts)}</Info>
+    </span>
+  </div>
+{/snippet}
+
+<svelte:window onkeydown={key} />
+
+<section class="settings" aria-label="Settings" bind:this={here}>
+  <!-- The search over the page, in a head that stays while the page
+       scrolls, as wide as the column it searches. -->
+  <div class="bar">
+    <SearchField framed bind:value={sought} bind:field aria-label="Search settings" placeholder="Search settings">
+      {#if found.searching}<span class="muted num count">{found.count === 1 ? "1 setting" : `${found.count} settings`}</span>{/if}
+    </SearchField>
+  </div>
+  <div class="scroll">
   <div class="page">
     {#if problem}<p class="error selectable">{problem}</p>{/if}
+    {#if found.searching && found.count === 0}
+      <p class="muted nothing">No setting matches “{sought.trim()}”</p>
+    {/if}
 
-    <div class="group asks">
-      <div class="headrow">
-        <h2>Keys</h2>
-        <span class="ask">
-          <Info label="About the keys" side="left">
-            Each key is kept in a file of its own beside the app's settings, which only you can
-            read, and is never shown again once saved. A key in the environment counts as well,
-            until one is saved here.
-            {#each keys as k (k.kind)}<br /><b>{k.title}</b>: made at {k.where}.{/each}
-          </Info>
-        </span>
-      </div>
+    <div class="group asks" class:gone={!found.area("keys")}>
+      {@render head("keys", "Keys", "About the keys", keysNote)}
       <div class="card">
-        {#each keys as k (k.kind)}
+        {#each keys.filter((k) => found.row("keys", k.kind)) as k (k.kind)}
           <div class="item">
             <span class="mark" class:ok={k.saved} aria-hidden="true">
               {#if k.saved}<Icon name="check" />{:else}<span
@@ -416,11 +618,11 @@
                 ></span>{/if}
             </span>
             <div class="words">
-              <span class="head">{k.title}</span>
-              {#if refused[k.kind]}
-                <span class="small error selectable">{refused[k.kind]}</span>
+              <span class="head"><Marked text={k.title} /></span>
+              {#if refused[k.kind] || k.failed}
+                <span class="small error selectable">{refused[k.kind] || k.failed}</span>
               {:else}
-                <span class="small muted line">{k.saved ? "Saved" : "Not saved"}</span>
+                <span class="small muted line">{keyLine(k)}</span>
               {/if}
             </div>
             {#if k.saved}
@@ -432,6 +634,20 @@
               >
                 <Icon name="trash" />
               </button>
+            {:else if k.connect}
+              <input
+                type="text"
+                class="key"
+                placeholder="Paste the Client ID"
+                aria-label="{k.title}, the Client ID"
+                spellcheck="false"
+                autocomplete="off"
+                bind:value={typed[k.kind]}
+                onkeydown={(e) => e.key === "Enter" && !connecting(k) && connectX(k)}
+              />
+              <button class="act" disabled={!connecting(k) && !typed[k.kind]?.trim()} onclick={() => connectX(k)}
+                >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
+              >
             {:else}
               <input
                 type="password"
@@ -450,22 +666,14 @@
       </div>
     </div>
 
-    <div class="group asks">
-      <div class="headrow">
-        <h2>Budgets</h2>
-        <span class="ask">
-          <Info label="About the budgets" side="left">
-            What each paid API may spend in a month, in US dollars. Once it is spent, collecting
-            stops asking that API until the month turns, in Berlin.
-          </Info>
-        </span>
-      </div>
+    <div class="group asks" class:gone={!found.area("budgets")}>
+      {@render head("budgets", "Budgets", "About the budgets", budgetsNote)}
       <div class="card">
-        {#each budgets as b (b.api)}
+        {#each budgets.filter((b) => found.row("budgets", b.api)) as b (b.api)}
           {@const s = budgetSetting(b)}
           <div class="item">
             <div class="words">
-              <span class="head">{b.api === "x" ? "X" : "Exa"}</span>
+              <span class="head"><Marked text={b.api === "x" ? "X" : "Exa"} /></span>
               <span class="small muted num">{dollars(b.spent_micros)} spent this month</span>
               {#if s && fieldError[s.key]}<span class="small error">{fieldError[s.key]}</span>{/if}
             </div>
@@ -487,23 +695,25 @@
     </div>
 
     {#if places.every((p) => p.on)}
-      <div class="group">
-        <h2>Publish to</h2>
+      <div class="group" class:gone={!found.area("publish")}>
+        <h2><Marked text="Publish to" /></h2>
         <div class="places">
-          {#each places as p (p.name)}
+          {#each places.filter((p) => found.row("publish", p.name) || (p.field && found.row("publish", p.field.key))) as p (p.name)}
             {@const on = p.on?.value === true}
             <!-- What the place does is behind the info mark after its
                  name, which shows while the pointer is on its tile. -->
             <div class="place asks" class:off={!on}>
               <div class="top">
                 <span class="head"
-                  >{p.name}<span class="ask after"
-                    ><Info label="About publishing to {p.name}" side="left">{p.on?.description}.</Info></span
+                  ><Marked text={p.name} /><span class="ask after" class:found={lit(p.on?.description)}
+                    ><Info label="About publishing to {p.name}" side="left" found={lit(p.on?.description)}
+                      ><Marked text={p.on?.description ?? ""} note />.</Info
+                    ></span
                   ></span
                 >
                 <Switch {on} label="Publish to {p.name}" onturn={(v) => p.on && save(p.on, String(v))} />
               </div>
-              <span class="small muted">{p.what}</span>
+              <span class="small muted"><Marked text={p.what} /></span>
               <span class="small" class:ok={p.ready} class:warn={!p.ready}>{p.ready ? p.readyText : p.needs}</span>
               {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
               {#if p.field}
@@ -524,11 +734,11 @@
       </div>
     {/if}
 
-    {#each [{ name: "brief", head: "The brief" }, { name: "editor", head: "The editor" }] as g (g.name)}
-      {@const rows = group(g.name as EditorSetting["group"])}
-      {#if rows.length}
+    {#each editorGroups as g (g.name)}
+      {@const rows = group(g.name).filter((s) => found.row(g.name, s.key))}
+      {#if rows.length && found.area(g.name)}
         <div class="group">
-          <h2>{g.head}</h2>
+          <h2><Marked text={g.head} /></h2>
           <div class="card">
             {#each rows as s (s.key)}
               <!-- What the setting does is behind the info mark after its
@@ -537,7 +747,11 @@
               <div class="item asks" class:tall={long(s) || line(s)}>
                 <div class="words">
                   <span class="head"
-                    >{nameOf(s)}<span class="ask after"><Info label="About {nameOf(s)}" side="left">{s.description}.</Info></span></span
+                    ><Marked text={nameOf(s)} /><span class="ask after" class:found={lit(s.description)}
+                      ><Info label="About {nameOf(s)}" side="left" found={lit(s.description)}
+                        ><Marked text={s.description} note />.</Info
+                      ></span
+                    ></span
                   >
                   {#if fieldError[s.key]}
                     <span class="small error">{fieldError[s.key]}</span>
@@ -576,19 +790,10 @@
       {/if}
     {/each}
 
-    <div class="group asks">
-      <div class="headrow">
-        <h2>Language model</h2>
-        <span class="ask">
-          <Info label="About the language model" side="left">
-            A language model on this Mac judges every story and drafts the
-            brief. Nothing is sent to a paid model. It runs from memory, and this Mac has
-            {(known?.memory ?? 0) > 0 ? memorySize(known?.memory ?? 0) : "not said how much"}. A model
-            is downloaded once from its source into <b>{modelsFolder}</b>.
-          </Info>
-        </span>
-      </div>
+    <div class="group asks" class:gone={!found.area("language")}>
+      {@render head("language", "Language model", "About the language model", languageNote)}
       <ModelCard
+       
         head="Judge and draft with"
         line={languageLine}
         install={languageInstall}
@@ -627,19 +832,10 @@
       </ModelCard>
     </div>
 
-    <div class="group asks">
-      <div class="headrow">
-        <h2>Embedding model</h2>
-        <span class="ask">
-          <Info label="About the embedding model" side="left">
-            A small model on this Mac that says which items tell the same news in other words, so Collect
-            groups them into one story, and which are not about crypto at all, so they wait at the foot
-            of Rejected unjudged. Without it, stories are grouped by their links, names and words
-            alone, and nothing is set aside. It is downloaded once from its source into <b>{modelsFolder}</b>.
-          </Info>
-        </span>
-      </div>
+    <div class="group asks" class:gone={!found.area("embedding")}>
+      {@render head("embedding", "Embedding model", "About the embedding model", embeddingNote)}
       <ModelCard
+       
         head="Group with"
         line={embeddingLine}
         install={embeddingInstall}
@@ -664,17 +860,10 @@
       />
     </div>
 
-    <div class="group asks">
-      <div class="headrow">
-        <h2>Speech model</h2>
-        <span class="ask">
-          <Info label="About the speech model" side="left">
-            Dictate hears with it, on this Mac, and nothing you say is sent anywhere. It is
-            downloaded once from its source into <b>{modelsFolder}</b>.
-          </Info>
-        </span>
-      </div>
+    <div class="group asks" class:gone={!found.area("speech")}>
+      {@render head("speech", "Speech model", "About the speech model", speechNote)}
       <ModelCard
+       
         head="Dictate with"
         line={speechLine}
         install={speechInstall}
@@ -702,14 +891,16 @@
       />
     </div>
 
-    <div class="group">
-      <h2>Appearance</h2>
+    <div class="group" class:gone={!found.area("appearance")}>
+      <h2><Marked text="Appearance" /></h2>
       <div class="card">
         <div class="item">
           <div class="words">
-            <span class="head">Theme</span>
+            <span class="head"><Marked text="Theme" /></span>
+            <Choices choices={themes.map((t) => t.label)} chosen={labelOf(themes, theme)} />
           </div>
           <Pick
+           
             value={theme}
             options={themes}
             label="Theme"
@@ -724,26 +915,18 @@
       </div>
     </div>
 
-    <div class="group asks">
-      <div class="headrow">
-        <h2>Shortcuts</h2>
-        <span class="ask">
-          <Info label="About the shortcuts" side="left">
-            Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had
-            leaves that one with none. The arrow beside a key gives back the one it came with. A key
-            in grey is the same on every Mac and does not change.
-          </Info>
-        </span>
-      </div>
-      <Shortcuts />
+    <div class="group asks" class:gone={!found.area("shortcuts")}>
+      {@render head("shortcuts", "Shortcuts", "About the shortcuts", shortcutsNote)}
+      <Shortcuts shows={(id) => found.row("shortcuts", id)} />
     </div>
 
-    <div class="group">
-      <h2>Links</h2>
+    <div class="group" class:gone={!found.area("links")}>
+      <h2><Marked text="Links" /></h2>
       <div class="card">
         <div class="item">
           <div class="words">
-            <span class="head">Links open in</span>
+            <span class="head"><Marked text="Links open in" /></span>
+            <Choices choices={linksOptions(links).map((o) => o.label)} chosen={labelOf(linksOptions(links), linksChosen(links))} />
             {#if linksError}
               <span class="small error">{linksError}</span>
             {:else if links}
@@ -751,6 +934,7 @@
             {/if}
           </div>
           <Pick
+           
             id="links-open"
             value={linksChosen(links)}
             options={linksOptions(links)}
@@ -769,8 +953,8 @@
     <!-- The app's log, which a report of a problem carries. It lists the
          last toasts the app showed, so one that ran out unread can still
          be read and reported. -->
-    <div class="group">
-      <h2>Logs</h2>
+    <div class="group" class:gone={!found.area("logs")}>
+      <h2><Marked text="Logs" /></h2>
       <div class="card">
         <div class="item">
           <div class="words">
@@ -818,14 +1002,22 @@
       </div>
     </div>
   </div>
+  </div>
 
   {#if removingKey}
     {@const k = removingKey}
-    <Confirm title="Remove the {k.title}?" oncancel={() => (removingKey = null)}>
-      <p>
-        Its file leaves this Mac, and the key is not kept anywhere else by the app. Using it again
-        means pasting it again from {k.where}.
-      </p>
+    <Confirm title={k.connect ? "Remove the sign-in to X?" : `Remove the ${k.title}?`} oncancel={() => (removingKey = null)}>
+      {#if k.connect}
+        <p>
+          Its file leaves this Mac, and the app posts nothing on X until you connect again. X keeps
+          the app among those your account allowed, until you take it away in X's settings.
+        </p>
+      {:else}
+        <p>
+          Its file leaves this Mac, and the key is not kept anywhere else by the app. Using it again
+          means pasting it again from {k.where}.
+        </p>
+      {/if}
       {#snippet actions()}
         <button onclick={() => (removingKey = null)}>Cancel</button>
         <button class="danger" onclick={() => removeKey(k)}>Remove</button>
@@ -855,6 +1047,46 @@
     flex: 1;
     min-height: 0;
     width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* The head with the search, which stays while the page scrolls under
+     it. --head-h, as the heads of Today and Sources, and the field as
+     wide as the column under it. */
+  .bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 880px;
+    height: var(--head-h);
+    margin: 0 auto;
+    padding: 0 var(--edge);
+    box-sizing: border-box;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .count {
+    flex: none;
+    font-size: var(--size-s);
+    white-space: nowrap;
+  }
+
+  /* An area the search does not show stays on the page, out of sight,
+     so what it says, a download that failed or a key a shortcut took,
+     is still there when the search is emptied. */
+  .group.gone {
+    display: none;
+  }
+
+  .nothing {
+    margin: var(--edge) 0 0;
+    text-align: center;
   }
 
   .page {
@@ -865,7 +1097,7 @@
     gap: var(--edge);
     max-width: 880px;
     margin: 0 auto;
-    padding: var(--gap) var(--edge) var(--edge);
+    padding: var(--under-head) var(--edge) var(--edge);
   }
 
   .group {
@@ -993,6 +1225,13 @@
   .item input[type="text"] {
     width: 96px;
     flex: none;
+  }
+
+  /* The Client ID of X is typed like a key, so its field is as wide as a
+     key's, not as a short setting's. */
+  .item input[type="text"].key {
+    width: auto;
+    flex: 0 1 240px;
   }
 
   /* The editorial brief and the house style are read whole, under their

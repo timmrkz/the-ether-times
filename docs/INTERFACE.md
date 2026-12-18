@@ -50,7 +50,7 @@ The query of the page tells the fake Go side what to pretend,
 | *(none)* | a Mac with both models installed, no keys saved, the updates following main |
 | `?mac` | the title bar of a Mac, 28 px with the window buttons, and `?full` the same in fullscreen |
 | `?linux` | the app on Linux |
-| `?keys` | all five keys saved |
+| `?keys` | every key saved, and X connected as @ethertimes |
 | `?downloads` | a download of each model running, over three seconds |
 | `?denied` | the clipboard refuses what it is given |
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
