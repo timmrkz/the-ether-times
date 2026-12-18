@@ -37,6 +37,10 @@
 
   let asking = $state<Preview | null>(null);
   let reading = $state(false);
+  // The account on X the brief is posted as once it went out, "" while X
+  // is not connected in Settings, read as the box opens, so the box
+  // names every place the brief goes, see publish.Share.
+  let xAccount = $state("");
 
   const t = $derived(today.now);
   const step = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.step : (t?.step ?? ""));
@@ -49,8 +53,9 @@
   async function ask() {
     if (busy || gone || !t?.brief) return;
     reading = true;
-    const p = await preview.load();
+    const [p, keys] = await Promise.all([preview.load(), api.keys().catch(() => [])]);
     reading = false;
+    xAccount = keys.find((k) => k.kind === "x-posting" && k.saved)?.account ?? "";
     if (p) asking = p;
   }
 
@@ -132,6 +137,9 @@
       <p data-private>
         Sent {sendWords(at, now())}, its subject is “{asking.title}”. Sent now, it is “{asking.title_now}”.
       </p>
+    {/if}
+    {#if xAccount && asking.stories > 0}
+      <p>Once it went out, it is posted on X as @{xAccount}, a thread of {asking.stories + 1} posts.</p>
     {/if}
     {#if checks.failed.length > 0}
       {@const stories = failedStories(checks.failed)}

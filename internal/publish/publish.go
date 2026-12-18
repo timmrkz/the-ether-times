@@ -272,12 +272,15 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// The threads too, as they are now, so what is posted once the email
 	// went out is what Tim saw when he pressed Publish. A send asked for
 	// again keeps the threads of the first ask.
-	threads := b.Threads
+	var threads []store.Thread
 	if b.Step != store.StepSending {
 		threads = p.threadsOf(out)
 	}
 	if err := p.step(id, func(b *store.Brief) {
-		b.Step, b.SendAt, b.Sent, b.Threads = store.StepSending, at, sent, threads
+		if b.Step != store.StepSending {
+			b.Threads = threads
+		}
+		b.Step, b.SendAt, b.Sent = store.StepSending, at, sent
 	}); err != nil {
 		return b, err
 	}

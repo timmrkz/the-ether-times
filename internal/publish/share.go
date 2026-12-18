@@ -15,8 +15,9 @@ import (
 // monthly budget before the call.
 type Network interface {
 	// Name is the network as Brief.Threads and the budgets name it,
-	// store.PaidX for X.
+	// store.PaidX for X, and Title as people do, X.
 	Name() string
+	Title() string
 	// Fits says whether text is one post as it is, and Fit cuts text to
 	// one post.
 	Fits(text string) bool
@@ -45,11 +46,12 @@ type Budget interface {
 // ErrDuplicate is a post a network refused as saying the same as one the
 // account made a moment ago: most likely this very post, made by a call
 // whose answer was lost.
-var ErrDuplicate = errors.New("X already has a post that says the same")
+var ErrDuplicate = errors.New("the network already has a post that says the same")
 
-// errSpent is a thread its network's budget for the month has no room
-// for.
-var errSpent = errors.New("this month's budget for X is spent, so the rest of the thread was not posted. Raise it in Settings")
+// spent is a thread n's budget for the month has no room for.
+func spent(n Network) error {
+	return fmt.Errorf("this month's budget for %s is spent, so the rest of the thread was not posted. Raise it in Settings", n.Title())
+}
 
 // threadsOf is the brief out as a thread on each network the app is
 // signed in to, every post fitted to it.
@@ -102,7 +104,7 @@ func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 		if n == nil {
 			// Signed out since Publish: said on the thread, kept for
 			// when it is signed in again.
-			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s. Connect it again in Settings", t.Network)))
+			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in where the thread %s goes. Connect it again in Settings", t.Network)))
 			continue
 		}
 		if err := p.thread(ctx, id, i, n); err != nil {
@@ -183,12 +185,14 @@ func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, te
 	budget := p.budget(n)
 	cost := n.Cost(text)
 	held := budget.Hold(cost)
+	paid := int64(0)
+	// What was held goes back to the month whatever happens, a panic in
+	// the call too, which the app's recover catches with the month held.
+	defer func() { budget.Spend(held, paid) }()
 	if held < cost {
-		budget.Spend(held, 0)
-		return "", errSpent
+		return "", spent(n)
 	}
 	if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j].Asked = true }); err != nil {
-		budget.Spend(held, 0)
 		return "", err
 	}
 	got, err := n.Post(ctx, text, replyTo)
@@ -196,30 +200,30 @@ func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, te
 		// Most likely this very post, whose answer was lost.
 		got, err = p.find(ctx, n, text, replyTo)
 		if err == nil && got == "" {
-			err = fmt.Errorf("%s refused a post as said already, and it is not among the account's latest posts", n.Name())
+			err = fmt.Errorf("%s refused a post as said already, and it is not among the account's latest posts", n.Title())
 		}
 	}
 	if err != nil {
-		budget.Spend(held, 0)
 		return "", err
 	}
-	budget.Spend(held, cost)
+	paid = cost
 	return got, nil
 }
 
-// find looks for the post text on n, its cost held from the month first.
+// find looks for the post text on n, its cost held from the month first
+// and spent whether it found the post or not, since the look up is paid
+// either way. It spends the most a look up costs, never less.
 func (p *Publisher) find(ctx context.Context, n Network, text, replyTo string) (string, error) {
 	budget := p.budget(n)
 	cost := n.FindCost()
 	held := budget.Hold(cost)
+	paid := int64(0)
+	defer func() { budget.Spend(held, paid) }()
 	if held < cost {
-		budget.Spend(held, 0)
-		return "", errSpent
+		return "", spent(n)
 	}
-	got, err := n.Find(ctx, text, replyTo)
-	// A look up is paid whether it found the post or not.
-	budget.Spend(held, cost)
-	return got, err
+	paid = cost
+	return n.Find(ctx, text, replyTo)
 }
 
 // budget is n's month, or none at all, which has room for nothing.

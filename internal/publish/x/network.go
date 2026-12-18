@@ -20,8 +20,10 @@ const (
 // X is a publish.Network.
 var _ publish.Network = (*X)(nil)
 
-// Name is X as the budgets and Brief.Threads name it.
-func (x *X) Name() string { return store.PaidX }
+// Name is X as the budgets and Brief.Threads name it, and Title as
+// people do.
+func (x *X) Name() string  { return store.PaidX }
+func (x *X) Title() string { return "X" }
 
 // Fits says whether text is one post as it is.
 func (x *X) Fits(text string) bool { return Count(text) <= Most }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish/x"
 	istore "ethertimes/internal/store"
@@ -227,5 +230,121 @@ func TestTheBriefPostsOnXOnlyOnceConnected(t *testing.T) {
 	kept, _ := s.xSaved()
 	if err != nil || account != "ethertimes" || kept.Refresh != "refresh-1" || kept.Access != "access-1" {
 		t.Errorf("the call gave %q, %v, and the key file keeps %+v", account, err, kept)
+	}
+}
+
+// xPosts is X taking posts, as its reference says it answers: each post
+// gets the next ID, kept with what it said and what it answers.
+type xPosts struct {
+	mu    sync.Mutex
+	posts []string
+}
+
+func (p *xPosts) server(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/2/tweets" || r.Header.Get("Authorization") != "Bearer good" {
+			http.NotFound(w, r)
+			return
+		}
+		var in struct {
+			Text  string `json:"text"`
+			Reply *struct {
+				To string `json:"in_reply_to_tweet_id"`
+			} `json:"reply"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		to := ""
+		if in.Reply != nil {
+			to = in.Reply.To
+		}
+		p.posts = append(p.posts, to+">"+in.Text)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = fmt.Fprintf(w, `{"data":{"id":"%d","text":"x"}}`, 100+len(p.posts))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (p *xPosts) said() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.posts)
+}
+
+// connectedToX is the app after a collection, Kit stood in for, with X
+// connected and posts paid from the app's months.
+func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
+	t.Helper()
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	s, kit := publishingWith(t)
+	posts := &xPosts{}
+	srv := posts.server(t)
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	s.budgets = &collect.Budgets{Store: s.store.data}
+	saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+	if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
+		t.Fatal(err)
+	}
+	s.xSign.background = func(fn func()) { fn() }
+	return s, kit, posts
+}
+
+// Publish with X connected posts the brief on X as a thread once Kit took
+// the send: a first post, then a reply for each story, each to the one
+// before.
+func TestPublishPostsTheThreadOnceSent(t *testing.T) {
+	s, kit, posts := connectedToX(t)
+	p, err := s.Publish("", seen(t, s))
+	if err != nil || kit.sends != 1 {
+		t.Fatalf("Publish gave %v with %d sends", err, kit.sends)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	said := posts.said()
+	if len(b.Threads) != 1 || !b.Threads[0].Posted() || len(said) != len(b.Threads[0].Posts) || len(said) < 2 {
+		t.Fatalf("the brief keeps %+v, X took %q", b.Threads, said)
+	}
+	if !strings.HasPrefix(said[0], ">") || !strings.HasPrefix(said[1], b.Threads[0].Posts[0].ID+">") {
+		t.Errorf("X took %q", said)
+	}
+	var spent int64
+	s.store.data.Read(func(d *istore.Data) { spent = d.SpentIn(istore.PaidX, time.Now()) }) //nolint:forbidigo // the month the store counts in, on the real clock
+	if spent < int64(len(said))*x.PostCost {
+		t.Errorf("X's month spent %d for %d posts", spent, len(said))
+	}
+}
+
+// A brief scheduled for later is posted once its send time came and Kit
+// says it went out, never before.
+func TestAScheduledBriefIsPostedOnceItWentOut(t *testing.T) {
+	s, kit, posts := connectedToX(t)
+	var waited []time.Time
+	s.xSign.sleepUntil = func(at time.Time) {
+		waited = append(waited, at)
+		if len(posts.said()) != 0 {
+			t.Error("the thread was posted before the send time")
+		}
+		// The send time came, and Kit sent it.
+		kit.mu.Lock()
+		for _, p := range kit.posts {
+			p.at = time.Now() //nolint:forbidigo // the fake Kit reads the real clock
+		}
+		kit.mu.Unlock()
+	}
+	at := time.Now().Add(3 * time.Hour).Truncate(time.Second) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
+	p, err := s.Publish(at.Format(time.RFC3339), seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(waited) != 1 || !waited[0].Equal(at.Add(time.Minute)) {
+		t.Errorf("the thread waited until %v for a send at %v", waited, at)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	if len(b.Threads) != 1 || !b.Threads[0].Posted() || len(posts.said()) == 0 {
+		t.Errorf("the brief keeps %+v, X took %d", b.Threads, len(posts.said()))
 	}
 }

@@ -170,7 +170,12 @@ It is built in four pull requests, each one self-contained:
    with the posts and the look ups counted in the X budget. No setting
    turns it on: a brief is posted on X while X is connected in
    Settings, and Remove there stops it, since a switch beside the
-   sign-in would say the same thing twice.
+   sign-in would say the same thing twice. Publish's box names the
+   account and the posts, so the one click that posts says so. A brief
+   sent now is posted at once, and one scheduled once Kit says its
+   email went out, looked for a minute after the send time and a few
+   times more, by one wait Publish starts. A brief whose time came
+   while the app was closed waits for Post again.
 4. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 
@@ -178,9 +183,10 @@ It is built in four pull requests, each one self-contained:
 
 - It costs about $4 a month in posts. A post looked for after its answer
   was lost costs a look up of the account and up to ten posts read,
-  $0.010 and $0.005 each, about $0.015 for a reply, since only the posts
-  made after the one it answers are read. These count in the X budget
-  too.
+  $0.010 and $0.005 each. The budget is charged the most, $0.06, since
+  how many posts X read is not counted. These count in the X budget
+  too, shared with collecting: a month collecting spent stops the
+  thread, which says so.
 - It buys every brief on X with no work by hand, story by story, each
   one liked, reposted and answered on its own.
 - A word in a blurb that X takes for a link, `ethereum.org`, makes that

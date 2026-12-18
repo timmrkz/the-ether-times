@@ -487,7 +487,7 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	return s.sent(id, "publish", func(ctx context.Context) error {
 		b, err := s.publisher().Send(ctx, id, when, version)
 		if err == nil {
-			s.shareSoon(b)
+			s.shareAfter(b)
 		}
 		return err
 	})
@@ -550,8 +550,6 @@ func (s *EtherTimes) settle(ids []string) {
 		if now.ID == "" {
 			continue
 		}
-		// A scheduled brief that went out is told on the networks now.
-		s.shareSoon(now)
 		changed = changed || now.Step != was.Step || now.Link != was.Link
 	}
 	if changed {

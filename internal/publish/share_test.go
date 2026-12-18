@@ -27,6 +27,7 @@ type network struct {
 type netPost struct{ id, text, replyTo string }
 
 func (n *network) Name() string           { return store.PaidX }
+func (n *network) Title() string          { return "X" }
 func (n *network) Fits(text string) bool  { return len(text) <= 280 }
 func (n *network) Fit(text string) string { return text[:min(len(text), 280)] }
 func (n *network) Cost(text string) int64 { return 15_000 }
@@ -290,5 +291,52 @@ func TestSharesAtOncePostEachPostOnce(t *testing.T) {
 	wg.Wait()
 	if len(n.said()) != 4 || m.spent != 4*15_000 {
 		t.Errorf("X holds %d posts, the month spent %d", len(n.said()), m.spent)
+	}
+}
+
+// A brief that says it is sending but whose send Kit never took, no
+// publish line, posts nothing: the email decides, and it is not out.
+func TestNoThreadBeforeKitTookTheSend(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	if err := p.step(id, func(b *store.Brief) {
+		b.Step = store.StepSending
+		b.Threads = []store.Thread{{Network: store.PaidX, Posts: []store.ThreadPost{{Text: "not yet"}}}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 0 {
+		t.Errorf("a send Kit never took gave %v and posted %d", err, len(n.said()))
+	}
+}
+
+// A send asked for again, after one whose answer was lost, keeps the
+// threads of the first ask: what is posted is what Publish showed then,
+// whatever the brief says since.
+func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	kit := &shakyKit{sendFails: 1, readFails: 1}
+	p.Service = kit
+	b, _ := p.Store.Brief(id)
+	post, _, _ := PostAt(p.Store, &b, p.Store.Now())
+	if _, err := p.Send(context.Background(), id, time.Time{}, Version(post)); err == nil {
+		t.Fatal("a send Kit could not be reached for went through")
+	}
+	first, _ := p.Store.Brief(id)
+	if first.Step != store.StepSending || len(first.Threads) != 1 {
+		t.Fatalf("after a lost send the brief is %s with %+v", first.Step, first.Threads)
+	}
+	if err := p.step(id, func(b *store.Brief) { b.Stories[0].Drafts[0].Headline = "Changed since" }); err != nil {
+		t.Fatal(err)
+	}
+	again, err := p.Send(context.Background(), id, time.Time{}, "")
+	if err != nil || kit.sends != 1 {
+		t.Fatalf("the send asked again gave %v with %d sends", err, kit.sends)
+	}
+	if fmt.Sprint(again.Threads) != fmt.Sprint(first.Threads) {
+		t.Errorf("the threads changed from %+v to %+v", first.Threads, again.Threads)
 	}
 }
