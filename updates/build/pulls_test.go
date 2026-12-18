@@ -43,7 +43,7 @@ func newPullsServer(t *testing.T) *pullsServer {
 			http.NotFound(w, r)
 			return
 		}
-		if status != 0 {
+		if status != 0 && (status != http.StatusUnauthorized || r.Header.Get("Authorization") != "") {
 			w.WriteHeader(status)
 			return
 		}
@@ -189,6 +189,23 @@ func TestARefusalIsAFailureNotAnEmptyList(t *testing.T) {
 	}
 	if _, err := ParsePulls([]byte(`{"message":"API rate limit exceeded"}`), ours); err == nil {
 		t.Error("an object read as a list")
+	}
+}
+
+// A key GitHub refuses, one that has expired, is left out, so the build
+// here goes on while the key in Settings is renewed.
+func TestARefusedKeyIsLeftOut(t *testing.T) {
+	s := newPullsServer(t)
+	s.status = http.StatusUnauthorized
+	key := "an-expired-token"
+	p := s.pulls(&key, &clock{now: time.Date(2026, 12, 18, 13, 30, 0, 0, time.UTC)})
+	pulls, err := p.Open(context.Background())
+	if err != nil || len(pulls) == 0 {
+		t.Fatalf("read %v, %v", pulls, err)
+	}
+	want := [][2]string{{"Bearer an-expired-token", ""}, {"", ""}}
+	if got := s.requests(); len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("asked %v, want %v", got, want)
 	}
 }
 

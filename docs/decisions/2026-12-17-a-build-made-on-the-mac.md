@@ -248,8 +248,22 @@ this one. With no token an answer is used again for two minutes, since
 GitHub allows an address 60 calls an hour and the app looks every
 minute. In the mode build the page lists main and the open pull
 requests of our own branches, the build's trust is that, and the
-channel list plays no part. From GitHub, nothing changed. `List.Ours`
-is gone, since nothing asks it any more.
+channel list is still read, at the same time, but only for what the
+API's list does not say: whether a pull request that has gone was merged
+or closed, and whether one conflicts with main. It is never asked what to
+trust. A token GitHub refuses, one that has expired, is left out and the
+API is asked with none. From GitHub, nothing changed. `List.Ours` is
+gone, since nothing asks it any more.
+
+Two more were weighed after the review. A pull request found ours only
+by the list's claim is no longer built while the API cannot be asked
+and the list can: a second path of trust for a case that needs both
+GitHub's API down and Actions up is not worth its upkeep. And the
+build could fetch `refs/heads/` and the branch the API names, in place
+of `refs/pull/N/head`, so git could only ever fetch code that is in
+this repository. Not chosen: the head repository of a pull request
+never changes, so the check already holds, and a branch name is one
+more untrusted text to hold to a schema and pass to git.
 
 It costs one small call a minute in the mode build, an answer of no
 change on most. Its trust is GitHub's API over HTTPS in place of the

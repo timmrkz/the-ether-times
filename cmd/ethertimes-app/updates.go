@@ -756,7 +756,7 @@ func (c *updating) refreshList() {
 }
 
 // readChannels reads what the page lists in the mode: the channel list,
-// or in the mode build the open pull requests.
+// or in the mode build the open pull requests, see readPulls.
 func (c *updating) readChannels(ctx context.Context) error {
 	if c.mode() == "build" && c.builder != nil {
 		_, err := c.readPulls(ctx)
@@ -770,8 +770,21 @@ func (c *updating) readChannels(ctx context.Context) error {
 }
 
 // readPulls asks GitHub's API for the open pull requests, and lists them.
+// The channel list is read first, only for what the API's list does not
+// say: whether a pull request that has gone was merged or closed, and
+// whether one conflicts with main. It is never asked what to trust, and
+// when it cannot be read the page says neither. The two are asked at
+// once, so a look waits for the slower of them, not for both.
 func (c *updating) readPulls(ctx context.Context) ([]build.Pull, error) {
+	listed := make(chan struct{})
+	go func() {
+		defer close(listed)
+		if _, err := c.src.Fetch(ctx); err != nil {
+			theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the channel list could not be read for what became of the pull requests")
+		}
+	}()
 	pulls, err := c.builder.Open(ctx)
+	<-listed
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the open pull requests could not be read")
 		return nil, err

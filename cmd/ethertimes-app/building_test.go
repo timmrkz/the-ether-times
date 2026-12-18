@@ -229,8 +229,23 @@ func TestAPullRequestNoLongerOpenIsNotBuilt(t *testing.T) {
 	f := &fakeBuilder{newest: pushed, pulls: []build.Pull{}}
 	c := buildingAs(t, cs, f, "pr-20")
 	c.checkNow()
-	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || len(f.builds()) != 0 {
+	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || s.Ended != "merged" || len(f.builds()) != 0 {
 		t.Errorf("%+v, built %v", s, f.builds())
+	}
+}
+
+// Whether a pull request conflicts with main only the channel list says,
+// and built here the page says so too.
+func TestAPullRequestThatConflictsSaysSoBuiltHere(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.conflict = map[string]bool{"pr-20": true}
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "main")
+	c.checkNow()
+	s := c.State()
+	if len(s.Channels) != 2 || s.Channels[1].ID != "pr-20" || !s.Channels[1].Conflict {
+		t.Errorf("listed %+v", s.Channels)
 	}
 }
 

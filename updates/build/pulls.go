@@ -29,7 +29,9 @@ type Pull struct {
 	// Title is the pull request's title, empty when it is not one that
 	// can be shown.
 	Title string
-	// Head is the commit its branch is at.
+	// Head is the commit its branch is at. It is not built from, git
+	// names the commit the build fetches, but a pull request GitHub names
+	// no full commit for is no answer of GitHub's and is left out.
 	Head string
 	// Ours is true when its branch is in this repository. A pull request
 	// from a fork has a ref on GitHub all the same, which git alone cannot
@@ -86,7 +88,10 @@ const anonymousEvery = 2 * time.Minute
 // about 1 MB.
 const maxAnswer = 8 << 20
 
-// Open is the open pull requests, the newest first.
+// Open is the open pull requests, the newest first. A key GitHub refuses,
+// one that has expired, is left out and the pull requests are asked for
+// with none, so the build here goes on while the key in Settings is
+// renewed.
 func (p *Pulls) Open(ctx context.Context) ([]Pull, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -94,6 +99,17 @@ func (p *Pulls) Open(ctx context.Context) ([]Pull, error) {
 	if p.Key != nil {
 		key = strings.TrimSpace(p.Key())
 	}
+	pulls, err := p.open(ctx, key)
+	if errors.Is(err, errRefused) && key != "" {
+		return p.open(ctx, "")
+	}
+	return pulls, err
+}
+
+// errRefused is GitHub's answer to a key it does not take.
+var errRefused = errors.New("GitHub refused the key")
+
+func (p *Pulls) open(ctx context.Context, key string) ([]Pull, error) {
 	now := p.Now()
 	if key == "" && p.read && p.key == "" && now.Sub(p.at) < anonymousEvery {
 		return slices.Clone(p.last), nil
@@ -119,6 +135,8 @@ func (p *Pulls) Open(ctx context.Context) ([]Pull, error) {
 	case resp.StatusCode == http.StatusNotModified && p.read && p.key == key:
 		p.at = now
 		return slices.Clone(p.last), nil
+	case resp.StatusCode == http.StatusUnauthorized:
+		return nil, fmt.Errorf("%w: GitHub answered %s to the open pull requests", errRefused, resp.Status)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("GitHub answered %s to the open pull requests", resp.Status)
 	}
