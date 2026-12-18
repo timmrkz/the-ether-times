@@ -135,7 +135,7 @@ if (location.search.includes("downloads")) {
   startDownload("language", "qwen3-14b");
 }
 
-// The five keys, see internal/keys. Never the key itself.
+// The keys, see internal/keys. Never the key itself.
 const keyList = [
   { kind: "x", title: "X Bearer token", where: "console.x.com, under your app's keys and tokens" },
   { kind: "exa", title: "Exa API key", where: "dashboard.exa.ai, under API keys" },
@@ -146,9 +146,28 @@ const keyList = [
     where: "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only",
   },
   { kind: "kit", title: "Kit API key", where: "app.kit.com, Settings, Developer, a V4 API key" },
+  {
+    kind: "x-posting",
+    title: "X posting",
+    where: "console.x.com, your app's OAuth 2.0 Client ID under keys and tokens, with Read and write and the callback http://127.0.0.1:47817/x",
+    connect: true,
+  },
 ];
 const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
-const keysNow = () => keyList.map((k) => ({ ...k, saved: keysSaved.has(k.kind) }));
+const keysNow = () =>
+  keyList.map((k) => ({
+    connect: false,
+    ...k,
+    saved: keysSaved.has(k.kind),
+    account: k.kind === "x-posting" && keysSaved.has(k.kind) ? "ethertimes" : undefined,
+    connecting: k.kind === "x-posting" && connectingX !== null,
+  }));
+// The sign-in to X under way, which X answers after a few seconds, as a
+// person signing in would, unless it is called off first, and whoever
+// hears the keys event, told when it starts and ends.
+let connectingX: (() => void) | null = null;
+const keysListeners = new Set<(ev: { data: unknown }) => void>();
+const tellKeys = () => keysListeners.forEach((fn) => fn({ data: keysNow() }));
 
 // The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
@@ -748,7 +767,32 @@ const Answers = {
       }
       case "RemoveKey":
         keysSaved.delete(String(args[0]));
+        tellKeys();
         return keysNow();
+      case "ConnectX": {
+        if (!/^[A-Za-z0-9._~+/=-]+$/.test(String(args[0]).trim())) {
+          throw new Error("that does not look like a Client ID. Copy the OAuth 2.0 Client ID from console.x.com, under your app's keys and tokens");
+        }
+        if (connectingX) throw new Error("X is being connected already");
+        return new Promise<null>((done) => {
+          const timer = setTimeout(() => {
+            connectingX = null;
+            keysSaved.add("x-posting");
+            tellKeys();
+            done(null);
+          }, 3000);
+          connectingX = () => {
+            clearTimeout(timer);
+            connectingX = null;
+            tellKeys();
+            done(null);
+          };
+          tellKeys();
+        });
+      }
+      case "CancelConnectX":
+        connectingX?.();
+        return null;
 
       case "Models":
         return modelsNow();
@@ -1572,6 +1616,10 @@ export const Events = {
     if (name === "preview") {
       previewListeners.add(fn);
       return () => previewListeners.delete(fn);
+    }
+    if (name === "keys") {
+      keysListeners.add(fn);
+      return () => keysListeners.delete(fn);
     }
     if (name === "updates") {
       updListeners.add(fn);
