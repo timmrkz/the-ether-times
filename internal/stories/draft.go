@@ -688,15 +688,18 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked
-	// Drafts again with nothing asked are other words for the drafts
-	// shown. A story with none yet, drafted after its research, gets its
-	// first drafts as a collection writes them, steered by its note,
-	// whose pages only Tim's Draft reads.
+	// Research drafts with nothing asked: its drafts are steered by the
+	// story's note, as Draft's are, and the fact check takes the note's
+	// facts as sources. Only its pages are not read again, which
+	// research read already. Turned into other words, the note never
+	// reached the drafts after research, and on Sky's vault 12 of 13
+	// never said why the money left, though research found it, report
+	// of 17 December 2026. With no note either, a story with drafts gets
+	// them in other words, and one with none its first drafts.
 	if strings.TrimSpace(asked) == "" {
-		if len(s.Shown()) > 0 {
+		asked, note = s.Note, s.Note
+		if strings.TrimSpace(asked) == "" && len(s.Shown()) > 0 {
 			asked = "other words"
-		} else {
-			asked, note = s.Note, s.Note
 		}
 	}
 	want, at := set.variants, -1
