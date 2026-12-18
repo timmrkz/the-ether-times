@@ -44,6 +44,8 @@ static int micAsk(void) {
 */
 import "C"
 
+import "os/exec"
+
 // micState asks macOS whether the app may use the microphone, from
 // AVAudioApplication, which macOS 14 brought. On macOS 13 it cannot say,
 // and Core Audio asks by itself the first time it opens, as it always did.
@@ -62,6 +64,15 @@ func micState() micPermission {
 // micAsk shows macOS's prompt and says whether the person allowed it.
 func micAsk() bool { return C.micAsk() == 1 }
 
-// micDeniedSaid is what Dictate says when the app may not use the
-// microphone: where a person allows it again, since macOS asks only once.
-const micDeniedSaid = "The Ether Times may not use the microphone. Allow it in System Settings, Privacy & Security, Microphone, then press Dictate again."
+// micSettings opens System Settings at Privacy & Security, Microphone,
+// where the person turns the app on, the way macOS's own links to it do.
+func micSettings() error {
+	return exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone").Run()
+}
+
+// What Dictate says when the microphone is refused, see micRefused.
+const (
+	micRefusedSaid  = "The Ether Times may not use the microphone, as you answered. Press Dictate again to open System Settings, where you can allow it."
+	micSettingsSaid = "System Settings is open at Microphone. Turn on The Ether Times there, then press Dictate again."
+	micDeniedSaid   = "The Ether Times may not use the microphone. Allow it in System Settings, Privacy & Security, Microphone, then press Dictate again."
+)

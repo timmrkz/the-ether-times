@@ -448,7 +448,8 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	l.running.Go(func() { l.measure(r) })
 	if err := r.mic.start(r.heard); err != nil {
 		l.drop(r)
-		if errors.Is(err, errMicDenied) {
+		var refused micRefused
+		if errors.As(err, &refused) {
 			theLog.line(zerolog.WarnLevel, "listen").Msg("the app may not use the microphone")
 			return 0, err
 		}
@@ -1001,12 +1002,28 @@ const (
 	micGranted
 )
 
-// errMicDenied is Dictate when the app may not use the microphone, said at
+// micRefused is Dictate when the app may not use the microphone, said at
 // once in place of a recording of nothing but zeros. On 18 December 2026
 // Tim answered macOS's prompt with Don't Allow, and Dictate recorded on,
 // said the microphone heard nothing while he talked, and said it again at
-// Stop. macOS asks only once, so it says where to allow it.
-var errMicDenied = errors.New(micDeniedSaid)
+// Stop. Listen hands it to the window as it is, a sentence for a person.
+type micRefused string
+
+func (m micRefused) Error() string { return string(m) }
+
+// What Dictate says when the microphone is refused. macOS asks an app
+// only once, and no app can make it ask again, so a Dictate after an
+// earlier no opens System Settings where the microphone is allowed. Tim
+// found the prompt never came back and reset it in Terminal.
+var (
+	// errMicRefused is a no given to the prompt just now.
+	errMicRefused = micRefused(micRefusedSaid)
+	// errMicSettings is a no given before, with System Settings opened.
+	errMicSettings = micRefused(micSettingsSaid)
+	// errMicDenied is a no given before, where System Settings did not
+	// open.
+	errMicDenied = micRefused(micDeniedSaid)
+)
 
 // micAsking keeps a second Dictate from asking macOS while its prompt for
 // the first is still open: Stop and Dictate again while it is up would
@@ -1016,20 +1033,24 @@ var micAsking sync.Mutex
 // mayListen says whether a recording may open the microphone: at once
 // when the system has an answer, after asking with ask when it has none
 // yet, and always when it cannot say. Only one asks at a time, and one
-// that waited on another takes the answer it got.
-func mayListen(state func() micPermission, ask func() bool) error {
+// that waited on another takes the answer it got. A no from before opens
+// the system's settings with settings.
+func mayListen(state func() micPermission, ask func() bool, settings func() error) error {
 	switch state() {
 	case micDenied:
-		return errMicDenied
+		if settings() != nil {
+			return errMicDenied
+		}
+		return errMicSettings
 	case micUndetermined:
 		micAsking.Lock()
 		defer micAsking.Unlock()
 		switch state() {
 		case micDenied:
-			return errMicDenied
+			return errMicRefused
 		case micUndetermined:
 			if !ask() {
-				return errMicDenied
+				return errMicRefused
 			}
 		}
 	}
@@ -1056,25 +1077,26 @@ func silent(samples []float32) bool {
 // up or lets go of miniaudio, and running counts the goroutine that lets
 // go of it after stop.
 type systemMicrophone struct {
-	// state and ask are micState and micAsk when state is nil. A test
-	// hands in a system's answer.
-	state   func() micPermission
-	ask     func() bool
-	audio   *sync.Mutex
-	running *sync.WaitGroup
-	ctx     *malgo.AllocatedContext
-	dev     *malgo.Device
-	sounds  *chimes
+	// state, ask and settings are micState, micAsk and micSettings when
+	// state is nil. A test hands in a system's answer.
+	state    func() micPermission
+	ask      func() bool
+	settings func() error
+	audio    *sync.Mutex
+	running  *sync.WaitGroup
+	ctx      *malgo.AllocatedContext
+	dev      *malgo.Device
+	sounds   *chimes
 }
 
 func (m *systemMicrophone) start(took func([]float32)) error {
 	// Asked before Core Audio opens and outside audio, since the person
 	// may take a while to answer.
-	state, ask := m.state, m.ask
+	state, ask, settings := m.state, m.ask, m.settings
 	if state == nil {
-		state, ask = micState, micAsk
+		state, ask, settings = micState, micAsk, micSettings
 	}
-	if err := mayListen(state, ask); err != nil {
+	if err := mayListen(state, ask, settings); err != nil {
 		return err
 	}
 	m.audio.Lock()

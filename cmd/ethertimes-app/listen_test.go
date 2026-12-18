@@ -472,31 +472,46 @@ func TestAMicrophoneThatCannotStart(t *testing.T) {
 }
 
 // A Mac that was told not to let the app use the microphone says so the
-// moment Dictate is pressed, in words that say where to allow it, and
-// records nothing: the system's microphone refuses before Core Audio
-// opens, so its audio and running are never touched. On 18 December 2026
-// Tim answered Don't Allow, and Dictate recorded zeros on while it said
-// the microphone heard nothing.
+// moment Dictate is pressed and records nothing: the system's microphone
+// refuses before Core Audio opens, so its audio and running are never
+// touched. On 18 December 2026 Tim answered Don't Allow, and Dictate
+// recorded zeros on while it said the microphone heard nothing. A no from
+// before opens System Settings, since macOS never asks again: Tim had to
+// reset it in Terminal.
 func TestDictateWhereTheMicrophoneIsNotAllowed(t *testing.T) {
 	t.Parallel()
+	never := func() bool { panic("asked again where the answer was no") }
+	opened := func() error { return nil }
 	for _, c := range []struct {
-		name  string
-		state micPermission
-		ask   func() bool
+		name     string
+		state    micPermission
+		ask      func() bool
+		settings func() error
+		said     string
+		opens    bool
 	}{
-		{"refused before", micDenied, func() bool { panic("asked again where the answer was no") }},
-		{"refused now", micUndetermined, func() bool { return false }},
+		{"refused now", micUndetermined, func() bool { return false }, opened, micRefusedSaid, false},
+		{"refused before", micDenied, never, opened, micSettingsSaid, true},
+		{"refused before, settings do not open", micDenied, never, func() error { return errors.New("no open") }, micDeniedSaid, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				f := listenTo(t, tone(3))
+				opens := 0
 				f.listening.mic = func() microphone {
-					return &systemMicrophone{state: func() micPermission { return c.state }, ask: c.ask}
+					return &systemMicrophone{
+						state:    func() micPermission { return c.state },
+						ask:      c.ask,
+						settings: func() error { opens++; return c.settings() },
+					}
 				}
 				_, err := f.Listen("report#1")
-				if err == nil || err.Error() != micDeniedSaid {
-					t.Fatalf("a microphone the app may not use gave %v, want %q", err, micDeniedSaid)
+				if err == nil || err.Error() != c.said {
+					t.Fatalf("a microphone the app may not use gave %v, want %q", err, c.said)
+				}
+				if (opens == 1) != c.opens || opens > 1 {
+					t.Errorf("System Settings was opened %d times, want it opened %v", opens, c.opens)
 				}
 				if d, err := f.StopListening(); len(d.Said) != 0 || err != nil || d.Recording != 0 {
 					t.Errorf("stopping after the microphone was refused gave recording %d %q, %v", d.Recording, d.Said, err)
@@ -510,25 +525,23 @@ func TestDictateWhereTheMicrophoneIsNotAllowed(t *testing.T) {
 // before, keeps the microphone shut.
 func TestMayListen(t *testing.T) {
 	t.Parallel()
+	opened := func() error { return nil }
 	for _, c := range []struct {
 		state  micPermission
 		answer bool
 		asks   bool
-		allows bool
+		gives  error
 	}{
-		{micUnknown, false, false, true},
-		{micGranted, false, false, true},
-		{micDenied, true, false, false},
-		{micUndetermined, true, true, true},
-		{micUndetermined, false, true, false},
+		{micUnknown, false, false, nil},
+		{micGranted, false, false, nil},
+		{micDenied, true, false, errMicSettings},
+		{micUndetermined, true, true, nil},
+		{micUndetermined, false, true, errMicRefused},
 	} {
 		asked := false
-		err := mayListen(func() micPermission { return c.state }, func() bool { asked = true; return c.answer })
-		if asked != c.asks || (err == nil) != c.allows {
-			t.Errorf("state %d, answer %v: asked %v, gave %v, want asked %v, allowed %v", c.state, c.answer, asked, err, c.asks, c.allows)
-		}
-		if err != nil && !errors.Is(err, errMicDenied) {
-			t.Errorf("state %d gave %v, want errMicDenied", c.state, err)
+		err := mayListen(func() micPermission { return c.state }, func() bool { asked = true; return c.answer }, opened)
+		if asked != c.asks || !errors.Is(err, c.gives) {
+			t.Errorf("state %d, answer %v: asked %v, gave %v, want asked %v, %v", c.state, c.answer, asked, err, c.asks, c.gives)
 		}
 	}
 }
@@ -559,11 +572,12 @@ func TestMayListenAsksOnce(t *testing.T) {
 		mu.Unlock()
 		return yes
 	}
+	opened := func() error { return nil }
 	first := make(chan error, 1)
-	go func() { first <- mayListen(system, ask) }()
+	go func() { first <- mayListen(system, ask, opened) }()
 	<-asked
 	second := make(chan error, 1)
-	go func() { second <- mayListen(system, ask) }()
+	go func() { second <- mayListen(system, ask, opened) }()
 	answer <- true
 	if err := <-first; err != nil {
 		t.Errorf("the first Dictate gave %v after Allow", err)
