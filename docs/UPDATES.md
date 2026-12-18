@@ -712,7 +712,7 @@ GitHub's API whether a newer commit is being built, see below:
   itself on every look, by the same rules, `Coming` in `updates/github`,
   so the page says a commit is being built from the moment GitHub starts
   its build, and goes by the list only when GitHub cannot be asked. The
-  list says it only once some build ends after it started: publish ran
+  list says it only when another build ends while it is built: publish ran
   at every start of a build too, until those runs used up the
   workflows' calls to GitHub's API on 18 December 2026, see
   [the decision record](decisions/2026-12-18-the-app-asks-github.md).

@@ -132,8 +132,8 @@ func endedChannels(gone []endedPull) (merged, closed []string) {
 // writeChannels writes the channel list again from every channel's entry
 // in the release dev, and uploads it. publish.yml runs it at the end of
 // every run, which every end of a build starts, so the list says a newer
-// commit is on its way from the first run after its build started, and
-// stops saying so once GitHub says it ended. The app with the GitHub
+// commit is on its way only when another build ends while it is built,
+// and stops saying so once GitHub says it ended. The app with the GitHub
 // token asks GitHub that itself, see updates/github. It also takes away the entry
 // of a pull request that is not open any more, and every zip no entry
 // points at that is over an hour old.

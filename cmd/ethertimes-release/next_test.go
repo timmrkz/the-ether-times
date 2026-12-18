@@ -11,8 +11,7 @@ import (
 )
 
 // Every run of publish.yml looks at every channel and names each whose
-// newest finished build is not up yet, whichever build's start or end ran
-// it, so a run GitHub dropped loses nothing the next run does not do: on
+// newest finished build is not up yet, whichever build's end ran it, so a run GitHub dropped loses nothing the next run does not do: on
 // 14 December a publish found no machine, and the build it was for stayed
 // unpublished for five hours. Each channel named is then published in a
 // job of its own, at the same time as the others: on 16 December, one
