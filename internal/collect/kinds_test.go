@@ -145,9 +145,14 @@ func TestTitle(t *testing.T) {
 	}{
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "ethereum/pm issues"},
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "ethereum/go-ethereum"},
-		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en"},
+		// A feed is its link, its feed's ending too: two feeds of one site
+		// are two rows, as Tim found adding etherworld.co's on 17 December
+		// 2026.
+		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en/feed.xml"},
+		{store.Source{Kind: store.KindFeed, Address: "https://etherworld.co/latest/rss/"}, "etherworld.co/latest/rss/"},
+		{store.Source{Kind: store.KindFeed, Address: "https://etherworld.co/rss/"}, "etherworld.co/rss/"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "ethresear.ch"},
-		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "ethereuminstitutional.org/insights"},
+		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "www.ethereuminstitutional.org/insights"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "farcaster.xyz/~/channel/ethereum"},
 		{store.Source{Kind: store.KindX, Address: "https://x.com/example_client"}, "x.com/example_client"},
 		{store.Source{Kind: store.KindFeed, Address: "https://a.org/f", Name: "EF blog"}, "EF blog"},
@@ -158,8 +163,40 @@ func TestTitle(t *testing.T) {
 	}
 }
 
+// Tim, 18 December 2026: the link a source's name shows is the link it
+// opens, for every kind named by a link. A feed showed its feed and
+// opened its site, a forum or a site dropped part of what it opened.
+func TestANameThatIsALinkOpensThatLink(t *testing.T) {
+	addresses := []string{
+		"https://etherworld.co/rss/", "https://blog.ethereum.org/en/feed.xml", "https://radar.securityalliance.org/rss/",
+		"https://ethresear.ch", "https://ethereum-magicians.org/c/eips/5", "https://forum.example.org/latest.json",
+		"https://www.ethereuminstitutional.org/insights", "https://layerzero.network/blog",
+		"https://x.com/dannyryan", "https://farcaster.xyz/~/channel/ethereum", "https://farcaster.xyz/vitalik.eth",
+	}
+	named := 0
+	for kind, k := range kinds {
+		if k.Title != nil {
+			continue
+		}
+		for _, a := range addresses {
+			src := store.Source{Kind: kind, Address: a}
+			page := kinds.Page(src)
+			if page == "" {
+				continue
+			}
+			named++
+			if got := kinds.Title(src); "https://"+got != page {
+				t.Errorf("%s %s is named %q and opens %q", kind, a, got, page)
+			}
+		}
+	}
+	if named < len(addresses) {
+		t.Errorf("only %d names checked, want every address at least once", named)
+	}
+}
+
 // Each source's name in Sources opens its page on the web: the account,
-// the repository or what is read of it, the channel, the site of a feed,
+// the repository or what is read of it, the channel, the feed itself,
 // the forum, and nothing for a search.
 func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 	for _, c := range []struct {
@@ -171,7 +208,8 @@ func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "https://github.com/ethereum/pm/issues"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "https://farcaster.xyz/~/channel/ethereum"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
-		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en"},
+		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en/feed.xml"},
+		{store.Source{Kind: store.KindFeed, Address: "https://etherworld.co/rss/"}, "https://etherworld.co/rss/"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "https://ethresear.ch"},
 		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "https://www.ethereuminstitutional.org/insights"},
 		{store.Source{Kind: store.KindExa, Address: "search: blob fees"}, ""},
