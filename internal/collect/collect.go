@@ -82,7 +82,9 @@ type Kind struct {
 	// once every other kind said it is not: a site's list of articles,
 	// which a blog with a feed has too, and its feed is read instead.
 	ProbeLast bool
-	// Title names a source of this kind in Sources, its address when nil.
+	// Title names a source of this kind in Sources by a name that is no
+	// link, like a dashboard's or a repository's. Nil names it by the
+	// link its name opens, see Kinds.Title.
 	Title func(address string) string
 	// Page is where a person looks at a source of this kind on the web,
 	// which its name in Sources opens, see Kinds.Page.
