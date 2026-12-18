@@ -286,8 +286,8 @@ const (
 	// drop on Queued's tab, or a data story the app queued by itself
 	// after a Collect, ActAutoQueue, until a week later, ActAutoUnqueue:
 	// it waits in
-	// Queued, and when the brief goes out the next brief starts with it,
-	// see OpenBrief. Tim asked for it on 14 December 2026, in place of
+	// Queued, and when the brief goes out or its day is over the next
+	// brief starts with it, see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
 	// docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
 	StateQueued = "queued"
@@ -887,7 +887,8 @@ func carryQueued(last, next *Brief) {
 	}
 	for _, st := range last.Stories {
 		if slices.Contains(unsent, st.ID) {
-			st.Done = st.Done || st.State == StateAccept
+			// Done stays: a story done in the brief is StateAccept,
+			// which fill made Done as the brief was read, see keepDone.
 			st.State = StateQueued
 		}
 		if st.State != StateQueued {
