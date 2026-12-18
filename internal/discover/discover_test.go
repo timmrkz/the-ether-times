@@ -594,6 +594,32 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 	}
 }
 
+// A cast's own page is on Neynar's explorer, where the app links every
+// cast since issue #48, and so is a cast it quotes. Neither is a site to
+// read: a cast comes from the Farcaster account or channel the app reads.
+func TestACastsPageIsNoSiteToRead(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	it := store.Item{
+		ID: "c", Source: 3, URL: "https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678", At: day,
+		Links: []string{"https://explorer.neynar.com/0x99aabbccddeeff00112233445566778899aabbcc", "https://client.example/blog/v2"},
+	}
+	st := store.Story{ID: "s", Items: []string{"c"}, Score: 4}
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Step: store.StepSent, Items: []store.Item{it}, Stories: []store.Story{st}, Order: []string{"s"},
+	}
+	have := []store.Source{{ID: 3, Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum", State: store.Active}}
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, sources.Retellers, now)
+	var got []string
+	for _, site := range found.Sites {
+		got = append(got, site.Site)
+	}
+	if !slices.Equal(got, []string{"client.example"}) {
+		t.Errorf("found sites %v, want only client.example", got)
+	}
+}
+
 // A wire's item in a story of a brief that went out is counted once,
 // with the story, not again as a wire's: what it links to stands as
 // linked from 1 story, at the story's weight.

@@ -31,8 +31,8 @@ import (
 // under internal/sources and a line here.
 func Readers(client *http.Client) Kinds {
 	return Kinds{
-		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Title: feed.Title, Page: feed.Page, Suggest: 2},
-		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title, Page: forum.Page, Suggest: 1},
+		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Page: feed.Page, Suggest: 2},
+		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Page: forum.Page, Suggest: 1},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
@@ -44,7 +44,7 @@ func Readers(client *http.Client) Kinds {
 			Starting: data.Starting(), Knows: data.Known, Recognise: data.Recognise},
 		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
 			Starting: events.Starting(), Knows: events.Known, Recognise: events.Recognise},
-		store.KindSite: {Name: "Site", Reader: site.Reader{Client: client}, Probe: site.Probe, ProbeLast: true, Title: site.Title, Page: site.Page},
+		store.KindSite: {Name: "Site", Reader: site.Reader{Client: client}, Probe: site.Probe, ProbeLast: true, Page: site.Page},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
 			Origins: exa.Reader{Client: client}.Origins},
 	}
@@ -101,9 +101,10 @@ func (k Kinds) sorted() []store.SourceKind {
 	return slices.Sorted(maps.Keys(k))
 }
 
-// Title is how Sources names a source: its name when it has one, what
-// its kind makes of its address, or its address, a link without its
-// https://, as a feed's is.
+// Title is how Sources names a source: its name when it has one, the
+// name its kind gives it, like a dashboard's, or else the link its name
+// opens, Page, without its https://. A name that reads as a link is the
+// link it opens, never a shorter one, as Tim asked on 18 December 2026.
 func (k Kinds) Title(s store.Source) string {
 	if s.Name != "" {
 		return s.Name
@@ -111,7 +112,7 @@ func (k Kinds) Title(s store.Source) string {
 	if title := k[s.Kind].Title; title != nil {
 		return title(s.Address)
 	}
-	return strings.TrimPrefix(s.Address, "https://")
+	return strings.TrimPrefix(cmp.Or(k.Page(s), s.Address), "https://")
 }
 
 // Page is where a person looks at s on the web, as its name in Sources

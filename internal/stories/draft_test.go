@@ -172,6 +172,70 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}
 }
 
+// The drafts research writes, with nothing asked, follow the story's
+// note as Draft's do, and the fact check reads the note's facts, though
+// the story has drafts already. Asked for other words, the drafts after
+// research never saw the note: on Sky's vault 12 of 13 never said why
+// the money left, which research had found, report of 17 December 2026.
+// With no note, a story with drafts still gets them in other words.
+func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", "Sky's savings vault lost 2.66 billion USDS in a month."))
+	var drafted, checked string
+	m := &model{
+		judge: func(string) string { return judgement("defi", 4) },
+		drafts: func(a Ask) string {
+			drafted = a.User
+			return draftsOf(4, "Sky vault", aBlurb)
+		},
+		backed: func(a Ask) string {
+			checked = a.User
+			return `{"unbacked": []}`
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := runTaking(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	story := b.Stories[0].ID
+	note := "Why are assets leaving the Sky vault?"
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].Note = note
+		b.Stories[0].Research = &store.Research{Facts: []store.Fact{{ID: 1, Says: "Poloniex 9 withdrew about 1.49 billion USDC on 19 November.", Page: "https://news.example/sky", Kind: "news"}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := e.Redraft(context.Background(), id, story, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(drafted, "Tim asks for new drafts: "+note) || strings.Contains(drafted, "other words") {
+		t.Errorf("the drafts after research did not follow the note:\n%s", drafted)
+	}
+	if !strings.Contains(checked, "Tim's note, whose facts are as good as the items': "+note) {
+		t.Errorf("the fact check after research did not read the note:\n%s", checked)
+	}
+	b, _ = st.Brief(id)
+	if got := b.Stories[0].Drafts[len(b.Stories[0].Drafts)-1].Asked; got != note {
+		t.Errorf("the round after research says it was asked %q, want the note", got)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].Note = ""
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := e.Redraft(context.Background(), id, story, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(drafted, "Tim asks for new drafts: other words") {
+		t.Errorf("a story with drafts and no note was not drafted in other words:\n%s", drafted)
+	}
+}
+
 // Tim's note reaches a redraft whole, a page pasted in among it, and the
 // system turn says it comes first. Cut to 400 letters, a note of pasted
 // pages reached the model as its first lines, report of 12 December
