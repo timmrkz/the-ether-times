@@ -908,3 +908,28 @@ func TestFootnoteNumbersAreTakenOffADraft(t *testing.T) {
 		}
 	}
 }
+
+// The kinds the model reads beside each fact and item, the kind of page
+// a fact of research came from above all, are cited like footnotes too
+// and taken off, report of 18 December 2026: all 8 drafts of the Izar
+// upgrade ran "XMSS signatures [news]" and "follows Heze [repository]".
+// A word in brackets that is no kind, or a kind with other words, is the
+// story's own and stays.
+func TestKindsCitedAreTakenOffADraft(t *testing.T) {
+	t.Parallel()
+	answer := `{"drafts":[` +
+		`{"headline":"Izar replaces signatures [news]","blurb":"` + blurbOf(30) + ` with XMSS signatures [news]. It follows Heze [repository]. It readies a move [Background] (news, repository) [earlier brief]."},` +
+		`{"headline":"Izar upgrade","blurb":"` + blurbOf(30) + ` that [the protocol] runs (news site) [link] [ news / forum ]."}]}`
+	got, err := ParseDrafts(answer, 40)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%d drafts, err %v, want 2", len(got), err)
+	}
+	for i, want := range []store.Draft{
+		{Headline: "Izar replaces signatures", Blurb: blurbOf(30) + " with XMSS signatures. It follows Heze. It readies a move."},
+		{Headline: "Izar upgrade", Blurb: blurbOf(30) + " that [the protocol] runs (news site)."},
+	} {
+		if got[i].Headline != want.Headline || got[i].Blurb != want.Blurb {
+			t.Errorf("draft %d is %q: %q, want %q: %q", i+1, got[i].Headline, got[i].Blurb, want.Headline, want.Blurb)
+		}
+	}
+}

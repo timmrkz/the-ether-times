@@ -502,28 +502,59 @@ func uncounted(b string) string {
 	return b
 }
 
-// cites is a footnote: the numbers the model cites the facts or items
-// it read by, "[6, 15]", each of "[1][2][5]", or "(21, 44)" and "(2)".
-// The email has no notes for them to point to, report of 16 December
-// 2026. A number in round brackets is a footnote only with at most three
-// digits and, in a list, a space after each comma, so "(2026)" and
-// "(1,375)" are the story's own and stay.
+// citedKinds are the labels the model reads beside what it drafts
+// from, which it cites like footnotes: the kind of page behind each fact
+// of a story's research, see ResearchFile and research.KindOf, the parts
+// of the research file, and the kinds of item and their links, see
+// storyText. All 8 drafts of the Izar upgrade cited them, "XMSS
+// signatures [news]", "follows Heze [repository]", report of 18
+// December 2026, and a draft of 14 December "[link]".
+var citedKinds = func() map[string]bool {
+	m := map[string]bool{}
+	for _, k := range []string{
+		"news", "repository", "specification", "forum", "dashboard", "post", "blog", "earlier brief",
+		"core", "background", "fact", "facts", "side", "research", "page", "link", "source",
+		"item", "article", "cast", "topic", "release", "merged", "issue", "finding", "event",
+	} {
+		m[k] = true
+	}
+	return m
+}()
+
+// cites is a footnote of numbers: the numbers the model cites the facts
+// or items it read by, "[6, 15]", each of "[1][2][5]", or "(21, 44)"
+// and "(2)". The email has no notes for them to point to, report of 16
+// December 2026. A number in round brackets is a footnote only with at
+// most three digits and, in a list, a space after each comma, so
+// "(2026)" and "(1,375)" are the story's own and stay. The kinds it
+// cites are found by kindsCited.
 var cites = regexp.MustCompile(`\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]|\(\s*\d{1,3}(?:\s*(?:,\s+|;\s*|[–-]\s*)\d{1,3})*\s*\)`)
 
-// Uncited is s without footnote numbers, see cites. Where it takes one
-// off, the spaces close up to one. A text with none comes back as it
-// was, and one with no bracket before a digit is not searched.
+// Uncited is s without footnotes, the numbers of cites and the kinds of
+// kindsCited. Where it takes one off, the spaces close up to one. A text
+// with none comes back as it was, and one with no bracket is not
+// searched.
 func Uncited(s string) string {
-	if !opensNumber(s) {
+	if !strings.ContainsAny(s, "[(") {
 		return s
 	}
-	at := cites.FindAllStringIndex(s, -1)
+	var at [][]int
+	if opensNumber(s) {
+		at = cites.FindAllStringIndex(s, -1)
+	}
+	if kinds := kindsCited(s); kinds != nil {
+		at = append(at, kinds...)
+		slices.SortFunc(at, func(x, y []int) int { return x[0] - y[0] })
+	}
 	if at == nil {
 		return s
 	}
 	var b strings.Builder
 	from := 0
 	for _, a := range at {
+		if a[0] < from {
+			continue
+		}
 		// The space before a footnote goes with it, so no space is
 		// left before the full stop after it.
 		b.WriteString(strings.TrimRight(s[from:a[0]], " \t\n"))
@@ -533,9 +564,74 @@ func Uncited(s string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
+// kindsCited finds the brackets in s that hold only kinds of citedKinds,
+// one, "[news]", or a list, "(repository, background)", as the start and
+// end of each. A kind with other words is the story's own, "(news
+// site)", and so is a bracket of anything else, "[the protocol]". It
+// reads s once, with no regular expression, since a draft is read many
+// times over and nearly all of them cite nothing.
+func kindsCited(s string) [][]int {
+	var at [][]int
+	for i := 0; i < len(s); i++ {
+		var end byte
+		switch s[i] {
+		case '[':
+			end = ']'
+		case '(':
+			end = ')'
+		default:
+			continue
+		}
+		j := strings.IndexByte(s[i+1:], end)
+		if j < 0 || j > 60 {
+			continue
+		}
+		if inside := s[i+1 : i+1+j]; allKinds(inside) {
+			at = append(at, []int{i, i + 2 + j})
+		}
+	}
+	return at
+}
+
+// allKinds says inside, what a bracket holds, is one kind of citedKinds
+// or a list of them, spaces around each.
+func allKinds(inside string) bool {
+	for {
+		k := strings.IndexAny(inside, ",;/")
+		part := inside
+		if k >= 0 {
+			part = inside[:k]
+		}
+		if !isKind(strings.TrimSpace(part)) {
+			return false
+		}
+		if k < 0 {
+			return true
+		}
+		inside = inside[k+1:]
+	}
+}
+
+// isKind says word is a kind of citedKinds, in capitals or not. It is
+// lowered into a small buffer of its own, so asking costs no copy.
+func isKind(word string) bool {
+	var low [16]byte
+	if len(word) < 3 || len(word) > len(low) {
+		return false
+	}
+	for i := range len(word) {
+		c := word[i]
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		low[i] = c
+	}
+	return citedKinds[string(low[:len(word)])]
+}
+
 // opensNumber says s has a bracket with a digit after it, spaces
-// between, which every footnote starts with. Most texts have none, and
-// this scan is cheaper than the search of cites.
+// between, which every footnote of numbers starts with. Most texts have
+// none, and this scan is cheaper than the search of cites.
 func opensNumber(s string) bool {
 	for i := strings.IndexAny(s, "[("); i >= 0; {
 		j := i + 1

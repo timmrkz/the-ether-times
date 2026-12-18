@@ -749,6 +749,19 @@ func TestAnItemIsReadFromItsPageForItsLinks(t *testing.T) {
 	}
 }
 
+// Every kind a fact is labelled with in the research file, which the
+// drafts read, is one a draft is read without when the model cites it
+// like a footnote, report of 18 December 2026: "XMSS signatures [news]".
+// A new kind of page needs its place in stories' list of them.
+func TestEveryKindOfPageIsTakenOffADraft(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{KindCode, KindSpec, KindForum, KindDashboard, KindPost, KindBlog, KindNews, KindBrief} {
+		if got := stories.Uncited("It ships [" + kind + "]. It ran (" + kind + ")."); got != "It ships. It ran." {
+			t.Errorf("a draft citing %q reads %q, want it without", kind, got)
+		}
+	}
+}
+
 // The model writes the core, the background, the facts and the sides by
 // the numbers of the facts it was shown, in square or round brackets, and
 // a draft copied them as footnotes, report of 16 December 2026. They are

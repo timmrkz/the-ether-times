@@ -64,7 +64,7 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // research too, see numbersText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	if file := ResearchFile(s.Found()); file != "" {
-		return numbersText(s, items, names) + "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
+		return numbersText(s, items, names) + "The story's research, each fact with the kind of page that states it and its link. Write only what it states, and never the kind or the link. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file
 	}
 	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items)))
