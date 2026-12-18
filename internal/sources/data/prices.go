@@ -573,7 +573,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		m.Series = map[string]store.Series{}
 	}
 	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
-		fetch := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, now, address) }
+		// The map's answers are asked one after another here, so the
+		// lock get takes on what the map keeps is only ever this one's.
+		var mu sync.Mutex
+		fetch := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, &mu, now, address) }
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err

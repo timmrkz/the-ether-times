@@ -182,6 +182,20 @@ update to with the Developer ID, the hardened runtime and
 [UPDATES.md](UPDATES.md). A build made with `make` keeps its ad hoc
 signature, with no hardened runtime, and needs nothing.
 
+Dictate asks macOS before it opens the microphone, with
+`AVAudioApplication` from AVFAudio, in
+`cmd/ethertimes-app/microphone_darwin.go`. When macOS has no answer
+yet, it shows its prompt and the recording waits for the answer. When
+the answer was no, Dictate records nothing and says so at once. macOS
+asks an app only once and no app can make it ask again, so a Dictate
+after an earlier no opens System Settings at Privacy & Security,
+Microphone, where one switch allows it. macOS 13 has no `AVAudioApplication`, so there Core Audio asks by
+itself as it opens, and a no shows as a recording of nothing but zeros.
+A build made on the Mac is signed ad hoc, so macOS may not match an
+answer given to another build. To forget the answer and be asked again
+at the next Dictate, run `tccutil reset Microphone com.ethertimes.app`
+in Terminal and open the app again.
+
 The other prompt is the Desktop, where Report a Problem puts a report.
 The words of both prompts come from the purpose strings in `Info.plist`,
 in `internal/appbuild/bundle.go`.
