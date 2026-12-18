@@ -1008,16 +1008,29 @@ const (
 // Stop. macOS asks only once, so it says where to allow it.
 var errMicDenied = errors.New(micDeniedSaid)
 
+// micAsking keeps a second Dictate from asking macOS while its prompt for
+// the first is still open: Stop and Dictate again while it is up would
+// send a second request, which macOS might never answer.
+var micAsking sync.Mutex
+
 // mayListen says whether a recording may open the microphone: at once
 // when the system has an answer, after asking with ask when it has none
-// yet, and always when it cannot say.
-func mayListen(state micPermission, ask func() bool) error {
-	switch state {
+// yet, and always when it cannot say. Only one asks at a time, and one
+// that waited on another takes the answer it got.
+func mayListen(state func() micPermission, ask func() bool) error {
+	switch state() {
 	case micDenied:
 		return errMicDenied
 	case micUndetermined:
-		if !ask() {
+		micAsking.Lock()
+		defer micAsking.Unlock()
+		switch state() {
+		case micDenied:
 			return errMicDenied
+		case micUndetermined:
+			if !ask() {
+				return errMicDenied
+			}
 		}
 	}
 	return nil
@@ -1043,6 +1056,10 @@ func silent(samples []float32) bool {
 // up or lets go of miniaudio, and running counts the goroutine that lets
 // go of it after stop.
 type systemMicrophone struct {
+	// state and ask are micState and micAsk when state is nil. A test
+	// hands in a system's answer.
+	state   func() micPermission
+	ask     func() bool
 	audio   *sync.Mutex
 	running *sync.WaitGroup
 	ctx     *malgo.AllocatedContext
@@ -1053,7 +1070,11 @@ type systemMicrophone struct {
 func (m *systemMicrophone) start(took func([]float32)) error {
 	// Asked before Core Audio opens and outside audio, since the person
 	// may take a while to answer.
-	if err := mayListen(micState(), micAsk); err != nil {
+	state, ask := m.state, m.ask
+	if state == nil {
+		state, ask = micState, micAsk
+	}
+	if err := mayListen(state, ask); err != nil {
 		return err
 	}
 	m.audio.Lock()

@@ -190,8 +190,10 @@ the answer was no, Dictate records nothing and says where to allow it,
 System Settings, Privacy & Security, Microphone, because macOS asks only
 once. macOS 13 has no `AVAudioApplication`, so there Core Audio asks by
 itself as it opens, and a no shows as a recording of nothing but zeros.
-A build made on the Mac is signed ad hoc and looks like a new app to
-macOS, so it is asked again, see #19.
+A build made on the Mac is signed ad hoc, so macOS may not match an
+answer given to another build. To forget the answer and be asked again
+at the next Dictate, run `tccutil reset Microphone com.ethertimes.app`
+in Terminal and open the app again.
 
 The other prompt is the Desktop, where Report a Problem puts a report.
 The words of both prompts come from the purpose strings in `Info.plist`,
