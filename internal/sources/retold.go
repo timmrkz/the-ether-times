@@ -6,7 +6,8 @@ import (
 )
 
 // Retellers are the sites where news surfaces after it started: X and
-// Farcaster, where it is mostly reposted, and the sites that retell
+// Farcaster, where it is mostly reposted, Farcaster's casts read on
+// Neynar's explorer too, and the sites that retell
 // news. A page there is never where a story started, so a search for
 // the start leaves them out, and so does the start a story's own links
 // show. Tim asked for sources where the news starts on 12
@@ -14,7 +15,7 @@ import (
 // see collect.Kind.Post and
 // docs/decisions/2026-12-16-posts-on-x-where-news-starts.md.
 var Retellers = []string{
-	"x.com", "twitter.com", "farcaster.xyz", "warpcast.com",
+	"x.com", "twitter.com", "farcaster.xyz", "warpcast.com", "explorer.neynar.com",
 	"reddit.com", "youtube.com", "linkedin.com", "facebook.com", "t.me",
 	"theblock.co", "coindesk.com", "cointelegraph.com", "decrypt.co",
 	"blockworks.co", "thedefiant.io", "cryptoslate.com", "beincrypto.com",

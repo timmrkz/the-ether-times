@@ -74,6 +74,53 @@ func (m *Machine) roomForModel(model string, ctx int) error {
 	return tooLittleMemory(need, free, m.otherServers())
 }
 
+// promptCacheMost is the most memory the copies of earlier prompts may
+// take, in MiB, see --cache-ram in startServer. A copy of Gemma 4 26B
+// A4B is about 944 MB and 20 KB a token, its checkpoints with it, and
+// the server holds the copy it leaves and the one it takes back at once.
+// So 3 GiB holds any two prompts of up to 16,384 tokens: a drafting and
+// the fact check between its asks, a page of research and its sorting.
+const promptCacheMost = 3072
+
+// promptCacheLeast is the least room for copies worth keeping, in MiB:
+// two copies of Gemma 4 26B A4B. With room for one, the copy of the
+// prompt the slot leaves takes the place of the one the next ask wants,
+// so nothing is ever taken back and the memory is spent for nothing.
+const promptCacheLeast = 2048
+
+// promptCacheMiB is how much memory llama-server may keep copies of
+// earlier prompts in, in MiB: what the machine has beyond what the model
+// needs and memoryHeadroom, at most promptCacheMost. A Mac with less than
+// promptCacheLeast to spare, or on which the model fits only tightly,
+// keeps none, and so does one that does not say
+// how much memory it has, or a model whose needs are not known. It is
+// worked out from the machine and the model, not from what is free now:
+// on macOS that counts what other programs hold, and the copies are made
+// long after the model loads, when the Mac may be fuller. They are not
+// part of what a model is judged to need, see FitsIn, so the headroom
+// kept for the system and other programs is held here instead.
+func (m *Machine) promptCacheMiB(model string, ctx int) int {
+	known, ok := LanguageModelByName(filepath.Base(model))
+	total := m.machineMemory()
+	if !ok || total <= 0 {
+		return 0
+	}
+	spare := (total - known.NeedsAt(ctx) - memoryHeadroom) >> 20
+	if spare < promptCacheLeast {
+		return 0
+	}
+	return int(min(spare, promptCacheMost))
+}
+
+// machineMemory is how much memory this machine has, in bytes, or zero
+// when it will not say, see Machine.total.
+func (m *Machine) machineMemory() int64 {
+	if m.total != nil {
+		return m.total()
+	}
+	return MachineMemory()
+}
+
 // ErrNoRoom is a model that does not fit in the memory free now. A search
 // that ends on it says so as it is, without "planning failed" in front,
 // so its first sentence fits the row of the search.

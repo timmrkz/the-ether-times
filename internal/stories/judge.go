@@ -204,7 +204,9 @@ const exampleMost = 160
 // Decisions is Tim's own decisions so far, as the model reads them with
 // the brief: up to Examples stories he accepted and as many he rejected,
 // those with his note first, then the newest. briefs are the newest
-// first. Empty when he decided on nothing yet.
+// first. A story in more than one brief, one queued into the next or
+// left behind in a brief that never went out, counts once, as the newest
+// says it. Empty when he decided on nothing yet.
 func Decisions(briefs []store.Brief) string {
 	type decided struct {
 		s     store.Story
@@ -212,9 +214,14 @@ func Decisions(briefs []store.Brief) string {
 	}
 	var accepted, rejected []decided
 	n := 0
+	seen := map[string]bool{}
 	for _, b := range briefs {
 		for _, s := range b.Stories {
 			n++
+			if seen[s.ID] {
+				continue
+			}
+			seen[s.ID] = true
 			// A story of Tim's own is no verdict on what the app found,
 			// and its note is the story itself, not his reason.
 			if s.Own() {

@@ -481,8 +481,7 @@ messages, pull request text, code comments and chat replies.
   only then does the list close over it. Nothing vanishes under the
   pointer. Something undoable never asks first, it shows what it did.
   Today is the one exception, as the user asked: a story rejected goes
-  at once to its place in Rejected, by the judge's score, and Z brings
-  it back.
+  at once to the top of Rejected, and Z brings it back.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
   it stays there until it is acted on, after a restart too. A collection
@@ -722,8 +721,15 @@ messages, pull request text, code comments and chat replies.
   day, up to five, and takes one nobody touched back to Rejected a week
   later, as the user chose on 16 December 2026. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
-  December 2026. Rejected holds the rest in the order of the judge's
-  score, the best on top and the worst at the foot, and takes no drag.
+  December 2026. A brief that did not go out stays on its day: the
+  first Collect of a later day in Berlin starts the next brief, with
+  the stories the one left behind took in queued on top, as the user
+  asked on 18 December 2026 when Kit refused a send. A story moved to Brief, Queued or Rejected, by a key,
+  a button or a drop on a tab, goes on top of it, whatever its score,
+  as the user asked on 17 December 2026, and New story adds at the
+  end. Rejected holds under the stories moved there the rest in the
+  order of the judge's score, the best on top and the worst at the
+  foot, and takes no drag.
   Under the news wait the stories of changes to code alone, the merged
   pull requests and issues of a repository read whole, grouped only
   with each other and judged only once taken up, as the user chose on

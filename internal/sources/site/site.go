@@ -369,15 +369,5 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 // polymarket.com/crypto to /crypto/ethereum, each in a word or two.
 const headline = 4
 
-// Title is how Sources names a site's list of articles: its host and
-// its path.
-func Title(address string) string {
-	u, err := url.Parse(address)
-	if err != nil || u.Host == "" {
-		return address
-	}
-	return strings.TrimPrefix(u.Host, "www.") + u.Path
-}
-
 // Page is the list of articles itself, the page a person reads.
 func Page(address string) string { return address }

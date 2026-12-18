@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -543,6 +544,99 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 	}
 	if next.ID == first.ID || !next.Window.From.Equal(end) {
 		t.Errorf("after it went out: %s from %v, want a new brief from %v", next.ID, next.Window.From, end)
+	}
+}
+
+// A brief that never went out, because Kit refused the send or Tim did
+// not press Publish, stays on its day: a Collect up to midnight in
+// Berlin still adds to it, and the first after starts the next brief
+// from where it ended, instead of moving it to the new day, report of
+// 18 December 2026. The stories it took in come along queued, on top of
+// Queued, done where they were done, and the brief left behind keeps
+// everything it had.
+func TestABriefNotSentStaysOnItsDay(t *testing.T) {
+	s, _, c := open(t)
+	// 17:00 UTC is 18:00 in Berlin, 9 December.
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", At: at}, {ID: "b", At: at}, {ID: "c", At: at}, {ID: "d", At: at}}
+		b.Stories = []Story{
+			{ID: "in", Items: []string{"a"}, State: StateBrief, Note: "Lead with the date", Drafts: []Draft{{Headline: "The fork has a date"}}},
+			{ID: "done", Items: []string{"b"}, State: StateAccept},
+			{ID: "waits", Items: []string{"c"}, State: StateQueued},
+			{ID: "no", Items: []string{"d"}, State: StateReject},
+		}
+		b.Order = []string{"done", "in"}
+		b.Hand = map[string][]string{StateQueued: {"waits"}}
+		b.Step = StepCreating
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lastMinute := time.Date(2026, 12, 9, 22, 59, 0, 0, time.UTC)
+	same, err := s.OpenBrief(lastMinute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same.ID != first.ID {
+		t.Fatalf("a Collect at 23:59 in Berlin opened %s, want %s, still its day", same.ID, first.ID)
+	}
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error { b.Window.To = lastMinute; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	was, err := s.BriefBytes(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	midnight := time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC)
+	next, opened, err := s.BriefToCollect(midnight)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !opened || next.ID != "2026-12-10" || !next.Window.From.Equal(lastMinute) {
+		t.Fatalf("a Collect at midnight in Berlin gave %s, opened %v, from %v: want a new brief 2026-12-10 from %v", next.ID, opened, next.Window.From, lastMinute)
+	}
+	read, err := s.Brief(next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, items := []string{}, []string{}
+	for _, st := range read.Stories {
+		ids = append(ids, st.ID)
+	}
+	for _, it := range read.Items {
+		items = append(items, it.ID)
+	}
+	if !slices.Equal(ids, []string{"in", "done", "waits"}) || !slices.Equal(items, []string{"a", "b", "c"}) || len(read.Order) != 0 {
+		t.Fatalf("the next brief has stories %v, items %v, order %v: want what the last took in and queued, nothing in its brief", ids, items, read.Order)
+	}
+	for _, st := range read.Stories {
+		if st.State != StateQueued {
+			t.Errorf("%s came as %q, want queued", st.ID, st.State)
+		}
+	}
+	if in := read.Stories[0]; in.Done || in.Note != "Lead with the date" || len(in.Drafts) != 1 {
+		t.Errorf("the story taken in came as %+v, want it whole and not done", in)
+	}
+	if !read.Stories[1].Done {
+		t.Error("the story done in the brief left behind came not done")
+	}
+	if !slices.Equal(read.Hand[StateQueued], []string{"done", "in", "waits"}) {
+		t.Errorf("Queued's order %v, want the brief's stories on top in its order", read.Hand[StateQueued])
+	}
+	now, err := s.BriefBytes(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(was, now) {
+		t.Error("the brief left behind changed")
+	}
+	if old, _ := s.Brief(first.ID); old.Day().Format(time.DateOnly) != "2026-12-09" {
+		t.Errorf("the brief left behind is on %v, want 2026-12-09", old.Day())
 	}
 }
 

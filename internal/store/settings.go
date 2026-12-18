@@ -115,7 +115,7 @@ var Defaults = []Default{
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
-	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than 15 % off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", GroupBrief},
+	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
 	{SendThrough, `"kit"`, "The service the brief goes out through, Kit or Substack. Substack lets no app post, so with Substack Publish copies the subject and the email for you to paste into a new post there, and Substack sends it", GroupBrief},
 	{SubstackAddress, `""`, "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish opens a new post there, and reads its feed to find the post you sent", GroupBrief},
 	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},

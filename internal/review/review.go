@@ -20,8 +20,9 @@
 // Preview the email, and Days the calendar in the head of Today.
 // A story of the user's own, Add, has no items and its links are those
 // of its note, and it is taken back when it is left empty, Leave. The
-// rule of the order is stories.Order, only adding at the end and taking
-// out. See
+// rule of the order is stories.Order, only adding on top and taking
+// out, and a story moved into Queued or Rejected goes on top of it,
+// arrived. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
@@ -159,8 +160,13 @@ type mark struct {
 	// the one brief.Main picks.
 	Main *string `json:"main,omitempty"`
 	// Hand is the order of a list outside the brief as Tim dragged it,
-	// see store.Brief's Hand.
+	// see store.Brief's Hand, or as an act that took a story out of it
+	// left it.
 	Hand *handMark `json:"hand,omitempty"`
+	// Into is the order of the list outside the brief an act moved the
+	// story into, which puts it on top, see arrived. A line written
+	// before 17 December 2026 has none.
+	Into *handMark `json:"into,omitempty"`
 	// Split is an item taken out of a story into the story the act
 	// names, or put back.
 	Split *splitMark `json:"split,omitempty"`
@@ -249,6 +255,9 @@ func story(b *store.Brief, id string) (*store.Story, error) {
 func apply(b *store.Brief, id string, m mark) error {
 	if m.Hand != nil {
 		setHand(b, m.Hand.Group, m.Hand.Order)
+	}
+	if m.Into != nil {
+		setHand(b, m.Into.Group, m.Into.Order)
 	}
 	if id == "" {
 		if m.Note != nil {
@@ -368,10 +377,14 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 		note = s.Note
 		was, _ := json.Marshal(b)
 		hands := cloneHands(b.Hand)
+		from := Group(*s)
 		if before, after, err = change(b, s); err != nil {
 			return err
 		}
 		before, after = pruned(b, hands, before, after)
+		if !appAct(*act) {
+			before, after = arrived(b, id, from, hands, before, after)
+		}
 		stories.Order(b)
 		now, _ := json.Marshal(b)
 		// An act that sets research aside on Undo is logged even when
@@ -506,7 +519,7 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 // Queue puts the story in Queued, out of the brief, as Q, the Queue
 // button and a drop on Queued's tab do, whatever the judge says of it.
 // It waits there, and the next brief starts with it once this one went
-// out, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
+// out or its day is over, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
 // Queue, Reject and Reopen also reach a story the newest brief did not
 // send once it went out, so a story found in Rejected after Publish is
 // queued for the next brief, as Tim asked on 15 December 2026, see
@@ -516,9 +529,10 @@ func (r *Review) Queue(brief, id string) error {
 }
 
 // Reopen takes back a Reject or a Queue pressed again. It leaves the
-// story in Rejected, by its score, where nothing is decided of it and
-// where the judge alone puts a story since the simulations were removed,
-// and keeps its Done, Tim's own mark. A story in the brief stays where it
+// story in Rejected, on top when it comes from Queued, see arrived,
+// where nothing is decided of it and where the judge alone puts a story
+// since the simulations were removed, and keeps its Done, Tim's own
+// mark. A story in the brief stays where it
 // stands: Done pressed again is Undone. Z takes it back to where it was.
 func (r *Review) Reopen(brief, id string) error {
 	act := store.ActReopen
@@ -578,8 +592,8 @@ func (r *Review) settle(brief, id, act, state string) error {
 	})
 }
 
-// Add makes a story of Tim's own in the group of Today's list he added
-// it under, the brief, at its end, or Queued, and gives its ID. It
+// Add makes a story of Tim's own at the end of the group of Today's
+// list he added it under, the brief or Queued, and gives its ID. It
 // has no items and nothing but its note says what it is: Draft drafts
 // it from the note and the pages its links lead to, as Tim asked on 13
 // December 2026, see store.Story.Own. Undo takes it back, a story
@@ -600,17 +614,29 @@ func (r *Review) Add(brief, group string) (string, error) {
 	id := store.OwnPrefix + hex.EncodeToString(key[:])
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var after mark
+	var before, after mark
 	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		before = mark{State: ptr(store.StateRemoved), At: ptr(-1)}
 		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{}, State: state})
+		// It stands at the end of its list, where New story was pressed,
+		// not on top, where a story moved into the list goes.
+		if group == GroupQueued {
+			was := slices.Clone(b.Hand[group])
+			list := slices.DeleteFunc(listIDs(listed(b, group)), func(o string) bool { return o == id })
+			list = append(list, id)
+			setHand(b, group, list)
+			before.Hand = &handMark{Group: group, Order: was}
+			after.Hand = &handMark{Group: group, Order: list}
+		} else {
+			b.Order = append(b.Order, id)
+		}
 		stories.Order(b)
-		after = mark{State: ptr(state), At: ptr(place(b, id))}
+		after.State, after.At = ptr(state), ptr(place(b, id))
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	before := mark{State: ptr(store.StateRemoved), At: ptr(-1)}
 	return id, r.log(store.Decision{Act: store.ActAddStory, Brief: brief, Story: id}, proposed{}, before, after)
 }
 
@@ -842,8 +868,9 @@ func (r *Review) Move(brief, id string, by int) error {
 
 // moveInList moves a story of Queued one place up or down in its hand
 // order, as Shift K and Shift J do in the brief, round from either end,
-// which Tim asked for on 14 December 2026. Rejected is in score order
-// and a key there changes nothing, as at the edge of a section.
+// which Tim asked for on 14 December 2026. Rejected takes no hand order
+// but the stories moved there, see listed, and a key there changes
+// nothing, as at the edge of a section.
 func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
 	if Group(s) != GroupQueued {
 		return mark{}, mark{}, nil
@@ -869,7 +896,7 @@ func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
 // Place puts a story before the story before in its list, or at the
 // list's end for "", as a drag puts it: in the brief's order for a story
 // of the brief, and in the hand order of Queued for one of Queued, Tim's
-// ask, 13 December 2026. Rejected is in score order and takes no place.
+// ask, 13 December 2026. Rejected takes no place, see listed.
 func (r *Review) Place(brief, id, before string) error {
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
@@ -1097,7 +1124,7 @@ func placeInList(b *store.Brief, s store.Story, before string) (mark, mark, erro
 	case GroupBrief:
 		return mark{}, mark{}, errors.New("a story of the brief moves in the brief's order")
 	case GroupLeftOut:
-		return mark{}, mark{}, errors.New("a story in Rejected keeps its place by score")
+		return mark{}, mark{}, errors.New("a story in Rejected takes no place by hand")
 	}
 	list := listIDs(listed(b, g))
 	list = slices.DeleteFunc(list, func(o string) bool { return o == s.ID })
@@ -1145,6 +1172,36 @@ func pruned(b *store.Brief, was map[string][]string, before, after mark) (mark, 
 			after.Hand = &handMark{Group: g, Order: kept}
 		}
 	}
+	return before, after
+}
+
+// arrived puts the story id, which an act of Tim's moved out of the list
+// from, on top of the list outside the brief it moved into, Queued or
+// Rejected, as the brief puts a story taken in on top, see
+// stories.Order, so wherever a story goes it is seen arriving, as Tim
+// asked on 17 December 2026. Queued keeps its whole order then, so the
+// story stands over every other, see listed. Rejected keeps only the
+// stories Tim moved there, the last first, over the rest in the judge's
+// order. The act's marks carry the list's order as it was and as it is,
+// so Z puts it back and Shift Z on top again. The app's own acts move a
+// story where its list puts it.
+func arrived(b *store.Brief, id, from string, hands map[string][]string, before, after mark) (mark, mark) {
+	s, err := story(b, id)
+	if err != nil {
+		return before, after
+	}
+	g := Group(*s)
+	if g == from || (g != GroupQueued && g != GroupLeftOut) {
+		return before, after
+	}
+	rest := b.Hand[g]
+	if g == GroupQueued {
+		rest = listIDs(listed(b, g))
+	}
+	order := append([]string{id}, slices.DeleteFunc(slices.Clone(rest), func(o string) bool { return o == id })...)
+	setHand(b, g, order)
+	before.Into = &handMark{Group: g, Order: hands[g]}
+	after.Into = &handMark{Group: g, Order: order}
 	return before, after
 }
 

@@ -360,11 +360,8 @@ func TestAListIsToldApartByAskingIt(t *testing.T) {
 	}
 }
 
-func TestTitleAndPage(t *testing.T) {
+func TestPage(t *testing.T) {
 	a := "https://www.ethereuminstitutional.org/insights"
-	if got := Title(a); got != "ethereuminstitutional.org/insights" {
-		t.Errorf("title %q", got)
-	}
 	if got := Page(a); got != a {
 		t.Errorf("page %q", got)
 	}

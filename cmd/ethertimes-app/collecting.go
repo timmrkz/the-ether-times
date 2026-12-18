@@ -454,6 +454,11 @@ func logRead(o collect.Outcome) {
 	if o.Cost > 0 {
 		ev = ev.Int64("cost", o.Cost)
 	}
+	// A source asked again, see collect.Waits, says how many times, so
+	// the log shows whether asking again helped.
+	if o.Tries > 1 {
+		ev = ev.Int("tries", o.Tries)
+	}
 	switch {
 	case o.Error != "":
 		ev.Str("why", o.Error).Msg("a source failed")

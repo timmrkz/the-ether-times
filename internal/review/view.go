@@ -195,21 +195,22 @@ func (r *Review) Today(brief string) (Today, error) {
 }
 
 // listed is the stories of the list g outside the brief, in the order
-// Today shows them.
+// Today shows them. A story Tim moves into either list goes on top of
+// it, as he asked on 17 December 2026, see arrived.
 //
-// Queued: the judge's score first, then Tim's own
-// order, where he dragged the list: a story it does not hold yet stays
-// first, where the list put it, so what arrives is seen arriving, and
-// the rest follow in the order he gave them.
+// Queued: the judge's score first, then Tim's own order, where he
+// dragged the list or moved a story into it: a story it does not hold
+// yet, one the app queued, stays first, where the list put it, so what
+// arrives is seen arriving, and the rest follow in the order he gave
+// them.
 //
-// Rejected: by score, from the best to the worst, as Tim asked on 14
-// December 2026, stories.Better, so the stories the judge proposes head
+// Rejected: the stories Tim moved there, the last first, then the rest
+// by score, from the best to the worst, as Tim asked on 14 December
+// 2026, stories.Better, so the stories the judge proposes head
 // it, then the stories of changes to code alone, which are not judged,
 // the largest first, as Tim chose on 17 December 2026, then a story not
 // about Ethereum, and last a story grouping set aside as not about
-// crypto at all, as he asked on 16 December 2026. A story he rejects
-// takes its place by score too. It keeps no hand order, since its order
-// is the score.
+// crypto at all, as he asked on 16 December 2026. It takes no drag.
 func listed(b *store.Brief, g string) []store.Story {
 	var out []store.Story
 	for _, s := range b.Stories {
@@ -226,8 +227,20 @@ func listed(b *store.Brief, g string) []store.Story {
 		for _, s := range out {
 			code[s.ID] = stories.Code(s, items)
 		}
+		moved := make(map[string]int, len(b.Hand[g]))
+		for i, id := range b.Hand[g] {
+			moved[id] = i + 1
+		}
+		// at is the place of a story Tim moved there, from 1, and the
+		// rest follow them.
+		at := func(s store.Story) int {
+			if i := moved[s.ID]; i > 0 {
+				return i
+			}
+			return len(moved) + 1
+		}
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), stories.Better(&a, &b))
+			return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), stories.Better(&a, &b))
 		})
 		return out
 	}

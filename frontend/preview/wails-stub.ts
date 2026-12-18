@@ -158,7 +158,7 @@ const editorSettings = [
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
-  { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than 15 % off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
+  { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
   { key: "send_through", value: "kit", description: "The service the brief goes out through, Kit or Substack. Substack lets no app post, so with Substack Publish copies the subject and the email for you to paste into a new post there, and Substack sends it", kind: "text", group: "brief" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish opens a new post there, and reads its feed to find the post you sent", kind: "text", group: "brief" },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },

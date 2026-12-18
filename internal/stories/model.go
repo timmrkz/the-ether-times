@@ -33,6 +33,28 @@ type Ask struct {
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.
 	yields []yield
+	// last is the end of User that stays its end, Tim's note in a
+	// redraft, see add.
+	last string
+}
+
+// add is a with more in its user turn, put before last, so what an ask
+// again adds, the drafts written already, the copies, echoes and claims
+// left out, never comes after Tim's note. Added after it, the note was
+// no longer the last the model read before it wrote, issue 208.
+func (a Ask) add(more string) Ask {
+	// The last place last stands, so an ask whose note was cut or
+	// changed still puts what it adds before what is left of it, never
+	// after: with last not in User at all, at the end.
+	at := strings.LastIndex(a.User, a.last)
+	if a.last == "" || at < 0 {
+		a.User += more
+		return a
+	}
+	// What is added starts on a line of its own, as it does at the end,
+	// and the note keeps the empty line before it.
+	a.User = strings.TrimRight(a.User[:at], "\n") + strings.TrimRight(more, "\n") + "\n" + a.User[at:]
+	return a
 }
 
 // yield is a part of an ask's user turn that may give way so the ask

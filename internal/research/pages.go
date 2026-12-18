@@ -83,7 +83,7 @@ func KindOf(link string) string {
 		return KindForum
 	case has("defillama.com", "growthepie.com", "l2beat.com", "dune.com", "etherscan.io", "ultrasound.money", "rwa.xyz", "ethbeat.org"):
 		return KindDashboard
-	case has("x.com", "twitter.com", "warpcast.com", "farcaster.xyz", "bsky.app"):
+	case has("x.com", "twitter.com", "warpcast.com", "farcaster.xyz", "explorer.neynar.com", "bsky.app"):
 		return KindPost
 	case strings.HasPrefix(h, "blog.") || has("substack.com", "paragraph.com", "mirror.xyz", "medium.com", "hackmd.io", "notion.site"):
 		return KindBlog
