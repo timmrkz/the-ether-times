@@ -549,12 +549,14 @@ func (v venue) span(fetch func(address string) ([]byte, error), k kind, product 
 // opened is the price each product of places opened at today, from the
 // venue's one call for many, for the products whose kept days end the
 // day before yesterday, or none when the venue has no such call, no
-// product lacks only yesterday, or the call could not be read: each
-// asset then asks for its candles.
-func (st site) opened(fetch func(address string) ([]byte, error), places []store.Place, kept map[string]store.Series, today time.Time) map[string]float64 {
+// product lacks only yesterday, or the call failed: each asset then asks
+// for its candles. stale is true when the venue answered but refused
+// the list, which Kraken does whole for one pair it no longer knows, so
+// the map is read again at the next collection and the pair left out.
+func (st site) opened(fetch func(address string) ([]byte, error), places []store.Place, kept map[string]store.Series, today time.Time) (opens map[string]float64, stale bool) {
 	v := st.venue
 	if v.opens == nil {
-		return nil
+		return nil, false
 	}
 	end := today.AddDate(0, 0, -1)
 	var products []string
@@ -564,17 +566,17 @@ func (st site) opened(fetch func(address string) ([]byte, error), places []store
 		}
 	}
 	if len(products) == 0 {
-		return nil
+		return nil, false
 	}
 	doc, err := fetch(v.opens(products))
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	opens, err := v.readOpens(doc)
+	opens, err = v.readOpens(doc)
 	if err != nil {
-		return nil
+		return nil, true
 	}
-	return opens
+	return opens, false
 }
 
 // A pacer keeps every calls of a venue apart: each call takes the next
@@ -657,7 +659,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// The day Since falls on closes after it: its move is the window's.
 	from := req.Since.UTC().Truncate(24 * time.Hour)
 	k := st.kinds["price"]
-	opens := st.opened(fetch, m.Places, m.Series, today)
+	opens, stale := st.opened(fetch, m.Places, m.Series, today)
+	if stale {
+		m.Mapped = -1
+	}
 	type read struct {
 		series store.Series
 		found  []found

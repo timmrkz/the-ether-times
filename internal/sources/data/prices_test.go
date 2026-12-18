@@ -478,4 +478,19 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	if calls := candleCalls(asked); calls != len(m.Places) {
 		t.Errorf("with the ticker down, %d calls for candles of %d assets", calls, len(m.Places))
 	}
+
+	// Kraken refuses the whole list for one pair it no longer knows: the
+	// assets ask for their candles this once, and the next collection
+	// reads the map again, which leaves the pair out.
+	a.mu.Lock()
+	a.broken, a.refused = nil, map[string]string{asked[0]: `{"error":["EQuery:Unknown asset pair"]}`}
+	a.mu.Unlock()
+	refused, asked, _ := readVenue(t, a, kraken, next, m)
+	if calls := candleCalls(asked); calls != len(m.Places) || refused.Map.Mapped != -1 {
+		t.Errorf("with a pair refused, %d calls for candles of %d assets, mapped at %d", calls, len(m.Places), refused.Map.Mapped)
+	}
+	_, asked, _ = readVenue(t, a, kraken, next, refused.Map)
+	if !slices.Contains(asked, krakenPairs) {
+		t.Errorf("the collection after a pair was refused did not read Kraken's pairs again: %v", asked)
+	}
 }

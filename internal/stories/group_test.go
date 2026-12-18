@@ -221,7 +221,8 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 			Text: title + ". A fall this large over a day came once in the 730 days before."}
 	}
 	coinbase := price("a", 7, "price/ETH-USD", "ETH", "https://www.coinbase.com/price/eth")
-	kraken := price("b", 8, "price/ETH-USD", "ETH", "https://www.kraken.com/convert/eth/usd")
+	// The asset's name is the exchange's, so it is no key: the product is.
+	kraken := price("b", 8, "price/ETH-USD", "Ether", "https://www.kraken.com/convert/eth/usd")
 	if !grouped(t, coinbase, kraken) {
 		t.Error("ETH's fall on two exchanges is two stories")
 	}

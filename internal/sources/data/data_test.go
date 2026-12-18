@@ -136,6 +136,9 @@ type apis struct {
 	// broken answers each of its addresses with its status, in place of
 	// the recorded answer.
 	broken map[string]int
+	// refused answers each of its addresses with its body, in place of
+	// the recorded answer, the way an API refuses what was asked.
+	refused map[string]string
 }
 
 func serve(t testing.TB) *apis {
@@ -146,9 +149,14 @@ func serve(t testing.TB) *apis {
 		a.mu.Lock()
 		a.asked = append(a.asked, address)
 		status := a.broken[address]
+		body, refused := a.refused[address]
 		a.mu.Unlock()
 		if status != 0 {
 			w.WriteHeader(status)
+			return
+		}
+		if refused {
+			_, _ = w.Write([]byte(body))
 			return
 		}
 		name, ok := answer(address)

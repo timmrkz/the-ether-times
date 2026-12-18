@@ -74,7 +74,7 @@ func krakenOpensAddress(products []string) string {
 	for i, p := range products {
 		pairs[i] = krakenPair(p)
 	}
-	return krakenTicker + "?pair=" + strings.Join(pairs, ",")
+	return krakenTicker + "?pair=" + url.QueryEscape(strings.Join(pairs, ","))
 }
 
 // krakenCandles is the address of a product's daily candles from the day
