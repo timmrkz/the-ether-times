@@ -482,8 +482,11 @@ func (s *EtherTimes) settle(ids []string) {
 		now, err := s.publisher().Settle(context.Background(), id)
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Kit could not be read")
+		}
+		if now.ID == "" {
 			continue
 		}
+		// A brief Kit stopped is open again, with why in the log.
 		changed = changed || now.Step != was.Step || now.Link != was.Link
 	}
 	if changed {

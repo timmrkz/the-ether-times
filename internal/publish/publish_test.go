@@ -3,6 +3,7 @@ package publish
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +190,152 @@ func TestPublishKeepsTheCapItWentOutUnder(t *testing.T) {
 	is, err := brief.IssueOf(st, &b)
 	if err != nil || is.Cap != 120 {
 		t.Errorf("the brief that went out says the cap %d, %v, want 120", is.Cap, err)
+	}
+}
+
+// shakyKit stands in for a newsletter service whose answers can be lost:
+// a send that fails, and reads that fail, before it answers again. It
+// holds one broadcast, a draft until a send arrives, and status says how
+// it stands when it is not a draft.
+type shakyKit struct {
+	oneKit
+	sendFails int
+	readFails int
+	status    string
+	sends     int
+}
+
+func (k *shakyKit) Send(ctx context.Context, id string, p Post, at time.Time) error {
+	if k.sendFails > 0 {
+		k.sendFails--
+		return errors.New("Kit could not be reached")
+	}
+	k.sends++
+	return k.oneKit.Send(ctx, id, p, at)
+}
+
+func (k *shakyKit) Read(ctx context.Context, id string) (State, error) {
+	if k.readFails > 0 {
+		k.readFails--
+		return State{}, errors.New("Kit could not be reached")
+	}
+	if k.status != "" {
+		return State{Status: k.status, SendAt: k.at}, nil
+	}
+	return k.oneKit.Read(ctx, id)
+}
+
+// published counts the publish lines of the brief id in the decision log.
+func published(t *testing.T, st *store.Store, id string) int {
+	t.Helper()
+	all, err := st.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, d := range all {
+		if d.Act == store.ActPublish && d.Brief == id {
+			n++
+		}
+	}
+	return n
+}
+
+// A send that never reached the service, and whose state could not be
+// read either, leaves the brief sending. The next look at the service
+// finds the draft still there, opens the brief again, and Publish sends
+// it, once. Before, the brief said Sending for good: Publish refused a
+// brief that is out, and nothing asked again.
+func TestASendThatNeverArrivedOpensTheBriefAgain(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	post, _, err := PostAt(st, &b, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit := &shakyKit{sendFails: 1, readFails: 1}
+	p := &Publisher{Store: st, Service: kit}
+	ctx := context.Background()
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err == nil {
+		t.Fatal("a send that never arrived said nothing")
+	}
+	if b, _ = st.Brief(b.ID); b.Step != store.StepSending {
+		t.Fatalf("after a send whose answer was lost the brief is %q, want sending", b.Step)
+	}
+	b, err = p.Settle(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Step != store.StepDraft || b.Out() || b.Sent != nil || !b.SendAt.IsZero() {
+		t.Fatalf("a brief Kit still has as a draft is %q, out %v, want open again", b.Step, b.Out())
+	}
+	if n := published(t, st, b.ID); n != 0 {
+		t.Fatalf("a brief nobody got is logged as published %d times", n)
+	}
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err != nil {
+		t.Fatal(err)
+	}
+	if kit.sends != 1 || published(t, st, b.ID) != 1 {
+		t.Errorf("Kit sent %d times, %d publish lines, want 1 and 1", kit.sends, published(t, st, b.ID))
+	}
+}
+
+// A schedule taken back in the service leaves its post a draft there,
+// and the brief is open again, so it can be published.
+func TestAScheduleTakenBackOpensTheBriefAgain(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	post, _, err := PostOf(st, &b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit := &shakyKit{status: StatusScheduled}
+	p := &Publisher{Store: st, Service: kit}
+	ctx := context.Background()
+	if _, err := p.Send(ctx, b.ID, now.Add(24*time.Hour), Version(post)); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ = st.Brief(b.ID); b.Step != store.StepScheduled {
+		t.Fatalf("a scheduled brief is %q", b.Step)
+	}
+	kit.status = StatusDraft
+	if b, err = p.Settle(ctx, b.ID); err != nil || b.Out() {
+		t.Fatalf("a schedule taken back in Kit left the brief %q, %v", b.Step, err)
+	}
+}
+
+// A send the service stopped is never logged as published, nobody got
+// it, and the brief is open again with no post, so Publish asks first
+// and makes a new one rather than sending the stopped one again.
+func TestASendTheServiceStoppedIsNotPublished(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	post, _, err := PostAt(st, &b, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit := &shakyKit{sendFails: 1, readFails: 1}
+	p := &Publisher{Store: st, Service: kit}
+	ctx := context.Background()
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); err == nil {
+		t.Fatal("a send that never arrived said nothing")
+	}
+	kit.status = StatusAborted
+	b, err = p.Settle(ctx, b.ID)
+	if !errors.Is(err, ErrAborted) {
+		t.Fatalf("a stopped send answered %v, want ErrAborted", err)
+	}
+	if b.Out() || b.Post != "" {
+		t.Errorf("a stopped send left the brief %q with post %q, want open with none", b.Step, b.Post)
+	}
+	// Publish pressed while the brief still said sending reads the same.
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step, b.Post = store.StepSending, "1"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(post)); !errors.Is(err, ErrAborted) {
+		t.Fatalf("Publish of a stopped send answered %v, want ErrAborted", err)
+	}
+	if n := published(t, st, b.ID); n != 0 || kit.sends != 0 {
+		t.Errorf("a stopped send is logged as published %d times, sent %d times", n, kit.sends)
 	}
 }

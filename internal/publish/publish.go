@@ -212,6 +212,9 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		if err != nil {
 			return b, err
 		}
+		if state.Status == StatusAborted {
+			return p.reopened(id, state)
+		}
 		if state.Status != StatusDraft {
 			if err := p.logged(id, md); err != nil {
 				return b, err
@@ -243,7 +246,7 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		// Whether the send arrived is not known. When the service says
 		// it has a draft still, it did not, and the brief is open again.
 		if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && state.Status == StatusDraft {
-			_ = p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepDraft, time.Time{}, nil })
+			_, _ = p.reopened(id, state)
 		}
 		return b, err
 	}
@@ -280,10 +283,32 @@ func (p *Publisher) logged(id, md string) error {
 	return err
 }
 
+// reopened opens the brief id again after a send that never went out:
+// the service still has its post as a draft, or stopped sending it.
+// Nothing was logged as published, and Publish asks first again. A post
+// the service stopped is never sent again: the next Publish makes a new
+// one, after Tim looked at it there, as ErrAborted asks.
+func (p *Publisher) reopened(id string, state State) (store.Brief, error) {
+	err := p.step(id, func(b *store.Brief) {
+		b.Step, b.SendAt, b.Sent = store.StepDraft, time.Time{}, nil
+		if state.Status == StatusAborted {
+			b.Post = ""
+		}
+	})
+	if err != nil {
+		return store.Brief{}, err
+	}
+	b, err := p.Store.Brief(id)
+	if err == nil && state.Status == StatusAborted {
+		err = ErrAborted
+	}
+	return b, err
+}
+
 // settled writes how the post stands in the service into the brief.
 func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 	if state.Status == StatusAborted {
-		return store.Brief{}, ErrAborted
+		return p.reopened(id, state)
 	}
 	err := p.step(id, func(b *store.Brief) {
 		switch state.Status {
@@ -323,10 +348,17 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 	if err != nil {
 		return b, err
 	}
-	if state.Status == StatusDraft {
-		// Sending was asked for, and the service has it as a draft: the
-		// ask never arrived. Send asks again.
-		return b, nil
+	if state.Status == StatusDraft || state.Status == StatusAborted {
+		if b.Step != store.StepSending && b.Step != store.StepScheduled {
+			return b, nil
+		}
+		// Sending or a schedule was asked for, and the service has it as
+		// a draft: the ask never arrived, or the schedule was taken back
+		// there. Or the service stopped it. Either way nobody got it, and
+		// the brief is open again, so Publish can ask first and send it.
+		// Left as it was, it said Sending for good: Publish refuses a
+		// brief that is out, and so does every act on it.
+		return p.reopened(id, state)
 	}
 	if b.Step == store.StepSending {
 		// A send whose answer was lost is found sent here: its act is
