@@ -46,10 +46,8 @@ type xSigning struct {
 	// poster is X in the account's name, made once, see xPosting.
 	once   sync.Once
 	poster *x.X
-	// background and sleepUntil stand in for a goroutine and the clock
-	// in a test, see shareAfter.
+	// background stands in for a goroutine in a test, see shareAfter.
 	background func(func())
-	sleepUntil func(time.Time)
 }
 
 // waiting says whether a sign-in waits for X, and why the last failed.
@@ -218,39 +216,15 @@ func (s *EtherTimes) networks() []publish.Network {
 	return []publish.Network{s.xPosting()}
 }
 
-// shareAfter posts the threads of the brief b, which Publish just sent
-// or scheduled, once its email went out, see publish.Share: now for a
-// brief sent now, and for one scheduled, once its send time came, by
-// one wait Publish started, as Tim chose on 18 December 2026. A brief
-// whose time came while the app was closed is posted by Post again, by
-// hand, never by itself later.
+// shareAfter posts the threads of the brief b, which Publish just sent,
+// once its email went out, see publish.Share. Only a brief sent now is
+// posted by itself: one scheduled keeps its thread for Post again, by
+// hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
 func (s *EtherTimes) shareAfter(b istore.Brief) {
-	if !slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() }) {
+	if b.Step == istore.StepScheduled || !slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() }) {
 		return
 	}
-	s.background(func() {
-		if b.Step == istore.StepScheduled {
-			s.waitSent(b.ID, b.SendAt)
-		}
-		s.share(b.ID)
-	})
-}
-
-// sentLooks are how long after its send time a scheduled brief is
-// looked for in Kit, one look after another, before its thread is left
-// to Post again.
-var sentLooks = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
-
-// waitSent waits until Kit says the brief id, scheduled for at, went
-// out, or its looks ran out.
-func (s *EtherTimes) waitSent(id string, at time.Time) {
-	for _, after := range sentLooks {
-		s.sleepUntil(at.Add(after))
-		b, err := s.publisher().Settle(context.Background(), id)
-		if err == nil && (b.Step == istore.StepSent || b.Step == istore.StepSending) {
-			return
-		}
-	}
+	s.background(func() { s.share(b.ID) })
 }
 
 // background runs fn on a goroutine of its own, or as a test hands it.
@@ -260,15 +234,6 @@ func (s *EtherTimes) background(fn func()) {
 		return
 	}
 	go fn()
-}
-
-// sleepUntil waits until at, or not at all in a test.
-func (s *EtherTimes) sleepUntil(at time.Time) {
-	if s.xSign.sleepUntil != nil {
-		s.xSign.sleepUntil(at)
-		return
-	}
-	time.Sleep(time.Until(at)) //nolint:forbidigo // a scheduled brief's send time, the one wait Publish starts
 }
 
 // share posts the threads of the brief id, behind a recover, since it

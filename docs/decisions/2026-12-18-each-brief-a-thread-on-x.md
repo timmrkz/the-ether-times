@@ -171,11 +171,10 @@ It is built in four pull requests, each one self-contained:
    turns it on: a brief is posted on X while X is connected in
    Settings, and Remove there stops it, since a switch beside the
    sign-in would say the same thing twice. Publish's box names the
-   account and the posts, so the one click that posts says so. A brief
-   sent now is posted at once, and one scheduled once Kit says its
-   email went out, looked for a minute after the send time and a few
-   times more, by one wait Publish starts. A brief whose time came
-   while the app was closed waits for Post again.
+   account and the posts, so the one click that posts says so. Only a
+   brief sent now is posted by itself, at once. One scheduled keeps its
+   thread for Post again, by hand, since nothing runs on a timer, as
+   the user chose on 18 December 2026.
 4. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 

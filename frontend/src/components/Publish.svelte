@@ -37,9 +37,10 @@
 
   let asking = $state<Preview | null>(null);
   let reading = $state(false);
-  // The account on X the brief is posted as once it went out, "" while X
-  // is not connected in Settings, read as the box opens, so the box
-  // names every place the brief goes, see publish.Share.
+  // The account on X the brief is posted as when it is sent now, "" while
+  // X is not connected in Settings, read as the box opens, so the box
+  // names every place the brief goes, see publish.Share. A brief sent
+  // later is posted by Post again, as Tim chose on 18 December 2026.
   let xAccount = $state("");
 
   const t = $derived(today.now);
@@ -139,7 +140,7 @@
       </p>
     {/if}
     {#if xAccount && asking.stories > 0}
-      <p>Once it went out, it is posted on X as @{xAccount}, a thread of {asking.stories + 1} posts.</p>
+      <p>Sent now, it is posted on X too, as @{xAccount}, a thread of {asking.stories + 1} posts.</p>
     {/if}
     {#if checks.failed.length > 0}
       {@const stories = failedStories(checks.failed)}

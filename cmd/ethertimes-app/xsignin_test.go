@@ -318,33 +318,17 @@ func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 	}
 }
 
-// A brief scheduled for later is posted once its send time came and Kit
-// says it went out, never before.
-func TestAScheduledBriefIsPostedOnceItWentOut(t *testing.T) {
-	s, kit, posts := connectedToX(t)
-	var waited []time.Time
-	s.xSign.sleepUntil = func(at time.Time) {
-		waited = append(waited, at)
-		if len(posts.said()) != 0 {
-			t.Error("the thread was posted before the send time")
-		}
-		// The send time came, and Kit sent it.
-		kit.mu.Lock()
-		for _, p := range kit.posts {
-			p.at = time.Now() //nolint:forbidigo // the fake Kit reads the real clock
-		}
-		kit.mu.Unlock()
-	}
+// A brief scheduled for later keeps its thread and posts nothing by
+// itself, as Tim chose: Post again posts it.
+func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
+	s, _, posts := connectedToX(t)
 	at := time.Now().Add(3 * time.Hour).Truncate(time.Second) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
 	p, err := s.Publish(at.Format(time.RFC3339), seen(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(waited) != 1 || !waited[0].Equal(at.Add(time.Minute)) {
-		t.Errorf("the thread waited until %v for a send at %v", waited, at)
-	}
 	b, _ := s.store.data.Brief(p.Brief)
-	if len(b.Threads) != 1 || !b.Threads[0].Posted() || len(posts.said()) == 0 {
-		t.Errorf("the brief keeps %+v, X took %d", b.Threads, len(posts.said()))
+	if b.Step != istore.StepScheduled || len(b.Threads) != 1 || b.Threads[0].Posts[0].Asked || len(posts.said()) != 0 {
+		t.Errorf("a scheduled brief is %s, keeps %+v, and X took %d", b.Step, b.Threads, len(posts.said()))
 	}
 }
