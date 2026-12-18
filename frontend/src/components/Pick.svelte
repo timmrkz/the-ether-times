@@ -28,6 +28,7 @@
   import Icon from "./Icon.svelte";
   import SearchField from "./SearchField.svelte";
   import { matches } from "../lib/match";
+  import Marked from "./Marked.svelte";
   import { tick } from "svelte";
 
   let {
@@ -99,6 +100,9 @@
     // and stood white beside a Publish that could not be pressed, found
     // by Tim on 14 December 2026: both halves are plain buttons now.
     split = false,
+    // What a search in Settings typed, whose letters the trigger marks in
+    // the name of what is picked, see Marked.svelte.
+    found = "",
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -153,6 +157,7 @@
     hang?: "left" | "right";
     private?: boolean;
     split?: boolean;
+    found?: string;
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -328,7 +333,7 @@
           class:unpicked
           class:shown={!!picked?.font}
           style:font-family={picked?.font}
-          style:font-weight={picked?.font ? picked.weight : undefined}>{shown}</span
+          style:font-weight={picked?.font ? picked.weight : undefined}><Marked text={shown} typed={found} /></span
         >
       </span>
       <span class="mark"><Icon name="pick" size={12} /></span>

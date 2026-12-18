@@ -19,6 +19,8 @@
   import Icon from "./Icon.svelte";
   import ModelList from "./ModelList.svelte";
   import Pick from "./Pick.svelte";
+  import Choices from "./Choices.svelte";
+  import Marked from "./Marked.svelte";
 
   let {
     // What the choice is, Judge and draft with or Dictate with.
@@ -38,7 +40,11 @@
     room,
     list,
     children = undefined,
+    // What a search in Settings typed, marked in the head, the model
+    // chosen and the other models that answer it, see Choices.svelte.
+    found = "",
   }: {
+    found?: string;
     head: string;
     line: Line;
     install: Install;
@@ -84,13 +90,14 @@
       {/if}
     </span>
     <div class="words">
-      <span class="head">{head}</span>
+      <span class="head"><Marked text={head} typed={found} /></span>
       <span
         class="small line"
         class:muted={!line.tone}
         class:warn={line.tone === "warn"}
         class:error={line.tone === "err"}>{line.text}</span
       >
+      <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} typed={found} />
     </div>
     {#if install.running}
       <button
@@ -117,6 +124,7 @@
       align="right"
       tone={line.state === "warn" || line.state === "err" ? line.state : undefined}
       disabled={!!install.running || install.starting}
+      {found}
     />
   </div>
   {@render children?.()}

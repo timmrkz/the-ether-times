@@ -15,7 +15,10 @@
   import {
     AREAS,
     FIXED,
+    MAC_DEFAULTS,
     NUMBERED,
+    NUMBERED_ID,
+    fixedId,
     SHORTCUTS,
     given,
     label,
@@ -27,6 +30,13 @@
     type Area,
   } from "../lib/shortcuts";
   import Icon from "./Icon.svelte";
+  import Marked from "./Marked.svelte";
+
+  // A search in Settings shows only the tiles it found, by the id
+  // shortcutRows in lib/settingsearch.ts gives each, and marks the
+  // letters typed, see Marked.svelte. An area with no tile found goes.
+  let { typed = "", shows = () => true }: { typed?: string; shows?: (id: string) => boolean } = $props();
+  const fixed = $derived(FIXED.filter((f) => shows(fixedId(f.name))));
 
   // The tile waiting for its new key, and the key Escape keeps.
   let waiting = $state<Act | null>(null);
@@ -119,9 +129,12 @@
 <div class="areas">
   {#each AREAS as area (area)}
     {@const says = shown.filter((x) => x.area === area)}
+    {@const tiles = SHORTCUTS.filter((s) => s.area === area && shows(s.act))}
+    {@const numbered = area === NUMBERED.area && shows(NUMBERED_ID)}
+    {#if tiles.length > 0 || numbered}
     <section class="area">
       <div class="head">
-        <h3>{area}</h3>
+        <h3><Marked text={area} {typed} /></h3>
         {#if says.length > 0}
           <p class="says">
             {#each says as x, i (i)}<span class={x.tone} role={x.tone === "muted" ? undefined : "status"}>{x.text}</span>{/each}
@@ -129,13 +142,13 @@
         {/if}
       </div>
       <div class="tiles">
-        {#each SHORTCUTS.filter((s) => s.area === area) as s (s.act)}
+        {#each tiles as s (s.act)}
           {@const key = keymap.now[s.act]}
           <!-- A shortcut left with no key, which another took, stays in the
                colour of a warning until it has one again, after a restart too. -->
           <div class="tile" class:warn={!key} class:err={wrong === s.act}>
             {#if !key}<span class="mark" aria-hidden="true"><Icon name="warn" /></span>{/if}
-            <span class="name">{s.name}</span>
+            <span class="name"><Marked text={s.name} {typed} /></span>
             {#if key !== s.key}
               <button
                 class="quiet undo-mark"
@@ -161,9 +174,9 @@
         <!-- The number keys pick a draft, one tile for the nine of them,
              drawn as a key that never changes, since no other act may
              take a digit. -->
-        {#if area === NUMBERED.area}
+        {#if numbered}
           <div class="tile">
-            <span class="name">{NUMBERED.name}</span>
+            <span class="name"><Marked text={NUMBERED.name} {typed} /></span>
             <span class="caps">
               {#each NUMBERED.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
             </span>
@@ -171,14 +184,16 @@
         {/if}
       </div>
     </section>
+    {/if}
   {/each}
 
+  {#if fixed.length > 0}
   <section class="area">
-    <div class="head"><h3>Mac defaults</h3></div>
+    <div class="head"><h3><Marked text={MAC_DEFAULTS} {typed} /></h3></div>
     <div class="tiles">
-      {#each FIXED as f (f.name)}
+      {#each fixed as f (f.name)}
         <div class="tile fixed">
-          <span class="name">{f.name}</span>
+          <span class="name"><Marked text={f.name} {typed} /></span>
           <span class="caps">
             {#each f.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
           </span>
@@ -186,6 +201,7 @@
       {/each}
     </div>
   </section>
+  {/if}
 </div>
 
 <style>

@@ -65,6 +65,11 @@
      the blue than the green's wash takes of the green, so the two read
      alike. */
   --data-wash: rgba(29, 95, 196, 0.12);
+  /* What a search found, marked in the words it was found in, the yellow
+     Chrome and Safari mark what they find with, as Tim asked for the
+     search in Settings on 18 December 2026. Ink on it in both themes. */
+  --found: #ffe14d;
+  --on-found: #111214;
   /* How much of its colour a story's mark at rest takes, the disc of a
      story not done yet. Dark takes more, so green and blue tell apart. */
   --disc: 22%;
@@ -280,6 +285,11 @@
     --ok-wash: rgba(61, 214, 140, 0.16);
     --data: #5ac8ff;
     --data-wash: rgba(90, 200, 255, 0.2);
+    /* What a search found, marked in the words it was found in, the yellow
+       Chrome and Safari mark what they find with, as Tim asked for the
+       search in Settings on 18 December 2026. Ink on it in both themes. */
+    --found: #ffd60a;
+    --on-found: #111214;
     --disc: 36%;
     --warn: #ffb224;
     --err: #ff5a4f;
@@ -323,6 +333,11 @@
   --ok-wash: rgba(61, 214, 140, 0.16);
   --data: #5ac8ff;
   --data-wash: rgba(90, 200, 255, 0.2);
+  /* What a search found, marked in the words it was found in, the yellow
+     Chrome and Safari mark what they find with, as Tim asked for the
+     search in Settings on 18 December 2026. Ink on it in both themes. */
+  --found: #ffd60a;
+  --on-found: #111214;
   --disc: 36%;
   --warn: #ffb224;
   --err: #ff5a4f;
@@ -1053,6 +1068,16 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   overflow: auto;
 }
 
+/* The letters a search found, see Marked.svelte. The room it takes on
+   either side is given back, so a word marked is as wide as unmarked. */
+mark {
+  padding: 0 1px;
+  margin: 0 -1px;
+  border-radius: 2px;
+  background: var(--found);
+  color: var(--on-found);
+}
+
 /* What explains an area waits until the pointer is on that area. The area
    is .asks, the mark in it is .ask, and .corner puts the mark in its top
    right corner. One mark explains one thing, where that thing is. */
@@ -1080,7 +1105,8 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
 }
 
 .asks:hover .ask,
-.asks:focus-within .ask {
+.asks:focus-within .ask,
+.ask.found {
   opacity: 1;
   pointer-events: auto;
 }
