@@ -56,10 +56,23 @@ var recorded = map[string]string{
 	// chains at 16:09 UTC, as llamaChainsCut keeps it.
 	llamaOptionsOverview: "llama-options.json",
 	llamaChains:          "llama-chains.json",
+	// Recorded on 18 December 2026, at 13:32 UTC: DefiLlama's protocols,
+	// cut to those with $10M or more locked, the fields the reader reads
+	// and their chains, its chains with their tokens, cut to their name,
+	// token and CoinGecko ID, and Coinbase's last day of every product,
+	// cut to those against the dollar and their last price and volume.
+	// The index of chains above holds the parents of those protocols
+	// from the same hour.
+	llamaAll:             "llama-protocols.json",
+	llamaChainTokens:     "llama-chain-tokens.json",
+	coinbase.venue.stats: "coinbase-stats.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
-// answer, or for a protocol's chart the one recorded for Aave V3's fees
+// answer, or for DefiLlama's current prices the ones of every asset the
+// reader could ask for, for Coinbase's candles ETH's daily ones of the
+// two years to 17 December 2026, whatever product and span it asks for,
+// for a protocol's chart the one recorded for Aave V3's fees
 // or Uniswap V4's volume, whatever protocol it asks for, for a chain's
 // fundamental on growthepie Ethereum's transactions or active addresses,
 // and for a project of ETHBEAT what all of them secure or do.
@@ -80,6 +93,10 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-fees.json", true
 	case strings.HasPrefix(address, "https://api.llama.fi/summary/dexs/"):
 		return "llama-protocol-dexs.json", true
+	case strings.HasPrefix(address, llamaPrices):
+		return "llama-prices.json", true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
+		return "coinbase-candles.json", true
 	}
 	return "", false
 }
@@ -156,7 +173,7 @@ func (t to) RoundTrip(r *http.Request) (*http.Response, error) {
 func (a *apis) reader(seed uint64) Reader {
 	c := sources.Client()
 	c.Transport = to{a.Server}
-	return Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(seed, seed))}
+	return Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(seed, seed)), Wait: noWait}
 }
 
 // recordedAt is when the answers in testdata were recorded, and
@@ -450,7 +467,7 @@ func TestAPlaceThatCannotBeReadSaysWhy(t *testing.T) {
 	t.Cleanup(broken.Close)
 	c := sources.Client()
 	c.Transport = to{broken}
-	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
 	m := &store.Map{Mapped: 0, Places: []store.Place{{Kind: "txcount", Subject: "ethereum", Name: "Ethereum"}}}
 	src := store.Source{Kind: store.KindData, Address: growthepie.Address}
 	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m})

@@ -1,0 +1,144 @@
+# Prices read from exchanges
+
+18 December 2026, for the user's idea of 17 December: "if there are
+assets in the Ethereum ecosystem or ETH itself ... massive price
+movements that are super rare ... double-digit daily moves ... Maybe we
+should report on that." On 18 December he asked for several venues
+side by side, "so that we can make sure multiple venues report the same
+prices roundabout ... if there are dislocations, that's probably a news
+item in itself", for spans from an hour to a quarter, for rises and
+falls told apart, "a move is not a move, because price goes either up
+or down", for the tokens DefiLlama counts as Ethereum's, and for the
+history to be fetched once and kept, "with every new day and every new
+collect, we more and more start to just cover the deltas". He picked
+Coinbase, Kraken and Binance. The proposal is the Claude Doc
+[Rare price moves as stories](https://claude.ai/artifact/HhifveckjDPq3CZcrrkJoH).
+
+## What was there
+
+Measured on main at 47b4002:
+
+- `internal/sources/data` reads dashboards as sites of places, walks a
+  few places of each a collection, and gives what stands out as
+  findings, `Finding`, scored from their own series by `stands`, with
+  no model, see [Numbers scored by their history](2026-12-16-numbers-scored-by-their-history.md).
+  A move is measured over 7 and 30 days, its size as a share, its rises
+  and falls counted together.
+- A site's map, `maps/<source id>.json`, keeps its places and the
+  answers it asks for about once a day, `Map.Kept`, each replaced whole
+  when read again. Nothing keeps a series and adds to it.
+- A finding groups only with the findings of its own place on its own
+  source, `stories.keys`.
+- Coinbase answers every product's last 24 hours in one call,
+  `/products/stats`, 106 KB, and a product's candles 300 at a time back
+  to its listing. Kraken answers every pair's ticker in one call, 0.1 s,
+  and a pair's newest 720 candles, no older. Binance's main host answers
+  451 to the cloud's location. Coinbase gave 21 products' hourly candles
+  in 0.5 s, 4 at a time, measured three times from the cloud.
+- Of the 89 assets DefiLlama counts as Ethereum's, ETH, the tokens of
+  apps with $100M or more mostly on Ethereum and its L2s, and the tokens
+  of L2s, Coinbase lists 43 against the dollar, Kraken 61, both 40, and
+  25 neither.
+- On Coinbase's daily closes of ETH and 20 tokens over two years, days
+  of a 10 % rise came 475 times and of a 10 % fall 383, of 20 % 60 and
+  24 times. Falls are the rarer, so told apart they score higher.
+
+## Five simulations
+
+### 1. Who may know about whom: a site per exchange
+
+Each exchange is a site of `internal/sources/data`, a source of its
+own on Sources, its places the assets it lists. Nothing new crosses a
+layer: the collection already writes a site's map. Only stories learn
+that two findings of one asset on two sources are one story, a key of
+their own in `stories.keys`. An exchange that fails says so on its own
+row. Next changes, another span or another exchange, touch only the
+package. Cost: one site file a venue, a key in stories.
+
+### 2. What changes together: one site of all prices
+
+One site, Prices, reads every venue inside one reader, so a move and a
+gap between venues are found in one pass and the stories need no new
+key. A venue that fails fails part of one source, which Sources cannot
+show by venue, and the site has no page of its own to be its address,
+which a source must be. The next venue changes one reader that already
+knows the others. Cost: one larger file, no change outside.
+
+### 3. Where state lives: a file of prices
+
+A new home, `prices/<venue>/<asset>.bin`, closes as numbers, written by
+the collection, read by the reader. Two years of hourly closes for 80
+assets fit in about 6 MB. It is a new home of state, a new writer, a
+new file an older build must leave alone, for what the map file can
+hold in daily closes, about 0.5 MB a venue.
+
+### 4. What runs together: a reader of prices beside the collection
+
+A package of its own, `internal/sources/prices`, a new kind,
+`store.KindPrices`, with the 24 hours read from each venue's one-call
+answer and the history kept by the collection. It copies what `data`
+already has, the rules, `stands`, the findings, the maps, or exports
+them across a package line that was inside one.
+
+### 5. What a test has to build: findings from a kept series
+
+A venue is a function from the series kept and the recorded answers to
+the series grown, and the rules run on what it gives. A test builds a
+kept series and an answer, and checks the finding. This asks only that
+the kept series live where a test can hand it in, on the map.
+
+## What converges
+
+- The rules and the score are the dashboards', `Finding` and `stands`,
+  in four of five. Two additions only: the moves of one day, and rises
+  and falls counted apart for a kind that asks for it.
+- A venue is a site of `data`, in three of five: each is its own source
+  and its own row, fails alone, and has its front page as its address.
+- The history lives on the venue's map, `Map.Series`, by place, grown
+  by the days it lacks, in four of five. A file of its own is kept for
+  the hourly closes, if they outgrow the map, when the hours come.
+- One story for one move on several venues is one key in
+  `stories.keys`, by the asset, the span and the day, not the source.
+  It comes with the second venue.
+- Dropped: one site of all prices (2), which a source's address and
+  Sources' rows cannot hold, and a package of its own (4), which would
+  copy `data`.
+
+## The decision
+
+![The layers: stories over the collection, over the data reader and its venue sites, over the store](../diagrams/app.svg)
+
+- `internal/sources/data` gains a venue, a site whose places are every
+  asset it lists that DefiLlama counts as Ethereum's, read every
+  collection rather than walked, its daily closes kept on its map,
+  `store.Map.Series`, from listing on, and only the days it lacks asked
+  for after the first time. Its kind of place counts rises and falls
+  apart and measures moves of a day beside the week and the 30 days.
+- The assets are read with the map, every remap briefs: DefiLlama's
+  protocols and parents with $100M or more locked, most of it on
+  Ethereum and the chains on it, its chains on Ethereum with a token,
+  and ETH. A venue's ticker of the same symbol is the asset only when
+  its price is within a fifth of DefiLlama's, so a token that shares a
+  symbol with another is never told for it.
+- Coinbase first. Kraken, then the gap between venues, then the hours,
+  then the months and quarters, each a pull request naming this record.
+  Binance last, once its answers can be recorded.
+
+## What follows
+
+- A Collect reads one more source, side by side with the rest: one
+  call an asset for the day it lacks, none when it has them all. Calls
+  keep 1/8 s apart, since Coinbase allows 10 a second from one address
+  and refused every call when 4 were asked at once with no pause. On 18
+  December 2026, from the cloud, 43 assets took 5.3 s each of three
+  reads, and the first read, the history since listing at 300 days a
+  call, 28.3 s, once.
+- What stands out is the asset's strongest finding on a day of the
+  window, not its newest: a day closed on an exchange is final, so a
+  fall three days back is told even when a smaller move came after.
+- The map of a venue is about 0.6 MB, 49,341 days for 43 assets and
+  the cut answers of DefiLlama, written whole each Collect.
+- It would be wrong if a venue's prices disagree with the others for
+  days at a time, if the map grows past a few MB, or if price stories
+  crowd Today: about one in two days was measured on 20 assets at a
+  score of 2.5.

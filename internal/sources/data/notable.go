@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,7 +119,32 @@ const (
 var moves = []struct {
 	days int
 	name string
-}{{7, "a week"}, {30, "30 days"}}
+}{{1, "a day"}, {7, "a week"}, {30, "30 days"}}
+
+// rules are how the rules read a kind of series: the spans of days a
+// move is measured over, the longest last, whether its rises and falls
+// are counted apart, whether its newest value is final, and whether a
+// finding is weighed by the size of its number.
+type rules struct {
+	spans []int
+	// apart counts a move only against moves the same way, as Tim
+	// asked of prices on 18 December 2026: a fall is rarer than a rise.
+	apart bool
+	// settled says the newest value is final, a day closed on an
+	// exchange, where a dashboard still revises its newest day.
+	settled bool
+	// unweighed leaves out the weight of a number's size: every asset
+	// whose price is read passed a size floor already.
+	unweighed bool
+}
+
+// dashboard is how the rules read a dashboard's numbers, and prices how
+// they read an asset's daily closes on an exchange, see the decision
+// record 2026-12-18-prices-read-from-exchanges.md.
+var (
+	dashboard = rules{spans: []int{7, 30}}
+	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true}
+)
 
 // Finding is what stands out in a series on one day.
 type Finding struct {
@@ -136,6 +162,8 @@ type Finding struct {
 	Round  float64
 	// Series is the series it was found in.
 	Series store.Series
+	// rules are how the series was read.
+	rules rules
 }
 
 // Notable is the newest finding of s on a day from the day from on, if
@@ -144,21 +172,58 @@ type Finding struct {
 // goes before a record, a record before a move, and a move before a
 // record of a year.
 func Notable(s store.Series, from time.Time) (Finding, bool) {
-	last := len(s.Values) - 2
-	start := max(int(day(from).Sub(s.First)/(24*time.Hour)), year)
+	return notable(s, from, dashboard)
+}
+
+// notable is Notable by the rules r: with r.settled the last value of s
+// may be one.
+func notable(s store.Series, from time.Time, r rules) (Finding, bool) {
+	start, last := days(s, from, r)
 	for i := last; i >= start; i-- {
-		if f, ok := notableOn(s, i); ok {
-			f.Day, f.Series = s.Day(f.At), s
+		if f, ok := notableOn(s, i, r); ok {
+			f.Day, f.Series, f.rules = s.Day(f.At), s, r
 			return f, true
 		}
 	}
 	return Finding{}, false
 }
 
+// strongest is the finding of s on a day from the day from on that stands
+// out most by the rules r, the newest of those that stand out as much,
+// where notable gives the newest. A day closed on an exchange is final,
+// so a move a few days back is told even when a smaller one came after.
+func strongest(s store.Series, from time.Time, r rules) (Finding, bool) {
+	start, last := days(s, from, r)
+	var best Finding
+	most, found := 0.0, false
+	for i := last; i >= start; i-- {
+		f, ok := notableOn(s, i, r)
+		if !ok {
+			continue
+		}
+		f.Day, f.Series, f.rules = s.Day(f.At), s, r
+		if x := f.stands(0); !found || x > most {
+			best, most, found = f, x, true
+		}
+	}
+	return best, found
+}
+
+// days is the first and the last index of s the rules r read from the
+// day from on: never the first year, which nothing is compared with,
+// and the last value only when it is final.
+func days(s store.Series, from time.Time, r rules) (start, last int) {
+	last = len(s.Values) - 2
+	if r.settled {
+		last++
+	}
+	return max(int(day(from).Sub(s.First)/(24*time.Hour)), year), last
+}
+
 // notableOn is what stands out on day i of s, by the rules' order. A
 // milestone is about the day the round number was passed, the one before
 // i, and i says it held.
-func notableOn(s store.Series, i int) (Finding, bool) {
+func notableOn(s store.Series, i int, r rules) (Finding, bool) {
 	v := s.Values
 	if f, ok := milestone(v, i); ok {
 		return f, true
@@ -166,7 +231,7 @@ func notableOn(s store.Series, i int) (Finding, bool) {
 	if up, ok := record(v, 0, i); ok && !recordIn(v, 0, i, up) {
 		return Finding{Rule: RuleRecord, At: i, Up: up}, true
 	}
-	if f, ok := move(v, i); ok && !moveIn(v, i, f) {
+	if f, ok := move(v, i, r); ok && !moveIn(v, i, f, r) {
 		return f, true
 	}
 	if up, ok := record(v, i-year, i); ok && !recordIn(v, i-year, i, up) {
@@ -203,13 +268,13 @@ func recordIn(v []float64, from, i int, up bool) bool {
 	return false
 }
 
-// move is a change of v over a span ending on i larger than the share
-// rare of the series' own changes over that span in the moveBack days
-// before, and than leastMove. The longer span goes first, since it says
-// more.
-func move(v []float64, i int) (Finding, bool) {
-	for k := len(moves) - 1; k >= 0; k-- {
-		days := moves[k].days
+// move is a change of v over a span of r ending on i larger than the
+// share rare of the series' own changes over that span in the moveBack
+// days before, those the same way when r counts them apart, and than
+// leastMove. The longer span goes first, since it says more.
+func move(v []float64, i int, r rules) (Finding, bool) {
+	for k := len(r.spans) - 1; k >= 0; k-- {
+		days := r.spans[k]
 		c, ok := change(v, i, days)
 		if !ok || math.Abs(c) < leastMove {
 			continue
@@ -217,6 +282,9 @@ func move(v []float64, i int) (Finding, bool) {
 		var past []float64
 		for j := max(i-moveBack, days); j < i; j++ {
 			if p, ok := change(v, j, days); ok {
+				if r.apart && (p > 0) != (c > 0) {
+					p = 0
+				}
 				past = append(past, math.Abs(p))
 			}
 		}
@@ -234,9 +302,9 @@ func move(v []float64, i int) (Finding, bool) {
 // moveIn says the same move, over the same span and the same way, was
 // rare on one of the quiet days before i, so a move is news on the day it
 // became rare, not on every day it stays so.
-func moveIn(v []float64, i int, f Finding) bool {
+func moveIn(v []float64, i int, f Finding, r rules) bool {
 	for j := i - week; j < i; j++ {
-		if g, ok := move(v, j); ok && g.Days == f.Days && g.Up == f.Up {
+		if g, ok := move(v, j, r); ok && g.Days == f.Days && g.Up == f.Up {
 			return true
 		}
 	}
@@ -375,7 +443,7 @@ func (f Finding) stands(floor float64) float64 {
 		rare = 1.0 / year
 	case RuleMove, RuleWeek:
 		moved = min(math.Abs(f.Change), 1)
-		n, of := times(v, i, f.Days, f.Change)
+		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
 		if of < historyLeast {
 			// Too young to say how rare: the move alone counts.
 			return moved
@@ -387,6 +455,9 @@ func (f Finding) stands(floor float64) float64 {
 	score := -math.Log10(rare)
 	if !breaks {
 		score /= 2
+	}
+	if f.rules.unweighed {
+		return score + moved
 	}
 	return score*weigh(v[i], floor) + moved
 }
@@ -403,11 +474,11 @@ func weigh(x, floor float64) float64 {
 
 // times is how many times a move over days as large as change came in
 // the days of v before i's own span, up to moveBack of them, and in how
-// many days. A move is counted once, however many days it stayed as
+// many days. With apart, only a move the same way as change counts. A move is counted once, however many days it stayed as
 // large, so a step seen once a year counts once a year, and the days of
 // the move at i are none of its past, so a move stands the same on
 // whichever day of its span it is read.
-func times(v []float64, i, days int, c float64) (n, of int) {
+func times(v []float64, i, days int, c float64, apart bool) (n, of int) {
 	was := false
 	for j := max(i-moveBack, days); j <= i-days; j++ {
 		p, ok := change(v, j, days)
@@ -416,7 +487,7 @@ func times(v []float64, i, days int, c float64) (n, of int) {
 			continue
 		}
 		of++
-		large := math.Abs(p) >= math.Abs(c)
+		large := math.Abs(p) >= math.Abs(c) && (!apart || (p > 0) == (c > 0))
 		if large && !was {
 			n++
 		}
@@ -489,8 +560,15 @@ func (f Finding) text(name string) string {
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
 	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
 	if f.Rule == RuleMove || f.Rule == RuleWeek {
-		n, of := times(v, i, f.Days, f.Change)
-		fmt.Fprintf(&b, " A move this large over %s came %s in the %d days before.", spanName(f.Days), timesName(n), of)
+		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
+		what := "move"
+		switch {
+		case f.rules.apart && f.Up:
+			what = "rise"
+		case f.rules.apart:
+			what = "fall"
+		}
+		fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
@@ -521,6 +599,9 @@ func spanName(days int) string {
 // amount says x in its unit, in words a reader takes in at once:
 // $129.6 billion, 1.42 million.
 func amount(x float64, unit string) string {
+	if unit == Price {
+		return price(x)
+	}
 	sign := ""
 	if unit == USD {
 		sign = "$"
@@ -534,6 +615,20 @@ func amount(x float64, unit string) string {
 		}
 	}
 	return sign + thousands(math.Round(x))
+}
+
+// price says a price in dollars to the cent, $2,931.50, and one under a
+// dollar to four figures, $0.07924, so a token worth cents never reads
+// $0.
+func price(x float64) string {
+	if x >= 1 {
+		cents := math.Round(x * 100)
+		return "$" + thousands(math.Floor(cents/100)) + fmt.Sprintf(".%02.0f", math.Mod(cents, 100))
+	}
+	if x <= 0 {
+		return "$0"
+	}
+	return "$" + strconv.FormatFloat(x, 'f', 3-int(math.Floor(math.Log10(x))), 64)
 }
 
 // trim gives three figures, at most two of them after the point, and

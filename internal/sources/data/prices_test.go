@@ -1,0 +1,345 @@
+package data
+
+import (
+	"context"
+	"encoding/json"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// noWait is a Reader's Wait that holds nothing, so a test asks an
+// exchange as fast as the recorded APIs answer.
+func noWait(ctx context.Context, _ time.Duration) error { return ctx.Err() }
+
+// pricesAt is when the answers of Coinbase and of DefiLlama's assets were
+// recorded, and pricesSince the start of the window read from them: ETH
+// fell to its lowest on 4 December 2026.
+var (
+	pricesAt    = time.Date(2026, 12, 18, 13, 32, 0, 0, time.UTC)
+	pricesSince = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+)
+
+// readCoinbase reads Coinbase from the recorded APIs at now, from the map
+// m, and gives what it found, the addresses it asked and the waits it
+// kept between them.
+func readCoinbase(t *testing.T, a *apis, now time.Time, m *store.Map) (sources.Result, []string, []time.Duration) {
+	t.Helper()
+	c := sources.Client()
+	c.Transport = to{a.Server}
+	var mu sync.Mutex
+	var waits []time.Duration
+	r := Reader{Client: c, Now: func() time.Time { return now }, Rand: rand.New(rand.NewPCG(1, 1)),
+		Wait: func(ctx context.Context, d time.Duration) error {
+			mu.Lock()
+			waits = append(waits, d)
+			mu.Unlock()
+			return ctx.Err()
+		}}
+	a.mu.Lock()
+	before := len(a.asked)
+	a.mu.Unlock()
+	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address}, Since: pricesSince, Map: m, Briefs: 3}
+	res, err := r.Read(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return res, slices.Clone(a.asked[before:]), waits
+}
+
+// candleCalls is how many of the addresses asked Coinbase for candles.
+func candleCalls(asked []string) int {
+	n := 0
+	for _, a := range asked {
+		if strings.Contains(a, "/candles?") {
+			n++
+		}
+	}
+	return n
+}
+
+// Coinbase is read for every asset DefiLlama counts as Ethereum's that it
+// lists: the first time each asset's whole history, a call for every 300
+// days, then only the days a collection lacks, and none on a day already
+// read. Its calls keep apart under Coinbase's limit, and ETH's fall to its
+// lowest on 4 December is told, linked to its page on Coinbase.
+func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	res, asked, waits := readCoinbase(t, a, pricesAt, nil)
+	m := res.Map
+	if len(m.Places) < 30 {
+		t.Fatalf("%d assets mapped: %+v", len(m.Places), m.Places)
+	}
+	eth := store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"}.Key()
+	if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == eth }) {
+		t.Fatalf("ETH is not mapped: %+v", m.Places)
+	}
+	last := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	for _, p := range m.Places {
+		s := m.Series[p.Key()]
+		if !p.Visited || p.Failed != "" || len(s.Values) != 730 || !s.Day(len(s.Values)-1).Equal(last) {
+			t.Errorf("%s: %+v, %d days to %s", p.Name, p, len(s.Values), s.Day(len(s.Values)-1))
+		}
+	}
+	// Two years of days are three calls of 300 days at most, the last
+	// giving fewer than half, so none goes further back.
+	calls := candleCalls(asked)
+	if calls != 3*len(m.Places) {
+		t.Errorf("%d calls for candles, want %d", calls, 3*len(m.Places))
+	}
+	if len(waits) != calls-1 || slices.Max(waits) != time.Duration(calls-1)*coinbase.venue.every {
+		t.Errorf("%d waits up to %s for %d calls", len(waits), slices.Max(waits), calls)
+	}
+	var told *store.Item
+	for i, it := range res.Items {
+		if it.Kind != "finding" || it.Section != "defi" || it.Stands < priceBar || !strings.HasPrefix(it.URL, "https://www.coinbase.com/price/") {
+			t.Errorf("item %+v", it)
+		}
+		if it.Place == eth {
+			told = &res.Items[i]
+		}
+	}
+	if told == nil || told.URL != "https://www.coinbase.com/price/eth" || !strings.Contains(told.Title, "ETH") || !strings.Contains(told.Text, "4 December 2026") {
+		t.Fatalf("ETH's low is not told: %+v", told)
+	}
+
+	// Later the same day every day is read already: nothing is asked.
+	res, asked, _ = readCoinbase(t, a, pricesAt.Add(6*time.Hour), m)
+	if len(asked) != 0 {
+		t.Errorf("asked %v with every day read", asked)
+	}
+	// The next day each asset is asked for the day it lacks, and
+	// DefiLlama for nothing, since the map is not due.
+	res, asked, _ = readCoinbase(t, a, pricesAt.AddDate(0, 0, 1), res.Map)
+	if len(asked) != len(m.Places) || candleCalls(asked) != len(asked) {
+		t.Errorf("asked %d addresses the next day: %v", len(asked), asked)
+	}
+	for _, address := range asked {
+		if !strings.Contains(address, "&start=2026-12-18T00:00:00Z&end=2026-12-18T00:00:00Z") {
+			t.Errorf("asked %s, want only 18 December", address)
+		}
+	}
+	if len(res.Map.Series[eth].Values) != 730 {
+		t.Errorf("ETH has %d days", len(res.Map.Series[eth].Values))
+	}
+}
+
+// sawtooth is a price that rises 12 % in a day every tenth day and eases
+// back over the nine after, for days days.
+func sawtooth(days int) store.Series {
+	v := make([]float64, days)
+	x := 100.0
+	for i := range v {
+		if i%10 == 0 {
+			x *= 1.12
+		} else {
+			x /= math.Pow(1.12, 1.0/9)
+		}
+		v[i] = x
+	}
+	return store.Series{First: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), Unit: Price, Values: v}
+}
+
+// A price that often jumps 12 % in a day and never falls as far: a fall
+// of 12 % is rare and told, the same rise is not, since rises and falls
+// are counted apart, as Tim asked on 18 December 2026. Counted together,
+// the fall would look as common as the rises.
+func TestRisesAndFallsAreCountedApart(t *testing.T) {
+	daily := prices
+	daily.spans = []int{1}
+	s := sawtooth(800)
+	i := len(s.Values) - 1
+	s.Values[i] = s.Values[i-1] * 0.88
+	fall, ok := move(s.Values, i, daily)
+	if !ok || fall.Change > 0 || fall.Days != 1 {
+		t.Fatalf("a fall of 12 %% is no rare move: %+v %v", fall, ok)
+	}
+	fall.Series, fall.rules, fall.Day = s, daily, s.Day(i)
+	together := daily
+	together.apart = false
+	if _, ok := move(s.Values, i, together); ok {
+		t.Error("counted with the rises, the fall is rare")
+	}
+	if x := fall.stands(0); x < priceBar {
+		t.Errorf("the fall stands %.2f, under the bar %.1f", x, priceBar)
+	}
+	if !strings.Contains(fall.text("A token"), "A fall this large") {
+		t.Errorf("a fall is told as %q", fall.text("A token"))
+	}
+	s.Values = slices.Clone(s.Values)
+	s.Values[i] = s.Values[i-1] * 1.12
+	if rise, ok := move(s.Values, i, daily); ok {
+		t.Errorf("a rise as common as every tenth day is rare: %+v", rise)
+	}
+}
+
+// fromFixture is fetch for remapPrices: each address's recorded answer,
+// cut the way the site keeps it, and for DefiLlama's prices the recorded
+// answer changed by change.
+func fromFixture(t *testing.T, change func([]byte) []byte) func(string) ([]byte, error) {
+	return func(address string) ([]byte, error) {
+		doc := fixture(t, address)
+		if k, ok := coinbase.kept[address]; ok {
+			return k.cut(doc)
+		}
+		if strings.HasPrefix(address, llamaPrices) {
+			return change(doc), nil
+		}
+		return doc, nil
+	}
+}
+
+// The assets are ETH, the tokens of the apps that hold most of what they
+// hold on Ethereum and the chains on it, and the tokens of those chains:
+// never an exchange's, a bridge's or another chain's. An asset whose
+// symbol Coinbase lists at a price far from DefiLlama's is another
+// token of that symbol and is not read.
+func TestAssetsAreEthereumsAndPricedAlike(t *testing.T) {
+	fetch := fromFixture(t, func(doc []byte) []byte { return doc })
+	assets, err := ethereumAssets(mustFetch(t, fetch, llamaAll), mustFetch(t, fetch, llamaChains), mustFetch(t, fetch, llamaChainTokens))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, symbol := range map[string]string{"ethereum": "ETH", "aave": "AAVE", "lido-dao": "LDO", "arbitrum": "ARB", "optimism": "OP", "mantle": "MNT"} {
+		if assets[id].symbol != symbol {
+			t.Errorf("%s is %+v, want %s", id, assets[id], symbol)
+		}
+	}
+	for _, id := range []string{"okb", "solana", "binancecoin"} {
+		if a, ok := assets[id]; ok {
+			t.Errorf("%s is an asset of Ethereum: %+v", id, a)
+		}
+	}
+	m := &store.Map{}
+	if err := coinbase.remapPrices(fetch, m, 3); err != nil {
+		t.Fatal(err)
+	}
+	aave := store.Place{Kind: "price", Subject: "AAVE-USD", Name: "AAVE"}.Key()
+	if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == aave }) {
+		t.Fatalf("AAVE is not mapped: %+v", m.Places)
+	}
+	// DefiLlama's AAVE at twice its price: Coinbase's AAVE is not it.
+	doubled := fromFixture(t, func(doc []byte) []byte {
+		var v struct {
+			Coins map[string]map[string]float64 `json:"coins"`
+		}
+		if err := decode(doc, &v); err != nil {
+			t.Fatal(err)
+		}
+		v.Coins["coingecko:aave"]["price"] *= 2
+		return mustJSON(t, v)
+	})
+	before := len(m.Places)
+	if err := coinbase.remapPrices(doubled, m, 4); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Places) != before-1 || slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == aave }) {
+		t.Errorf("AAVE priced apart is mapped, %d places of %d", len(m.Places), before)
+	}
+}
+
+func mustFetch(t *testing.T, fetch func(string) ([]byte, error), address string) []byte {
+	t.Helper()
+	doc, err := fetch(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// Calls asked of a venue from several goroutines at once each take a
+// moment of their own, every apart, whatever their order.
+func TestAPacerKeepsCallsApart(t *testing.T) {
+	now := pricesAt
+	var mu sync.Mutex
+	var waits []time.Duration
+	p := &pacer{every: time.Second / 8, now: func() time.Time { return now }, wait: func(ctx context.Context, d time.Duration) error {
+		mu.Lock()
+		waits = append(waits, d)
+		mu.Unlock()
+		return ctx.Err()
+	}}
+	var wg sync.WaitGroup
+	for range 9 {
+		wg.Go(func() {
+			if err := p.take(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	slices.Sort(waits)
+	for i, d := range waits {
+		if d != time.Duration(i+1)*p.every {
+			t.Fatalf("waits %v", waits)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := p.take(ctx); err == nil {
+		t.Error("a call ended before its moment is taken")
+	}
+}
+
+// FuzzPriceAnswers feeds every reader of the answers an exchange's assets
+// are made from bytes no API would send: Coinbase's last day of every
+// product, DefiLlama's protocols, index and prices. What they read are
+// products, symbols and IDs the reader can ask for, and prices.
+func FuzzPriceAnswers(f *testing.F) {
+	for _, address := range []string{coinbase.venue.stats, llamaAll, llamaChains, llamaChainTokens, llamaPrices} {
+		b := fixture(f, address)
+		f.Add(b[:min(len(b), 4096)])
+	}
+	f.Add([]byte(`{"ETH-USD":{"stats_24hour":{"last":"1e308","volume":"5"}},"X-USD":{"stats_24hour":{"last":"NaN","volume":"1"}}}`))
+	f.Add([]byte(`[{"name":"A","symbol":"A","gecko_id":"a","category":"Dexs","tvl":2e8,"chainTvls":{"Ethereum":2e8,"Ethereum-borrowed":1e9}}]`))
+	f.Fuzz(func(t *testing.T, doc []byte) {
+		if q, err := coinbaseQuotes(doc); err == nil {
+			for symbol, x := range q {
+				if !product.MatchString(x.product) || !strings.HasPrefix(x.product, symbol+"-") || !(x.last > 0) || x.last > maxValue {
+					t.Fatalf("quote %s %+v", symbol, x)
+				}
+			}
+		}
+		if p, err := parseLlamaPrices(doc); err == nil {
+			for _, x := range p {
+				if !(x > 0) || x > maxValue {
+					t.Fatalf("price %v", x)
+				}
+			}
+		}
+		cut, err := protocolsCut(doc)
+		if err != nil {
+			cut = doc
+		}
+		index, err := assetsIndexCut(doc)
+		if err != nil {
+			index = doc
+		}
+		if assets, err := ethereumAssets(cut, index, doc); err == nil {
+			for id, a := range assets {
+				if id != a.gecko || !gecko.MatchString(a.gecko) || !symbolOK.MatchString(a.symbol) || a.name == "" {
+					t.Fatalf("asset %+v", a)
+				}
+			}
+		}
+	})
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
