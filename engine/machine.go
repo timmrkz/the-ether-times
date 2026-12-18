@@ -49,10 +49,10 @@ type Machine struct {
 	// modelChecks lets one check of a model's file at a time read and
 	// write what the checks found, see checkModel.
 	modelChecks sync.Mutex
-	// free and servers are what is known of this machine's memory, each
-	// the system's when it is empty, see freemem.go.
-	free    func() int64
-	servers func() []string
+	// free, total and servers are what is known of this machine's
+	// memory, each the system's when it is empty, see freemem.go.
+	free, total func() int64
+	servers     func() []string
 	// network is how a request leaves the program, for a model's
 	// download. A machine NewMachine makes has none until UseSystem
 	// hands it the system's.

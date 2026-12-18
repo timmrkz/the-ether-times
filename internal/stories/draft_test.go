@@ -357,6 +357,7 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"` + aBlurb + `"},{"headline":"Fork date","blurb":"` + blurbOf(39) + ` Game-Changing."},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1},
 		{"none", `{"drafts":[]}`, 0},
 		{"a count of its words is taken off, issue 123", `{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words)"},{"headline":"Fork date","blurb":"` + aBlurb + ` [about 40 words]."}]}`, 2},
+		{"a count of its words before a footnote is taken off", `{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (2)"},{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) [3]."}]}`, 2},
 		{"more after it", draftsOf(1, "A", aBlurb) + "{}", 0},
 		{"another field", `{"drafts":[{"headline":"Fork","blurb":"` + aBlurb + `","x":1}]}`, 0},
 	} {
@@ -540,6 +541,7 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
 	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (41 words)"}]}`)
+	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (2)"}]}`)
 	f.Fuzz(func(t *testing.T, answer string) {
 		ds, err := ParseDrafts(answer, 40)
 		if err != nil {
