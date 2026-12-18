@@ -462,9 +462,17 @@ button:not(.quiet, .link, .item, .mark) {
 }
 
 /* Only where motion is welcome: under Reduce Motion a pressed button
-   stays its size, not jumps to 97 %. */
+   stays its size, not jumps to 97 %.
+
+   A list's trigger, the class pick, keeps its size too, the way a pop-up
+   button on the Mac does. Its list opens on the press, and bits-ui
+   measures the trigger with its transform to place the list and give it
+   the trigger's width as its least: the list followed the trigger down
+   to 97 % and back, a little wider or narrower on every frame inside the
+   observer that placed it, which WebKit logs as a ResizeObserver loop,
+   issue 185. See pick-press.test.ts. */
 @media (prefers-reduced-motion: no-preference) {
-  button:not(.quiet, .link, .item, .mark):active:not(:disabled) {
+  button:not(.quiet, .link, .item, .mark, .pick):active:not(:disabled) {
     transform: scale(0.97);
   }
 }
