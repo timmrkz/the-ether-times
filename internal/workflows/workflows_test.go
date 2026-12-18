@@ -766,14 +766,14 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	}
 }
 
-// Every start and end of a build runs publish.yml's one job, the start of
-// a build run again too, which GitHub requests no run for, so the list
-// says its commit is coming for the whole of its re-run. The start of a
-// first attempt runs nothing more than its request did. A run started by
-// hand runs too, and a build of another repository's branch runs nothing.
+// Every end of a build runs publish.yml, the end of a build run again
+// too, and a run started by hand. Its start does not: on 18 December 2026
+// the runs at every start, each reading every channel, used up the
+// workflows' calls to GitHub's API. A build of another repository's
+// branch runs nothing.
 //
 // On the real disk: what is read is the repository's own workflows.
-func TestEveryBuildStartsAndEndsARun(t *testing.T) {
+func TestEveryEndOfABuildStartsARun(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
 	if err != nil {
@@ -790,8 +790,8 @@ func TestEveryBuildStartsAndEndsARun(t *testing.T) {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(wf.On.WorkflowRun.Types, " "); got != "requested in_progress completed" {
-		t.Errorf("publish.yml starts on %s, want every request, start and end of a build", got)
+	if got := strings.Join(wf.On.WorkflowRun.Types, " "); got != "completed" {
+		t.Errorf("publish.yml starts on %s, want every end of a build and nothing more", got)
 	}
 	if !strings.Contains(string(b), "\n  workflow_dispatch:") {
 		t.Error("publish.yml cannot be started by hand to try a refused build again")
@@ -800,8 +800,7 @@ func TestEveryBuildStartsAndEndsARun(t *testing.T) {
 	// Whole, so the check of the repository holds for every event: a
 	// parenthesis lost would leave it on one of them.
 	want := "github.event_name == 'workflow_dispatch' || " +
-		"(github.event.workflow_run.head_repository.full_name == github.repository && " +
-		"(github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))"
+		"github.event.workflow_run.head_repository.full_name == github.repository"
 	if got := strings.Join(strings.Fields(cond), " "); got != want {
 		t.Errorf("plan runs on %q, want %q", got, want)
 	}
@@ -837,8 +836,8 @@ func TestEveryChannelIsPublishedBesideTheOthers(t *testing.T) {
 	if fmt.Sprint(list.Needs) != "[plan publish]" {
 		t.Errorf("list needs %v, want plan and publish, so it says what became of each", list.Needs)
 	}
-	if strings.TrimSpace(list.If) != "always() && needs.plan.result != 'skipped'" {
-		t.Errorf("list runs if %q, want whatever became of the jobs that publish", list.If)
+	if strings.TrimSpace(list.If) != "always() && needs.plan.result != 'skipped' && needs.plan.result != 'cancelled'" {
+		t.Errorf("list runs if %q, want whatever became of the jobs that publish, but not after a plan another replaced", list.If)
 	}
 	if c := list.Concurrency; c.Group == "" || c.Group == publish.Concurrency.Group || c.Cancel {
 		t.Errorf("list runs in the queue %q, stopped half way %v, want one queue of its own, never stopped", c.Group, c.Cancel)
@@ -851,8 +850,11 @@ func TestEveryChannelIsPublishedBesideTheOthers(t *testing.T) {
 			t.Errorf("%s runs in the environment %s, where the keys are, and signs nothing", name, j.Environment)
 		}
 	}
-	if plan.Concurrency.Group != "" {
-		t.Errorf("plan waits on the queue %s, and writes nothing", plan.Concurrency.Group)
+	// One plan at a time, so a burst of builds reads every channel a few
+	// times and not once for each, never stopped half way, and a retry in
+	// a queue of its own, so no plain run replaces it.
+	if c := plan.Concurrency; !strings.HasPrefix(c.Group, "publish-plan-") || !strings.Contains(c.Group, "inputs.retry") || c.Cancel {
+		t.Errorf("plan runs in the queue %q, stopped half way %v, want one queue, a retry's apart, never stopped", c.Group, c.Cancel)
 	}
 	for k, v := range plan.Permissions {
 		if v == "write" {

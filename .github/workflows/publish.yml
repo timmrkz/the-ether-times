@@ -31,11 +31,14 @@
 # request, of this repository, and only a commit that main's history
 # holds, or the history of the pull request's newest commit.
 #
-# Every start and every end of a build runs it, and each run looks at
-# every channel, main and each open pull request, and does what is left
-# to do, whatever event started it, so a run GitHub drops loses nothing
-# the next run does not do. See
-# docs/decisions/2026-12-14-how-a-build-reaches-the-app.md. Three jobs:
+# Every end of a build runs it, and each run looks at every channel, main
+# and each open pull request, and does what is left to do, whatever event
+# started it, so a run GitHub drops loses nothing the next run does not
+# do. See docs/decisions/2026-12-14-how-a-build-reaches-the-app.md. It
+# ran at every start of a build too, only to say in the list that a build
+# was coming, and on 18 December 2026 those runs and their reads of every
+# channel used up the workflows' calls to GitHub's API, see
+# docs/decisions/2026-12-18-the-app-asks-github.md. Three jobs:
 # plan names each channel whose newest finished build is not up yet,
 # publish signs and uploads each of them at the same time, one job a
 # channel, and list writes the channel list from what GitHub says once
@@ -53,10 +56,8 @@ on:
   # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, the job plan checks head_repository
   workflow_run:
     workflows: ["Builds to update to"]
-    # Every start and end, and the start of a build run again, which
-    # GitHub requests no run for: each writes the list, and an end
-    # publishes.
-    types: [requested, in_progress, completed]
+    # Every end of a build, of a build run again too.
+    types: [completed]
   # Started by hand with retry, a run also tries again a build whose
   # publish failed before.
   workflow_dispatch:
@@ -71,17 +72,21 @@ permissions: {}
 jobs:
   # Which channels have a finished build that is not up yet, from
   # GitHub's record of the runs and not from anything a build wrote. It
-  # holds no key and writes nothing, so it waits on no queue.
+  # holds no key and writes nothing.
   plan:
-    # The first attempt of a build starts no run when it starts on a
-    # runner, its request did already. An attempt after it starts one,
-    # since GitHub requests none.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # One at a time, so a burst of builds that end together reads every
+    # channel a few times and not once for each. GitHub keeps one plan
+    # waiting and cancels the one before, which loses nothing, since the
+    # one that waits reads GitHub only once it runs. A run started by hand
+    # with retry has a queue of its own, so no plain run replaces it.
+    concurrency:
+      group: publish-plan-${{ github.event.inputs.retry == 'true' }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: read
@@ -306,12 +311,13 @@ jobs:
   # of every channel's newest commit, takes away the entry of a pull
   # request that is not open any more, and what nobody can reach. Once
   # the jobs that publish are done, whatever became of them, and once
-  # before, when none ran. One queue, so two lists are never written at
+  # before, when none ran. Not after a plan another one replaced, whose
+  # run writes the list. One queue, so two lists are never written at
   # once, and the one that waits reads GitHub only once it runs, so it
   # says what the ones it replaced would have and more.
   list:
     needs: [plan, publish]
-    if: always() && needs.plan.result != 'skipped'
+    if: always() && needs.plan.result != 'skipped' && needs.plan.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
