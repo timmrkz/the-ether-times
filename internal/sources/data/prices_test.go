@@ -24,7 +24,7 @@ func noWait(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 // fell to its lowest on 4 December 2026.
 var (
 	pricesAt    = time.Date(2026, 12, 18, 13, 32, 0, 0, time.UTC)
-	pricesSince = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	pricesSince = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 )
 
 // readCoinbase reads Coinbase from the recorded APIs at now, from the map
@@ -96,6 +96,13 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 	calls := candleCalls(asked)
 	if calls != 3*len(m.Places) {
 		t.Errorf("%d calls for candles, want %d", calls, 3*len(m.Places))
+	}
+	// Each asset is asked for its own product, the recorded answer
+	// being ETH's whatever is asked.
+	for _, p := range m.Places {
+		if n := candleCalls(slices.DeleteFunc(slices.Clone(asked), func(a string) bool { return !strings.Contains(a, "/products/"+p.Subject+"/") })); n != 3 {
+			t.Errorf("%s asked for its candles %d times", p.Subject, n)
+		}
 	}
 	if len(waits) != calls-1 || slices.Max(waits) != time.Duration(calls-1)*coinbase.venue.every {
 		t.Errorf("%d waits up to %s for %d calls", len(waits), slices.Max(waits), calls)
@@ -183,6 +190,49 @@ func TestRisesAndFallsAreCountedApart(t *testing.T) {
 	}
 }
 
+// ethDays is ETH's daily closes on Coinbase, as recorded.
+func ethDays(t *testing.T) store.Series {
+	t.Helper()
+	points, err := parseCoinbaseCandles(fixture(t, coinbaseCandles("ETH-USD", time.Time{}, time.Time{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Daily(points, Price)
+}
+
+// ETH's days of double digits are told on the day itself, the one-day
+// span weighed beside the week and the 30 days, though a fall of the 30
+// days was told days before: a fall of 14.9 % on 5 February 2026 and a
+// rise of 17.5 % on 19 August 2026. A finding told already gives way to
+// the next that stands out most.
+func TestADaysCrashIsToldOnItsDay(t *testing.T) {
+	all := ethDays(t)
+	for _, tc := range []struct {
+		day    time.Time
+		change float64
+	}{
+		{time.Date(2026, 2, 5, 0, 0, 0, 0, time.UTC), -0.149},
+		{time.Date(2026, 8, 19, 0, 0, 0, 0, time.UTC), 0.175},
+	} {
+		s := all
+		s.Values = s.Values[:int(tc.day.Sub(s.First)/(24*time.Hour))+1]
+		none := func(Finding) bool { return false }
+		f, ok := strongest(s, tc.day, prices, none)
+		if !ok || f.Rule != RuleMove || f.Days != 1 || math.Abs(f.Change-tc.change) > 0.001 || f.stands(0) < priceBar {
+			t.Errorf("%s: %+v, standing %.2f", tc.day.Format(time.DateOnly), f, f.stands(0))
+		}
+	}
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	low, ok := strongest(all, from, prices, func(Finding) bool { return false })
+	if !ok || !low.Day.Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("the strongest of December is %+v", low)
+	}
+	next, ok := strongest(all, from, prices, func(f Finding) bool { return f.Day.Equal(low.Day) && f.Rule == low.Rule })
+	if ok && next.Day.Equal(low.Day) && next.Rule == low.Rule {
+		t.Errorf("the low told already is given again: %+v", next)
+	}
+}
+
 // fromFixture is fetch for remapPrices: each address's recorded answer,
 // cut the way the site keeps it, and for DefiLlama's prices the recorded
 // answer changed by change.
@@ -215,7 +265,7 @@ func TestAssetsAreEthereumsAndPricedAlike(t *testing.T) {
 			t.Errorf("%s is %+v, want %s", id, assets[id], symbol)
 		}
 	}
-	for _, id := range []string{"okb", "solana", "binancecoin"} {
+	for _, id := range []string{"okb", "solana", "binancecoin", "axelar", "wormhole"} {
 		if a, ok := assets[id]; ok {
 			t.Errorf("%s is an asset of Ethereum: %+v", id, a)
 		}

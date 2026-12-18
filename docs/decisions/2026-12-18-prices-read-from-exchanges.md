@@ -80,18 +80,30 @@ answer and the history kept by the collection. It copies what `data`
 already has, the rules, `stands`, the findings, the maps, or exports
 them across a package line that was inside one.
 
-### 5. What a test has to build: findings from a kept series
+### 5. What a test has to build: the venue as a function, the gap as a source
 
-A venue is a function from the series kept and the recorded answers to
-the series grown, and the rules run on what it gives. A test builds a
-kept series and an answer, and checks the finding. This asks only that
-the kept series live where a test can hand it in, on the map.
+Start from the tests. A venue is a function from the series kept and
+the recorded answers to the series grown, `grow`, and the rules run on
+what it gives, so a test hands in a kept series and an answer and
+checks the finding, with no reader around it. The gap between venues
+is tested the same way, so it is a function of the venues' prices at
+one moment, not of their maps: a reader sees only its own map, and a
+gap read from two venues' maps would need the collection to hand a
+reader another source's map, a new boundary. So the gap is a site of
+its own, Venues, whose places are the assets two venues or more list,
+and which asks each venue's one-call answer of every product's last
+price, Coinbase's `/products/stats` and Kraken's `Ticker`, at the same
+moment, keeps the day's gap of each asset on its own map as a series,
+and tells a gap rare in its own history by the same rules. Cost: a
+second pair of one-call answers each Collect, about 0.2 s side by
+side, and the asset list read once a venue and once for Venues.
 
 ## What converges
 
 - The rules and the score are the dashboards', `Finding` and `stands`,
-  in four of five. Two additions only: the moves of one day, and rises
-  and falls counted apart for a kind that asks for it.
+  in four of five. Three additions only, for a kind that asks for
+  them: the moves of one day, rises and falls counted apart, and every
+  span of a day weighed rather than the longest taken.
 - A venue is a site of `data`, in three of five: each is its own source
   and its own row, fails alone, and has its front page as its address.
 - The history lives on the venue's map, `Map.Series`, by place, grown
@@ -100,6 +112,13 @@ the kept series live where a test can hand it in, on the map.
 - One story for one move on several venues is one key in
   `stories.keys`, by the asset, the span and the day, not the source.
   It comes with the second venue.
+- The gap between venues is found by a site of its own, Venues, from
+  each venue's one-call answer of every last price at the same moment,
+  its history on its own map (5). No reader reads another's map.
+- DefiLlama's protocols and index are read and kept once a venue, cut
+  to about 170 KB on each map, every remap briefs: 10 MB and 9 MB a
+  venue every 20 briefs. Sharing them would cross maps for a saving
+  of a few seconds every 20 briefs.
 - Dropped: one site of all prices (2), which a source's address and
   Sources' rows cannot hold, and a package of its own (4), which would
   copy `data`.
@@ -120,7 +139,8 @@ the kept series live where a test can hand it in, on the map.
   and ETH. A venue's ticker of the same symbol is the asset only when
   its price is within a fifth of DefiLlama's, so a token that shares a
   symbol with another is never told for it.
-- Coinbase first. Kraken, then the gap between venues, then the hours,
+- Coinbase first. Kraken, then the gap between venues as the site
+  Venues, then the hours,
   then the months and quarters, each a pull request naming this record.
   Binance last, once its answers can be recorded.
 
@@ -134,8 +154,14 @@ the kept series live where a test can hand it in, on the map.
   reads, and the first read, the history since listing at 300 days a
   call, 28.3 s, once.
 - What stands out is the asset's strongest finding on a day of the
-  window, not its newest: a day closed on an exchange is final, so a
-  fall three days back is told even when a smaller move came after.
+  window not told already, not its newest: a day closed on an exchange
+  is final, so a fall three days back is told even when a smaller move
+  came after. On one day each span is weighed, and the one that stands
+  out most is told, where a dashboard takes the longest, so a day's
+  crash is not hidden by a 30 days' fall told a few days before.
+- An app's token is no bridge's, exchange's or chain's: DefiLlama's
+  categories CEX, Chain, Bridge, Canonical Bridge and Cross Chain
+  Bridge are left out.
 - The map of a venue is about 0.6 MB, 49,341 days for 43 assets and
   the cut answers of DefiLlama, written whole each Collect.
 - It would be wrong if a venue's prices disagree with the others for

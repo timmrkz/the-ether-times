@@ -136,6 +136,10 @@ type rules struct {
 	// unweighed leaves out the weight of a number's size: every asset
 	// whose price is read passed a size floor already.
 	unweighed bool
+	// everySpan weighs a move over each span and keeps the one that
+	// stands out most, so a day's crash is not hidden by a month's fall
+	// told days before.
+	everySpan bool
 }
 
 // dashboard is how the rules read a dashboard's numbers, and prices how
@@ -143,7 +147,7 @@ type rules struct {
 // record 2026-12-18-prices-read-from-exchanges.md.
 var (
 	dashboard = rules{spans: []int{7, 30}}
-	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true}
+	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true}
 )
 
 // Finding is what stands out in a series on one day.
@@ -189,10 +193,11 @@ func notable(s store.Series, from time.Time, r rules) (Finding, bool) {
 }
 
 // strongest is the finding of s on a day from the day from on that stands
-// out most by the rules r, the newest of those that stand out as much,
-// where notable gives the newest. A day closed on an exchange is final,
-// so a move a few days back is told even when a smaller one came after.
-func strongest(s store.Series, from time.Time, r rules) (Finding, bool) {
+// out most by the rules r and is not told already, the newest of those
+// that stand out as much, where notable gives the newest. A day closed
+// on an exchange is final, so a move a few days back is told even when a
+// smaller one came after.
+func strongest(s store.Series, from time.Time, r rules, told func(Finding) bool) (Finding, bool) {
 	start, last := days(s, from, r)
 	var best Finding
 	most, found := 0.0, false
@@ -202,6 +207,9 @@ func strongest(s store.Series, from time.Time, r rules) (Finding, bool) {
 			continue
 		}
 		f.Day, f.Series, f.rules = s.Day(f.At), s, r
+		if told(f) {
+			continue
+		}
 		if x := f.stands(0); !found || x > most {
 			best, most, found = f, x, true
 		}
@@ -231,7 +239,7 @@ func notableOn(s store.Series, i int, r rules) (Finding, bool) {
 	if up, ok := record(v, 0, i); ok && !recordIn(v, 0, i, up) {
 		return Finding{Rule: RuleRecord, At: i, Up: up}, true
 	}
-	if f, ok := move(v, i, r); ok && !moveIn(v, i, f, r) {
+	if f, ok := moveOn(s, i, r); ok {
 		return f, true
 	}
 	if up, ok := record(v, i-year, i); ok && !recordIn(v, i-year, i, up) {
@@ -274,37 +282,78 @@ func recordIn(v []float64, from, i int, up bool) bool {
 // leastMove. The longer span goes first, since it says more.
 func move(v []float64, i int, r rules) (Finding, bool) {
 	for k := len(r.spans) - 1; k >= 0; k-- {
-		days := r.spans[k]
-		c, ok := change(v, i, days)
-		if !ok || math.Abs(c) < leastMove {
-			continue
-		}
-		var past []float64
-		for j := max(i-moveBack, days); j < i; j++ {
-			if p, ok := change(v, j, days); ok {
-				if r.apart && (p > 0) != (c > 0) {
-					p = 0
-				}
-				past = append(past, math.Abs(p))
-			}
-		}
-		if len(past) < year {
-			continue
-		}
-		slices.Sort(past)
-		if math.Abs(c) > past[int(rare*float64(len(past)))] {
-			return Finding{Rule: RuleMove, At: i, Up: c > 0, Change: c, Days: days}, true
+		if f, ok := moveOver(v, i, r.spans[k], r); ok {
+			return f, true
 		}
 	}
 	return Finding{}, false
 }
 
+// moveOver is move over the span of days alone.
+func moveOver(v []float64, i, days int, r rules) (Finding, bool) {
+	c, ok := change(v, i, days)
+	if !ok || math.Abs(c) < leastMove {
+		return Finding{}, false
+	}
+	var past []float64
+	for j := max(i-moveBack, days); j < i; j++ {
+		if p, ok := change(v, j, days); ok {
+			if r.apart && (p > 0) != (c > 0) {
+				p = 0
+			}
+			past = append(past, math.Abs(p))
+		}
+	}
+	if len(past) < year {
+		return Finding{}, false
+	}
+	slices.Sort(past)
+	if math.Abs(c) > past[int(rare*float64(len(past)))] {
+		return Finding{Rule: RuleMove, At: i, Up: c > 0, Change: c, Days: days}, true
+	}
+	return Finding{}, false
+}
+
+// moveOn is the move on day i of s by the rules r that is news: with
+// r.everySpan the one of its spans that stands out most, where a
+// dashboard takes the longest.
+func moveOn(s store.Series, i int, r rules) (Finding, bool) {
+	v := s.Values
+	if !r.everySpan {
+		if f, ok := move(v, i, r); ok && !moveIn(v, i, f, r) {
+			return f, true
+		}
+		return Finding{}, false
+	}
+	var best Finding
+	most, found := 0.0, false
+	for _, days := range r.spans {
+		f, ok := moveOver(v, i, days, r)
+		if !ok || moveIn(v, i, f, r) {
+			continue
+		}
+		f.Series, f.rules = s, r
+		if x := f.stands(0); !found || x > most {
+			best, most, found = f, x, true
+		}
+	}
+	return best, found
+}
+
 // moveIn says the same move, over the same span and the same way, was
 // rare on one of the quiet days before i, so a move is news on the day it
-// became rare, not on every day it stays so.
+// became rare, not on every day it stays so. A move of one day is its
+// own day's, so each day of a crash is told by itself.
 func moveIn(v []float64, i int, f Finding, r rules) bool {
+	if f.Days == 1 {
+		return false
+	}
 	for j := i - week; j < i; j++ {
-		if g, ok := move(v, j, r); ok && g.Days == f.Days && g.Up == f.Up {
+		g, ok := move(v, j, r)
+		if r.everySpan {
+			g, ok = moveOver(v, j, f.Days, r)
+		}
+		if ok && g.Days == f.Days && g.Up == f.Up {
 			return true
 		}
 	}

@@ -30,15 +30,14 @@ import (
 
 // A venue is how an exchange is asked: the address of every product's
 // last day, read into a quote for each asset by its symbol, the address
-// of a product's daily candles over a span and their parser, the most
-// candles one call gives, and a product's page.
+// of a product's daily candles over a span, the most candles one call
+// gives. The site's kind "price" reads the candles and names a
+// product's page.
 type venue struct {
 	stats   string
 	quotes  func(doc []byte) (map[string]quote, error)
 	candles func(product string, from, to time.Time) string
-	parse   func(doc []byte) ([]point, error)
 	most    int
-	page    func(product string) string
 	// every is the time kept between two calls for candles, under the
 	// exchange's limit of requests.
 	every time.Duration
@@ -109,9 +108,7 @@ var coinbase = site{
 		stats:   "https://api.exchange.coinbase.com/products/stats",
 		quotes:  coinbaseQuotes,
 		candles: coinbaseCandles,
-		parse:   parseCoinbaseCandles,
 		most:    300,
-		page:    coinbasePage,
 		// Coinbase allows 10 requests a second from one address, and
 		// bursts of 15: 8 a second keep under it.
 		every: time.Second / 8,
@@ -196,8 +193,8 @@ var gecko = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 var symbolOK = regexp.MustCompile(`^[A-Z0-9]{1,15}$`)
 
 // The categories of protocol whose token is no app's of Ethereum: an
-// exchange's, a chain's and a bridge's, which another chain's TVL fills.
-var notApps = []string{"CEX", "Chain", "Canonical Bridge"}
+// exchange's, a chain's and a bridge's, which other chains' money fills.
+var notApps = []string{"CEX", "Chain", "Bridge", "Canonical Bridge", "Cross Chain Bridge"}
 
 // tvlKinds are the parts of a protocol's TVL DefiLlama names beside its
 // chains, which no chain holds.
@@ -470,14 +467,14 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 // after its last, or for none kept, back from today a call at a time
 // until the venue has no older ones. A day that closed is final, so a
 // day kept is never asked again.
-func (v venue) grow(fetch func(address string) ([]byte, error), product string, kept store.Series, today time.Time) (store.Series, error) {
+func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, today time.Time) (store.Series, error) {
 	end := today.AddDate(0, 0, -1)
 	var points []point
 	if len(kept.Values) == 0 {
 		to := today
 		for range historyCalls {
 			from := to.AddDate(0, 0, 1-v.most)
-			got, err := v.span(fetch, product, from, to)
+			got, err := v.span(fetch, k, product, from, to)
 			if err != nil {
 				if len(points) > 0 && errors.Is(err, errNoSeries) {
 					break
@@ -500,7 +497,7 @@ func (v venue) grow(fetch func(address string) ([]byte, error), product string, 
 			if to.After(end) {
 				to = end
 			}
-			got, err := v.span(fetch, product, from, to)
+			got, err := v.span(fetch, k, product, from, to)
 			if err != nil && !errors.Is(err, errNoSeries) {
 				return store.Series{}, err
 			}
@@ -516,12 +513,12 @@ func (v venue) grow(fetch func(address string) ([]byte, error), product string, 
 
 // span is the venue's candles of product from one day to another, held
 // to the days asked.
-func (v venue) span(fetch func(address string) ([]byte, error), product string, from, to time.Time) ([]point, error) {
+func (v venue) span(fetch func(address string) ([]byte, error), k kind, product string, from, to time.Time) ([]point, error) {
 	doc, err := fetch(v.candles(product, from, to))
 	if err != nil {
 		return nil, err
 	}
-	got, err := v.parse(doc)
+	got, err := k.parse(doc)
 	if err != nil {
 		return nil, err
 	}
@@ -602,7 +599,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		return ans.Body, err
 	}
 	today := now.UTC().Truncate(24 * time.Hour)
-	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+	// The day Since falls on closes after it: its move is the window's.
+	from := req.Since.UTC().Truncate(24 * time.Hour)
+	k := st.kinds["price"]
 	type read struct {
 		series store.Series
 		found  []found
@@ -615,18 +614,20 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		wg.Go(func() {
 			at <- struct{}{}
 			defer func() { <-at }()
-			s, err := st.venue.grow(fetch, p.Subject, m.Series[p.Key()], today)
+			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], today)
 			if err != nil {
 				got[i].err = err
 				return
 			}
 			got[i].series = s
-			f, ok := strongest(s, from, prices)
+			page := k.page(p.Subject)
+			ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: Price}
+			told := func(f Finding) bool { return req.Seen != nil && req.Seen(f.Item(ser).ID) }
+			f, ok := strongest(s, from, prices, told)
 			if !ok || f.stands(0) < priceBar {
 				return
 			}
-			page := st.venue.page(p.Subject)
-			item := f.Item(series{Address: page, Name: p.Name, Page: page, Unit: Price})
+			item := f.Item(ser)
 			item.Place, item.Section = p.Key(), st.Section
 			got[i].found = []found{{item: item, weight: ruleWeight[f.Rule]}}
 		})
