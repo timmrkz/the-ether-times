@@ -46,6 +46,10 @@ const (
 // hour, and the open pull requests take half of that.
 var ErrNoKey = errors.New("GitHub is asked about builds only with the GitHub token from Settings")
 
+// Refused says whether err is GitHub refusing the key, one that expired
+// or was taken back, and not only no key.
+func Refused(err error) bool { return errors.Is(err, errRefused) }
+
 // getKeyed is get, only with a key.
 func (c *Client) getKeyed(ctx context.Context, path, what string) ([]byte, error) {
 	key := ""
@@ -62,10 +66,10 @@ func (c *Client) getKeyed(ctx context.Context, path, what string) ([]byte, error
 	return data, err
 }
 
-// Newest is the commit a channel is at now: main's branch, or the branch
+// Head is the commit a channel is at now: main's branch, or the branch
 // of a pull request. One call, an answer of no change that counts against
 // no limit while nothing was pushed.
-func (c *Client) Newest(ctx context.Context, channel string) (string, error) {
+func (c *Client) Head(ctx context.Context, channel string) (string, error) {
 	if !updates.ValidChannel(channel) {
 		return "", fmt.Errorf("%q is not a channel", channel)
 	}
@@ -120,10 +124,10 @@ func ParseHead(data []byte, number int) (string, error) {
 }
 
 // Coming asks what became of the build of a commit, by its newest run of
-// builds.yml for a push or a pull request of a branch of this repository.
-// Only with a key. One call while the build runs, up to three once it
-// has ended, each an answer of no change that counts against no limit
-// when it was asked before.
+// builds.yml for a push or a pull request of a branch of this repository,
+// see Became. Only with a key. One call while the build runs, up to three
+// once it has ended, each an answer of no change that counts against no
+// limit when it was asked before.
 func (c *Client) Coming(ctx context.Context, commit string) (Coming, error) {
 	if !FullCommit.MatchString(commit) {
 		return Nothing, fmt.Errorf("%q is not a commit", commit)
@@ -134,38 +138,60 @@ func (c *Client) Coming(ctx context.Context, commit string) (Coming, error) {
 		return Nothing, err
 	}
 	run, err := ParseRuns(data, c.Repo, commit)
+	if err != nil {
+		return Nothing, err
+	}
+	built := func() (bool, error) {
+		data, err := c.getKeyed(ctx, fmt.Sprintf("actions/runs/%d/artifacts?per_page=100", run.ID), "what the build of "+commit+" left")
+		if err != nil {
+			return false, err
+		}
+		return ParseArtifacts(data)
+	}
+	ready := func() (string, error) {
+		data, err := c.getKeyed(ctx, "commits/"+commit+"/status", "the statuses of "+commit)
+		if err != nil {
+			return "", err
+		}
+		return ParseReady(data)
+	}
+	what, _, err := Became(commit, run, built, ready)
+	return what, err
+}
+
+// Became is what became of the build of commit, from its run, a Run with
+// no status when there is none, and only as far as it needs: whether the
+// run left a build, built, and the state of the commit's Ready to update
+// to, ready. It is the one rule, which the app asks through Coming and
+// the release tool writes into the channel list with. Each answer is a
+// fact read at this moment, so nothing that is not read, a run GitHub has
+// not made yet, says a build is coming. A run that built and ended well
+// is coming until its publish puts it up, unless its publish refused it
+// and said so on the commit. A build run again is the same run, so its
+// newest attempt is what counts. why says which, for a log. An error only
+// when what the run left cannot be read, which says nothing either way.
+// See docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
+func Became(commit string, run Run, built func() (bool, error), ready func() (string, error)) (what Coming, why string, err error) {
+	switch {
+	case run.Status == "":
+		return Nothing, "no build of " + commit + " has started", nil
+	case run.Status != "completed":
+		return Building, "the build of " + commit + " is " + strings.ReplaceAll(run.Status, "_", " "), nil
+	case run.Conclusion != "success":
+		return Failed, "the build of " + commit + " ended as " + strings.ReplaceAll(run.Conclusion, "_", " "), nil
+	}
+	left, err := built()
 	switch {
 	case err != nil:
-		return Nothing, err
-	case run.ID == 0:
-		return Nothing, nil
-	case run.Status != "completed":
-		return Building, nil
-	case run.Conclusion != "success":
-		return Failed, nil
+		return Nothing, fmt.Sprintf("what the build of %s left cannot be read, so nothing is said of it: %v", commit, err), err
+	case !left:
+		return Nothing, commit + " needed no build", nil
 	}
-	data, err = c.getKeyed(ctx, fmt.Sprintf("actions/runs/%d/artifacts?per_page=100", run.ID), "what the build of "+commit+" left")
-	if err != nil {
-		return Nothing, err
+	// Statuses that cannot be read say nothing against it.
+	if state, err := ready(); err == nil && state == "failure" {
+		return Failed, commit + " was not published, see its Ready to update to", nil
 	}
-	built, err := ParseArtifacts(data)
-	if err != nil {
-		return Nothing, err
-	}
-	if !built {
-		return Nothing, nil
-	}
-	// A build that ended well is being published until its entry is up,
-	// unless its publish refused it and said so on the commit. Statuses
-	// that cannot be read say nothing against it, as in becameOf.
-	data, err = c.getKeyed(ctx, "commits/"+commit+"/status", "the statuses of "+commit)
-	if err != nil {
-		return Building, nil
-	}
-	if ready, err := ParseReady(data); err == nil && ready == "failure" {
-		return Failed, nil
-	}
-	return Building, nil
+	return Building, "the build of " + commit + " ended well and is being published", nil
 }
 
 // Run is a run of builds.yml.

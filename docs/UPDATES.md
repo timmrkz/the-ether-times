@@ -672,9 +672,10 @@ before the copies, and the app falls back on it, with the seven seconds
 of waiting, when neither copy can be read. Any other answer is said at
 once.
 
-The app fetches it the way it fetches any file. It does not call GitHub's
-API and has no idea what a pull request is. The file lists every channel
-with its newest build, so one fetch is the whole check:
+The app fetches it the way it fetches any file. The file lists every
+channel with its newest build, so one fetch is the whole check of what
+can be installed. With the GitHub token in Settings, a look also asks
+GitHub's API whether a newer commit is being built, see below:
 
 ```json
 {

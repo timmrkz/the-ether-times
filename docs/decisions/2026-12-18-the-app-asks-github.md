@@ -108,9 +108,9 @@ tool's tests lose the cases of the facts.
 All five: the app asks GitHub for the facts, the list holds only what is
 signed, publish runs once a build ends. From 1, 3 and 5: one package,
 `updates/github`, with Build on this Mac's `Pulls` and two readers beside it, and the
-rule `Coming` in Go there, not in the release tool. From 4: one publish
-run at a time, none at a build's start. From 2, only the measure: ETags
-on every API call the app makes.
+rule `Coming` in Go there, not in the release tool. From 4: no publish
+run at a build's start, its queue turned down later, see What follows.
+From 2, only the measure: ETags on every API call the app makes.
 
 The list then held only the signed builds and their names, which the
 next section takes further.
@@ -159,8 +159,7 @@ app reads the open pull requests every two minutes, as Build on this Mac does, a
 the followed channel's entry every minute, and says nothing of a build
 being built.
 
-`publish.yml`: `types: [completed]`, one concurrency group for the run,
-`plan` and the publish jobs, no `list`. `updates.List`, `ListCopies`,
+`publish.yml`: `types: [completed]`, no `list`. `updates.List`, `ListCopies`,
 `ListURL` and the release tool's `channels` command go.
 
 ## What follows
@@ -188,9 +187,9 @@ being built.
   creates the run. One rule for a build's state, not two, and no copy to
   go stale, as the list did on 14 December.
 - Costs the user: Updates needs the GitHub token in Settings to say a
-  build is coming. An app built before the third pull request finds no
-  updates once the fourth is merged, so the user takes the third before
-  the fourth merges.
+  build is coming. An app built before the last pull request finds no
+  updates once the list is gone, so the user takes a build of the last
+  before its change to the workflow merges.
 - Security: the same. What is installed is still only an entry signed
   with the update key, its claim naming its channel, read as today. The
   facts were never signed and came from the same API, now read by the

@@ -41,6 +41,8 @@ type fakeGitHub struct {
 	mu      sync.Mutex
 	answers map[string][]byte
 	asked   map[string]int
+	// same counts the answers of no change.
+	same int
 }
 
 func newFakeGitHub(t *testing.T, answers map[string][]byte) *fakeGitHub {
@@ -58,6 +60,9 @@ func newFakeGitHub(t *testing.T, answers map[string][]byte) *fakeGitHub {
 		}
 		etag := `"` + path + `"`
 		if r.Header.Get("If-None-Match") == etag {
+			g.mu.Lock()
+			g.same++
+			g.mu.Unlock()
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -160,6 +165,11 @@ func TestARunningBuildCostsOneCall(t *testing.T) {
 	if g.times(runsPath) != 3 || g.times(artifactsPath) != 0 || g.times(statusPath) != 0 {
 		t.Errorf("asked runs %d, artifacts %d, status %d times", g.times(runsPath), g.times(artifactsPath), g.times(statusPath))
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.same != 2 {
+		t.Errorf("%d of the two asks after the first were answered as no change", g.same)
+	}
 }
 
 // Without a key, or with one GitHub refuses, nothing about a build is
@@ -172,7 +182,7 @@ func TestWithNoKeyNoBuildIsAsked(t *testing.T) {
 	if _, err := c.Coming(context.Background(), built); !errors.Is(err, ErrNoKey) {
 		t.Errorf("a build asked with no key: %v", err)
 	}
-	if _, err := c.Newest(context.Background(), "main"); !errors.Is(err, ErrNoKey) {
+	if _, err := c.Head(context.Background(), "main"); !errors.Is(err, ErrNoKey) {
 		t.Errorf("main asked with no key: %v", err)
 	}
 	if g.times(runsPath)+g.times("git/ref/heads/main") != 0 {
@@ -198,31 +208,37 @@ func TestTheNewestCommitOfAChannel(t *testing.T) {
 		"pulls/241":          pullOpen,
 	})
 	c := g.client("a-token")
-	if got, err := c.Newest(context.Background(), "main"); err != nil || got != "9626ac1d4f3b0a7e2c5d8f1b6e3a9c7d2f4e8b10" {
+	if got, err := c.Head(context.Background(), "main"); err != nil || got != "9626ac1d4f3b0a7e2c5d8f1b6e3a9c7d2f4e8b10" {
 		t.Errorf("main is at %q, %v", got, err)
 	}
-	if got, err := c.Newest(context.Background(), "pr-240"); err != nil || got != built {
+	if got, err := c.Head(context.Background(), "pr-240"); err != nil || got != built {
 		t.Errorf("240 is at %q, %v", got, err)
 	}
-	if _, err := c.Newest(context.Background(), "pr-241"); err == nil {
+	if _, err := c.Head(context.Background(), "pr-241"); err == nil {
 		t.Error("240's answer was read as 241's")
 	}
 	for _, bad := range []string{"", "pr-0", "pr-1/../../x", "feature"} {
-		if _, err := c.Newest(context.Background(), bad); err == nil {
+		if _, err := c.Head(context.Background(), bad); err == nil {
 			t.Errorf("%q was asked", bad)
 		}
 	}
 }
 
+// Whatever GitHub answers of a commit's runs, what became of its build is
+// one of the three, and a run is only ever one of that commit.
 func FuzzParseRuns(f *testing.F) {
 	f.Add(runsAnswer, built)
 	f.Fuzz(func(t *testing.T, data []byte, commit string) {
 		r, err := ParseRuns(data, ours, commit)
-		if err != nil || r.ID == 0 {
+		if err != nil {
 			return
 		}
-		if r.ID < 0 {
-			t.Fatalf("read %+v", r)
+		if r.ID == 0 && (r.Status != "" || r.Conclusion != "") {
+			t.Fatalf("no run, but %+v", r)
+		}
+		what, why, _ := Became(commit, r, func() (bool, error) { return true, nil }, func() (string, error) { return "", nil })
+		if what != Nothing && what != Building && what != Failed || why == "" {
+			t.Fatalf("%+v became %d, %q", r, what, why)
 		}
 	})
 }

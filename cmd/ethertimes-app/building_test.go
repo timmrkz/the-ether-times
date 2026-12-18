@@ -57,12 +57,6 @@ func (f *fakeBuilder) Newest(context.Context, string) (string, error) {
 	return f.newest, nil
 }
 
-// Coming says nothing, as GitHub does to an app with no token, so the
-// list says whether a newer commit is being built.
-func (f *fakeBuilder) Coming(context.Context, string) (github.Coming, error) {
-	return github.Nothing, github.ErrNoKey
-}
-
 func (f *fakeBuilder) Build(ctx context.Context, channel, commit string) (build.Built, error) {
 	f.mu.Lock()
 	f.built = append(f.built, commit)
@@ -102,7 +96,7 @@ func buildingAs(t *testing.T, cs *channelServer, f *fakeBuilder, channel string)
 	t.Helper()
 	c, _ := testUpdating(t, cs, false, channel, "")
 	c.after = never
-	c.builder, c.github = f, f
+	c.builder, c.github = f, &fakeGitHub{pulls: f}
 	c.state.CanBuild, c.state.Mode, c.state.Commit = true, "build", running
 	return c
 }
@@ -278,7 +272,7 @@ func TestTheModeIsKeptAndLooksAtOnce(t *testing.T) {
 	if err := c.SetMode("build"); err == nil {
 		t.Error("a Mac with no builder took the mode build")
 	}
-	c.builder, c.github = f, f
+	c.builder, c.github = f, &fakeGitHub{pulls: f}
 	c.state.CanBuild = true
 	if err := c.SetMode("nonsense"); err == nil {
 		t.Error("SetMode took a mode that is none")
@@ -361,7 +355,7 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 			f := &fakeBuilder{newest: c.newest}
 			c2, _ := testUpdating(t, cs, false, "main", "")
 			c2.after = never
-			c2.builder, c2.github = f, f
+			c2.builder, c2.github = f, &fakeGitHub{pulls: f}
 			c2.state.Commit, c2.state.Here = running, true
 			cleanStaged(t, c2)
 			c2.checkNow()

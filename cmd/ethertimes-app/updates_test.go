@@ -440,12 +440,18 @@ func TestACommitWhoseBuildFailedIsSaid(t *testing.T) {
 }
 
 // fakeGitHub says what GitHub says of a channel's newest commit and its
-// build, or that it cannot be asked.
+// build, or that it cannot be asked, as with no token when it was told
+// nothing. pulls answers the open pull requests.
 type fakeGitHub struct {
 	mu     sync.Mutex
 	newest string
 	what   github.Coming
 	err    error
+	pulls  interface {
+		Open(context.Context) ([]github.Pull, error)
+	}
+	// coming counts the asks about a build.
+	coming int
 }
 
 func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
@@ -454,17 +460,26 @@ func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
 	f.newest, f.what, f.err = newest, what, err
 }
 
-func (f *fakeGitHub) Open(context.Context) ([]github.Pull, error) { return nil, nil }
+func (f *fakeGitHub) Open(ctx context.Context) ([]github.Pull, error) {
+	if f.pulls == nil {
+		return nil, nil
+	}
+	return f.pulls.Open(ctx)
+}
 
-func (f *fakeGitHub) Newest(context.Context, string) (string, error) {
+func (f *fakeGitHub) Head(context.Context, string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.newest == "" && f.err == nil {
+		return "", github.ErrNoKey
+	}
 	return f.newest, f.err
 }
 
 func (f *fakeGitHub) Coming(context.Context, string) (github.Coming, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.coming++
 	return f.what, f.err
 }
 
@@ -492,16 +507,49 @@ func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 	gh.says(newer, github.Failed, nil)
 	c.check()
 	waitFor(t, c, "failed", func(s UpdateState) bool { return s.Failed == newer && s.Building == "" })
-	// The newest commit is the build's own: nothing more to say.
+	// The newest commit is the build's own: nothing more to say, and its
+	// build is not asked about.
 	gh.says("abc1234"+newer[7:], github.Building, nil)
+	gh.mu.Lock()
+	asked := gh.coming
+	gh.mu.Unlock()
 	c.check()
 	waitFor(t, c, "said nothing", func(s UpdateState) bool { return s.Failed == "" && s.Building == "" })
+	gh.mu.Lock()
+	if gh.coming != asked {
+		t.Errorf("the build of the commit the list has was asked about %d times", gh.coming-asked)
+	}
+	gh.mu.Unlock()
 	// GitHub cannot be asked: the list says it.
 	cs.newest = map[string]string{"pr-20": "0123456789ab"}
 	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
 	gh.says("", github.Nothing, github.ErrNoKey)
 	c.check()
 	waitFor(t, c, "the list's", func(s UpdateState) bool { return s.Building == "0123456789ab" })
+}
+
+// What GitHub said of one channel says nothing of another: once main is
+// picked, the list says whether main has a newer commit, until GitHub
+// answers for main. An answer from an ask started before the newest
+// that answered is not taken either.
+func TestGitHubsAnswerIsOfItsChannel(t *testing.T) {
+	const newer = "def5678abcdef0123456789abcdef0123456789a"
+	c := &updating{}
+	c.list = updates.List{Channels: []updates.Build{
+		{Channel: "main", Commit: "abc1234", Newest: "0123456789ab"},
+		{Channel: "pr-20", Commit: "abc1234"},
+	}}
+	c.coming = comingFact{channel: "pr-20", commit: newer, what: github.Building, ok: true, ask: 2}
+	s := UpdateState{Picked: "pr-20"}
+	c.factsLocked(&s)
+	if s.Building != newer {
+		t.Errorf("pr-20: %+v", s)
+	}
+	s = UpdateState{Picked: "main"}
+	c.factsLocked(&s)
+	if s.Building != "0123456789ab" {
+		t.Errorf("main said %q, want the list's", s.Building)
+	}
 }
 
 // A pull request that no longer merges into main is listed and says so,
