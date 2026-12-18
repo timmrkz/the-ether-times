@@ -54,8 +54,9 @@ func TestAskSendsTheSchemaAndReadsTheStreamedAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Kept says how much of the prompt the server had read before, so
-	// the log shows what its copies of earlier prompts save, issue 194.
+	// Kept says how much of the prompt the server had read before, what
+	// its slot still held and what its copies of earlier prompts brought
+	// back, so the log shows what reading is saved, issue 194.
 	if a.Text != `{"score": 4}` || a.PromptTokens != 120 || a.Written != 9 || a.Kept != 96 || a.Finish != "stop" {
 		t.Errorf("answer %+v", a)
 	}

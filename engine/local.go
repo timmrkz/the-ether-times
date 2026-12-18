@@ -274,14 +274,16 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		"--no-slots",
 		// The prompt is read in pieces of promptBatch.
 		"-b", itoa(promptBatch),
-		// No more copies of the window than the memory a model is judged
-		// by holds, see checkpoints in language.go. The transcript read
+		// No more copies of the window in the slot than the memory a model
+		// is judged by holds, see checkpoints in language.go. Each copy of
+		// an earlier prompt, below, keeps as many of its own. The transcript read
 		// ahead of a search, see readahead.go, makes two with every read,
 		// and llama.cpp keeps 32 of them by itself, gigabytes of them.
 		"--ctx-checkpoints", itoa(checkpoints),
-		// A copy of the prompts it read last, in ordinary memory, at most
-		// keep MiB, see promptCacheMiB. With one slot, an ask that starts otherwise than
-		// the one before, a fact check after a drafting, the next page of
+		// Copies of the prompts it read last, in ordinary memory, at most
+		// keep MiB, see promptCacheMiB, kept until that is full and then
+		// the oldest given up. With one slot, an ask that starts otherwise
+		// than the one before, a fact check after a drafting, the next page of
 		// research after its sorting, threw away all it had read, and the
 		// window of Gemma 4 lets nothing be kept but from a checkpoint.
 		// So the drafting after a fact check read its 4,500 tokens again,

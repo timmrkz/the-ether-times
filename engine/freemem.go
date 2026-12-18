@@ -75,25 +75,40 @@ func (m *Machine) roomForModel(model string, ctx int) error {
 }
 
 // promptCacheMost is the most memory the copies of earlier prompts may
-// take, in MiB, see --cache-ram in startServer. A drafting of Gemma 4
-// 26B A4B of about 5,000 tokens is about 1 GiB with its checkpoints, so
-// this keeps the last two: a drafting and the fact check between its
-// asks.
-const promptCacheMost = 2048
+// take, in MiB, see --cache-ram in startServer. A copy of Gemma 4 26B
+// A4B is about 944 MB and 20 KB a token, its checkpoints with it, and
+// the server holds the copy it leaves and the one it takes back at once.
+// So 3 GiB holds any two prompts of up to 16,384 tokens: a drafting and
+// the fact check between its asks, a page of research and its sorting.
+const promptCacheMost = 3072
 
 // promptCacheMiB is how much memory llama-server may keep copies of
-// earlier prompts in, in MiB: half of what is free once the model is
-// loaded, at most promptCacheMost, and none when the system does not say
-// what is free or the model's needs are not known. The copies are made
-// as asks come, not while the model loads, so they are not part of what
-// a model is judged to need, and a Mac with little to spare keeps few or
-// none.
+// earlier prompts in, in MiB: what the machine has beyond what the model
+// needs and memoryHeadroom, at most promptCacheMost. A Mac on which the
+// model fits only tightly keeps none, and so does one that does not say
+// how much memory it has, or a model whose needs are not known. It is
+// worked out from the machine and the model, not from what is free now:
+// on macOS that counts what other programs hold, and the copies are made
+// long after the model loads, when the Mac may be fuller. They are not
+// part of what a model is judged to need, see FitsIn, so the headroom
+// kept for the system and other programs is held here instead.
 func (m *Machine) promptCacheMiB(model string, ctx int) int {
-	need, free := modelNeeds(model, ctx), m.freeMemory()
-	if need <= 0 || free <= 0 {
+	known, ok := LanguageModelByName(filepath.Base(model))
+	total := m.machineMemory()
+	if !ok || total <= 0 {
 		return 0
 	}
-	return int(min(max((free-need)/2, 0)>>20, promptCacheMost))
+	spare := total - known.NeedsAt(ctx) - memoryHeadroom
+	return int(min(max(spare, 0)>>20, promptCacheMost))
+}
+
+// machineMemory is how much memory this machine has, in bytes, or zero
+// when it will not say, see Machine.total.
+func (m *Machine) machineMemory() int64 {
+	if m.total != nil {
+		return m.total()
+	}
+	return MachineMemory()
 }
 
 // ErrNoRoom is a model that does not fit in the memory free now. A search

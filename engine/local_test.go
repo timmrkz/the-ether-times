@@ -372,6 +372,15 @@ func launchStandIn(t *testing.T, dir, name string) string {
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
 func launchStandInFor(t *testing.T, dir string, embeddings bool) string {
 	t.Helper()
+	return launchStandInWith(t, dir, "model.gguf", embeddings, nil)
+}
+
+// launchStandInWith is launchStandInFor with a model file of the name
+// given, on a machine set as set says, when it is not nil.
+//
+// On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
+func launchStandInWith(t *testing.T, dir, name string, embeddings bool, set func(*Machine)) string {
+	t.Helper()
 	server := filepath.Join(dir, "llama-server")
 	if _, err := os.Stat(server); err != nil {
 		// It says what it was handed and ends, so the start is over once
@@ -381,11 +390,14 @@ func launchStandInFor(t *testing.T, dir string, embeddings bool) string {
 			t.Fatal(err)
 		}
 	}
-	model := filepath.Join(dir, "model.gguf")
+	model := filepath.Join(dir, name)
 	if err := os.WriteFile(model, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	m, said := heardSaying()
+	if set != nil {
+		set(m)
+	}
 	e := NewEngine(runlog.New(io.Discard, false, false), m)
 	_, _, _ = e.startServer(context.Background(), LocalModel{Server: server, Model: model, Embeddings: embeddings}, 16384)
 	return strings.Join(said(), "\n")
@@ -427,45 +439,52 @@ func TestTheServerIsHandedAKeyOfItsOwn(t *testing.T) {
 
 // The server is told how much it may keep of earlier prompts, so an
 // ask that starts as one before it did is not read whole again, issue
-// 187. Started where what is free is not known, it keeps none, and it
-// copies a slot only when an ask would throw it away, never at every
-// idle.
+// 187, and it copies a slot only when an ask would throw it away, never
+// at every idle. Started on a Mac of 64 GiB with Gemma 4 26B A4B, it may
+// keep 3 GiB, and where how much memory there is is not known, none.
 //
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
 func TestTheServerIsToldWhatItMayKeepOfEarlierPrompts(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in for llama-server is a shell script")
 	}
-	out := launchStandIn(t, t.TempDir(), "one")
-	if !strings.Contains(out, " --cache-ram 0 ") {
-		t.Errorf("the server keeps copies of earlier prompts with nothing known to be free: %q", out)
-	}
-	if !strings.Contains(out, " --no-cache-idle-slots") {
-		t.Errorf("the server copies its slot each time it goes idle: %q", out)
+	for _, c := range []struct {
+		total int64
+		want  string
+	}{{64 << 30, " --cache-ram 3072 "}, {0, " --cache-ram 0 "}} {
+		out := launchStandInWith(t, t.TempDir(), "gemma-4-26B_q4_0-it.gguf", false,
+			func(m *Machine) { m.total = func() int64 { return c.total } })
+		if !strings.Contains(out, c.want) {
+			t.Errorf("with %d GiB the server is not told%s: %q", c.total>>30, c.want, out)
+		}
+		if !strings.Contains(out, " --no-cache-idle-slots") {
+			t.Errorf("the server copies its slot each time it goes idle: %q", out)
+		}
 	}
 }
 
-// The copies of earlier prompts take half of what is free once the model
-// is loaded, at most 2 GiB, about two draftings of Gemma 4 with their
-// checkpoints, and nothing when what is free or what the model needs is
-// not known.
+// The copies of earlier prompts take what the machine has beyond what
+// the model needs and the headroom kept for everything else, at most
+// 3 GiB, two prompts of Gemma 4 of up to 16,384 tokens. A Mac on which
+// the model fits only tightly keeps none, and so does one that does not
+// say how much memory it has, or a model that is not known.
 func TestEarlierPromptsAreKeptInMemoryToSpare(t *testing.T) {
 	const gemma = "/models/gemma-4-26B_q4_0-it.gguf"
 	need := modelNeeds(gemma, 16384)
 	for _, c := range []struct {
 		name  string
 		model string
-		free  int64
+		total int64
 		want  int
 	}{
-		{"much to spare", gemma, need + 16<<30, 2048},
-		{"2 GiB to spare", gemma, need + 2<<30, 1024},
-		{"nothing to spare", gemma, need - 1<<20, 0},
-		{"free not known", gemma, 0, 0},
-		{"a model not known", "/nowhere/own.gguf", need + 16<<30, 0},
+		{"much to spare", gemma, need + memoryHeadroom + 16<<30, 3072},
+		{"1 GiB to spare", gemma, need + memoryHeadroom + 1<<30, 1024},
+		{"a tight fit", gemma, need + memoryHeadroom - 1<<20, 0},
+		{"memory not known", gemma, 0, 0},
+		{"a model not known", "/nowhere/own.gguf", need + memoryHeadroom + 16<<30, 0},
 	} {
-		m := NewMachine(disk)
-		m.free = func() int64 { return c.free }
+		m := NewMachine(afero.NewMemMapFs())
+		m.total = func() int64 { return c.total }
 		if got := m.promptCacheMiB(c.model, 16384); got != c.want {
 			t.Errorf("%s: %d MiB, want %d", c.name, got, c.want)
 		}

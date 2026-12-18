@@ -62,7 +62,8 @@ type Answer struct {
 	Text string
 	// PromptTokens is what it read, Written what it wrote. Kept is how
 	// much of what it read it had read before and kept, so did not read
-	// again, see --cache-ram in startServer.
+	// again: what the slot still held of the ask before, and what a copy
+	// of an earlier prompt brought back, see --cache-ram in startServer.
 	PromptTokens, Written, Kept int
 	// Finish is why it stopped: stop, or length when it ran into
 	// MaxTokens.
