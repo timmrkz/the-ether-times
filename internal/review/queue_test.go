@@ -139,53 +139,81 @@ func TestADataStoryQueuedByItselfLeavesRedoAlone(t *testing.T) {
 	}
 }
 
-// A data story the app queued goes back to Rejected a week of briefs
-// later when nobody touched it, as Tim chose on 16 December 2026, so a
-// queue left alone does not block a bigger move. Z brings it back for
-// good, and one Tim acted on stays.
-func TestADataStoryQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
+// nextDay sends the open brief of r and opens the next one, a day after
+// day, which starts with what waits in Queued, and gives its ID and day.
+func nextDay(t *testing.T, r *Review, brief string, day time.Time) (string, time.Time) {
+	t.Helper()
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	day = day.Add(24 * time.Hour)
+	b, err := r.Store.OpenBrief(day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.ID, day
+}
+
+// Any story that waited five days in Queued without going out goes back
+// to Rejected, as Tim asked on 18 December 2026: one the app queued, and
+// one he queued himself and wrote a note on. A story of his own stays,
+// and so does one he queued again since, which counts from then. Z
+// brings one back, and then it stays, as he chose on 16 December 2026.
+func TestAStoryQueuedFiveDaysAgoGoesBackToRejected(t *testing.T) {
 	t.Parallel()
-	r, brief := numbersOf(t, []float64{2.5}, store.Story{ID: "pancake", Score: 4}, store.Story{ID: "kept", Score: 4, State: store.StateQueued})
-	if id, _, err := numbersQueued(r, brief, 3); err != nil || id != "pancake" {
+	r, brief := numbersOf(t, []float64{2.5}, store.Story{ID: "pancake", Score: 4}, store.Story{ID: "kept", Score: 4}, store.Story{ID: "again", Score: 4})
+	if id, _, err := numbersQueued(r, brief, 7); err != nil || id != "pancake" {
 		t.Fatalf("queued %q, %v, want pancake", id, err)
+	}
+	for _, id := range []string{"kept", "again"} {
+		if err := r.Queue(brief, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := r.Note(brief, "kept", "for Friday"); err != nil {
 		t.Fatal(err)
 	}
-	// next sends the open brief and opens the next one, which starts with
-	// what waits in Queued.
+	own, err := r.Add(brief, GroupQueued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Note(brief, own, "My own"); err != nil {
+		t.Fatal(err)
+	}
 	day := now
-	next := func() {
-		t.Helper()
-		if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
-			t.Fatal(err)
+	for n := 1; n < QueuedDays; n++ {
+		brief, day = nextDay(t, r, brief, day)
+		if n == 2 {
+			// Taken into the brief, which did not go out, and queued
+			// again two days on.
+			if err := r.TakeIn(brief, "again"); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Queue(brief, "again"); err != nil {
+				t.Fatal(err)
+			}
 		}
-		day = day.Add(24 * time.Hour)
-		b, err := r.Store.OpenBrief(day)
-		if err != nil {
-			t.Fatal(err)
+		if _, out, err := numbersQueued(r, brief, 7); err != nil || len(out) != 0 {
+			t.Fatalf("%d days on, %v went back, %v, want none", n, out, err)
 		}
-		brief = b.ID
 	}
-	next()
-	next()
-	if _, out, err := numbersQueued(r, brief, 3); err != nil || len(out) != 0 || groupOf(t, r, brief, "pancake") != GroupQueued {
-		t.Fatalf("two briefs on, %v went back, %v, want pancake still in Queued", out, err)
+	brief, day = nextDay(t, r, brief, day)
+	if _, out, err := numbersQueued(r, brief, 7); err != nil || !slices.Equal(out, []string{"kept", "pancake"}) {
+		t.Fatalf("five days on, %v went back, %v, want kept and pancake", out, err)
 	}
-	next()
-	id, out, err := numbersQueued(r, brief, 3)
-	if err != nil || !slices.Equal(out, []string{"pancake"}) || id != "" || groupOf(t, r, brief, "pancake") != GroupLeftOut {
-		t.Fatalf("three briefs on, %v went back and %q was queued, %v, want pancake back in Rejected and not queued again", out, id, err)
-	}
-	if groupOf(t, r, brief, "kept") != GroupQueued {
-		t.Errorf("the story Tim wrote a note on left Queued")
+	for id, want := range map[string]string{"pancake": GroupLeftOut, "kept": GroupLeftOut, own: GroupQueued, "again": GroupQueued} {
+		if got := groupOf(t, r, brief, id); got != want {
+			t.Errorf("five days on %s is in %s, want %s", id, got, want)
+		}
 	}
 	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "pancake") != GroupQueued {
 		t.Fatalf("Z brought it back %v, %v, want pancake in Queued", undone, err)
 	}
-	next()
-	if _, out, err := numbersQueued(r, brief, 3); err != nil || len(out) != 0 || groupOf(t, r, brief, "pancake") != GroupQueued {
-		t.Errorf("brought back with Z, %v went back again, %v, want it kept", out, err)
+	for range QueuedDays {
+		brief, day = nextDay(t, r, brief, day)
+	}
+	if _, out, err := numbersQueued(r, brief, 7); err != nil || !slices.Equal(out, []string{"again"}) || groupOf(t, r, brief, "pancake") != GroupQueued {
+		t.Errorf("five days after Z, %v went back, %v, want again alone and pancake kept", out, err)
 	}
 }
 
@@ -256,33 +284,6 @@ func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 	}
 	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Waits, []string{"w5"}) {
 		t.Errorf("with four in Queued the app queued %+v, %v, want w5 and not w4 taken back", q, err)
-	}
-}
-
-// A story that can wait the app queued goes back to Rejected a week of
-// briefs later when nobody touched it, as a data story does, and is not
-// queued by itself again.
-func TestAStoryThatCanWaitQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
-	t.Parallel()
-	r, brief := briefOf(t, store.Story{ID: "roadmap", Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}})
-	if q, err := r.AutoQueue(brief, 3); err != nil || !slices.Equal(q.Waits, []string{"roadmap"}) {
-		t.Fatalf("queued %+v, %v, want roadmap", q, err)
-	}
-	day := now
-	for range 3 {
-		if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
-			t.Fatal(err)
-		}
-		day = day.Add(24 * time.Hour)
-		b, err := r.Store.OpenBrief(day)
-		if err != nil {
-			t.Fatal(err)
-		}
-		brief = b.ID
-	}
-	q, err := r.AutoQueue(brief, 3)
-	if err != nil || !slices.Equal(q.Out, []string{"roadmap"}) || len(q.Waits) != 0 || groupOf(t, r, brief, "roadmap") != GroupLeftOut {
-		t.Errorf("three briefs on: %+v, %v, want roadmap back in Rejected and not queued again", q, err)
 	}
 }
 

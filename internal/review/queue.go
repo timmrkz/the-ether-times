@@ -3,6 +3,7 @@ package review
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -17,11 +18,17 @@ type Queued struct {
 	Out     []string
 }
 
+// QueuedDays is how many days a story waits in Queued at most: a story
+// that went in that many days before the day of the brief, and did not
+// go out in a brief, goes back to Rejected, as Tim asked on 18
+// December 2026.
+const QueuedDays = 5
+
 // AutoQueue is what the app does to Queued by itself after a Collect,
 // as Tim chose on 16 December 2026. First it takes back to Rejected
-// each story it queued back or more briefs before brief that nobody
-// touched since, ActAutoUnqueue, so a week the queue was left alone
-// does not block a better story. Then it queues the data story that
+// each story that waited QueuedDays in Queued, ActAutoUnqueue, so the
+// queue holds what is still news and makes room for a better story.
+// Then it queues the data story that
 // stands out most, stories.NumbersToQueue, and the stories that can
 // wait the judge scored highest, as many as fill Queued up to its five,
 // stories.WaitsToQueue, each ActAutoQueue.
@@ -51,8 +58,8 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	if err != nil {
 		return q, err
 	}
-	byApp := queuedByApp(&b, all)
-	for _, id := range stale(byApp, ids[:at+1], back) {
+	app := queuedByApp(&b, all)
+	for _, id := range waited(&b, all) {
 		if err := r.autoMove(brief, id, store.ActAutoUnqueue, ""); err != nil {
 			return q, err
 		}
@@ -66,16 +73,12 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 			return q, err
 		}
 		for _, id := range q.Out {
-			delete(byApp, id)
+			delete(app, id)
 		}
 	}
 	acted, err := r.actedOn(ids[max(0, at-back+1):at+1], all)
 	if err != nil {
 		return q, err
-	}
-	app := map[string]bool{}
-	for id := range byApp {
-		app[id] = true
 	}
 	// The two picks never name the same story, since a data story never
 	// waits, so both are made from the brief as it was read.
@@ -109,16 +112,15 @@ func (r *Review) autoMove(brief, id, act, state string) error {
 
 // queuedByApp is the stories in Queued of b that the app queued and
 // that no line of the log but the app's own names since: none Tim acted
-// on, undid or did again. Each maps to the brief it was queued in. A
-// story keeps its ID as Queued carries it into the next brief, so the
-// log names it across briefs.
-func queuedByApp(b *store.Brief, all []store.Decision) map[string]string {
-	out := map[string]string{}
+// on, undid or did again. A story keeps its ID as Queued carries it
+// into the next brief, so the log names it across briefs.
+func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
+	out := map[string]bool{}
 	for _, s := range b.Stories {
 		if s.State != store.StateQueued {
 			continue
 		}
-		queuedIn, tims := "", false
+		queued, tims := false, false
 		for _, d := range all {
 			if d.Story != s.ID {
 				continue
@@ -128,23 +130,48 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]string {
 				break
 			}
 			if d.Act == store.ActAutoQueue {
-				queuedIn = d.Brief
+				queued = true
 			}
 		}
-		if !tims && queuedIn != "" {
-			out[s.ID] = queuedIn
+		if !tims && queued {
+			out[s.ID] = true
 		}
 	}
 	return out
 }
 
-// stale is the stories of byApp queued back or more briefs before the
-// last of briefs, in the order of their IDs.
-func stale(byApp map[string]string, briefs []string, back int) []string {
+// waited is the stories of b that went into Queued QueuedDays or more
+// days before the day of b, store.Story.QueuedOn, in the order of their
+// IDs. A story of Tim's own stays, since he wrote it and Remove is what
+// takes it away, and so does one he brought back with Z after the app
+// took it to Rejected, as he chose on 16 December 2026: the log, all,
+// names that undo.
+func waited(b *store.Brief, all []store.Decision) []string {
+	today, err := time.Parse(time.DateOnly, b.Day().Format(time.DateOnly))
+	if err != nil {
+		return nil
+	}
+	unqueued := map[int64]string{}
+	kept := map[string]bool{}
+	for _, d := range all {
+		switch d.Act {
+		case store.ActAutoUnqueue:
+			unqueued[d.Seq] = d.Story
+		case store.ActUndo:
+			if id, ok := unqueued[d.Undoes]; ok {
+				kept[id] = true
+			}
+		}
+	}
 	var out []string
-	for id, in := range byApp {
-		if i := slices.Index(briefs, in); i >= 0 && len(briefs)-1-i >= back {
-			out = append(out, id)
+	for _, s := range b.Stories {
+		if s.State != store.StateQueued || s.Own() || kept[s.ID] {
+			continue
+		}
+		// Both are dates alone, so a day is always 24 hours between them.
+		on, err := time.Parse(time.DateOnly, s.QueuedOn)
+		if err == nil && today.Sub(on) >= QueuedDays*24*time.Hour {
+			out = append(out, s.ID)
 		}
 	}
 	slices.Sort(out)

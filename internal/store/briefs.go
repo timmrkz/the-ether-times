@@ -226,6 +226,13 @@ type Story struct {
 	// judged so. After a Collect the app queues the best story that
 	// could, see stories.WaitsToQueue. Nothing shows it.
 	Wait *Wait `json:"wait,omitempty"`
+	// QueuedOn is the day in Berlin the story went into Queued,
+	// 2006-01-02, the day of the brief it was queued in, see
+	// Brief.markQueued. It goes with the story into the next brief, and
+	// is empty while it is anywhere else. After a Collect the app takes a
+	// story that waited QueuedDays in Queued back to Rejected, see
+	// review.AutoQueue.
+	QueuedOn string `json:"queued_on,omitempty"`
 }
 
 // Wait is what the app found of whether a story could wait a day.
@@ -283,9 +290,9 @@ const (
 	StateAccept = "accept"
 	StateReject = "reject"
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
-	// drop on Queued's tab, or a data story the app queued by itself
-	// after a Collect, ActAutoQueue, until a week later, ActAutoUnqueue:
-	// it waits in
+	// drop on Queued's tab, or one the app queued by itself after a
+	// Collect, ActAutoQueue, until it has waited five days, Story.QueuedOn
+	// and ActAutoUnqueue: it waits in
 	// Queued, and when the brief goes out or its day is over the next
 	// brief starts with it, see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
@@ -440,19 +447,41 @@ func (b *Brief) fill() {
 	// a brief that has not gone out. In one that went out it stays
 	// behind, read as Rejected: Tim never queued it, and the next brief
 	// must not start with it.
-	if b.Out() {
+	if !b.Out() {
+		for i := range b.Stories {
+			if b.Stories[i].State == stateUndecided {
+				b.Stories[i].State = StateQueued
+			}
+		}
+		if old, ok := b.Hand[stateUndecided]; ok {
+			if _, has := b.Hand[StateQueued]; !has {
+				b.Hand[StateQueued] = old
+			}
+			delete(b.Hand, stateUndecided)
+		}
+	}
+	b.markQueued()
+}
+
+// markQueued gives each story in Queued that has no day yet the day of
+// b, and takes it off every story that is not in Queued. So whatever put
+// a story in Queued, an act of Tim's, the app's, an undo or the carry
+// into the next brief, its day is the day it went in, and a story that
+// leaves Queued and comes back starts again. A story queued before
+// there were days gets the day of the brief it is first read in.
+func (b *Brief) markQueued() {
+	if b.Window.To.IsZero() {
 		return
 	}
+	day := b.Day().Format(time.DateOnly)
 	for i := range b.Stories {
-		if b.Stories[i].State == stateUndecided {
-			b.Stories[i].State = StateQueued
+		st := &b.Stories[i]
+		switch {
+		case st.State != StateQueued:
+			st.QueuedOn = ""
+		case st.QueuedOn == "":
+			st.QueuedOn = day
 		}
-	}
-	if old, ok := b.Hand[stateUndecided]; ok {
-		if _, has := b.Hand[StateQueued]; !has {
-			b.Hand[StateQueued] = old
-		}
-		delete(b.Hand, stateUndecided)
 	}
 }
 
@@ -592,6 +621,7 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		// In its first and only write, so a brief never stands on the
 		// disk without the stories queued for it.
 		carryQueued(last, &b)
+		b.markQueued()
 	}
 	// The briefs before are never grouped again, so their points go,
 	// before anything is written, see PointsFile. Every brief's, not only
