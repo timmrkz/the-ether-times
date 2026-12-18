@@ -390,131 +390,138 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	}
 }
 
-// The research of a story taken in ends at once when the story leaves
-// the brief while it runs, by Undo, and drafts nothing on it. Taken in
-// again, the story is researched again. Before, the research ran on for
-// minutes on the one model, every other story waiting behind it, drafted
-// the story Tim threw out, and a story taken in again got no research.
-func TestResearchOfAStoryTakenBackOutEnds(t *testing.T) {
-	s, idle, _ := todayWith(t)
-	s.Collect()
-	ended(t, s, idle)
-	rollup := mustToday(t, s).LeftOut[1].ID
-	var mu sync.Mutex
-	var heard []Researching
-	s.tell = emitterFunc(func(name string, data ...any) bool {
-		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
-			mu.Lock()
-			heard = append(heard, r)
-			mu.Unlock()
-		}
-		return true
-	})
-	// The first research holds the model until it is ended, as a run
-	// of minutes on Tim's Mac does.
-	asks, first := 0, make(chan struct{})
-	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
-			mu.Lock()
-			asks++
-			n := asks
-			mu.Unlock()
-			if n == 1 {
-				close(first)
-				<-ctx.Done()
-				return "", context.Cause(ctx)
+// The research of a story taken in runs on to its drafts when the story
+// moves on, to Queued, to Rejected or back by Undo, while it runs, as
+// Tim asked on 18 December 2026: a research nearly done had ended as he
+// queued its story for the next day. Only Stop ends it.
+func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
+	moves := map[string]func(s *EtherTimes, id string) (review.Today, error){
+		"queue":  (*EtherTimes).Queue,
+		"reject": (*EtherTimes).Reject,
+		"undo":   func(s *EtherTimes, _ string) (review.Today, error) { return s.UndoAct() },
+		"out and in again": func(s *EtherTimes, id string) (review.Today, error) {
+			if _, err := s.UndoAct(); err != nil {
+				return review.Today{}, err
 			}
-			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
-		}
-		return standInModel(ctx, a)
+			return s.TakeIn(id)
+		},
 	}
-	if _, err := s.TakeIn(rollup); err != nil {
-		t.Fatal(err)
-	}
-	<-first
-	if _, err := s.UndoAct(); err != nil {
-		t.Fatal(err)
-	}
-	s.researchRuns.Wait()
-	if st, err := s.Story(rollup); err != nil || len(st.Cards) != 0 {
-		t.Fatalf("the story taken back out got %d cards, %v", len(st.Cards), err)
-	}
-	mu.Lock()
-	for _, r := range heard {
-		if r.Error != "" {
-			t.Errorf("the research that ended as its story left said %q", r.Error)
-		}
-	}
-	mu.Unlock()
-	if _, err := s.TakeIn(rollup); err != nil {
-		t.Fatal(err)
-	}
-	s.researchRuns.Wait()
-	mu.Lock()
-	again := asks
-	mu.Unlock()
-	if again < 2 {
-		t.Errorf("the story taken in again was not researched, %d asks", again)
-	}
-	if st, err := s.Story(rollup); err != nil || len(st.Cards) == 0 {
-		t.Errorf("the story taken in again has %d cards, %v", len(st.Cards), err)
+	for name, move := range moves {
+		t.Run(name, func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			s.Collect()
+			ended(t, s, idle)
+			rollup := mustToday(t, s).LeftOut[1].ID
+			var mu sync.Mutex
+			var heard []Researching
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+					mu.Lock()
+					heard = append(heard, r)
+					mu.Unlock()
+				}
+				return true
+			})
+			// The first ask of the research holds until the story has
+			// moved, as a run of minutes on Tim's Mac does. A research
+			// ended meanwhile hears it at once.
+			asks, first, moved := 0, make(chan struct{}), make(chan struct{})
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				if strings.Contains(a.Schema, `"quote"`) {
+					mu.Lock()
+					asks++
+					n := asks
+					mu.Unlock()
+					if n == 1 {
+						close(first)
+						select {
+						case <-moved:
+						case <-ctx.Done():
+							return "", context.Cause(ctx)
+						}
+					}
+					return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+				}
+				return standInModel(ctx, a)
+			}
+			if _, err := s.TakeIn(rollup); err != nil {
+				t.Fatal(err)
+			}
+			<-first
+			if _, err := move(s, rollup); err != nil {
+				t.Fatal(err)
+			}
+			close(moved)
+			s.researchRuns.Wait()
+			if st, err := s.Story(rollup); err != nil || len(st.Cards) == 0 {
+				t.Errorf("the story moved while it was researched got %d cards, %v", len(st.Cards), err)
+			}
+			if st, _, err := s.storyOf(mustToday(t, s).Brief, rollup); err != nil || st.Research == nil {
+				t.Errorf("what the research found was not kept on the story moved, %v", err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, r := range heard {
+				if r.Error != "" {
+					t.Errorf("the research of the story moved said %q", r.Error)
+				}
+			}
+			if !slices.ContainsFunc(heard, func(r Researching) bool { return r.Story == rollup && r.Drafting }) {
+				t.Error("the research of the story moved never came to its drafts")
+			}
+		})
 	}
 }
 
-// A story taken back out and in again at once, while its ended research
-// still winds down, is researched again: work that was ended counts as
-// none.
-func TestAStoryTakenOutAndInAgainAtOnceIsResearched(t *testing.T) {
+// Work on a story of Tim's own ends when he removes the story, since
+// there is nothing left to write it to, quietly, with no toast.
+func TestWorkOnAStoryRemovedEnds(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	s.Collect()
 	ended(t, s, idle)
-	rollup := mustToday(t, s).LeftOut[1].ID
-	var mu sync.Mutex
-	asks, first, unwind := 0, make(chan struct{}), make(chan struct{})
+	id, err := s.AddStory(review.GroupQueued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := mustToday(t, s).Brief
+	if err := s.Note(brief, id, "Lido votes on the dual governance timelock today."); err != nil {
+		t.Fatal(err)
+	}
+	// The first ask holds until the story is removed, and hears whether
+	// that ended the work.
+	asking, removed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var ended atomic.Bool
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"quote"`) {
-			mu.Lock()
-			asks++
-			n := asks
-			mu.Unlock()
-			if n == 1 {
-				close(first)
-				<-ctx.Done()
-				<-unwind
-				return "", context.Cause(ctx)
-			}
-			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		once.Do(func() { close(asking) })
+		select {
+		case <-ctx.Done():
+			ended.Store(true)
+			return "", context.Cause(ctx)
+		case <-removed:
+			return standInModel(ctx, a)
 		}
-		return standInModel(ctx, a)
 	}
-	if _, err := s.TakeIn(rollup); err != nil {
+	done := make(chan error, 1)
+	go func() { _, err := s.Redraft(id, ""); done <- err }()
+	<-asking
+	if _, err := s.RemoveStory(id); err != nil {
 		t.Fatal(err)
 	}
-	<-first
-	if _, err := s.UndoAct(); err != nil {
-		t.Fatal(err)
+	close(removed)
+	if err := <-done; err != nil {
+		t.Errorf("Draft on a story removed failed with %v, want Today as it is", err)
 	}
-	if _, err := s.TakeIn(rollup); err != nil {
-		t.Fatal(err)
-	}
-	close(unwind)
-	s.researchRuns.Wait()
-	mu.Lock()
-	again := asks
-	mu.Unlock()
-	if again < 2 {
-		t.Errorf("the story taken in again at once was not researched, %d asks", again)
-	}
-	if st, err := s.Story(rollup); err != nil || len(st.Cards) == 0 {
-		t.Errorf("the story taken in again at once has %d cards, %v", len(st.Cards), err)
+	if !ended.Load() {
+		t.Error("Draft went on writing a story that was removed")
 	}
 }
 
-// A story taken in that leaves the brief while it waits its turn, by
-// Undo, is not researched, and the story after it gets its turn at once.
-// Stories in the brief with no drafts as the app starts are no story an
+// A story taken in that moves while it waits its turn, by Undo, is
+// researched when its turn comes all the same, and so drafted. Stories
+// in the brief with no drafts as the app starts are no story an
 // act took in, so the first act after a restart researches none of them.
-func TestResearchIsOnlyForAStoryTakenInThatStaysIn(t *testing.T) {
+func TestResearchWaitingItsTurnRunsWhenItsStoryMoves(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	s.Collect()
 	ended(t, s, idle)
@@ -559,10 +566,13 @@ func TestResearchIsOnlyForAStoryTakenInThatStaysIn(t *testing.T) {
 	close(hold)
 	s.researchRuns.Wait()
 	mu.Lock()
-	if researched["Rollup"] != 0 {
-		t.Errorf("the story taken back out was researched, %d asks", researched["Rollup"])
+	if researched["Rollup"] == 0 {
+		t.Error("the story that moved while it waited its turn was not researched")
 	}
 	mu.Unlock()
+	if st, err := s.Story(rollup); err != nil || len(st.Cards) == 0 {
+		t.Errorf("the story that moved while it waited its turn got %d cards, %v", len(st.Cards), err)
+	}
 	// The app starts again with the devnet in the brief and no drafts.
 	if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
 		b.Order = append(b.Order, devnet)

@@ -48,7 +48,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
 // taking back what Tim did, not work that ended meanwhile.
 func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
-	ctx, done := s.redrafts.begin(brief, id, !pressed)
+	ctx, done := s.redrafts.begin(brief, id)
 	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
@@ -88,12 +88,13 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	if err != nil {
 		return review.Today{}, err
 	}
-	// A story taken in that left the brief while it waited its turn, by
-	// Undo, Reject or Queue, is not researched: nobody asks for it now.
-	if !pressed && !s.inBrief(brief, id) {
-		theLog.line(zerolog.InfoLevel, "research").Msg("a story taken in left the brief before its research")
+	// A story taken away while it waited its turn is not researched:
+	// there is nothing to write to. One that only moved, to Queued or
+	// Rejected, is researched all the same, see redrafts.gone.
+	if !s.onToday(brief, id) {
+		theLog.line(zerolog.InfoLevel, "research").Msg("a story was taken away before its research")
 		s.researchAsked.forget(brief + "/" + id)
-		return review.Today{}, nil
+		return s.stoppedToday()
 	}
 	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
 	s.reads.start(brief, id)
@@ -340,10 +341,18 @@ func (s *EtherTimes) researchAtStart() {
 	}
 }
 
-// inBrief says whether story id is in brief now.
-func (s *EtherTimes) inBrief(brief, id string) bool {
+// onToday says whether story id of brief is on Today now, in any of
+// its lists.
+func (s *EtherTimes) onToday(brief, id string) bool {
 	t, err := s.review.Today(brief)
-	return err == nil && slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == id })
+	return err == nil && onToday(t, id)
+}
+
+// onToday says whether story id is on one of t's lists: in the brief,
+// Queued or Rejected, and not taken away.
+func onToday(t review.Today, id string) bool {
+	is := func(r review.Row) bool { return r.ID == id }
+	return slices.ContainsFunc(t.InBrief, is) || slices.ContainsFunc(t.Queued, is) || slices.ContainsFunc(t.LeftOut, is)
 }
 
 // once tells the first time a key is asked for apart from every later.

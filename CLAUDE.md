@@ -710,7 +710,11 @@ messages, pull request text, code comments and chat replies.
   it waits its turn leaves the line at once.
   Research or Draft pressed again while it runs, or S and R, asks in
   the box, and Stop ends the work at once, keeping what research found
-  in its finished rounds, as the user asked on 16 December 2026. The
+  in its finished rounds, as the user asked on 16 December 2026. Only
+  Stop ends it: a story moved to Brief, Queued or Rejected, or back by
+  Undo, keeps its research and drafting going, waiting or running, as
+  the user asked on 18 December 2026, and only a story removed ends its
+  work. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
