@@ -37,19 +37,19 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
-	return s.research(brief, id, e, true)
+	ctx, done := s.redrafts.begin(brief, id, false)
+	defer done()
+	return s.research(ctx, brief, id, e, true)
 }
 
 // research researches the story id of brief and drafts it from what it
-// found, for Research, pressed, and for a story taken into the brief,
-// see takenIn. The window hears how far it has come, and when it ends.
+// found, in ctx, which the caller began, see redrafts.begin, for
+// Research, pressed, and for a story taken into the brief, see takenIn. The window hears how far it has come, and when it ends.
 // The drafts of a pressed research are Tim's act, which Undo takes back
 // with what research found. A story taken in gets its first drafts with
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
 // taking back what Tim did, not work that ended meanwhile.
-func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
-	ctx, done := s.redrafts.begin(brief, id)
-	defer done()
+func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
@@ -87,14 +87,6 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
-	}
-	// A story taken away while it waited its turn is not researched:
-	// there is nothing to write to. One that only moved, to Queued or
-	// Rejected, is researched all the same, see redrafts.gone.
-	if !s.onToday(brief, id) {
-		theLog.line(zerolog.InfoLevel, "research").Msg("a story was taken away before its research")
-		s.researchAsked.forget(brief + "/" + id)
-		return s.stoppedToday()
 	}
 	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
 	s.reads.start(brief, id)
@@ -301,7 +293,11 @@ func (s *EtherTimes) takenIn(brief string, ids []string) {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
+		// The work is begun before its goroutine, so an act right after
+		// this one finds it, see redrafts.left and gone.
+		ctx, done := s.redrafts.begin(brief, id, true)
 		s.researchRuns.Go(func() {
+			defer done()
 			defer s.storiesChanged()
 			failed := func(why string) {
 				theLog.line(zerolog.WarnLevel, "research").Str("why", why).Msg("the research of a story taken in failed")
@@ -313,7 +309,7 @@ func (s *EtherTimes) takenIn(brief string, ids []string) {
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(brief, id, e, false); err != nil {
+			if _, err := s.research(ctx, brief, id, e, false); err != nil {
 				failed(err.Error())
 			}
 		})
@@ -341,15 +337,8 @@ func (s *EtherTimes) researchAtStart() {
 	}
 }
 
-// onToday says whether story id of brief is on Today now, in any of
-// its lists.
-func (s *EtherTimes) onToday(brief, id string) bool {
-	t, err := s.review.Today(brief)
-	return err == nil && onToday(t, id)
-}
-
 // onToday says whether story id is on one of t's lists: in the brief,
-// Queued or Rejected, and not taken away.
+// Queued or Rejected, and not removed.
 func onToday(t review.Today, id string) bool {
 	is := func(r review.Row) bool { return r.ID == id }
 	return slices.ContainsFunc(t.InBrief, is) || slices.ContainsFunc(t.Queued, is) || slices.ContainsFunc(t.LeftOut, is)
