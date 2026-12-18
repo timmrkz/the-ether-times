@@ -145,7 +145,7 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
 // IDs. A story of Tim's own stays, since he wrote it and Remove is what
 // takes it away, and so does one he brought back with Z after the app
 // took it to Rejected, as he chose on 16 December 2026: the log, all,
-// names that undo.
+// names that undo, and no redo since.
 func waited(b *store.Brief, all []store.Decision) []string {
 	today, err := time.Parse(time.DateOnly, b.Day().Format(time.DateOnly))
 	if err != nil {
@@ -157,9 +157,9 @@ func waited(b *store.Brief, all []store.Decision) []string {
 		switch d.Act {
 		case store.ActAutoUnqueue:
 			unqueued[d.Seq] = d.Story
-		case store.ActUndo:
+		case store.ActUndo, store.ActRedo:
 			if id, ok := unqueued[d.Undoes]; ok {
-				kept[id] = true
+				kept[id] = d.Act == store.ActUndo
 			}
 		}
 	}

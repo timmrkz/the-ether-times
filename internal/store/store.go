@@ -71,6 +71,8 @@
 //   - The stories a new brief starts with, those queued in the brief
 //     before it, and those it took in when it never went out, whole:
 //     only the store, as Store.OpenBrief starts it, see carryQueued.
+//   - The day a story went into Queued, Story.QueuedOn: only the store,
+//     as it writes and reads a brief, see Brief.markQueued.
 //   - Putting back on its day a brief a later day's Collect added to,
 //     as builds before Brief.Over let it: only Store.Mend, as the app
 //     opens.

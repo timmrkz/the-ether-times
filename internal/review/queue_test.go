@@ -198,8 +198,8 @@ func TestAStoryQueuedFiveDaysAgoGoesBackToRejected(t *testing.T) {
 		}
 	}
 	brief, day = nextDay(t, r, brief, day)
-	if _, out, err := numbersQueued(r, brief, 7); err != nil || !slices.Equal(out, []string{"kept", "pancake"}) {
-		t.Fatalf("five days on, %v went back, %v, want kept and pancake", out, err)
+	if id, out, err := numbersQueued(r, brief, 7); err != nil || !slices.Equal(out, []string{"kept", "pancake"}) || id != "" {
+		t.Fatalf("five days on, %v went back and %q was queued, %v, want kept and pancake back and nothing queued again", out, id, err)
 	}
 	for id, want := range map[string]string{"pancake": GroupLeftOut, "kept": GroupLeftOut, own: GroupQueued, "again": GroupQueued} {
 		if got := groupOf(t, r, brief, id); got != want {
@@ -284,6 +284,58 @@ func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 	}
 	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Waits, []string{"w5"}) {
 		t.Errorf("with four in Queued the app queued %+v, %v, want w5 and not w4 taken back", q, err)
+	}
+}
+
+// A story that can wait the app queued goes back to Rejected five days
+// later, as a data story does, and is not queued by itself again in the
+// same Collect.
+func TestAStoryThatCanWaitQueuedFiveDaysAgoGoesBackToRejected(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "roadmap", Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}})
+	if q, err := r.AutoQueue(brief, 3); err != nil || !slices.Equal(q.Waits, []string{"roadmap"}) {
+		t.Fatalf("queued %+v, %v, want roadmap", q, err)
+	}
+	day := now
+	for range QueuedDays {
+		brief, day = nextDay(t, r, brief, day)
+	}
+	q, err := r.AutoQueue(brief, 3)
+	if err != nil || !slices.Equal(q.Out, []string{"roadmap"}) || len(q.Waits) != 0 || groupOf(t, r, brief, "roadmap") != GroupLeftOut {
+		t.Errorf("five days on: %+v, %v, want roadmap back in Rejected and not queued again", q, err)
+	}
+}
+
+// A story Tim brought back with Z after the app took it to Rejected,
+// and then sent back with Shift Z, is no longer kept: queued again, it
+// goes back after five days like any other.
+func TestARedoneTakeBackIsNotKept(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "fork", Score: 4})
+	if err := r.Queue(brief, "fork"); err != nil {
+		t.Fatal(err)
+	}
+	day := now
+	for range QueuedDays {
+		brief, day = nextDay(t, r, brief, day)
+	}
+	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Out, []string{"fork"}) {
+		t.Fatalf("five days on: %+v, %v, want fork back in Rejected", q, err)
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() {
+		t.Fatalf("Z took nothing back, %v", err)
+	}
+	if redone, err := r.Redo(brief); err != nil || !redone.Did() || groupOf(t, r, brief, "fork") != GroupLeftOut {
+		t.Fatalf("Shift Z did %v, %v, want fork back in Rejected", redone, err)
+	}
+	if err := r.Queue(brief, "fork"); err != nil {
+		t.Fatal(err)
+	}
+	for range QueuedDays {
+		brief, day = nextDay(t, r, brief, day)
+	}
+	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Out, []string{"fork"}) {
+		t.Errorf("queued again, five days on: %+v, %v, want fork back in Rejected", q, err)
 	}
 }
 
