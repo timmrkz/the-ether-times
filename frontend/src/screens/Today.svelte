@@ -681,20 +681,37 @@
     display: flex;
     min-height: 0;
     min-width: 0;
-    /* How the story's pane shares the room beside the rail with the list.
-       Beside the list it takes its --share, as long as the list keeps
-       --least, the room its head needs: the date with its arrows, a
-       search with room for a few words, Collect and Preview. On a window
-       narrower than that, --at, the pane stops taking room from the list
-       and lies over it, as wide as it was there, as Speaker Trail's
-       People does and as Tim asked on 19 December 2026, and over the
-       whole of it once the window is narrower than the pane. --beside is
-       1 while it stands beside the list and 0 while it lies over it. */
+    /* How the story's pane shares --room, the room beside the rail, with
+       the list. Beside the list it takes its --share, as long as the
+       list keeps --list-least, the room its head needs: the date with its
+       arrows, a search with room for a few words, Collect and Preview.
+       With less room than --at, where the list would get narrower than
+       that, the pane stops taking room from the list and lies over it,
+       as wide as it was there, as Speaker Trail's People does and as Tim
+       asked on 19 December 2026, and over the whole of it once the room
+       is narrower than the pane. --beside is 1 while it stands beside the
+       list and 0 while it lies over it. Both are worked out here once,
+       see @property below, so every part reads the same numbers. */
     --room: calc(100dvw - var(--rail));
-    --least: 40em;
-    --at: calc(var(--least) / (1 - var(--share)));
+    --list-least: 40em;
+    --at: calc(var(--list-least) / (1 - var(--share)));
     --beside: max(0, sign(var(--room) - var(--at)));
     --pane-w: round(down, min(var(--room), max(var(--room) * var(--share), var(--at) * var(--share))), 1px);
+  }
+
+  /* Typed, so each is worked out once on .today, its em from .today's
+     size, and passed down as a number and a length rather than as words
+     every part works out again from its own size. */
+  @property --beside {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+  }
+
+  @property --pane-w {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
   }
 
   /* Beside the story the list keeps clear of it. */
@@ -1109,11 +1126,13 @@
   /* The story stands at the right, --pane-w wide, rounded down to a
      whole pixel, see CLAUDE.md, beside the list or over it, see .today.
      What is in it reads the pane's width, not the window's, to lay
-     itself out: its acts and its drafts, see Story and Drafts. */
+     itself out: its acts and its drafts, see Story and Drafts. Over the
+     list it is raised over the list's rows, a row held in a drag too,
+     and beside it, under them, as it was. */
   .pane {
     container: pane / inline-size;
     position: absolute;
-    z-index: 2;
+    z-index: calc(2 - 2 * var(--beside));
     top: 0;
     right: 0;
     bottom: 0;
@@ -1167,9 +1186,15 @@
 
   /* The edge to drag, as the mockup draws it: a grip in the middle of the
      line, and while it is held the share it stands at. Over the list
-     there is no share to drag, so it is gone, as in Speaker Trail. */
+     there is no share to drag, so it is gone, from the keyboard too, as
+     in Speaker Trail. */
+  @container style(--beside: 0) {
+    .edge {
+      display: none;
+    }
+  }
+
   .edge {
-    scale: var(--beside);
     position: absolute;
     z-index: 3;
     top: 0;
