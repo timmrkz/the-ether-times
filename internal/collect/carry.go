@@ -6,22 +6,21 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Carried is how many briefs a finding is offered in at most, the one it
-// came in counted, see store.Carried.
-const Carried = store.Carried
-
 // carry offers the findings of the last briefs again in the open brief,
-// and says how many. A number that stood out is news for a week, not
+// and says how many. A number that stood out is news for some days, not
 // only on its day, so one no brief ran and Tim did not reject comes
 // back, to be grouped and judged with that day's news, in at most
-// Carried briefs, the one it came in first. See
+// store.Carried briefs, the one it came in first. One of a place a brief that
+// went out ran, in the store.Carried briefs before the one it came in or since,
+// is no news: it was shown once, at the foot, see stories.byNumbers, and
+// does not come back. See
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 //
 // A brief is only made once the one before it went out or its day was
 // over, see store.Brief.Over, so the briefs before the open one are all
 // done with, and a finding still offered is in
-// every brief from its first on: one in the Carried-th brief before the
-// open one was offered Carried times. Which items a brief used is the
+// every brief from its first on: one in the store.Carried-th brief before the
+// open one was offered store.Carried times. Which items a brief used is the
 // brief's to say, Brief.Used.
 func (c *Collector) carry(open store.Brief) (int, error) {
 	ids, err := c.Store.Briefs()
@@ -29,7 +28,7 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 		return 0, err
 	}
 	var before []store.Brief
-	for i := len(ids) - 1; i >= 0 && len(before) < Carried; i-- {
+	for i := len(ids) - 1; i >= 0 && len(before) < store.Carried; i-- {
 		if ids[i] == open.ID {
 			continue
 		}
@@ -47,7 +46,7 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 		done[it.ID] = true
 	}
 	for k, b := range before {
-		if k == Carried-1 {
+		if k == store.Carried-1 {
 			for _, it := range b.Items {
 				done[it.ID] = true
 			}
@@ -57,12 +56,20 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 			done[id] = true
 		}
 	}
+	since, err := c.Store.RanPlaces(open.ID, store.Carried)
+	if err != nil {
+		return 0, err
+	}
 	var offered []store.Item
 	for _, b := range before {
+		ran, err := c.Store.RanPlaces(b.ID, store.Carried)
+		if err != nil {
+			return 0, err
+		}
 		for _, it := range b.Items {
 			// A finding of a brief long gone has had its words taken out,
 			// see store.Forget, and is nothing to offer again.
-			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() {
+			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] {
 				done[it.ID] = true
 				offered = append(offered, it)
 			}

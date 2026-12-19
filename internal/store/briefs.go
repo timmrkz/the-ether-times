@@ -1007,7 +1007,8 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 const Carried = 5
 
 // RanPlaces is the places, Item.Place, of the findings that ran in the
-// briefs that went out among the back briefs before the brief id, from
+// briefs that went out among the back briefs before the brief id, or
+// among the last back briefs when there is no brief id, from
 // their index, so it costs one read of each brief the first time and
 // none after.
 func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
@@ -1030,7 +1031,8 @@ func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 			}
 			x = s.index[other]
 		}
-		if !x.out {
+		// A brief that did not go out ran nothing, Brief.Ran.
+		if len(x.sent) == 0 {
 			continue
 		}
 		places := make(map[string]string, len(x.items))
