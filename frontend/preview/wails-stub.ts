@@ -981,13 +981,7 @@ const Answers = {
           (window as any).__redrafted = [args[0], args[1]];
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
-          // A story drafted from Queued or Rejected goes into the
-          // brief, not done, as EtherTimes.Redraft takes it in.
-          const group = stubGroup(st);
-          if (group === "queued" || group === "left out") {
-            st.state = "brief";
-            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
-          }
+          // A story drafted stays in its list, as review.Work leaves it.
         });
       case "Research":
         return stubAct(() => {
@@ -995,11 +989,6 @@ const Answers = {
           (window as any).__researched = args[0];
           st.drafts = stubDraftsOf(st.headline, "what research found");
           if (!st.mine) st.picked = 0;
-          const group = stubGroup(st);
-          if (group === "queued" || group === "left out") {
-            st.state = "brief";
-            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
-          }
         });
       case "Retitle":
         stubBrief.title = String(args[0]);
@@ -1054,11 +1043,10 @@ const Answers = {
         return null;
       case "Accept":
         return stubAct(() => {
+          // Done leaves the story in its list, as review.Accept does.
           const st = stubById(String(args[0]));
-          st.state = "accept";
           st.done = true;
-          if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
-          if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
+          if (stubGroup(st) === "brief") st.state = "accept";
         });
       case "TakeIn":
         return stubAct(() => {

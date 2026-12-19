@@ -17,12 +17,11 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Research on a story in Rejected takes it into the brief the moment it
-// is pressed, reads what an earlier brief told of it and the pages its
-// items link to, keeps what it found on
-// the story and drafts it from that, one act in the log, which Z takes
-// back with its drafts, setting what research found aside, and Redo
-// brings both back.
+// Research on a story in Rejected leaves it there, marked worked on the
+// moment it is pressed, reads what an earlier brief told of it and the
+// pages its items link to, keeps what it found on the story and drafts
+// it from that, one act in the log, which Z takes back with its drafts,
+// setting what research found aside, and Redo brings both back.
 func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	// A brief that went out before told of the rollup's fees already.
@@ -122,8 +121,10 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	if len(steps) < 3 || steps[0] != 0 || steps[len(steps)-1] != 1 || !slices.IsSorted(steps) {
 		t.Errorf("the window heard the research at %v, want 0 rising to 1", steps)
 	}
-	if !slices.ContainsFunc(now.InBrief, func(r review.Row) bool { return r.ID == out }) {
-		t.Errorf("after Research the story is not in the brief: %+v", now)
+	// Research leaves the story in Rejected, as Tim chose on 19
+	// December 2026.
+	if !slices.ContainsFunc(now.LeftOut, func(r review.Row) bool { return r.ID == out }) {
+		t.Errorf("after Research the story is not in Rejected: %+v", now)
 	}
 	if !slices.Contains(read, "https://github.com/example/rollup/pull/7") {
 		t.Errorf("research read %v, not the page the item links to", read)
@@ -160,8 +161,8 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	}
 	// The drafts from research are an act of their own, so Undo reaches
 	// them even as the story's first drafts.
-	if !slices.Equal(acts, []string{istore.ActPullIn, istore.ActResearch, istore.ActRedraft}) {
-		t.Errorf("logged %v, want a pull in, the research and its drafts", acts)
+	if !slices.Equal(acts, []string{istore.ActWork, istore.ActResearch, istore.ActRedraft}) {
+		t.Errorf("logged %v, want the press, the research and its drafts", acts)
 	}
 	if st, err := s.Story(out); err != nil || len(st.Cards) == 0 {
 		t.Fatalf("after Research the story has %d cards, %v", len(st.Cards), err)

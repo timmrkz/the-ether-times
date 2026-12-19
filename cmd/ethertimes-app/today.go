@@ -263,7 +263,8 @@ func (s *EtherTimes) acted(err error) (review.Today, error) {
 	return t, err
 }
 
-// Accept takes a story into the brief.
+// Accept marks a story done and puts it under the stories done in its
+// list, see review.Accept.
 func (s *EtherTimes) Accept(id string) (review.Today, error) {
 	return s.acted(s.review.Accept(s.shown(), id))
 }
