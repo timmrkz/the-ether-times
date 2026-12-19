@@ -90,7 +90,7 @@ type collecting struct {
 	}
 	// queue puts the data story that stands out most and the best
 	// stories that can wait in Queued after a Collect, takes back to
-	// Rejected those it queued a week ago, and says which, see
+	// Rejected those that waited five days in Queued, and says which, see
 	// review.AutoQueue. Nil queues none.
 	queue func(brief string) (review.Queued, error)
 	// changed is told when that work changed the stories, and when a
@@ -438,7 +438,7 @@ func (c *collecting) autoQueue(brief string) {
 	}
 	q, err := c.queue(brief)
 	for _, o := range q.Out {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story queued a week ago went back to Rejected by itself")
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story that waited five days in Queued went back to Rejected by itself")
 	}
 	if q.Numbers != "" {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Numbers).Msg("a data story was queued by itself")
