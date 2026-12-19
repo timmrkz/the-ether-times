@@ -36,7 +36,8 @@
 //     sites asked and how the last search for sources ended: only
 //     internal/discover.
 //   - The starting sources added, and a source its reader no longer
-//     knows removed: collect.AddStarting, as the app opens.
+//     knows removed, and brought back once it knows it again:
+//     collect.AddStarting, as the app opens.
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife and Data.RemoveSource, which hold the rules.
 //   - A search as it was asked: only internal/discover, Data.Asked.
