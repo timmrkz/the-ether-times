@@ -1,0 +1,142 @@
+package publish
+
+// Handing the brief to a service with no way for an app to post. Substack
+// takes posts only in its own editor, so the brief goes there by the
+// clipboard: its subject and its email, each copied from the preview
+// and pasted by Tim, who sends it from Substack. The app cannot send it
+// twice, since it sends nothing, and it learns that the brief went out when Tim says so, from the
+// service's public feed, which names the post and its page. See
+// docs/decisions/2026-12-17-publishing-on-substack.md.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"ethertimes/internal/brief"
+	"ethertimes/internal/store"
+)
+
+// Finder finds a post the service published since since under the
+// subject subject, its page and when it went out, "" for none yet.
+type Finder interface {
+	Find(ctx context.Context, subject string, since time.Time) (link string, at time.Time, err error)
+}
+
+// ErrNotFound is a brief marked sent that the service's feed does not
+// show: Tim may have sent it under another title, or scheduled it, so
+// he is asked before it is marked sent without its page.
+var ErrNotFound = errors.New("its feed shows no post of that title since the email was copied")
+
+// ErrUnread is a feed that could not be read: Tim is asked too.
+var ErrUnread = errors.New("its feed could not be read")
+
+// ErrNotCopied is a brief marked sent before its email was copied.
+var ErrNotCopied = errors.New("copy the email first, then paste it into a new post and send it there")
+
+// Lead is how long before the email was copied a post found on the feed
+// may be dated and still be the brief's, for a clock that is behind.
+const Lead = 10 * time.Minute
+
+// CopySubject gives the brief id as it would go out now, for its subject
+// to be put on the clipboard. It writes nothing: the email copied is
+// what is kept, see CopyEmail.
+func (p *Publisher) CopySubject(id string) (Post, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b, post, _, err := p.now(id)
+	if err != nil {
+		return post, err
+	}
+	if b.Step == store.StepEmailCopied && b.Sent != nil {
+		// The email copied before stays the one marked sent, and its
+		// subject the one Mark sent looks for on the feed.
+		post.Subject = b.Sent.Subject
+	}
+	return post, nil
+}
+
+// CopyEmail gives the brief id as it would go out now, and its Markdown
+// for a paste that takes only text, and keeps the email as it was copied,
+// which is the one marked sent.
+func (p *Publisher) CopyEmail(id string) (Post, string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b, post, md, err := p.now(id)
+	if err != nil {
+		return post, md, err
+	}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md}
+	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
+	at := p.Store.Now()
+	return post, md, p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepEmailCopied, at, sent })
+}
+
+// now is the brief id, not out yet, as it would go out now.
+func (p *Publisher) now(id string) (store.Brief, Post, string, error) {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, Post{}, "", err
+	}
+	if b.Out() {
+		return b, Post{}, "", ErrOut
+	}
+	post, md, err := PostAt(p.Store, &b, p.Store.Now())
+	return b, post, md, err
+}
+
+// MarkSent marks the brief id sent, the email copied last as what went
+// out. The post is looked for on the service's feed by its subject, and
+// its page kept as the brief's link. A post the feed does not show is
+// ErrNotFound, unless anyway, when the brief is marked sent without its
+// page. The act is a line of the decision log, as a send through Kit is.
+func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bool) (store.Brief, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	if b.Out() {
+		return b, ErrOut
+	}
+	if b.Step != store.StepEmailCopied || b.Sent == nil {
+		return b, ErrNotCopied
+	}
+	link, at, err := f.Find(ctx, b.Sent.Subject, b.SendAt.Add(-Lead))
+	if err != nil && !anyway {
+		return b, fmt.Errorf("%w: %w", ErrUnread, err)
+	}
+	if link == "" && !anyway {
+		return b, ErrNotFound
+	}
+	if at.IsZero() {
+		at = p.Store.Now()
+	}
+	// The act is logged with the Markdown of the email copied, which is
+	// what Tim pasted and sent, whatever changed in the brief since.
+	if err := p.logged(id, b.Sent.Markdown); err != nil {
+		return b, err
+	}
+	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Link = store.StepSent, at, link }); err != nil {
+		return b, err
+	}
+	return p.Store.Brief(id)
+}
+
+// SameTitle says two titles are one, as a feed may give back a title
+// with its spaces or its case changed, or its quotes and dashes made
+// typographic, the brief's own subject being {weekday}'s brief.
+func SameTitle(a, b string) bool {
+	return strings.EqualFold(plainTitle(a), plainTitle(b))
+}
+
+// typographic turns the quotes and dashes an editor may set back into
+// the ones typed on a keyboard.
+var typographic = strings.NewReplacer("\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`, "\u2013", "-", "\u2014", "-", "\u00a0", " ")
+
+func plainTitle(s string) string {
+	return strings.Join(strings.Fields(typographic.Replace(s)), " ")
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -340,4 +341,165 @@ func TestThePreviewsChecksTellTheWindow(t *testing.T) {
 			}
 		}
 	}
+}
+
+// substackFeed stands in for the publication's feed: the post it shows,
+// once sent.
+type substackFeed struct {
+	mu          sync.Mutex
+	title, link string
+	at          time.Time
+}
+
+func (f *substackFeed) Find(_ context.Context, subject string, since time.Time) (string, time.Time, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.link == "" || !publish.SameTitle(f.title, subject) || f.at.Before(since) {
+		return "", time.Time{}, nil
+	}
+	return f.link, f.at, nil
+}
+
+// With Substack switched on and Kit off in Settings, the brief is handed
+// over: the subject on the clipboard, then the email as HTML with its
+// text beside it, and Mark sent asks first while the feed does not show
+// the post, then marks it sent with its page once it does. Nothing goes
+// through Kit, which refuses a test or a send while it is off.
+func TestABriefIsHandedToSubstack(t *testing.T) {
+	s, kit := publishingWith(t)
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return substackOnly(d)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var clip, rich, plain string
+	s.clipboard = func(text string) bool { clip = text; return true }
+	s.richClipboard = func(html, text string) bool { rich, plain = html, text; return true }
+	feed := &substackFeed{}
+	s.substackFeed = feed
+	if _, err := s.TestEmail(); !errors.Is(err, errKitOff) {
+		t.Errorf("a test email with Kit off answered %v", err)
+	}
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, errKitOff) {
+		t.Errorf("Publish through Kit with Kit off answered %v", err)
+	}
+
+	p, err := s.CopySubject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Places.Substack || p.Places.Kit || p.Step == istore.StepEmailCopied || clip != p.TitleNow {
+		t.Errorf("after Copy subject: places %+v, step %q, clipboard %q, want %q", p.Places, p.Step, clip, p.TitleNow)
+	}
+	p, err = s.CopyEmail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Step != istore.StepEmailCopied || rich != p.HTML || plain == "" {
+		t.Errorf("after Copy email: step %q, the clipboard holds the email %v, text %v", p.Step, rich == p.HTML, plain != "")
+	}
+	m, err := s.MarkSent(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Missing == "" || m.Preview.Step != istore.StepEmailCopied {
+		t.Errorf("a post the feed does not show was marked: %+v", m)
+	}
+	// Sent from Substack and Mark sent forgotten: the next collection
+	// finds it on the feed and marks it sent before it adds a story.
+	feed.mu.Lock()
+	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
+	feed.mu.Unlock()
+	s.sentFromSubstack(context.Background())
+	p, err = s.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Step != istore.StepSent || p.Link != "https://theethertimes.substack.com/p/one" {
+		t.Errorf("found sent before a collection: %q %q", p.Step, p.Link)
+	}
+	if m, err := s.MarkSent(false); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("Mark sent of a brief marked sent answered %+v, %v", m, err)
+	}
+	if _, err := s.CopyEmail(); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("Copy email after the brief went answered %v", err)
+	}
+	if kit.sends != 0 || len(kit.posts) != 0 {
+		t.Errorf("Kit was asked for %d posts and %d sends", len(kit.posts), kit.sends)
+	}
+}
+
+// A brief copied for Substack whose day went by before it was marked
+// sent stays behind with its stories, and is still marked sent: by the
+// next collection's look at the feed, or by Mark sent with it shown on
+// Today, report of 18 December 2026.
+func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
+	for _, by := range []string{"collect", "mark sent"} {
+		t.Run(by, func(t *testing.T) {
+			s, kit := publishingWith(t)
+			if err := s.store.data.Update(func(d *istore.Data) error {
+				return substackOnly(d)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			s.clipboard = func(string) bool { return true }
+			s.richClipboard = func(string, string) bool { return true }
+			feed := &substackFeed{}
+			s.substackFeed = feed
+			if _, err := s.CopySubject(); err != nil {
+				t.Fatal(err)
+			}
+			p, err := s.CopyEmail()
+			if err != nil {
+				t.Fatal(err)
+			}
+			copied := p.Brief
+			// The next day's Collect: the feed does not show it yet.
+			s.sentFromSubstack(context.Background())
+			b, _ := s.store.data.Brief(copied)
+			next, opened, err := s.store.data.BriefToCollect(b.Day().Add(36 * time.Hour))
+			if err != nil || !opened {
+				t.Fatalf("the next day opened no brief: %v", err)
+			}
+			for _, st := range next.Stories {
+				if slices.Contains(b.Order, st.ID) {
+					t.Errorf("story %s of the copied brief came into the next as unsent", st.ID)
+				}
+			}
+			feed.mu.Lock()
+			feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
+			feed.mu.Unlock()
+			if by == "collect" {
+				s.sentFromSubstack(context.Background())
+			} else {
+				if _, err := s.ShowBrief(copied); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.MarkSent(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b, _ = s.store.data.Brief(copied)
+			if b.Step != istore.StepSent || b.Link != "https://theethertimes.substack.com/p/one" {
+				t.Errorf("the brief left behind is %q with %q, want sent with its page", b.Step, b.Link)
+			}
+			if n, _ := s.store.data.Brief(next.ID); n.Out() {
+				t.Error("the next brief was marked sent")
+			}
+			if kit.sends != 0 {
+				t.Errorf("Kit was asked for %d sends", kit.sends)
+			}
+		})
+	}
+}
+
+// substackOnly switches Substack on and Kit off, at the publication's
+// address.
+func substackOnly(d *istore.Data) error {
+	for key, value := range map[string]string{istore.PublishSubstack: "true", istore.PublishKit: "false", istore.SubstackAddress: `"theethertimes.substack.com"`} {
+		if err := d.SetSetting(key, []byte(value), time.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

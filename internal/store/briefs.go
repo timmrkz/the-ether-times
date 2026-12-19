@@ -391,6 +391,10 @@ type Email struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
 	Cap     int    `json:"cap,omitempty"`
+	// Markdown is the email's text as it was copied for Substack, what
+	// the decision log keeps once it is marked sent, empty for a brief
+	// sent through Kit, whose log line is written at the send.
+	Markdown string `json:"markdown,omitempty"`
 }
 
 // Thread is the brief as a thread of posts on one network, as the
@@ -442,6 +446,11 @@ const (
 	// that went out.
 	StepScheduled = "scheduled"
 	StepSent      = "sent"
+	// StepEmailCopied is a brief whose email was copied for a service
+	// with no way for an app to post, Substack, which Sent keeps as it
+	// was copied. It is not out, since only the service knows whether
+	// it went, see Publisher.MarkSent in internal/publish.
+	StepEmailCopied = "email copied"
 )
 
 // Check is one check before publishing and what it found, see the spec's
@@ -950,7 +959,11 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // out, its day over, the stories it took in were sent to nobody, so
 // they come too, queued on top of Queued in the brief's order, done
 // where they were done: Tim takes in again what still counts, and
-// nothing reaches the new brief without his hand, see Brief.Over. The same news keeps one story ID
+// nothing reaches the new brief without his hand, see Brief.Over. A
+// brief whose email was copied for Substack may have gone out there
+// before the app heard of it, so its stories stay with it, never sent
+// twice: Mark sent, or the next Collect's look at the feed, settles it
+// on its own day. The same news keeps one story ID
 // across briefs, so grouping joins the new items of a queued story's
 // news to it. Only the store writes it, as it starts next: nothing above
 // it knows a story came from the brief before, as Tim asked on 14
@@ -960,7 +973,7 @@ func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
 	var unsent []string
-	if !last.Out() {
+	if !last.Out() && last.Step != StepEmailCopied {
 		unsent = last.Order
 	}
 	for _, st := range last.Stories {

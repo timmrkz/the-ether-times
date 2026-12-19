@@ -1,0 +1,161 @@
+// The walk of a brief handed to Substack against the real Go side,
+// through the bridge in cmd/ethertimes-app/bridge_test.go, with the
+// clipboard, the browser and the publication's feed stood in for: Kit
+// switched off and Substack on under Publish to in Settings, the copy
+// buttons that show on the subject and the email while the pointer is on
+// them, and Publish, which then marks the brief sent, asking first, and
+// only once the email was copied. Nothing goes through Kit. See The
+// walks in docs/TESTING.md.
+//
+//   node preview/walks/substack.mjs http://127.0.0.1:PORT
+//
+// It waits only on what the page shows, never on the clock.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit } from "playwright";
+
+const url = process.argv[2];
+if (!url) throw new Error("the walk needs the bridge's address");
+const browser = await (process.env.WALKBROWSER === "webkit" ? webkit : chromium).launch({
+  executablePath: process.env.WALKEXECUTABLE || undefined,
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+let step = "opening";
+const say = (what) => {
+  step = what;
+  console.log(`walk: ${what}`);
+};
+const until = (fn, arg) => page.waitForFunction(fn, arg);
+const settled = () => page.evaluate(() => window.__settled());
+async function press(key) {
+  await page.keyboard.press(key);
+  await settled();
+}
+function expect(ok, what) {
+  if (!ok) throw new Error(what);
+}
+const called = (name) => page.evaluate((name) => window.__calls.filter((c) => c.name === name && !c.failed).length, name);
+
+try {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("sidebar", "closed");
+    } catch {
+      // The email's frame has no storage.
+    }
+  });
+  await page.goto(url);
+  await page.evaluate(() => window.__listening);
+
+  say("Under Publish to in Settings, Kit is switched off and Substack on, its address typed on its tile, and all is kept");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.mouse.move(700, 300);
+  say("A search for Substack in Settings shows its tile under Publish to, and only that tile");
+  const searchField = page.getByRole("textbox", { name: "Search settings", exact: true });
+  await searchField.fill("substack");
+  await page.getByRole("switch", { name: "Publish to Substack", exact: true }).waitFor();
+  expect((await page.getByRole("switch", { name: "Publish to Kit", exact: true }).count()) === 0, "the search for Substack shows Kit's tile");
+  await searchField.fill("");
+  const kit = page.getByRole("switch", { name: "Publish to Kit", exact: true });
+  await kit.waitFor();
+  const substack = page.getByRole("switch", { name: "Publish to Substack", exact: true });
+  expect((await kit.getAttribute("aria-checked")) === "true" && (await substack.getAttribute("aria-checked")) === "false", "Kit is not the one place on at first");
+  await kit.click();
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_kit" && c.args?.[1] === "false" && !c.failed));
+  await substack.click();
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_substack" && c.args?.[1] === "true" && !c.failed));
+  await until(() => document.querySelector('[role="switch"][aria-label="Publish to Substack"]')?.getAttribute("aria-checked") === "true");
+  expect((await kit.getAttribute("aria-checked")) === "false", "Kit's switch did not turn off");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "substack_address" && !c.failed));
+  await settled();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+
+  say("Collect, and one story taken into the brief and drafted");
+  await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).click();
+  await until(() => Number(document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent) === 6);
+  await page.locator('.today .tabs [data-tab="left out"]').click();
+  const h = await page.locator(".today .rows .row .headline").first().textContent();
+  await page.locator(".today .rows .row").first().click();
+  await until((h) => document.querySelector(".pane .headline")?.textContent === h, h);
+  await press("a");
+  await press("Escape");
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 1);
+
+  say("The preview's Publish is one button with no arrow, since nothing offers a test with Kit off");
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("p");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).waitFor();
+  expect((await page.locator(".pane .head .split").count()) === 0, "Publish still has its arrow with Kit off");
+
+  say("Publish before the email was copied opens no box, says so in a toast, and marks nothing");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator(".toast", { hasText: "Copy the email first" }).waitFor();
+  expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "a box opened before the email was copied");
+  expect((await called("MarkSent")) === 0, "Mark sent was asked before the email was copied");
+
+  say("The pointer on the subject shows its copy button, and a click copies the subject and says Copied");
+  const copySubject = page.getByRole("button", { name: "Copy the subject", exact: true });
+  expect((await copySubject.evaluate((b) => getComputedStyle(b).opacity)) === "0", "the subject's copy button shows with the pointer elsewhere");
+  await page.locator(".pane .subject").hover();
+  await until(() => getComputedStyle(document.querySelector(".pane .subject .copy")).opacity === "1");
+  await copySubject.click();
+  await page.getByRole("button", { name: "Copied", exact: true }).waitFor();
+  expect((await called("CopySubject")) === 1, "Copy the subject was not asked once");
+
+  say("The pointer on the email shows the same copy button in its top right corner, an icon with no words, and a click copies the email and turns it into a check");
+  const copyEmail = page.locator(".pane .mail .copy");
+  expect((await copyEmail.evaluate((b) => getComputedStyle(b).opacity)) === "0", "the email's copy button shows with the pointer elsewhere");
+  await page.locator(".pane .mail").hover({ position: { x: 40, y: 200 } });
+  await until(() => getComputedStyle(document.querySelector(".pane .mail .copy")).opacity === "1");
+  expect((await copyEmail.textContent()).trim() === "", "the email's copy button has words, the subject's has none");
+  await page.getByRole("button", { name: "Copy the email", exact: true }).click();
+  await until(() => document.querySelector(".pane .mail .copy")?.getAttribute("aria-label") === "Copied");
+  expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
+
+  say("Publish asks first, Sent on Substack?, naming the failing check (one story where Settings asks for 8 to 12), and Cancel marks nothing");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator("dialog", { hasText: "Sent on Substack?" }).waitFor();
+  expect((await page.locator("dialog .failed li").count()) === 1, "the box does not name the failing check");
+  expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Kit off");
+  await page.locator("dialog button", { hasText: "Cancel" }).click();
+  await until(() => !document.querySelector("dialog[open]"));
+  expect((await called("MarkSent")) === 0, "Cancel marked the brief sent");
+
+  say("Mark sent, said yes to in the box, marks the brief sent, read only, and nothing went through Kit");
+  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator("dialog button.danger", { hasText: "Mark sent" }).click();
+  await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
+  expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Kit");
+  expect((await page.locator(".pane .copy").count()) === 0, "the copy buttons stay on a brief that went out");
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].every((b) => b.textContent.trim() !== "On the web")),
+    "On the web is offered for a brief marked sent without its page",
+  );
+
+  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`));
+  expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
+  expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
+  console.log("walk: done");
+} catch (e) {
+  console.error(`walk: failed at "${step}": ${e.message}`);
+  const shown = await page
+    .evaluate(() => ({
+      pane: document.querySelector(".pane")?.textContent.replace(/\s+/g, " ").trim().slice(0, 400) ?? null,
+      calls: window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`),
+    }))
+    .catch((e) => String(e));
+  console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
+  const shot = join(tmpdir(), "substack-walk-failed.png");
+  await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});
+  await browser.close();
+  process.exit(1);
+}
+await browser.close();

@@ -142,6 +142,7 @@ func main() {
 		return svc.review.AutoQueue(brief, collect.Carried)
 	}
 	svc.collecting.changed = svc.storiesChanged
+	svc.collecting.handed = svc.sentFromSubstack
 	// A language model that arrives judges what waited for one.
 	svc.keeping.loaded = svc.collecting.modelHere
 	// What the Go side tells the window goes through Wails' events, once
@@ -319,8 +320,13 @@ type EtherTimes struct {
 	// model.
 	installSpeech   func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.SpeechModel, dir string) error
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
-	// clipboard stands in for the system's in tests, see copyText.
-	clipboard func(string) bool
+	// clipboard stands in for the system's in tests, see copyText, and
+	// richClipboard for its HTML, see copyRich.
+	clipboard     func(string) bool
+	richClipboard func(html, text string) bool
+	// substackFeed stands in for the publication's feed in tests, see
+	// MarkSent.
+	substackFeed publish.Finder
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
 	// redrafts are the stories Tim's Draft is writing now, see briefing.go.
