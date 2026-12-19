@@ -321,16 +321,18 @@ func TestAPacerKeepsCallsApart(t *testing.T) {
 	now := pricesAt
 	var mu sync.Mutex
 	var waits []time.Duration
-	p := &pacer{every: time.Second / 8, now: func() time.Time { return now }, wait: func(ctx context.Context, d time.Duration) error {
+	p := &pacer{every: time.Second / 8}
+	clock := func() time.Time { return now }
+	wait := func(ctx context.Context, d time.Duration) error {
 		mu.Lock()
 		waits = append(waits, d)
 		mu.Unlock()
 		return ctx.Err()
-	}}
+	}
 	var wg sync.WaitGroup
 	for range 9 {
 		wg.Go(func() {
-			if err := p.take(context.Background()); err != nil {
+			if err := p.take(context.Background(), clock, wait); err != nil {
 				t.Error(err)
 			}
 		})
@@ -344,7 +346,7 @@ func TestAPacerKeepsCallsApart(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := p.take(ctx); err == nil {
+	if err := p.take(ctx, clock, wait); err == nil {
 		t.Error("a call ended before its moment is taken")
 	}
 }

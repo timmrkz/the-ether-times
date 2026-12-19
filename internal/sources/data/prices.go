@@ -54,11 +54,12 @@ type venue struct {
 	every time.Duration
 }
 
-// A quote is an exchange's product of an asset against the dollar, and
-// its last price.
+// A quote is an exchange's product of an asset against the dollar, its
+// last price, and the dollars it traded in the last 24 hours.
 type quote struct {
 	product string
 	last    float64
+	volume  float64
 }
 
 // The addresses the asset list is read from: DefiLlama's protocols, its
@@ -167,7 +168,7 @@ func coinbaseQuotes(doc []byte) (map[string]quote, error) {
 			continue
 		}
 		base, _, _ := strings.Cut(id, "-")
-		out[base] = quote{product: id, last: last}
+		out[base] = quote{product: id, last: last, volume: volume * last}
 	}
 	if len(out) == 0 {
 		return nil, errors.New("it lists no product against the dollar")
@@ -580,29 +581,95 @@ func (st site) opened(fetch func(address string) ([]byte, error), places []store
 }
 
 // A pacer keeps every calls of a venue apart: each call takes the next
-// free moment and waits for it, however many ask at once.
+// free moment and waits for it, however many ask at once. Each asker
+// brings its own clock and its own way of waiting.
 type pacer struct {
 	mu    sync.Mutex
 	next  time.Time
 	every time.Duration
-	now   func() time.Time
-	wait  func(ctx context.Context, d time.Duration) error
 }
 
-// take waits for the next free moment of p.
-func (p *pacer) take(ctx context.Context) error {
+// take waits through wait for the next free moment of p, by the clock
+// now.
+func (p *pacer) take(ctx context.Context, now func() time.Time, wait func(ctx context.Context, d time.Duration) error) error {
 	p.mu.Lock()
-	now := p.now()
+	t := now()
 	at := p.next
-	if at.Before(now) {
-		at = now
+	if at.Before(t) {
+		at = t
 	}
 	p.next = at.Add(p.every)
 	p.mu.Unlock()
-	if d := at.Sub(now); d > 0 {
-		return p.wait(ctx, d)
+	if d := at.Sub(t); d > 0 {
+		return wait(ctx, d)
 	}
 	return ctx.Err()
+}
+
+// pacers is a pacer for each exchange's host, which every site that asks
+// the host takes its turn from, so a venue and the gaps between venues,
+// read side by side, keep under the host's limit together.
+type pacers struct {
+	mu sync.Mutex
+	by map[string]*pacer
+}
+
+// live is the pacers of every reader of the app's own, see Reader.paced.
+var live = &pacers{}
+
+// pacers is the pacers r takes its turns from.
+func (r Reader) pacers() *pacers {
+	switch {
+	case r.paced != nil:
+		return r.paced
+	case r.Wait == nil:
+		return live
+	}
+	return &pacers{}
+}
+
+// get is the pacer of host, every apart, made the first time it is
+// asked for.
+func (ps *pacers) get(host string, every time.Duration) *pacer {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if p, ok := ps.by[host]; ok {
+		return p
+	}
+	p := &pacer{every: every}
+	if ps.by == nil {
+		ps.by = map[string]*pacer{}
+	}
+	ps.by[host] = p
+	return p
+}
+
+// fetch asks an address of one of the venues, each at its host's pace,
+// any other at once.
+func (ps *pacers) fetch(ctx context.Context, r Reader, venues ...*venue) func(address string) ([]byte, error) {
+	every := map[string]time.Duration{}
+	for _, v := range venues {
+		if u, err := url.Parse(v.stats); err == nil {
+			every[u.Host] = v.every
+		}
+	}
+	now, wait := r.now, r.Wait
+	if wait == nil {
+		now, wait = time.Now, sleep
+	}
+	return func(address string) ([]byte, error) {
+		u, err := url.Parse(address)
+		if err != nil {
+			return nil, err
+		}
+		if e, ok := every[u.Host]; ok {
+			if err := ps.get(u.Host, e).take(ctx, now, wait); err != nil {
+				return nil, err
+			}
+		}
+		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
+		return ans.Body, err
+	}
 }
 
 // sleep waits for d, or until ctx ends.
@@ -644,17 +711,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			delete(m.Series, key)
 		}
 	}
-	pace := &pacer{every: st.venue.every, now: r.now, wait: r.Wait}
-	if pace.wait == nil {
-		pace.now, pace.wait = time.Now, sleep
-	}
-	fetch := func(address string) ([]byte, error) {
-		if err := pace.take(ctx); err != nil {
-			return nil, err
-		}
-		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
-		return ans.Body, err
-	}
+	fetch := r.pacers().fetch(ctx, r, st.venue)
 	today := now.UTC().Truncate(24 * time.Hour)
 	// The day Since falls on closes after it: its move is the window's.
 	from := req.Since.UTC().Truncate(24 * time.Hour)
