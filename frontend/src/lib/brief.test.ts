@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -181,6 +181,7 @@ describe("the brief's thread", () => {
     posts: Array.from({ length: total }, (_, i) => ({ line: `post ${i}`, posted: i < posted })),
     failed: "",
     posting: false,
+    link: "",
     ...more,
   });
 
@@ -230,5 +231,23 @@ describe("the brief's thread", () => {
     });
     expect(postWords([thread(9, 9), cast], "")).toEqual({ title: "Post the brief on Farcaster?", text: "The brief goes on Farcaster, a thread of 3 casts. It cannot be taken back." });
     expect(postWords([thread(5, 9)], "ethertimes").text).toBe("The brief goes on X as @ethertimes, the last 4 posts of its thread. It cannot be taken back.");
+  });
+
+  // Once the brief is out, the panel under the time it went out lists
+  // every place it has a page: its own, then each thread whose first
+  // post is out, as Tim asked on 19 December 2026. Nothing before.
+  test("the places the brief went out to, each with its page", () => {
+    const sent = (more: Partial<Preview>) => ({ step: "sent", link: "", threads: [], ...more }) as unknown as Preview;
+    const x = thread(9, 9, { link: "https://x.com/i/status/7" });
+    const cast = { ...thread(3, 9, { link: "https://explorer.neynar.com/0xabc" }), network: "Farcaster" };
+    expect(places(sent({ link: "https://www.the-ether-times.com/posts/12", threads: [x, cast, thread(0, 9)] }))).toEqual([
+      { words: "The brief on the web", site: "the-ether-times.com", network: "" },
+      { words: "Its thread on X", site: "x.com", network: "X" },
+      { words: "Its thread on Farcaster", site: "explorer.neynar.com", network: "Farcaster" },
+    ]);
+    // On X alone, with no page of its own.
+    expect(places(sent({ threads: [x] })).map((p) => p.network)).toEqual(["X"]);
+    expect(places(sent({ step: "", threads: [x] }))).toEqual([]);
+    expect(places(null)).toEqual([]);
   });
 });

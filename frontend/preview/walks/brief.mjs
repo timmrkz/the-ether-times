@@ -591,13 +591,17 @@ try {
     const box = p.getBoundingClientRect();
     return {
       text: p.textContent,
-      out: p.querySelectorAll(".sign.done").length,
+      out: p.querySelectorAll("ul:not(.pages) .sign.done").length,
+      // Where the brief is out stands over the thread: its page on Kit,
+      // and the first post on X, which went.
+      pages: [...p.querySelectorAll(".pages .line")].map((l) => l.textContent),
       failed: p.querySelectorAll(".sign.failed").length,
       inside: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
       email: document.querySelector(".pane iframe.email")?.getBoundingClientRect().top,
     };
   });
   expect(panel.out === 1 && panel.failed === 1, `the panel marks ${panel.out} posts out and ${panel.failed} failed`);
+  expect(panel.pages.join("|") === "The brief on the web|Its thread on X", `the panel lists the pages ${panel.pages.join(", ")}`);
   expect(panel.text.includes("stopped after 1 of its 6 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("4 more wait"), `the panel says ${panel.text}`);
   expect(panel.inside && panel.email === emailTop, `the panel is not inside the window, or the email moved from ${emailTop} to ${panel.email}`);
   await page.keyboard.press("Escape");
@@ -622,8 +626,38 @@ try {
   await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");
 
-  say("Sent, the brief stays on Today, read only: its stories, its wording and On the web, and no act");
-  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "On the web"));
+  say("The time it went out opens the panel of where the brief is out, its page on Kit and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
+  // The toasts over the right of the window, of the brief changed
+  // before, taken away.
+  await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
+  await until(() => !document.querySelector(".toast"));
+  await page.locator(".pane .status button").click();
+  await until(() => document.querySelectorAll(".panel.thread .page").length > 0);
+  const where = await page.evaluate(() => {
+    const p = document.querySelector(".panel.thread");
+    const rows = [...p.querySelectorAll(".page")];
+    const box = p.getBoundingClientRect();
+    return {
+      rows: rows.map((r) => `${r.querySelector(".line").textContent} ${r.querySelector(".site").textContent}`),
+      // The first row runs from the panel's top edge, as a menu's rows do.
+      top: Math.round(rows[0].getBoundingClientRect().top - box.top),
+      lead: !!p.querySelector(".lead"),
+    };
+  });
+  expect(
+    where.rows.length === 2 && where.rows[0].startsWith("The brief on the web ") && where.rows[1] === "Its thread on X x.com" && where.top <= 1 && !where.lead,
+    `the panel lists ${JSON.stringify(where)}`,
+  );
+  await page.locator(".panel.thread .page", { hasText: "Its thread on X" }).click();
+  await until(() => !document.querySelector(".panel.thread"));
+  await until(() => window.__calls.some((c) => c.name === "OpenThread" && c.args?.[1] === "X"));
+  // The bridge has no browser to open the page in: the call got past
+  // every check of the brief to opening it.
+  const opened = await page.evaluate(() => window.__calls.findLast((c) => c.name === "OpenThread"));
+  expect(!opened.failed?.includes("not out yet"), `the thread on X did not open: ${opened.failed}`);
+  await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
+
+  say("Sent, the brief stays on Today, read only: its stories, its wording, and no act");
   expect(
     !(await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Publish" && !b.disabled))),
     "Publish is offered again",
@@ -1035,10 +1069,17 @@ try {
   expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
 
   // The one Publish refused on purpose, for the brief that changed, is
-  // the walk's own doing.
+  // the walk's own doing, and so is the thread on X opened with no
+  // browser to open it in.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "Publish" && c.failed.includes("changed since you looked")))
+      .filter(
+        (c) =>
+          c.failed &&
+          !["Updates", "Chrome"].includes(c.name) &&
+          !(c.name === "Publish" && c.failed.includes("changed since you looked")) &&
+          !(c.name === "OpenThread" && c.failed === "there is no app to open it from"),
+      )
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

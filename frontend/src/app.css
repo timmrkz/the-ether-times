@@ -1015,6 +1015,10 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
    the lists wear, so the three are one thing and none drifts the day
    another changes. Each keeps only its size and what is in it. */
 .panel {
+  /* The row under the hand in a panel, a list's in Pick.svelte and a
+     place in the head of the preview, a step darker than the raised
+     panel in light and lighter in dark, so it shows on it in both. */
+  --row-lit: color-mix(in srgb, var(--text) 8%, var(--raised));
   color: var(--text);
   background: var(--raised);
   border: 1px solid var(--btn-line);

@@ -28,7 +28,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText } from "../lib/api";
-  import { out, stepWords, wentWords } from "../lib/brief";
+  import { out, places, stepWords, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
@@ -256,10 +256,12 @@
   // from its button, the email under it not moving. Publish says Post
   // again meanwhile, see Publish.svelte.
   const thread = $derived(p && out(p.step, p.link) ? preview.thread : null);
+  // The pages the brief went out to, its own and the first post of each
+  // thread, listed at the top of the same panel, so the time it went out
+  // opens it once anything is out, as Tim asked on 19 December 2026: a
+  // click there and a click on a place opens it in the browser.
+  const pages = $derived(places(p));
   let open = $state(false);
-  $effect(() => {
-    if (!thread || thread.posting) open = false;
-  });
   // The panel's groups, one for each network with a post left, so one
   // that stopped is never hidden behind another: what became of its
   // thread, the posts that are out, the one it stopped at with why under
@@ -275,6 +277,18 @@
       return { e, lead, why: e.thread.failed, out: posts.slice(0, at), stop: posts[at], first: at === 0, left: posts.length - at - 1 };
     });
   });
+  // The panel opens from the status while there is something to show
+  // and no thread is posting, whose count the status says.
+  const opens = $derived(!thread?.posting && (groups.length > 0 || pages.length > 0));
+  $effect(() => {
+    if (!opens) open = false;
+  });
+  function visit(place: Place) {
+    open = false;
+    if (!p) return;
+    const brief = p.brief;
+    (place.network ? api.openThread(brief, place.network) : api.openBriefLink(brief)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+  }
   // A brief posted on the social networks alone had no email to tell of,
   // whatever Settings says now.
   const email = $derived(!p || p.no_email ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
@@ -289,13 +303,15 @@
        the preview, which Tim found said nothing, 12 December 2026. -->
   <Publish />
   <ReadingTime />
-  {#if thread && !thread.posting}
+  {#if opens}
     <span class="status told-in">
       <Popover.Root bind:open>
         <Popover.Trigger>
           {#snippet child({ props })}
             <button {...props} class="quiet told"
-              ><span class="words">{said ? `${said} · ` : ""}<span class:stopped={thread.stopped}>{thread.words}</span></span><Icon
+              ><span class="words"
+                >{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
+              ><Icon
                 name={open ? "ascending" : "descending"}
                 size={14}
               /></button
@@ -305,13 +321,28 @@
         <Popover.Portal>
           <Popover.Content sideOffset={6} align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
             {#snippet child({ props, wrapperProps, open: shownNow })}
-              {#if shownNow && groups.length > 0}
+              {#if shownNow && (groups.length > 0 || pages.length > 0)}
                 <div {...wrapperProps}>
                   <!-- Keys pressed in the panel are the panel's: none
                        reaches Today behind it, where X would reject the
                        story open. Escape and Tab go on, to close it and
                        leave it, as in the calendar of the date. -->
                   <div {...props} class="panel thread" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+                    {#if pages.length > 0}
+                      <!-- Where the brief is out, a row each, from edge to
+                           edge as a menu's rows run, opening in the browser. -->
+                      <ul class="pages" class:over={groups.length > 0}>
+                        {#each pages as place (place.network)}
+                          <li>
+                            <button class="quiet page" onclick={() => visit(place)}
+                              ><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{place.words}</span><span class="site"
+                                >{place.site}</span
+                              ></button
+                            >
+                          </li>
+                        {/each}
+                      </ul>
+                    {/if}
                     {#each groups as g, gi (g.e.network)}
                       <p class="lead">{gi === 0 && email ? `${email} ${g.lead}` : g.lead}</p>
                       <ul>
@@ -470,9 +501,50 @@
   /* The panel of the thread's posts, a row each as tall as a control, the
      width the mockup gives it, room for a headline before its ellipsis. */
   .thread {
+    overflow: hidden;
     width: 30em;
     max-width: calc(100dvw - 2 * var(--edge));
     font-size: var(--size-s);
+  }
+
+  /* The pages the brief is out on, a row each, from edge to edge, the
+     site it opens on after its words in the muted ink. Over the threads
+     left, a line parts them. */
+  .pages {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pages.over {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .page {
+    box-sizing: border-box;
+    width: 100%;
+    height: var(--control-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 0;
+    color: var(--text);
+    text-align: left;
+  }
+
+  /* Lit under the pointer and under the keyboard as a list's row is,
+     see Pick.svelte, the panel's corners clipping it. */
+  .page:hover,
+  .page:focus-visible {
+    outline: none;
+    background: var(--row-lit);
+  }
+
+  .site {
+    flex: none;
+    color: var(--muted);
   }
 
   .lead {

@@ -36,7 +36,7 @@
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
-  import { api, errorText } from "../lib/api";
+  import { api } from "../lib/api";
   import { failedStories, failing, later, out, placeWords, postWords, publishWords, sendWords, socialWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
@@ -191,13 +191,6 @@
       fraction={thread?.posting ? thread.posted / thread.total : -1}
     />
   </span>
-{/if}
-{#if !testing && gone && link}
-  <!-- Its page on Kit once Kit gives it, or on Substack once its feed
-       showed it. -->
-  <button
-    onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
-  >
 {/if}
 
 {#if askingPost && thread}
