@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -322,6 +323,103 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 			t.Errorf("DefiLlama's hacks were added %d times", hacks)
 		}
 	})
+}
+
+// A starting source a newer build added, which an older build removed
+// for not knowing its address, comes back as it was once a build knows
+// it again: update to a pull request, back to main and to the pull
+// request again, issue 241. One Tim removed himself stays removed.
+func TestAStartingSourceAnOlderBuildRemovedComesBack(t *testing.T) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tim, gap = "https://data.example/tim", "https://data.example/gap"
+	knowing := func(addresses ...string) Kinds {
+		var starting []store.Source
+		for _, a := range addresses {
+			starting = append(starting, store.Source{Kind: store.KindData, Address: a})
+		}
+		return Kinds{store.KindData: {Name: "Data", Starting: starting, Knows: func(a string) bool { return slices.Contains(addresses, a) }}}
+	}
+	newer, older := knowing(tim, gap), knowing(tim)
+	if err := st.Update(func(d *store.Data) error { d.Started = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	if err := AddStarting(st, newer, at); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			if s.Address == gap {
+				s.Cursor = "kept"
+				continue
+			}
+			if _, err := d.RemoveSource(s.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := func() map[string]store.Source {
+		out := map[string]store.Source{}
+		st.Read(func(d *store.Data) {
+			for _, s := range d.Sources {
+				out[s.Address] = *s
+			}
+		})
+		return out
+	}
+	if err := AddStarting(st, older, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := states(); len(got) != 2 || got[gap].State != store.Removed {
+		t.Fatalf("on the older build the sources are %+v, want the one it does not know removed", got)
+	}
+	if err := AddStarting(st, newer, at); err != nil {
+		t.Fatal(err)
+	}
+	got := states()
+	if len(got) != 2 || got[gap].State != store.Active || got[gap].Cursor != "kept" {
+		t.Errorf("back on the newer build the source is %+v, want it active as it was", got[gap])
+	}
+	if got[tim].State != store.Removed {
+		t.Errorf("the source Tim removed is %+v, want it removed still", got[tim])
+	}
+
+	// Removed again by the older build, it stays removed on the newer
+	// one while a source at its address is listed: Tim added it again
+	// meanwhile, and it is read once. That one stands first, so the
+	// pass that removes a second source at one address never reaches
+	// the one that came back.
+	if err := AddStarting(st, older, at); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(func(d *store.Data) error {
+		d.Sources = append([]*store.Source{{ID: d.NewID(), Kind: store.KindData, Address: gap, State: store.Active}}, d.Sources...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddStarting(st, newer, at); err != nil {
+		t.Fatal(err)
+	}
+	listed := 0
+	st.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if s.Address == gap && s.State != store.Removed {
+				listed++
+			}
+		}
+	})
+	if listed != 1 {
+		t.Errorf("the source is listed %d times, want once", listed)
+	}
 }
 
 // A folder an older build kept X accounts and Farcaster accounts and

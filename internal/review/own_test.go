@@ -163,6 +163,47 @@ func TestAStoryOfYourOwnLeftEmptyGoes(t *testing.T) {
 	}
 }
 
+// New story pressed in Queued, then Q on two other stories, which go on
+// top, then the empty story left: it goes, and Queued keeps the order
+// the two Qs gave it. Shift Z brings the empty story back at the end,
+// where New story put it, and keeps that order too, issue 221. So does
+// the brief as it was saved, read again.
+func TestAnEmptyStoryLeftInQueuedKeepsItsOrder(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"), picked("c", "protocol"))
+	empty, err := r.Add(brief, GroupQueued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a", "b"} {
+		if err := r.Queue(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"b", "a", empty}) {
+		t.Fatalf("queued %v before leaving, want b and a on top of the new story", got)
+	}
+	if gone, err := r.Leave(brief, empty); err != nil || !gone {
+		t.Fatalf("leaving the empty story took it back: %v, %v", gone, err)
+	}
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"b", "a"}) {
+		t.Errorf("queued %v after leaving the empty story, want b and a as the Qs left them", got)
+	}
+	if _, err := r.Redo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"b", "a", empty}) {
+		t.Errorf("queued %v after Shift Z, want the empty story back at the end", got)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	again := &Review{Store: r.Store}
+	if got := ids(today(t, again, brief).Queued); !slices.Equal(got, []string{"b", "a"}) {
+		t.Errorf("queued %v read again from what was saved, want b and a", got)
+	}
+}
+
 // New story pressed again while an empty one is open adds the second
 // before the first is left: the first still goes, and so it does after
 // the app opens again, from the log. One Tim moved since stays, his to

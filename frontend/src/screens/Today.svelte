@@ -511,7 +511,7 @@
     {#if t?.brief}
       <div class="tabs" class:under>
         <div class="lane">
-          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} of={t.brief} />
+          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} of={t.brief} share />
         </div>
       </div>
     {/if}
