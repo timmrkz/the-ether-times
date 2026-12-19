@@ -1314,20 +1314,22 @@ try {
   await settled();
   shared = await sharing();
   expect(shared.pane === overWidth && shared.list === shared.room, `at 760 px the story is ${shared.pane} px wide over a list of ${shared.list}, not the ${overWidth} px it had at 900 px`);
-  // Once the list would show only a strip of its edge, the story covers
+  // Once the list would show only its margin, the story covers
   // the whole room, held to the rail's edge, as Tim asked on 19 December
   // 2026, a pixel more or less of window moving neither edge, and at
   // the narrowest window too. A strip wider than that is still the list.
   const rail = shared.roomRight - shared.room;
-  await page.setViewportSize({ width: rail + overWidth + 60, height: roomy.height });
+  await page.setViewportSize({ width: rail + overWidth + 30, height: roomy.height });
   await settled();
   shared = await sharing();
-  expect(shared.pane === overWidth, `with 60 px of the list beside it the story is ${shared.pane} px wide, not ${overWidth}`);
-  for (const width of [rail + overWidth + 40, rail + overWidth + 39, 600, 599, 390]) {
+  expect(shared.pane === overWidth, `with 30 px of the list beside it the story is ${shared.pane} px wide, not ${overWidth}`);
+  for (const width of [rail + overWidth + 23, rail + overWidth + 1, 560, 559, 390]) {
     await page.setViewportSize({ width, height: roomy.height });
     await settled();
     shared = await sharing();
     expect(shared.pane === shared.room && shared.paneLeft === shared.roomRight - shared.room, `at ${width} px the story covers ${shared.pane} of ${shared.room} px, from ${shared.paneLeft}`);
+    // The rail's line is the one line between it and the story.
+    expect((await page.evaluate(() => getComputedStyle(document.querySelector(".today .pane")).boxShadow)) === "none", `at ${width} px the story draws a line of its own beside the rail's`);
   }
   await page.setViewportSize(roomy);
   await settled();
