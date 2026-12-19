@@ -1044,7 +1044,9 @@ channel's newest commit by itself, holds it ready and offers
   Go, Node or Python missing, and the pick is offered only where they
   are there, so it never does.
 - **A build that is stopped stops whole.** Picking another channel or
-  mode calls it off, and make runs in a process group of its own, so
+  mode calls it off, and so does quitting the app, before a build that
+  is ready goes in place, see `quitting` in
+  `cmd/ethertimes-app/updates.go`. make runs in a process group of its own, so
   its compilers and npm end with it, through `engine/tool`'s runner,
   at a lower priority than the work the user waits on. One build at a
   time uses the copy.

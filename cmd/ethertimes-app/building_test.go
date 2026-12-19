@@ -34,6 +34,8 @@ type fakeBuilder struct {
 	started  chan string
 	pulls    []github.Pull
 	openFail error
+	// stopped is why a build held in hand ended before it was let go.
+	stopped error
 }
 
 func (f *fakeBuilder) Open(context.Context) ([]github.Pull, error) {
@@ -69,6 +71,9 @@ func (f *fakeBuilder) Build(ctx context.Context, channel, commit string) (build.
 		select {
 		case <-hold:
 		case <-ctx.Done():
+			f.mu.Lock()
+			f.stopped = ctx.Err()
+			f.mu.Unlock()
 			return build.Built{}, ctx.Err()
 		}
 	}
@@ -327,6 +332,35 @@ func TestAPickStopsTheBuildInHand(t *testing.T) {
 	s := waitDone(t, c, "pr-20 ready", func(s UpdateState) bool { return s.Phase == "ready" && s.Follows == "pr-20" })
 	if s.Next != "0.4.0-pr20.9f8e7d6" {
 		t.Errorf("%+v", s)
+	}
+}
+
+// Quitting while a build is made here ends the build before the app is
+// gone, make and all it started with it. It ran on under a context
+// nothing cancelled but the tests, and the next start built over it in
+// the same folder while it still wrote there.
+func TestQuittingEndsTheBuildInHand(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: pushed, hold: make(chan struct{}), started: make(chan string, 2)}
+	c := buildingAs(t, cs, f, "main")
+	c.install = func(_, staged, _ string, _ bool) error {
+		t.Errorf("put %q in place with no build ready", staged)
+		return nil
+	}
+	go c.checkNow()
+	<-f.started
+	c.quitting()
+	f.mu.Lock()
+	stopped := f.stopped
+	f.mu.Unlock()
+	if !errors.Is(stopped, context.Canceled) {
+		t.Errorf("the build in hand was still running when quitting returned: %v", stopped)
+	}
+	// Nothing starts another build on the way out.
+	c.checkNow()
+	if got := f.builds(); len(got) != 1 {
+		t.Errorf("built %v", got)
 	}
 }
 
