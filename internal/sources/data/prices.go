@@ -24,8 +24,9 @@ import (
 // against the dollar that DefiLlama counts as Ethereum's, all of them
 // read at every collection rather than walked, and each asset's daily
 // closes kept on the site's map from the day it was listed, and its
-// hourly closes of the last year where the exchange gives them, see
-// hours.go, so a collection asks only for the days it lacks. What stands out in them
+// hourly closes of the last year where the exchange gives them, or as
+// they come where it gives only its recent ones, see hours.go, so a
+// collection asks only for the days it lacks. What stands out in them
 // is told by the rules of a dashboard's numbers, read as prices are, see
 // the decision record 2026-12-18-prices-read-from-exchanges.md.
 
@@ -44,17 +45,23 @@ type venue struct {
 	// older says the venue gives candles older than its newest most,
 	// asked a call at a time back to the listing.
 	older bool
-	// opens is the address of the price each product opened today at,
-	// the close of yesterday, of many products in one call, and
-	// readOpens reads it by product. A day a collection lacks then costs
-	// no call an asset. Nil for a venue that has none.
+	// opens is the address of what many products did today in one call:
+	// the price each opened at, the close of yesterday, and its range of
+	// the last 24 hours, and readTicks reads it by product. A day a
+	// collection lacks then costs no call an asset. Nil for a venue that
+	// has none.
 	opens     func(products []string) string
-	readOpens func(doc []byte) (map[string]float64, error)
+	readTicks func(doc []byte) (map[string]tick, error)
 	// hours is the address of a product's hourly candles from one hour
 	// to another, most a call, for a venue whose hours are kept, see
-	// growHours. Nil for a venue whose hours cost a call an asset each
-	// collection.
+	// growHours. Nil for a venue that keeps none.
 	hours func(product string, from, to time.Time) string
+	// recent says the venue gives only its newest most hours, as Kraken
+	// does, so an asset's hours are asked only when its range of the
+	// last 24 hours could hold a move that stands out or before the
+	// hours kept run out, a few a collection, see hoursDue. Coinbase
+	// gives a year, asked with the day the daily closes lack.
+	recent bool
 	// every is the time kept between two calls, under the exchange's
 	// limit of requests.
 	every time.Duration
@@ -566,14 +573,17 @@ func (v venue) span(fetch func(address string) ([]byte, error), k kind, product 
 	return slices.DeleteFunc(got, func(p point) bool { return p.At.Before(from) || p.At.After(to) }), nil
 }
 
-// opened is the price each product of places opened at today, from the
-// venue's one call for many, for the products whose kept days end the
-// day before yesterday, or none when the venue has no such call, no
-// product lacks only yesterday, or the call failed: each asset then asks
-// for its candles. stale is true when the venue answered but refused
-// the list, which Kraken does whole for one pair it no longer knows, so
-// the map is read again at the next collection and the pair left out.
-func (st site) opened(fetch func(address string) ([]byte, error), places []store.Place, kept map[string]store.Series, today time.Time) (opens map[string]float64, stale bool) {
+// ticked is what each product of places did today, from the venue's one
+// call for many: the price it opened at and its range of the last 24
+// hours. A venue that keeps its recent hours asks it for every product,
+// at every collection, see hoursDue, any other only for the products
+// whose kept days end the day before yesterday. None when the venue has
+// no such call, no product needs it, or the call failed: each asset
+// then asks for its candles. stale is true when the venue answered but
+// refused the list, which Kraken does whole for one pair it no longer
+// knows, so the map is read again at the next collection and the pair
+// left out.
+func (st site) ticked(fetch func(address string) ([]byte, error), places []store.Place, kept map[string]store.Series, today time.Time) (ticks map[string]tick, stale bool) {
 	v := st.venue
 	if v.opens == nil {
 		return nil, false
@@ -581,7 +591,7 @@ func (st site) opened(fetch func(address string) ([]byte, error), places []store
 	end := today.AddDate(0, 0, -1)
 	var products []string
 	for _, p := range places {
-		if s := kept[p.Key()]; len(s.Values) > 0 && s.Day(len(s.Values)).Equal(end) {
+		if s := kept[p.Key()]; v.recent || len(s.Values) > 0 && s.Day(len(s.Values)).Equal(end) {
 			products = append(products, p.Subject)
 		}
 	}
@@ -592,11 +602,11 @@ func (st site) opened(fetch func(address string) ([]byte, error), places []store
 	if err != nil {
 		return nil, false
 	}
-	opens, err = v.readOpens(doc)
+	ticks, err = v.readTicks(doc)
 	if err != nil {
 		return nil, true
 	}
-	return opens, false
+	return ticks, false
 }
 
 // A pacer keeps every calls of a venue apart: each call takes the next
@@ -708,7 +718,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 // lacks, and what stands out in them from a day before since on.
 func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m store.Map) (sources.Result, error) {
 	now := r.now()
-	m.Kept, m.Series = maps.Clone(m.Kept), maps.Clone(m.Series)
+	m.Kept, m.Series, m.Ranges = maps.Clone(m.Kept), maps.Clone(m.Series), maps.Clone(m.Ranges)
 	if m.Series == nil {
 		m.Series = map[string]store.Series{}
 	}
@@ -730,14 +740,31 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			delete(m.Series, key)
 		}
 	}
+	for key := range m.Ranges {
+		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == key }) {
+			delete(m.Ranges, key)
+		}
+	}
 	fetch := r.pacers().fetch(ctx, r, st.venue)
 	today := now.UTC().Truncate(24 * time.Hour)
 	// The day Since falls on closes after it: its move is the window's.
 	from := req.Since.UTC().Truncate(24 * time.Hour)
 	k := st.kinds["price"]
-	opens, stale := st.opened(fetch, m.Places, m.Series, today)
+	ticks, stale := st.ticked(fetch, m.Places, m.Series, today)
 	if stale {
 		m.Mapped = -1
+	}
+	var due map[string]bool
+	if st.venue.recent {
+		if m.Ranges == nil {
+			m.Ranges = map[string]store.Range{}
+		}
+		for _, p := range m.Places {
+			if r := ranged(m.Ranges[p.Key()], ticks[p.Subject], now); !r.From.IsZero() {
+				m.Ranges[p.Key()] = r
+			}
+		}
+		due = st.venue.hoursDue(m.Places, m.Series, m.Ranges, now, req.Room)
 	}
 	type read struct {
 		series, hours store.Series
@@ -752,19 +779,26 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			at <- struct{}{}
 			defer func() { <-at }()
 			known := map[time.Time]float64{}
-			if o := opens[p.Subject]; o > 0 {
+			if o := ticks[p.Subject].open; o > 0 {
 				known[today.AddDate(0, 0, -1)] = o
 			}
 			// The hours are asked with the day the daily closes lack, so a
-			// collection later the same day asks nothing. Hours that could
-			// not be read leave the days to their own call, and what was
-			// read is kept for the next collection to go on from.
+			// collection later the same day asks nothing, or on a venue
+			// that gives only its recent hours when they are due. Hours
+			// that could not be read leave the days to their own call, and
+			// what was read is kept for the next collection to go on from.
 			h := m.Series[hoursKey(p)]
 			told := hoursFrom(h, req.Since)
-			if kept := m.Series[p.Key()]; st.venue.hours != nil && (len(kept.Values) == 0 || !kept.Day(len(kept.Values)).After(today.AddDate(0, 0, -1))) {
+			kept := m.Series[p.Key()]
+			lacks := len(kept.Values) == 0 || !kept.Day(len(kept.Values)).After(today.AddDate(0, 0, -1))
+			if st.venue.hours != nil && (due[p.Key()] || !st.venue.recent && lacks) {
 				grown, err := st.venue.growHours(fetch, k, p.Subject, h, now)
 				if err == nil {
-					known = dayCloses(grown)
+					for d, c := range dayCloses(grown) {
+						if _, ok := known[d]; !ok {
+							known[d] = c
+						}
+					}
 				}
 				if len(grown.Values) > 0 {
 					h = grown
@@ -814,6 +848,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			m.Series[p.Key()] = got[i].series
 			if h := got[i].hours; len(h.Values) > 0 {
 				m.Series[hoursKey(*p)] = h
+				// The range starts again from where the hours read end.
+				if due[p.Key()] {
+					m.Ranges[p.Key()] = rangeFrom(h, ticks[p.Subject], now)
+				}
 			}
 			v.Findings = len(got[i].found)
 			all = append(all, got[i].found...)

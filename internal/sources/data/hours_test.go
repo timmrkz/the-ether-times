@@ -2,7 +2,10 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -259,5 +262,199 @@ func TestHoursReadBeforeAFailureAreKept(t *testing.T) {
 	}, k, "ETH-USD", h, now)
 	if !strings.Contains(asked, "start=2025-12-18T15:00:00Z") {
 		t.Errorf("the next read asked first %s", asked)
+	}
+}
+
+// krakenAnswerOf is Kraken's answer of hourly candles of ETH with the
+// close 100 at an even hour and 101 at an odd one, every hour from the
+// hour after since up to and with open, the hour still open, but no
+// more than its newest 720 closed and the open one.
+func krakenAnswerOf(t *testing.T, address string, open time.Time) []byte {
+	t.Helper()
+	from := open.Add(-720 * time.Hour)
+	if _, s, ok := strings.Cut(address, "&since="); ok {
+		since, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at := time.Unix(since, 0).UTC().Add(time.Second); at.After(from) {
+			from = at
+		}
+	}
+	var rows []string
+	for at := from; !at.After(open); at = at.Add(time.Hour) {
+		c := 100 + at.Hour()%2
+		rows = append(rows, fmt.Sprintf(`[%d,"1","1","1","%d","1","1",1]`, at.Unix(), c))
+	}
+	return []byte(`{"error":[],"result":{"ETH/USD":[` + strings.Join(rows, ",") + `],"last":0}}`)
+}
+
+// Kraken gives only its newest 720 hours, so an asset's hours are asked
+// in one call from where those kept end, and hours kept that end before
+// those 720 are left: the hours between would be a gap, which the next
+// close would read as a move.
+func TestRecentHoursAreAskedOnceAndNeverBridged(t *testing.T) {
+	now := time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
+	open := now.Truncate(time.Hour)
+	var asked []string
+	fetch := func(address string) ([]byte, error) {
+		asked = append(asked, address)
+		return krakenAnswerOf(t, address, open), nil
+	}
+	k := kraken.kinds["price"]
+	h, err := kraken.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now)
+	newest := open.Add(-720 * time.Hour)
+	if err != nil || len(asked) != 1 || !strings.HasSuffix(asked[0], "&since="+strconv.FormatInt(newest.Unix()-1, 10)) {
+		t.Fatalf("asked %v, %v", asked, err)
+	}
+	if !h.First.Equal(newest) || len(h.Values) != 720 || h.Values[0] != 101 {
+		t.Errorf("hours from %s, %d of them, first %v", h.First, len(h.Values), h.Values[0])
+	}
+	// Hours kept that end 10 hours ago are kept and go on from there.
+	kept := store.Series{Unit: Price, First: open.Add(-50 * time.Hour), Step: time.Hour, Values: slices.Repeat([]float64{50}, 40)}
+	asked = nil
+	h, err = kraken.venue.growHours(fetch, k, "ETH-USD", kept, now)
+	if err != nil || len(asked) != 1 || !strings.HasSuffix(asked[0], "&since="+strconv.FormatInt(open.Add(-10*time.Hour).Unix()-1, 10)) {
+		t.Fatalf("asked %v, %v", asked, err)
+	}
+	if !h.First.Equal(kept.First) || len(h.Values) != 50 || h.Values[39] != 50 || h.Values[40] != 101 {
+		t.Errorf("hours from %s, %d of them: %v", h.First, len(h.Values), h.Values[38:])
+	}
+	// Hours kept that end before Kraken's newest are left.
+	kept.First = open.Add(-800 * time.Hour)
+	if h, _ = kraken.venue.growHours(fetch, k, "ETH-USD", kept, now); !h.First.Equal(newest) || len(h.Values) != 720 || slices.Contains(h.Values, 50) {
+		t.Errorf("after a gap, hours from %s, %d of them", h.First, len(h.Values))
+	}
+}
+
+// A move of an hour or 4 hours today is no larger than the day's range,
+// so how strongly it could stand out is the range's size, as rare as a
+// move as large was in the hours kept: in a calm year a range of 6 %
+// could hold the first such move, after 40 days with falls of 10 % a
+// range of 10 % stands far below the bar, and a range under 5 %, or
+// fewer than 90 days kept, could hold none worth telling.
+func TestARangeSaysHowRareAMoveInItCouldBe(t *testing.T) {
+	h := calmHours(366)
+	today := day(h.Day(len(h.Values)))
+	if most := mostHour(h, 100, 106, today); math.Abs(most-(math.Log10(year)+0.06)) > 1e-9 {
+		t.Errorf("a range of 6 %% in a calm year could stand %.3f", most)
+	}
+	if most := mostHour(h, 100, 103, today); most != 0 {
+		t.Errorf("a range of 3 %% could stand %.3f", most)
+	}
+	falls := calmHours(366)
+	for d := 1; d <= 40; d++ {
+		scale(falls.Values[len(falls.Values)-d*24:len(falls.Values)-d*24+1], 0.85)
+	}
+	if most := mostHour(falls, 100, 100/0.9, today); math.Abs(most-(math.Log10(year/41.0)+1/0.9-1)) > 1e-9 {
+		t.Errorf("a range of 10 %% after 40 falls as large could stand %.3f", most)
+	}
+	young := calmHours(60)
+	if most := mostHour(young, 100, 150, day(young.Day(len(young.Values)))); most != 0 {
+		t.Errorf("a range of 50 %% in 60 days could stand %.3f", most)
+	}
+}
+
+// A collection asks for Kraken's hours first of the assets whose hours
+// would lose an hour if not asked now, then of those whose range since
+// their hours end could hold a move that stands out, or reaches back to
+// no end, the most first, then of those that would lose an hour within a
+// week, then of those with none, as many as fit in the room, one at
+// least. Only with room left over are calm hours that end before today
+// asked, and an asset with too few days kept waits for those.
+func TestKrakenHoursAreAskedWhereTheyCouldHoldNews(t *testing.T) {
+	now := time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
+	open := now.Truncate(time.Hour)
+	ending := func(days int, end time.Time) store.Series {
+		h := calmHours(days)
+		h.First = end.Add(-time.Duration(len(h.Values)) * time.Hour)
+		return h
+	}
+	names := []string{"NONE", "EDGE", "WEEK", "WIDE", "WIDER", "UNKNOWN", "NARROW", "YOUNG"}
+	var places []store.Place
+	key := map[string]string{}
+	for _, n := range names {
+		p := store.Place{Kind: "price", Subject: n + "-USD", Name: n}
+		places = append(places, p)
+		key[n] = p.Key()
+	}
+	end := open.Add(-30 * time.Hour)
+	kept := map[string]store.Series{
+		hoursKey(places[1]): ending(30, open.Add(-700*time.Hour)),
+		hoursKey(places[2]): ending(30, open.Add(-600*time.Hour)),
+		hoursKey(places[3]): ending(366, end),
+		hoursKey(places[4]): ending(366, end),
+		hoursKey(places[5]): ending(366, end),
+		hoursKey(places[6]): ending(366, end),
+		hoursKey(places[7]): ending(60, end),
+	}
+	since := func(low, high float64) store.Range { return store.Range{From: end, To: now, Low: low, High: high} }
+	ranges := map[string]store.Range{
+		key["WIDE"]: since(100, 106), key["WIDER"]: since(100, 120), key["NARROW"]: since(100, 102),
+		key["UNKNOWN"]: {From: end.Add(time.Hour), To: now, Low: 100, High: 101}, key["YOUNG"]: since(100, 150),
+	}
+	v := *kraken.venue
+	for _, c := range []struct {
+		room time.Duration
+		want []string
+	}{
+		{0, []string{"EDGE"}},
+		{3 * v.every, []string{"EDGE", "UNKNOWN"}},
+		{4*v.every + v.every/2, []string{"EDGE", "UNKNOWN", "WIDER"}},
+		{5 * v.every, []string{"EDGE", "UNKNOWN", "WIDER", "WIDE"}},
+		{6 * v.every, []string{"EDGE", "UNKNOWN", "WIDER", "WIDE", "WEEK"}},
+		{7 * v.every, []string{"EDGE", "UNKNOWN", "WIDER", "WIDE", "WEEK", "NONE"}},
+		{20 * v.every, names},
+	} {
+		due := v.hoursDue(places, kept, ranges, now, c.room)
+		var got []string
+		for _, p := range places {
+			if due[p.Key()] {
+				got = append(got, p.Name)
+			}
+		}
+		slices.Sort(got)
+		want := slices.Sorted(slices.Values(c.want))
+		if !slices.Equal(got, want) {
+			t.Errorf("with room %s, asked %v, want %v", c.room, got, want)
+		}
+	}
+	// With nothing at risk, no room asks for none.
+	if due := v.hoursDue(places[6:7], kept, ranges, now, 0); len(due) != 0 {
+		t.Errorf("with no room, calm hours asked: %v", due)
+	}
+}
+
+// A fall in the hours after those kept is found by the range kept since
+// they end, though the ticker's own 24 hours no longer hold it: a calm
+// year kept to 11:00 on 18 December, a fall of 10 % in the hour to 13:00,
+// a collection at 13:32 that had no room, and the next day's ticker
+// calm. Had no collection read the ticker on 18 December, the range
+// would not reach back to the hours' end, and the asset is asked too.
+func TestAFallBeforeTheTickersDayIsStillAsked(t *testing.T) {
+	end := time.Date(2026, 12, 18, 11, 0, 0, 0, time.UTC)
+	h := calmHours(366)
+	h.First = end.Add(-time.Duration(len(h.Values)) * time.Hour)
+	first, next := time.Date(2026, 12, 18, 13, 32, 0, 0, time.UTC), time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
+	p := store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"}
+	kept := map[string]store.Series{hoursKey(p): h}
+	r := ranged(store.Range{From: end, To: end, Low: 100, High: 100}, tick{low: 90, high: 101}, first)
+	r = ranged(r, tick{low: 90, high: 90.9}, next)
+	if r.From != end || r.Low != 90 || r.High != 101 {
+		t.Fatalf("the range is %+v", r)
+	}
+	v := *kraken.venue
+	if due := v.hoursDue([]store.Place{p}, kept, map[string]store.Range{p.Key(): r}, next, 0); !due[p.Key()] {
+		t.Errorf("the fall is not asked for: %+v", r)
+	}
+	alone := ranged(store.Range{}, tick{low: 90, high: 90.9}, next)
+	if due := v.hoursDue([]store.Place{p}, kept, map[string]store.Range{p.Key(): alone}, next, 0); !due[p.Key()] || !math.IsInf(rangeMost(h, alone, end, day(next)), 1) {
+		t.Errorf("with no ticker read since the hours end, the asset is not asked: %+v", alone)
+	}
+	// Once read, the range starts again at the hours' end.
+	read := h
+	read.Values = append(slices.Clone(h.Values), 90)
+	if got := rangeFrom(read, tick{low: 90, high: 90.9}, next); got.From != read.Day(len(read.Values)) || got.Low != 90 || got.High != 90.9 {
+		t.Errorf("after a read the range is %+v", got)
 	}
 }

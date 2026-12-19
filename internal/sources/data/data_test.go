@@ -108,7 +108,7 @@ func answer(address string) (string, bool) {
 		// ETH's hours of the year to 19 December 2026 12:00 UTC, given
 		// for every product and cut to the hours asked, see hoursAsked.
 		return coinbaseHoursFile, true
-	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?") && strings.HasSuffix(address, "&interval=60"):
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?") && strings.Contains(address, "&interval=60"):
 		return "kraken-hours.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
 		return "coinbase-candles.json", true
