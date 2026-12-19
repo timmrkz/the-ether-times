@@ -1164,6 +1164,8 @@ export interface Preview {
   // How the brief's thread on each social network stands, once the
   // email is on its way or out.
   threads: PreviewThread[];
+  // It went out on the social networks alone, with no email.
+  no_email: boolean;
 }
 
 // The brief's thread on one network, see review.PreviewThread: each post

@@ -62,7 +62,8 @@ const (
 	// see internal/publish. SubstackAddress is the address of the
 	// publication on Substack, its host alone. PublishX posts the brief
 	// on X as a thread once its email went out, through Kit or Substack,
-	// while X is connected in Settings, as Tim asked on 19 December 2026.
+	// or alone when neither is on, while X is connected in Settings, as
+	// Tim asked on 19 December 2026.
 	// PublishFarcaster casts it on Farcaster the same way, off until Tim
 	// has the account, as he asked on 19 December 2026, its first cast
 	// into the channel FarcasterChannel, see ChannelID.

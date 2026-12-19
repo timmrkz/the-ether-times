@@ -266,8 +266,9 @@
       return { e, lead, why: e.thread.failed, out: posts.slice(0, at), stop: posts[at], first: at === 0, left: posts.length - at - 1 };
     });
   });
-  // A brief posted on the social networks alone had no email to tell of.
-  const email = $derived(!p || (!p.places.kit && !p.places.substack) ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
+  // A brief posted on the social networks alone had no email to tell of,
+  // whatever Settings says now.
+  const email = $derived(!p || p.no_email ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
 </script>
 
 <svelte:window onmessage={heard} />

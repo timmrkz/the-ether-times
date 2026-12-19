@@ -536,7 +536,7 @@ func TestABriefWithNoEmailIsPostedOnTheNetworksAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Step != store.StepSent || b.Sent == nil || b.Sent.Subject != post.Subject || len(b.Threads) != 1 || kit.sent != nil || len(n.said()) != 0 {
+	if b.Step != store.StepSent || b.Sent == nil || !b.Sent.NoEmail || b.Sent.Subject != post.Subject || len(b.Threads) != 1 || kit.sent != nil || len(n.said()) != 0 {
 		t.Fatalf("PostOnly left the brief at %s with %+v, Kit sent %v, X holds %d", b.Step, b.Threads, kit.sent != nil, len(n.said()))
 	}
 	if err := p.Shareable(id); err != nil {

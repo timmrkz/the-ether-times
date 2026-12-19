@@ -244,3 +244,13 @@ It is built in four pull requests, each one self-contained:
   in a row, or if a lost answer were common enough that the reads cost
   more than the posts. The log says each post's outcome, never its
   text.
+
+## Later: social networks with no email
+
+Simulation 4 put the thread after the email, never in place of it. On
+19 December 2026 the user planned to leave Kit and said each place
+switched on gets the brief, whether an email goes out or not. With no
+place that emails switched on, Publish now posts the threads alone,
+now, through `publish.PostOnly`, see
+[each brief a thread on Farcaster](2026-12-19-each-brief-a-thread-on-farcaster.md#later-social-networks-with-no-email).
+With an email, the thread still follows it.

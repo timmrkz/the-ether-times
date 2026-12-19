@@ -375,8 +375,8 @@ type Brief struct {
 	Sent *Email `json:"sent,omitempty"`
 	// Threads are the brief told post by post on a social network, one
 	// for each network the app was signed in to when Publish was
-	// pressed, posted once the email went out, see internal/publish's
-	// Share.
+	// pressed, posted once the email went out, or at once when it went
+	// out with no email, see internal/publish's Share and PostOnly.
 	Threads []Thread `json:"threads,omitempty"`
 	// Checks is what the checks before publishing found, see brief.Check.
 	Checks []Check `json:"checks,omitempty"`
@@ -395,6 +395,9 @@ type Email struct {
 	// the decision log keeps once it is marked sent, empty for a brief
 	// sent through Kit, whose log line is written at the send.
 	Markdown string `json:"markdown,omitempty"`
+	// NoEmail is a brief that went out on the social networks alone, no
+	// place that emails being switched on, see publish.PostOnly.
+	NoEmail bool `json:"no_email,omitempty"`
 }
 
 // Thread is the brief as a thread of posts on one network, as the

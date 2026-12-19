@@ -30,7 +30,8 @@
   // Tim chose on 18 December 2026: Kit by its API, and Substack, which
   // lets no app post, by the copy buttons on the subject and the email,
   // see BriefPreview.svelte. With Kit off it is Mark sent, done once the
-  // brief went out on Substack. Its box says only where the brief goes
+  // brief went out on Substack. With neither on, it posts the brief on
+  // the social networks alone, now, as Tim chose on 19 December 2026. Its box says only where the brief goes
   // and what needs Tim, which he found too noisy before, the same day.
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
@@ -54,7 +55,8 @@
   const gone = $derived(out(step, link));
   const busy = $derived(preview.publishing || preview.marking || reading);
   const places = $derived(preview.now?.places ?? { kit: true, substack: false, x: false, farcaster: false });
-  // The social networks the brief is posted on once its email went out.
+  // The social networks the brief is posted on once its email went out,
+  // or alone with no email.
   const social = $derived(socialWords(places));
   // With Kit off and Substack on, Publish marks the brief sent, even an
   // earlier one whose day went by after its email was copied.

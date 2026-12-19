@@ -346,7 +346,7 @@ func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Publish(time.Now().Add(time.Hour).Format(time.RFC3339), seen(t, s)); err == nil { //nolint:forbidigo // a time an hour off, which the test only needs to be later
+	if _, err := s.Publish("2099-01-01T13:00:00Z", seen(t, s)); err == nil {
 		t.Error("a brief on X alone was taken for a set time")
 	}
 	p, err := s.Publish("", seen(t, s))

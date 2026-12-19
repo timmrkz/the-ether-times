@@ -56,15 +56,17 @@ var ErrDuplicate = errors.New("the network already has a post that says the same
 // post, one that does not pay for long posts.
 var ErrTooLong = errors.New("the post is longer than the account may post")
 
-// ErrNotDue is a thread asked to post before its email is out: never
-// before the newsletter service took the send, and never before the
-// time it goes.
+// ErrNotDue is a thread asked to post before its brief is out: never
+// before the newsletter service took the send, or PostOnly published it
+// with no email, and never before the time it goes.
 var ErrNotDue = errors.New("the brief's thread is posted once its email went out")
 
 // Shareable says why the threads of the brief id may not be posted now,
 // nil when they may: its email out, or sent now and on its way, see
-// store.Brief.Due, and taken by the newsletter service. Share, and the
-// app before it starts one, ask it, so the rule is one.
+// store.Brief.Due, and its publish line in the decision log, which the
+// newsletter service taking the send writes, or Mark sent, or PostOnly
+// with no email. Share, and the app before it starts one, ask it, so
+// the rule is one.
 func (p *Publisher) Shareable(id string) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -122,7 +124,7 @@ func (p *Publisher) PostOnly(id, want string) (store.Brief, error) {
 	if len(threads) == 0 {
 		return b, ErrNoNetwork
 	}
-	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, NoEmail: true}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	// Logged first: a step that fails after it is taken again by the
 	// next press, and the log is never written twice, see logged.
@@ -171,8 +173,8 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 }
 
 // Share posts the threads of the brief id, once the newsletter service
-// took its send: never before, and never in place of the email, whose
-// step it never touches. A thread is posted a post at a time, each a
+// took its send, or PostOnly published it with no email: never before,
+// and never in place of an email, whose step it never touches. A thread is posted a post at a time, each a
 // reply to the one before. A post is marked asked before its call and
 // gets its ID after, and one asked for with no ID is looked for before
 // it is posted again, so a Share cut off and run again goes on where it

@@ -508,8 +508,9 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
 	}
-	social := !s.kitOn() && !s.substackOn()
-	if !s.kitOn() && !social {
+	kit := s.kitOn()
+	social := !kit && !s.substackOn()
+	if !kit && !social {
 		return review.Preview{}, errKitOff
 	}
 	if _, err := s.open(); err != nil {

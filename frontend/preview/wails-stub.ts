@@ -666,6 +666,7 @@ function stubPreview() {
       title,
       rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
     ),
+    no_email: false,
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
