@@ -8,10 +8,12 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/engine"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -64,16 +66,16 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			return review.Today{}, err
 		}
 	}
-	// One research at a time: they share the one model, so two at once
-	// each wait behind the other's asks and both end late. A run waiting
-	// its turn shows the rule's waiting strokes, and the story is read
-	// once its turn comes, with what changed meanwhile.
+	// As many researches at once as the model answers asks at once, see
+	// researchRoom: more would each wait behind the others' asks and all
+	// end late. A run waiting its turn shows its place in the line, and
+	// the story is read once its turn comes, with what changed meanwhile.
 	// The run as it goes, once its turn came, so the line at the foot of
 	// the pane shows each page as it is read, as Tim asked on 17
 	// December 2026. Only the research's own goroutine touches it.
 	var live *liveRun
 	tell := func(f float64) {
-		r := Researching{Brief: brief, Story: id, Fraction: f}
+		r := Researching{Brief: brief, Story: id, Fraction: f, Room: s.researchTurn.size()}
 		if live != nil {
 			live.fraction = f
 			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
@@ -84,7 +86,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
 	given, err := s.researchTurn.take(ctx, func(place int) {
-		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place})
+		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size()})
 	})
 	if err != nil {
 		return s.stoppedToday()
@@ -100,7 +102,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
 	s.reads.start(brief, id)
-	defer s.reads.end()
+	defer s.reads.end(brief, id)
 	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
@@ -124,7 +126,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		},
 		Kept: func(r istore.Read) {
 			live.pages = append(live.pages, review.PageOf(r))
-			s.reads.kept(r.Link)
+			s.reads.kept(brief, id, r.Link)
 			tell(live.fraction)
 		},
 		Told: func(t research.Turn) {
@@ -207,13 +209,19 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	return s.acted(s.review.ResearchDrafted(brief, id, round))
 }
 
-// turn lets one piece of work run at a time, the rest waiting theirs in
-// the order they came, each told its place in the line as it changes,
-// so Today shows where every story waits, as Tim asked on 17 December
-// 2026. Its zero value is ready.
+// turn lets as many pieces of work run at once as room says, one when
+// it is nil, the rest waiting theirs in the order they came, each told
+// its place in the line as it changes, so Today shows where every story
+// waits, as Tim asked on 17 December 2026. Its zero value is ready.
 type turn struct {
-	mu   sync.Mutex
-	held bool
+	mu sync.Mutex
+	// room is how many may run at once, read as each takes the turn, so
+	// a language model chosen in Settings meanwhile counts from the next,
+	// and last is what it said then, see size.
+	room func() int
+	last atomic.Int32
+	// held is how many run now.
+	held int
 	line []*waiter
 	// waits hears a piece of work that found the turn taken, before it
 	// waits, so a test knows it waits.
@@ -234,14 +242,16 @@ type waiter struct {
 // they never reach the window out of order.
 func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
 	t.mu.Lock()
-	if !t.held {
-		t.held = true
+	if t.held < t.roomNow() && len(t.line) == 0 {
+		t.held++
 		t.mu.Unlock()
 		return t.give, nil
 	}
 	w := &waiter{ready: make(chan struct{}), place: place}
 	t.line = append(t.line, w)
 	place(len(t.line))
+	// A room that grew lets the line in, from its first.
+	t.pump()
 	t.mu.Unlock()
 	if t.waits != nil {
 		t.waits()
@@ -266,18 +276,63 @@ func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
 	return nil, context.Cause(ctx)
 }
 
-// give hands the turn to the first in the line, or frees it.
+// researchRoom is how many runs of research go at once: as many as the
+// language model chosen in Settings answers asks at once on this Mac,
+// see engine.Machine.Slots, two on Tim's, which he chose on 19 December
+// 2026 after timing them. One that cannot be found answers one.
+func (s *EtherTimes) researchRoom() int {
+	if s.store == nil || s.store.machine == nil {
+		return 1
+	}
+	model := s.store.Settings().LLMModel
+	if model == "" {
+		found, err := engine.DefaultLocalModel()
+		if err != nil {
+			return 1
+		}
+		model = found
+	}
+	return s.store.machine.Slots(model)
+}
+
+// roomNow is how many may run at once, at least one. t.mu is held.
+func (t *turn) roomNow() int {
+	n := 1
+	if t.room != nil {
+		n = max(t.room(), 1)
+	}
+	t.last.Store(int32(n))
+	return n
+}
+
+// size is how many may run at once, as room last said, at least one.
+// It takes no lock, so a place told under the turn's lock may ask it.
+func (t *turn) size() int { return max(int(t.last.Load()), 1) }
+
+// give hands the turn on to the first in the line, or frees it. A
+// turn whose room shrank while it ran is freed rather than handed on
+// until as few run as the room has.
 func (t *turn) give() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.line) == 0 {
-		t.held = false
-		return
+	t.held--
+	t.pump()
+}
+
+// pump hands the turn to the line, its first first, while there is
+// room, and tells those left their places. t.mu is held.
+func (t *turn) pump() {
+	room, handed := t.roomNow(), false
+	for t.held < room && len(t.line) > 0 {
+		first := t.line[0]
+		t.line = t.line[1:]
+		close(first.ready)
+		t.held++
+		handed = true
 	}
-	first := t.line[0]
-	t.line = t.line[1:]
-	close(first.ready)
-	t.moved()
+	if handed {
+		t.moved()
+	}
 }
 
 // moved tells everyone in the line their place. t.mu is held.
@@ -393,7 +448,11 @@ type Researching struct {
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
 	Place    int     `json:"place,omitempty"`
-	Drafting bool    `json:"drafting,omitempty"`
+	// Room is how many researches run at once, see researchRoom, so a
+	// Research pressed beside them says its place in the frame of the
+	// press, see placeAtPress in the window.
+	Room     int  `json:"room,omitempty"`
+	Drafting bool `json:"drafting,omitempty"`
 	// Run is the run as it goes, Step what it does now, since Since,
 	// one of research's steps or drafting, and Reading the page it
 	// reads, see liveRun.
@@ -426,38 +485,43 @@ func (l *liveRun) now(step, link string) {
 	l.step, l.reading, l.since = step, link, time.Now()
 }
 
-// liveReads is the pages the run going now kept, which the line at the
-// foot of its pane opens before the run is kept on the story, see
-// OpenReadPage. One research runs at a time, so it holds one run.
+// liveReads is the pages each run going now kept, by its brief and
+// story, which the line at the foot of its pane opens before the run is
+// kept on the story, see OpenReadPage. As many runs go at once as the
+// language model answers asks, see researchRoom.
 type liveReads struct {
-	mu           sync.Mutex
-	brief, story string
-	links        map[string]bool
+	mu   sync.Mutex
+	runs map[[2]string]map[string]bool
 }
 
 func (l *liveReads) start(brief, story string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.brief, l.story, l.links = brief, story, map[string]bool{}
+	if l.runs == nil {
+		l.runs = map[[2]string]map[string]bool{}
+	}
+	l.runs[[2]string{brief, story}] = map[string]bool{}
 }
 
-func (l *liveReads) kept(link string) {
+func (l *liveReads) kept(brief, story, link string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.links[link] = true
+	if links := l.runs[[2]string{brief, story}]; links != nil {
+		links[link] = true
+	}
 }
 
-func (l *liveReads) end() {
+func (l *liveReads) end(brief, story string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.brief, l.story, l.links = "", "", nil
+	delete(l.runs, [2]string{brief, story})
 }
 
 // read says whether the run going on story kept link.
 func (l *liveReads) read(brief, story, link string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.brief == brief && l.story == story && l.links[link]
+	return l.runs[[2]string{brief, story}][link]
 }
 
 // told is the run as the window hears it, its pages the newest first,

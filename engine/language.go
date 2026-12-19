@@ -146,16 +146,21 @@ const checkpoints = 3
 
 func perToken(layers, heads, dim int) int64 { return int64(2 * layers * heads * dim * 2) }
 
-// cacheBytes is the key and value cache for a context of ctx tokens, at
+// cacheBytesFor is the key and value cache for a context of ctx tokens, at
 // two bytes a number, which is llama.cpp's default. Every layer keeps a key
 // and a value for each of its heads. For Gemma 4 26B A4B at 65536 tokens
 // this says 1280 MiB for the layers that see everything and 300 MiB for
-// the window, and llama-server said the same to the MiB.
-func (s Shape) cacheBytes(ctx int) int64 {
-	cells := min(ctx, s.Window+windowSpare)
-	return perToken(s.FullLayers, s.FullKVHeads, s.FullHeadDim)*int64(ctx) +
+// the window, and llama-server said the same to the MiB, with one slot.
+// With slots slots they share one cache of slots times ctx tokens,
+// --kv-unified: the layers that see everything
+// keep every token of it, and the window keeps the last Window tokens of
+// each slot and one batch more, see llama-kv-cache-iswa.cpp in llama.cpp,
+// and every slot has a recurrent state of its own.
+func (s Shape) cacheBytesFor(ctx, slots int) int64 {
+	cells := min(ctx*slots, s.Window*slots+windowSpare)
+	return perToken(s.FullLayers, s.FullKVHeads, s.FullHeadDim)*int64(ctx*slots) +
 		perToken(s.WindowLayers, s.WindowKVHeads, s.WindowHeadDim)*int64(cells) +
-		s.stateBytes()
+		int64(slots)*s.stateBytes()
 }
 
 // stateBytes is the state of the recurrent layers, which llama.cpp keeps
@@ -175,8 +180,13 @@ func (s Shape) checkpointBytes() int64 {
 
 // NeedsAt is the memory a search with a context of ctx tokens takes with
 // this model loaded.
-func (m LanguageModel) NeedsAt(ctx int) int64 {
-	return m.Download + m.Shape.cacheBytes(ctx) + m.Shape.checkpointBytes() + workingAllowance
+func (m LanguageModel) NeedsAt(ctx int) int64 { return m.needsWith(ctx, 1) }
+
+// needsWith is NeedsAt for a model that answers slots asks at once, each
+// with a context of ctx tokens and checkpoints of its own, see
+// Machine.slots.
+func (m LanguageModel) needsWith(ctx, slots int) int64 {
+	return m.Download + m.Shape.cacheBytesFor(ctx, slots) + int64(slots)*m.Shape.checkpointBytes() + workingAllowance
 }
 
 // LanguageModels is every model that can be installed, largest first.

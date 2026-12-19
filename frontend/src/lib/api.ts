@@ -1233,6 +1233,8 @@ export interface Researching {
   fraction: number;
   // Where it waits in the line, 1 for the next, while fraction is -1.
   place?: number;
+  // How many researches run at once.
+  room?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at

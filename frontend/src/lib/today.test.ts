@@ -393,6 +393,15 @@ describe("placeAtPress", () => {
     expect(placeAtPress(["b"], "a")).toBe(1);
     expect(placeAtPress(["b", "c", "a"], "a")).toBe(2);
   });
+
+  // With room for two, a press beside one running runs at once, and one
+  // beside two waits first in line.
+  test("lets a press run at once while the room has space for it", () => {
+    expect(placeAtPress(["b"], "a", 2)).toBe(0);
+    expect(placeAtPress(["b", "c"], "a", 2)).toBe(1);
+    expect(placeAtPress(["b", "c", "d"], "a", 2)).toBe(2);
+    expect(placeAtPress(["b"], "a", 0)).toBe(1);
+  });
 });
 
 describe("heardResearch", () => {

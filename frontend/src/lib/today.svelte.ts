@@ -45,6 +45,8 @@ class TodayState {
   // The stories whose Research or Draft Tim stopped, until the work has
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
+  // room is how many researches run at once, as the Go side last said.
+  room = 1;
   // The story open that Done, Research or Draft moved up the list shown,
   // and that list as it stood, so J and K go on from its place while it
   // stays open, see stepTo.
@@ -418,7 +420,7 @@ class TodayState {
   // the note to be saved.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
-    const place = placeAtPress(this.researching, id);
+    const place = placeAtPress(this.researching, id, this.room);
     if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
@@ -445,6 +447,7 @@ class TodayState {
   // heard keeps what the window heard of a research, and says why one
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
+    if (r.room) this.room = r.room;
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);
     if (r.done && r.error) toasts.say("today", r.error, { report: true });
