@@ -179,9 +179,19 @@ func ParseAddress(address string) (Repo, error) {
 	return r, nil
 }
 
-// list is the address of the API's list of what r reads.
+// list is the address of the API's list of what r reads, its first
+// page.
 func (r Repo) list(api string) string {
+	return r.page(api, 1)
+}
+
+// page is the address of a page of the API's list of what r reads,
+// counted from 1, as GitHub counts them.
+func (r Repo) page(api string, n int) string {
 	q := url.Values{"per_page": {strconv.Itoa(PerPage)}}
+	if n > 1 {
+		q.Set("page", strconv.Itoa(n))
+	}
 	path := Releases
 	switch r.What {
 	case Issues:
@@ -288,24 +298,79 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 
 // list asks for one list of repo, from its cursor, and gives what is new
 // in it, the cursor the next read carries on from, and whether the list
-// answered that nothing changed.
+// answered that nothing changed. It reads page after page until a page
+// reaches back to the cursor or the brief's window, so a busy repository
+// loses none of what is new, issue 217: one page of 50, newest first,
+// moved the cursor past the rest.
 func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time) ([]store.Item, sources.Cursor, bool, error) {
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: repo.list(api), Header: header, Validators: cur.Validators})
-	if err != nil {
-		return nil, cur, false, err
+	from := cur.From(since)
+	var items []store.Item
+	var validators sources.Validators
+	for n := 1; ; n++ {
+		call := sources.Call{Address: repo.page(api, n), Header: header}
+		if n == 1 {
+			call.Validators = cur.Validators
+		}
+		ans, err := sources.Fetch(ctx, r.Client, call)
+		if err != nil {
+			return nil, cur, false, err
+		}
+		if n == 1 {
+			if ans.Unchanged {
+				return nil, cur, true, nil
+			}
+			validators = ans.Validators
+		}
+		got, err := Parse(ans.Body, repo, from)
+		if err != nil {
+			return nil, cur, false, err
+		}
+		items = append(items, got...)
+		if from.IsZero() || !reachesPast(ans.Body, repo, from) {
+			break
+		}
 	}
-	if ans.Unchanged {
-		return nil, cur, true, nil
-	}
-	items, err := Parse(ans.Body, repo, cur.From(since))
-	if err != nil {
-		return nil, cur, false, err
-	}
-	next := sources.Cursor{Validators: ans.Validators, After: cur.After}
+	// Something new while the pages were read moves the rest down, so
+	// the last of one page comes again at the top of the next.
+	seen := make(map[string]bool, len(items))
+	items = slices.DeleteFunc(items, func(it store.Item) bool {
+		if seen[it.ID] {
+			return true
+		}
+		seen[it.ID] = true
+		return false
+	})
+	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
+	next := sources.Cursor{Validators: validators, After: cur.After}
 	for _, it := range items {
 		next.Past(it.At)
 	}
 	return items, next, false, nil
+}
+
+// reachesPast says whether the next page of the API's list may hold
+// something after after: the page is full, and everything on it was
+// made after after, by the order the list is in. Releases and issues
+// are listed by when they were made, and merged pull requests by when
+// they last changed, which is never before they were merged.
+func reachesPast(doc []byte, repo Repo, after time.Time) bool {
+	var list []struct {
+		CreatedAt time.Time `json:"created_at"`
+		UpdatedAt time.Time `json:"updated_at"`
+	}
+	if json.Unmarshal(doc, &list) != nil || len(list) < PerPage {
+		return false
+	}
+	for _, t := range list {
+		at := t.CreatedAt
+		if repo.What == Merged {
+			at = t.UpdatedAt
+		}
+		if !at.After(after) {
+			return false
+		}
+	}
+	return true
 }
 
 // parseCursors reads the cursor of a repository's own address, one

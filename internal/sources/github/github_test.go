@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -60,6 +61,13 @@ func serve(t testing.TB) *api {
 		}
 		w.Header().Set("ETag", `"g1"`)
 		switch r.URL.Path {
+		case "/repos/example/busy/issues", "/repos/example/busy/pulls":
+			page := r.URL.Query().Get("page")
+			if page == "" {
+				page = "1"
+			}
+			_, _ = w.Write(fixture(t, "busy-"+strings.TrimPrefix(r.URL.Path, "/repos/example/busy/")+"-"+page+".json"))
+			return
 		case "/repos/ethereum/go-ethereum/issues":
 			_, _ = w.Write(fixture(t, "go-ethereum-issues.json"))
 			return
@@ -400,5 +408,61 @@ func BenchmarkReadRepository(b *testing.B) {
 	a := serve(b)
 	for b.Loop() {
 		read(b, a, "https://github.com/ethereum/go-ethereum", "")
+	}
+}
+
+// pagesAsked are the pages of path the API was asked for, in order.
+func (a *api) pagesAsked(path string) []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for _, r := range a.asked {
+		if r.URL.Path == path {
+			out = append(out, cmp.Or(r.URL.Query().Get("page"), "1"))
+		}
+	}
+	return out
+}
+
+// A busy repository with more new issues than one page holds loses none
+// of them: the list is read page after page until a page reaches back
+// to the cursor, issue 217. One page of 50 moved the cursor past the
+// rest for good.
+func TestABusyRepositoryIsReadBackToTheCursor(t *testing.T) {
+	a := serve(t)
+	cursor := sources.Cursor{After: time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)}.String()
+	res := read(t, a, "https://github.com/example/busy/issues", cursor)
+	if len(res.Items) != 52 {
+		t.Fatalf("%d issues, want the 52 opened after the cursor, each once", len(res.Items))
+	}
+	if res.Items[0].Title != "example/busy: Issue 149" || res.Items[51].Title != "example/busy: Issue 200" {
+		t.Errorf("first %q and last %q, want issues 149 to 200, oldest first", res.Items[0].Title, res.Items[51].Title)
+	}
+	if got := a.pagesAsked("/repos/example/busy/issues"); !slices.Equal(got, []string{"1", "2"}) {
+		t.Errorf("asked pages %q, want 1 and 2", got)
+	}
+	if c := sources.ParseCursor(res.Cursor); !c.After.Equal(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("cursor after %v, want the newest issue", c.After)
+	}
+	// A page that reaches back to the cursor is the last one asked.
+	b := serve(t)
+	cursor = sources.Cursor{After: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)}.String()
+	read(t, b, "https://github.com/example/busy/issues", cursor)
+	if got := b.pagesAsked("/repos/example/busy/issues"); !slices.Equal(got, []string{"1"}) {
+		t.Errorf("asked pages %q, want only the first, which reaches back to the cursor", got)
+	}
+}
+
+// Merged pull requests are listed by when they last changed, which is
+// never before they were merged, so a full page of them changed after
+// the cursor asks for the next.
+func TestABusyRepositorysMergedPullRequestsAreReadBackToTheCursor(t *testing.T) {
+	a := serve(t)
+	res := read(t, a, "https://github.com/example/busy/pulls", "")
+	if len(res.Items) != 52 {
+		t.Errorf("%d merged pull requests, want all 52 of the window", len(res.Items))
+	}
+	if got := a.pagesAsked("/repos/example/busy/pulls"); !slices.Equal(got, []string{"1", "2"}) {
+		t.Errorf("asked pages %q, want 1 and 2", got)
 	}
 }
