@@ -442,12 +442,14 @@ func (e *Engine) keep(ctx context.Context, local LocalModel, maxTokens int) (boo
 	return true, nil
 }
 
-// StopModels stops the local model, loaded or still loading, and returns
-// once it is stopped. The app calls it on the way out, so no server is
-// left holding the memory after it. A model still loading used to be left
-// to its loader, which never ran again once the app had quit, and a
-// llama-server held its memory until the machine was restarted.
+// StopModels stops the local model, loaded or still loading, and every
+// embedding model's server running, and returns once they are stopped.
+// The app calls it on the way out, so no server is left holding the
+// memory after it. A model still loading used to be left to its loader,
+// which never ran again once the app had quit, and a llama-server held
+// its memory until the machine was restarted.
 func (m *Machine) StopModels() {
+	m.embeds.stopAll()
 	host := &m.host
 	host.mu.Lock()
 	host.kept = ""
@@ -477,11 +479,13 @@ func (m *Machine) StopModels() {
 // CloseModels is StopModels for good, on the way out of the app. A search
 // that has not yet seen that it was stopped could otherwise ask for the
 // model again after StopModels and load a new llama-server with nobody
-// left to stop it.
+// left to stop it, and so could a grouping or a research ask for the
+// embedding model.
 func (m *Machine) CloseModels() {
 	m.host.mu.Lock()
 	m.host.closed = true
 	m.host.mu.Unlock()
+	m.embeds.close()
 	m.speechHost.keepNoSpeech(true)
 	m.StopModels()
 }

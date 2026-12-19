@@ -46,6 +46,8 @@ type Machine struct {
 	// notes are what it writes down of each, see leftover.go.
 	llama llamaLink
 	notes serverNotes
+	// embeds is the embedding servers running, see embed.go.
+	embeds embedServers
 	// modelChecks lets one check of a model's file at a time read and
 	// write what the checks found, see checkModel.
 	modelChecks sync.Mutex

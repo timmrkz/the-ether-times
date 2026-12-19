@@ -3,11 +3,13 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -135,5 +137,107 @@ func TestTheEmbeddingServerHasASlotForEachTextOfARequest(t *testing.T) {
 	}
 	if !strings.Contains(out, " --embeddings ") {
 		t.Errorf("not the embedding server: %q", out)
+	}
+}
+
+// Quitting stops every embedding model's server running, a Collect's and
+// a research's, with the language model, and starts none after: one
+// that is up only once the app quits is stopped at once, and one asked
+// for later is never started. Each is stopped once, though its holder
+// stops it too. Issue 235: quitting during grouping or research left
+// one running until the app started again.
+func TestQuittingStopsTheEmbeddingServers(t *testing.T) {
+	m := NewMachine(afero.NewMemMapFs())
+	stopped := map[string]int{}
+	started := 0
+	server := func(name string, during func()) func() (string, func(), error) {
+		return func() (string, func(), error) {
+			started++
+			if during != nil {
+				during()
+			}
+			return "http://127.0.0.1:1", func() { stopped[name]++ }, nil
+		}
+	}
+	_, collect, err := m.embeds.run(server("collect", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.embeds.run(server("research", nil)); err != nil {
+		t.Fatal(err)
+	}
+	_, done, err := m.embeds.run(server("grouping", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done()
+	if stopped["grouping"] != 1 || stopped["collect"] != 0 || stopped["research"] != 0 {
+		t.Fatalf("stopped %v before quitting, want only the grouping that was done", stopped)
+	}
+	// Up only once the app quits.
+	if _, _, err := m.embeds.run(server("late", m.CloseModels)); !errors.Is(err, errQuitting) {
+		t.Errorf("a server up after quitting gave %v", err)
+	}
+	if stopped["collect"] != 1 || stopped["research"] != 1 || stopped["late"] != 1 || stopped["grouping"] != 1 {
+		t.Errorf("stopped %v after quitting, want every server once", stopped)
+	}
+	collect()
+	if stopped["collect"] != 1 {
+		t.Errorf("the Collect's server was stopped %d times", stopped["collect"])
+	}
+	if _, _, err := m.embeds.run(server("after", nil)); !errors.Is(err, errQuitting) || started != 4 {
+		t.Errorf("a server asked for after quitting gave %v, %d started", err, started)
+	}
+}
+
+// Servers started and stopped from many goroutines while the app quits
+// are each stopped exactly once, and none is left running, whichever
+// comes first, the holder's stop or the quitting.
+func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
+	m := NewMachine(afero.NewMemMapFs())
+	var mu sync.Mutex
+	stops := map[int]int{}
+	n := 0
+	start := func() (string, func(), error) {
+		mu.Lock()
+		id := n
+		n++
+		stops[id] = 0
+		mu.Unlock()
+		return "http://127.0.0.1:1", func() {
+			mu.Lock()
+			stops[id]++
+			mu.Unlock()
+		}, nil
+	}
+	var held []func()
+	for range 16 {
+		_, stop, err := m.embeds.run(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, stop)
+	}
+	var wg sync.WaitGroup
+	for _, stop := range held {
+		wg.Go(stop)
+	}
+	for i := range 16 {
+		wg.Go(func() {
+			_, stop, err := m.embeds.run(start)
+			if err == nil && i%2 == 0 {
+				stop()
+			}
+		})
+	}
+	wg.Go(m.CloseModels)
+	wg.Wait()
+	if len(stops) < 16 {
+		t.Fatalf("%d servers started, want the 16 held at least", len(stops))
+	}
+	for id, c := range stops {
+		if c != 1 {
+			t.Errorf("server %d was stopped %d times", id, c)
+		}
 	}
 }

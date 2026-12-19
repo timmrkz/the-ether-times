@@ -114,7 +114,7 @@ goroutine nothing recovers ends all of it. Wails recovers its callbacks,
 and the app's `PanicHandler` logs them. The engine starts llama-server
 for the local model and keeps it loaded, and a second one for the
 embedding model, for as long as one call takes, or while a Collect reads
-its sources, `engine/embed.go`. The speech model is no program
+its sources, `engine/embed.go`. Quitting stops both, `Machine.CloseModels`. The speech model is no program
 of its own: it is loaded into the app and kept loaded the same way,
 `engine/speechhost.go`. The app's Go side starts a few programs of its
 own, for a recording, a report, showing a file in Finder and opening a

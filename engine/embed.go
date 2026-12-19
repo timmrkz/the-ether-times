@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 
 	"ethertimes/engine/runes"
 )
@@ -25,7 +29,8 @@ import (
 // and runs in a llama-server of its own for as long as one call of
 // Embed takes, or while a Collect reads its sources, see Embedding,
 // beside the language model, the one exception to one model at a time,
-// see modelHost.
+// see modelHost. The machine knows each one running, so quitting stops
+// it with the language model, see embedServers.
 
 // EmbeddingModel is the model grouping asks what items mean.
 func EmbeddingModel() LanguageModel {
@@ -123,11 +128,85 @@ func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding,
 	if err := e.checkModel(path, EmbeddingDir(), model); err != nil {
 		return nil, err
 	}
-	url, stop, err := e.startServer(ctx, LocalModel{Server: server, Model: path, Embeddings: true}, embedContext)
+	url, stop, err := e.embeds.run(func() (string, func(), error) {
+		return e.startServer(ctx, LocalModel{Server: server, Model: path, Embeddings: true}, embedContext)
+	})
 	if err != nil {
 		return nil, err
 	}
 	return &Embedding{e: e, url: url, stop: stop}, nil
+}
+
+// embedServers is the embedding servers running on a machine, so the
+// app stops them with the language model as it quits, see
+// Machine.StopModels. Grouping, research and drafting start them on
+// contexts quitting never ends, and one left running held its memory
+// until the app started again, issue 235.
+type embedServers struct {
+	mu      sync.Mutex
+	running map[int]func()
+	next    int
+	// closed is set as the app quits. No server starts after it.
+	closed bool
+}
+
+// errQuitting is a model asked for while the app quits.
+var errQuitting = errors.New("the app is quitting and starts no model")
+
+// run starts a server by start and keeps its stop until the stop it
+// gives back is called, by its holder or by stopAll, whichever comes
+// first. A server that is up only once the app quits is stopped at
+// once.
+func (s *embedServers) run(start func() (string, func(), error)) (string, func(), error) {
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	if closed {
+		return "", nil, errQuitting
+	}
+	url, stop, err := start()
+	if err != nil {
+		return "", nil, err
+	}
+	once := sync.OnceFunc(stop)
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		once()
+		return "", nil, errQuitting
+	}
+	if s.running == nil {
+		s.running = map[int]func(){}
+	}
+	id := s.next
+	s.next++
+	s.running[id] = once
+	s.mu.Unlock()
+	return url, func() {
+		s.mu.Lock()
+		delete(s.running, id)
+		s.mu.Unlock()
+		once()
+	}, nil
+}
+
+// stopAll stops every server running, and returns once they are
+// stopped.
+func (s *embedServers) stopAll() {
+	s.mu.Lock()
+	stops := slices.Collect(maps.Values(s.running))
+	clear(s.running)
+	s.mu.Unlock()
+	for _, stop := range stops {
+		stop()
+	}
+}
+
+// close starts no server from now on.
+func (s *embedServers) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
 }
 
 // Embed gives each text its point, as Engine.Embed does, from the
