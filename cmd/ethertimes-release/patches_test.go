@@ -359,7 +359,7 @@ func TestPackPatchesFromTheChannelsBuildFirstOnANearlyFullRelease(t *testing.T) 
 		gh.put(fmt.Sprintf("piece-%d.zst", i), nil, at)
 	}
 	var p plan
-	planBases(gh, &p, "pr-1")
+	basesFor(gh, "pr-1")(&p)
 	got := outputs(p)
 	if got["bases"] != "app-pr-1.parts.json,app-pr-3.parts.json,app-pr-2.parts.json" || got["room"] != "1" {
 		t.Fatalf("the plan says bases %q and room %q, want pr-1's first, then the newest, and room for 1", got["bases"], got["room"])
@@ -389,7 +389,7 @@ func TestAReleaseThatCannotBeReadGivesNoPatches(t *testing.T) {
 	t.Parallel()
 	gh := &fakeGitHub{down: true}
 	var p plan
-	planBases(gh, &p, "main")
+	basesFor(gh, "main")(&p)
 	if got := outputs(p); got["bases"] != "" || got["room"] != "0" || !strings.Contains(p.notice, "no patches") {
 		t.Errorf("a release that cannot be read planned %v, %q", got, p.notice)
 	}

@@ -84,7 +84,7 @@ func entryChannel(name string) string {
 // them. One that cannot be downloaded fails it when strict, since what it
 // keeps is then not known. Not strict, it is left out too: the publish
 // deletes an entry before it uploads the next, see put, so a burst of
-// builds often finds one missing for a moment, and planBases loses only
+// builds often finds one missing for a moment, and basesFor loses only
 // the patches against that one build, not every patch.
 func entriesOf(gh gitHub, all []asset, strict bool, log io.Writer) ([]updates.Build, error) {
 	var named []asset

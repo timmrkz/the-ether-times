@@ -111,7 +111,7 @@ func TestAnEntryMissingForAMoment(t *testing.T) {
 		gh.put("app-pr-"+n+"-1.parts.json", []byte("{}"), now.Add(-time.Duration(i+1)*time.Minute))
 	}
 	var p plan
-	planBases(gh, &p, "main")
+	basesFor(gh, "main")(&p)
 	if got := outputs(p); !strings.HasPrefix(got["bases"], "app-main-1.parts.json,") || got["room"] == "0" {
 		t.Errorf("with pr-7's entry missing, the plan says bases %q and room %q, want main's build first and patches", got["bases"], got["room"])
 	}

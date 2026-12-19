@@ -162,17 +162,12 @@ func patchRoom(n int) int {
 	return max(0, min(patchesPerBuild, maxAssets-keepFree-n))
 }
 
-// planBases sets what pack patches against for a build of channel, in p:
-// bases, the parts files by name, and room, how many patches it may have.
-// A release that cannot be read gives no patches and says why, and the
-// build is published all the same.
-func planBases(gh gitHub, p *plan, channel string) {
-	basesFor(gh, channel)(p)
-}
-
-// basesFor starts reading what planBases sets, and gives what sets it in
-// a plan once it is read, so the reading runs beside whatever comes
-// between.
+// basesFor starts reading what pack patches against for a build of
+// channel, and gives what sets it in a plan once it is read, so the
+// reading runs beside whatever comes between: bases, the parts files by
+// name, and room, how many patches it may have. A release that cannot be
+// read gives no patches and says why, and the build is published all
+// the same.
 func basesFor(gh gitHub, channel string) func(p *plan) {
 	read := make(chan func(p *plan), 1)
 	go func() { read <- basesOfRelease(gh, channel) }()
