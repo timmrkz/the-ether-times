@@ -595,9 +595,9 @@ func holdsASecret(env map[string]string) bool {
 // A job that shares its concurrency group with another job can be
 // cancelled by GitHub before it starts: a group keeps one job waiting and
 // cancels the one before. So such a job only does what the next one in
-// the group does again, like writing the channel list, and never marks a
-// commit, by GitHub's statuses or by ethertimes-release publish or
-// not-published, which mark one. A cancelled list in publish.yml took the
+// the group does again, like taking away what no entry reaches, and never
+// marks a commit, by GitHub's statuses or by ethertimes-release publish or
+// not-published, which mark one. A cancelled job in publish.yml took the
 // Ready to update to of two pull requests with it.
 //
 // On the real disk: what is read is the repository's own workflows.
@@ -654,7 +654,7 @@ var marks = regexp.MustCompile(`ethertimes-release (publish|not-published)(\s|$)
 
 // publishJobs are publish.yml's three jobs: plan, which names the
 // channels to publish, publish, which publishes each in a job of its own,
-// and list, which writes the channel list.
+// and tidy, which takes away what no entry reaches any more.
 //
 // On the real disk: what is read is the repository's own workflow.
 func publishJobs(t *testing.T) map[string]publishJob {
@@ -669,13 +669,13 @@ func publishJobs(t *testing.T) map[string]publishJob {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"plan", "publish", "list"} {
+	for _, name := range []string{"plan", "publish", "tidy"} {
 		if _, ok := wf.Jobs[name]; !ok {
 			t.Fatalf("publish.yml has no job called %s, see docs/decisions/2026-12-14-how-a-build-reaches-the-app.md", name)
 		}
 	}
 	if len(wf.Jobs) != 3 {
-		t.Errorf("publish.yml has %d jobs, want plan, publish and list", len(wf.Jobs))
+		t.Errorf("publish.yml has %d jobs, want plan, publish and tidy", len(wf.Jobs))
 	}
 	return wf.Jobs
 }
@@ -740,8 +740,8 @@ func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
 }
 
 // A publish that fails says so on the commit that was built, whatever
-// failed, so the pull request shows why, the channel list stops saying a
-// build is coming, and the next run tries it only once nothing else
+// failed, so the pull request shows why, the app stops saying a build is
+// coming, and the next run tries it only once nothing else
 // waits. The step that says so comes after every step that publishes,
 // so it hears each of them.
 //
@@ -810,14 +810,16 @@ func TestEveryEndOfABuildStartsARun(t *testing.T) {
 // time as the others: on 16 December, one build a run made the last of
 // eight wait twenty minutes. Each channel has its own queue, never
 // stopped half way, so two builds of one channel never go up at once.
-// The list is written once those jobs are done, whatever became of them,
-// in one queue of its own. Only the jobs that sign hold the keys.
+// What no entry reaches is taken away once those jobs are done, whatever
+// became of them, and only when one ran, in one queue of its own. No job
+// writes a channel list: on 19 December 2026 the app stopped reading one.
+// Only the jobs that sign hold the keys.
 //
 // On the real disk: what is read is the repository's own workflow.
 func TestEveryChannelIsPublishedBesideTheOthers(t *testing.T) {
 	t.Parallel()
 	jobs := publishJobs(t)
-	publish, list, plan := jobs["publish"], jobs["list"], jobs["plan"]
+	publish, tidy, plan := jobs["publish"], jobs["tidy"], jobs["plan"]
 	if c := publish.Concurrency; !strings.Contains(c.Group, "matrix.channel") || c.Cancel {
 		t.Errorf("publish runs in the queue %q, stopped half way %v, want one queue a channel, never stopped", c.Group, c.Cancel)
 	}
@@ -833,19 +835,19 @@ func TestEveryChannelIsPublishedBesideTheOthers(t *testing.T) {
 	if f := publish.Strategy.FailFast; f == nil || *f {
 		t.Error("publish does not say fail-fast: false, so one channel's failure cancels the others'")
 	}
-	if fmt.Sprint(list.Needs) != "[plan publish]" {
-		t.Errorf("list needs %v, want plan and publish, so it says what became of each", list.Needs)
+	if fmt.Sprint(tidy.Needs) != "[plan publish]" {
+		t.Errorf("tidy needs %v, want plan and publish, so it sees what each put up", tidy.Needs)
 	}
-	if strings.TrimSpace(list.If) != "always() && needs.plan.result != 'skipped'" {
-		t.Errorf("list runs if %q, want whatever became of the jobs that publish", list.If)
+	if strings.TrimSpace(tidy.If) != "always() && needs.plan.result == 'success' && needs.publish.result != 'skipped'" {
+		t.Errorf("tidy runs if %q, want whatever became of the jobs that publish, once one ran", tidy.If)
 	}
-	if c := list.Concurrency; c.Group == "" || c.Group == publish.Concurrency.Group || c.Cancel {
-		t.Errorf("list runs in the queue %q, stopped half way %v, want one queue of its own, never stopped", c.Group, c.Cancel)
+	if c := tidy.Concurrency; c.Group == "" || c.Group == publish.Concurrency.Group || c.Cancel {
+		t.Errorf("tidy runs in the queue %q, stopped half way %v, want one queue of its own, never stopped", c.Group, c.Cancel)
 	}
-	if stepRunning(list.Steps, "channels") < 0 {
-		t.Error("list does not write the channel list")
+	if stepRunning(tidy.Steps, "tidy") < 0 {
+		t.Error("tidy does not run ethertimes-release tidy")
 	}
-	for name, j := range map[string]publishJob{"plan": plan, "list": list} {
+	for name, j := range map[string]publishJob{"plan": plan, "tidy": tidy} {
 		if j.Environment != "" {
 			t.Errorf("%s runs in the environment %s, where the keys are, and signs nothing", name, j.Environment)
 		}
