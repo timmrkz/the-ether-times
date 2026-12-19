@@ -330,6 +330,11 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	if b.Stories[i].Found() == nil {
 		t.Error("the story taken in keeps nothing research found")
 	}
+	// Its research and drafts place it as a press would, with no act,
+	// see review.Began and review.Ended.
+	if st := b.Stories[i]; st.Began == 0 || st.Landed <= st.Began {
+		t.Errorf("the story researched by itself began at %d and landed at %d, want both, landing last", st.Began, st.Landed)
+	}
 	if st, err := s.Story(devnet); err != nil || len(st.Cards) == 0 {
 		t.Errorf("the story taken in has %d cards, %v", len(st.Cards), err)
 	}

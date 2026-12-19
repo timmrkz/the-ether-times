@@ -80,6 +80,14 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
 	}
+	// A Draft that ends with no drafts no longer counts as worked on
+	// now, see review.Halted.
+	drafted := false
+	defer func() {
+		if !drafted {
+			s.placed(s.review.Halted(brief, id))
+		}
+	}()
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
@@ -101,6 +109,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
+	drafted = true
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
 }
 

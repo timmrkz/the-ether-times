@@ -1358,8 +1358,10 @@ try {
   await until(() => window.__mark.at(-1) === "rest");
   const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
   expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
-  // R put the story on top of the brief, the first worked on, and it
-  // stays there while its drafts are taken back.
+  // R put the story on top of the brief, the only one worked on, since
+  // the app's own research of the three had ended, and its drafts
+  // landing kept it there, the latest finished. It stays there while
+  // its drafts are taken back.
   const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
   await openOnTop();
   await press("z");

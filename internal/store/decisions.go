@@ -95,8 +95,9 @@ const (
 	// review.AutoQueue. It is the app's act too, and Z takes it back.
 	ActAutoTakeIn = "auto_take_in"
 	// ActWork is Research or Draft pressed on a story, which stays in its
-	// list: it marks the story worked on, Story.Worked, and puts it under
-	// the others Tim worked on, see review.Work, which Z takes back.
+	// list: it marks the story worked on, Story.Began, and puts it under
+	// the stories done and those worked on now, see review.Work, which Z
+	// takes back.
 	ActWork = "work"
 )
 
