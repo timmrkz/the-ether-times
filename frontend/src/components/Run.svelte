@@ -23,7 +23,10 @@
     ><span class="said">{@render children()}</span>{#if view.info}<span class="ask"><Info label="About the last run" side="left">{view.info}</Info></span>{/if}</span
   >
 {:else}
-  <button disabled={!view.press} onclick={onpress}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
+  <!-- A double-click is two clicks, and the second would stop the run
+       the first started, issue 227. So only the first click of one
+       presses, and a press from the keyboard, whose detail is 0. -->
+  <button disabled={!view.press} onclick={(e) => e.detail < 2 && onpress()}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
 {/if}
 
 <style>
