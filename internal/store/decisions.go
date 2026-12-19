@@ -116,7 +116,8 @@ type Log struct {
 	path  string
 	now   func() time.Time
 	// mu keeps one writer at a time, and last is the number of the last
-	// line, read from the file the first time it is needed.
+	// line, read from the file the first time it is needed and again
+	// after a write that failed.
 	mu      sync.Mutex
 	last    int64
 	counted bool
@@ -154,7 +155,12 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	_, err = f.Write(append(line, '\n'))
+	var size int64
+	info, err := f.Stat()
+	if err == nil {
+		size = info.Size()
+		_, err = f.Write(append(line, '\n'))
+	}
 	if err == nil {
 		err = f.Sync()
 	}
@@ -162,10 +168,31 @@ func (l *Log) Append(d Decision) (Decision, error) {
 		err = closeErr
 	}
 	if err != nil {
+		l.unwrite(size)
 		return Decision{}, err
 	}
 	l.last = d.Seq
 	return d, nil
+}
+
+// unwrite takes away a line whose write or flush failed, back to the
+// size the log had before it, since the Append that wrote it returns no
+// decision and nobody can take it back by its number. Whatever happens,
+// the number of the last line is read from the file again before the
+// next line, so a line that stayed is never given its number twice.
+func (l *Log) unwrite(size int64) {
+	l.counted = false
+	f, err := l.files.OpenFile(l.path, os.O_RDWR, 0)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || info.Size() <= size {
+		return
+	}
+	if err := f.Truncate(size); err == nil {
+		_ = f.Sync()
+	}
 }
 
 // mend takes away the end of a line a crash or a failed write cut short,
@@ -233,7 +260,8 @@ func (l *Log) step(act string, seq int64, note string) (Decision, error) {
 	return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
 }
 
-// count reads the number of the last line, once, under the lock.
+// count reads the number of the last line, under the lock, the first
+// time and again after a write that failed, see unwrite.
 func (l *Log) count() error {
 	if l.counted {
 		return nil
