@@ -94,7 +94,7 @@ func TestAListThatStaysMissingGivesUp(t *testing.T) {
 	var w waits
 	src := &Source{URL: srv.URL, Client: srv.Client(), Wait: w.wait}
 	_, err := src.Fetch(context.Background())
-	if err == nil || err.Error() != "the channel list answered 404 Not Found" {
+	if err == nil || err.Error() != "GitHub answered 404 Not Found" {
 		t.Errorf("got %v", err)
 	}
 	if n := asked.Load(); n != 4 {
@@ -131,7 +131,7 @@ func TestACheckCalledOffStopsWaiting(t *testing.T) {
 	missing := &missingThenOff{cancel: cancel}
 	src := &Source{URL: "https://example.com/channels.json", Client: &http.Client{Transport: missing}, Wait: never}
 	_, err := src.Fetch(ctx)
-	if err == nil || err.Error() != "the channel list answered 404 Not Found" {
+	if err == nil || err.Error() != "GitHub answered 404 Not Found" {
 		t.Errorf("got %v, not the list's 404 from the wait", err)
 	}
 	if n := missing.asked.Load(); n != 1 {
@@ -350,7 +350,7 @@ func TestWithNoCopiesTheListIsRead(t *testing.T) {
 		t.Errorf("got %+v", got.Channels)
 	}
 	r.set("/channels.json", nil)
-	if _, err := copiesOf(srv).Fetch(context.Background()); err == nil || err.Error() != "the channel list answered 404 Not Found" {
+	if _, err := copiesOf(srv).Fetch(context.Background()); err == nil || err.Error() != "GitHub answered 404 Not Found" {
 		t.Errorf("with nothing there, got %v", err)
 	}
 	if n := r.asks("/channels.json"); n != 1+4 {
@@ -689,4 +689,90 @@ func TestTheCacheIsPrunedOnlyWhenEveryEntryWasRead(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cache, gone)); !os.IsNotExist(err) {
 		t.Errorf("the build of a channel that has gone was kept: %v", err)
 	}
+}
+
+// The publish workflow deletes an entry before it uploads the new one, so
+// a look in that moment finds none. The build the look before read stays,
+// on the page and to install, and the cache is left as it is. One whose
+// entry cannot be read stays the same way.
+//
+// On the real disk: the cache is a folder among the user's caches, which
+// the source reads and writes with os, see cache.go.
+func TestAnEntryBeingReplacedKeepsItsBuild(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	pr := build(t, key, "pr-20", "0.3.0-pr20.1", "https://example.com/20.zip", appZip(t, "20"))
+	main := build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main"))
+	r.set("/channel-pr-20.json", mustJSON(t, pr))
+	r.set("/channel-main.json", mustJSON(t, main))
+	cache := t.TempDir()
+	kept := filepath.Join(cache, pr.SHA256+".zip")
+	if err := os.WriteFile(kept, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := &Source{
+		Entries: srv.URL + "/", Client: srv.Client(), Cache: cache,
+		Key:      key.Public().(ed25519.PublicKey),
+		Channels: func() ([]string, bool) { return []string{"main", "pr-20"}, true },
+		Picked:   func() string { return "pr-20" },
+	}
+	if _, err := src.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.set("/channel-pr-20.json", nil)
+	r.set("/channel-main.json", []byte("{not json"))
+	if err := os.Remove(kept); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(cache, strings.Repeat("c", 64)+".zip")
+	if err := os.WriteFile(gone, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"})
+	if err != nil || rel == nil || rel.Version != pr.Version {
+		t.Fatalf("while its entry is replaced, offered %+v, %v, not the build read before", rel, err)
+	}
+	list, _ := src.Fetch(context.Background())
+	if _, ok := list.Find("main"); !ok {
+		t.Error("main, whose entry could not be read, left the list")
+	}
+	if _, err := os.Stat(gone); err != nil {
+		t.Errorf("a look that kept a build pruned the cache: %v", err)
+	}
+}
+
+// An entry is a build of its own channel, no larger than a list, or it is
+// no build.
+func TestAnEntryIsABuildOfItsChannel(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	b := build(t, key, "pr-20", "0.3.0-pr20.1", "https://example.com/20.zip", appZip(t, "20"))
+	data := mustJSON(t, b)
+	if _, err := ParseEntry(data, "pr-20"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseEntry(data, "pr-21"); err == nil {
+		t.Error("the entry of pr-20 was taken as pr-21's")
+	}
+	if _, err := ParseEntry(append(data, make([]byte, MaxList)...), "pr-20"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("an entry larger than a list was read: %v", err)
+	}
+}
+
+func FuzzParseEntry(f *testing.F) {
+	f.Add([]byte(`{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+strings.Repeat("A", 86)+`=="}`), "main")
+	f.Add([]byte(`{"channel":"pr-3"}`), "pr-3")
+	f.Add([]byte(`{}`), "main")
+	f.Fuzz(func(t *testing.T, data []byte, channel string) {
+		b, err := ParseEntry(data, channel)
+		if err != nil {
+			return
+		}
+		// Whatever was taken is a build of the channel asked for, which
+		// a build that passes its own check names.
+		if b.Channel != channel || b.Check() != nil {
+			t.Fatalf("took %+v as the entry of %q", b, channel)
+		}
+	})
 }

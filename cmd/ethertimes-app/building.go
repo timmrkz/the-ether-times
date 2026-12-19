@@ -159,11 +159,12 @@ func sameCommit(a, b string) bool {
 
 // newerThanHere says whether GitHub's build rel may take the place of the
 // build running, when that was made on this Mac. A build made here is of
-// a commit GitHub may not have built yet, and every build the list names
+// a commit GitHub may not have built yet, and every build published
 // before it is older. Which commit came first only git knows, so GitHub's
 // build is taken only when it is of the channel's newest commit, the one
-// GitHub's git server names: until then the build made here stays. Should
-// the server not answer, it stays too. Tim got GitHub's build of the
+// GitHub's git server names, or with no git on this Mac any more GitHub's
+// API: until then the build made here stays. Should neither answer, it
+// stays too. Tim got GitHub's build of the
 // commit before put in its place, which went in when he quit.
 func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool {
 	c.mu.Lock()
@@ -176,22 +177,19 @@ func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool
 	if sameCommit(commit, running) {
 		return false
 	}
-	if b == nil {
-		// No git to ask on this Mac any more: GitHub's API names the
-		// channel's newest commit instead. With no answer from it, a build
-		// of the commit GitHub is still building is the one thing known
-		// to be older.
-		if c.github != nil {
-			if newest, err := c.github.Head(ctx, updates.Followed(c.picked(), c.own)); err == nil {
-				return sameCommit(newest, commit)
-			}
+	// With no git to ask on this Mac any more, GitHub's API names the
+	// channel's newest commit, with the token from Settings.
+	newest := func(ctx context.Context, channel string) (string, error) {
+		if c.github == nil {
+			return "", errors.New("no GitHub to ask")
 		}
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		return !(c.state.Building != "" && sameCommit(c.state.Building, running))
+		return c.github.Head(ctx, channel)
 	}
-	newest, err := b.Newest(ctx, updates.Followed(c.picked(), c.own))
-	return err == nil && sameCommit(newest, commit)
+	if b != nil {
+		newest = b.Newest
+	}
+	head, err := newest(ctx, updates.Followed(c.picked(), c.own))
+	return err == nil && sameCommit(head, commit)
 }
 
 // checkBuild is a look in the mode build: the channel's newest commit,

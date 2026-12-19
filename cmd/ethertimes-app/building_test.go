@@ -317,20 +317,36 @@ func TestAPickStopsTheBuildInHand(t *testing.T) {
 	}
 }
 
-// In the mode from GitHub, a build made here of the commit GitHub is
-// still building, as GitHub names it, is newer than the build published,
-// which is not taken in its place.
+// In the mode from GitHub, on a Mac with no git to ask any more, a build
+// made here is replaced only by GitHub's build of the channel's newest
+// commit, as GitHub's API names it. With no answer, as with no token, the
+// build made here stays.
 func TestABuildMadeHereIsNotReplacedByAnOlderDownload(t *testing.T) {
-	cs := newChannelServer(t)
-	cs.publish(t, [3]string{"main", "0.4.0-main.0000000", "main before"})
-	c, _ := testUpdating(t, cs, false, "main", "")
-	c.github = &fakeGitHub{pulls: cs, newest: running, what: github.Building}
-	c.after = never
-	c.state.Commit, c.state.Here = running, true
-	cleanStaged(t, c)
-	c.checkNow()
-	if s := c.State(); s.Phase != "current" || c.staged() != "" {
-		t.Errorf("%+v, staged %q", s, c.staged())
+	for _, c := range []struct {
+		name, newest string
+		taken        bool
+	}{
+		{"GitHub names the commit made here", running, false},
+		{"GitHub names the commit of its build", "abc1234" + pushed[7:], true},
+		{"GitHub cannot be asked", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.4.0-main.abc1234", "main"})
+			u, _ := testUpdating(t, cs, false, "main", "")
+			u.github = &fakeGitHub{pulls: cs, newest: c.newest}
+			u.after = never
+			u.state.Commit, u.state.Here = running, true
+			cleanStaged(t, u)
+			u.checkNow()
+			s := u.State()
+			if c.taken && (s.Phase != "ready" || s.Next != "0.4.0-main.abc1234") {
+				t.Errorf("GitHub's build of the newest commit was not taken: %+v", s)
+			}
+			if !c.taken && (s.Phase != "current" || u.staged() != "") {
+				t.Errorf("%+v, staged %q", s, u.staged())
+			}
+		})
 	}
 }
 

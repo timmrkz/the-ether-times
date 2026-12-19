@@ -60,7 +60,8 @@ type channelServer struct {
 	asked chan string
 	// hits counts the reads of main's entry.
 	hits atomic.Int32
-	// fetched counts the downloads of each build, by its path.
+	// fetched counts the downloads of each build and the reads of each
+	// entry, by its path.
 	fetched map[string]int
 	// made is when a build was made, by its version, signed with it as
 	// its order. A build not in it has no order, as before orders.
@@ -84,6 +85,9 @@ func newChannelServer(t *testing.T) *channelServer {
 		channel, isEntry := strings.CutPrefix(r.URL.Path, "/channel-")
 		channel = strings.TrimSuffix(channel, ".json")
 		entry, listed := cs.entries[channel]
+		if isEntry {
+			cs.fetched[r.URL.Path]++
+		}
 		data, ok, status := cs.zips[r.URL.Path], false, cs.status
 		_, ok = cs.zips[r.URL.Path]
 		if ok {
@@ -513,14 +517,13 @@ func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 }
 
 // What GitHub said of one channel says nothing of another: once main is
-// picked, the list says whether main has a newer commit, until GitHub
-// answers for main. An answer from an ask started before the newest
+// picked, nothing is said of main until GitHub answers for it. An answer from an ask started before the newest
 // that answered is not taken either.
 func TestGitHubsAnswerIsOfItsChannel(t *testing.T) {
 	const newer = "def5678abcdef0123456789abcdef0123456789a"
 	c := &updating{}
 	c.list = updates.List{Channels: []updates.Build{
-		{Channel: "main", Commit: "abc1234", Newest: "0123456789ab"},
+		{Channel: "main", Commit: "abc1234"},
 		{Channel: "pr-20", Commit: "abc1234"},
 	}}
 	c.coming = comingFact{channel: "pr-20", commit: newer, what: github.Building, ok: true, ask: 2}
@@ -531,8 +534,8 @@ func TestGitHubsAnswerIsOfItsChannel(t *testing.T) {
 	}
 	s = UpdateState{Picked: "main"}
 	c.factsLocked(&s)
-	if s.Building != "0123456789ab" {
-		t.Errorf("main said %q, want the list's", s.Building)
+	if s.Building != "" {
+		t.Errorf("main said %q, which GitHub said of pr-20", s.Building)
 	}
 }
 
@@ -789,7 +792,7 @@ func TestACheckWithNoNetworkSaysSoInWords(t *testing.T) {
 	if s.Phase != "failed" || s.Problem != "Could not reach GitHub. Check your internet connection." {
 		t.Errorf("%+v", s)
 	}
-	if !strings.HasPrefix(s.Detail, "The channel list could not be fetched") || strings.Contains(s.Problem, "tcp") {
+	if !strings.HasPrefix(s.Detail, "The list of builds could not be fetched") || strings.Contains(s.Problem, "tcp") {
 		t.Errorf("the problem reads %q, what the system said %q", s.Problem, s.Detail)
 	}
 }
@@ -1050,7 +1053,7 @@ func TestTheSettingsListTheChannelsWithoutDownloading(t *testing.T) {
 	}
 }
 
-// fetches is how often a build was downloaded.
+// fetches is how often a build was downloaded, or an entry read.
 func (cs *channelServer) fetches(path string) int {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -1584,31 +1587,77 @@ func (c *updating) staged() string {
 	return c.held.DownloadedPath()
 }
 
-// From GitHub, the page lists main and the open pull requests GitHub's
-// API names that have a build, by their titles now, each read from its
-// own entry. One with no build yet is not listed, and one closed leaves
-// at the next look, its entry there or not.
-func TestTheChannelsAreTheOpenPullRequestsWithABuild(t *testing.T) {
+// From GitHub, the page lists main and the open pull requests of this
+// repository that GitHub's API names, by their titles now, each read from
+// its own entry from the first look on. One with no build yet says so,
+// and followed it is never up to date. A fork's is not listed and its
+// entry not read, and one closed leaves at the next look.
+func TestTheChannelsAreTheOpenPullRequests(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
 	cs.mu.Lock()
 	cs.open[0].Title = "Twenty, renamed"
-	cs.open = append(cs.open, github.Pull{Number: 21, Title: "No build yet", Head: "abc1234" + strings.Repeat("0", 33), Ours: true})
+	cs.open = append(cs.open,
+		github.Pull{Number: 21, Title: "No build yet", Head: "abc1234" + strings.Repeat("0", 33), Ours: true},
+		github.Pull{Number: 22, Title: "From a fork", Head: "abc1234" + strings.Repeat("0", 33)})
 	cs.mu.Unlock()
 	c, _ := newTestUpdating(t, cs, false)
 	cleanStaged(t, c)
 	c.after = never
 	_ = c.Follow("main")
 	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
-	if got := channelIDs(s); got != "main pr-20" {
-		t.Errorf("listed %s, want main and pr-20", got)
+	said := map[string]UpdateChannel{}
+	for _, ch := range s.Channels {
+		said[ch.ID] = ch
 	}
-	if s.Channels[1].Name != "Twenty, renamed" {
-		t.Errorf("pr-20 is named %q, not its title now", s.Channels[1].Name)
+	if got := channelIDs(s); got != "main pr-20 pr-21" {
+		t.Errorf("listed %s, want main, pr-20 and pr-21", got)
+	}
+	if ch := said["pr-20"]; ch.Name != "Twenty, renamed" || ch.NoBuild || ch.Version != "0.3.0-pr20.9" {
+		t.Errorf("pr-20 is listed as %+v, not by its title now with its build", ch)
+	}
+	if !said["pr-21"].NoBuild || said["main"].NoBuild {
+		t.Errorf("listed %+v, want pr-21 alone with no build", s.Channels)
+	}
+	if n := cs.fetches("/channel-pr-22.json"); n != 0 {
+		t.Errorf("the entry of a fork's pull request was read %d times", n)
+	}
+	_ = c.Follow("pr-21")
+	s = waitDone(t, c, "following pr-21", func(s UpdateState) bool { return s.Follows == "pr-21" && s.Phase == "current" })
+	if s.Gone != "" || c.staged() != "" {
+		t.Errorf("following a pull request with no build: %+v, staged %q", s, c.staged())
 	}
 	cs.mu.Lock()
 	cs.open = nil
 	cs.mu.Unlock()
 	c.check()
-	waitFor(t, c, "pr-20 gone", func(s UpdateState) bool { return channelIDs(s) == "main" })
+	waitFor(t, c, "pr-20 gone", func(s UpdateState) bool { return channelIDs(s) == "main" && s.Gone == "pr-21" })
+}
+
+// Until GitHub has said which pull requests are open, a look reads main's
+// entry alone and says it does not know every channel, so the cache keeps
+// every build.
+func TestTheEntriesReadAreTheOpenPullRequests(t *testing.T) {
+	c := &updating{}
+	if chans, all := c.entryChannels(); !slices.Equal(chans, []string{"main"}) || all {
+		t.Errorf("before GitHub answered: %v, all %v", chans, all)
+	}
+	c.pullsSeen([]github.Pull{{Number: 20, Ours: true}, {Number: 22}})
+	if chans, all := c.entryChannels(); !slices.Equal(chans, []string{"main", "pr-20"}) || !all {
+		t.Errorf("once GitHub answered: %v, all %v", chans, all)
+	}
+}
+
+// Main is listed though its entry is not there, so following it never
+// reads as gone.
+func TestMainWithNoBuildIsStillListed(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	c, _ := newTestUpdating(t, cs, false)
+	c.after = never
+	_ = c.Follow("main")
+	s := waitDone(t, c, "looked", func(s UpdateState) bool { return s.Phase == "current" })
+	if s.Follows != "main" || s.Gone != "" || len(s.Channels) == 0 || !s.Channels[0].NoBuild {
+		t.Errorf("%+v", s)
+	}
 }

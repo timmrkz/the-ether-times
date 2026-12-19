@@ -163,10 +163,13 @@ type UpdateChannel struct {
 	// Conflict is true for a pull request that no longer merges into
 	// main. Its build can still be installed, see updates.Build.
 	Conflict bool `json:"conflict"`
+	// NoBuild is true, from GitHub, for a channel with no build published
+	// yet: its entry is not there.
+	NoBuild bool `json:"noBuild"`
 }
 
 // updating finds, fetches and installs a newer build, through Wails'
-// updater and the channel list. See docs/UPDATES.md.
+// updater and each channel's entry. See docs/UPDATES.md.
 type updating struct {
 	// u is the updater that looks. Every build is downloaded by an updater
 	// of its own, see download, and the one whose build is ready is held.
@@ -253,7 +256,7 @@ type updating struct {
 	// returned. Nil but in the tests, which hold a check there.
 	ended    func()
 	lastSent time.Time
-	// listed is when the channel list was last read for the settings.
+	// listed is when the channels were last read for the settings.
 	listed time.Time
 
 	// picking keeps two picks from writing updates.json at once.
@@ -639,8 +642,7 @@ func (c *updating) seen(l updates.List) {
 
 // factsLocked says in s whether a newer commit of the channel followed is
 // being built, or its build failed, with c.mu held: from what GitHub said
-// of it, see askComing, or with no answer from GitHub, from the build's
-// entry, which an entry published before the app asked GitHub says.
+// of it, see askComing. With no answer from GitHub, nothing is said.
 // Never of the commit its build is of.
 func (c *updating) factsLocked(s *UpdateState) {
 	s.Building, s.Failed = "", ""
@@ -658,8 +660,6 @@ func (c *updating) factsLocked(s *UpdateState) {
 		case github.Failed:
 			s.Failed = c.coming.commit
 		}
-	case ok:
-		s.Building, s.Failed = b.Newest, b.Failed
 	}
 }
 
@@ -742,59 +742,54 @@ func (c *updating) pullsSeen(pulls []github.Pull) {
 // was published or not. Each says whether the channel followed is there,
 // or has gone.
 func (c *updating) listLocked(s *UpdateState) {
+	fromGitHub := s.Mode != "build"
+	if fromGitHub && !c.listRead && !c.pullsRead || !fromGitHub && !c.pullsRead {
+		// Nothing read yet for this mode: what the page lists stays.
+		return
+	}
 	var chans []UpdateChannel
-	switch {
-	case s.Mode == "build" && c.pullsRead:
-		chans = append(chans, UpdateChannel{ID: "main", Name: "main"})
+	listed := func(channel string) bool {
+		return slices.ContainsFunc(chans, func(ch UpdateChannel) bool { return ch.ID == channel })
+	}
+	// From GitHub, a channel says it has no build yet when its entry was
+	// not there. Built here, every channel is built here.
+	add := func(channel, name string) {
+		// One GitHub says is merged or closed has gone, whatever else
+		// still names it.
+		if st, ok := c.states[channel]; ok && !st.Open || listed(channel) {
+			return
+		}
+		b, built := c.list.Find(channel)
+		if name == "" {
+			name = b.Name
+		}
+		ch := UpdateChannel{ID: channel, Name: name, Conflict: c.conflictLocked(channel)}
+		if fromGitHub {
+			ch.Version, ch.NoBuild = b.Version, !built
+		}
+		chans = append(chans, ch)
+	}
+	add("main", "main")
+	if c.pullsRead {
 		for _, p := range c.pulls {
 			if !p.Ours {
 				continue
 			}
-			ch := UpdateChannel{ID: p.Channel(), Name: p.Title}
-			if ch.Name == "" {
-				ch.Name = "Pull request " + strconv.Itoa(p.Number)
+			name := p.Title
+			if name == "" {
+				name = "Pull request " + strconv.Itoa(p.Number)
 			}
-			ch.Conflict = c.conflictLocked(ch.ID)
-			chans = append(chans, ch)
+			add(p.Channel(), name)
 		}
-	case s.Mode != "build" && c.listRead:
-		// One GitHub says is merged or closed has gone, whatever else
-		// still names it.
-		ended := func(channel string) bool {
-			st, ok := c.states[channel]
-			return ok && !st.Open
-		}
+	} else {
+		// GitHub has not said which pull requests are open yet: those
+		// whose builds were read, and the one followed.
 		for _, b := range c.list.Channels {
-			p, open := github.Find(c.pulls, b.Channel)
-			name := b.Name
-			switch {
-			case b.Channel == "main":
-			case c.pullsRead && !open:
-				// Merged or closed since its entry was read.
-				continue
-			case open:
-				name = p.Title
-			}
-			if ended(b.Channel) {
-				continue
-			}
-			chans = append(chans, UpdateChannel{ID: b.Channel, Name: name, Version: b.Version, Conflict: c.conflictLocked(b.Channel)})
+			add(b.Channel, "")
 		}
-		// The one followed is there while it is open, with no build of it
-		// published yet too.
-		listed := func(channel string) bool {
-			return slices.ContainsFunc(chans, func(ch UpdateChannel) bool { return ch.ID == channel })
+		if followed := updates.Followed(s.Picked, c.own); updates.ValidChannel(followed) {
+			add(followed, "")
 		}
-		followed := updates.Followed(s.Picked, c.own)
-		if p, open := github.Find(c.pulls, followed); open && p.Ours && !ended(followed) && !listed(followed) {
-			chans = append(chans, UpdateChannel{ID: followed, Name: p.Title, Conflict: c.conflictLocked(followed)})
-		}
-		if followed == "main" && !listed("main") {
-			chans = append([]UpdateChannel{{ID: "main", Name: "main"}}, chans...)
-		}
-	default:
-		// Nothing read yet for this mode: what the page lists stays.
-		return
 	}
 	s.Channels = chans
 	s.Follows, s.Gone, s.Ended = "", "", ""
@@ -807,22 +802,16 @@ func (c *updating) listLocked(s *UpdateState) {
 		return
 	}
 	s.Gone = followed
-	s.Ended = c.list.Ended(followed)
 	if st, ok := c.states[followed]; ok {
 		s.Ended = st.Ended()
 	}
 }
 
 // conflictLocked says whether the pull request of channel no longer
-// merges into main, with c.mu held: as GitHub said last, see askStates,
-// or as its entry says, which an entry published before the app asked
-// GitHub does.
+// merges into main, with c.mu held, as GitHub said last, see askStates.
+// With no token GitHub is not asked, and nothing is said.
 func (c *updating) conflictLocked(channel string) bool {
-	if st, ok := c.states[channel]; ok {
-		return st.Conflict
-	}
-	b, _ := c.list.Find(channel)
-	return b.Conflict
+	return c.states[channel].Conflict
 }
 
 // maxStates is the most pull requests a look asks GitHub about. The page
