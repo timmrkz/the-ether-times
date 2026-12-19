@@ -51,13 +51,15 @@
 <text class="c" x="524" y="227">the log</text>
 <rect class="box" x="64" y="268" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="290">publishing</text>
-<text class="p" x="76" y="308">internal/publish/, internal/publish/kit/</text>
+<text class="p" x="76" y="308">internal/publish/, internal/publish/kit/, internal/publish/substack/</text>
 <rect class="chip" x="76" y="318" width="96" height="22" rx="6"/>
 <text class="c" x="84" y="333">a draft in Kit</text>
 <rect class="chip" x="178" y="318" width="122" height="22" rx="6"/>
 <text class="c" x="186" y="333">never sent twice</text>
 <rect class="chip" x="306" y="318" width="108" height="22" rx="6"/>
 <text class="c" x="314" y="333">the test email</text>
+<rect class="chip" x="420" y="318" width="136" height="22" rx="6"/>
+<text class="c" x="428" y="333">handed to Substack</text>
 <rect class="box" x="64" y="374" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="396">the stories, the brief and the review</text>
 <text class="p" x="76" y="414">internal/stories/, internal/research/, internal/brief/, internal/review/</text>

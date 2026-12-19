@@ -17,6 +17,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/kit"
+	"ethertimes/internal/publish/substack"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -435,11 +436,14 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 			s.service = &kit.Kit{Client: sources.Client(), Key: func() (string, error) { return s.store.keys.Get(keys.Kit) },
 				TestTag: func() string {
 					var tag string
-					s.store.data.Read(func(d *istore.Data) { tag = d.Text("kit_test_tag") })
+					s.store.data.Read(func(d *istore.Data) { tag = d.Text(istore.KitTestTag) })
 					return tag
 				}}
 		}
-		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service}
+		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks}
+		if s.budgets != nil {
+			s.publishing.Budgets = func(api string) publish.Budget { return s.budgets.Of(api) }
+		}
 	})
 	return s.publishing
 }
@@ -466,11 +470,24 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 // TestEmail sends the brief as it is now to the test tag in Kit only,
 // and a brief that went out as it went, as often as Tim likes.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
+	if !s.kitOn() {
+		return review.Preview{}, errKitOff
+	}
 	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
 	return s.sent(id, "test email", func(ctx context.Context) error { return s.publisher().Test(ctx, id) })
+}
+
+// errKitOff is a send through Kit with Kit switched off in Settings.
+var errKitOff = errors.New("Kit is switched off under Publish to in Settings")
+
+// kitOn says whether Publish sends through Kit, by Settings.
+func (s *EtherTimes) kitOn() bool {
+	var on bool
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishKit) })
+	return on
 }
 
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
@@ -481,6 +498,9 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
+	}
+	if !s.kitOn() {
+		return review.Preview{}, errKitOff
 	}
 	if _, err := s.open(); err != nil {
 		// Publish sends the newest brief, never one Today does not show.
@@ -503,7 +523,10 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		when = t
 	}
 	return s.sent(id, "publish", func(ctx context.Context) error {
-		_, err := s.publisher().Send(ctx, id, when, version)
+		b, err := s.publisher().Send(ctx, id, when, version)
+		if err == nil {
+			s.shareAfter(b)
+		}
 		return err
 	})
 }
@@ -583,4 +606,154 @@ func (s *EtherTimes) OpenBriefLink(id string) error {
 		return errors.New("the brief is not on the web yet")
 	}
 	return s.openWeb(b.Link)
+}
+
+// Substack has no way for an app to post, so with Substack in Settings
+// Publish hands the brief to it by the clipboard: the subject, as a new
+// post opens in the browser, then the email, which Tim pastes and sends
+// from Substack, then Mark sent, which finds the post on the
+// publication's feed. See internal/publish's handoff.go.
+
+// substackHost is the publication's host by Settings, "" for none.
+func (s *EtherTimes) substackHost() string {
+	var host string
+	s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.SubstackAddress) })
+	return host
+}
+
+// handed is the brief a copy or a mark is for: the newest, never one
+// Today shows from before.
+func (s *EtherTimes) handed() (string, error) {
+	if _, err := s.open(); err != nil {
+		return "", err
+	}
+	id := s.current()
+	if id == "" {
+		if s.shown() != "" {
+			return "", publish.ErrOut
+		}
+		return "", errors.New("there is no brief yet")
+	}
+	return id, nil
+}
+
+// CopySubject puts the subject of the brief, sent now, on the clipboard,
+// for it to be pasted as the title of a new post on Substack.
+func (s *EtherTimes) CopySubject() (review.Preview, error) {
+	id, err := s.handed()
+	if err != nil {
+		return review.Preview{}, err
+	}
+	return s.sent(id, "copy subject", func(context.Context) error {
+		post, err := s.publisher().CopySubject(id)
+		if err != nil {
+			return err
+		}
+		if !s.copyText(post.Subject) {
+			return errors.New("the clipboard did not take the subject")
+		}
+		return nil
+	})
+}
+
+// CopyEmail puts the brief's email, sent now, on the clipboard as
+// formatted text, with its Markdown for a paste that takes only text.
+func (s *EtherTimes) CopyEmail() (review.Preview, error) {
+	id, err := s.handed()
+	if err != nil {
+		return review.Preview{}, err
+	}
+	return s.sent(id, "copy email", func(context.Context) error {
+		post, md, err := s.publisher().CopyEmail(id)
+		if err != nil {
+			return err
+		}
+		if !s.copyRich(post.HTML, md) {
+			return errors.New("the clipboard did not take the email")
+		}
+		return nil
+	})
+}
+
+// Marked is how Mark sent ended: the preview after it, and Missing, why
+// the post was not found on the feed, "" once the brief is marked sent,
+// so the window asks before it marks it sent anyway.
+type Marked struct {
+	Preview review.Preview `json:"preview"`
+	Missing string         `json:"missing"`
+}
+
+// MarkSent marks the brief sent once the publication's feed shows the
+// post, or anyway when Tim said so after the feed did not.
+func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
+	id, err := s.marked()
+	if err != nil {
+		return Marked{}, err
+	}
+	feed := s.substackFinder()
+	var missing string
+	p, err := s.sent(id, "mark sent", func(ctx context.Context) error {
+		_, err := s.publisher().MarkSent(ctx, id, feed, anyway)
+		if errors.Is(err, publish.ErrNotFound) || errors.Is(err, publish.ErrUnread) {
+			// Either way Tim is asked whether it went.
+			missing = err.Error()
+			return nil
+		}
+		return err
+	})
+	return Marked{Preview: p, Missing: missing}, err
+}
+
+// marked is the brief Mark sent is for: the one Today shows when its
+// email was copied, even an earlier one whose day went by before it was
+// marked sent, see store.Brief.Over, or else the newest.
+func (s *EtherTimes) marked() (string, error) {
+	if id := s.shown(); id != "" {
+		if b, err := s.store.data.Brief(id); err == nil && b.Step == istore.StepEmailCopied {
+			return id, nil
+		}
+	}
+	return s.handed()
+}
+
+// substackFinder is the feed Mark sent reads, the publication's by
+// Settings unless a test hands in its own.
+func (s *EtherTimes) substackFinder() publish.Finder {
+	if s.substackFeed != nil {
+		return s.substackFeed
+	}
+	return substack.Feed{Client: sources.Client(), Host: s.substackHost}
+}
+
+// sentFromSubstack marks a brief sent, before a collection, when its
+// email was copied and the feed shows the post: Tim sent it and did not
+// press Mark sent. That is the newest brief, or one its day left behind,
+// see stories.Copied. A brief the feed does not show stays as it is: the
+// collection adds to it on its own day, and starts the next brief on a
+// later one, without its stories, see store.Brief.Over.
+func (s *EtherTimes) sentFromSubstack(ctx context.Context) {
+	ids, err := stories.Copied(s.store.data)
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "brief").Err(err).Msg("the briefs could not be read")
+	}
+	if len(ids) == 0 {
+		return
+	}
+	feed := s.substackFinder()
+	for _, id := range ids {
+		if _, err := s.publisher().MarkSent(ctx, id, feed, false); err != nil {
+			theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
+			continue
+		}
+		theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
+	}
+}
+
+// copyRich puts html on the clipboard with text beside it, for a paste
+// that takes only text. Tests put their own in its place.
+func (s *EtherTimes) copyRich(html, text string) bool {
+	if s.richClipboard != nil {
+		return s.richClipboard(html, text)
+	}
+	return setRichClipboard(html, text, s.copyText)
 }

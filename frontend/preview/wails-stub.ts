@@ -178,7 +178,10 @@ const editorSettings = [
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
   { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
-  { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
+  { key: "publish_kit", value: !location.search.includes("substack"), description: "Publish emails every subscriber through Kit", kind: "switch", group: "publish" },
+  { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
+  { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
+  { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
   {
@@ -556,6 +559,9 @@ const stubBrief = {
   sentAt: location.search.includes("sent") ? new Date(Date.now() - 3600_000).toISOString() : "",
 };
 const previewListeners = new Set<(ev: unknown) => void>();
+// stubOn says whether a switch of Settings is on.
+const stubOn = (key: string) => editorSettings.find((e) => e.key === key)?.value === true;
+
 function stubPreview() {
   const t = todayNow();
   const rows = t.in_brief;
@@ -608,6 +614,8 @@ function stubPreview() {
     send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
+    // The places Publish sends to, as Settings' tiles switch them.
+    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack") },
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -742,7 +750,10 @@ const Answers = {
         const s = editorSettings.find((e) => e.key === args[0]);
         if (!s) throw new Error(`${args[0]} is no setting`);
         const text = String(args[1]);
-        if (typeof s.value === "number") {
+        if (typeof s.value === "boolean") {
+          if (text !== "true" && text !== "false") throw new Error("this is on or off");
+          s.value = (text === "true") as never;
+        } else if (typeof s.value === "number") {
           const n = Number(text.trim().replace(",", "."));
           if (text.trim() === "" || !Number.isFinite(n)) throw new Error("this takes a number");
           s.value = n as never;
@@ -960,6 +971,20 @@ const Answers = {
         stubBrief.sentAt = args[0] || new Date().toISOString();
         stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
         return stubPreview();
+      case "CopySubject":
+        (window as any).__copied = "subject";
+        return stubPreview();
+      case "CopyEmail":
+        (window as any).__copied = "email";
+        stubBrief.step = "email copied";
+        return stubPreview();
+      case "MarkSent":
+        if (stubBrief.step !== "email copied") throw new Error("copy the email first, then paste it into a new post and send it there");
+        if (!args[0] && !location.search.includes("onfeed")) return { preview: stubPreview(), missing: "its feed shows no post of that title since the email was copied" };
+        stubBrief.step = "sent";
+        stubBrief.sentAt = new Date().toISOString();
+        stubBrief.link = location.search.includes("onfeed") ? "https://theethertimes.substack.com/p/the-ether-times-12" : "";
+        return { preview: stubPreview(), missing: "" };
       case "Days":
         return stubDays();
       case "ShowBrief": {

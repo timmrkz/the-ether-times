@@ -6,14 +6,18 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/keys"
+	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/x"
 	"ethertimes/internal/sources"
+	istore "ethertimes/internal/store"
 )
 
 // Connecting X in Settings: the user pastes the OAuth 2.0 Client ID of
@@ -39,6 +43,11 @@ type xSigning struct {
 	x      *x.X
 	listen func() (net.Listener, error)
 	open   func(string) error
+	// poster is X in the account's name, made once, see xPosting.
+	once   sync.Once
+	poster *x.X
+	// background stands in for a goroutine in a test, see shareAfter.
+	background func(func())
 }
 
 // waiting says whether a sign-in waits for X, and why the last failed.
@@ -179,3 +188,68 @@ func (s *EtherTimes) removeX() error {
 
 // xRevokeWaits is how long Remove waits for X to take back the tokens.
 const xRevokeWaits = 20 * time.Second
+
+// xPosting is X in the name of the account connected in Settings, with
+// one x.Session for the whole app: X takes a refresh token once, so two
+// sessions refreshing apart would sign the account out.
+func (s *EtherTimes) xPosting() *x.X {
+	s.xSign.once.Do(func() {
+		poster := *s.theX()
+		session := &x.Session{
+			X:    s.theX(),
+			Load: s.xSaved,
+			Keep: func(saved x.Saved) error { return s.store.keys.Keep(keys.XPosting, saved.Text()) },
+		}
+		poster.Token = session.Token
+		s.xSign.poster = &poster
+	})
+	return s.xSign.poster
+}
+
+// networks are the social networks the app is signed in to now, where
+// Publish tells the brief as a thread once its email went out: X once
+// it is connected in Settings.
+func (s *EtherTimes) networks() []publish.Network {
+	if _, err := s.xSaved(); err != nil {
+		return nil
+	}
+	return []publish.Network{s.xPosting()}
+}
+
+// shareAfter posts the threads of the brief b, which Publish just sent,
+// once its email went out, see publish.Share. Only a brief sent now is
+// posted by itself: one scheduled keeps its thread for Post again, by
+// hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
+func (s *EtherTimes) shareAfter(b istore.Brief) {
+	if b.Step == istore.StepScheduled || !slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() }) {
+		return
+	}
+	s.background(func() { s.share(b.ID) })
+}
+
+// background runs fn on a goroutine of its own, or as a test hands it.
+func (s *EtherTimes) background(fn func()) {
+	if s.xSign.background != nil {
+		s.xSign.background(fn)
+		return
+	}
+	go fn()
+}
+
+// share posts the threads of the brief id, behind a recover, since it
+// reaches out to the web.
+func (s *EtherTimes) share(id string) {
+	defer func() {
+		if v := recover(); v != nil {
+			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("posting the brief's thread stopped unexpectedly: %v", v)
+		}
+	}()
+	b, err := s.publisher().Share(context.Background(), id)
+	switch {
+	case err != nil:
+		theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the brief's thread was not posted whole")
+	case len(b.Threads) > 0:
+		theLog.line(zerolog.InfoLevel, "brief").Int("threads", len(b.Threads)).Msg("the brief's thread was posted")
+	}
+	s.storiesChanged()
+}

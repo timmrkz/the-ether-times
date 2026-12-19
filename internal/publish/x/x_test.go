@@ -52,24 +52,24 @@ func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
 	headline := "A rollup bridge pauses after a bug report\n\n"
 	long := headline + "A researcher reported a flaw in how the bridge checks withdrawal proofs, with working code that shows it. The team paused withdrawals within the hour, says no funds were lost, and will reopen once an outside audit firm has reviewed and signed off on the fix."
 	want := headline + "A researcher reported a flaw in how the bridge checks withdrawal proofs, with working code that shows it. The team paused withdrawals within the hour, says no funds were lost, and will reopen once an outside audit firm has reviewed and…"
-	if got := Fit(long); got != want {
+	if got := Fit(long, Most); got != want {
 		t.Errorf("Fit gave\n%q\nwant\n%q", got, want)
 	}
 	if n := Count(want); n > Most {
 		t.Errorf("the cut post weighs %d", n)
 	}
 	fits := headline + "The teams agreed on the first public testnet."
-	if got := Fit(fits); got != fits {
+	if got := Fit(fits, Most); got != fits {
 		t.Errorf("a post that fits was changed to %q", got)
 	}
 	// A comma before the cut goes, the dots stand right after the word.
 	comma := strings.Repeat("word ", 54) + "last, and more words after it"
-	if got := Fit(comma); !strings.HasSuffix(got, " last…") || Count(got) > Most {
+	if got := Fit(comma, Most); !strings.HasSuffix(got, " last…") || Count(got) > Most {
 		t.Errorf("Fit gave %q, %d", got, Count(got))
 	}
 	// One word longer than a post is cut where it runs over.
 	word := strings.Repeat("a", 300)
-	if got := Fit(word); got != strings.Repeat("a", 278)+"…" {
+	if got := Fit(word, Most); got != strings.Repeat("a", 278)+"…" {
 		t.Errorf("Fit of one long word gave %d letters: %q", len(got), got)
 	}
 }
@@ -381,6 +381,28 @@ func TestAnAnswerTooLargeIsRefused(t *testing.T) {
 	}
 }
 
+// A post X refuses for its length is told apart from other refusals,
+// so the thread can post it short, and keeps X's words.
+func TestALongPostRefusedIsToldApart(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		status  int
+		body    string
+		tooLong bool
+	}{
+		{400, `{"detail":"Your Tweet text is too long. For more information on how Twitter determines text length see https://github.com/twitter/twitter-text.","title":"Invalid Request"}`, true},
+		{403, `{"errors":[{"message":"Tweet needs to be a bit shorter."}]}`, true},
+		{403, `{"detail":"You are not permitted to perform this action.","title":"Forbidden"}`, false},
+		{400, `{"errors":[{"message":"Invalid reply"}]}`, false},
+		{500, `{"detail":"text too long to log"}`, false},
+	} {
+		err := parse(c.status, []byte(c.body), nil)
+		if errors.Is(err, ErrTooLong) != c.tooLong || !strings.HasPrefix(err.Error(), "X says: ") {
+			t.Errorf("%d %s gave %v", c.status, c.body, err)
+		}
+	}
+}
+
 // FuzzParse holds parse to its promise on any answer: an error or a
 // value, never a panic, and X's words on one line of at most 300 letters.
 func FuzzParse(f *testing.F) {
@@ -393,6 +415,7 @@ func FuzzParse(f *testing.F) {
 		{403, `{"detail":"You are not allowed to create a Tweet with duplicate content.","title":"Forbidden"}`},
 		{402, `{"title":"Payment Required","detail":"Your account has no credits left.\nTop up."}`},
 		{400, `{"errors":[{"message":"Invalid reply"}]}`},
+		{400, `{"detail":"Your Tweet text is too long.","title":"Invalid Request"}`},
 		{400, `{"error":"invalid_grant","error_description":"Value passed for the token was invalid."}`},
 		{429, ``},
 		{500, `<html>`},
@@ -409,4 +432,25 @@ func FuzzParse(f *testing.F) {
 			t.Errorf("parse said %q", err)
 		}
 	})
+}
+
+// X as a network of publish: a post costs a post, or a post with a link
+// when X may take a word in it for one, and a look up the account and
+// the ten posts it reads.
+func TestXIsANetworkThatSaysWhatAPostCosts(t *testing.T) {
+	t.Parallel()
+	x := &X{}
+	if x.Name() != "x" || x.Cost("Fees fall on rollups.") != PostCost || x.Cost("Read ethereum.org first.") != LinkPostCost {
+		t.Errorf("X is %q, a post costs %d, one with a link %d", x.Name(), x.Cost("Fees fall on rollups."), x.Cost("Read ethereum.org first."))
+	}
+	if x.FindCost() != LookupCost+10*ReadCost {
+		t.Errorf("a look up costs %d", x.FindCost())
+	}
+	long := strings.Repeat("word ", 80)
+	if x.Fits(long, false) || !x.Fits(x.Fit(long, false), false) || x.Fit("short", false) != "short" {
+		t.Errorf("a long post fits %v, cut %q", x.Fits(long, false), x.Fit(long, false))
+	}
+	if !x.Fits(long, true) || x.Fit(long, true) != long {
+		t.Errorf("a long post for an account that pays for long posts fits %v, cut %q", x.Fits(long, true), x.Fit(long, true))
+	}
 }

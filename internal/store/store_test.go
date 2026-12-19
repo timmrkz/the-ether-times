@@ -486,6 +486,10 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		{XBudget, `1.5`},
 		{EditorialBrief, `"  "`},
 		{"no_such_setting", `1`},
+		{PublishSubstack, `"yes"`},
+		{SubstackAddress, `"http://theethertimes.substack.com"`},
+		{SubstackAddress, `"theethertimes.substack.com/p/one"`},
+		{SubstackAddress, `"localhost"`},
 	} {
 		if err := d.SetSetting(bad.key, json.RawMessage(bad.value), at); err == nil {
 			t.Errorf("%s took %s", bad.key, bad.value)
@@ -496,6 +500,54 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 	}
 	if _, kept := d.Settings["draft_variants"]; kept {
 		t.Error("a value equal to the default was kept as a change")
+	}
+}
+
+// A Substack address is kept as its host, however it was typed, so the
+// app builds every page and the feed from one form.
+func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
+	var d Data
+	d.fill()
+	for typed, want := range map[string]string{
+		"theethertimes.substack.com":            "theethertimes.substack.com",
+		" https://TheEtherTimes.substack.com/ ": "theethertimes.substack.com",
+		"the-ether-times.com":                   "the-ether-times.com",
+		"":                                      "",
+	} {
+		if err := d.SetSetting(SubstackAddress, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(SubstackAddress); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// A place to publish to is a switch: typed on or off in Settings, it is
+// kept as true or false, and Kit is on and Substack off until Tim says.
+func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
+	var d Data
+	d.fill()
+	if !d.On(PublishKit) || d.On(PublishSubstack) {
+		t.Fatalf("Kit on %v, Substack on %v at first, want Kit alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	for key, typed := range map[string]string{PublishSubstack: "true", PublishKit: "false"} {
+		v, err := SettingText(key, typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.SetSetting(key, v, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.On(PublishKit) || !d.On(PublishSubstack) {
+		t.Errorf("switched: Kit on %v, Substack on %v, want Substack alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	if s, _ := d.Setting(PublishKit); s.Kind != "switch" || s.Group != GroupPublish {
+		t.Errorf("Kit's switch is a %q in %q", s.Kind, s.Group)
+	}
+	if _, err := SettingText(PublishKit, "maybe"); err == nil {
+		t.Error("a switch took maybe")
 	}
 }
 
@@ -660,6 +712,40 @@ func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	}
 	if old, _ := s.Brief(first.ID); old.Day().Format(time.DateOnly) != "2026-12-09" {
 		t.Errorf("the brief left behind is on %v, want 2026-12-09", old.Day())
+	}
+}
+
+// A brief whose email was copied for Substack may have gone out there
+// before the app heard, so when its day is over the next brief starts
+// without the stories it took in, only those queued: nothing is sent
+// twice, report of 18 December 2026.
+func TestABriefCopiedForSubstackKeepsItsStoriesWhenLeftBehind(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", At: at}, {ID: "c", At: at}}
+		b.Stories = []Story{{ID: "in", Items: []string{"a"}, State: StateBrief}, {ID: "waits", Items: []string{"c"}, State: StateQueued}}
+		b.Order = []string{"in"}
+		b.Hand = map[string][]string{StateQueued: {"waits"}}
+		b.Step = StepEmailCopied
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, opened, err := s.BriefToCollect(time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, st := range next.Stories {
+		ids = append(ids, st.ID)
+	}
+	if !opened || !slices.Equal(ids, []string{"waits"}) || !slices.Equal(next.Hand[StateQueued], []string{"waits"}) {
+		t.Errorf("the next brief opened %v with stories %v, Queued %v: want only the queued one", opened, ids, next.Hand[StateQueued])
 	}
 }
 
