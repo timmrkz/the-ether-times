@@ -98,23 +98,14 @@ export function tally(rows: Record<Group, StoryRow[]>): Record<Group, number> {
   return { brief: rows.brief.length, queued: rows.queued.length, "left out": rows["left out"].length };
 }
 
-// What a Today told says of the story id open on the pane: its row, and
-// what Today says of the brief as a whole, without the other stories.
-// The Go side tells Today whole for each story judged or drafted, so
-// the pane reads its story again only when this changed, see #225.
+// What a Today told says of the story id open on the pane: its row,
+// which the Go side makes from all the story holds, its items, its
+// drafts and its research. The Go side tells Today whole for each story
+// judged or drafted, so the pane reads its story again only when its own
+// row changed, see #225. What the pane takes from Today itself, like how
+// many drafts a round writes, it reads from Today as it is drawn.
 export function storyKey(t: Today | null, id: string): string {
-  if (!t) return "";
-  return JSON.stringify([rowOf(t, id) ?? null, { ...t, in_brief: undefined, queued: undefined, left_out: undefined, view: undefined }]);
-}
-
-// What a Today told says of the email: the stories in the brief and
-// what Today says of the brief as a whole. A story judged or drafted
-// outside the brief changes nothing the email shows, so the preview is
-// read again, and its frame kept where it was scrolled, only when this
-// changed, see #225.
-export function briefKey(t: Today | null): string {
-  if (!t) return "";
-  return JSON.stringify({ ...t, queued: undefined, left_out: undefined, view: undefined });
+  return JSON.stringify(rowOf(t, id) ?? null);
 }
 
 // The row of a story, wherever it is in Today.

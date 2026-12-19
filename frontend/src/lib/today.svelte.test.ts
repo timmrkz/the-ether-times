@@ -76,11 +76,16 @@ describe("the open story as Today is told again", () => {
     expect(read).toEqual([]);
   });
 
-  test("the open story drafted, or the brief moved on, reads it again", () => {
-    today.take(brief({ in_brief: [{ ...row("a", "brief"), drafted: true }] }), true);
+  // Drafting after a Collect drafts the stories of the brief, which
+  // changes how long the brief takes to read with each one.
+  test("another story of the brief drafted leaves it, the open story drafted reads it again", () => {
+    const b = brief({ in_brief: [row("a", "brief"), row("b", "brief")] });
+    today.take(b);
+    read.length = 0;
+    today.take({ ...b, in_brief: [row("a", "brief"), { ...row("b", "brief"), drafted: true }], seconds: 40 }, true);
+    expect(read).toEqual([]);
+    today.take({ ...b, in_brief: [{ ...row("a", "brief"), drafted: true }, { ...row("b", "brief"), drafted: true }], seconds: 80 }, true);
     expect(read).toEqual(["a"]);
-    today.take(brief({ in_brief: [{ ...row("a", "brief"), drafted: true }], drafts: 3 }), true);
-    expect(read).toEqual(["a", "a"]);
   });
 
   // The answer to an act reads it whatever came, as an act may change
