@@ -13,9 +13,11 @@ import (
 
 // kraken is Kraken's exchange, read through its public API, which needs
 // no key. It gives only an asset's newest 720 daily candles, about two
-// years, so its history starts there. Its ticker says every product's
-// price at the day's open in one call, so a collection a day after the
-// last asks for no candles at all.
+// years, so its history starts there, and its newest 720 hourly ones,
+// 30 days, so its hours are kept as they come, see hoursDue. Its ticker
+// says every product's price at the day's open and its range of the
+// last 24 hours in one call, so a collection a day after the last asks
+// for no daily candles at all.
 var kraken = site{
 	Address: "https://www.kraken.com",
 	Name:    "Kraken",
@@ -42,7 +44,9 @@ var kraken = site{
 		candles:   krakenCandles,
 		most:      720,
 		opens:     krakenOpensAddress,
-		readOpens: krakenOpens,
+		readTicks: krakenTicks,
+		hours:     krakenHoursFrom,
+		recent:    true,
 		// Kraken names no limit for its public calls, and its own guide
 		// to reading history waits a second between them.
 		every: time.Second,
@@ -68,7 +72,7 @@ func krakenPair(product string) string {
 }
 
 // krakenOpensAddress is the address of the ticker of the products, which
-// says what each opened at today.
+// says what each opened at today and its range of the last 24 hours.
 func krakenOpensAddress(products []string) string {
 	pairs := make([]string, len(products))
 	for i, p := range products {
@@ -82,6 +86,17 @@ func krakenOpensAddress(products []string) string {
 // no end: span holds them to the days asked.
 func krakenCandles(product string, from, _ time.Time) string {
 	u := "https://api.kraken.com/0/public/OHLC?pair=" + url.QueryEscape(krakenPair(product)) + "&interval=1440"
+	if !from.IsZero() {
+		u += "&since=" + strconv.FormatInt(from.Add(-time.Second).Unix(), 10)
+	}
+	return u
+}
+
+// krakenHoursFrom is the address of a product's hourly candles from the
+// hour from on, the newest 720 for none. Kraken gives no more than those,
+// and no end: growHours holds them to the hours asked.
+func krakenHoursFrom(product string, from, _ time.Time) string {
+	u := krakenHours(product)
 	if !from.IsZero() {
 		u += "&since=" + strconv.FormatInt(from.Add(-time.Second).Unix(), 10)
 	}
@@ -159,30 +174,13 @@ func krakenQuotes(ticker, pairs []byte) (map[string]quote, error) {
 	return out, nil
 }
 
-// krakenOpens reads Kraken's ticker of the pairs asked, keyed by their
-// names as asked: the price each product opened at today.
-func krakenOpens(doc []byte) (map[string]float64, error) {
-	ticks, err := krakenTicks(doc)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]float64{}
-	for product, t := range ticks {
-		if t.open > 0 {
-			out[product] = t.open
-		}
-	}
-	if len(out) == 0 {
-		return nil, errors.New("it gives no price a pair opened at")
-	}
-	return out, nil
-}
-
 // A tick is what Kraken's ticker says of a pair: the price it opened at
-// today, its last price and the dollars it traded in the last 24 hours,
-// each 0 where the ticker gives none.
+// today, its last price, the dollars it traded in the last 24 hours and
+// its lowest and highest price in them, each 0 where the ticker gives
+// none.
 type tick struct {
 	open, last, volume float64
+	low, high          float64
 }
 
 // krakenTicks reads Kraken's ticker of the pairs asked, keyed by their
@@ -192,6 +190,8 @@ func krakenTicks(doc []byte) (map[string]tick, error) {
 		Open   string   `json:"o"`
 		Last   []string `json:"c"`
 		Volume []string `json:"v"`
+		Low    []string `json:"l"`
+		High   []string `json:"h"`
 	}
 	if err := krakenAnswer(doc, &ticks); err != nil {
 		return nil, err
@@ -213,6 +213,13 @@ func krakenTicks(doc []byte) (map[string]tick, error) {
 		if len(t.Volume) > 1 {
 			if x, ok := krakenNumber(t.Volume[1]); ok {
 				k.volume = x * k.last
+			}
+		}
+		if len(t.Low) > 1 && len(t.High) > 1 {
+			lo, ok1 := krakenNumber(t.Low[1])
+			hi, ok2 := krakenNumber(t.High[1])
+			if ok1 && ok2 && hi >= lo {
+				k.low, k.high = lo, hi
 			}
 		}
 		out[strings.TrimSuffix(name, "/USD")+"-USD"] = k
