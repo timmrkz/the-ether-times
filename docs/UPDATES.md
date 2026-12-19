@@ -485,6 +485,13 @@ wrote, the job `app` of `mac-nightly.yml` checks with Apple's own
 `codesign --verify --strict`, see `hardened_real_darwin_test.go`. A pull
 request that changes the signing starts it on its branch.
 
+Each part is signed with a time stamp from Apple's server, which misses
+a request now and then: three builds in four days of December 2026 were
+left unsigned by one miss. So a part whose time stamp alone
+failed is signed once more, after a pause as long as the failed try
+took, and the run says so in a warning. A second miss in a row fails the
+build, since Apple's server is then down.
+
 The build to update to still needs a Mac. From 30 November 2026
 GitHub's Apple silicon Macs often kept a job waiting, and GitHub said on
 each such job that they queue for want of capacity. On 9 and 10 December 2026, 14 of 40 jobs on the Apple silicon

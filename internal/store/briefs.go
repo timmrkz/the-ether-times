@@ -507,6 +507,9 @@ func (b *Brief) fill() {
 	// in the brief, as it stood when the brief was made.
 	for i := range b.Stories {
 		st := &b.Stories[i]
+		if st.Items == nil {
+			st.Items = []string{}
+		}
 		if st.State == "" && st.Default == defaultPicked {
 			st.State = StateBrief
 		}

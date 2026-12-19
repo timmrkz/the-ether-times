@@ -43,7 +43,7 @@ type forum struct {
 	asked []string
 }
 
-func serve(t *testing.T) *forum {
+func serve(t testing.TB) *forum {
 	t.Helper()
 	f := &forum{}
 	f.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -258,6 +258,112 @@ func TestRecognise(t *testing.T) {
 	} {
 		if got, err := Recognise(in); err != nil || got != want {
 			t.Errorf("Recognise(%q) = %q, %v, want %q", in, got, err, want)
+		}
+	}
+}
+
+// pages serves a forum's list by creation, a page from each fixture in
+// turn, and counts what it was asked, the topics of the list too.
+func pages(t *testing.T, fixtures ...string) (*forum, *[]string) {
+	t.Helper()
+	f := &forum{}
+	var lists []string
+	f.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.asked = append(f.asked, r.URL.Path)
+		if r.URL.Path != "/latest.json" {
+			http.NotFound(w, r)
+			return
+		}
+		lists = append(lists, r.URL.RawQuery)
+		if r.URL.Query().Get("order") != "created" {
+			http.Error(w, "not by creation", http.StatusBadRequest)
+			return
+		}
+		page := 0
+		if p := r.URL.Query().Get("page"); p != "" {
+			page = int(p[0] - '0')
+		}
+		if page >= len(fixtures) {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("ETag", `"p1"`)
+		_, _ = w.Write(fixture(t, fixtures[page]))
+	}))
+	t.Cleanup(f.Close)
+	return f, &lists
+}
+
+// A busy forum with more new topics than one page holds loses none of
+// them: the list is asked by when each topic started, and page after
+// page until one reaches back to the cursor, issue 217. Asked by
+// activity, replies to old topics pushed a new one off the only page.
+func TestABusyForumIsReadBackToTheCursor(t *testing.T) {
+	f, lists := pages(t, "created-0.json", "created-1.json")
+	src := f.source("")
+	src.Cursor = sources.Cursor{After: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}.String()
+	res, err := Reader{Client: f.client()}.Read(context.Background(), sources.Request{Source: src, Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, it := range res.Items {
+		titles = append(titles, it.Title)
+	}
+	want := []string{"Topic 102", "Topic 103", "Topic 104", "Topic 105"}
+	if strings.Join(titles, ",") != strings.Join(want, ",") {
+		t.Errorf("topics %q, want %q: each new one once, oldest first, none from before the cursor", titles, want)
+	}
+	if got := strings.Join(*lists, " "); got != "order=created order=created&page=1" {
+		t.Errorf("asked the list %q, want two pages by creation and no further than the cursor", got)
+	}
+	if c := sources.ParseCursor(res.Cursor); !c.After.Equal(time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("cursor after %v, want the newest topic read", c.After)
+	}
+}
+
+// More new topics than one read fetches the first posts of leave the
+// rest for the next collection, which then reads the list again rather
+// than hear it is unchanged and wait for the forum to change.
+func TestTopicsLeftForTheNextReadAreNotHiddenByThe304(t *testing.T) {
+	f, _ := pages(t, "created-many.json")
+	res, err := Reader{Client: f.client()}.Read(context.Background(), sources.Request{Source: f.source(""), Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != MaxTopics {
+		t.Fatalf("%d items, want %d", len(res.Items), MaxTopics)
+	}
+	if c := sources.ParseCursor(res.Cursor); c.Validators != (sources.Validators{}) {
+		t.Errorf("cursor %q keeps the list's ETag, so the topic left over would wait on a 304", res.Cursor)
+	}
+}
+
+// A forum that answers every page with the first ends the read at its
+// second page, rather than keep Collect reading for ever.
+func TestAForumThatIgnoresThePageEndsTheRead(t *testing.T) {
+	f, lists := pages(t, "created-0.json", "created-0.json", "created-0.json")
+	src := f.source("")
+	src.Cursor = sources.Cursor{After: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}.String()
+	res, err := Reader{Client: f.client()}.Read(context.Background(), sources.Request{Source: src, Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 3 || len(*lists) != 2 {
+		t.Errorf("%d items from %d pages, want the 3 topics once, from 2 pages", len(res.Items), len(*lists))
+	}
+}
+
+// A read of a forum whose new topics fit on one page, the usual day,
+// which asks the list once and each new topic's first post.
+func BenchmarkReadForum(b *testing.B) {
+	f := serve(b)
+	r := Reader{Client: f.client()}
+	for b.Loop() {
+		if _, err := r.Read(context.Background(), sources.Request{Source: f.source(""), Since: since}); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

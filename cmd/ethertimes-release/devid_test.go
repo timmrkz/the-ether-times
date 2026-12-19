@@ -42,6 +42,11 @@ type fakeRcodesign struct {
 	as, inner string
 	// failOn makes the command whose last argument ends with it fail.
 	failOn string
+	// missOn makes the command whose last argument ends with it fail the
+	// way rcodesign does when Apple's time-stamp server fails, misses
+	// times.
+	missOn string
+	misses int
 	// certs, when set, are the certificates it signs with, which puts a
 	// CMS blob in each signature, with a time that is new on each
 	// signing, as Apple's codesign and rcodesign do. stamps counts the
@@ -75,6 +80,10 @@ func (m *fakeRcodesign) sign(args ...string) ([]byte, error) {
 	target := args[len(args)-1]
 	if m.failOn != "" && strings.HasSuffix(target, m.failOn) {
 		return nil, errors.New("rcodesign failed")
+	}
+	if m.missOn != "" && strings.HasSuffix(target, m.missOn) && m.misses > 0 {
+		m.misses--
+		return nil, errors.New("rcodesign " + filepath.Base(target) + ": exit status 1\nerror: Time-Stamp Protocol error: HTTP error: error sending request for url (http://timestamp.apple.com/ts01)")
 	}
 	p := speech
 	p.ident = strings.TrimSuffix(filepath.Base(target), ".dylib")
@@ -831,5 +840,74 @@ func TestAP12RcodesignCannotReadIsSaidSo(t *testing.T) {
 	}
 	if len(m.commands) > 0 {
 		t.Errorf("it still ran rcodesign %q", m.commands[0])
+	}
+}
+
+// Apple's time-stamp server misses a request now and then, and one miss
+// left a whole build unsigned, issue 198. A part whose time stamp
+// failed once is signed again, after a pause as long as the failed try
+// took. A second miss in a row, or any other failure, still fails.
+//
+// On the real disk: rcodesign's stand-in writes the files it signs.
+func TestAPartIsSignedAgainWhenOnlyItsTimeStampFailed(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		m             fakeRcodesign
+		signs, pauses int
+		fails         bool
+	}{
+		{"one miss", fakeRcodesign{missOn: "libonnxruntime.dylib", misses: 1}, 6, 1, false},
+		{"one miss of the app", fakeRcodesign{missOn: ".app", misses: 1}, 6, 1, false},
+		{"two misses", fakeRcodesign{missOn: "libonnxruntime.dylib", misses: 2}, 2, 1, true},
+		{"another failure", fakeRcodesign{failOn: "libonnxruntime.dylib"}, 1, 0, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := c.m
+			m.flags, m.microphone = flagRuntime, true
+			d := signerOf(&m)
+			at := time.Date(2026, 12, 17, 21, 40, 0, 0, time.UTC)
+			d.now = func() time.Time { at = at.Add(3 * time.Second); return at }
+			var pauses []time.Duration
+			d.wait = func(p time.Duration) { pauses = append(pauses, p) }
+			err := d.signApp(bundle(t))
+			if (err != nil) != c.fails {
+				t.Fatalf("signing gave %v, want failing %v", err, c.fails)
+			}
+			if len(m.commands) != c.signs {
+				t.Errorf("rcodesign ran %d times, want %d: %q", len(m.commands), c.signs, m.signed())
+			}
+			if len(pauses) != c.pauses {
+				t.Errorf("paused %d times, want %d", len(pauses), c.pauses)
+			}
+			for _, p := range pauses {
+				if p != 3*time.Second {
+					t.Errorf("paused %v, want the 3s the failed try took", p)
+				}
+			}
+		})
+	}
+}
+
+// A signing without Apple's time stamp, the test on a Mac, has no time
+// stamp to miss, so a failure that reads like one is not tried again.
+//
+// On the real disk: rcodesign's stand-in writes the files it signs.
+func TestTheWarningSaysWhyTheTimeStampFailed(t *testing.T) {
+	err := errors.New("rcodesign libonnxruntime.dylib: exit status 1\nerror: Time-Stamp Protocol error: HTTP error: error sending request")
+	if got := stampLine(err); got != "error: Time-Stamp Protocol error: HTTP error: error sending request" {
+		t.Errorf("warning says %q, want rcodesign's reason", got)
+	}
+}
+
+func TestASigningWithoutATimeStampIsNotTriedAgain(t *testing.T) {
+	m := fakeRcodesign{flags: flagRuntime, microphone: true, missOn: "libonnxruntime.dylib", misses: 1}
+	d := signerOf(&m)
+	d.timestamp = false
+	d.wait = func(time.Duration) { t.Error("it paused to sign again") }
+	if err := d.signApp(bundle(t)); err == nil {
+		t.Error("a failed signing without a time stamp passed")
+	}
+	if len(m.commands) != 1 {
+		t.Errorf("rcodesign ran %d times, want 1", len(m.commands))
 	}
 }
