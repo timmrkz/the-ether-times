@@ -185,6 +185,13 @@ func Passing(err error) bool {
 	return errors.As(err, new(*brokeError))
 }
 
+// Refused says the source answered a request it would not take, a 400,
+// which asking the same again cannot pass.
+func Refused(err error) bool {
+	var status *statusError
+	return errors.As(err, &status) && status.code == http.StatusBadRequest
+}
+
 // Call is one request to a source.
 type Call struct {
 	// Method is GET when empty. A search API is asked with a POST.

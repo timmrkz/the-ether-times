@@ -128,7 +128,7 @@ func TestTheFilesAreWrittenAndReadFromSeveralGoroutines(t *testing.T) {
 			for i := range each {
 				if err := s.Update(func(d *Data) error {
 					d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: fmt.Sprintf("@a%d_%d", g, i)})
-					return d.Spend(PaidX, 5000, c.now())
+					return d.Paid(PaidX, 5000, 0, c.now())
 				}); err != nil {
 					t.Error(err)
 				}
@@ -415,25 +415,30 @@ func TestABriefThatCannotBeReadIsStillGivenAsItIs(t *testing.T) {
 	}
 }
 
-func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
+// Money paid is counted whatever the budget says: a budget lowered
+// under what the month spent, then a call paid, shows every dollar,
+// issue 218. A new month starts from nothing.
+func TestMoneyPaidIsCountedPastTheBudget(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SetSetting(XBudget, json.RawMessage(`1`), c.now()); err != nil {
+		if err := d.Paid(PaidX, 30*Micros, 0, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 990_000, c.now()); err != nil {
+		if err := d.SetSetting(XBudget, json.RawMessage(`20`), c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 20_000, c.now()); !errors.Is(err, ErrOverBudget) {
-			t.Errorf("a call past the budget gave %v", err)
+		if err := d.Paid(PaidX, 5*Micros, 0, c.now()); err != nil {
+			t.Errorf("money paid past the budget was refused: %v", err)
 		}
-		if got := d.SpentIn(PaidX, c.now()); got != 990_000 {
-			t.Errorf("a refused call was counted: %d", got)
+		if got := d.SpentIn(PaidX, c.now()); got != 35*Micros {
+			t.Errorf("the month spent %d, want 35000000, every dollar paid", got)
 		}
-		// A new month starts from nothing.
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 20_000, next); err != nil {
-			t.Errorf("the next month refused a call: %v", err)
+		if err := d.Paid(PaidX, 20_000, 0, next); err != nil {
+			return err
+		}
+		if got := d.SpentIn(PaidX, next); got != 20_000 {
+			t.Errorf("the next month spent %d, want 20000", got)
 		}
 		return nil
 	})
@@ -447,17 +452,17 @@ func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
 func TestWhatIsPaidOnceIsCountedApart(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SpendOnce(PaidX, 10_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 10_000, 10_000, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 5_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, c.now()); err != nil {
 			return err
 		}
 		if spent, once := d.SpentIn(PaidX, c.now()), d.OnceIn(PaidX, c.now()); spent != 15_000 || once != 10_000 {
 			t.Errorf("spent %d, %d once, want 15000 and 10000", spent, once)
 		}
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 5_000, next); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, next); err != nil {
 			return err
 		}
 		if once := d.OnceIn(PaidX, next); once != 0 {
@@ -481,6 +486,10 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		{XBudget, `1.5`},
 		{EditorialBrief, `"  "`},
 		{"no_such_setting", `1`},
+		{PublishSubstack, `"yes"`},
+		{SubstackAddress, `"http://theethertimes.substack.com"`},
+		{SubstackAddress, `"theethertimes.substack.com/p/one"`},
+		{SubstackAddress, `"localhost"`},
 	} {
 		if err := d.SetSetting(bad.key, json.RawMessage(bad.value), at); err == nil {
 			t.Errorf("%s took %s", bad.key, bad.value)
@@ -491,6 +500,54 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 	}
 	if _, kept := d.Settings["draft_variants"]; kept {
 		t.Error("a value equal to the default was kept as a change")
+	}
+}
+
+// A Substack address is kept as its host, however it was typed, so the
+// app builds every page and the feed from one form.
+func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
+	var d Data
+	d.fill()
+	for typed, want := range map[string]string{
+		"theethertimes.substack.com":            "theethertimes.substack.com",
+		" https://TheEtherTimes.substack.com/ ": "theethertimes.substack.com",
+		"the-ether-times.com":                   "the-ether-times.com",
+		"":                                      "",
+	} {
+		if err := d.SetSetting(SubstackAddress, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(SubstackAddress); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// A place to publish to is a switch: typed on or off in Settings, it is
+// kept as true or false, and Kit is on and Substack off until Tim says.
+func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
+	var d Data
+	d.fill()
+	if !d.On(PublishKit) || d.On(PublishSubstack) {
+		t.Fatalf("Kit on %v, Substack on %v at first, want Kit alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	for key, typed := range map[string]string{PublishSubstack: "true", PublishKit: "false"} {
+		v, err := SettingText(key, typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.SetSetting(key, v, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.On(PublishKit) || !d.On(PublishSubstack) {
+		t.Errorf("switched: Kit on %v, Substack on %v, want Substack alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	if s, _ := d.Setting(PublishKit); s.Kind != "switch" || s.Group != GroupPublish {
+		t.Errorf("Kit's switch is a %q in %q", s.Kind, s.Group)
+	}
+	if _, err := SettingText(PublishKit, "maybe"); err == nil {
+		t.Error("a switch took maybe")
 	}
 }
 
@@ -517,6 +574,51 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 	}
 	if next.ID == first.ID || !next.Window.From.Equal(end) {
 		t.Errorf("after it went out: %s from %v, want a new brief from %v", next.ID, next.Window.From, end)
+	}
+}
+
+// A brief folder left without its file, the app quit between making the
+// folder and writing into it, is no brief: Collect still opens the day's
+// brief, that day and days later, issue 232.
+func TestAFolderWithoutItsBriefIsNoBrief(t *testing.T) {
+	s, files, c := open(t)
+	// 17:00 UTC is 18:00 in Berlin, 9 December.
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.MkdirAll("/app/briefs/2026-12-10", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{first.ID}) {
+		t.Fatalf("the briefs are %v, want only %s, not the empty folder", ids, first.ID)
+	}
+	for _, at := range []struct {
+		now  time.Time
+		want string
+	}{
+		// The day of the empty folder, then two days later.
+		{time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC), "2026-12-10"},
+		{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), "2026-12-12"},
+	} {
+		next, opened, err := s.BriefToCollect(at.now)
+		if err != nil {
+			t.Fatalf("Collect on %s failed: %v", at.want, err)
+		}
+		if !opened || next.ID != at.want {
+			t.Fatalf("Collect on %s gave %s, opened %v: want a new brief %s", at.want, next.ID, opened, at.want)
+		}
+		if _, err := s.Brief(next.ID); err != nil {
+			t.Fatalf("the brief %s Collect opened cannot be read: %v", next.ID, err)
+		}
+		// The next day's Collect starts a new brief from this one.
+		if err := s.UpdateBrief(next.ID, func(b *Brief) error { b.Link = "https://example.com/" + b.ID; return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -601,6 +703,40 @@ func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	}
 	if old, _ := s.Brief(first.ID); old.Day().Format(time.DateOnly) != "2026-12-09" {
 		t.Errorf("the brief left behind is on %v, want 2026-12-09", old.Day())
+	}
+}
+
+// A brief whose email was copied for Substack may have gone out there
+// before the app heard, so when its day is over the next brief starts
+// without the stories it took in, only those queued: nothing is sent
+// twice, report of 18 December 2026.
+func TestABriefCopiedForSubstackKeepsItsStoriesWhenLeftBehind(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", At: at}, {ID: "c", At: at}}
+		b.Stories = []Story{{ID: "in", Items: []string{"a"}, State: StateBrief}, {ID: "waits", Items: []string{"c"}, State: StateQueued}}
+		b.Order = []string{"in"}
+		b.Hand = map[string][]string{StateQueued: {"waits"}}
+		b.Step = StepEmailCopied
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, opened, err := s.BriefToCollect(time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, st := range next.Stories {
+		ids = append(ids, st.ID)
+	}
+	if !opened || !slices.Equal(ids, []string{"waits"}) || !slices.Equal(next.Hand[StateQueued], []string{"waits"}) {
+		t.Errorf("the next brief opened %v with stories %v, Queued %v: want only the queued one", opened, ids, next.Hand[StateQueued])
 	}
 }
 

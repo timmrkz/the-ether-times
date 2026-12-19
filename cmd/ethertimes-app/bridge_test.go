@@ -360,6 +360,11 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// every link of the brief answers.
 	s.service = &fakeKit{}
 	s.getLink = func(context.Context, string) error { return nil }
+	// Substack stood in for: the clipboard takes what it is given, a new
+	// post opens nowhere, and the feed shows no post, so Mark sent asks.
+	s.clipboard = func(string) bool { return true }
+	s.richClipboard = func(string, string) bool { return true }
+	s.substackFeed = &substackFeed{}
 	// A walk reads no page a note links to, so the pane says it did not.
 	s.pages = func(context.Context, string) (istore.Linked, error) {
 		return istore.Linked{}, errors.New("the walk reads no page")

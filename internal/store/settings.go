@@ -27,6 +27,9 @@ const (
 	GroupBudgets = "budgets"
 	// GroupBrief holds when the brief goes out and how long it is.
 	GroupBrief = "brief"
+	// GroupPublish holds the places the brief goes out to, each switched
+	// on or off, with what each needs.
+	GroupPublish = "publish"
 	// GroupEditor holds the editorial brief and the house style the
 	// language model reads, and how many drafts it writes.
 	GroupEditor = "editor"
@@ -45,9 +48,23 @@ const (
 	EditorialBrief = "editorial_brief"
 	// HouseStyle says how a blurb is written.
 	HouseStyle = "house_style"
+	// ReaderKnows is the words the reader knows, which a draft never
+	// explains.
+	ReaderKnows = "reader_knows"
 	// ResearchQuestions are the questions research serves on a story,
 	// one a line, see internal/research.
 	ResearchQuestions = "research_questions"
+	// PublishKit and PublishSubstack switch each place the brief goes
+	// out to on or off, every place on at once, as Tim chose on 18
+	// December 2026. Kit takes the brief by its API. Substack has no way
+	// for an app to post, so the brief is handed to it by the clipboard,
+	// see internal/publish. SubstackAddress is the address of the
+	// publication on Substack, its host alone.
+	PublishKit      = "publish_kit"
+	PublishSubstack = "publish_substack"
+	SubstackAddress = "substack_address"
+	// KitTestTag is the tag in Kit a test email goes to.
+	KitTestTag = "kit_test_tag"
 )
 
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
@@ -62,6 +79,15 @@ const DefaultEditorialBrief = `The Ether Times is a daily email that explains wh
 // DefaultHouseStyle is the house style until Tim writes their own, from
 // the spec of 9 December 2026.
 const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.`
+
+// DefaultReaderKnows is the words a draft never explains until Tim
+// writes his own. Told to explain every term, the drafts explained USDT
+// and stablecoins to a reader Tim asked them to stop explaining to,
+// 14 December 2026, and left the story's hard idea unsaid, issue 204.
+// Tim added DEXs, AMMs, layer 2s, rollups and tokens on 19 December
+// 2026. Words like TVL or staking stay off it, so they are still
+// explained when a story turns on them.
+const DefaultReaderKnows = `ETH, Ethereum, Bitcoin, crypto, blockchains, tokens, stablecoins like USDT and USDC, crypto exchanges, DEXs, AMMs, wallets, layer 2s (L2s), rollups`
 
 // DefaultResearchQuestions are the questions research serves until Tim
 // writes his own, one a line, in the order they are served. Each was
@@ -102,10 +128,14 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
-	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},
+	{PublishKit, "true", "Publish emails every subscriber through Kit", GroupPublish},
+	{KitTestTag, `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupPublish},
+	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
+	{SubstackAddress, `""`, "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", GroupPublish},
 	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
+	{ReaderKnows, mustJSON(DefaultReaderKnows), "Words the reader knows, which a draft never explains. A draft explains only the one new idea its story turns on. Empty to have every other term explained or left out", GroupEditor},
 	{ResearchQuestions, mustJSON(DefaultResearchQuestions), "The questions research answers on a story, one a line, the first served first. Each question adds about two pages to a run. Research also asks up to three of the story's own, and your note on a story first", GroupEditor},
 	{"subject", mustJSON(DefaultSubject), "The subject line of the newsletter, what a reader sees in the inbox. {headline} is the first story's headline, {number} the brief's number, {day}, {weekday} and {date} the day it goes out and {minutes} its reading time. The subject field on Preview changes it for one brief", GroupBrief},
 	{"masthead", mustJSON(DefaultMasthead), "The heading at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
@@ -136,7 +166,8 @@ type Setting struct {
 	Value       json.RawMessage `json:"value"`
 	Description string          `json:"description"`
 	UpdatedAt   time.Time       `json:"updated_at,omitzero"`
-	// Kind is number or text, so the window picks the field that fits.
+	// Kind is number, text or switch, so the window picks the field that
+	// fits.
 	Kind string `json:"kind"`
 	// Group is the part of Settings it sits in, see Default.Group.
 	Group string `json:"group"`
@@ -150,10 +181,13 @@ func (d *Data) AllSettings() []Setting {
 	out := make([]Setting, 0, len(Defaults))
 	for _, def := range Defaults {
 		s := Setting{Key: def.Key, Value: json.RawMessage(def.Value), Description: def.Description, Kind: "text", Group: def.Group}
-		if kindOf(s.Value) == "number" {
+		switch kindOf(s.Value) {
+		case "number":
 			s.Kind = "number"
 			least := 0
 			s.Min = &least
+		case "yes or no":
+			s.Kind = "switch"
 		}
 		if v, ok := d.Settings[def.Key]; ok {
 			s.Value, s.UpdatedAt = v.Value, v.UpdatedAt
@@ -174,13 +208,22 @@ func (d *Data) Setting(key string) (Setting, bool) {
 }
 
 // SettingText is a setting as Tim typed it, read by the kind of its
-// default: a number, with a comma or a full stop, or text as it is.
+// default: a number, with a comma or a full stop, a switch, true or
+// false, or text as it is.
 func SettingText(key, text string) (json.RawMessage, error) {
 	def, ok := defaultOf(key)
 	if !ok {
 		return nil, fmt.Errorf("there is no setting %s", key)
 	}
-	if kindOf(json.RawMessage(def.Value)) != "number" {
+	switch kindOf(json.RawMessage(def.Value)) {
+	case "yes or no":
+		on, err := strconv.ParseBool(strings.TrimSpace(text))
+		if err != nil {
+			return nil, errors.New("this is on or off")
+		}
+		return json.RawMessage(strconv.FormatBool(on)), nil
+	case "number":
+	default:
 		return json.RawMessage(mustJSON(text)), nil
 	}
 	n, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(text), ",", ".", 1), 64)
@@ -217,6 +260,16 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return fmt.Errorf("%q is no time of day like 13:00", text)
 		}
 		value = json.RawMessage(mustJSON(at.Format("15:04")))
+	case SubstackAddress:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		host, err := SubstackHost(text)
+		if err != nil {
+			return err
+		}
+		value = json.RawMessage(mustJSON(host))
 	}
 	if kindOf(value) == "number" {
 		var n float64
@@ -237,6 +290,33 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 	}
 	d.Settings[key] = SettingValue{Value: compact.Bytes(), UpdatedAt: at}
 	return nil
+}
+
+// SubstackHost is the host of a publication's address as it was typed,
+// with or without https:// and a slash at its end, in lower case, ""
+// for none. An address with a path, a port, a scheme other than https
+// or no dot in its host is refused, since the app opens pages under it
+// and reads its feed.
+func SubstackHost(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", nil
+	}
+	wrong := fmt.Errorf("%q is no address like theethertimes.substack.com", text)
+	rest, ok := strings.CutPrefix(strings.ToLower(text), "https://")
+	if !ok && strings.Contains(text, "://") {
+		return "", wrong
+	}
+	host := strings.TrimSuffix(rest, "/")
+	if host == "" || !strings.Contains(host, ".") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") {
+		return "", wrong
+	}
+	for _, r := range host {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-') {
+			return "", wrong
+		}
+	}
+	return host, nil
 }
 
 func kindOf(raw json.RawMessage) string {
@@ -278,6 +358,13 @@ func (d *Data) Float(key string) float64 {
 		return 0
 	}
 	return f
+}
+
+// On is a setting switched on or off, false for one that is no switch.
+func (d *Data) On(key string) bool {
+	s, _ := d.Setting(key)
+	var on bool
+	return json.Unmarshal(s.Value, &on) == nil && on
 }
 
 // Text gives a setting that is text.

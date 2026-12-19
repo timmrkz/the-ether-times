@@ -18,8 +18,14 @@
   // test picked on its arrow, see Publish.svelte, and the head says when
   // the last went.
   //
+  // With Substack switched on in Settings, a copy button shows at the end
+  // of the subject and in the top right corner of the email while the
+  // pointer is on either, for a new post on Substack, which lets no app
+  // post, as Tim asked on 18 December 2026. It says it copied in the same
+  // frame, as the copy on Updates does.
+  //
   // Everything here is what the brief says, so the pane is data-private.
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { out, stepWords, wentWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
@@ -127,11 +133,37 @@
   // to that one script, by a nonce made here that the email cannot know,
   // and to no network but its pictures, so a slip in how Go escapes the
   // email would still run nothing.
+  //
+  // A click in the frame gives it the keyboard, and the keys pressed in
+  // it never reach the app's, so J, K, P, Z and Escape did nothing until
+  // a click outside it, issue 229. So the script says each click, and
+  // the app takes the keyboard back, the way a pressed button lets go of
+  // it, see letButtonGo in App.svelte. A click that leaves words selected
+  // leaves the keyboard in the frame, so Cmd+C copies them.
+  //
+  // The same script says when the pointer comes onto the email and leaves
+  // it, for the copy button in its corner: the pointer on a frame was no
+  // :hover of what holds it in Chromium, found by the walk on 18 December
+  // 2026.
   let frame = $state<HTMLIFrameElement>();
   const OPEN = "ethertimes-open";
+  const CLICKED = "ethertimes-clicked";
+  const POINTER = "ethertimes-pointer";
+  let onMail = $state(false);
   function heard(e: MessageEvent) {
     if (!frame || e.source !== frame.contentWindow) return;
-    const d = e.data as { kind?: unknown; link?: unknown } | null;
+    const d = e.data as { kind?: unknown; link?: unknown; on?: unknown } | null;
+    if (d?.kind === CLICKED) {
+      // blur lets go of the frame by the standard. Should an engine keep
+      // the keyboard there all the same, the app's window takes it.
+      if (document.activeElement === frame) frame.blur();
+      if (document.activeElement === frame) window.focus();
+      return;
+    }
+    if (d?.kind === POINTER && typeof d.on === "boolean") {
+      onMail = d.on;
+      return;
+    }
     if (d?.kind !== OPEN || typeof d.link !== "string") return;
     api.openLink(d.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
   }
@@ -139,7 +171,7 @@
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
-  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")})<\/script>`;
+  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a){e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")}var s=getSelection();if(!s||s.isCollapsed)parent.postMessage({kind:"${CLICKED}"},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
   // The email as a page of the pane, not a box in it, as Tim asked, 12
   // December 2026: no frame round it, the pane's own colour under it, no
   // room of its own round it, and its column the width of the pane, so
@@ -188,6 +220,17 @@
   );
   // The test sent last is the newest brief's, so an earlier brief does
   // not say it.
+  const substack = $derived(!!preview.now?.places.substack && !today.now?.earlier && !out(preview.now.step, preview.now.link));
+  let copied = $state<"" | "subject" | "email">("");
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(copiedTimer));
+  async function copy(what: "subject" | "email") {
+    copied = what;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = ""), 1500);
+    if (!(await preview.copy(what))) copied = "";
+  }
+
   const tested = $derived(
     preview.tested && !today.now?.earlier ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
@@ -208,20 +251,46 @@
   </button>
 </div>
 <div class="body">
-  <label class="subject">
-    <span class="what">Subject</span>
-    <input
-      bind:this={title}
-      aria-label="Subject"
-      readonly={today.readOnly}
-      spellcheck="true"
-      oninput={changed}
-      onblur={left}
-      onkeydown={key}
-    />
-  </label>
+  <div class="subject">
+    <label class="line">
+      <span class="what">Subject</span>
+      <input
+        bind:this={title}
+        aria-label="Subject"
+        readonly={today.readOnly}
+        spellcheck="true"
+        oninput={changed}
+        onblur={left}
+        onkeydown={key}
+      />
+    </label>
+    {#if substack}
+      <button
+        class="quiet copy"
+        class:away={onMail}
+        class:copied={copied === "subject"}
+        aria-label={copied === "subject" ? "Copied" : "Copy the subject"}
+        onclick={() => copy("subject")}
+        >{#if copied === "subject"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
+      >
+    {/if}
+  </div>
   {#if p && faces}
-    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge)}></iframe>
+    <div class="mail">
+      <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge)}></iframe>
+      {#if substack}
+        <!-- The same button as the subject's, a copy icon that turns
+             into a check, with no words, as Tim asked on 18 December 2026. -->
+        <button
+          class="quiet copy corner"
+          class:shown={onMail}
+          class:copied={copied === "email"}
+          aria-label={copied === "email" ? "Copied" : "Copy the email"}
+          onclick={() => copy("email")}
+          >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
+        >
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -275,6 +344,60 @@
     gap: 10px;
     height: var(--control-h);
     box-shadow: inset 0 -1px var(--line);
+  }
+
+  .subject .line {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* The copy buttons for Substack show while the pointer is on what they
+     copy, or the keyboard is on them, and take no room from it: the
+     subject's sits at the end of its line, the email's over its top right
+     corner. */
+  .copy {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--control-h) - 2px);
+    height: calc(var(--control-h) - 2px);
+    padding: 0;
+    color: var(--muted);
+    opacity: 0;
+  }
+
+  .subject:hover .copy:not(.away),
+  .copy:focus-visible,
+  .copy.copied {
+    opacity: 1;
+  }
+
+  .copy.copied {
+    color: var(--ok);
+  }
+
+  .mail {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+  }
+
+  .copy.corner {
+    position: absolute;
+    top: var(--gap);
+    right: 0;
+  }
+
+  .mail:hover .copy.corner,
+  .copy.corner.shown,
+  .copy.corner:hover {
+    opacity: 1;
   }
 
   /* The keyboard in the subject lights its line, no ring round it, the

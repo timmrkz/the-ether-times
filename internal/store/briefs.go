@@ -373,6 +373,11 @@ type Brief struct {
 	// brief that went out shows the subject and the email its readers
 	// got, whatever Settings says since.
 	Sent *Email `json:"sent,omitempty"`
+	// Threads are the brief told post by post on a social network, one
+	// for each network the app was signed in to when Publish was
+	// pressed, posted once the email went out, see internal/publish's
+	// Share.
+	Threads []Thread `json:"threads,omitempty"`
 	// Checks is what the checks before publishing found, see brief.Check.
 	Checks []Check `json:"checks,omitempty"`
 	Note   string  `json:"note,omitempty"`
@@ -386,6 +391,43 @@ type Email struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
 	Cap     int    `json:"cap,omitempty"`
+	// Markdown is the email's text as it was copied for Substack, what
+	// the decision log keeps once it is marked sent, empty for a brief
+	// sent through Kit, whose log line is written at the send.
+	Markdown string `json:"markdown,omitempty"`
+}
+
+// Thread is the brief as a thread of posts on one network, as the
+// texts were when Publish was pressed. Failed is why posting stopped,
+// empty while it has not.
+type Thread struct {
+	Network string       `json:"network"`
+	Posts   []ThreadPost `json:"posts"`
+	Failed  string       `json:"failed,omitempty"`
+}
+
+// ThreadPost is one post of a thread. Asked is written before the call
+// that posts it and ID after, so a post asked for with no ID is looked
+// for before it is posted again, and nothing is posted twice. Text is
+// as long as an account that pays for long posts may post, and Short
+// the post as every account may, empty when Text is that already: the
+// thread takes Short in place of Text once the network refuses a post
+// as too long.
+type ThreadPost struct {
+	Text  string `json:"text"`
+	Short string `json:"short,omitempty"`
+	Asked bool   `json:"asked,omitempty"`
+	ID    string `json:"id,omitempty"`
+}
+
+// Posted says whether every post of t has its ID.
+func (t Thread) Posted() bool {
+	for _, p := range t.Posts {
+		if p.ID == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // How far publishing a brief got, Brief.Step. Each is written before the
@@ -404,6 +446,11 @@ const (
 	// that went out.
 	StepScheduled = "scheduled"
 	StepSent      = "sent"
+	// StepEmailCopied is a brief whose email was copied for a service
+	// with no way for an app to post, Substack, which Sent keeps as it
+	// was copied. It is not out, since only the service knows whether
+	// it went, see Publisher.MarkSent in internal/publish.
+	StepEmailCopied = "email copied"
 )
 
 // Check is one check before publishing and what it found, see the spec's
@@ -509,16 +556,30 @@ func (s *Store) Briefs() ([]string, error) {
 	return s.briefIDs()
 }
 
+// briefIDs lists the folders that hold a brief's file. A folder without
+// one is no brief: the app quit between making it and writing into it,
+// and the next brief of its day is written into it, issue 232.
 func (s *Store) briefIDs() ([]string, error) {
-	entries, err := afero.ReadDir(s.files, filepath.Join(s.dir, BriefsDir))
+	dir := filepath.Join(s.dir, BriefsDir)
+	entries, err := afero.ReadDir(s.files, dir)
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
 	for _, e := range entries {
-		if e.IsDir() && briefID.MatchString(e.Name()) {
-			ids = append(ids, e.Name())
+		if !e.IsDir() || !briefID.MatchString(e.Name()) {
+			continue
 		}
+		if _, ok := s.index[e.Name()]; !ok {
+			has, err := afero.Exists(s.files, filepath.Join(dir, e.Name(), BriefFile))
+			if err != nil {
+				return nil, err
+			}
+			if !has {
+				continue
+			}
+		}
+		ids = append(ids, e.Name())
 	}
 	// A date sorts by its text. A second brief of a day, -2, after the
 	// first, which has no number.

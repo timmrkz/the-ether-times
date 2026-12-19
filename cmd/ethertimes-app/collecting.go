@@ -96,6 +96,10 @@ type collecting struct {
 	// changed is told when that work changed the stories, and when a
 	// collection opened a new brief.
 	changed func()
+	// handed marks the brief sent before a collection when Tim sent it
+	// from Substack and never pressed Mark sent, so the stories it sent
+	// are not added to again and sent twice. Nil marks none.
+	handed func(ctx context.Context)
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
 	again bool
@@ -200,6 +204,9 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	var laps istore.Laps
 	defer func() { c.keepEnd(&end, laps.End(time.Now()), laps.Units()) }()
 	if collecting {
+		if c.handed != nil {
+			c.handed(ctx)
+		}
 		laps.At(stepRead, time.Now())
 		// The embedding model is asked about each source's new items
 		// while the others are read, see stories.Ahead. The work after

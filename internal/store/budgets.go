@@ -48,8 +48,8 @@ var Berlin = func() *time.Location {
 	return time.UTC
 }()
 
-// monthOf names the month at, in Berlin.
-func monthOf(at time.Time) string { return at.In(Berlin).Format("2006-01") }
+// MonthOf names the month at, in Berlin, the month a budget counts.
+func MonthOf(at time.Time) string { return at.In(Berlin).Format("2006-01") }
 
 // OnCourse is what spent by at comes to by the end of its month in
 // Berlin, at the rate of the days gone. once, the part of spent paid
@@ -78,7 +78,7 @@ type Budget struct {
 // SpentIn is what api spent in the month of at.
 func (d *Data) SpentIn(api string, at time.Time) int64 {
 	s, ok := d.Spent[api]
-	if !ok || s.Month != monthOf(at) {
+	if !ok || s.Month != MonthOf(at) {
 		return 0
 	}
 	return s.Micros
@@ -99,41 +99,29 @@ func (d *Data) Budgets(at time.Time) []Budget {
 	return out
 }
 
-// Spend counts micros against api's budget for the month of at, and
-// refuses with ErrOverBudget when they do not fit, counting nothing.
-// A call is asked for before it is made, so the budget is never
-// crossed.
-func (d *Data) Spend(api string, micros int64, at time.Time) error {
-	return d.spend(api, micros, 0, at)
-}
-
-// SpendOnce is Spend for a cost paid once and not again, like looking
-// an X account up, which OnCourse does not take for a rate.
-func (d *Data) SpendOnce(api string, micros int64, at time.Time) error {
-	return d.spend(api, micros, micros, at)
+// Paid counts micros paid to api in the month of at, once of them paid
+// once and not again, like looking an X account up, which OnCourse does
+// not take for a rate. It never refuses for the budget: the money is
+// gone, and a month that shows less than was paid lets the next call
+// cross the budget, issue 218. What keeps the budget is holding before
+// a call, see collect.Budgets.
+func (d *Data) Paid(api string, micros, once int64, at time.Time) error {
+	if _, ok := budgetSetting[api]; !ok {
+		return fmt.Errorf("%s has no budget", api)
+	}
+	if micros < 0 || once < 0 || once > micros {
+		return fmt.Errorf("a cost of %d, %d of it once, cannot be counted", micros, once)
+	}
+	d.Spent[api] = Spend{Month: MonthOf(at), Micros: d.SpentIn(api, at) + micros, Once: d.OnceIn(api, at) + once}
+	return nil
 }
 
 // OnceIn is the part of what api spent in the month of at that was paid
 // once.
 func (d *Data) OnceIn(api string, at time.Time) int64 {
 	s, ok := d.Spent[api]
-	if !ok || s.Month != monthOf(at) {
+	if !ok || s.Month != MonthOf(at) {
 		return 0
 	}
 	return s.Once
-}
-
-func (d *Data) spend(api string, micros, once int64, at time.Time) error {
-	if _, ok := budgetSetting[api]; !ok {
-		return fmt.Errorf("%s has no budget", api)
-	}
-	if micros < 0 {
-		return fmt.Errorf("a cost of %d cannot be spent", micros)
-	}
-	spent := d.SpentIn(api, at)
-	if spent+micros > d.BudgetOf(api) {
-		return ErrOverBudget
-	}
-	d.Spent[api] = Spend{Month: monthOf(at), Micros: spent + micros, Once: d.OnceIn(api, at) + once}
-	return nil
 }

@@ -157,10 +157,20 @@ type settings struct {
 	words    int
 }
 
+// knowing is the house style as the drafting reads it: Tim's style, then
+// the words his reader knows, from Settings beside it, which the format
+// says a draft never explains. None when he leaves them empty.
+func knowing(style, known string) string {
+	if known = oneLine(known); known != "" {
+		style = strings.TrimSpace(style) + "\n\nThe reader knows these words: " + known + "."
+	}
+	return style
+}
+
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
+		s = settings{brief: d.Text(store.EditorialBrief), style: knowing(d.Text(store.HouseStyle), d.Text(store.ReaderKnows)), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
 	})
 	s.variants = DraftsWanted(s.variants)
 	return s
@@ -196,6 +206,30 @@ func Current(st *store.Store) (string, error) {
 		break
 	}
 	return "", nil
+}
+
+// Copied is the ID of every brief whose email was copied for Substack
+// and that is not marked sent, newest first: the newest, and those its
+// day left behind since the last brief that went out, see store.Brief.Over.
+func Copied(st *store.Store) ([]string, error) {
+	ids, err := st.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	var copied []string
+	for i := len(ids) - 1; i >= 0; i-- {
+		b, err := st.Brief(ids[i])
+		if err != nil {
+			return copied, err
+		}
+		if b.Out() {
+			break
+		}
+		if b.Step == store.StepEmailCopied {
+			copied = append(copied, b.ID)
+		}
+	}
+	return copied, nil
 }
 
 // briefsBefore reads the briefs before id, newest first: at most n, and

@@ -1533,6 +1533,39 @@ func (c *updating) relaunchingNow() bool {
 	return c.relaunching
 }
 
+// quitting is the updater on the app's way out. The looks end first,
+// and with them a build in hand on this Mac: make and every program it
+// started are killed, see engine/tool's Group. Then a build that is ready
+// goes in place. A build left running went on writing in the source
+// folder after the app had quit, and the next start built over it there.
+func (c *updating) quitting() {
+	if c == nil {
+		return
+	}
+	c.shutDown()
+	c.installOnQuit()
+}
+
+// shutDown stops looking: the loop ends at its next wait, the check in
+// hand is let go of the way a pick lets go of one, a build in hand here
+// is killed, and no check starts after. It returns once they have all
+// ended. The download a check waited for goes on into the cache, see
+// updates/fetch.go.
+//
+// The app's looks end with the app, see quitting. The tests also end an
+// updating they let go of with it: a loop left looking every twenty
+// milliseconds after its test went on reading whichever later test's
+// server was given the same port.
+func (c *updating) shutDown() {
+	c.mu.Lock()
+	c.halted = true
+	c.mu.Unlock()
+	if c.end != nil {
+		c.end()
+	}
+	c.running.Wait()
+}
+
 // installOnQuit puts a build that is ready in place once the app has
 // quit, the way Chrome does, so the next start is the new build and
 // nothing opens by itself in between. Nothing is done when no build is

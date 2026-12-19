@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"runtime"
 	"strings"
@@ -46,4 +47,27 @@ func TestTheMemoryFreeNow(t *testing.T) {
 		t.Error("the machine did not say what is free")
 	}
 	t.Logf("%s free", inGB(free))
+}
+
+// Every failure about the language model that sends the person to
+// Settings names the place Settings has, Language model, and never the
+// clip model of the video app this one began as, which it does not have.
+func TestAModelThatDoesNotFitSaysWhereSettingsPicksOne(t *testing.T) {
+	_, none := onlyModel("/models", nil)
+	_, several := onlyModel("/models", []string{"/models/a.gguf", "/models/b.gguf"})
+	cases := map[string]error{
+		"no model":        none,
+		"several models":  several,
+		"too little room": tooLittleMemory(20<<30, 8<<30, nil),
+		"killed loading":  stoppedLoading("llama-server", errors.New("signal: killed"), ""),
+	}
+	for name, err := range cases {
+		said := err.Error()
+		if strings.Contains(strings.ToLower(said), "clip") {
+			t.Errorf("%s: says %q", name, said)
+		}
+		if !strings.Contains(said, "Settings, under Language model") {
+			t.Errorf("%s: does not say where Settings picks the model: %q", name, said)
+		}
+	}
 }
