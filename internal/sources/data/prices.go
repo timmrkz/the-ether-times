@@ -498,12 +498,13 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 // before today it lacks, asked of the venue through fetch from the day
 // after its last, and up to back calls further into its history: for
 // none kept back from today, or back from the first kept while kept is
-// Partial, until the venue has no older ones. A day that closed is final,
-// so a day kept is never asked again. known is the closes of days
+// not Whole, until the venue has no older ones. A day that closed is
+// final, so a day kept is never asked again. known is the closes of days
 // already known by the day, the price a product opened at today, which
 // is yesterday's close, or the close of a day's last hour: when it holds
 // every day lacking, nothing is asked for them. With none kept and no
-// call back, the series of none.
+// call back, the series of none. A call back that fails gives what was
+// read with its error, so the next collection goes on from it.
 func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, known map[time.Time]float64, today time.Time, back int) (store.Series, error) {
 	end := today.AddDate(0, 0, -1)
 	var points []point
@@ -534,7 +535,9 @@ func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product 
 			points = append(points, got...)
 		}
 	}
-	partial := kept.Partial
+	// A venue that gives only its recent days has nothing older than
+	// what it gave.
+	partial := !kept.Whole && (v.older || len(kept.Values) == 0)
 	if len(kept.Values) == 0 {
 		if back == 0 {
 			return store.Series{Unit: Price}, nil
@@ -545,6 +548,7 @@ func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product 
 	if len(kept.Values) > 0 {
 		to = kept.First.AddDate(0, 0, -1)
 	}
+	var failed error
 	for ; partial && back > 0; back-- {
 		from := to.AddDate(0, 0, 1-v.most)
 		got, err := v.span(fetch, k, product, from, to)
@@ -553,9 +557,8 @@ func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product 
 			break
 		}
 		if err != nil {
-			// What was read is kept, and the next collection goes on
-			// from it.
 			if len(points) > 0 {
+				failed = err
 				break
 			}
 			return store.Series{}, err
@@ -571,8 +574,14 @@ func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product 
 		return store.Series{}, errNoSeries
 	}
 	s := Daily(points, Price)
-	s.Partial = partial
-	return s, nil
+	s.Whole = !partial
+	return s, failed
+}
+
+// grew says a read of a series brought something: more values, older
+// ones, or that it is whole.
+func grew(before, after store.Series) bool {
+	return len(after.Values) != len(before.Values) || !after.First.Equal(before.First) || after.Whole != before.Whole
 }
 
 // span is the venue's candles of product from one day to another, held
@@ -832,13 +841,22 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	})
 	// Then what is missing, as many calls as fit in the room, planned
 	// again with the calls a round left, since an asset's history may
-	// end before the calls planned for it.
+	// end before the calls planned for it. What failed, or read nothing
+	// new, is not asked again at this collection, so a round always
+	// asks less than the one before, and one call that fails costs one
+	// call.
+	skip := map[string]bool{}
+	for i, p := range m.Places {
+		if got[i].err != nil {
+			skip[p.Key()], skip[hoursKey(p)] = true, true
+		}
+	}
 	for first := true; ctx.Err() == nil; first = false {
 		held := maps.Clone(m.Series)
 		for i, p := range m.Places {
 			held[p.Key()], held[hoursKey(p)] = got[i].series, got[i].hours
 		}
-		plan := v.plan(m.Places, held, m.Ranges, now, left, first)
+		plan := v.plan(m.Places, held, m.Ranges, now, left, first, skip)
 		if len(plan) == 0 {
 			break
 		}
@@ -847,30 +865,36 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			used.Add(1)
 			return fetch(address)
 		}
+		var mu sync.Mutex
 		each(func(i int, p store.Place) {
 			f := plan[p.Key()]
-			if got[i].err != nil {
-				return
+			done := func(key string, before, after store.Series, err error) {
+				if err != nil || !grew(before, after) {
+					mu.Lock()
+					skip[key] = true
+					mu.Unlock()
+				}
 			}
 			if f.hours > 0 {
 				// What a failed call left read is kept, and the next
 				// collection goes on from it.
-				if grown, _ := v.growHours(counted, k, p.Subject, got[i].hours, now, f.hours); len(grown.Values) > 0 {
+				grown, err := v.growHours(counted, k, p.Subject, got[i].hours, now, f.hours)
+				done(hoursKey(p), got[i].hours, grown, err)
+				if len(grown.Values) > 0 {
 					got[i].hours, got[i].hoursRead = grown, v.recent
 				}
 			}
 			if f.days > 0 {
 				s, err := v.grow(counted, k, p.Subject, got[i].series, nil, today, f.days)
-				if err != nil && len(got[i].series.Values) == 0 {
-					got[i].err = err
-				}
-				if err == nil {
+				done(p.Key(), got[i].series, s, err)
+				if len(s.Values) > 0 {
 					got[i].series = s
+				} else if err != nil && len(got[i].series.Values) == 0 {
+					got[i].err = err
 				}
 			}
 		})
-		left -= int(used.Load())
-		if used.Load() == 0 || left <= 0 {
+		if left -= int(used.Load()); left <= 0 {
 			break
 		}
 	}
@@ -890,7 +914,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		var best *found
 		// A history still being read could tell a record or a round
 		// number it is not, so its days tell nothing until it is whole.
-		if f, ok := strongest(s, from, prices, func(f Finding) bool { return seen(f.Item(ser).ID) }); ok && !s.Partial && f.stands(0) >= priceBar {
+		if f, ok := strongest(s, from, prices, func(f Finding) bool { return seen(f.Item(ser).ID) }); ok && s.Whole && f.stands(0) >= priceBar {
 			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
 		}
 		if mv, ok := strongestHour(h, told, func(m hourMove) bool { return seen(m.item(ser, st.Name, s).ID) }); ok && mv.stands() >= priceBar && (best == nil || mv.stands() > best.item.Stands) {

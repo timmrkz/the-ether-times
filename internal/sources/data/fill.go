@@ -36,27 +36,33 @@ func (v venue) hoursCalls() int { return (hoursKept + v.most - 1) / v.most }
 //     mostHour, or whose range does not reach back to their end, the
 //     most first,
 //   - such hours that would lose an hour within a week, the oldest first,
-//   - daily closes none kept or not yet read back to the listing, the
-//     fewest first, so an asset's history is read whole before the next
-//     one's and it is told from sooner,
-//   - hours none kept or not yet read back a year, or on a venue that
-//     gives only its recent hours ending before them, the fewest first,
+//   - daily closes not yet read back to the listing, the most read
+//     first, then none kept, so an asset's history is read whole before
+//     the next one's and it is told from sooner,
+//   - hours not yet read back a year, the most read first, then none
+//     kept, or on a venue that gives only its recent hours, hours ending
+//     before them,
 //   - and, only with room left, recent hours kept that end before
 //     today, the oldest first, so calm assets are asked long before
 //     they run out.
 //
+// Within each, an asset whose last read failed comes after the rest,
+// so one the exchange no longer answers for never holds the others
+// back. skip holds the keys, of days and of hours, not to ask again at
+// this collection, since their last call failed or read nothing new.
 // calls is planned at most, and at first one at least while anything
 // but the last is missing, so the history fills with no room too.
-func (v venue) plan(places []store.Place, kept map[string]store.Series, ranges map[string]store.Range, now time.Time, calls int, first bool) map[string]fill {
+func (v venue) plan(places []store.Place, kept map[string]store.Series, ranges map[string]store.Range, now time.Time, calls int, first bool, skip map[string]bool) map[string]fill {
 	open := now.UTC().Truncate(time.Hour)
 	newest := open.Add(-time.Duration(v.most) * time.Hour)
 	today := day(open)
 	type ask struct {
-		key   string
-		hours bool
-		rank  int
-		by    float64
-		calls int
+		key    string
+		hours  bool
+		rank   int
+		failed bool
+		by     float64
+		calls  int
 	}
 	var asks []ask
 	historyCalls := 1
@@ -64,11 +70,12 @@ func (v venue) plan(places []store.Place, kept map[string]store.Series, ranges m
 		historyCalls = historyMost
 	}
 	for _, p := range places {
+		failed := p.Failed != ""
 		d := kept[p.Key()]
-		if n := len(d.Values); n == 0 || d.Partial {
-			asks = append(asks, ask{key: p.Key(), rank: 3, by: float64(n), calls: historyCalls})
+		if n := len(d.Values); !skip[p.Key()] && (n == 0 || !d.Whole && v.older) {
+			asks = append(asks, ask{key: p.Key(), rank: 3, failed: failed, by: -float64(n), calls: historyCalls})
 		}
-		if v.hours == nil {
+		if v.hours == nil || skip[hoursKey(p)] {
 			continue
 		}
 		h := kept[hoursKey(p)]
@@ -77,15 +84,15 @@ func (v venue) plan(places []store.Place, kept map[string]store.Series, ranges m
 			end = h.Day(n)
 		}
 		if !v.recent {
-			if end.IsZero() || h.Partial {
-				asks = append(asks, ask{key: p.Key(), hours: true, rank: 4, by: float64(len(h.Values)), calls: v.hoursCalls()})
+			if end.IsZero() || !h.Whole {
+				asks = append(asks, ask{key: p.Key(), hours: true, rank: 4, failed: failed, by: -float64(len(h.Values)), calls: v.hoursCalls()})
 			}
 			continue
 		}
 		oldest := float64(end.Unix())
 		switch {
 		case end.IsZero() || end.Before(newest):
-			asks = append(asks, ask{key: p.Key(), hours: true, rank: 4, by: oldest, calls: 1})
+			asks = append(asks, ask{key: p.Key(), hours: true, rank: 4, failed: failed, by: oldest, calls: 1})
 			continue
 		case end.Before(newest.Add(24 * time.Hour)):
 			asks = append(asks, ask{key: p.Key(), hours: true, rank: 0, by: oldest, calls: 1})
@@ -105,6 +112,12 @@ func (v venue) plan(places []store.Place, kept map[string]store.Series, ranges m
 	slices.SortStableFunc(asks, func(a, b ask) int {
 		if a.rank != b.rank {
 			return a.rank - b.rank
+		}
+		if a.failed != b.failed {
+			if a.failed {
+				return 1
+			}
+			return -1
 		}
 		return cmp.Compare(a.by, b.by)
 	})

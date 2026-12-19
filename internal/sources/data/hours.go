@@ -39,7 +39,7 @@ func hoursKey(p store.Place) string { return "hours:" + p.Key() }
 // lacks up to the last one closed before now, asked of the venue
 // through fetch most hours a call from the hour after its last, and up
 // to back calls further into the hoursKept before now: for none kept
-// back from now, or back from the first kept while kept is Partial. A
+// back from now, or back from the first kept while kept is not Whole. A
 // venue that gives only its recent hours is asked once, from its most
 // hours back at the earliest, and hours kept that end before those are
 // left, as the hours between would be a gap. An hour with no trade has
@@ -79,15 +79,15 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 		}
 		return n, err
 	}
-	// done is the hours read, as a series, Partial when older hours are
+	// done is the hours read, as a series, Whole unless older hours are
 	// still to be read.
 	done := func(partial bool, err error) (store.Series, error) {
 		s, _ := hourly(closes)
-		s.Partial = partial && len(s.Values) > 0 && s.First.After(first)
+		s.Whole = !(partial && len(s.Values) > 0 && s.First.After(first))
 		return s, err
 	}
 	n := len(kept.Values)
-	partial := kept.Partial
+	partial := !kept.Whole && !v.recent
 	if n == 0 || !kept.Day(n).After(first) || kept.Day(n).After(open) || v.recent && kept.Day(n).Before(open.Add(-most)) {
 		// None kept that can be gone on from: read back from now.
 		if back == 0 {
@@ -107,9 +107,12 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 		}
 		back--
 		partial = true
-	} else {
+	} else if back == 0 || v.recent {
 		// The hours are asked oldest first, so what was read runs
-		// unbroken from the first and the next read goes on from it.
+		// unbroken from the first and the next read goes on from it. A
+		// venue that gives a year is asked for its new hours with the
+		// day the daily closes lack, not while its history is read back,
+		// so the calls back are all a collection's plan gives.
 		for t := kept.Day(n); t.Before(open); t = t.Add(most) {
 			to := t.Add(most)
 			if to.After(open) {

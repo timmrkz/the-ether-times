@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -780,6 +781,33 @@ func TestETHsQuarterIsHeldAgainstEvery92Days(t *testing.T) {
 	}
 }
 
+// How long a venue's read takes once every asset is up to date and no
+// room is left, what most collections ask: Coinbase and Kraken against
+// the recorded APIs, with no wait between calls.
+func BenchmarkAnUpToDateRead(b *testing.B) {
+	for _, st := range []site{coinbase, kraken} {
+		a := serve(b)
+		read := func(m *store.Map, room time.Duration) *store.Map {
+			c := sources.Client()
+			c.Transport = to{a.Server}
+			r := Reader{Client: c, Now: func() time.Time { return pricesAt }, Rand: rand.New(rand.NewPCG(1, 1)),
+				Wait: func(ctx context.Context, d time.Duration) error { return ctx.Err() }}
+			req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Room: room}
+			res, err := r.Read(context.Background(), req)
+			if err != nil {
+				b.Fatal(err)
+			}
+			return res.Map
+		}
+		m := read(nil, plenty)
+		b.Run(st.Name, func(b *testing.B) {
+			for b.Loop() {
+				read(m, 0)
+			}
+		})
+	}
+}
+
 // How long the price rules take to find the strongest move of ETH's last
 // 30 days as recorded, with the calendar months and quarters and without.
 func BenchmarkPriceFindings(b *testing.B) {
@@ -817,8 +845,8 @@ func TestHistoryIsReadALittleAtEachCollection(t *testing.T) {
 		t.Fatalf("with no room, %d calls for candles told %d items", candleCalls(asked), len(res.Items))
 	}
 	first := m.Places[0]
-	if s := m.Series[first.Key()]; len(m.Series) != 1 || !s.Partial || len(s.Values) != 299 {
-		t.Fatalf("after one call, %d series, %s has %d days, partial %v", len(m.Series), first.Name, len(s.Values), s.Partial)
+	if s := m.Series[first.Key()]; len(m.Series) != 1 || s.Whole || len(s.Values) != 299 {
+		t.Fatalf("after one call, %d series, %s has %d days, whole %v", len(m.Series), first.Name, len(s.Values), s.Whole)
 	}
 	room := 10 * time.Second
 	calls := int(room / coinbase.venue.every)
@@ -835,15 +863,15 @@ func TestHistoryIsReadALittleAtEachCollection(t *testing.T) {
 		whole = true
 		for _, p := range m.Places {
 			s, h := m.Series[p.Key()], m.Series[hoursKey(p)]
-			if len(s.Values) == 0 || s.Partial || len(h.Values) == 0 || h.Partial {
+			if len(s.Values) == 0 || !s.Whole || len(h.Values) == 0 || !h.Whole {
 				whole = false
 			}
-			if len(h.Values) > 0 && slices.ContainsFunc(m.Places, func(q store.Place) bool { d := m.Series[q.Key()]; return len(d.Values) == 0 || d.Partial }) {
+			if len(h.Values) > 0 && slices.ContainsFunc(m.Places, func(q store.Place) bool { d := m.Series[q.Key()]; return len(d.Values) == 0 || !d.Whole }) {
 				t.Fatalf("collection %d read %s's hours before every asset's days", reads, p.Name)
 			}
 		}
 		for _, it := range res.Items {
-			if s := m.Series[it.Place]; s.Partial {
+			if s := m.Series[it.Place]; !s.Whole {
 				t.Errorf("collection %d told %q from days still being read", reads, it.Title)
 			}
 		}
@@ -859,5 +887,133 @@ func TestHistoryIsReadALittleAtEachCollection(t *testing.T) {
 	res, _, _ = readRoom(t, a, coinbase, pricesAt, m, nil, 0)
 	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && strings.Contains(it.Text, "4 December 2026") }) {
 		t.Errorf("once whole, ETH's low is not told: %+v", res.Items)
+	}
+}
+
+// asking is the addresses of asked that hold part.
+func asking(asked []string, part string) []string {
+	return slices.DeleteFunc(slices.Clone(asked), func(a string) bool { return !strings.Contains(a, part) })
+}
+
+// A call that fails is asked once at a collection, not again in every
+// round the room leaves, so a failing exchange costs one call, as it did
+// when the history was read at once.
+func TestAFailedCallIsAskedOnceACollection(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	res, _, _ := readSeen(t, a, coinbase, pricesAt, nil, nil)
+	m := res.Map
+	m.Series = maps.Clone(m.Series)
+	eth := store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"}
+	delete(m.Series, hoursKey(eth))
+	a.mu.Lock()
+	a.instead = func(address string) (int, string, bool) {
+		return http.StatusBadGateway, "", strings.Contains(address, "/products/ETH-USD/candles?granularity=3600")
+	}
+	a.mu.Unlock()
+	_, asked, _ := readRoom(t, a, coinbase, pricesAt, m, nil, 10*time.Second)
+	if n := hourCalls(asking(asked, "/products/ETH-USD/")); n != 1 {
+		t.Errorf("ETH's hours, failing, were asked %d times at one collection", n)
+	}
+}
+
+// An asset the exchange has no candles of yet, listed today, is asked
+// once and then comes after the rest, so with no room the one call of
+// each collection goes on to the others' histories.
+func TestAnAssetWithNoCandlesHoldsNoOtherBack(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	var gone string
+	a.mu.Lock()
+	a.instead = func(address string) (int, string, bool) {
+		if !strings.Contains(address, "/candles?granularity=86400") {
+			return 0, "", false
+		}
+		if gone == "" {
+			gone = strings.SplitN(strings.TrimPrefix(address, "https://api.exchange.coinbase.com/products/"), "/", 2)[0]
+		}
+		return 0, "[]", strings.Contains(address, "/products/"+gone+"/")
+	}
+	a.mu.Unlock()
+	res, _, _ := readRoom(t, a, coinbase, pricesAt, nil, nil, 0)
+	m := res.Map
+	for c := 2; c <= 4; c++ {
+		var asked []string
+		res, asked, _ = readRoom(t, a, coinbase, pricesAt, m, nil, 0)
+		m = res.Map
+		if n := candleCalls(asking(asked, "/products/"+gone+"/")); n != 0 {
+			t.Errorf("collection %d asked %s, which has no candles, %d times", c, gone, n)
+		}
+	}
+	read := 0
+	for _, p := range m.Places {
+		if len(m.Series[p.Key()].Values) > 0 {
+			read++
+		}
+	}
+	if read == 0 {
+		t.Errorf("after %s gave no candles, 3 collections read no other asset's days", gone)
+	}
+}
+
+// With no room, one call a collection, an asset's history is read whole
+// before the next asset's is begun, so it is told from as soon as it
+// can be.
+func TestAHistoryIsReadWholeBeforeTheNext(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	var m *store.Map
+	whole := 0
+	for c := 1; c <= 8; c++ {
+		res, _, _ := readRoom(t, a, coinbase, pricesAt, m, nil, 0)
+		m = res.Map
+		var partly []string
+		whole = 0
+		for _, p := range m.Places {
+			s := m.Series[p.Key()]
+			switch {
+			case len(s.Values) > 0 && !s.Whole:
+				partly = append(partly, p.Name)
+			case s.Whole:
+				whole++
+			}
+		}
+		if len(partly) > 1 {
+			t.Fatalf("collection %d left %v each read in part", c, partly)
+		}
+	}
+	if whole < 2 {
+		t.Errorf("8 calls read %d assets' histories whole", whole)
+	}
+}
+
+// A history kept by a build from before Whole was written has no mark,
+// and a build that drops it writes the map without it. Such a history
+// is read back once more, one call, to know it is whole, and is told
+// from again at the same collection when the room allows.
+func TestAHistoryWithoutItsMarkIsReadBackOnce(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	res, _, _ := readSeen(t, a, coinbase, pricesAt, nil, nil)
+	m := res.Map
+	m.Series = maps.Clone(m.Series)
+	for key, s := range m.Series {
+		s.Whole = false
+		m.Series[key] = s
+	}
+	room := 10 * time.Second
+	res, asked, _ := readRoom(t, a, coinbase, pricesAt, m, nil, room)
+	m = res.Map
+	if n := candleCalls(asked); n > 2*len(m.Places) || n > int(room/coinbase.venue.every) {
+		t.Errorf("knowing %d assets' histories whole again took %d calls", len(m.Places), n)
+	}
+	for _, p := range m.Places {
+		if !m.Series[p.Key()].Whole || !m.Series[hoursKey(p)].Whole {
+			t.Errorf("%s is not known whole after one collection", p.Name)
+		}
+	}
+	eth := store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"}.Key()
+	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && strings.Contains(it.Text, "4 December 2026") }) {
+		t.Errorf("ETH's low is not told once known whole: %+v", res.Items)
 	}
 }

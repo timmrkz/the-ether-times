@@ -618,15 +618,27 @@ software design. Batching as a primitive."
 - (3), in `fill.go`: `venue.plan` and `venue.room`, one primitive for
   every exchange read, Coinbase, Kraken and those to come. The room is
   the collection's, the one primitive every reader already has.
-- A series read in part says so, `store.Series.Partial`, and the next
-  Collect goes on back from its first day. Its days tell nothing until
-  they are whole, since a record or a round number on part of a history
-  would be false. Its hours tell from 90 days, as before.
+- A series read back to its start says so, `store.Series.Whole`, and
+  the next Collect goes on back from the first day of one that is not.
+  Its days tell nothing until it is whole, since a record or a round
+  number on part of a history would be false. Its hours tell from 90
+  days, as before.
+- The mark says whole, not in part, because a build from before it, the
+  build of any other pull request too, drops a field it does not know
+  when it writes the map back. A history it wrote is then read back
+  once more, one call, and known whole again, where a mark of read in
+  part would have been lost and the history taken as whole for good.
+- An asset is read whole before the next one is begun, the most read
+  first, so it tells as soon as it can. A call that fails, or reads
+  nothing new, is not asked again at the same Collect, and an asset
+  whose last read failed comes after the rest, so an asset the
+  exchange has no candles of never takes the others' calls.
 - The room comes from the lower median of at least three kept times of
   each source, so a first read, which can be long, widens no other
   source's room. Before, a source with one time kept gave that time.
 - Dropped: (1), what the user asked to stop, (2), a number in the code,
-  (4), a clock in the code, and (5), a run the user did not start.
+  (4), which reads one asset at a time where the pacer allows four, and
+  (5), a run the user did not start.
 
 ### What follows
 
@@ -634,22 +646,28 @@ Measured from the cloud on 19 December 2026, each venue read from
 nothing kept, one Collect after another with the room given, its real
 API, one run each:
 
-| Coinbase, 39 assets | before | after |
-| --- | ---: | ---: |
-| first Collect (s) | 171.0 | 18.7 |
-| each Collect after (s) | 0.0 | 16.0 |
-| Collects until whole | 1 | 10 |
+| Coinbase, 39 assets, 16 s of room | before | after | change |
+| --- | ---: | ---: | --- |
+| first Collect (s) | 171.0 | 18.7 | 89 % faster |
+| each Collect after, until whole (s) | 0.0 | 16.0 | 16 s more each |
+| Collects until whole | 1 | 10 | 9 more |
 
-| Kraken, 52 assets | before | after, no room | after, 8 s of room |
-| --- | ---: | ---: | ---: |
-| first Collect (s) | 56.4 | 2.7 | 8.0 |
-| assets' days read a Collect | 52 | 1 | 7 |
+| Kraken, 52 assets, first Collect | before | after | change |
+| --- | ---: | ---: | --- |
+| no room (s) | 56.4 | 2.7 | 95 % faster |
+| 8 s of room (s) | 56.4 | 8.0 | 86 % faster |
+
+With no room, one call a Collect, a year of Coinbase's hours takes
+39 times 30 Collects, so the room is what makes it quick, and the room
+comes from the user's own Collects. A call that fails costs one call,
+as before.
 
 A Collect with every asset up to date asks what it asked before.
-Timed against made-up APIs on the cloud's 4 cores,
-`readPrices` of an up-to-date map with no room, five runs each:
+`BenchmarkAnUpToDateRead`, a venue's read of an up-to-date map with no
+room against the recorded APIs, on the cloud's 4 cores, main and this
+change run in turn, twelve runs each:
 
 | a read up to date | before (ms) | after (ms) | change |
 | --- | ---: | ---: | --- |
-| Coinbase | 42.0 | 43.1 | 3 % slower, ± 3 % |
-| Kraken | 64.2 | 61.6 | 4 % faster, ± 4 % |
+| Coinbase | 39.6 | 40.2 | 2 % slower, ± 13 % |
+| Kraken | 54.6 | 53.2 | 3 % faster, ± 16 % |

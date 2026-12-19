@@ -95,10 +95,12 @@ type Series struct {
 	First  time.Time     `json:"first"`
 	Step   time.Duration `json:"step,omitempty"`
 	Values []float64     `json:"values"`
-	// Partial says the source has values older than First not read
-	// yet: an exchange's history is read a little at each collection,
-	// the newest first, so a long first read never holds one up.
-	Partial bool `json:"partial,omitempty"`
+	// Whole says the source has no values older than First that it
+	// keeps: an exchange's history is read a little at each collection,
+	// the newest first, so a long first read never holds one up, and is
+	// whole once read back to its start. A series without it, as one a
+	// build from before it was written, is read back once more to know.
+	Whole bool `json:"whole,omitempty"`
 }
 
 // Day is the day of the value at i, or its moment for a series of Step.

@@ -168,16 +168,16 @@ func TestCoinbasesHoursAreReadBackALittleAtATime(t *testing.T) {
 	if h, err = v.growHours(fetch, k, "ETH-USD", store.Series{}, now, 1); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "start=2026-12-07T01:00:00Z&end=2026-12-19T12:59:59Z") {
 		t.Fatalf("the first call asked %v, %v", asked, err)
 	}
-	if !h.Partial || !h.First.Equal(open.Add(-300*time.Hour)) || len(h.Values) != 300 || h.Values[299] != float64(100+open.Add(-time.Hour).Hour()%2) {
-		t.Errorf("after one call, hours from %s, %d of them, partial %v", h.First, len(h.Values), h.Partial)
+	if h.Whole || !h.First.Equal(open.Add(-300*time.Hour)) || len(h.Values) != 300 || h.Values[299] != float64(100+open.Add(-time.Hour).Hour()%2) {
+		t.Errorf("after one call, hours from %s, %d of them, whole %v", h.First, len(h.Values), h.Whole)
 	}
 	asked = nil
-	if h, err = v.growHours(fetch, k, "ETH-USD", h, now, 2); err != nil || len(asked) != 2 || !strings.Contains(asked[0], "start=2026-11-24T13:00:00Z&end=2026-12-07T00:59:59Z") || !h.Partial || len(h.Values) != 900 {
+	if h, err = v.growHours(fetch, k, "ETH-USD", h, now, 2); err != nil || len(asked) != 2 || !strings.Contains(asked[0], "start=2026-11-24T13:00:00Z&end=2026-12-07T00:59:59Z") || h.Whole || len(h.Values) != 900 {
 		t.Errorf("two calls back asked %v, gave %d hours from %s, %v", asked, len(h.Values), h.First, err)
 	}
 	asked = nil
-	if h, err = v.growHours(fetch, k, "ETH-USD", h, now, v.hoursCalls()); err != nil || len(asked) != 2 || h.Partial || !h.First.Equal(listed) || len(h.Values) != 1000 {
-		t.Errorf("back to the listing asked %d times, gave %d hours from %s, partial %v, %v", len(asked), len(h.Values), h.First, h.Partial, err)
+	if h, err = v.growHours(fetch, k, "ETH-USD", h, now, v.hoursCalls()); err != nil || len(asked) != 2 || !h.Whole || !h.First.Equal(listed) || len(h.Values) != 1000 {
+		t.Errorf("back to the listing asked %d times, gave %d hours from %s, whole %v, %v", len(asked), len(h.Values), h.First, h.Whole, err)
 	}
 	// An hour later only the hour since is asked, and nothing more.
 	asked = nil
@@ -190,8 +190,8 @@ func TestCoinbasesHoursAreReadBackALittleAtATime(t *testing.T) {
 		asked = append(asked, address)
 		return coinbaseHoursOf(t, address, open.AddDate(-3, 0, 0)), nil
 	}
-	if h, _ = v.growHours(old, k, "ETH-USD", store.Series{}, now, 100); h.Partial || len(h.Values) != hoursKept || len(asked) != v.hoursCalls() {
-		t.Errorf("a year read in %d calls gave %d hours, partial %v", len(asked), len(h.Values), h.Partial)
+	if h, _ = v.growHours(old, k, "ETH-USD", store.Series{}, now, 100); !h.Whole || len(h.Values) != hoursKept || len(asked) != v.hoursCalls() {
+		t.Errorf("a year read in %d calls gave %d hours, whole %v", len(asked), len(h.Values), h.Whole)
 	}
 	// A year on, the old hours are left out, and days kept by mistake or
 	// hours dated after now are read again as none.
@@ -294,7 +294,7 @@ func TestHoursReadBeforeAFailureAreKept(t *testing.T) {
 	}
 	k := coinbase.kinds["price"]
 	h, err := coinbase.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now, 3)
-	if err == nil || calls != 2 || len(h.Values) != 300 || !h.Partial || !h.First.Equal(open.Add(-300*time.Hour)) {
+	if err == nil || calls != 2 || len(h.Values) != 300 || h.Whole || !h.First.Equal(open.Add(-300*time.Hour)) {
 		t.Fatalf("after a failure, %d calls gave %d hours from %s, %v", calls, len(h.Values), h.First, err)
 	}
 	var asked []string
@@ -474,10 +474,10 @@ func dueHours(v venue, places []store.Place, kept map[string]store.Series, range
 	kept = maps.Clone(kept)
 	today := day(now)
 	for _, p := range places {
-		kept[p.Key()] = store.Series{Unit: Price, First: today.AddDate(0, 0, -400), Values: slices.Repeat([]float64{100}, 400)}
+		kept[p.Key()] = store.Series{Unit: Price, First: today.AddDate(0, 0, -400), Values: slices.Repeat([]float64{100}, 400), Whole: true}
 	}
 	due := map[string]bool{}
-	for key, f := range v.plan(places, kept, ranges, now, v.room(places, kept, today, room), true) {
+	for key, f := range v.plan(places, kept, ranges, now, v.room(places, kept, today, room), true, nil) {
 		if f.days > 0 {
 			panic("days planned for " + key)
 		}
@@ -543,11 +543,11 @@ func TestHoursAtRiskComeBeforeHistory(t *testing.T) {
 		{edge.Key(): {hours: 1}, fresh.Key(): {days: 1}},
 		{edge.Key(): {hours: 1}, fresh.Key(): {days: 1, hours: 1}},
 	} {
-		if got := v.plan([]store.Place{edge, fresh}, kept, nil, now, calls, true); !maps.Equal(got, want) {
+		if got := v.plan([]store.Place{edge, fresh}, kept, nil, now, calls, true, nil); !maps.Equal(got, want) {
 			t.Errorf("with %d calls, planned %v, want %v", calls, got, want)
 		}
 	}
-	if got := v.plan([]store.Place{edge, fresh}, kept, nil, now, 0, false); len(got) != 0 {
+	if got := v.plan([]store.Place{edge, fresh}, kept, nil, now, 0, false, nil); len(got) != 0 {
 		t.Errorf("a later round with no calls left planned %v", got)
 	}
 }
