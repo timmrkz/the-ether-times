@@ -978,27 +978,11 @@ func TestFootnoteNumbersAreTakenOffADraft(t *testing.T) {
 }
 
 // A number in the hundreds of thousands a model writes is said in whole
-// thousands with a k, cut rather than rounded, as Tim asked on 19
-// December 2026, issue 316: his draft of Fraxtal read "rose from 149,057
-// on November 17 to 334,536". Larger and smaller numbers, and one with a
-// word of size after it, stay.
+// thousands with a k, as Tim asked on 19 December 2026, issue 316: his
+// draft of Fraxtal read "rose from 149,057 on November 17 to 334,536".
+// Which numbers it leaves is num's, see engine/num.
 func TestHundredsOfThousandsAreSaidInThousands(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ in, want string }{
-		{"Weekly transactions on Fraxtal rose from 149,057 on November 17 to 334,536 on December 17.",
-			"Weekly transactions on Fraxtal rose from 149k on November 17 to 334k on December 17."},
-		{"234,923", "234k"},
-		{"$157,000.50 was stolen, 100,000 ETH, (999,999).", "$157k was stolen, 100k ETH, (999k)."},
-		{"-334,536, then 412,000; then", "-334k, then 412k; then"},
-		{"1,234,567 and 12,345 and 99,999 stay", "1,234,567 and 12,345 and 99,999 stay"},
-		{"234,923,000 and 1234,567 and 012,345 stay", "234,923,000 and 1234,567 and 012,345 stay"},
-		{"234,923 million and 234,923 Thousand stay", "234,923 million and 234,923 Thousand stay"},
-		{"no number", "no number"},
-	} {
-		if got := InThousands(tc.in); got != tc.want {
-			t.Errorf("InThousands(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
 	answer := `{"drafts":[{"headline":"Fraxtal at 334,536 a week","blurb":"` + blurbOf(30) + ` rose from 149,057."}]}`
 	got, err := ParseDrafts(answer, 40)
 	if err != nil || len(got) != 1 || got[0].Headline != "Fraxtal at 334k a week" || got[0].Blurb != blurbOf(30)+" rose from 149k." {

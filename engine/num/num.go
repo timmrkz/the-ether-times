@@ -1,6 +1,8 @@
 // Package num rounds, sums, reads and writes the numbers of a video's
 // files: compensated float sums, halves rounded to even, and a float
-// always written with a decimal point and never with an exponent. They
+// always written with a decimal point and never with an exponent. It
+// also says a number in the hundreds of thousands in thousands, 334k,
+// for a reader, see InK. They
 // give the same answer on every platform, which keeps plans reproducible,
 // and they read every file written so far the same way. It imports
 // nothing of the engine but runes, see docs/ARCHITECTURE.md.

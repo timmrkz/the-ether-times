@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/store"
 )
 
@@ -659,12 +660,12 @@ func spanName(days int) string {
 
 // amount says x in its unit, in words a reader takes in at once:
 // $129.6 billion, 1.42 million, and a number in the hundreds of
-// thousands in whole thousands with a k, 334k. The thousands are cut,
-// not rounded, as Tim's own example has it, 234,923 as 234k, issue 316.
+// thousands in whole thousands with a k, 334k, see num.InK.
 func amount(x float64, unit string) string {
 	if unit == Price {
 		return price(x)
 	}
+	x = math.Round(x)
 	sign := ""
 	if unit == USD {
 		sign = "$"
@@ -677,10 +678,10 @@ func amount(x float64, unit string) string {
 			return sign + trim(x/s.at) + " " + s.name
 		}
 	}
-	if whole := math.Round(x); math.Abs(whole) >= 100_000 {
-		return sign + thousands(math.Trunc(whole/1000)) + "k"
+	if k, ok := num.InK(x); ok {
+		return sign + k
 	}
-	return sign + thousands(math.Round(x))
+	return sign + thousands(x)
 }
 
 // price says a price in dollars to the cent, $2,931.50, and one under a

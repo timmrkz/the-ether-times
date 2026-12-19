@@ -73,12 +73,18 @@ const column = `<table role="presentation" width="600" align="center" cellpaddin
 const hardBreak = "  \n"
 
 // escape is text written so Markdown reads it as text: every character
-// Markdown gives a meaning to behind a backslash, on one line, and a dash
-// that starts it, so a blurb of dashes is never the rule over the footer.
+// Markdown gives a meaning to behind a backslash, on one line, and what
+// starts a list, a rule or a heading under a line when it starts it, a
+// dash, a plus, an equals sign or the point and space after a number,
+// "12. " but not "2.5 million". A line of a blurb may stand alone, since
+// Tim breaks blurbs into lines, issue 322, and is never a rule, a list or
+// a heading.
 func escape(s string) string {
 	var b strings.Builder
-	for i, r := range strings.Join(strings.Fields(s), " ") {
-		if strings.ContainsRune("\\`*_[]()#<>!|~", r) || i == 0 && r == '-' {
+	s = strings.Join(strings.Fields(s), " ")
+	lead := len(s) - len(strings.TrimLeft(s, "0123456789"))
+	for i, r := range s {
+		if strings.ContainsRune("\\`*_[]()#<>!|~", r) || i == 0 && strings.ContainsRune("-+=", r) || i == lead && lead > 0 && r == '.' && strings.HasPrefix(s[i+1:]+" ", " ") {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)

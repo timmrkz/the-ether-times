@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/store"
 )
 
@@ -493,10 +494,10 @@ func ParseDrafts(answer string, words int) ([]store.Draft, error) {
 		if d.Headline == nil || d.Blurb == nil {
 			return nil, errors.New("it left out a part of a draft")
 		}
-		h := InThousands(strings.TrimRight(Uncited(oneLine(*d.Headline)), "."))
+		h := num.TextInK(strings.TrimRight(Uncited(oneLine(*d.Headline)), "."))
 		// Footnotes come off first, so a count of words they stood
 		// after, "(40 words) (2)", is at the end when it is looked for.
-		b := InThousands(uncounted(Uncited(oneLine(*d.Blurb))))
+		b := num.TextInK(uncounted(Uncited(oneLine(*d.Blurb))))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -538,45 +539,6 @@ func uncounted(b string) string {
 	}
 	return b
 }
-
-// sixFigures is a number in the hundreds of thousands written with a
-// comma, 334,536 or $157,000.50, which InThousands looks at further.
-var sixFigures = regexp.MustCompile(`[1-9]\d\d,\d{3}(?:\.\d+)?`)
-
-// sizeWord is a word of size after a number, " million", which makes
-// 234,923 something else than a number in the hundreds of thousands.
-var sizeWord = regexp.MustCompile(`^\s+(?i:thousand|million|billion|trillion)\b`)
-
-// InThousands is s with every number in the hundreds of thousands said
-// in whole thousands with a k, 334,536 as 334k, as Tim asked for every
-// number on 19 December 2026, issue 316. The thousands are cut, not
-// rounded, as his own example has it, 234,923 as 234k, and the data
-// findings say it so too, see amount in internal/sources/data. Part of
-// a larger number, 1,234,567 or 1234,567, or one with a word of size
-// after it stays as it is. Only the model's words go through it: what
-// Tim types stays as he typed it.
-func InThousands(s string) string {
-	var out strings.Builder
-	at := 0
-	for _, m := range sixFigures.FindAllStringIndex(s, -1) {
-		start, end := m[0], m[1]
-		if start > 0 && strings.ContainsRune("0123456789,.", rune(s[start-1])) ||
-			end < len(s) && (isDigit(s[end]) || s[end] == ',' && end+1 < len(s) && isDigit(s[end+1])) ||
-			sizeWord.MatchString(s[end:]) {
-			continue
-		}
-		out.WriteString(s[at:start])
-		out.WriteString(s[start:start+3] + "k")
-		at = end
-	}
-	if at == 0 {
-		return s
-	}
-	out.WriteString(s[at:])
-	return out.String()
-}
-
-func isDigit(c byte) bool { return '0' <= c && c <= '9' }
 
 // citedKinds are the labels the drafting reads beside its facts, which
 // the model cites like footnotes: the kind of page behind each fact of a

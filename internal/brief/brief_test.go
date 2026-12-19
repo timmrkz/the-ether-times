@@ -197,12 +197,13 @@ func TestMinutes(t *testing.T) {
 }
 
 // ours are the tags HTML writes, and nothing else may come out as a tag.
-var ours = regexp.MustCompile(`</?(h1|h2|h3|p|strong|hr|a)( [^<>]*)?>`)
+var ours = regexp.MustCompile(`</?(h1|h2|h3|p|strong|hr|a|br)( [^<>]*)?>`)
 
 func FuzzHTML(f *testing.F) {
 	f.Add("# A\n\n**B**\n\nC [d](https://e.org) \\*f\\*\n\n---\n\nG")
 	f.Add("[x](https://a.org/\"onmouseover=\"y)")
 	f.Add("\\")
+	f.Add("0  \n0")
 	f.Fuzz(func(t *testing.T, md string) {
 		page := ours.ReplaceAllString(HTML(md), "")
 		if strings.ContainsAny(page, "<>") {
@@ -528,15 +529,15 @@ func TestABlurbKeepsItsLines(t *testing.T) {
 		}
 	}
 	b := fixture()
-	b.Stories = append(b.Stories, store.Story{ID: "bridge", Headline: "A bridge pauses", Drafts: []store.Draft{{Headline: "A bridge pauses", Blurb: "Withdrawals stop\n- for an audit.\n\n# Funds are safe."}}})
+	b.Stories = append(b.Stories, store.Story{ID: "bridge", Headline: "A bridge pauses", Drafts: []store.Draft{{Headline: "A bridge pauses", Blurb: "Withdrawals stop\n- for an audit.\n\n# Funds are safe.\n+ 1. ===\n12. ok 2.5 million"}}})
 	b.Order = []string{"bridge"}
 	out := Of(&b, issue())
 	md := Markdown(out)
-	if !strings.Contains(md, "Withdrawals stop"+hardBreak+"\\- for an audit.\n\n\\# Funds are safe.\n\n") {
+	if !strings.Contains(md, "Withdrawals stop"+hardBreak+"\\- for an audit.\n\n\\# Funds are safe."+hardBreak+"\\+ 1. ==="+hardBreak+"12\\. ok 2.5 million\n\n") {
 		t.Errorf("Markdown:\n%s", md)
 	}
 	email := Email(out)
-	if !strings.Contains(email, `margin:0">Withdrawals stop<br>- for an audit.</p>`) || !strings.Contains(email, `margin:16px 0 0"># Funds are safe.</p>`) {
+	if !strings.Contains(email, `margin:0">Withdrawals stop<br>- for an audit.</p>`) || !strings.Contains(email, `margin:16px 0 0"># Funds are safe.<br>+ 1. ===<br>12. ok 2.5 million</p>`) {
 		t.Errorf("email:\n%s", email)
 	}
 }

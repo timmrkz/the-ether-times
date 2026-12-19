@@ -172,3 +172,38 @@ func TestThousandsAreGroupedByThree(t *testing.T) {
 		}
 	}
 }
+
+// A number in the hundreds of thousands is said in whole thousands with
+// a k, cut rather than rounded, as Tim asked on 19 December 2026, issue
+// 316: 234,923 is 234k. A number that rounds out of them is not.
+func TestInK(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		x    float64
+		want string
+	}{
+		{234_923, "234k"}, {542_982.4, "542k"}, {100_000, "100k"}, {99_999.6, "100k"},
+		{-334_536, "-334k"}, {999_999.4, "999k"}, {999_999.6, ""}, {99_999.4, ""}, {1_420_000, ""},
+	} {
+		if got, ok := InK(tc.x); got != tc.want || ok != (tc.want != "") {
+			t.Errorf("InK(%v) = %q, %v, want %q", tc.x, got, ok, tc.want)
+		}
+	}
+	for _, tc := range []struct{ in, want string }{
+		{"Weekly transactions on Fraxtal rose from 149,057 on November 17 to 334,536 on December 17.",
+			"Weekly transactions on Fraxtal rose from 149k on November 17 to 334k on December 17."},
+		{"234,923", "234k"},
+		{"$157,000.50 was stolen, 100,000 ETH, (999,999).", "$157k was stolen, 100k ETH, (999k)."},
+		{"-334,536, then 412,000; from 100,000-200,000", "-334k, then 412k; from 100k-200k"},
+		{"1,234,567 and 12,345 and 99,999 stay", "1,234,567 and 12,345 and 99,999 stay"},
+		{"234,923,000 and 1234,567 and 012,345 stay", "234,923,000 and 1234,567 and 012,345 stay"},
+		{"234,923 million and 234,923 Thousand stay", "234,923 million and 234,923 Thousand stay"},
+		{"epoch 364,032, Block 123,456, slot (412,000), #123,456, v100,000 and chain ID 167,000 stay",
+			"epoch 364,032, Block 123,456, slot (412,000), #123,456, v100,000 and chain ID 167,000 stay"},
+		{"no number", "no number"},
+	} {
+		if got := TextInK(tc.in); got != tc.want {
+			t.Errorf("TextInK(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
