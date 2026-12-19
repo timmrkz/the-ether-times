@@ -59,8 +59,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	// Research pressed puts the story among those worked on, in the list
-	// it is in, see review.Work. Research of a story taken in is no
-	// press of Tim's and leaves it where it is.
+	// it is in, see review.Work. Research of a story taken in does once
+	// its turn begins, with no act, see review.Began.
 	if pressed {
 		if err := s.work(brief, id); err != nil {
 			return review.Today{}, err
@@ -92,6 +92,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.stoppedToday()
 	}
 	defer given()
+	if !pressed {
+		s.placed(s.review.Began(brief, id))
+	}
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
@@ -204,6 +207,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	draft(1)
 	if !pressed {
+		// Its drafts landing put it among those finished, with no act,
+		// see review.Ended, so the drafts shown after are none either.
+		s.placed(s.review.Ended(brief, id))
 		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}
 	return s.worked(s.review.ResearchDrafted(brief, id, round))
@@ -631,6 +637,19 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 		return research.Page{}, err
 	}
 	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links}, nil
+}
+
+// placed tells the window a place the app gave a story by itself, see
+// review.Began, and logs a place that could not be kept: the research
+// goes on, and only the order of the list is off.
+func (s *EtherTimes) placed(changed bool, err error) {
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the place of a story researched by itself could not be kept")
+		return
+	}
+	if changed {
+		s.storiesChanged()
+	}
 }
 
 // work is Research or Draft pressed on the story id of brief, which puts

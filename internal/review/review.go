@@ -555,6 +555,54 @@ func (r *Review) Work(brief, id string) (bool, error) {
 	return changed, err
 }
 
+// Began puts a story the app researches by itself, one taken into the
+// brief with no drafts, among those worked on in its list once its
+// research begins, as Research pressed would, see Work, since what Tim
+// sees on the list is the same work. It is no act, as its drafts are
+// none: Z goes on taking back what he did, and the taking in. It says
+// whether it changed anything. A story done keeps its place.
+func (r *Review) Began(brief, id string) (bool, error) {
+	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
+		if s.Done {
+			return false
+		}
+		under(b, s, worked)
+		s.Worked, s.Finished = true, false
+		return true
+	})
+}
+
+// Ended puts a story the app researched by itself among those finished
+// in its list once its drafts land, see landed, as Tim asked on 19
+// December 2026 when the first story researched stayed at the foot of
+// Brief. It is no act, see Began, and says whether it changed anything.
+func (r *Review) Ended(brief, id string) (bool, error) {
+	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
+		var before, after mark
+		landed(b, s, &before, &after)
+		return before.Finished != nil
+	})
+}
+
+// placed changes the place of story id of brief by change, which says
+// whether it did, with no line in the log.
+func (r *Review) placed(brief, id string, change func(b *store.Brief, s *store.Story) bool) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	changed := false
+	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if changed = change(b, s); changed {
+			stories.Order(b)
+		}
+		return nil
+	})
+	return changed, err
+}
+
 // Queue puts the story in Queued, out of the brief, as Q, the Queue
 // button and a drop on Queued's tab do, whatever the judge says of it.
 // It waits there, and the next brief starts with it once this one went

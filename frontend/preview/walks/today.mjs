@@ -1334,7 +1334,7 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   // What the story's mark goes through, seen as it happens: it drafts,
   // its ring fills, the mark bounces, and it is back at rest.
-  // The story moves to the top of the brief as R is pressed, as Tim
+  // The story moves among those worked on as R is pressed, as Tim
   // asked on 19 December 2026, so the mark is read afresh from the row
   // open each time the list changes.
   await page.evaluate(() => {
@@ -1358,13 +1358,16 @@ try {
   await until(() => window.__mark.at(-1) === "rest");
   const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
   expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
-  // R put the story on top of the brief, the first worked on, and it
-  // stays there while its drafts are taken back.
-  const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
-  await openOnTop();
+  // The app researched and drafted all three stories as they were
+  // taken in, so all three stand among those finished. R put the story
+  // under them to work again, and its drafts landing kept it there,
+  // under the two finished before it, as Tim asked on 19 December 2026.
+  // It stays there while its drafts are taken back.
+  const worked = [...first.filter((h) => h !== second), second];
+  await until(() => !![...document.querySelectorAll(".today .rows .row")].at(-1)?.classList.contains("open"));
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
-  await briefIs([second, ...first.filter((h) => h !== second)]);
+  await briefIs(worked);
   await press("z");
   await briefIs(first);
 

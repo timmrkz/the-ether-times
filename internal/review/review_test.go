@@ -2165,6 +2165,59 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 	}
 }
 
+// Research the app runs by itself on a story taken in with no drafts
+// orders the list as a press does, when it begins and when its drafts
+// land, with no line in the log, so Z still takes back what Tim did.
+// Before, only a press counted, and the first story researched in
+// Tim's 19 December 2026 report stayed at the foot of Brief.
+func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
+	t.Parallel()
+	var ss []store.Story
+	for _, id := range []string{"d", "w", "x", "y", "z"} {
+		ss = append(ss, store.Story{ID: id, State: store.StateBrief})
+	}
+	r, brief := briefOf(t, ss...)
+	list := func() []string { return ids(today(t, r, brief).InBrief) }
+	step := func(name string, changed bool, err error, wantChanged bool, want ...string) {
+		t.Helper()
+		if err != nil || changed != wantChanged {
+			t.Fatalf("%s: changed %v, %v, want changed %v", name, changed, err, wantChanged)
+		}
+		if got := list(); !slices.Equal(got, want) {
+			t.Fatalf("%s: Brief is %v, want %v", name, got, want)
+		}
+	}
+	if err := r.Accept(brief, "d"); err != nil {
+		t.Fatal(err)
+	}
+	logged := len(acts(t, r))
+	c, err := r.Began(brief, "z")
+	step("z's research begins", c, err, true, "d", "z", "w", "x", "y")
+	c, err = r.Work(brief, "y")
+	step("Research pressed on y", c, err, true, "d", "z", "y", "w", "x")
+	c, err = r.Began(brief, "x")
+	step("x's research begins", c, err, true, "d", "z", "y", "x", "w")
+	c, err = r.Ended(brief, "x")
+	step("x's drafts land first, over z and y still at work", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "z")
+	step("z's land next, under x", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "z")
+	step("z landing again leaves it", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Began(brief, "d")
+	step("research on d, done, leaves it", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "w")
+	step("w, never begun, stays", c, err, false, "d", "x", "z", "y", "w")
+	if got := len(acts(t, r)); got != logged+1 {
+		t.Errorf("logged %d acts after Done, want 1, the press on y alone", got-logged)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := r.Store.Brief(brief); err != nil || !b.Stories[2].Finished || !b.Stories[4].Finished {
+		t.Errorf("Z took back the app's own places, not the press on y: %v", err)
+	}
+}
+
 // In Rejected, Done looks for the lowest story done among those Tim
 // moved or pressed there, its hand order, alone: a story done that
 // stands there by its score, as the app put it back from Queued after
