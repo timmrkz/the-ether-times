@@ -3,6 +3,7 @@ package collect
 import (
 	"sync"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -28,6 +29,10 @@ func (b *Budgets) of(api string) *budget {
 	}
 	return b.by[api]
 }
+
+// Of is the month of api, held with every other reader of it, for one
+// that is no source: the brief's thread on X, see publish.Share.
+func (b *Budgets) Of(api string) sources.Budget { return &spending{budget: b.of(api)} }
 
 // budget is one paid API's month, shared by every reader of it in the
 // app. What a reader holds is set aside here until it spends, so two

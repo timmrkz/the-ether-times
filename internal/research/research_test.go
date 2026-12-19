@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -747,6 +751,57 @@ func TestAnItemIsReadFromItsPageForItsLinks(t *testing.T) {
 	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == report }) {
 		t.Errorf("trail %+v, want the report the item's page links to read", res.Trail)
 	}
+}
+
+// Every kind a fact is labelled with in the research file, which the
+// drafts read, is one a draft is read without when the model cites it
+// like a footnote, report of 18 December 2026: "XMSS signatures [news]".
+// The kinds are read from this package's own constants, so a new kind of
+// page that stories' list of them lacks fails here.
+func TestEveryKindOfPageIsTakenOffADraft(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			spec, ok := n.(*ast.ValueSpec)
+			if !ok {
+				return true
+			}
+			for i, id := range spec.Names {
+				if lit, ok := valueOf(spec, i).(*ast.BasicLit); ok && strings.HasPrefix(id.Name, "Kind") && lit.Kind == token.STRING {
+					kinds = append(kinds, strings.Trim(lit.Value, "`\""))
+				}
+			}
+			return true
+		})
+	}
+	if len(kinds) < 8 {
+		t.Fatalf("found the kinds %q, want every kind of page", kinds)
+	}
+	for _, kind := range kinds {
+		if got := stories.Uncited("It ships [" + kind + "]. It ran (" + kind + ")."); got != "It ships. It ran." {
+			t.Errorf("a draft citing %q reads %q, want it without", kind, got)
+		}
+	}
+}
+
+// valueOf is the value the i-th name of spec is given, nil when none.
+func valueOf(spec *ast.ValueSpec, i int) ast.Expr {
+	if i < len(spec.Values) {
+		return spec.Values[i]
+	}
+	return nil
 }
 
 // The model writes the core, the background, the facts and the sides by

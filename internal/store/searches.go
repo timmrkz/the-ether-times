@@ -84,13 +84,18 @@ func LikeKey(kind SourceKind, address string) string {
 	return "like " + string(kind) + "\x00" + strings.ToLower(address)
 }
 
-// Readdress gives s the address it is at now, and every key made from
-// the one it had, its wider search, when that was last asked and the
-// sources that search found, so the search keeps its pause and is not
-// asked again before its time, see collect.AddStarting.
-func (d *Data) Readdress(s *Source, address string) {
-	was, now := LikeKey(s.Kind, s.Address), LikeKey(s.Kind, address)
-	s.Address = address
+// Readdress gives s the kind and the address it is at now, and every
+// key made from the ones it had, its wider search, when that was last
+// asked and the sources that search found, so the search keeps its
+// pause and is not asked again before its time, see collect.AddStarting.
+// A source of another kind is read from its start, since what was read
+// of it, its cursor, was its old kind's.
+func (d *Data) Readdress(s *Source, kind SourceKind, address string) {
+	was, now := LikeKey(s.Kind, s.Address), LikeKey(kind, address)
+	if kind != s.Kind {
+		s.Cursor = ""
+	}
+	s.Kind, s.Address = kind, address
 	if was == now {
 		return
 	}

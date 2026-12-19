@@ -81,7 +81,8 @@
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
 //     link, when it goes out and the email as it went out, with the
-//     reading time cap it went out under: only internal/publish.
+//     reading time cap it went out under, and the threads, the brief
+//     posted on a social network: only internal/publish.
 package store
 
 import (
