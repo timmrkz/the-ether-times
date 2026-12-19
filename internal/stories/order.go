@@ -108,12 +108,13 @@ func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
 // ToTakeIn is the stories of b the app takes into the brief by itself
 // after a Collect, the best first, as Tim chose on 19 December 2026:
 // the brief starts with the day's best news, and Z takes each back. Of
-// the stories in Rejected nobody acted on, the judge proposed, see
-// Proposed, with no item in acted, the items of stories Tim or the app
-// acted on before, and none of skip, they are the best by Better, as
-// many as bring the brief up to least, Settings' fewest stories. A
-// story set aside, of changes to code alone or of Tim's own is never
-// one. The taking in itself is review.AutoQueue.
+// the stories in Rejected nobody acted on, see untouched, the judge
+// proposed, see Proposed, with none of skip, they are the best by
+// Better, as many as bring the brief up to least, Settings' fewest
+// stories. A story of changes to code alone is never one, nor a data
+// story or one the judge says can wait, which go to Queued by their own
+// rules, see NumbersToQueue and WaitsToQueue, since the brief is the
+// day's news. The taking in itself is review.AutoQueue.
 func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 	items := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
@@ -131,15 +132,35 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 	var best []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.State != "" || s.Judged == "" || !Proposed(*s) || s.Aside || s.Own() || skip[s.ID] || b.Touched(s.ID) || Code(*s, items) ||
-			slices.ContainsFunc(s.Items, func(id string) bool { return acted[id] }) {
+		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || Code(*s, items) || DataStory(*s, items) || CanWait(*s) {
 			continue
 		}
 		best = append(best, s)
 	}
 	slices.SortStableFunc(best, Better)
-	out := make([]string, 0, min(len(best), least-in))
-	for _, s := range best[:min(len(best), least-in)] {
+	return idsOf(best[:min(len(best), least-in)])
+}
+
+// untouched says the judge judged s and nobody acted on it since: not
+// about another chain or set aside, not Tim's own, no act on it in b,
+// and no item in acted, the items of stories Tim or the app acted on in
+// the briefs before. The app only ever moves a story by itself that
+// passes, see ToTakeIn, WaitsToQueue and NumbersToQueue.
+func untouched(b *store.Brief, s *store.Story, acted map[string]bool) bool {
+	return s.Judged != "" && !s.Elsewhere && !s.Aside && !s.Own() && !b.Touched(s.ID) &&
+		!slices.ContainsFunc(s.Items, func(id string) bool { return acted[id] })
+}
+
+// CanWait says the judge's latest judgement of s says it can wait a
+// day, see store.Wait.
+func CanWait(s store.Story) bool {
+	return s.Wait != nil && s.Wait.Would && s.Wait.Of == s.Judged && s.Judged != ""
+}
+
+// idsOf is the IDs of stories, in their order.
+func idsOf(stories []*store.Story) []string {
+	out := make([]string, 0, len(stories))
+	for _, s := range stories {
 		out = append(out, s.ID)
 	}
 	return out

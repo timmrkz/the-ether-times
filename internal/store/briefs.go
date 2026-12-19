@@ -323,8 +323,8 @@ const (
 	// stateUndecided is a story put in Undecided by hand, as a build
 	// before Queued wrote it, read as queued, see Brief.fill.
 	stateUndecided = "undecided"
-	// StateBrief is a story in the brief by hand and not done: taken in,
-	// or Done pressed again.
+	// StateBrief is a story in the brief and not done: taken in by Tim,
+	// or by the app after a Collect, ActAutoTakeIn, or Done pressed again.
 	// It stays where it was, as the user expects of a toggle, report of
 	// 11 December 2026, 17:14.
 	StateBrief = "brief"

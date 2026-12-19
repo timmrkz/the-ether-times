@@ -472,9 +472,24 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	}
 }
 
+// afterCollect is what the app does by itself to brief once a Collect's
+// work on the stories ran through, see review.AutoQueue. A finding is
+// carried through istore.Carried briefs, so the app looks that far back
+// for an act on it before it queues one. A story the app takes into the
+// brief is researched and drafted as one Tim takes in is, behind his own
+// work, see takenIn.
+func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
+	q, err := s.review.AutoQueue(brief, istore.Carried)
+	if len(q.Brief) > 0 {
+		s.takenIn(brief, q.Brief, true)
+	}
+	return q, err
+}
+
 // autoQueue puts in Queued the data story that stands out most of the
-// brief and its best stories that can wait, once for each Collect, as
-// Tim chose on 16 December 2026: on the first run of the work on the stories that runs through after
+// brief and its best stories that can wait, as Tim chose on 16 December
+// 2026, and takes the judge's best news into the brief up to Settings'
+// least, as he chose on 19 December 2026, once for each Collect: on the first run of the work on the stories that runs through after
 // it, a Continue or a run an act asks for included, while the last
 // collection says it has not queued yet, store.CollectionEnd's Queue.
 // It says each story in the log by its ID.
@@ -506,7 +521,7 @@ func (c *collecting) autoQueue(brief string) {
 		}
 	}
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories that wait could not be queued")
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories could not be queued or taken in by themselves")
 		return
 	}
 	err = c.collector.Store.Update(func(d *istore.Data) error {

@@ -109,16 +109,28 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	}
 	least := 0
 	r.Store.Read(func(d *store.Data) { least = d.Int(stories.StoryCountMin) })
-	// A story taken in goes on top of the brief, so the best is taken in
-	// last, to stand first.
-	in := stories.ToTakeIn(&b, acted, skip, least)
-	for _, id := range slices.Backward(in) {
-		if err := r.autoMove(brief, id, store.ActAutoTakeIn, store.StateBrief); err != nil {
+	// The best is taken in first, on top, and each next under the one
+	// before, so Z takes back the app's lowest pick first.
+	for at, id := range stories.ToTakeIn(&b, acted, skip, least) {
+		if err := r.autoTakeIn(brief, id, at); err != nil {
 			return q, err
 		}
-		q.Brief = slices.Insert(q.Brief, 0, id)
+		q.Brief = append(q.Brief, id)
 	}
 	return q, nil
+}
+
+// autoTakeIn takes the story id of brief into the brief, at place at of
+// its order, as the app's own act. Called with r.mu held.
+func (r *Review) autoTakeIn(brief, id string, at int) error {
+	act := store.ActAutoTakeIn
+	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = store.StateBrief
+		at = min(at, len(b.Order))
+		b.Order = slices.Insert(b.Order, at, id)
+		return before, mark{State: ptr(s.State), At: ptr(at)}, nil
+	})
 }
 
 // autoMove moves the story id of brief to state as the app's own act.

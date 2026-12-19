@@ -242,14 +242,15 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 		return ""
 	}
 	best, most := "", 0.0
-	for _, s := range b.Stories {
-		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || b.Touched(s.ID) || !DataStory(s, items) {
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if s.Score < queueScore || !untouched(b, s, acted) || !DataStory(*s, items) {
 			continue
 		}
 		stands, skip := 0.0, false
 		for _, id := range s.Items {
 			stands = max(stands, items[id].Stands)
-			skip = skip || acted[id] || about[store.PlaceAbout(items[id].Place)]
+			skip = skip || about[store.PlaceAbout(items[id].Place)]
 		}
 		if !skip && (best == "" || stands > most || stands == most && s.ID < best) {
 			best, most = s.ID, stands
