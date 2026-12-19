@@ -48,6 +48,10 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 		"https://ethproofs.org/teams":              {Address: "https://ethproofs.org/teams"},
 		"https://www.validatorqueue.com":           {Kind: store.KindData, Address: "https://www.validatorqueue.com"},
 		"https://derive.xyz":                       {Kind: store.KindData, Address: "https://www.derive.xyz"},
+		"https://research.lido.fi/posts.rss":       {Kind: store.KindForum, Address: "https://research.lido.fi"},
+		"https://gov.uniswap.org/latest.rss":       {Kind: store.KindForum, Address: "https://gov.uniswap.org"},
+		"https://Forum.Morpho.org/c/morpho/5.rss":  {Kind: store.KindForum, Address: "https://forum.morpho.org/c/morpho/5"},
+		"https://blog.lido.fi/rss/":                {Address: "https://blog.lido.fi/rss/"},
 	} {
 		got, err := kinds.Recognise(in)
 		if err != nil || got.Kind != want.Kind || got.Address != want.Address {
@@ -72,6 +76,10 @@ func aSite(t *testing.T) *httptest.Server {
 		case "/blog":
 			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body><a href="/blog/a">Glamsterdam keeps its date</a><a href="/blog/b">Hoodi forks on 15 December</a><a href="/blog/c">A briefing for institutions</a></body></html>`))
 
+		case "/forum":
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Forum</title><link rel="alternate" type="application/rss+xml" href="/latest.rss"></head><body></body></html>`))
+		case "/latest.rss":
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Latest topics</title></channel></rss>`))
 		case "/latest.json":
 			_, _ = w.Write([]byte(`{"users":[],"topic_list":{"topics":[]}}`))
 		case "/":
@@ -92,6 +100,9 @@ func TestALinkIsToldApartByAskingIt(t *testing.T) {
 		"/feed.xml": {Kind: store.KindFeed, Address: s.URL + "/feed.xml"},
 		"/blog":     {Kind: store.KindFeed, Address: s.URL + "/feed.xml"},
 		"/":         {Kind: store.KindForum, Address: s.URL},
+		// A forum's page that names its feed of topics is the forum,
+		// read as one, not as its feed.
+		"/forum": {Kind: store.KindForum, Address: s.URL},
 	} {
 		got, err := kinds.Probe(context.Background(), c, s.URL+path)
 		if err != nil || got.Kind != want.Kind || got.Address != want.Address {
@@ -222,13 +233,20 @@ func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 }
 
 // The starting sources are added once, each as Sources would add it when
-// typed, and one removed does not come back.
+// typed, by its kind's Recognise or, for one it leaves to asking, by its
+// Probe, and one removed does not come back.
 func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 	for _, src := range Starting {
 		if kinds[src.Kind].Recognise == nil {
 			continue
 		}
-		if got, err := kinds.Recognise(src.Address); err != nil || got.Kind != src.Kind || got.Address != src.Address {
+		got, err := kinds.Recognise(src.Address)
+		// A forum is known only by its feeds' addresses, and its own
+		// address is found by asking it, as Sources does.
+		if err == nil && got.Kind == "" && got.Address == src.Address && kinds[src.Kind].Probe != nil {
+			continue
+		}
+		if err != nil || got.Kind != src.Kind || got.Address != src.Address {
 			t.Errorf("%s is recognised as %+v, %v", src.Address, got, err)
 		}
 	}
@@ -387,6 +405,53 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 
 // A source is added once: the same kind at the same address again, in
 // other letters too, is refused and names the one there.
+// A forum an older build kept as its feed of posts, which gave every
+// reply as news, report of 18 December 2026, is the forum once the app
+// opens, in the state it was in, and read from its start as one. One
+// kept twice, as its feed and as the forum, is read once.
+func TestAForumKeptAsItsFeedBecomesTheForum(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(func(d *store.Data) error {
+		d.Started = true
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://research.lido.fi/posts.rss", State: store.Active, Cursor: `{"etag":"a"}`},
+			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://gov.optimism.io/posts.rss", State: store.Probation},
+			&store.Source{ID: d.NewID(), Kind: store.KindForum, Address: "https://gov.optimism.io", State: store.Active},
+			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://blog.lido.fi/rss/", State: store.Active, Cursor: `{"etag":"b"}`})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddStarting(st, Readers(http.DefaultClient), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		want := []store.Source{
+			{Kind: store.KindForum, Address: "https://research.lido.fi", State: store.Active},
+			{Kind: store.KindForum, Address: "https://gov.optimism.io", State: store.Active},
+			{Kind: store.KindForum, Address: "https://gov.optimism.io", State: store.Removed},
+			{Kind: store.KindFeed, Address: "https://blog.lido.fi/rss/", State: store.Active, Cursor: `{"etag":"b"}`},
+		}
+		for i, w := range want {
+			s := d.Sources[i]
+			if s.Kind != w.Kind || s.Address != w.Address || s.Cursor != w.Cursor {
+				t.Errorf("source %d is %s at %q with cursor %q, want %s at %q with %q", i, s.Kind, s.Address, s.Cursor, w.Kind, w.Address, w.Cursor)
+			}
+		}
+		if d.Sources[0].State != store.Active {
+			t.Errorf("Lido's forum is %s, want it active as its feed was", d.Sources[0].State)
+		}
+		if live := d.Sources[1].State != store.Removed; live == (d.Sources[2].State != store.Removed) {
+			t.Errorf("Optimism's forum is kept as %s and %s, want it read once", d.Sources[1].State, d.Sources[2].State)
+		}
+	})
+}
+
 func TestASourceIsAddedOnce(t *testing.T) {
 	st, _ := open(t)
 	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/Example_Client", start)

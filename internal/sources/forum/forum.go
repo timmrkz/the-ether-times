@@ -2,7 +2,9 @@
 // Magicians and the governance forums. A forum is asked for its latest
 // topics as JSON, the whole forum's or one category's, with the ETag of
 // its last answer, and each topic started since the last collection is
-// one item, with the words of its first post.
+// one item, with the words of its first post. A forum's own feeds are
+// known as the forum, see Recognise, so it is never read as a feed that
+// gives every reply.
 package forum
 
 import (
@@ -86,6 +88,29 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 		return "", nil
 	}
 	return strings.TrimSuffix(strings.TrimSuffix(list, ".json"), "/latest"), nil
+}
+
+// Recognise knows a Discourse forum by the address of one of its own
+// feeds, which it gives as the forum's address: /posts.rss and
+// /latest.rss as the forum itself, and a category's /c/.../N.rss as the
+// category. Read as a feed, /posts.rss gave every reply under its
+// topic's title, so a new reply to Welcome to Lido DAO, a topic of
+// years ago, came as news, and a topic came back every day it was
+// talked about, report of 18 December 2026. Read as a forum, a topic is
+// news once, when it starts. Any other text gives "".
+func Recognise(text string) (string, error) {
+	u, err := url.Parse(text)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return "", nil
+	}
+	root := "https://" + strings.ToLower(u.Host)
+	switch path := strings.TrimSuffix(u.Path, "/"); {
+	case path == "/posts.rss" || path == "/latest.rss":
+		return root, nil
+	case strings.HasPrefix(path, "/c/") && strings.HasSuffix(path, ".rss") && len(path) > len("/c/.rss"):
+		return root + strings.TrimSuffix(path, ".rss"), nil
+	}
+	return "", nil
 }
 
 // Addresses reads a forum's address as Tim gives it, the forum itself or

@@ -124,8 +124,7 @@ type entry struct {
 // feed. A post with no link that leads to a page on the web is left out,
 // and so is one older than since, and one with neither a title nor a
 // text. A post with no date it can read is dated undated, or left out
-// when undated is zero. A reply in a forum's topic is left out, see
-// reply. An article keeps the links of its text that lead off its site, at most
+// when undated is zero. An article keeps the links of its text that lead off its site, at most
 // MaxLinks, see sources.LinksOut.
 func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, error) {
 	entries, err := entriesOf(doc)
@@ -142,7 +141,7 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 	var items []store.Item
 	for _, e := range entries {
 		link, ok := sources.Page(base, e.link)
-		if !ok || reply(link) {
+		if !ok {
 			continue
 		}
 		at, ok := date(e.date)
@@ -183,25 +182,6 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 		})
 	}
 	return items, nil
-}
-
-// reply says link is a reply in a topic of a Discourse forum, the
-// topic's post after its first, "/t/welcome-to-lido-dao/7#post_52". A
-// forum's feed of posts, like research.lido.fi/posts.rss, gives every
-// reply under its topic's title, so each new reply to a topic of years
-// ago came as news, and a topic came back every day it was talked about,
-// report of 18 December 2026. A topic is news once, when it starts, as
-// the forum reader reads it, see internal/sources/forum.
-func reply(link string) bool {
-	if !strings.Contains(link, "#post_") {
-		return false
-	}
-	u, err := url.Parse(link)
-	if err != nil || !strings.HasPrefix(u.Path, "/t/") {
-		return false
-	}
-	n, ok := strings.CutPrefix(u.Fragment, "post_")
-	return ok && n != "1" && n != ""
 }
 
 // MaxLinks is the most links of an article a feed's item keeps, those
