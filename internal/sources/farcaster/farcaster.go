@@ -36,8 +36,9 @@ const Web = "https://farcaster.xyz"
 // it shows the cast without speaking for any one app.
 const Explorer = "https://explorer.neynar.com/"
 
-// Limit is how many casts one read asks for, the newest first. A channel
-// gets a few dozen a day, the free tier allows up to 100 at once.
+// Limit is how many casts one page holds, the newest first. A channel
+// gets a few dozen a day, the free tier allows up to 100 at once, and a
+// busier day reads on to the next page, see Reader.Read.
 const Limit = 100
 
 // Reader reads Farcaster through its client, from API or the server a
@@ -184,18 +185,43 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		list = api + "/v2/farcaster/feed/user/casts?" + url.Values{"fid": {strconv.FormatInt(cur.FID, 10)}, "limit": {strconv.Itoa(Limit)}, "include_replies": {"false"}}.Encode()
 	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: list, Header: header})
-	if err != nil {
-		return sources.Result{Cursor: cur.String()}, err
-	}
 	after := req.Since
 	if cur.After.After(after) {
 		after = cur.After
 	}
-	items, err := ParseCasts(ans.Body, after)
-	if err != nil {
-		return sources.Result{Cursor: cur.String()}, err
+	// Page after page, until a page reaches back to the cursor or the
+	// brief's window, so a busy channel loses none of its new casts,
+	// issue 217: one page of the newest moved the cursor past the rest.
+	var items []store.Item
+	for page := ""; ; {
+		address := list
+		if page != "" {
+			address += "&" + url.Values{"cursor": {page}}.Encode()
+		}
+		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address, Header: header})
+		if err != nil {
+			return sources.Result{Cursor: cur.String()}, err
+		}
+		got, err := ParseCasts(ans.Body, after)
+		if err != nil {
+			return sources.Result{Cursor: cur.String()}, err
+		}
+		items = append(items, got...)
+		if page = nextPage(ans.Body, after); page == "" || after.IsZero() {
+			break
+		}
 	}
+	// A cast made while the pages were read moves the rest down, so the
+	// last of one page comes again at the top of the next.
+	seen := make(map[string]bool, len(items))
+	items = slices.DeleteFunc(items, func(it store.Item) bool {
+		if seen[it.ID] {
+			return true
+		}
+		seen[it.ID] = true
+		return false
+	})
+	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	for i := range items {
 		items[i].Source = req.Source.ID
 		if items[i].At.After(cur.After) {
@@ -203,6 +229,30 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 	}
 	return sources.Result{Items: items, Cursor: cur.String()}, nil
+}
+
+// nextPage is Neynar's cursor for the page after doc, when that page
+// may hold casts after after: there is one, and every cast on doc was
+// cast after after, since the newest come first. "" when there is none
+// to ask.
+func nextPage(doc []byte, after time.Time) string {
+	var f struct {
+		Casts []struct {
+			Timestamp time.Time `json:"timestamp"`
+		} `json:"casts"`
+		Next struct {
+			Cursor string `json:"cursor"`
+		} `json:"next"`
+	}
+	if json.Unmarshal(doc, &f) != nil || len(f.Casts) == 0 {
+		return ""
+	}
+	for _, c := range f.Casts {
+		if !c.Timestamp.After(after) {
+			return ""
+		}
+	}
+	return f.Next.Cursor
 }
 
 // ErrNotNeynar is an answer that is not Neynar's.

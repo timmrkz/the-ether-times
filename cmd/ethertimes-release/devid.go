@@ -103,6 +103,10 @@ type devID struct {
 	// kept is the folder signed-before wrote earlier copies of the
 	// libraries to, or empty, see keepSigned.
 	kept string
+	// now and wait are the clock signAgain reads and the pause it takes,
+	// the real ones when nil. Tests hand in their own.
+	now  func() time.Time
+	wait func(time.Duration)
 }
 
 // harden is the command.
@@ -271,7 +275,7 @@ func (d devID) signApp(app string) (err error) {
 	// Each part of the app is signed as a part of it, never as what its
 	// name or an Info.plist built into it says, see codeIdentifier.
 	for _, code := range inner {
-		if _, err := d.sign(slices.Concat(with, []string{"--binary-identifier", codeIdentifier(code), code})...); err != nil {
+		if err := d.signAgain(slices.Concat(with, []string{"--binary-identifier", codeIdentifier(code), code})...); err != nil {
 			return err
 		}
 	}
@@ -295,7 +299,7 @@ func (d devID) signApp(app string) (err error) {
 	// as anything but com.ethertimes.app, so no build is ever signed as
 	// another app of the same team, which macOS would trust with that
 	// app's permissions and keychain items.
-	if _, err := d.sign(slices.Concat(with, []string{"--entitlements-xml-file", d.entitlements, "--exclude", "**", app})...); err != nil {
+	if err := d.signAgain(slices.Concat(with, []string{"--entitlements-xml-file", d.entitlements, "--exclude", "**", app})...); err != nil {
 		return err
 	}
 	if err := readBack(app, inner); err != nil {
@@ -311,6 +315,48 @@ func (d devID) signApp(app string) (err error) {
 	}
 	fmt.Printf("Signed %s with the hardened runtime: %d programs and libraries, then the app\n", app, len(inner))
 	return nil
+}
+
+// signAgain signs once, and once more when only Apple's time-stamp
+// server failed the first time. That server misses a request now and
+// then, three builds in four days in December 2026, issue 198, and a
+// build whose signing failed is never published. The pause is as long
+// as the failed try took, so a server that answered slowly is given as
+// long again. Two misses in a row fail the build, with what rcodesign
+// said, since Apple's server is then down rather than missing one.
+func (d devID) signAgain(args ...string) error {
+	now, wait := d.now, d.wait
+	if now == nil {
+		now = time.Now
+	}
+	if wait == nil {
+		wait = time.Sleep
+	}
+	start := now()
+	_, err := d.sign(args...)
+	if err == nil || !d.timestamp || !timestampMissed(err) {
+		return err
+	}
+	took := now().Sub(start)
+	fmt.Printf("::warning::Apple's time-stamp server failed signing %s, so it is signed again in %.1f s: %v\n", filepath.Base(args[len(args)-1]), took.Seconds(), firstLine(err))
+	wait(took)
+	if _, again := d.sign(args...); again != nil {
+		return fmt.Errorf("signed twice, and Apple's time stamp failed the first time: %w", again)
+	}
+	return nil
+}
+
+// timestampMissed says whether rcodesign failed only for Apple's
+// time-stamp server, which it says as a Time-Stamp Protocol error, as
+// in publish run 50164144086 on 17 December 2026.
+func timestampMissed(err error) bool {
+	return strings.Contains(err.Error(), "Time-Stamp Protocol error")
+}
+
+// firstLine is the first line of what err says.
+func firstLine(err error) string {
+	line, _, _ := strings.Cut(err.Error(), "\n")
+	return line
 }
 
 // signedByTeam says whether every architecture of code is signed by a

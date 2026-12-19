@@ -1,8 +1,9 @@
 // Package forum reads Discourse forums: ethresear.ch, Ethereum
 // Magicians and the governance forums. A forum is asked for its latest
-// topics as JSON, the whole forum's or one category's, with the ETag of
-// its last answer, and each topic started since the last collection is
-// one item, with the words of its first post. A forum's own feeds are
+// topics as JSON, the whole forum's or one category's, by when each
+// started, page after page back to the last collection, with the ETag
+// of its last answer, and each topic started since then is one item,
+// with the words of its first post. A forum's own feeds are
 // known as the forum, see Recognise, so it is never read as a feed that
 // gives every reply.
 package forum
@@ -32,25 +33,52 @@ type Reader struct {
 	Client *http.Client
 }
 
-// Read asks the forum for the topics started since its cursor.
+// Read asks the forum for the topics started since its cursor. The list
+// is asked by when each topic started, newest first, and page after
+// page until a page reaches back to the cursor or the brief's window, so
+// a busy forum loses none of its new topics over a weekend, issue 217.
+// Asked by activity, as Discourse lists by default, thirty replies to
+// old topics pushed a new one off the only page read.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	base, list, err := Addresses(req.Source.Address)
 	if err != nil {
 		return sources.Result{}, err
 	}
 	cur := sources.ParseCursor(req.Source.Cursor)
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: list, Validators: cur.Validators})
-	if err != nil {
-		return sources.Result{}, err
+	from := cur.From(req.Since)
+	var topics []Topic
+	var validators sources.Validators
+	for page := 0; ; page++ {
+		call := sources.Call{Address: byCreation(list, page)}
+		if page == 0 {
+			call.Validators = cur.Validators
+		}
+		ans, err := sources.Fetch(ctx, r.Client, call)
+		if err != nil {
+			return sources.Result{}, err
+		}
+		if page == 0 {
+			if ans.Unchanged {
+				return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+			}
+			validators = ans.Validators
+		}
+		got, more, err := parseLatest(ans.Body, base, from)
+		if err != nil {
+			return sources.Result{}, err
+		}
+		topics = append(topics, got...)
+		if !more || from.IsZero() {
+			break
+		}
 	}
-	if ans.Unchanged {
-		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+	topics = oldestFirst(topics)
+	// Topics past MaxTopics wait for the next collection, which must
+	// then read the list again rather than hear that it is unchanged.
+	if len(topics) > MaxTopics {
+		topics, validators = topics[:MaxTopics], sources.Validators{}
 	}
-	topics, err := ParseLatest(ans.Body, base, cur.From(req.Since))
-	if err != nil {
-		return sources.Result{}, err
-	}
-	next := sources.Cursor{Validators: ans.Validators, After: cur.After}
+	next := sources.Cursor{Validators: validators, After: cur.After}
 	var items []store.Item
 	for _, t := range topics {
 		// The first post's words. A topic whose post cannot be read is
@@ -71,6 +99,33 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		next.Past(t.Item.At)
 	}
 	return sources.Result{Items: items, Cursor: next.String()}, nil
+}
+
+// byCreation is the address of a page of the forum's list, list, with
+// the topics in the order they started, the newest first. The first
+// page is 0.
+func byCreation(list string, page int) string {
+	q := url.Values{"order": {"created"}}
+	if page > 0 {
+		q.Set("page", strconv.Itoa(page))
+	}
+	return list + "?" + q.Encode()
+}
+
+// oldestFirst is topics, each once, in the order they started. A topic
+// started while the pages were read moves the rest down a place, so the
+// last of one page comes again at the top of the next.
+func oldestFirst(topics []Topic) []Topic {
+	seen := make(map[int64]bool, len(topics))
+	topics = slices.DeleteFunc(topics, func(t Topic) bool {
+		if seen[t.ID] {
+			return true
+		}
+		seen[t.ID] = true
+		return false
+	})
+	slices.SortStableFunc(topics, func(a, b Topic) int { return a.Item.At.Compare(b.Item.At) })
+	return topics
 }
 
 // Probe asks link whether it is a Discourse forum, or one of its
@@ -145,6 +200,8 @@ type latest struct {
 		Name     string `json:"name"`
 	} `json:"users"`
 	TopicList *struct {
+		// More is the address of the next page, empty on the last.
+		More   string `json:"more_topics_url"`
 		Topics []struct {
 			ID        int64     `json:"id"`
 			Title     string    `json:"title"`
@@ -167,9 +224,25 @@ type latest struct {
 // its link on base, the forum's root. A pinned topic is left out, since
 // it is pinned for being old.
 func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
+	out, _, err := parseLatest(doc, base, after)
+	if err != nil {
+		return nil, err
+	}
+	out = oldestFirst(out)
+	if len(out) > MaxTopics {
+		out = out[:MaxTopics]
+	}
+	return out, nil
+}
+
+// parseLatest reads one page of a forum's list as ParseLatest does, in
+// the page's order and every topic started after after, and says
+// whether the next page may hold more: the forum has one, and the page's
+// oldest topic that is not pinned started after after too.
+func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, more bool, err error) {
 	var l latest
 	if err := json.Unmarshal(doc, &l); err != nil || l.TopicList == nil {
-		return nil, ErrNotAForum
+		return nil, false, ErrNotAForum
 	}
 	names := make(map[int64]string, len(l.Users))
 	for _, u := range l.Users {
@@ -179,8 +252,15 @@ func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 		}
 		names[u.ID] = name
 	}
-	var out []Topic
+	more = l.TopicList.More != ""
+	listed := false
 	for _, t := range l.TopicList.Topics {
+		if !t.Pinned {
+			listed = true
+			if !t.CreatedAt.After(after) {
+				more = false
+			}
+		}
 		if t.ID <= 0 || t.Pinned || (t.Visible != nil && !*t.Visible) || !t.CreatedAt.After(after) {
 			continue
 		}
@@ -216,11 +296,7 @@ func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 			Kind:   "topic",
 		}})
 	}
-	slices.SortStableFunc(out, func(a, b Topic) int { return a.Item.At.Compare(b.Item.At) })
-	if len(out) > MaxTopics {
-		out = out[:MaxTopics]
-	}
-	return out, nil
+	return out, more && listed, nil
 }
 
 // First is a topic's first post.

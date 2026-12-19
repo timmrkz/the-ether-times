@@ -1,0 +1,37 @@
+{
+ "casts": [
+  {
+   "hash": "0x0000000000000000000000000000000000abc003",
+   "text": "Cast 3",
+   "timestamp": "2026-12-08T10:00:00.000Z",
+   "author": {
+    "username": "alice",
+    "display_name": "Alice"
+   },
+   "embeds": []
+  },
+  {
+   "hash": "0x0000000000000000000000000000000000abc002",
+   "text": "Cast 2",
+   "timestamp": "2026-12-07T10:00:00.000Z",
+   "author": {
+    "username": "alice",
+    "display_name": "Alice"
+   },
+   "embeds": []
+  },
+  {
+   "hash": "0x0000000000000000000000000000000000abc001",
+   "text": "Cast 1",
+   "timestamp": "2026-11-25T10:00:00.000Z",
+   "author": {
+    "username": "alice",
+    "display_name": "Alice"
+   },
+   "embeds": []
+  }
+ ],
+ "next": {
+  "cursor": "page-3"
+ }
+}
