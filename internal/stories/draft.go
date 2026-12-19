@@ -502,19 +502,19 @@ func uncounted(b string) string {
 	return b
 }
 
-// citedKinds are the labels the model reads beside what it drafts
-// from, which it cites like footnotes: the kind of page behind each fact
-// of a story's research, see ResearchFile and research.KindOf, the parts
-// of the research file, and the kinds of item and their links, see
-// storyText. All 8 drafts of the Izar upgrade cited them, "XMSS
-// signatures [news]", "follows Heze [repository]", report of 18
-// December 2026, and a draft of 14 December "[link]".
+// citedKinds are the labels the drafting reads beside its facts, which
+// the model cites like footnotes: the kind of page behind each fact of a
+// story's research and its parts, see ResearchFile and research.KindOf,
+// and a link or source named as one. All 8 drafts of the Izar upgrade
+// cited them, "XMSS signatures [news]", "follows Heze [repository]",
+// report of 18 December 2026, and drafts of 14 December "[link]" and
+// "[Source](https://www.growthepie.com)". Only these, so a story's own
+// words in brackets, "(core) devs", stay.
 var citedKinds = func() map[string]bool {
 	m := map[string]bool{}
 	for _, k := range []string{
 		"news", "repository", "specification", "forum", "dashboard", "post", "blog", "earlier brief",
-		"core", "background", "fact", "facts", "side", "research", "page", "link", "source",
-		"item", "article", "cast", "topic", "release", "merged", "issue", "finding", "event",
+		"background", "fact", "facts", "link", "source", "sources",
 	} {
 		m[k] = true
 	}
@@ -552,6 +552,8 @@ func Uncited(s string) string {
 	var b strings.Builder
 	from := 0
 	for _, a := range at {
+		// Two may overlap, a number in brackets inside a link cited
+		// with a kind, and the first takes it.
 		if a[0] < from {
 			continue
 		}
@@ -564,12 +566,17 @@ func Uncited(s string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-// kindsCited finds the brackets in s that hold only kinds of citedKinds,
-// one, "[news]", or a list, "(repository, background)", as the start and
-// end of each. A kind with other words is the story's own, "(news
-// site)", and so is a bracket of anything else, "[the protocol]". It
-// reads s once, with no regular expression, since a draft is read many
-// times over and nearly all of them cite nothing.
+// citedMost is the most a bracket of kinds may hold, a link among them
+// too, as the research file prints them, "(news, https://...)".
+const citedMost = 300
+
+// kindsCited finds the brackets in s that hold only kinds of citedKinds
+// and links, one, "[news]", or a list, "(repository, https://...)", as
+// the start and end of each, and a link in Markdown whose words are a
+// kind, "[Source](https://...)", whole. A bracket with other words is
+// the story's own, "(news site)", and so is a bracket of anything else,
+// "[the protocol]". It reads s once, with no regular expression, since a
+// draft is read many times over and nearly all of them cite nothing.
 func kindsCited(s string) [][]int {
 	var at [][]int
 	for i := 0; i < len(s); i++ {
@@ -578,38 +585,65 @@ func kindsCited(s string) [][]int {
 		case '[':
 			end = ']'
 		case '(':
+			// A link's target in Markdown, "[the docs](https://...)",
+			// goes with its words.
+			if i > 0 && s[i-1] == ']' {
+				continue
+			}
 			end = ')'
 		default:
 			continue
 		}
 		j := strings.IndexByte(s[i+1:], end)
-		if j < 0 || j > 60 {
+		if j < 0 || j > citedMost || !allKinds(s[i+1:i+1+j]) {
 			continue
 		}
-		if inside := s[i+1 : i+1+j]; allKinds(inside) {
-			at = append(at, []int{i, i + 2 + j})
+		stop := i + 2 + j
+		if end == ']' && stop < len(s) && s[stop] == '(' {
+			if k := strings.IndexByte(s[stop:], ')'); k >= 0 && k <= citedMost && !strings.ContainsAny(s[stop:stop+k], " \t\n") {
+				stop += k + 1
+			}
 		}
+		at = append(at, []int{i, stop})
+		i = stop - 1
 	}
 	return at
 }
 
-// allKinds says inside, what a bracket holds, is one kind of citedKinds
-// or a list of them, spaces around each.
+// allKinds says inside, what a bracket holds, is a kind of citedKinds or
+// a link, or a list of them, parted by commas, semicolons or, between
+// kinds, slashes.
 func allKinds(inside string) bool {
-	for {
-		k := strings.IndexAny(inside, ",;/")
-		part := inside
-		if k >= 0 {
-			part = inside[:k]
-		}
-		if !isKind(strings.TrimSpace(part)) {
-			return false
-		}
-		if k < 0 {
-			return true
-		}
-		inside = inside[k+1:]
+	if strings.Trim(inside, " ,;/") == "" {
+		return false
 	}
+	for part := range strings.FieldsFuncSeq(inside, func(r rune) bool { return r == ',' || r == ';' }) {
+		part = strings.TrimSpace(part)
+		if isLink(part) {
+			continue
+		}
+		for {
+			k := strings.IndexByte(part, '/')
+			word := part
+			if k >= 0 {
+				word = part[:k]
+			}
+			if !isKind(strings.TrimSpace(word)) {
+				return false
+			}
+			if k < 0 {
+				break
+			}
+			part = part[k+1:]
+		}
+	}
+	return true
+}
+
+// isLink says word is a link to a page, which the research file prints
+// beside each fact.
+func isLink(word string) bool {
+	return (strings.HasPrefix(word, "https://") || strings.HasPrefix(word, "http://")) && !strings.ContainsAny(word, " \t\n")
 }
 
 // isKind says word is a kind of citedKinds, in capitals or not. It is
