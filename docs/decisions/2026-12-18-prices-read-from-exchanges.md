@@ -211,3 +211,50 @@ Built after Coinbase merged, on 18 December 2026.
   An earlier first read took 64.5 s. A Collect after a day with none
   waits about a second for every asset Kraken lists, since only the
   newest day comes in one call.
+
+## Later: the gap between exchanges
+
+Built after Kraken merged, on 19 December 2026.
+
+- The gap is the site Venues, as (5) chose, named Coinbase and Kraken
+  compared, its address Kraken's page of every price, since the
+  comparison has no front page of its own. Its places are the assets
+  both exchanges list, read with the map by both venues' own rules.
+- It is read from both exchanges' hourly closes, not from one snapshot
+  of the last prices each Collect, as (5) had it and as the proposal's
+  plan said, "at same hourly close". A snapshot sees only the moment of
+  the Collect, so a gap that held overnight and closed by 13:00 is
+  missed, and it cannot be checked later on either exchange. An hourly
+  close can, on both exchanges' charts.
+- Only an asset that traded $1M or more in the last 24 hours on each
+  is read, from one call to each, Coinbase's stats and Kraken's ticker
+  of the pairs. A thin pair's last trade can be hours old: in the 30
+  days to 19 December 2026, hourly closes of the 37 assets stood 1 % or
+  more apart for two hours or more over and over on thin pairs, LINEA
+  46 % for four hours, and never on the six that traded $1M a day on
+  each, ETH, UNI, ENA, AAVE, WLD and STRK.
+- A gap is two hours running or more with the closes 1 % or more apart
+  of their middle. One hour alone is a trade gone stale.
+- No history is kept. Each Collect reads the newest 720 hours of each
+  asset, Kraken's most, one call, and Coinbase's same hours, three calls
+  of 300. A gap is held against the gaps before it in those hours:
+  powers of ten of one in how many hours a gap as wide came, counting
+  itself, so the first in 715 hours stands 2.85 and the second 2.55,
+  and its width adds itself as a move's does. The daily scale cannot be
+  used: 30 days of history say at most one in 30 days. A kept history
+  of the hours waits for the hours, as said above.
+- What a gap tells is what a reader can check: the hours, both prices
+  at the widest hour, and how many gaps as wide came in the 30 days
+  before. Its address is Coinbase's page of the asset and its link
+  Kraken's.
+- Measured from the cloud on 19 December 2026, one run each but where
+  said, 37 assets, 6 traded enough:
+
+  | read of the gap | calls | time (s) |
+  | --- | ---: | ---: |
+  | first, the map with it | 35 | 10.3 |
+  | later, three runs | 26 | 6.35, 6.36, 6.38 |
+
+  Kraken's second between calls sets it: its ticker and six assets'
+  hours. It runs beside the other sources, Coinbase's 5.3 s among them.
+

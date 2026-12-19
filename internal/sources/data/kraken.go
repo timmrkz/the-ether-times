@@ -146,12 +146,12 @@ func krakenQuotes(ticker, pairs []byte) (map[string]quote, error) {
 			continue
 		}
 		last, ok1 := krakenNumber(t.Last[0])
-		_, ok2 := krakenNumber(t.Volume[1])
+		volume, ok2 := krakenNumber(t.Volume[1])
 		if !ok1 || !ok2 {
 			continue
 		}
 		base, _, _ := strings.Cut(p.Name, "/")
-		out[base] = quote{product: base + "-USD", last: last}
+		out[base] = quote{product: base + "-USD", last: last, volume: volume * last}
 	}
 	if len(out) == 0 {
 		return nil, errors.New("it lists no pair against the dollar")
@@ -162,20 +162,63 @@ func krakenQuotes(ticker, pairs []byte) (map[string]quote, error) {
 // krakenOpens reads Kraken's ticker of the pairs asked, keyed by their
 // names as asked: the price each product opened at today.
 func krakenOpens(doc []byte) (map[string]float64, error) {
-	var ticks map[string]struct {
-		Open string `json:"o"`
-	}
-	if err := krakenAnswer(doc, &ticks); err != nil {
+	ticks, err := krakenTicks(doc)
+	if err != nil {
 		return nil, err
 	}
 	out := map[string]float64{}
-	for name, t := range ticks {
-		if x, ok := krakenNumber(t.Open); ok && krakenProduct.MatchString(name) {
-			out[strings.TrimSuffix(name, "/USD")+"-USD"] = x
+	for product, t := range ticks {
+		if t.open > 0 {
+			out[product] = t.open
 		}
 	}
 	if len(out) == 0 {
 		return nil, errors.New("it gives no price a pair opened at")
+	}
+	return out, nil
+}
+
+// A tick is what Kraken's ticker says of a pair: the price it opened at
+// today, its last price and the dollars it traded in the last 24 hours,
+// each 0 where the ticker gives none.
+type tick struct {
+	open, last, volume float64
+}
+
+// krakenTicks reads Kraken's ticker of the pairs asked, keyed by their
+// names as asked, by product, ETH-USD.
+func krakenTicks(doc []byte) (map[string]tick, error) {
+	var ticks map[string]struct {
+		Open   string   `json:"o"`
+		Last   []string `json:"c"`
+		Volume []string `json:"v"`
+	}
+	if err := krakenAnswer(doc, &ticks); err != nil {
+		return nil, err
+	}
+	out := map[string]tick{}
+	for name, t := range ticks {
+		if !krakenProduct.MatchString(name) {
+			continue
+		}
+		var k tick
+		if x, ok := krakenNumber(t.Open); ok {
+			k.open = x
+		}
+		if len(t.Last) > 0 {
+			if x, ok := krakenNumber(t.Last[0]); ok {
+				k.last = x
+			}
+		}
+		if len(t.Volume) > 1 {
+			if x, ok := krakenNumber(t.Volume[1]); ok {
+				k.volume = x * k.last
+			}
+		}
+		out[strings.TrimSuffix(name, "/USD")+"-USD"] = k
+	}
+	if len(out) == 0 {
+		return nil, errors.New("it gives no pair against the dollar")
 	}
 	return out, nil
 }

@@ -54,11 +54,12 @@ type venue struct {
 	every time.Duration
 }
 
-// A quote is an exchange's product of an asset against the dollar, and
-// its last price.
+// A quote is an exchange's product of an asset against the dollar, its
+// last price, and the dollars it traded in the last 24 hours.
 type quote struct {
 	product string
 	last    float64
+	volume  float64
 }
 
 // The addresses the asset list is read from: DefiLlama's protocols, its
@@ -167,7 +168,7 @@ func coinbaseQuotes(doc []byte) (map[string]quote, error) {
 			continue
 		}
 		base, _, _ := strings.Cut(id, "-")
-		out[base] = quote{product: id, last: last}
+		out[base] = quote{product: id, last: last, volume: volume * last}
 	}
 	if len(out) == 0 {
 		return nil, errors.New("it lists no product against the dollar")

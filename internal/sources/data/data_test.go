@@ -103,6 +103,18 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-dexs.json", true
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?granularity=3600"):
+		// ETH's hours, recorded at gapsAt for every product, in the three
+		// calls of 300 hours that reach back gapHours.
+		switch {
+		case strings.Contains(address, "&start=2026-11-24T"):
+			return "coinbase-hours-1.json", true
+		case strings.Contains(address, "&start=2026-11-19T"):
+			return "coinbase-hours-2.json", true
+		}
+		return "coinbase-hours-0.json", true
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?") && strings.HasSuffix(address, "&interval=60"):
+		return "kraken-hours.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
 		return "coinbase-candles.json", true
 	case strings.HasPrefix(address, krakenTicker+"?pair="):
