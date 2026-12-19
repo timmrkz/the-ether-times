@@ -412,7 +412,7 @@ type pass struct {
 func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
 	var later []store.Source
 	l := newLine(round, perHost)
-	rooms := rooms(round)
+	rooms, start := rooms(round), c.Store.Now()
 	var wg sync.WaitGroup
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
@@ -427,7 +427,10 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				if kind := c.Kinds[src.Kind]; kind.Most == 0 {
 					most = cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), kind.Fewest, p.w.total)
 				}
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most, rooms[src.ID])
+				// The room counts from the round's start, so a source read
+				// late in it has what is left.
+				room := max(0, rooms[src.ID]-c.Store.Now().Sub(start))
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most, room)
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.

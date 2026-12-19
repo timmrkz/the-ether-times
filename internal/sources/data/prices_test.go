@@ -76,8 +76,6 @@ func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen 
 	return res, slices.Clone(a.asked[before:]), waits
 }
 
-// candleCalls is how many of the addresses asked an exchange for
-// candles.
 // hourCalls is how many calls of asked are for hourly candles.
 func hourCalls(asked []string) int {
 	n := 0
@@ -89,6 +87,8 @@ func hourCalls(asked []string) int {
 	return n
 }
 
+// candleCalls is how many of the addresses asked an exchange for
+// candles.
 func candleCalls(asked []string) int {
 	n := 0
 	for _, a := range asked {
@@ -450,6 +450,8 @@ func FuzzPriceAnswers(f *testing.F) {
 	ticker := []byte(`{"error":[],"result":{"XETHZUSD":{"c":["1485.9","3.2"],"v":["10","35887.1"],"o":"1435.43"},"AAVEUSD":{"c":["93.6","1"],"v":["5","900"],"o":"91.6"}}}`)
 	f.Add(pairs)
 	f.Add(ticker)
+	// A range whose low is above its high is no range.
+	f.Add([]byte(`{"error":[],"result":{"ETH/USD":{"c":["2","1"],"v":["1","1"],"o":"2","l":["1","9"],"h":["1","2"]}}}`))
 	f.Fuzz(func(t *testing.T, doc []byte) {
 		if q, err := coinbaseQuotes(doc); err == nil {
 			for symbol, x := range q {
@@ -560,6 +562,13 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	s := day.Map.Series[eth]
 	if n := len(s.Values); !s.Day(n-1).Equal(last.AddDate(0, 0, 1)) || s.Values[n-1] != 1435.43 {
 		t.Errorf("ETH's 18 December is %v on %s", s.Values[n-1], s.Day(n-1))
+	}
+	// With room for every asset, ETH's hours are read the day it lacks
+	// too, and its day still closes at the ticker's open, not at its
+	// last hour's close, $1,435.42.
+	wide, _, _ := readRoom(t, a, kraken, next, m, nil, 100*kraken.venue.every)
+	if s := wide.Map.Series[eth]; s.Values[len(s.Values)-1] != 1435.43 || len(wide.Map.Series["hours:"+eth].Values) == 0 {
+		t.Errorf("with ETH's hours read, its 18 December is %v", s.Values[len(s.Values)-1])
 	}
 	// With room for 4 calls, the ticker and 3 assets with no hours kept.
 	_, asked, _ = readRoom(t, a, kraken, next, day.Map, nil, 4*kraken.venue.every)

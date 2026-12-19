@@ -27,6 +27,7 @@ func TestAMapIsKeptForItsSource(t *testing.T) {
 	}}
 	places := want
 	want.Series = map[string]Series{"price/ETH-USD": {Unit: "price", First: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Step: time.Hour, Values: []float64{1, 2}}}
+	want.Ranges = map[string]Range{"price/ETH-USD": {From: time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC), To: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC), Low: 1, High: 3}}
 	if err := s.WriteMap(7, want); err != nil {
 		t.Fatal(err)
 	}

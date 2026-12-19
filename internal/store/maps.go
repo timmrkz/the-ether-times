@@ -47,6 +47,21 @@ type Map struct {
 	// decision record
 	// 2026-12-18-prices-read-from-exchanges.md.
 	Series map[string]Series `json:"series,omitempty"`
+	// Ranges is, for a site of prices that keeps only an exchange's
+	// recent hours, the lowest and highest each place traded at since
+	// its hours kept end, as the exchange's ticker said at each
+	// collection, by the place's key. See the decision record
+	// 2026-12-18-prices-read-from-exchanges.md, Later: Kraken's hours.
+	Ranges map[string]Range `json:"ranges,omitempty"`
+}
+
+// Range is the lowest and highest price of a place from one moment to
+// another.
+type Range struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	Low  float64   `json:"low"`
+	High float64   `json:"high"`
 }
 
 // Kept is one answer kept on a map: when it was read, and what the

@@ -437,38 +437,63 @@ come, a few a Collect, rather than all of them at one.
 
 ### What converges
 
-- (4), with the hours kept whole by (1): an asset's hours are asked
-  first when they would lose an hour if not asked now, then when its
-  range could hold a move that stands out and its hours were not asked
-  yet today, the most first, then when none are kept, oldest first.
-  `hoursDue` in `hours.go`, `venue.recent` on Kraken.
+- (4), with the hours kept whole by (1). Each Collect reads Kraken's
+  ticker for every asset, and keeps on the map each asset's lowest and
+  highest price since its hours end, `store.Map.Ranges`, so a move is
+  seen though it left the ticker's 24 hours before its hours are read.
+  A range that does not reach back to the hours' end, after a day with
+  no Collect, could hold anything. Reading the hours starts the range
+  again.
+- An asset's hours are asked, in this order: when they would lose an
+  hour if not asked now, when its range with its last 4 closes could
+  hold a move that stands out, the most first, when they would lose an
+  hour within a week, when none are kept, and, only with room left,
+  when they end before today, the oldest first. `hoursDue` in
+  `hours.go`, `venue.recent` on Kraken.
 - The room is the collection's to know, `sources.Request.Room`, from
   the times its health keeps, the median of each source's, so one
-  first read does not widen it. Kraken's host is paced as one, so the
-  sources on it are counted against it. One call at least, so the
-  hours fill when there is no room. Not a number of calls written in
-  the code.
+  first read does not widen it: the slowest source on another host,
+  less the other sources on its own host, whose calls are paced
+  together, less the time the round has run when the source starts.
+  One call at least of the first four, so the hours fill when there is
+  no room. Not a number of calls written in the code.
 - Hours kept that end before Kraken's newest 720 are left, since the
-  hour after the gap would read as a move. A Collect after a month
-  without one starts each asset's hours again.
+  hour after the gap would read as a move. Kraken gives a candle for
+  every hour, one with no trade too, checked on 19 December 2026.
 - Kraken's hours tell nothing until 90 days are kept, as for every
   price, and count fully after a year. The first fill takes about 52
-  Collects at one call each, well inside those 90 days.
+  Collects at one call each, fewer with room, well inside those 90 days.
 - Dropped: (1) alone and (2), by their own measure, (3), which saves too
   little, and (5), which shares state between sites for 6 assets.
 
 ### What follows
 
 Measured from the cloud on 19 December 2026, Kraken read as a Collect
-reads it, the calls to Kraken counted, one run each:
+reads it, one after another, the calls to Kraken counted, one run each:
 
 | Kraken read, 52 assets | calls | time (s) |
 | --- | ---: | ---: |
-| first, the whole history | 56 | 54.8 |
+| first, the whole history | 56 | 56.4 |
 | again, no room | 2 | 2.0 |
-| again, 4 s of room, twice | 4 | 4.0 |
+| again, 4 s of room | 4 | 4.0 |
+| again, 16 s of room | 16 | 16.0 |
 
-Before, a Collect the same day asked Kraken nothing, and a day after
-the last one call, 0.03 to 0.15 s, see Later: Kraken. Kraken's map
-grows by its hours, about 0.4 MB after 30 days and 3.5 MB after a
-year, as Coinbase's did.
+With nothing due it is the ticker alone, one call. Before, a Collect
+the same day asked Kraken nothing, and a day after the last one call,
+0.03 to 0.15 s, see Later: Kraken. A Collect waits no longer when
+Kraken's host has room. With none, the one call of hours lands beside
+the gap between exchanges on the same host, about 1 to 2 s more. In
+the report of 18 December 2026 the slowest source read in a median of
+16.3 s, Ethproofs, so there is room on the user's Mac.
+
+Kraken's map read and written whole, Go's JSON on the cloud's 4 cores,
+52 assets with made-up prices of full precision, so an upper end, five
+runs each:
+
+| Kraken's map | before (ms) | after (ms) | change |
+| --- | ---: | ---: | --- |
+| 30 days of hours, 1.3 MB | 13.2 | 24.5 | 85 % slower, ± 9 % |
+| a year of hours, 8.7 MB | 13.2 | 166.4 | 1161 % slower, ± 9 % |
+
+About a tenth of a second more each Collect after a year, inside
+Kraken's own read.
