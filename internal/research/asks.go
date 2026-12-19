@@ -262,6 +262,9 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	}
 	st.res.Facts = facts
 	st.res.Core = oneLine(stories.Uncited(got.Core), 400)
+	if st.core != "" {
+		st.res.Core = st.core
+	}
 	if maker := oneLine(got.Maker, 100); maker != "" {
 		st.res.Maker = maker
 	}

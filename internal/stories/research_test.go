@@ -56,6 +56,45 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 	}
 }
 
+// A data story is drafted from the finding its headline names, as its
+// core, whatever research wrote, and its drafts are told to head with
+// the finding's change and to name any other number after it. Weighted
+// Pool AMM's research had the whole chain's fall of 48 % as its core,
+// and 3 of its 4 drafts led with Uniswap, Frax or the chain, report of
+// 18 December 2026, issue 264. Its story held Hook-based AMM's finding
+// of the same day too.
+func TestADataStoryIsDraftedFromTheFindingItsHeadlineNames(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
+	const told = "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum"
+	items := map[string]store.Item{
+		"h": {ID: "h", Kind: "finding", URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", Text: "Hook-based AMM: $2.9 billion over the last week, -53 %."},
+		"w": {ID: "w", Kind: "finding", URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: told, Text: "Weighted Pool AMM: $9.18 million over the last week, +235 %."},
+	}
+	research := &store.Research{Core: "Ethereum's DEX volume dropped nearly 48 % in a week.", Facts: []store.Fact{
+		{ID: 6, Says: "Uniswap was a top loser with a 55.46 % decrease in 7d volume.", Page: "https://defillama.com/dexs/chain/ethereum", Kind: "dashboard"},
+	}}
+	s := store.Story{ID: "d", Items: []string{"h", "w"}, Headline: told, Research: research}
+	a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 60, day, items, nil, "", nil)
+	if !strings.Contains(a.User, "Core: "+told+"\n") || strings.Contains(a.User, "48 %") {
+		t.Errorf("the drafting was not told the finding as the core:\n%s", a.User)
+	}
+	if !strings.Contains(a.User, "+235 %") || strings.Contains(a.User, "-53 %") {
+		t.Errorf("the drafting was not given the numbers of the finding the headline names alone:\n%s", a.User)
+	}
+	for _, want := range []string{"Its headline and its first sentence say the change the finding states", "never in the finding's place or in the headline"} {
+		if !strings.Contains(a.User, want) {
+			t.Errorf("the drafting was not told %q:\n%s", want, a.User)
+		}
+	}
+	if research.Core != "Ethereum's DEX volume dropped nearly 48 % in a week." {
+		t.Errorf("the story's research was changed: core %q", research.Core)
+	}
+	if b := BackedAsk(s, nil, items, nil, "", nil); !strings.Contains(b.User, "Core: "+told+"\n") {
+		t.Errorf("the fact check was not given the finding as the core:\n%s", b.User)
+	}
+}
+
 // A researched story with a finding is drafted and checked from the
 // finding's numbers beside its research file, and its drafts are told
 // to say the change they show. Research reads the dashboard as it stands
