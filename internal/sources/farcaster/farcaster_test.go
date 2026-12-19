@@ -226,3 +226,23 @@ func TestABusyChannelIsReadBackToTheWindow(t *testing.T) {
 		t.Errorf("asked with cursors %q, want the first page and page-2, and none past the window", got)
 	}
 }
+
+// A channel that casts far more than usual is read only as far as its
+// cut-off, the newest casts, with no further page asked.
+func TestABurstOnAChannelKeepsTheNewest(t *testing.T) {
+	a := serve(t)
+	c := sources.Client()
+	c.Transport = a.Client().Transport
+	src := store.Source{ID: 5, Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/busy", State: store.Active}
+	res, err := Reader{Client: c, API: a.URL}.Read(context.Background(), sources.Request{Source: src, Key: "neynar-secret", Since: since, Most: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, it := range res.Items {
+		texts = append(texts, it.Text)
+	}
+	if got := strings.Join(texts, ","); got != "Cast 4,Cast 5" || !res.More || len(a.asked) != 1 {
+		t.Errorf("casts %q, more %v, %d pages asked: want 4 and 5, more, and one page", got, res.More, len(a.asked))
+	}
+}

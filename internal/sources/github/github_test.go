@@ -466,3 +466,24 @@ func TestABusyRepositorysMergedPullRequestsAreReadBackToTheCursor(t *testing.T) 
 		t.Errorf("asked pages %q, want 1 and 2", got)
 	}
 }
+
+// A repository that opens far more issues than usual is read only as
+// far as its cut-off, the newest issues, with no further page asked.
+func TestABurstOnARepositoryKeepsTheNewest(t *testing.T) {
+	a := serve(t)
+	src := store.Source{ID: 4, Kind: store.KindGitHub, Address: "https://github.com/example/busy/issues", State: store.Active,
+		Cursor: sources.Cursor{After: time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)}.String()}
+	res, err := a.reader().Read(context.Background(), sources.Request{Source: src, Key: "secret-token", Since: since, Most: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 10 || res.Items[0].Title != "example/busy: Issue 191" || res.Items[9].Title != "example/busy: Issue 200" || !res.More {
+		t.Fatalf("%d issues, more %v: want issues 191 to 200 and more", len(res.Items), res.More)
+	}
+	if got := a.pagesAsked("/repos/example/busy/issues"); !slices.Equal(got, []string{"1"}) {
+		t.Errorf("asked pages %q, want only the first", got)
+	}
+	if c := sources.ParseCursor(res.Cursor); !c.After.Equal(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("cursor after %v, want the newest issue", c.After)
+	}
+}

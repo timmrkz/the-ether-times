@@ -15,6 +15,8 @@ type Paged struct {
 	Keys   []string
 	Oldest time.Time
 	More   bool
+	// New is how many of its entries the reader keeps as new items.
+	New int
 }
 
 // Back reads a list that gives its newest entries first, page after
@@ -29,12 +31,19 @@ type Paged struct {
 // or gives the same cursor again, ends the read at its second page
 // rather than keeping Collect reading for ever. With no from, there is
 // nothing to reach back to, and only the first page is read.
-func Back(from time.Time, read func(n int) (Paged, error)) error {
+//
+// It stops too once the pages read hold most new items, the source's
+// cut-off, see Request.Most, so a burst costs no more pages: cut says
+// it stopped there with more to read, and the reader then keeps the
+// newest most and moves its cursor past them, the rest skipped for
+// good. most 0 is no cut-off.
+func Back(from time.Time, most int, read func(n int) (Paged, error)) (cut bool, err error) {
 	seen := map[string]bool{}
+	held := 0
 	for n := 0; ; n++ {
 		p, err := read(n)
 		if err != nil {
-			return err
+			return false, err
 		}
 		fresh := false
 		for _, k := range p.Keys {
@@ -42,10 +51,23 @@ func Back(from time.Time, read func(n int) (Paged, error)) error {
 				seen[k], fresh = true, true
 			}
 		}
+		held += p.New
 		if !p.More || !fresh || from.IsZero() || !p.Oldest.After(from) {
-			return nil
+			return false, nil
+		}
+		if most > 0 && held >= most {
+			return true, nil
 		}
 	}
+}
+
+// Newest is the newest most of items, which are oldest first, all of
+// them for most 0.
+func Newest[T any](xs []T, most int) []T {
+	if most <= 0 || len(xs) <= most {
+		return xs
+	}
+	return xs[len(xs)-most:]
 }
 
 // OnceOldestFirst is xs with each item once, by its ID, in the order its

@@ -367,3 +367,31 @@ func BenchmarkReadForum(b *testing.B) {
 		}
 	}
 }
+
+// A forum that gives far more than usual is read only as far as its
+// cut-off: the newest topics are kept, the cursor moves to the newest,
+// no further page is asked, and the list's ETag stays, since the rest is
+// skipped for good and nothing waits for the next read.
+func TestABurstOnAForumKeepsTheNewest(t *testing.T) {
+	f, lists := pages(t, "created-0.json", "created-1.json")
+	src := f.source("")
+	src.Cursor = sources.Cursor{After: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}.String()
+	res, err := Reader{Client: f.client()}.Read(context.Background(), sources.Request{Source: src, Since: since, Most: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, it := range res.Items {
+		titles = append(titles, it.Title)
+	}
+	if got := strings.Join(titles, ","); got != "Topic 104,Topic 105" || !res.More {
+		t.Errorf("topics %q, more %v: want the two newest and more", got, res.More)
+	}
+	if got := strings.Join(*lists, " "); got != "order=created" {
+		t.Errorf("asked the list %q, want only its first page", got)
+	}
+	c := sources.ParseCursor(res.Cursor)
+	if !c.After.Equal(time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)) || c.Validators == (sources.Validators{}) {
+		t.Errorf("cursor %q, want after the newest topic, with the list's ETag", res.Cursor)
+	}
+}

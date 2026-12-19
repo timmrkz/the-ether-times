@@ -34,7 +34,7 @@ func TestBackEndsByWhatThePagesSay(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			reads := 0
-			err := Back(c.from, func(n int) (Paged, error) {
+			_, err := Back(c.from, 0, func(n int) (Paged, error) {
 				if n != reads {
 					t.Fatalf("asked page %d after %d reads", n, reads)
 				}
@@ -50,7 +50,7 @@ func TestBackEndsByWhatThePagesSay(t *testing.T) {
 		})
 	}
 	broke := errors.New("broke")
-	if err := Back(from, func(int) (Paged, error) { return Paged{More: true, Oldest: newer, Keys: []string{"a"}}, broke }); !errors.Is(err, broke) {
+	if _, err := Back(from, 0, func(int) (Paged, error) { return Paged{More: true, Oldest: newer, Keys: []string{"a"}}, broke }); !errors.Is(err, broke) {
 		t.Errorf("a page that failed gave %v", err)
 	}
 }
@@ -64,5 +64,38 @@ func TestOnceOldestFirst(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"a", "b", "c"}) {
 		t.Errorf("%q, want a, b, c", ids)
+	}
+}
+
+// A list read back stops once its pages hold the source's cut-off, and
+// says it cut only when there was more to read, Tim's circuit breaker of
+// 19 December 2026.
+func TestBackStopsAtTheCutOff(t *testing.T) {
+	from := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	newer := from.Add(time.Hour)
+	page := func(more bool, news int, keys ...string) Paged {
+		return Paged{Keys: keys, Oldest: newer, More: more, New: news}
+	}
+	for _, c := range []struct {
+		name  string
+		most  int
+		pages []Paged
+		reads int
+		cut   bool
+	}{
+		{"held the cut-off with more to read", 3, []Paged{page(true, 2, "a", "b"), page(true, 2, "c", "d"), page(true, 2, "e")}, 2, true},
+		{"held it on the last page", 3, []Paged{page(true, 2, "a", "b"), page(false, 2, "c", "d")}, 2, false},
+		{"no cut-off", 0, []Paged{page(true, 2, "a", "b"), page(false, 2, "c", "d")}, 2, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			reads := 0
+			cut, err := Back(from, c.most, func(n int) (Paged, error) {
+				reads++
+				return c.pages[n], nil
+			})
+			if err != nil || reads != c.reads || cut != c.cut {
+				t.Errorf("%d reads, cut %v, %v: want %d reads, cut %v", reads, cut, err, c.reads, c.cut)
+			}
+		})
 	}
 }

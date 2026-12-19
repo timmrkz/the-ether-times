@@ -227,7 +227,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	if repo.What != Everything {
 		cur := sources.ParseCursor(req.Source.Cursor)
-		items, next, unchanged, err := r.list(ctx, api, header, repo, cur, req.Since)
+		items, next, unchanged, cut, err := r.list(ctx, api, header, repo, cur, req.Since, req.Most)
 		if err != nil {
 			return sources.Result{}, err
 		}
@@ -237,7 +237,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		for i := range items {
 			items[i].Source = req.Source.ID
 		}
-		return sources.Result{Items: items, Cursor: next.String()}, nil
+		return sources.Result{Items: items, Cursor: next.String(), More: cut}, nil
 	}
 	// The three lists are asked at once, so a repository takes as long
 	// to read as one list. Each goroutine has its own recover, since the
@@ -248,6 +248,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items     []store.Item
 		next      sources.Cursor
 		unchanged bool
+		cut       bool
 		err       error
 	}
 	answers := make([]answer, len(lists))
@@ -261,12 +262,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 					a.err = ErrFault
 				}
 			}()
-			a.items, a.next, a.unchanged, a.err = r.list(ctx, api, header, one, cur, req.Since)
+			a.items, a.next, a.unchanged, a.cut, a.err = r.list(ctx, api, header, one, cur, req.Since, req.Most)
 		})
 	}
 	wg.Wait()
 	var items []store.Item
-	unchanged := true
+	unchanged, more := true, false
 	for i, what := range lists {
 		a := answers[i]
 		if what != Releases && errors.Is(a.err, sources.ErrMissing) {
@@ -278,6 +279,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		cursors[what] = a.next
 		unchanged = unchanged && a.unchanged
+		more = more || a.cut
 		items = append(items, a.items...)
 	}
 	// A repository read whole is read for its releases: its issues and
@@ -288,7 +290,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items[i].Code = items[i].Kind != "release"
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged}, nil
+	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged, More: more}, nil
 }
 
 // list asks for one list of repo, from its cursor, and gives what is new
@@ -296,13 +298,15 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 // answered that nothing changed. It reads page after page until a page
 // reaches back to the cursor or the brief's window, so a busy repository
 // loses none of what is new, issue 217: one page of 50, newest first,
-// moved the cursor past the rest.
-func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time) ([]store.Item, sources.Cursor, bool, error) {
+// moved the cursor past the rest. Once it holds most, the source's
+// cut-off, it stops, keeps the newest most and says it cut, the rest
+// skipped for good.
+func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time, most int) ([]store.Item, sources.Cursor, bool, bool, error) {
 	from := cur.From(since)
 	var items []store.Item
 	var validators sources.Validators
 	unchanged := false
-	err := sources.Back(from, func(n int) (sources.Paged, error) {
+	cut, err := sources.Back(from, most, func(n int) (sources.Paged, error) {
 		call := sources.Call{Address: repo.page(api, n+1), Header: header}
 		if n == 0 {
 			call.Validators = cur.Validators
@@ -320,20 +324,24 @@ func (r Reader) list(ctx context.Context, api string, header http.Header, repo R
 		}
 		got, page, err := parse(ans.Body, repo, from)
 		items = append(items, got...)
+		page.New = len(got)
 		return page, err
 	})
 	if err != nil {
-		return nil, cur, false, err
+		return nil, cur, false, false, err
 	}
 	if unchanged {
-		return nil, cur, true, nil
+		return nil, cur, true, false, nil
 	}
 	items = sources.OnceOldestFirst(items, sources.Itself)
+	if cut {
+		items = sources.Newest(items, most)
+	}
 	next := sources.Cursor{Validators: validators, After: cur.After}
 	for _, it := range items {
 		next.Past(it.At)
 	}
-	return items, next, false, nil
+	return items, next, false, cut, nil
 }
 
 // parseCursors reads the cursor of a repository's own address, one

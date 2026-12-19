@@ -194,7 +194,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// issue 217: one page of the newest moved the cursor past the rest.
 	var items []store.Item
 	next := ""
-	err = sources.Back(after, func(n int) (sources.Paged, error) {
+	cut, err := sources.Back(after, req.Most, func(n int) (sources.Paged, error) {
 		address := list
 		if n > 0 {
 			address += "&" + url.Values{"cursor": {next}}.Encode()
@@ -205,19 +205,25 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		got, page, cursor, err := parseCasts(ans.Body, after)
 		items, next = append(items, got...), cursor
+		page.New = len(got)
 		return page, err
 	})
 	if err != nil {
 		return sources.Result{Cursor: cur.String()}, err
 	}
 	items = sources.OnceOldestFirst(items, sources.Itself)
+	// Stopped at the cut-off, the newest are kept and the cursor moves
+	// past them, the rest of the burst skipped for good.
+	if cut {
+		items = sources.Newest(items, req.Most)
+	}
 	for i := range items {
 		items[i].Source = req.Source.ID
 		if items[i].At.After(cur.After) {
 			cur.After = items[i].At
 		}
 	}
-	return sources.Result{Items: items, Cursor: cur.String()}, nil
+	return sources.Result{Items: items, Cursor: cur.String(), More: cut}, nil
 }
 
 // ErrNotNeynar is an answer that is not Neynar's.

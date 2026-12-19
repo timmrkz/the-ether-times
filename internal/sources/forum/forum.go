@@ -47,7 +47,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	var topics []Topic
 	var validators sources.Validators
 	unchanged := false
-	err = sources.Back(cur.From(req.Since), func(n int) (sources.Paged, error) {
+	cut, err := sources.Back(cur.From(req.Since), req.Most, func(n int) (sources.Paged, error) {
 		call := sources.Call{Address: byCreation(list, n)}
 		if n == 0 {
 			call.Validators = cur.Validators
@@ -65,6 +65,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		got, page, err := parseLatest(ans.Body, base, cur.From(req.Since))
 		topics = append(topics, got...)
+		page.New = len(got)
 		return page, err
 	})
 	if err != nil {
@@ -74,9 +75,15 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
 	}
 	topics = sources.OnceOldestFirst(topics, Topic.item)
-	// Topics past MaxTopics wait for the next collection, which must
+	// Past the forum's cut-off, the newest topics are kept and the rest
+	// skipped for good, so the list's validators stay. Short of it,
+	// topics past MaxTopics wait for the next collection, which must
 	// then read the list again rather than hear that it is unchanged.
-	if len(topics) > MaxTopics {
+	more := cut || (req.Most > 0 && req.Most <= MaxTopics && len(topics) > req.Most)
+	switch {
+	case more:
+		topics = sources.Newest(topics, min(req.Most, MaxTopics))
+	case len(topics) > MaxTopics:
 		topics, validators = topics[:MaxTopics], sources.Validators{}
 	}
 	next := sources.Cursor{Validators: validators, After: cur.After}
@@ -99,7 +106,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items = append(items, t.Item)
 		next.Past(t.Item.At)
 	}
-	return sources.Result{Items: items, Cursor: next.String()}, nil
+	return sources.Result{Items: items, Cursor: next.String(), More: more}, nil
 }
 
 // byCreation is the address of a page of the forum's list, list, with
