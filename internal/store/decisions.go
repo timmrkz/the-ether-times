@@ -87,11 +87,9 @@ const (
 	// 2026, see review.AutoQueue. It is the app's act too, and Z takes
 	// it back.
 	ActAutoUnqueue = "auto_unqueue"
-	// ActWork is Research or Draft pressed on a story that stays in its
+	// ActWork is Research or Draft pressed on a story, which stays in its
 	// list: it marks the story worked on, Story.Worked, and puts it under
-	// the others Tim worked on, see review.Work, which Z takes back. One
-	// in Queued or Rejected that the press takes into the brief is an
-	// ActTakeIn or an ActPullIn instead.
+	// the others Tim worked on, see review.Work, which Z takes back.
 	ActWork = "work"
 )
 

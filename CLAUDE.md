@@ -703,7 +703,9 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, one research at a
   time, as the user asked on 15 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
-  and sets what research found aside, and Redo brings both back.
+  and sets what research found aside, and Redo brings both back. The
+  press itself is an act too, so the next Undo takes back the story's
+  place among those worked on.
   Research says Researching to the end of its turn, its drafts too, on
   one rule, and its place while it waits its turn. A line at the foot
   of the pane, under the note, on every story and every brief, says

@@ -10,7 +10,7 @@
 // shows what Go sends and decides nothing of its own.
 //
 // The acts are adding and removing a story of the user's own, accept,
-// reject, move, place and note a story, pick a draft, word it by hand,
+// reject, move, place and note a story, Research or Draft pressed, Work, pick a draft, word it by hand,
 // ask for a redraft and retitle the brief, each logged with what the
 // model proposed, and the app's own acts after a Collect, a data story
 // and a story that can wait queued and one taken out of Queued a week
@@ -22,7 +22,8 @@
 // of its note, and it is taken back when it is left empty, Leave. The
 // rule of the order is stories.Order, only adding on top and taking
 // out, and a story moved into Queued or Rejected goes on top of it,
-// arrived. See
+// arrived. Done, Research and Draft put a story under the stories done
+// or worked on in its list, under. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
@@ -206,27 +207,6 @@ type splitMark struct {
 type handMark struct {
 	Group string   `json:"group"`
 	Order []string `json:"order"`
-	// Now is the order under left the list with, see under, which only
-	// the act that called it reads.
-	Now []string `json:"-"`
-}
-
-// was is the hand order of h's list as it was, for an act's before, nil
-// for no list.
-func (h handMark) was() *handMark {
-	if h.Group == "" {
-		return nil
-	}
-	return &handMark{Group: h.Group, Order: h.Order}
-}
-
-// now is the hand order of h's list as it is, for an act's after, nil for
-// no list.
-func (h handMark) now() *handMark {
-	if h.Group == "" {
-		return nil
-	}
-	return &handMark{Group: h.Group, Order: h.Now}
 }
 
 // editMark is Tim's own wording of a story, D, nil for none, and the
@@ -483,16 +463,16 @@ func appAct(act string) bool { return act == store.ActAutoQueue || act == store.
 func (r *Review) Accept(brief, id string) error {
 	return r.act(brief, id, ptr(store.ActAccept), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := stand(b, s)
-		var into handMark
+		var was, now *handMark
 		if !s.Done {
-			into = under(b, s, done)
+			was, now = under(b, s, done)
 		}
 		s.Done = true
 		if stories.InBrief(*s) {
 			s.State = store.StateAccept
 		}
 		after := stand(b, s)
-		before.Into, after.Into = into.was(), into.now()
+		before.Into, after.Into = was, now
 		return before, after, nil
 	})
 }
@@ -550,11 +530,11 @@ func (r *Review) Work(brief, id string) (bool, error) {
 		if s.Done || s.Worked {
 			return before, before, nil
 		}
-		into := under(b, s, worked)
+		was, now := under(b, s, worked)
 		s.Worked = true
 		after := stand(b, s)
 		before.Worked, after.Worked = ptr(false), ptr(true)
-		before.Into, after.Into = into.was(), into.now()
+		before.Into, after.Into = was, now
 		changed = true
 		return before, after, nil
 	})
@@ -1266,16 +1246,23 @@ func worked(s store.Story) bool { return s.Done || s.Worked }
 // story: a drag after it stands. In the brief it moves in the brief's
 // order, which the act's At marks. In Queued and Rejected it moves in
 // the list's hand order, which it gives back as it was and as it is, for
-// the act's Into: Queued keeps its whole order, see listed, and Rejected
-// the stories over the lowest it moved or held by hand, over the rest in
-// the judge's order.
-func under(b *store.Brief, s *store.Story, over func(store.Story) bool) handMark {
+// the act's Into: Queued keeps its whole order, see listed. Rejected
+// keeps only the stories Tim moved or pressed there, over the rest in
+// the judge's order, so it looks for the lowest among those alone: a
+// story done that the app put back there by its score stays where its
+// score puts it, and pins no story over it into the hand order.
+func under(b *store.Brief, s *store.Story, over func(store.Story) bool) (was, now *handMark) {
 	g := Group(*s)
 	var list []string
-	if g == GroupBrief {
+	switch g {
+	case GroupBrief:
 		list = slices.Clone(b.Order)
-	} else {
+	case GroupQueued:
 		list = listIDs(listed(b, g))
+	case GroupLeftOut:
+		list = slices.Clone(b.Hand[g])
+	default:
+		return nil, nil
 	}
 	list = slices.DeleteFunc(list, func(id string) bool { return id == s.ID })
 	at := 0
@@ -1285,23 +1272,13 @@ func under(b *store.Brief, s *store.Story, over func(store.Story) bool) handMark
 		}
 	}
 	list = slices.Insert(list, at, s.ID)
-	switch g {
-	case GroupBrief:
+	if g == GroupBrief {
 		b.Order = list
-		return handMark{}
-	case GroupLeftOut:
-		end := at + 1
-		for _, id := range b.Hand[g] {
-			end = max(end, slices.Index(list, id)+1)
-		}
-		list = list[:end]
-	case GroupQueued:
-	default:
-		return handMark{}
+		return nil, nil
 	}
-	m := handMark{Group: g, Order: slices.Clone(b.Hand[g]), Now: list}
+	was = &handMark{Group: g, Order: slices.Clone(b.Hand[g])}
 	setHand(b, g, list)
-	return m
+	return was, &handMark{Group: g, Order: list}
 }
 
 // cloneHands is a copy of hands that changes to b leave as it is.

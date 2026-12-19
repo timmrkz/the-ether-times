@@ -17,12 +17,11 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Research on a story in Rejected takes it into the brief the moment it
-// is pressed, reads what an earlier brief told of it and the pages its
-// items link to, keeps what it found on
-// the story and drafts it from that, one act in the log, which Z takes
-// back with its drafts, setting what research found aside, and Redo
-// brings both back.
+// Research on a story in Rejected leaves it there, marked worked on the
+// moment it is pressed, reads what an earlier brief told of it and the
+// pages its items link to, keeps what it found on the story and drafts
+// it from that, one act in the log, which Z takes back with its drafts,
+// setting what research found aside, and Redo brings both back.
 func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	// A brief that went out before told of the rollup's fees already.

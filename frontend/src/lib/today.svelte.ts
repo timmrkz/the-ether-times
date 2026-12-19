@@ -46,8 +46,8 @@ class TodayState {
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
   // The story open that Done, Research or Draft moved up the list shown,
-  // and that list as it stood, so J and K go on from its place once,
-  // see stepTo.
+  // and that list as it stood, so J and K go on from its place while it
+  // stays open, see stepTo.
   stood = $state<{ id: string; rows: string[] } | null>(null);
 
   // The note of the pane as it is saved and logged, which every act
@@ -166,6 +166,9 @@ class TodayState {
     this.leaving = this.previewing;
     if (id === this.open) return;
     this.leave();
+    // Where the story open stood holds only while it stays open, see
+    // stepTo.
+    this.stood = null;
     this.open = id;
     this.read(id);
   }

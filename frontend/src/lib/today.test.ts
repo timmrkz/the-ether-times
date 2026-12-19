@@ -82,7 +82,7 @@ describe("Today", () => {
     expect(stepTo(walked(t, "queued"), "c", 1)).toBe("c");
   });
 
-  test("J and K go on from where a story drafted into the brief stood in its list", () => {
+  test("J and K go on from where a story an act took out of its list stood", () => {
     const rows = walked(today([], ["a", "c", "d"], []), "queued");
     const stood = ["a", "b", "c", "d"];
     expect(stepTo(rows, "b", 1, stood)).toBe("c");
@@ -105,6 +105,9 @@ describe("Today", () => {
     expect(stepTo(rows, "d", 1, stood)).toBe("c");
     // With no list as it stood, J goes by the list as it is.
     expect(stepTo(rows, "d", 1)).toBe("b");
+    // A story the press left where it was, at the foot, goes round to
+    // the top, as J always does there.
+    expect(stepTo(walked(today([], ["a", "b", "c"], []), "queued"), "c", 1, ["a", "b", "c"])).toBe("a");
   });
 
   // The search looks in everything a story says, a word typed at a time

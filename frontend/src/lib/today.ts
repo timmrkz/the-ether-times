@@ -125,7 +125,8 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: s
   if (rows.length === 0) return null;
   const at = rows.findIndex((r) => r.id === id);
   const was = id ? stood.indexOf(id) : -1;
-  if (at < 0 || was >= 0) {
+  // A story that kept its place goes by the list as it is.
+  if (at < 0 || (was >= 0 && was !== at)) {
     if (was >= 0) {
       const here = new Set(rows.map((r) => r.id));
       const below = stood.slice(was + 1);

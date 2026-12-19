@@ -2040,3 +2040,70 @@ func TestDoneAndWorkOrderEveryList(t *testing.T) {
 		})
 	}
 }
+
+// In Rejected, Done looks for the lowest story done among those Tim
+// moved or pressed there, its hand order, alone: a story done that
+// stands there by its score, as the app put it back from Queued after
+// five days, neither takes the press under it nor pins the stories over
+// it into the hand order, which would count them as touched.
+func TestDoneInRejectedLooksOnlyAtTheStoriesPutThereByHand(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t,
+		store.Story{ID: "a", Score: 5},
+		store.Story{ID: "b", Score: 4, Done: true},
+		store.Story{ID: "c", Score: 3},
+		store.Story{ID: "d", Score: 2})
+	if err := r.Accept(brief, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"d", "a", "b", "c"}) {
+		t.Errorf("Rejected reads %v, want d on top and the rest by score", got)
+	}
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Hand[GroupLeftOut]; !slices.Equal(got, []string{"d"}) {
+		t.Errorf("Rejected's hand order is %v, want d alone", got)
+	}
+	for _, id := range []string{"a", "c"} {
+		if b.Touched(id) {
+			t.Errorf("%s counts as touched after Done on d", id)
+		}
+	}
+}
+
+// A story merged into another gives it its mark of Research or Draft
+// pressed, as it gives its Done, and Z takes the mark back with the
+// merge.
+func TestAMergeKeepsWorkedOn(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("keep", "protocol"), picked("gone", "protocol"))
+	if _, err := r.Work(brief, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	worked := func(id string) bool {
+		t.Helper()
+		b, err := r.Store.Brief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
+		return i >= 0 && b.Stories[i].Worked
+	}
+	if worked("keep") || !worked("gone") {
+		t.Fatalf("before the merge keep worked %v, gone %v", worked("keep"), worked("gone"))
+	}
+	if err := r.Merge(brief, "keep", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if !worked("keep") {
+		t.Error("the story kept lost the mark of the story merged into it")
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if worked("keep") || !worked("gone") {
+		t.Errorf("after Z keep worked %v, gone %v, want only gone", worked("keep"), worked("gone"))
+	}
+}
