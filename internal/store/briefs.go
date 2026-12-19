@@ -435,10 +435,17 @@ func (b Brief) Due(now time.Time) bool {
 	return false
 }
 
+// NetworkFarcaster is Farcaster as Brief.Threads names it. X is named
+// PaidX, as its budget is.
+const NetworkFarcaster = "farcaster"
+
 // NetworkTitle is a network of Brief.Threads as people name it.
 func NetworkTitle(name string) string {
-	if name == PaidX {
+	switch name {
+	case PaidX:
 		return "X"
+	case NetworkFarcaster:
+		return "Farcaster"
 	}
 	return name
 }

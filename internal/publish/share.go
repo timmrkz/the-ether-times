@@ -10,17 +10,19 @@ import (
 )
 
 // Network is a social network the brief is told on as a thread, post by
-// post, X in internal/publish/x. Every post it makes costs money, so it
-// says what each costs, and the thread holds that from the network's
-// monthly budget before the call.
+// post: X in internal/publish/x and Farcaster in
+// internal/publish/farcaster. A network says what each post costs, and
+// the thread holds that from the network's monthly budget before the
+// call: on X every post costs money, on Farcaster none does.
 type Network interface {
 	// Name is the network as Brief.Threads and the budgets name it,
 	// store.PaidX for X, and Title as people do, X.
 	Name() string
 	Title() string
 	// Fits says whether text is one post as it is, and Fit cuts text to
-	// one post: as every account may post, or, long, as an account that
-	// pays for long posts may, X Premium's.
+	// one post: short, as every post may be, or long, as the account may
+	// post when the network takes it, X Premium's or any account's long
+	// cast on Farcaster. A long post refused is posted again short.
 	Fits(text string, long bool) bool
 	Fit(text string, long bool) string
 	// Cost is what posting text costs, and FindCost the most looking a
@@ -145,7 +147,7 @@ func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 		if n == nil {
 			// Signed out since Publish: said on the thread, kept for
 			// when it is signed in again.
-			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s. Connect it again in Settings, then press Post again", store.NetworkTitle(t.Network))))
+			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post again", store.NetworkTitle(t.Network))))
 			continue
 		}
 		if err := p.thread(ctx, id, i, n); err != nil {

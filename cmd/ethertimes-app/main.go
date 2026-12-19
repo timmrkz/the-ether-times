@@ -385,6 +385,9 @@ type EtherTimes struct {
 	budgets *collect.Budgets
 	// xSign is the sign-in to X under way, see xsignin.go.
 	xSign xSigning
+	// neynar stands in for Neynar's address in tests, see theFarcaster.
+	neynar   *http.Client
+	neynarAt string
 }
 
 // idle says whether the app may quit into a new build now, and what to
