@@ -439,7 +439,10 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					return tag
 				}}
 		}
-		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service}
+		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks}
+		if s.budgets != nil {
+			s.publishing.Budgets = func(api string) publish.Budget { return s.budgets.Of(api) }
+		}
 	})
 	return s.publishing
 }
@@ -503,7 +506,10 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		when = t
 	}
 	return s.sent(id, "publish", func(ctx context.Context) error {
-		_, err := s.publisher().Send(ctx, id, when, version)
+		b, err := s.publisher().Send(ctx, id, when, version)
+		if err == nil {
+			s.shareAfter(b)
+		}
 		return err
 	})
 }

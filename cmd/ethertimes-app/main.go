@@ -114,6 +114,7 @@ func main() {
 	// collection and Find sources running at once never both spend the
 	// last of one, see collect.Budgets.
 	budgets := &collect.Budgets{Store: st.data}
+	svc.budgets = budgets
 	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets, Wait: collect.Sleep}
 	// New sources are found when Find sources is pressed, asking Exa
 	// where the stories of the briefs started, and only sites on the
@@ -368,6 +369,9 @@ type EtherTimes struct {
 	publishOnce sync.Once
 	service     publish.Service
 	publishing  *publish.Publisher
+	// budgets are the months of the paid APIs, held once for the app,
+	// and nil in a test that hands in none.
+	budgets *collect.Budgets
 	// xSign is the sign-in to X under way, see xsignin.go.
 	xSign xSigning
 }

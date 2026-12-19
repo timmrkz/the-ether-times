@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,9 +13,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish/x"
+	istore "ethertimes/internal/store"
 )
 
 // xServer is X's token, account and revoke addresses, as its reference
@@ -197,4 +202,133 @@ func TestConnectXRefusesAClientIDThatIsNone(t *testing.T) {
 		t.Errorf("ConnectX gave %v", err)
 	}
 	s.CancelConnectX()
+}
+
+// Publish posts on X only once X is connected, through one sign-in for
+// the whole app: a token that ran out is refreshed once and the new pair
+// kept, whoever posts with it.
+func TestTheBriefPostsOnXOnlyOnceConnected(t *testing.T) {
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	srv := xServer(t, nil)
+	s := &EtherTimes{store: memoryStore()}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	if n := s.networks(); len(n) != 0 {
+		t.Fatalf("with X not connected the brief is posted on %v", n)
+	}
+	saved := x.Saved{ClientID: "client-id", Access: "old", Refresh: "refresh-0", Account: "ethertimes"}
+	if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
+		t.Fatal(err)
+	}
+	n := s.networks()
+	if len(n) != 1 || n[0].Name() != istore.PaidX || n[0] != s.networks()[0] {
+		t.Fatalf("connected, the brief is posted on %v", n)
+	}
+	// The kept token ran out: the post's call refreshes it first.
+	account, err := s.xPosting().Me(context.Background())
+	kept, _ := s.xSaved()
+	if err != nil || account != "ethertimes" || kept.Refresh != "refresh-1" || kept.Access != "access-1" {
+		t.Errorf("the call gave %q, %v, and the key file keeps %+v", account, err, kept)
+	}
+}
+
+// xPosts is X taking posts, as its reference says it answers: each post
+// gets the next ID, kept with what it said and what it answers.
+type xPosts struct {
+	mu    sync.Mutex
+	posts []string
+}
+
+func (p *xPosts) server(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/2/tweets" || r.Header.Get("Authorization") != "Bearer good" {
+			http.NotFound(w, r)
+			return
+		}
+		var in struct {
+			Text  string `json:"text"`
+			Reply *struct {
+				To string `json:"in_reply_to_tweet_id"`
+			} `json:"reply"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		to := ""
+		if in.Reply != nil {
+			to = in.Reply.To
+		}
+		p.posts = append(p.posts, to+">"+in.Text)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = fmt.Fprintf(w, `{"data":{"id":"%d","text":"x"}}`, 100+len(p.posts))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (p *xPosts) said() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.posts)
+}
+
+// connectedToX is the app after a collection, Kit stood in for, with X
+// connected and posts paid from the app's months.
+func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
+	t.Helper()
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	s, kit := publishingWith(t)
+	posts := &xPosts{}
+	srv := posts.server(t)
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	s.budgets = &collect.Budgets{Store: s.store.data}
+	saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+	if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
+		t.Fatal(err)
+	}
+	s.xSign.background = func(fn func()) { fn() }
+	return s, kit, posts
+}
+
+// Publish with X connected posts the brief on X as a thread once Kit took
+// the send: a first post, then a reply for each story, each to the one
+// before.
+func TestPublishPostsTheThreadOnceSent(t *testing.T) {
+	s, kit, posts := connectedToX(t)
+	p, err := s.Publish("", seen(t, s))
+	if err != nil || kit.sends != 1 {
+		t.Fatalf("Publish gave %v with %d sends", err, kit.sends)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	said := posts.said()
+	if len(b.Threads) != 1 || !b.Threads[0].Posted() || len(said) != len(b.Threads[0].Posts) || len(said) < 2 {
+		t.Fatalf("the brief keeps %+v, X took %q", b.Threads, said)
+	}
+	if !strings.HasPrefix(said[0], ">") || !strings.HasPrefix(said[1], b.Threads[0].Posts[0].ID+">") {
+		t.Errorf("X took %q", said)
+	}
+	var spent int64
+	s.store.data.Read(func(d *istore.Data) { spent = d.SpentIn(istore.PaidX, time.Now()) }) //nolint:forbidigo // the month the store counts in, on the real clock
+	if spent < int64(len(said))*x.PostCost {
+		t.Errorf("X's month spent %d for %d posts", spent, len(said))
+	}
+}
+
+// A brief scheduled for later keeps its thread and posts nothing by
+// itself, as Tim chose: Post again posts it.
+func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	at := time.Now().Add(3 * time.Hour).Truncate(time.Second) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
+	p, err := s.Publish(at.Format(time.RFC3339), seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	if b.Step != istore.StepScheduled || len(b.Threads) != 1 || b.Threads[0].Posts[0].Asked || len(posts.said()) != 0 {
+		t.Errorf("a scheduled brief is %s, keeps %+v, and X took %d", b.Step, b.Threads, len(posts.said()))
+	}
 }
