@@ -33,6 +33,9 @@ type fakeRun struct {
 	fail, said string
 	// moved is the commit the ref is at when it is fetched.
 	moved string
+	// killed makes the next fetch end the way a fetch killed halfway
+	// does: its lock is left in the copy and it says why it ended.
+	killed bool
 }
 
 func (f *fakeRun) Run(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
@@ -51,6 +54,19 @@ func (f *fakeRun) Run(_ context.Context, dir string, env []string, name string, 
 		return []byte(got + "\t" + args[2] + "\n"), nil
 	case name == "git" && args[0] == "init":
 		return nil, f.fs.MkdirAll(filepath.Join(dir, ".git"), 0o700)
+	case name == "git" && args[0] == "fetch":
+		// Git takes each lock by making its file, and stops on one that
+		// is there, whoever left it.
+		for _, lock := range []string{"shallow.lock", "index.lock", "refs/heads/main.lock"} {
+			if ok, _ := afero.Exists(f.fs, filepath.Join(dir, ".git", lock)); ok {
+				return []byte("fatal: Unable to create '" + filepath.Join(dir, ".git", lock) + "': File exists.\n\n" +
+					"Another git process seems to be running in this repository, or the lock file may be stale\n"), errors.New("exit status 128")
+			}
+		}
+		if f.killed {
+			f.killed = false
+			return nil, errors.Join(afero.WriteFile(f.fs, filepath.Join(dir, ".git", "shallow.lock"), nil, 0o600), errors.New("signal: killed"))
+		}
 	case name == "git" && args[0] == "checkout":
 		return nil, afero.WriteFile(f.fs, filepath.Join(dir, "engine", "doc.go"), []byte("// Version: 0.4.0\npackage engine\n\nconst Version = \"0.4.0\"\n"), 0o600)
 	case name == "git" && args[0] == "rev-parse":
@@ -173,6 +189,66 @@ func TestTheSecondBuildReusesTheCopy(t *testing.T) {
 
 // The ref moved between the look and the fetch: the build is of the
 // commit fetched, and says so.
+// On Tim's Mac on 19 December 2026 a build was called off mid-fetch by
+// a pick of another channel. Its git was killed and left shallow.lock in
+// the copy, and every build after stopped on it, Retry too.
+func TestALockAKilledGitLeftDoesNotStopTheNextBuild(t *testing.T) {
+	b, run, _ := builder(t)
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	run.killed = true
+	if _, err := b.Build(t.Context(), "main", commit); err == nil {
+		t.Fatal("a fetch that was killed made a build")
+	}
+	if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, ".git", "shallow.lock")); !ok {
+		t.Fatal("the killed fetch left no lock, so this test proves nothing")
+	}
+	if _, err := b.Build(t.Context(), "pr-171", commit); err != nil {
+		t.Fatalf("the build after a killed fetch: %v", err)
+	}
+}
+
+// Every lock git leaves is cleared, wherever in the copy's .git it is,
+// and nothing else there is touched.
+func TestOnlyGitsLocksAreCleared(t *testing.T) {
+	b, _, _ := builder(t)
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	locks := []string{"index.lock", "shallow.lock", "refs/heads/main.lock", "objects/info/commit-graph.lock"}
+	kept := []string{"config", "shallow", "refs/heads/main", "objects/pack/pack-1.pack"}
+	for _, name := range append(slices.Clone(locks), kept...) {
+		if err := afero.WriteFile(b.Fs, filepath.Join(dir, ".git", name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A folder named like a lock is no lock git takes, and a lock in the
+	// checked out code is the code's own, a package-lock.json's kin.
+	if err := b.Fs.MkdirAll(filepath.Join(dir, ".git", "odd.lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(b.Fs, filepath.Join(dir, "frontend", "bun.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatalf("the build with locks left in the copy: %v", err)
+	}
+	for _, name := range locks {
+		if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, ".git", name)); ok {
+			t.Errorf(".git/%s is still there", name)
+		}
+	}
+	for _, name := range append(kept, "odd.lock") {
+		if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, ".git", name)); !ok {
+			t.Errorf(".git/%s was removed", name)
+		}
+	}
+	if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, "frontend", "bun.lock")); !ok {
+		t.Error("frontend/bun.lock, the code's own, was removed")
+	}
+}
+
 func TestABuildSaysTheCommitItWasMadeFrom(t *testing.T) {
 	b, run, _ := builder(t)
 	run.moved = "9999999e5b7d9f0a1c2e4b6d8f0a2c4e6b8d0f1a"

@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -199,6 +200,8 @@ func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 		if out, err := git("init", "--quiet"); err != nil {
 			return "", fmt.Errorf("the copy of the code could not be made: %w: %s", err, Last(out))
 		}
+	} else if err := b.clearLocks(); err != nil {
+		return "", err
 	}
 	if out, err := git("fetch", "--quiet", "--no-tags", "--depth=1", b.Repo, ref); err != nil {
 		return "", fmt.Errorf("git could not fetch the commit: %w: %s", err, Last(out))
@@ -212,6 +215,40 @@ func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 		return "", fmt.Errorf("git did not say which commit it checked out: %v: %s", err, Last(out))
 	}
 	return got, nil
+}
+
+// clearLocks removes every lock a git that ended halfway left in the
+// copy. Git takes a lock by making a file named for what it changes with
+// .lock after, index.lock or shallow.lock, and stops on one that is there,
+// whoever left it. A build that is stopped kills its git, and so does
+// quitting, a crash or the Mac going off, and the lock it held stayed:
+// every build after stopped on it, Retry too, found by Tim on 19 December
+// 2026. None of them is held by a git still running. The copy is the
+// app's own, every git in it runs under mu, which is held here, and a git
+// that was stopped was killed, so it runs not one more step of its own
+// and cleans nothing up. Only files in .git are git's locks: a lock among
+// the code checked out is the code's own.
+func (b *Builder) clearLocks() error {
+	root := filepath.Join(b.Dir, ".git")
+	var stale []string
+	err := afero.Walk(b.Fs, root, func(path string, info fs.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() && strings.HasSuffix(info.Name(), ".lock") {
+			stale = append(stale, path)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("the copy of the code could not be read: %w", err)
+	}
+	for _, path := range stale {
+		if err := b.Fs.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("a lock git left in the copy of the code could not be removed: %w", err)
+		}
+	}
+	return nil
 }
 
 // stage moves the bundle make built into a folder of its own beside the

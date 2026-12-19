@@ -999,7 +999,11 @@ channel's newest commit by itself, holds it ready and offers
   `cmd/ethertimes-app/updates.go`. make runs in a process group of its own, so
   its compilers and npm end with it, through `engine/tool`'s runner,
   at a lower priority than the work the user waits on. One build at a
-  time uses the copy.
+  time uses the copy. A git that is stopped is killed and leaves its
+  lock files in the copy, `index.lock` or `shallow.lock`, and git stops
+  on any it finds. So each build clears the locks in the copy's `.git`
+  before it fetches, which no git can still hold then. A quit, a crash
+  or the Mac going off leaves no copy a build stops on either.
 - **It goes in the way a download does.** The bundle is staged beside the
   app in a folder `ethertimes-build-*`, which the step that puts a build
   in place takes as it takes Wails' `wails-update-*`, with the same trial.
