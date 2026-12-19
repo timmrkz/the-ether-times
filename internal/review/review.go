@@ -1076,7 +1076,7 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 	if err := json.Unmarshal(d.After, &m); err != nil {
 		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, ownPlace(b, d, m)) }); err != nil {
 		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
@@ -1096,7 +1096,7 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	if err := json.Unmarshal(d.Before, &m); err != nil {
 		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, ownPlace(b, d, m)) }); err != nil {
 		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
@@ -1105,6 +1105,28 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	bk.done = slices.Delete(bk.done, i, i+1)
 	bk.undone = append(bk.undone, d)
 	return stepOf(d, m), nil
+}
+
+// ownPlace is m, a mark of the line d, as it is put on b. The add of a
+// story of Tim's own keeps the whole order of Queued, before and after,
+// as every act on a list does, and Z puts that order back. Leave takes
+// an add back after later acts, and Shift Z then brings it back, so put
+// back whole, the order would undo what those acts did to the rest of
+// the list, issue 221. So an add only takes its own story out of the
+// list as it stands, or puts it back at the end, where New story put it.
+func ownPlace(b *store.Brief, d store.Decision, m mark) mark {
+	if d.Act != store.ActAddStory || m.Hand == nil {
+		return m
+	}
+	g := m.Hand.Group
+	var order []string
+	if m.State != nil && *m.State == store.StateRemoved {
+		order = slices.DeleteFunc(slices.Clone(b.Hand[g]), func(o string) bool { return o == d.Story })
+	} else {
+		order = append(slices.DeleteFunc(listIDs(listed(b, g)), func(o string) bool { return o == d.Story }), d.Story)
+	}
+	m.Hand = &handMark{Group: g, Order: order}
+	return m
 }
 
 // Steps says whether brief has an act to undo and one to redo.
