@@ -353,7 +353,8 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 		{"just short and long are kept", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(33) + `"},{"headline":"Fork date","blurb":"` + blurbOf(47) + `"},{"headline":"Fork date","blurb":"` + blurbOf(60) + `"}]}`, 3},
 		{"a blurb cut off at the letters allowed is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + strings.Repeat("x", blurbMost(40)) + `"}]}`, 0},
 		{"a blurb of a few letters is left out", `{"drafts":[{"headline":"Fork date","blurb":"Too short."}]}`, 0},
-		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"` + aBlurb + `"}]}`, 0},
+		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven eight nine","blurb":"` + aBlurb + `"}]}`, 0},
+		{"a headline of eight words is kept", `{"drafts":[{"headline":"Bitwise lists two ether funds on Borsa Italiana","blurb":"` + aBlurb + `"}]}`, 1},
 		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"` + aBlurb + `"},{"headline":"Fork date","blurb":"` + blurbOf(39) + ` Game-Changing."},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1},
 		{"none", `{"drafts":[]}`, 0},
 		{"a count of its words is taken off, issue 123", `{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words)"},{"headline":"Fork date","blurb":"` + aBlurb + ` [about 40 words]."}]}`, 2},
@@ -841,14 +842,16 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	}
 }
 
-// A headline names who did what, with the number that tells the news,
-// as Tim's own do: his notes asked for Bitwise, the Aave borrower and
-// Robinhood by name when the drafts said "Ether funds arrive on Italian
-// market", report of 17 December 2026, issue 205.
+// A headline names who did what and what it is about, in up to eight
+// words, as Tim's own do: his notes asked for Bitwise and its product,
+// the Aave borrower and Robinhood by name when the drafts said "Ether
+// funds arrive on Italian market", report of 17 December 2026, issue
+// 205. An eight-word headline is kept, see ParseDrafts' cases.
 func TestAHeadlineNamesWhoDidIt(t *testing.T) {
 	t.Parallel()
 	system := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 40, time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC), nil, nil, "", nil).System
-	if !strings.Contains(system, "headline: three to eight words that say who did what. Name who did it") || !strings.Contains(system, "the number that tells the news") {
+	if !strings.Contains(system, "headline: three to 8 words that say who did what, in words a reader can follow. Name who did it and what it is about") ||
+		!strings.Contains(system, "A person only by the public role the items give them") || !strings.Contains(system, "A number only when the number is the news") {
 		t.Errorf("the drafting does not ask a headline to name who did it:\n%s", system)
 	}
 	for _, old := range []string{"two to six words", "A name only with a word that says what kind of thing it is", "leave the name out"} {

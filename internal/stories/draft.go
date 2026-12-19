@@ -25,13 +25,14 @@ import (
 const VariantsSetting = "draft_variants"
 
 // What a draft may be, as Tim set the rules on 10 December 2026: a
-// headline of a couple of words a reader understands, and a blurb that
+// headline of a few words a reader understands, that names who did
+// what, see headlineRule, and a blurb that
 // says what the thing is or how it works, with no fluff, see hype. Its
 // length is BlurbWordsSetting, a target the model is asked to land
 // within blurbBand of, and a blurb that misses it is kept, see
 // ParseDrafts.
 const (
-	draftHeadlineWords = 6
+	draftHeadlineWords = 8
 	headlineMost       = 80
 	blurbLeast         = 20
 	// blurbsShown is how long a blurb of an earlier brief may be where a
@@ -77,17 +78,20 @@ func blurbMost(words int) int {
 // same words in both, so the two never part on what it covers.
 const namedThings = "what a thing the story names is or does, a product, a vault, a token or an upgrade, and what it is for"
 
-// headlineRule is how a headline is written: who did what, by name, in
-// three to eight words, with the number that tells the news. Told to
-// keep to six words and a name only with a word for its kind, the
-// drafts left the names out, "Ether funds arrive on Italian market" for
-// Bitwise's products, and Tim's notes asked for Bitwise, the Aave
-// borrower and Robinhood by name, report of 17 December 2026, issue
-// 205. His own 58 headlines name who did it bare, "Lido pauses L2
-// staking", "Convex revenue hits 373k USD", in 3 to 8 words, 5 most often.
-const headlineRule = "three to eight words that say who did what. " +
-	"Name who did it, the company, project, protocol or person the items name, never a stand-in like a lender, a firm or ether funds. " +
-	"Put in the number that tells the news when there is one. No colon, no full stop."
+// headlineRule is how a headline is written: who did what, by name,
+// in three to draftHeadlineWords words a reader can follow. Told to keep
+// to six words and a name only with a word for its kind, the drafts
+// left the names out, "Ether funds arrive on Italian market" for
+// Bitwise's products, and Tim's notes asked for Bitwise and its
+// product, the Aave borrower and Robinhood by name, report of 17
+// December 2026, issue 205. The 27 headlines he wrote himself by 18
+// December run 3 to 8 words, 6 most often. A person is named only in a
+// public role the items give them, since the brief goes out in Tim's
+// name and posts' authors are people.
+var headlineRule = fmt.Sprintf("three to %d words that say who did what, in words a reader can follow. "+
+	"Name who did it and what it is about, the company, project, protocol or product as the items name them, never a stand-in like a lender or a firm. "+
+	"A person only by the public role the items give them. "+
+	"A number only when the number is the news. No colon, no full stop.", draftHeadlineWords)
 
 // draftFormat is what a drafting answers and how, after the editorial
 // brief and the house style. It is not part of either, so a style Tim
@@ -448,7 +452,7 @@ const aimTokens = (aimMost + 2) / 3
 func wordsIn(s string) int { return len(strings.Fields(s)) }
 
 // ParseDrafts reads a drafting's answer. A draft that breaks the rules,
-// a headline of more than a few words, a blurb cut off or a word of
+// a headline of more than draftHeadlineWords words, a blurb cut off or a word of
 // hype, is left out, and an answer with none left does not fit. A blurb
 // is kept whatever its length, inside the Band of words, Settings' Blurb
 // words, or not, see offBand. Tim chose that
