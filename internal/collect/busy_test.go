@@ -157,3 +157,74 @@ func TestACursorIsKeptOnlyWithItsItems(t *testing.T) {
 		}
 	})
 }
+
+// A walk's map is kept only with the findings it walked to: a brief
+// that cannot be written leaves the map as it was, so the places are
+// walked again rather than taken for visited with their findings lost.
+func TestAWalksMapIsKeptOnlyWithItsFindings(t *testing.T) {
+	files := &briefDisk{Fs: afero.NewMemMapFs()}
+	col := busyBrief(t, files, 0, 0)
+	ids := add(t, col.Store, store.KindData, "https://defillama.com")
+	col.Kinds = map[store.SourceKind]Kind{store.KindData: {Walks: true, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{item("finding", start)}, Map: &store.Map{Mapped: 7}}, nil
+	})}}
+	files.fail.Store(true)
+	if _, err := col.Collect(context.Background(), nil); err == nil {
+		t.Fatal("a Collect whose brief could not be written said nothing")
+	}
+	if m, err := col.Store.Map(ids[0]); err != nil || m.Mapped == 7 {
+		t.Errorf("the map is %+v, %v, kept without its finding", m, err)
+	}
+	files.fail.Store(false)
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Found != 1 {
+		t.Fatalf("found %d, %v, want the finding again", res.Found, err)
+	}
+	if m, err := col.Store.Map(ids[0]); err != nil || m.Mapped != 7 {
+		t.Errorf("the map is %+v, %v, want it kept with its finding", m, err)
+	}
+}
+
+// A brief that went out while the sources were read, Publish pressed
+// during a Collect, takes none of what was read, since nothing groups a
+// brief that went out, and keeps no cursor, so the next Collect reads
+// it again into the next brief.
+func TestWhatIsReadWhileTheBriefGoesOutGoesIntoTheNext(t *testing.T) {
+	col := busyBrief(t, afero.NewMemMapFs(), 0, 2)
+	first := true
+	col.Kinds[store.KindFeed] = Kind{Reader: reader(func(ctx context.Context, req sources.Request) (sources.Result, error) {
+		if first {
+			first = false
+			b, _, err := col.Store.BriefToCollect(start)
+			if err != nil {
+				return sources.Result{}, err
+			}
+			if err := col.Store.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+				return sources.Result{}, err
+			}
+		}
+		return twoNew{}.Read(ctx, req)
+	})}
+	col.Parallel = 1
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := items(t, col.Store, res.Brief); len(got) != 0 {
+		t.Errorf("the brief that went out took %d items, want none", len(got))
+	}
+	col.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if s.Cursor != "" {
+				t.Errorf("%s kept cursor %q for items no brief kept", s.Address, s.Cursor)
+			}
+		}
+	})
+	next, err := col.Collect(context.Background(), nil)
+	if err != nil || next.Brief == res.Brief || next.Found != 4 {
+		t.Fatalf("the next Collect found %d into %s, %v, want the 4 again into a new brief", next.Found, next.Brief, err)
+	}
+	if got := items(t, col.Store, next.Brief); len(got) != 4 {
+		t.Errorf("the next brief holds %d items, want 4", len(got))
+	}
+}

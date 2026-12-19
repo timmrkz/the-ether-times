@@ -715,3 +715,56 @@ func TestTheEmbeddingModelIsAskedWhileTheSourcesAreRead(t *testing.T) {
 		t.Errorf("the model started %d times and stopped %d, want once each", starts, stops)
 	}
 }
+
+// Quit in the middle of a Collect keeps what the sources read before
+// it: the collection writes its items once a round is read, issue 230,
+// so Quit waits for the stop to write them, and not for a source still
+// reading.
+func TestQuitDuringACollectKeepsWhatWasRead(t *testing.T) {
+	fast := make(chan struct{})
+	slow := make(chan struct{})
+	s, _, _, _ := collectingWith(t, readFunc(func(ctx context.Context, req sources.Request) (sources.Result, error) {
+		if req.Source.Address == "https://example.org/slow" {
+			close(slow)
+			<-ctx.Done()
+			return sources.Result{}, ctx.Err()
+		}
+		defer close(fast)
+		return sources.Result{Cursor: "c", Items: []istore.Item{{ID: "feed:1", Title: "A post", URL: "https://example.org/1", At: req.Since}}}, nil
+	}))
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://example.org/slow", State: istore.Active})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.collecting.collector.Parallel = 2
+	s.Collect()
+	<-fast
+	<-slow
+	s.closeDown()
+	ids, err := s.store.data.Briefs()
+	if err != nil || len(ids) == 0 {
+		t.Fatalf("no brief, %v", err)
+	}
+	b, err := s.store.data.Brief(ids[len(ids)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Items) != 1 || b.Items[0].ID != "feed:1" {
+		t.Errorf("after Quit the brief holds %+v, want the post read before it", b.Items)
+	}
+	s.store.data.Read(func(d *istore.Data) {
+		if d.Sources[0].Cursor != "c" || d.Sources[1].Cursor != "" {
+			t.Errorf("the cursors are %q and %q, want c for the source read and none for the one cut short", d.Sources[0].Cursor, d.Sources[1].Cursor)
+		}
+	})
+	s.collecting.runs.Wait()
+}
+
+// readFunc is a reader made of a function.
+type readFunc func(ctx context.Context, req sources.Request) (sources.Result, error)
+
+func (f readFunc) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	return f(ctx, req)
+}
