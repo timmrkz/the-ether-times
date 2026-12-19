@@ -23,8 +23,9 @@ import (
 // A site of prices is an exchange: its places are the assets it lists
 // against the dollar that DefiLlama counts as Ethereum's, all of them
 // read at every collection rather than walked, and each asset's daily
-// closes kept on the site's map from the day it was listed, so a
-// collection asks only for the days it lacks. What stands out in them
+// closes kept on the site's map from the day it was listed, and its
+// hourly closes of the last year where the exchange gives them, see
+// hours.go, so a collection asks only for the days it lacks. What stands out in them
 // is told by the rules of a dashboard's numbers, read as prices are, see
 // the decision record 2026-12-18-prices-read-from-exchanges.md.
 
@@ -49,6 +50,11 @@ type venue struct {
 	// no call an asset. Nil for a venue that has none.
 	opens     func(products []string) string
 	readOpens func(doc []byte) (map[string]float64, error)
+	// hours is the address of a product's hourly candles from one hour
+	// to another, most a call, for a venue whose hours are kept, see
+	// growHours. Nil for a venue whose hours cost a call an asset each
+	// collection.
+	hours func(product string, from, to time.Time) string
 	// every is the time kept between two calls, under the exchange's
 	// limit of requests.
 	every time.Duration
@@ -120,6 +126,7 @@ var coinbase = site{
 		stats:   "https://api.exchange.coinbase.com/products/stats",
 		quotes:  func(stats, _ []byte) (map[string]quote, error) { return coinbaseQuotes(stats) },
 		candles: coinbaseCandles,
+		hours:   coinbaseHours,
 		most:    300,
 		older:   true,
 		// Coinbase allows 10 requests a second from one address, and
@@ -482,14 +489,26 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 // before today it lacks, asked of the venue through fetch: from the day
 // after its last, or for none kept, back from today a call at a time
 // until the venue has no older ones. A day that closed is final, so a
-// day kept is never asked again. open is the price the product opened
-// at today, 0 for none: when yesterday is the one day lacking, it is
-// yesterday's close, and nothing is asked.
-func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, open float64, today time.Time) (store.Series, error) {
+// day kept is never asked again. known is the closes of days already
+// known by the day, the price a product opened at today, which is
+// yesterday's close, or the close of a day's last hour: when it holds
+// every day lacking, nothing is asked.
+func (v venue) grow(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, known map[time.Time]float64, today time.Time) (store.Series, error) {
 	end := today.AddDate(0, 0, -1)
-	if n := len(kept.Values); n > 0 && kept.Day(n).Equal(end) && open > 0 {
-		kept.Values = append(slices.Clone(kept.Values), open)
-		return kept, nil
+	if n := len(kept.Values); n > 0 && !kept.Day(n).After(end) {
+		var add []float64
+		for d := kept.Day(n); !d.After(end); d = d.AddDate(0, 0, 1) {
+			c := known[d]
+			if !(c > 0) {
+				add = nil
+				break
+			}
+			add = append(add, c)
+		}
+		if add != nil {
+			kept.Values = append(slices.Clone(kept.Values), add...)
+			return kept, nil
+		}
 	}
 	var points []point
 	if len(kept.Values) == 0 {
@@ -707,7 +726,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	}
 	// Only the assets on the map are kept.
 	for key := range m.Series {
-		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == key }) {
+		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == key || hoursKey(p) == key }) {
 			delete(m.Series, key)
 		}
 	}
@@ -721,9 +740,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		m.Mapped = -1
 	}
 	type read struct {
-		series store.Series
-		found  []found
-		err    error
+		series, hours store.Series
+		found         []found
+		err           error
 	}
 	got := make([]read, len(m.Places))
 	var wg sync.WaitGroup
@@ -732,22 +751,48 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		wg.Go(func() {
 			at <- struct{}{}
 			defer func() { <-at }()
-			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], opens[p.Subject], today)
+			known := map[time.Time]float64{}
+			if o := opens[p.Subject]; o > 0 {
+				known[today.AddDate(0, 0, -1)] = o
+			}
+			// The hours are asked with the day the daily closes lack, so a
+			// collection later the same day asks nothing. Hours that could
+			// not be read leave the days to their own call, and what was
+			// read is kept for the next collection to go on from.
+			h := m.Series[hoursKey(p)]
+			told := hoursFrom(h, req.Since)
+			if kept := m.Series[p.Key()]; st.venue.hours != nil && (len(kept.Values) == 0 || !kept.Day(len(kept.Values)).After(today.AddDate(0, 0, -1))) {
+				grown, err := st.venue.growHours(fetch, k, p.Subject, h, now)
+				if err == nil {
+					known = dayCloses(grown)
+				}
+				if len(grown.Values) > 0 {
+					h = grown
+				}
+			}
+			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], known, today)
 			if err != nil {
 				got[i].err = err
 				return
 			}
-			got[i].series = s
+			got[i].series, got[i].hours = s, h
 			page := k.page(p.Subject)
 			ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: Price}
-			told := func(f Finding) bool { return req.Seen != nil && req.Seen(f.Item(ser).ID) }
-			f, ok := strongest(s, from, prices, told)
-			if !ok || f.stands(0) < priceBar {
-				return
+			seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
+			// One finding an asset, the day's or the hours', whichever
+			// stands out more, so one asset never takes two of the few a
+			// collection keeps.
+			var best *found
+			if f, ok := strongest(s, from, prices, func(f Finding) bool { return seen(f.Item(ser).ID) }); ok && f.stands(0) >= priceBar {
+				best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
 			}
-			item := f.Item(ser)
-			item.Place, item.Section = p.Key(), st.Section
-			got[i].found = []found{{item: item, weight: ruleWeight[f.Rule]}}
+			if mv, ok := strongestHour(h, told, func(m hourMove) bool { return seen(m.item(ser, st.Name, s).ID) }); ok && mv.stands() >= priceBar && (best == nil || mv.stands() > best.item.Stands) {
+				best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove]}
+			}
+			if best != nil {
+				best.item.Place, best.item.Section = p.Key(), st.Section
+				got[i].found = []found{*best}
+			}
 		})
 	}
 	wg.Wait()
@@ -767,6 +812,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			failed = append(failed, fmt.Errorf("%s: %w", p.Name, err))
 		} else {
 			m.Series[p.Key()] = got[i].series
+			if h := got[i].hours; len(h.Values) > 0 {
+				m.Series[hoursKey(*p)] = h
+			}
 			v.Findings = len(got[i].found)
 			all = append(all, got[i].found...)
 		}

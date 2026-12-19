@@ -87,15 +87,23 @@ type Item struct {
 
 // Series is a number a source gives day by day: Values, one a day from
 // the day First, in Unit, usd or count. A day the source left out has
-// the value of the day before it.
+// the value of the day before it. A series of Step has a value every
+// Step instead, an exchange's hourly closes, and a step left out the
+// value of the one before.
 type Series struct {
-	Unit   string    `json:"unit"`
-	First  time.Time `json:"first"`
-	Values []float64 `json:"values"`
+	Unit   string        `json:"unit"`
+	First  time.Time     `json:"first"`
+	Step   time.Duration `json:"step,omitempty"`
+	Values []float64     `json:"values"`
 }
 
-// Day is the day of the value at i.
-func (s Series) Day(i int) time.Time { return s.First.AddDate(0, 0, i) }
+// Day is the day of the value at i, or its moment for a series of Step.
+func (s Series) Day(i int) time.Time {
+	if s.Step > 0 {
+		return s.First.Add(time.Duration(i) * s.Step)
+	}
+	return s.First.AddDate(0, 0, i)
+}
 
 // Linked is what one link of an item leads to: the link, as it stands in
 // Item.Links, the page's title, and the text that says what it is.

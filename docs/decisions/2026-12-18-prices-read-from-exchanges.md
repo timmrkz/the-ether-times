@@ -272,3 +272,122 @@ Built after Kraken merged, on 19 December 2026.
   Kraken's second between calls and Coinbase's eight a second set it,
   a call to Kraken and three to Coinbase for each asset traded enough.
   Six today, up to all 37 on a day everything trades, about 38 s then.
+
+## Later: the hours
+
+Built after the gaps merged, on 19 December 2026, for the spans of an
+hour and of 4 hours. Calendar months and quarters come next.
+
+What was measured first, from the cloud on 19 December 2026: Coinbase's
+hourly candles of the 39 assets it lists, a year back, 1,081 calls of
+300 hours in 303 s one at a time. A move of 5 % or more over an hour or
+4 hours, scored as below, cleared the bar of 2.5 on 56 asset-days of the
+90 days to 19 December, 0.6 a day, on 22 days of the 90, and 3 on 2.
+Most came on days everything fell, 26 of them on 4 and 5 December.
+
+### Five simulations
+
+1. **One primitive extended: the hours on the venue's map.** A series
+   gains a step, an hour, and the venue's map keeps a year of each
+   asset's hourly closes beside its daily closes, by the key
+   `hours:` and the asset's. Nothing new crosses a layer. Cost: the
+   map grows from 0.5 MB to 2.7 MB, read and written whole each
+   Collect.
+2. **Where state lives: a file of its own.** The hours as numbers in a
+   binary file beside the map, 1.4 MB, as the decision above said
+   might come "if they outgrow the map". A new home, a new writer and a
+   second file a Collect must write in step with the map: after a crash
+   between the two, the days and the hours disagree. Twice as small,
+   for a map that is still a few MB.
+3. **What runs least: the day's low and high.** Coinbase's daily
+   candle already holds the day's low and high, so a fall within a day
+   that came back by its close is seen with no new call and two numbers
+   a day kept. But it says "within the day", never "in an hour", tells
+   no 4 hours from 20, and the user asked for hours.
+4. **Smallest state: a tally of past moves.** Only how many hourly
+   moves of each size came, up and down, and the last 4 hours, a few KB.
+   A reader cannot check a tally, a change of the rule needs the hours
+   read again, and it is a second way of counting rarity beside
+   `times`.
+5. **What the reader can check on two venues: hours from Kraken too.**
+   Kraken gives only its newest 720 hours, one call an asset, at a
+   second between calls: about 53 s each Collect for 53 assets, and no
+   year to count rarity in. Coinbase's hours are kept, Kraken's are not.
+
+### What converges
+
+- The hours live on the venue's map as a series with a step (1), in
+  three of five, and only where the venue gives a year of them in calls
+  it makes anyway: Coinbase (5). Kraken keeps its one call a day.
+- The call that brings a day's new hours brings the day's close too,
+  the close of its 23:00 hour, so the daily closes take it from the
+  hours and Coinbase makes one call an asset a day, as before. In the
+  29 days to 18 December that close was Coinbase's daily close on every
+  day for ETH, on 28 for UNI and LINEA, the other day 0.04 % and 0.4 %
+  off, and on 24 for a thin pair, BOBA, a tick off on the rest. A
+  Collect later the same day asks nothing, as before.
+- A year and a day of hours is kept, 8,784 an asset, the first read 30
+  calls of 300 hours an asset, once.
+- A move over 1 or 4 hours, 5 % or more, is told when it stands out by
+  the gaps' measure in days rather than hours: the powers of ten of one
+  in how many days of the year before a move as large came the same
+  way, counting this one, so the first in a year stands 2.56, and the
+  move adds itself. A move's own hours are none of its past. Rises and
+  falls are counted apart. The bar is a price's, 2.5. Counted in hours,
+  the bar would mean once in 13 days an asset, 2.7 stories a day.
+- A fall or a rise is news once, at its largest: a move with a larger
+  one of the same span and way within a day of it, or one as large
+  before it, is part of that one. Without that, the 4 hours of one
+  crash were told again at each Collect, one window after the other.
+- The moves looked at end after Since's hour, or after the end of the
+  hours kept when that is earlier, by a day at most. The hours grow only
+  at a day's first Collect, so the hours after it are looked at by the
+  next day's.
+- An asset gives one finding a Collect, the day's or the hours',
+  whichever stands out more, so one asset never takes two of the three
+  a read may bring. Both are joined in one story by the asset's key
+  anyway. An hour's finding keeps the asset's daily closes up to the
+  day before, so research reads days as it does for every finding.
+- Hours that cannot be read leave the day to its own call, and the
+  hours read before the failure are kept, the next read going on from
+  them. The kept hours end at the last hour Coinbase gave, so an hour
+  it had not given yet is asked again rather than kept as the one
+  before.
+- What it tells is what a reader can check on Coinbase's page: both
+  prices, the hours to their UTC end, and on how many days of the year
+  before a move as large came.
+- Dropped: a file of its own (2) while the map is a few MB, the day's
+  low and high (3), which tell no hours, a tally (4), which no reader
+  can check, and Kraken's hours (5), which cost 53 s a Collect.
+
+### What follows
+
+Measured from the cloud on 19 December 2026, Coinbase read alone as a
+Collect reads it, a day after its last read, three runs each, and the
+first read once each:
+
+| Coinbase read | before (s) | after (s) | change |
+| --- | ---: | ---: | --- |
+| a day after the last read | 4.87 | 4.84 | 1 % faster, ± 1 % |
+| the first read | 25.1 | 171.4 | 583 % slower, one run each |
+
+The first read of a year of hours comes once, the first Collect after
+the update, where the daily closes are kept already: about 146 s then,
+Coinbase's eight calls a second over 1,170 calls. The map read and
+written whole, Go's JSON on the cloud's 4 cores, five runs each:
+
+| map of Coinbase | before (ms) | after (ms) | change |
+| --- | ---: | ---: | --- |
+| read and written once | 18.8 | 125.2 | 566 % slower, ± 11 % |
+
+About a tenth of a second more each Collect. Sources shows only a
+map's places, so it reads them alone, `store.MapPlaces`, skipping the
+prices. Coinbase's map as Sources reads it, five runs each:
+
+| Coinbase's map on Sources | before (ms) | after (ms) | change |
+| --- | ---: | ---: | --- |
+| read once | 9.2 | 24.2 | 164 % slower, ± 10 % |
+
+Read whole, as before, it would have been 60 ms. A build without the
+hours removes them from the map, so going to such a build on Updates
+and back reads the year of hours again.
