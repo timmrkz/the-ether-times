@@ -2,7 +2,9 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -121,16 +123,16 @@ func TestTheLogIsReadOnce(t *testing.T) {
 	if got := files.n.Load(); got != 1 {
 		t.Errorf("the log was read %d times, want once", got)
 	}
-	disk, err := reopened(t, files, &clock{}).Decisions().All()
+	onFile, err := reopened(t, files, &clock{}).Decisions().All()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(held) != 5 || len(disk) != 5 {
-		t.Fatalf("held %d lines and the disk %d, want 5", len(held), len(disk))
+	if len(held) != 5 || len(onFile) != 5 {
+		t.Fatalf("held %d lines and the file %d, want 5", len(held), len(onFile))
 	}
-	for i := range disk {
-		if held[i].Seq != disk[i].Seq || held[i].Act != disk[i].Act || held[i].Undoes != disk[i].Undoes || held[i].Story != disk[i].Story {
-			t.Errorf("line %d is held as %+v, and on the disk as %+v", i+1, held[i], disk[i])
+	for i := range onFile {
+		if held[i].Seq != onFile[i].Seq || held[i].Act != onFile[i].Act || held[i].Undoes != onFile[i].Undoes || held[i].Story != onFile[i].Story {
+			t.Errorf("line %d is held as %+v, and in the file as %+v", i+1, held[i], onFile[i])
 		}
 	}
 	// What All gave is the reader's to append to, and never reaches the
@@ -184,16 +186,73 @@ func TestTheLogHeldTakesSeveralAtOnce(t *testing.T) {
 	}
 	wg.Wait()
 	held, _ := log.All()
-	disk, err := reopened(t, files, c).Decisions().All()
+	onFile, err := reopened(t, files, c).Decisions().All()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(held) != 1+8*each || len(disk) != len(held) {
-		t.Fatalf("held %d lines and the disk %d, want %d", len(held), len(disk), 1+8*each)
+	if len(held) != 1+8*each || len(onFile) != len(held) {
+		t.Fatalf("held %d lines and the file %d, want %d", len(held), len(onFile), 1+8*each)
 	}
-	for i := range disk {
-		if disk[i].Seq != int64(i+1) || held[i].Seq != disk[i].Seq || held[i].Act != disk[i].Act {
-			t.Fatalf("line %d is held as %+v, and on the disk as %+v", i+1, held[i], disk[i])
+	for i := range onFile {
+		if onFile[i].Seq != int64(i+1) || held[i].Seq != onFile[i].Seq || held[i].Act != onFile[i].Act {
+			t.Fatalf("line %d is held as %+v, and in the file as %+v", i+1, held[i], onFile[i])
 		}
+	}
+}
+
+// unflushed is a file system in memory whose flushes fail while fail is
+// set, the line written all the same.
+type unflushed struct {
+	afero.Fs
+	fail atomic.Bool
+}
+
+func (u *unflushed) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	f, err := u.Fs.OpenFile(name, flag, perm)
+	if err != nil || !u.fail.Load() {
+		return f, err
+	}
+	return syncFails{f}, nil
+}
+
+type syncFails struct{ afero.File }
+
+func (syncFails) Sync() error { return errors.New("the drive did not answer") }
+
+// A line whose flush failed may be in the file all the same: the lines
+// held are read from the file again, so the next line takes the number
+// after it, and All and Undo see it, issue 233. And a line is held apart
+// from the raw fields its caller gave.
+func TestTheLogHeldFollowsAFailedFlush(t *testing.T) {
+	files := &unflushed{Fs: afero.NewMemMapFs()}
+	s, err := Open(files, "/app", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := s.Decisions()
+	before := json.RawMessage(`{"state":""}`)
+	if _, err := log.Append(Decision{Act: ActAccept, Story: "a", Before: before}); err != nil {
+		t.Fatal(err)
+	}
+	before[2] = 'X'
+	files.fail.Store(true)
+	if _, err := log.Append(Decision{Act: ActReject, Story: "b"}); err == nil {
+		t.Fatal("a line whose flush failed was given as written")
+	}
+	files.fail.Store(false)
+	next, err := log.Append(Decision{Act: ActNote, Story: "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Seq != 3 {
+		t.Errorf("the line after the failed flush is numbered %d, want 3", next.Seq)
+	}
+	undo, err := log.Undo(2, "")
+	if err != nil || undo.Story != "b" {
+		t.Errorf("the undo of the line whose flush failed is %+v, %v, want it found", undo, err)
+	}
+	all, _ := log.All()
+	if len(all) != 4 || string(all[0].Before) != `{"state":""}` {
+		t.Errorf("the log holds %d lines, the first's before %s, want 4 and the before as it was written", len(all), all[0].Before)
 	}
 }

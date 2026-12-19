@@ -174,8 +174,15 @@ func (l *Log) append(d Decision) (Decision, error) {
 		err = closeErr
 	}
 	if err != nil {
+		// The line may be on the disk though its flush failed, so the
+		// lines are read from the file again before the next is
+		// numbered or read, and no number is taken twice, issue 233.
+		l.lines, l.loaded = nil, false
 		return Decision{}, err
 	}
+	// The line is held apart from what the caller gave, so nothing the
+	// caller does to its raw fields later reaches the log's lines.
+	d.Proposed, d.Before, d.After = bytes.Clone(d.Proposed), bytes.Clone(d.Before), bytes.Clone(d.After)
 	l.lines = append(l.lines, d)
 	return d, nil
 }
