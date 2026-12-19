@@ -74,7 +74,10 @@
     saving = null;
     if (editing === null) return;
     const h = oneLine(headline?.textContent ?? "");
-    const b = oneLine(blurb?.textContent ?? "");
+    // The blurb keeps the lines typed into it, issue 322, which Go tidies,
+    // see brief.Lines. innerText, since a line break the webview puts in
+    // as a <br> has no text of its own.
+    const b = blurb?.innerText ?? "";
     saved = saved.then(() => api.editDraft(id, h, b)).catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
   }
@@ -92,10 +95,11 @@
   const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
   // Enter in the headline goes on to the blurb, and in the blurb, or
-  // Escape anywhere, lets go of the card: a headline and a blurb are one
-  // line each.
+  // Escape anywhere, lets go of the card. Shift Enter breaks a line of
+  // the blurb, as Tim asked on 19 December 2026, issue 322, and in the
+  // headline goes on to the blurb too: a headline is one line.
   function key(e: KeyboardEvent, where: "headline" | "blurb") {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && (!e.shiftKey || where === "headline")) {
       e.preventDefault();
       if (where === "headline") caretAtEnd(blurb);
       else (e.currentTarget as HTMLElement).blur();
@@ -346,6 +350,7 @@
     font-size: var(--size-m);
     line-height: 19px;
     overflow-wrap: anywhere;
+    white-space: pre-line;
   }
 
   /* The words of the card in the brief are typed into where they stand,

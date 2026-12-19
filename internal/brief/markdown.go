@@ -12,7 +12,8 @@ import (
 
 // Markdown is the brief as Markdown: its heading, when Settings has one, and the line under it with its date, number and
 // reading time as a small heading, its stories, each a bold headline that links to the
-// story's main source, see Main, and its blurb, and the footer. No section
+// story's main source, see Main, and its blurb, in the paragraphs and
+// lines Tim gave it, see Paragraphs, and the footer. No section
 // names and no row of other sources: tried in the app, the names read
 // as labels that grouped nothing useful, and the headline is the one
 // link a story needs. Every word that came from a
@@ -33,8 +34,11 @@ func Markdown(b Brief) string {
 			} else {
 				fmt.Fprintf(&m, "**%s**\n\n", escape(e.Headline))
 			}
-			if e.Blurb != "" {
-				m.WriteString(escape(e.Blurb) + "\n\n")
+			for _, p := range Paragraphs(e.Blurb) {
+				for i, line := range p {
+					p[i] = escape(line)
+				}
+				m.WriteString(strings.Join(p, hardBreak) + "\n\n")
 			}
 		}
 	}
@@ -62,6 +66,11 @@ func Email(b Brief) string {
 // does not do by itself: there it falls back to black, and the brief was
 // black on Tim's black site.
 const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;color:inherit"><tr><td>` + "\n"
+
+// hardBreak ends a line of a blurb that goes on in the same paragraph:
+// two spaces before the new line, Markdown's own break, which escape
+// never leaves at the end of a line, see HTML.
+const hardBreak = "  \n"
 
 // escape is text written so Markdown reads it as text: every character
 // Markdown gives a meaning to behind a backslash, on one line, and a dash
@@ -99,9 +108,11 @@ func oneBlock(s string) string {
 // the line under the masthead.
 func HTML(md string) string {
 	var out strings.Builder
-	foot := false
+	foot, para := false, false
 	for _, block := range strings.Split(strings.ReplaceAll(md, "\r", ""), "\n\n") {
 		block = strings.TrimSpace(block)
+		was := para
+		para = false
 		switch {
 		case block == "":
 		case block == "---":
@@ -123,7 +134,14 @@ func HTML(md string) string {
 		case foot:
 			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inline(oneBlock(block)) + "</p>\n")
 		default:
-			out.WriteString(`<p style="` + textStyle + `">` + inline(oneBlock(block)) + "</p>\n")
+			// A paragraph after a paragraph is the next of one blurb, a
+			// line of the text's size apart from it.
+			style := textStyle + `margin:0`
+			if was {
+				style = textStyle + `margin:16px 0 0`
+			}
+			out.WriteString(`<p style="` + style + `">` + broken(block) + "</p>\n")
+			para = true
 		}
 	}
 	return out.String()
@@ -145,7 +163,7 @@ func HTML(md string) string {
 const (
 	headStyle  = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;`
 	sansStyle  = `font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;`
-	textStyle  = sansStyle + `font-size:16px;line-height:1.6;margin:0`
+	textStyle  = sansStyle + `font-size:16px;line-height:1.6;`
 	smallStyle = sansStyle + `font-size:13px;line-height:1.5;opacity:.65;`
 	ruleStyle  = `border:0;border-top:1px solid;color:inherit;opacity:.18;`
 )
@@ -157,6 +175,25 @@ const (
 	textLink = `color:inherit`
 	headLink = `color:inherit;text-decoration:none`
 )
+
+// broken is a paragraph of Markdown as HTML, a line that ends in a
+// hard break, see hardBreak, ending in a <br>, and the others run on
+// into the next, as Markdown has it.
+func broken(block string) string {
+	lines := strings.Split(block, "\n")
+	var out strings.Builder
+	for i, line := range lines {
+		out.WriteString(inline(oneBlock(line)))
+		switch {
+		case i == len(lines)-1:
+		case strings.HasSuffix(line, "  "):
+			out.WriteString("<br>")
+		default:
+			out.WriteString(" ")
+		}
+	}
+	return out.String()
+}
 
 // inline is a line of Markdown as HTML: bold, links and escapes, and
 // every other character as text.

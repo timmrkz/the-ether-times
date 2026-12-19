@@ -235,6 +235,40 @@ func Minutes(seconds int) int { return max(1, (seconds+30)/60) }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// Lines is a blurb as Tim typed it, with the line breaks he put in it,
+// as he asked on 19 December 2026, issue 322: each line on one line,
+// and at most one empty line between two, which starts a paragraph.
+// Nothing is left before the first line or after the last. A headline
+// stays one line, see oneLine.
+func Lines(s string) string {
+	var out []string
+	empty := false
+	for line := range strings.Lines(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)) {
+		line = oneLine(line)
+		if line == "" {
+			empty = len(out) > 0
+			continue
+		}
+		if empty {
+			out = append(out, "")
+			empty = false
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+// Paragraphs is a blurb in its paragraphs, each its lines, see Lines.
+func Paragraphs(s string) [][]string {
+	var out [][]string
+	for p := range strings.SplitSeq(Lines(s), "\n\n") {
+		if p != "" {
+			out = append(out, strings.Split(p, "\n"))
+		}
+	}
+	return out
+}
+
 // Links is the links of a story: each item's page, its main item first,
 // the one its headline links to, see Main, then the rest in the story's
 // order, each once, at most LinksMost, credited by the author's handle

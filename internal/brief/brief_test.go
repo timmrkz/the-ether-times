@@ -438,7 +438,7 @@ func TestAStoryOfAHackLinksToWhoReportedIt(t *testing.T) {
 // The thread on X says what the email says, story by story, in the
 // brief's order: a first post with the title, the first three headlines
 // and where the newsletter is, then each story's headline over its
-// blurb, with no links and no source names.
+// blurb, in the lines Tim gave it, with no links and no source names.
 func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
 	t.Parallel()
 	b := fixture()
@@ -453,7 +453,7 @@ func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
 		"Friday's brief · No. 12 · 11 December\n\nRollup fees fall\nClients ship fork releases\nA bridge pauses\n\n4 stories below. Full newsletter: link in bio.",
 		"Rollup fees fall\n\nBoth rollups cut fees a day after the blob change. Swaps cost cents.",
 		"Clients ship fork releases\n\nEvery execution client has a release for the fork. Operators upgrade before the date.",
-		"A bridge pauses\n\nWithdrawals stop for an audit.",
+		"A bridge pauses\n\nWithdrawals stop\nfor an audit.",
 		"Testnet date set",
 	}
 	if len(got) != len(want) {
@@ -509,5 +509,34 @@ func TestAFirstPostTooLongNamesFewerHeadlines(t *testing.T) {
 		if len(got) != 5 || got[4] != "Four" {
 			t.Errorf("at most %d, the stories are %q", c.most, got[1:])
 		}
+	}
+}
+
+// A blurb keeps the line breaks Tim typed, issue 322: an empty line
+// starts a paragraph and a single break a line, in the Markdown, in the
+// email and in the preview, which is the email. Each line is still
+// escaped, so a line that starts with a dash or a hash is text.
+func TestABlurbKeepsItsLines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{"One  line.", "One line."},
+		{"\n\nFirst\r\nsecond \n\n\n\n Third.\n\n", "First\nsecond\n\nThird."},
+		{" \n \t\n", ""},
+	} {
+		if got := Lines(tc.in); got != tc.want {
+			t.Errorf("Lines(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	b := fixture()
+	b.Stories = append(b.Stories, store.Story{ID: "bridge", Headline: "A bridge pauses", Drafts: []store.Draft{{Headline: "A bridge pauses", Blurb: "Withdrawals stop\n- for an audit.\n\n# Funds are safe."}}})
+	b.Order = []string{"bridge"}
+	out := Of(&b, issue())
+	md := Markdown(out)
+	if !strings.Contains(md, "Withdrawals stop"+hardBreak+"\\- for an audit.\n\n\\# Funds are safe.\n\n") {
+		t.Errorf("Markdown:\n%s", md)
+	}
+	email := Email(out)
+	if !strings.Contains(email, `margin:0">Withdrawals stop<br>- for an audit.</p>`) || !strings.Contains(email, `margin:16px 0 0"># Funds are safe.</p>`) {
+		t.Errorf("email:\n%s", email)
 	}
 }
