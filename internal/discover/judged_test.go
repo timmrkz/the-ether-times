@@ -42,8 +42,8 @@ type modelStandIn struct {
 	// news is about.
 	picks  map[string][]string
 	chains map[string]string
-	err   error
-	asked []string
+	err    error
+	asked  []string
 }
 
 func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
