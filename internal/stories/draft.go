@@ -343,10 +343,11 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var user strings.Builder
 	// What gives way when the ask is too big for the model as it is
 	// loaded, see fit: the pages the note links to first, then Tim's
-	// blurbs, the oldest first, and last a researched story's findings
-	// but the first, see numbersText. Never the note, the story's items
+	// blurbs, the oldest first, and last what numbersText lets give way
+	// of a researched story's findings. Never the note, the story's items
 	// or research, or the drafts before.
-	var pagesRead, blurbsRead, numbersRead yield
+	var pagesRead, blurbsRead yield
+	var numbersRead []yield
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
 		blurbsRead = yield{text: blurbs, lines: true}
@@ -370,7 +371,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{blurbsRead, numbersRead}}
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...)}
 	}
 	if len(pages) > 0 {
 		var read strings.Builder
@@ -410,7 +411,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead, numbersRead}, last: last}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in

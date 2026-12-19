@@ -64,10 +64,9 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // story's research file once research found a fact, which holds what
 // its items say and the pages behind them, or else its items. A story's
 // findings, the numbers a dashboard shows, are read before the research,
-// and in place of the items of a data story, see numbersText, and all
-// but the first of them beside a research file give way, last first, so
-// the ask fits, see yield.
-func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) (string, yield) {
+// and in place of the items of a data story, see numbersText, which
+// says what of them gives way beside a research file so the ask fits.
+func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) (string, []yield) {
 	found := s.Found()
 	data := DataStory(s, items)
 	if found != nil && data {
@@ -88,9 +87,9 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	}
 	if data {
 		numbers, _ := numbersText(s, items, names, false)
-		return numbers, yield{}
+		return numbers, nil
 	}
-	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))), yield{}
+	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))), nil
 }
 
 // numbersRule is what the drafting of a data story, every item a
@@ -112,14 +111,6 @@ const numbersRule = "\nThis is a data story, told from its findings above. Every
 	"Of its findings about that thing, choose the change that tells the story best, the most noteworthy or a newer one that changes the picture, and say it with that finding's numbers and day before any other number, in words of its own. " +
 	"A number about anything else, from another finding or the research, comes after it, named for what it counts, never in its place or in the headline.\n"
 
-// numbersMost is how many letters of a researched story's findings, all
-// together, its drafting reads beside the research file, of each finding
-// and of the page it links to, so the largest ask still fits the context
-// the model is kept loaded with, see
-// TestTheLargestDraftingFitsTheModelAsLoaded. A finding says its change
-// in a line or two, and the research file holds the dashboard's page.
-const numbersMost = 1200
-
 // numbersText is the findings of s, the numbers a dashboard shows, as a
 // story is drafted and checked from them, each with its day: those of
 // the place its headline names first, see Finding, then the rest, each
@@ -133,11 +124,12 @@ const numbersMost = 1200
 // dashboard only as it stood that day, so from the research file alone
 // none of BOB's 8 drafts had its 83 % fall in a week and none of
 // Convex's 12 its 48 % rise, report of 17 December 2026. Beside a
-// research file a story's findings share numbersMost, and all but the
-// first may give way, the rest, so research at its caps still fits.
-// Alone they are read as a story's items are, see drafted, and nothing
-// gives way.
-func numbersText(s store.Story, items map[string]store.Item, names map[int64]Source, researched bool) (string, yield) {
+// research file each finding is read as the judge reads it, and what
+// gives way, so research at its caps still fits, is the findings but the
+// first, the last first, and then the first from its end, the page it
+// links to before the change it states. Alone they are read as a story's
+// items are, see drafted, and nothing gives way.
+func numbersText(s store.Story, items map[string]store.Item, names map[int64]Source, researched bool) (string, []yield) {
 	place := Finding(s, items).Place
 	var found []store.Item
 	for _, id := range s.Items {
@@ -146,7 +138,7 @@ func numbersText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		}
 	}
 	if len(found) == 0 {
-		return "", yield{}
+		return "", nil
 	}
 	slices.SortStableFunc(found, func(a, b store.Item) int {
 		if (a.Place == place) != (b.Place == place) {
@@ -165,15 +157,14 @@ func numbersText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		told.Items[i] = it.ID
 	}
 	r := drafted(len(found))
-	var rest yield
 	if researched {
-		share := max(numbersMost/min(len(found), judgeItems), 2)
-		r.item, r.linked = min(r.item, share), min(r.linked, share)
+		r = judged
 	}
 	r.dated = true
 	lines := storyText(told, items, names, r)
-	if _, after, ok := strings.Cut(lines, "\n"); ok && researched {
-		rest = yield{text: after, lines: true}
+	var give []yield
+	if first, rest, ok := strings.Cut(lines, "\n"); ok && researched {
+		give = []yield{{text: rest, lines: true}, {text: first}}
 	}
-	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n", rest
+	return "The story's numbers, its findings of dashboards, each with its day:\n\n" + lines + "\n", give
 }

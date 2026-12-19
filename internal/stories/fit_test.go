@@ -43,7 +43,7 @@ func distinctWords(mark string, n int) string {
 // ask again with the drafts kept and the fact check too, and so does a
 // data story's with eight long findings beside research at its caps.
 // The pages give way first, then the blurbs, then a researched story's
-// findings but the first, and the note, the items, the research and the
+// findings, the first last and only from its end, and the note, the items, the research and the
 // drafts before never do.
 func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	t.Parallel()
@@ -72,8 +72,8 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 		researched.Research.Sides = append(researched.Research.Sides, store.Side{Who: fmt.Sprint("side ", i), Says: letters(fmt.Sprint("side", i), 300)})
 	}
 	// A data story researched at the same caps, its items eight long
-	// findings, each linking to a long page. All but the first finding
-	// give way, after the pages and the blurbs.
+	// findings, each linking to a long page. The findings give way
+	// after the pages and the blurbs, the first only from its end.
 	data := researched
 	data.Items = nil
 	data.Headline = letters("titlef0", 200)
@@ -117,7 +117,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}{
 		{"from its items", base, []string{items["i0"].Text[:drafted(judgeItems).item-1], items["i7"].Text[:drafted(judgeItems).item-1]}},
 		{"from its research", researched, []string{ResearchFile(researched.Research)}},
-		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:numbersMost/judgeItems-1]}},
+		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:judgeItemWords/2]}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

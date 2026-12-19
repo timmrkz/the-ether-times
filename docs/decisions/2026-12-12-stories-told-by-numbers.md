@@ -723,10 +723,11 @@ The user then asked for the next step, the venues beside Derive.
   thing the story is about, the change that tells it best and say it
   with that finding's numbers and day, and the research file gives no
   core, which named one finding.
-- Beside research at its caps the findings share `numbersMost` letters,
-  and all but the first give way last of all, after the pages and the
-  blurbs, so the largest ask still fits the context the model is kept
-  loaded with.
+- Beside a research file each finding is read as the judge reads it.
+  So the largest ask still fits the context the model is kept loaded
+  with, the findings give way last of all, after the pages and the
+  blurbs: all but the first, the last first, and then the first from its
+  end, the page it links to before the change it states.
 - Research itself is unchanged: its core is the title of the newest
   finding of the headline's place, and it reads one finding for each
   dashboard page a story's findings link to, the last of them.
