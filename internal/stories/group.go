@@ -243,8 +243,9 @@ func StoryID(it store.Item) string {
 // named by, until a draft names it.
 const headlineWords = 14
 
-// Headline is what a story is called until it is drafted: its first
-// item's title, or the start of what it says.
+// Headline is what an item calls the story it heads until it is
+// drafted: its title, or the start of what it says. Which item heads a
+// story is Head's to say.
 func Headline(it store.Item) string {
 	if t := strings.TrimSpace(it.Title); t != "" {
 		return t
@@ -266,7 +267,8 @@ type Joining struct {
 
 // Apply puts the joinings into b: each item still in no story into its
 // story, a new story made for it when it is new. A story that gains an
-// item is judged again, see Judged.
+// item is judged again, see Judged, and one that gains a newer finding
+// of the place its headline names is headed by it, see followFinding.
 func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
@@ -295,6 +297,9 @@ func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 			at[j.Story] = i
 		}
 		b.Stories[i].Items = append(b.Stories[i].Items, j.Item)
+		if it.Kind == "finding" {
+			followFinding(&b.Stories[i], items)
+		}
 		inStory[j.Item] = true
 		if !slices.Contains(changed, j.Story) {
 			changed = append(changed, j.Story)

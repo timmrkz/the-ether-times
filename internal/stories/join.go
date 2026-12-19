@@ -41,7 +41,9 @@ func keeper(b *store.Brief, group []string, named map[string]bool) int {
 // the log, named, say, see store.Brief.Touched. A story Tim acted on
 // keeps its ID, its items and what Tim did, so Undo always finds it, and
 // it only ever takes others in. keep is judged again, since its items
-// changed, see Judged, and when nobody touched it either, its drafts go,
+// changed, see Judged, is headed by a newer finding of the place its
+// headline names, see followFinding, and when nobody touched it either,
+// its drafts go,
 // so the drafting writes it afresh from all its items, see ToDraft.
 func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 	k := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == keep })
@@ -54,6 +56,7 @@ func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 			b.Stories[k].Items = append(b.Stories[k].Items, id)
 		}
 	}
+	followFinding(&b.Stories[k], ItemsOf(b, b.Stories[k]))
 	if !named[keep] && !b.Touched(keep) {
 		b.Stories[k].Drafts = nil
 	}

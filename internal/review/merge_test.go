@@ -421,3 +421,53 @@ func TestStoriesNotSentMergeAfterPublish(t *testing.T) {
 		t.Errorf("logged %d lines, want the one merge", n)
 	}
 }
+
+// A story headed by the newest finding of a place, as grouping heads
+// it, see stories.Head, is headed the same way by split and merge: split
+// from that finding, it is headed by the newest left, never back by its
+// first, and merged away, its line in the log keeps no finding's title,
+// and Undo heads it again by the newest. Issue 287, where Goliath AMM's
+// row said 3rd while the newer finding said 4th.
+func TestSplitAndMergeHeadAStoryByItsNewestFinding(t *testing.T) {
+	t.Parallel()
+	const place = "dexs-kinds/Prop AMM/Goliath AMM"
+	finding := func(id, title string, days int) store.Item {
+		return store.Item{ID: id, Kind: "finding", Place: place, At: now.AddDate(0, 0, days), Title: title}
+	}
+	r, brief := mergeBrief(t,
+		[]store.Item{
+			finding("fifth", "Goliath AMM climbs to 5th", -2), finding("fourth", "Goliath AMM climbs to 4th", -1), finding("third", "Goliath AMM climbs to 3rd", 0),
+			{ID: "news", Title: "Prop AMMs grow on Ethereum", At: now},
+		},
+		[]store.Story{
+			{ID: "g", Items: []string{"fifth", "fourth", "third"}, Headline: "Goliath AMM climbs to 3rd"},
+			{ID: "open", Items: []string{"news"}, Headline: "Prop AMMs grow on Ethereum", State: store.StateBrief},
+		}, nil)
+	headline := func(when, id, want string) {
+		t.Helper()
+		got, _ := r.Store.Brief(brief)
+		if s, err := story(&got, id); err != nil || s.Headline != want {
+			t.Errorf("%s: %s headed %q, %v, want %q", when, id, s.Headline, err, want)
+		}
+	}
+	if _, err := r.Split(brief, "g", "third"); err != nil {
+		t.Fatal(err)
+	}
+	headline("split", "g", "Goliath AMM climbs to 4th")
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+		t.Fatalf("undo the split: %v %v", ok, err)
+	}
+	headline("split undone", "g", "Goliath AMM climbs to 3rd")
+
+	if err := r.Merge(brief, "open", "g"); err != nil {
+		t.Fatal(err)
+	}
+	all := acts(t, r)
+	if before := string(all[len(all)-1].Before); strings.Contains(before, "Goliath AMM climbs") {
+		t.Errorf("the merge's line holds a finding's title: %s", before)
+	}
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+		t.Fatalf("undo the merge: %v %v", ok, err)
+	}
+	headline("merge undone", "g", "Goliath AMM climbs to 3rd")
+}
