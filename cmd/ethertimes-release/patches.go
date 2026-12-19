@@ -37,8 +37,8 @@ import (
 // addresses, as an app does, in a step that holds no token. Whatever of
 // them cannot be had costs only its patches, never the publish.
 
-// leftBases is how many builds that left the channel list a new build is
-// patched against. A build leaves the list when its pull request is
+// leftBases is how many builds no entry points at any more a new build
+// is patched against. A build loses its entry when its pull request is
 // merged or a newer commit replaces it, and the app that runs it is then
 // the one most likely to update next, to main after a merge above all.
 // Each costs the publish a download and a bsdiff of a few seconds for each
@@ -78,19 +78,20 @@ const maxPatched = 64 << 20
 const patchTime = 90 * time.Second
 
 // basesOf names the parts files of the builds a new build is patched
-// against: every build the list names, and of the builds it does not
-// name, the newest of each channel, the newest leftBases of those, among
-// the files the release holds, each once. Those are the builds an app
-// most likely runs: the build before the newest of a channel, which an
-// app that follows it runs until it updates, and the last build of a pull
-// request just merged, whose app goes on to main. An older commit of the
-// same channel is a build no app is likely to run any more, so it never
-// pushes one of those out. The listed builds of the channels first come
-// first, in that order, and the rest the newest first. A new build has
-// patches from the first ones when it may not have all: an app that runs
-// the channel's build before is the one most likely to update, then one
-// that runs main, then one that runs a build made lately.
-func basesOf(l updates.List, all []asset, first ...string) []string {
+// against: the build of every channel's entry, builds, and of the builds
+// no entry points at any more, the newest of each channel, the newest
+// leftBases of those, among the files the release holds, each once.
+// Those are the builds an app most likely runs: the build before the
+// newest of a channel, which an app that follows it runs until it
+// updates, and the last build of a pull request just merged, whose app
+// goes on to main. An older commit of the same channel is a build no app
+// is likely to run any more, so it never pushes one of those out. The
+// entries' builds of the channels first come first, in that order, and
+// the rest the newest first. A new build has patches from the first ones
+// when it may not have all: an app that runs the channel's build before
+// is the one most likely to update, then one that runs main, then one
+// that runs a build made lately.
+func basesOf(builds []updates.Build, all []asset, first ...string) []string {
 	holds := map[string]time.Time{}
 	for _, a := range all {
 		holds[a.name] = a.created
@@ -101,7 +102,7 @@ func basesOf(l updates.List, all []asset, first ...string) []string {
 			out = append(out, name)
 		}
 	}
-	for _, b := range l.Channels {
+	for _, b := range builds {
 		add(updates.PartsName(path.Base(b.URL)))
 	}
 	listed := len(out)
@@ -121,7 +122,7 @@ func basesOf(l updates.List, all []asset, first ...string) []string {
 	slices.SortStableFunc(out, func(a, b string) int { return holds[b].Compare(holds[a]) })
 	var front []string
 	for _, channel := range first {
-		for _, b := range l.Channels {
+		for _, b := range builds {
 			name := updates.PartsName(path.Base(b.URL))
 			if b.Channel == channel && slices.Contains(out, name) && !slices.Contains(front, name) {
 				front = append(front, name)
@@ -161,39 +162,41 @@ func patchRoom(n int) int {
 	return max(0, min(patchesPerBuild, maxAssets-keepFree-n))
 }
 
-// planBases sets what pack patches against for a build of channel, in p:
-// bases, the parts files by name, and room, how many patches it may have.
-// A release that cannot be read gives no patches and says why, and the
-// build is published all the same.
-func planBases(gh gitHub, p *plan, channel string) {
-	none := func(why error) {
-		p.set("bases", "")
-		p.set("room", "0")
-		p.notice = strings.TrimSpace(p.notice + " This build has no patches: " + why.Error())
-	}
+// basesFor starts reading what pack patches against for a build of
+// channel, and gives what sets it in a plan once it is read, so the
+// reading runs beside whatever comes between: bases, the parts files by
+// name, and room, how many patches it may have. A release that cannot be
+// read gives no patches and says why, and the build is published all
+// the same.
+func basesFor(gh gitHub, channel string) func(p *plan) {
+	read := make(chan func(p *plan), 1)
+	go func() { read <- basesOfRelease(gh, channel) }()
+	return func(p *plan) { (<-read)(p) }
+}
+
+// basesOfRelease reads the release for basesFor.
+func basesOfRelease(gh gitHub, channel string) func(p *plan) {
 	all, err := gh.assets()
 	if err != nil {
-		none(err)
-		return
+		return func(p *plan) {
+			p.set("bases", "")
+			p.set("room", "0")
+			p.notice = strings.TrimSpace(p.notice + " This build has no patches: " + err.Error())
+		}
 	}
-	i := slices.IndexFunc(all, func(a asset) bool { return a.name == "channels.json" })
-	if i < 0 {
-		p.set("bases", "")
-		p.set("room", "0")
-		return
+	// An entry missing for a moment costs only the patches against its
+	// build, see entriesOf.
+	builds, _ := entriesOf(gh, all, false, io.Discard)
+	bases := basesOf(builds, all, channel, "main")
+	room := 0
+	// A release with no build yet has nothing to patch against.
+	if len(bases) > 0 {
+		room = patchRoom(len(all))
 	}
-	data, err := gh.download(all[i])
-	if err != nil {
-		none(err)
-		return
+	return func(p *plan) {
+		p.set("bases", strings.Join(bases, ","))
+		p.set("room", strconv.Itoa(room))
 	}
-	l, err := updates.Parse(data)
-	if err != nil {
-		none(err)
-		return
-	}
-	p.set("bases", strings.Join(basesOf(l, all, channel, "main"), ","))
-	p.set("room", strconv.Itoa(patchRoom(len(all))))
 }
 
 // bases is what pack patches against: the parts of builds the release

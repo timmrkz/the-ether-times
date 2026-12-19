@@ -7,13 +7,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"ethertimes/internal/appbuild"
 	"ethertimes/updates"
@@ -135,77 +133,6 @@ func TestANewKeyIsNotMadeOverAnOldOne(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(publicKeyFile); string(after) != string(before) {
 		t.Error("the public key was changed")
-	}
-}
-
-// On the real disk: the release tool reads the entries and writes the list as files.
-func TestTheListLeavesOutWhatNoAppWouldTake(t *testing.T) {
-	private := release(t)
-	good := signed(t, "main", "main")
-	pr := signed(t, "pr-58", "#58 Small things")
-
-	// An entry signed with another key, the way a leaked or old key
-	// would sign one.
-	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	forged := readBuild(t, pr)
-	forged.Channel = "pr-59"
-	digest, _ := hex.DecodeString(forged.SHA256)
-	forged.Signature = updates.Sign(other, digest)
-	forgedPath := filepath.Join(t.TempDir(), "forged.json")
-	data, _ := json.Marshal(forged)
-	if err := os.WriteFile(forgedPath, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	entries := map[string][]byte{}
-	for _, f := range []string{good, pr, forgedPath} {
-		data, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		entries[filepath.Base(f)] = data
-	}
-	l, err := makeList(entries, map[string]string{"pr-58": "0123456789abcdef"}, nil, map[string]bool{"pr-58": true}, nil,
-		private.Public().(ed25519.PublicKey), time.Now(), io.Discard) //nolint:forbidigo // when the list says it was written, waits on nothing
-	if err != nil {
-		t.Fatalf("the app cannot read the list: %v", err)
-	}
-	var channels []string
-	for _, b := range l.Channels {
-		channels = append(channels, b.Channel)
-	}
-	if strings.Join(channels, " ") != "main pr-58" {
-		t.Errorf("the list holds %v, want main and pr-58 and not the forged pr-59", channels)
-	}
-	if b, _ := l.Find("pr-58"); b.Newest != "0123456789ab" {
-		t.Errorf("pr-58's newest commit is %q", b.Newest)
-	}
-	// A pull request that no longer merges into main is still listed, and
-	// says so. Main never does.
-	if b, _ := l.Find("pr-58"); !b.Conflict {
-		t.Error("pr-58 no longer merges into main, and the list does not say so")
-	}
-	if b, _ := l.Find("main"); b.Conflict {
-		t.Error("main is said to conflict with itself")
-	}
-	// When it was written, so the app can tell the newer of the list's two
-	// copies.
-	if age := time.Since(l.Written); l.Written.IsZero() || age < 0 || age > time.Minute { //nolint:forbidigo // reads when the list was written, waits on nothing
-		t.Errorf("the list says it was written at %v", l.Written)
-	}
-}
-
-// The list says which pull requests that are not open any more were
-// merged and which closed, newest first and each once, so the app does
-// not call a merged one closed.
-func TestTheListSaysWhichPullRequestsWereMerged(t *testing.T) {
-	t.Parallel()
-	merged, closed := endedChannels([]endedPull{{46, true}, {50, true}, {46, true}, {12, false}, {0, false}})
-	if got := strings.Join(merged, " "); got != "pr-50 pr-46" {
-		t.Errorf("merged %q, want pr-50 pr-46", got)
-	}
-	if got := strings.Join(closed, " "); got != "pr-12" {
-		t.Errorf("closed %q, want pr-12", got)
 	}
 }
 

@@ -32,13 +32,15 @@ var Starting = []store.Source{
 // else Tim has, and the starting sources of each kind, Kind.Starting,
 // whenever the app has none of them in any state, so a folder made before
 // a kind came reads them too, and one Tim removed stays removed. It
-// removes a source whose kind's reader no longer knows its address,
-// Kind.Knows, which an older build added. It writes an address an
-// older build kept in a site's own way as the link it stands for, see
-// asLink, makes a forum an older build kept as its feed the forum, see
-// forum.Recognise, and removes a source that is then a second one at the
-// address of another, which an older build adds when the account is
-// typed there or suggested again.
+// removes a source whose kind's reader does not know its address,
+// Kind.Knows, one an older build added that this one no longer reads, or
+// one a newer build added that this one does not read yet, and marks it
+// Unknown, so it comes back once a build knows it again, issue 241. It
+// writes an address an older build kept in a site's own way as the link
+// it stands for, see asLink, makes a forum an older build kept as its
+// feed the forum, see forum.Recognise, and removes a source that is then
+// a second one at the address of another, which an older build adds when
+// the account is typed there or suggested again.
 func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
@@ -61,18 +63,40 @@ func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 			addEach(d, kinds[k].Starting, at)
 		}
 		for i, s := range d.Sources {
+			k, ok := kinds[s.Kind]
+			knows := !ok || k.Knows == nil || k.Knows(s.Address)
 			if s.State == store.Removed {
+				// One an older build removed comes back as it was once
+				// its kind knows it again, unless it is listed already,
+				// at the same address.
+				if s.Unknown && knows && !listedAt(d, s) {
+					s.State, s.Was, s.Unknown = s.Was, "", false
+					if s.State == "" {
+						s.State = store.Active
+					}
+				}
 				continue
 			}
-			k, ok := kinds[s.Kind]
-			if ok && k.Knows != nil && !k.Knows(s.Address) || slices.ContainsFunc(d.Sources[:i], func(o *store.Source) bool {
-				return o.State != store.Removed && o.Kind == s.Kind && strings.EqualFold(o.Address, s.Address)
-			}) {
+			if !knows {
+				s.Was, s.State, s.Unknown = s.State, store.Removed, true
+				continue
+			}
+			if slices.ContainsFunc(d.Sources[:i], func(o *store.Source) bool { return same(o, s) }) {
 				s.Was, s.State = s.State, store.Removed
 			}
 		}
 		return nil
 	})
+}
+
+// same says o is listed at the address of s, of its kind.
+func same(o, s *store.Source) bool {
+	return o != s && o.State != store.Removed && o.Kind == s.Kind && strings.EqualFold(o.Address, s.Address)
+}
+
+// listedAt says another source of d is listed at the address of s.
+func listedAt(d *store.Data, s *store.Source) bool {
+	return slices.ContainsFunc(d.Sources, func(o *store.Source) bool { return same(o, s) })
 }
 
 // asLink is a source's address as a link. Every source is one, as Tim

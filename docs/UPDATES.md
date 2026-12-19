@@ -35,9 +35,9 @@ code moves addresses in the app program, not its whole size. So each
 build also publishes a patch of each changed file, in bsdiff's format,
 made by the release tool's own bsdiff in `updates/diff.go` and packed
 by the system's bzip2, against the
-same file of the builds an app is likely to run: every build the
-channel list names, and the newest build of up to three channels that
-left it, a pull request just merged above all. The parts name
+same file of the builds an app is likely to run: every build a
+channel's entry names, and the newest build of up to three channels
+whose entry names it no more, a pull request just merged above all. The parts name
 each patch by the SHA-256 of the file it starts from. An app that holds
 that file downloads the patch, a few hundred kilobytes in place of a 7
 MB piece, and makes the file with code of its own, which is checked
@@ -485,6 +485,13 @@ wrote, the job `app` of `mac-nightly.yml` checks with Apple's own
 `codesign --verify --strict`, see `hardened_real_darwin_test.go`. A pull
 request that changes the signing starts it on its branch.
 
+Each part is signed with a time stamp from Apple's server, which misses
+a request now and then: three builds in four days of December 2026 were
+left unsigned by one miss. So a part whose time stamp alone
+failed is signed once more, after a pause as long as the failed try
+took, and the run says so in a warning. A second miss in a row fails the
+build, since Apple's server is then down.
+
 The build to update to still needs a Mac. From 30 November 2026
 GitHub's Apple silicon Macs often kept a job waiting, and GitHub said on
 each such job that they queue for want of capacity. On 9 and 10 December 2026, 14 of 40 jobs on the Apple silicon
@@ -654,9 +661,22 @@ followed with no build kept has to be read, or the look fails, since
 what is installed is decided by it. The cache keeps the builds of the
 channels there are, and is pruned only after a look that read every
 entry, see `fetchEntries` in `updates/source.go` and
-[the decision record](decisions/2026-12-18-the-app-asks-github.md). The
-workflow still writes the list below for the builds made before, until
-the user has a build that reads the entries.
+[the decision record](decisions/2026-12-18-the-app-asks-github.md).
+
+Once a run of the publish workflow has put a build up, its job `tidy`
+takes away the entry of a pull request that is not open any more, and
+every file of a build no entry points at, an hour after it went up,
+keeping the builds a new build is patched against, see `tidyRelease` in
+`cmd/ethertimes-release/tidy.go`. A run that put nothing up runs no
+`tidy`: the entry of a pull request just closed waits for the next
+build's run, and the app lists only the open ones anyway.
+
+Until 19 December 2026 the workflow also wrote a channel list, and the
+builds made before the entries read only that list, with the entry of
+the channel they follow beside it. The workflow writes it no more. The
+last list written stays on the release, so such a build, of a pull
+request whose branch is older, still finds main and the channel it
+follows by their entries. What follows is the list as it was.
 
 The channel list is one small public file, a file of the release called
 `dev` in this repository, kept at two fixed web addresses as two copies:
@@ -682,14 +702,13 @@ a few seconds more, measured at up to four from outside, and how long is
 GitHub's to decide.
 
 So the list is never replaced where an app reads it. There are two
-copies, and `writeChannels` in `cmd/ethertimes-release/channels.go`
-replaces only the older one each
-time, which leaves the newer one where it is the whole time. The app
+copies, and the workflow replaced only the older one each
+time, which left the newer one where it was the whole time. The app
 reads both at once and keeps the one written last, by the time the list
 says it was written, see `fetchCopies` in `updates/source.go`. The
-workflow writes the list once at a time and each writing takes half a
-minute, so the copy left alone is never one GitHub is still catching up
-on. `channels.json` is still written, the old way, for the builds made
+workflow wrote the list once at a time and each writing took half a
+minute, so the copy left alone was never one GitHub was still catching
+up on. `channels.json` was written too, the old way, for the builds made
 before the copies, and the app falls back on it, with the seven seconds
 of waiting, when neither copy can be read. Any other answer is said at
 once.
@@ -719,17 +738,17 @@ GitHub's API whether a newer commit is being built, see below:
 }
 ```
 
-- **The workflow keeps it true.** Every end of a build runs
-  `publish.yml`, which publishes the newest finished build of every
-  channel that is not up yet, each channel in a job of its own at the
-  same time, and then writes the list from what GitHub says at that
+- **The workflow kept it true.** Every end of a build ran
+  `publish.yml`, which published the newest finished build of every
+  channel that was not up yet, each channel in a job of its own at the
+  same time, and then wrote the list from what GitHub said at that
   moment. `newest` is there while a pull request, or main,
   has a newest commit whose build is queued, running, or finished and
   not up yet. It is `failed` instead when that build failed, was
   cancelled, or its publish refused it and said so on the commit. A
   commit that needed no build, or whose build GitHub has not started or
   cannot say, is named as neither, so the page never says for good that
-  a build is coming. See `becameOf` in `cmd/ethertimes-release/channels.go`.
+  a build is coming, by `github.Became` in `updates/github`.
   With the GitHub token in Settings, the app asks GitHub the same
   itself on every look, by the same rules, `Coming` in `updates/github`,
   so the page says a commit is being built from the moment GitHub starts
@@ -745,16 +764,16 @@ GitHub's API whether a newer commit is being built, see below:
   commit is being built. Such a commit was once said to be coming until
   the next push,
   and later the page said Up to date. A pull request that is merged or closed has its
-  entry taken away, and its builds go an hour later. Every writing of the
-  list also takes away the entry of any pull request that is not open,
+  entry taken away, and its builds go an hour later. Every `tidy` of a
+  run that published a build takes away the entry of any pull request
+  that is not open,
   because GitHub runs nothing for a pull request that no longer merges
   into main: a pull request was closed in that state, the close was never seen, and
   the app went on offering it.
 - **The list says which pull requests were merged.** Under `merged` and
   `closed` it names the two hundred pull requests that ended last, by
   their channels, the ones merged and the ones closed without a merge,
-  read from GitHub's `merged_at`, see `endedChannels` in
-  `cmd/ethertimes-release/channels.go`. An app that followed one of them
+  read from GitHub's `merged_at`. An app that followed one of them
   says which became of it. Without them the page called a merged pull
   request closed. One the list names in neither, because it ended long
   ago or GitHub could not be read, is said to be not open any more.
@@ -767,8 +786,8 @@ GitHub's API whether a newer commit is being built, see below:
   See [the decision record](decisions/2026-12-18-the-app-asks-github.md).
 - **The channel followed is read from its own entry too.** A build and
   its entry, `channel-<channel>.json`, are uploaded one after the other,
-  and the list is written from the entries only after that, in a job
-  of its own once every build of the run is up. On 20 October the list took two
+  and the list was written from the entries only after that, in a job
+  of its own once every build of the run was up. On 20 October the list took two
   minutes to follow a build of a pull request, and a pick in between came back at
   once as the build before, which was kept in the cache. So every
   read of the list also reads the entry of the channel followed, and
@@ -791,11 +810,11 @@ GitHub's API whether a newer commit is being built, see below:
   build was not tested. Followed, the list wears the colour of a warning,
   and the line under the build starts with the warning triangle and says
   CI has not tested it. While a build of it is looked for, downloads or
-  waits for Relaunch, the line keeps its dot, in the colour of a warning. The workflow asks GitHub whether each pull request
-  merges every time it writes the list, which is on every build, main's
-  included, so a pull request main moved away from is marked once main's
-  build is published. While GitHub has not worked it out yet, nothing is
-  marked until the next writing. Like `newest`, it is not signed. With
+  waits for Relaunch, the line keeps its dot, in the colour of a warning. The workflow asked GitHub whether each pull request
+  merged every time it wrote the list, which was on every build, main's
+  included, so a pull request main moved away from was marked once main's
+  build was published. While GitHub had not worked it out yet, nothing
+  was marked until the next writing. Like `newest`, it is not signed. With
   the GitHub token in Settings the app asks GitHub itself on every look,
   see above, and while GitHub works it out again after a push it keeps
   what GitHub said last.
@@ -830,7 +849,7 @@ GitHub's API whether a newer commit is being built, see below:
   installed. An entry from before orders were signed is taken only
   while nothing of its channel was taken with one. A list that names an
   older build of the running build's own channel is a list behind, not
-  a failed check: the list is written minutes after a build's entry, and
+  a failed check: the list was written minutes after a build's entry, and
   GitHub may serve an older copy for a while. The check then offers
   nothing, a build ready stays ready, and the log says so, see `Behind`
   in `updates/source.go`. The older build is still not installed.
@@ -1058,7 +1077,7 @@ channel's newest commit by itself, holds it ready and offers
   commit. When GitHub's build of it comes, the app already runs it and
   downloads nothing. And in the mode from GitHub, a build made here is
   replaced only by GitHub's build of the channel's newest commit, as git
-  names it, since every build the list names before that is older. The
+  names it, since every build an entry names before that is older. The
   first build takes a few minutes, llama-server included. After it make
   builds only what changed. make fetches the packages of the commit,
   npm's for the interface and pip's for cmake, which the user chose on 17
@@ -1179,8 +1198,8 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   app's, `publish` uploads the pieces and patches the release lacks, the
   zip, the stored zip packed, its parts, then its entry, then marks the
   commit, `not-published` marks a commit whose publishing failed and
-  says why, and `channels` writes the channel list from what GitHub says
-  now. What they
+  says why, and `tidy` takes away the entries of pull requests that
+  are not open any more and what no entry reaches. What they
   ask GitHub is in `github.go`, behind an interface the tests replace. A
   decision about a build goes here, never into a script, see [the
   decision record](decisions/2026-11-14-update-decisions-in-go.md).
@@ -1197,7 +1216,7 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   Linux, run from main whenever a build ends. Each run looks
   at every channel, publishes the newest finished build of each that is
   not up yet, every one in a job of its own at the same time, in a queue
-  of its channel, and then writes the list, so a run GitHub dropped or
+  of its channel, and then tidies, so a run GitHub dropped or
   cancelled loses nothing the next does not do, see [the decision
   record](decisions/2026-12-14-how-a-build-reaches-the-app.md). It works
   out which channel, commit and version a build is from GitHub's record
@@ -1206,8 +1225,7 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   the release lacks, the zip, the stored zip packed, its parts and its
   entry to the `dev` release, takes away the zips, packed zips, parts,
   pieces and patches no entry reaches, keeping the parts and pieces of
-  the builds a new build is patched against, writes the list every run,
-  and marks a pull request's commit Ready to update to the moment its
+  the builds a new build is patched against, and marks a pull request's commit Ready to update to the moment its
   entry is up.
 - **The make targets**, `make install`, `make update-key`: the app into
   `/Applications`, and the key.

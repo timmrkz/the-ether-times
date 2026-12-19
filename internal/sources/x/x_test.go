@@ -43,12 +43,15 @@ type budget struct {
 	mu                sync.Mutex
 	room, spent, once int64
 	holds             int
+	// largest is the most one Hold asked for.
+	largest int64
 }
 
 func (b *budget) Hold(most int64) int64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.holds++
+	b.largest = max(b.largest, most)
 	take := min(most, b.room)
 	b.room -= take
 	return take
@@ -463,6 +466,18 @@ func (tl *timeline) readFrom(t *testing.T, from time.Time, cursor string, b sour
 	return res
 }
 
+// readMost is read with a cut-off of most posts, see sources.Request.Most.
+func (tl *timeline) readMost(t *testing.T, cursor string, b sources.Budget, most int) sources.Result {
+	t.Helper()
+	c := sources.Client()
+	c.Transport = tl.Client().Transport
+	res, err := Reader{Client: c, API: tl.URL}.Read(context.Background(), sources.Request{Source: account(cursor), Key: "x-secret", Since: since, Budget: b, Most: most})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
 // postedAt is when the timeline's post id was posted, a minute apart.
 func postedAt(id int64) time.Time {
 	return time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC).Add(time.Duration(id) * time.Minute)
@@ -683,5 +698,51 @@ func TestAGapXRefusesIsGivenUp(t *testing.T) {
 	}
 	if parseCursor(res.Cursor) != (cursor{User: "1491234567890123456", Since: "1020"}) {
 		t.Errorf("cursor %s, want the gap gone", res.Cursor)
+	}
+}
+
+// An account that posts far more than usual is read only as far as its
+// cut-off, the newest posts, in one ask for no more than that: the rest
+// of the burst is never read or paid for, and the next read carries on
+// from the newest post as usual. Tim asked for it on 19 December 2026.
+func TestABurstIsReadOnlyToItsCutOff(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1100)
+	b := &budget{room: 10 * store.Micros}
+	burst := tl.readMost(t, `{"user":"1491234567890123456","since":"1000"}`, b, 7)
+	if got := numbers(burst.Items); !slices.Equal(got, span(1094, 1100)) {
+		t.Fatalf("the burst gave %v, want the seven newest", got)
+	}
+	if !burst.More || tl.asked != 1 || b.spent != 7*PostCost || b.largest != 7*PostCost {
+		t.Errorf("more %v, %d asks, paid for %d posts, held up to %d: want more, one ask, and seven posts paid and held", burst.More, tl.asked, b.spent/PostCost, b.largest/PostCost)
+	}
+	if c := parseCursor(burst.Cursor); c.Since != "1100" || c.Upto != "" || c.Newest != "" {
+		t.Errorf("cursor %s: want the newest post and no gap, so the rest is never read", burst.Cursor)
+	}
+	tl.add(1101, 1102)
+	next := tl.readMost(t, burst.Cursor, b, 7)
+	if got := numbers(next.Items); !slices.Equal(got, span(1101, 1102)) || next.More {
+		t.Errorf("the next read gave %v, more %v: want the two new posts and nothing cut", got, next.More)
+	}
+	if b.spent != 9*PostCost {
+		t.Errorf("paid for %d posts in all, want 9", b.spent/PostCost)
+	}
+}
+
+// A cut-off below the fewest posts X returns asks for those few, and a
+// gap a budget left is given up once the cut-off is reached in it, the
+// next read asking for what came after the newest post known.
+func TestACutOffInAGapGivesTheGapUp(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1030)
+	b := &budget{room: 10 * store.Micros}
+	res := tl.readMost(t, `{"user":"1491234567890123456","since":"1000","upto":"1011","newest":"1020"}`, b, 2)
+	if got := numbers(res.Items); !slices.Equal(got, span(1006, 1010)) || !res.More {
+		t.Fatalf("read %v, more %v: want the gap's five newest, the fewest X returns, and more", got, res.More)
+	}
+	if c := parseCursor(res.Cursor); c.Since != "1020" || c.Upto != "" || c.Newest != "" {
+		t.Errorf("cursor %s: want the gap given up and the newest post known", res.Cursor)
 	}
 }

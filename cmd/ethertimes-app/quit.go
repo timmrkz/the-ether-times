@@ -101,6 +101,10 @@ func (l *leaving) closing() {
 // everything stopped in time.
 func (s *EtherTimes) closeDown() bool {
 	s.collecting.stop()
+	// A Collect writes what it read into the brief once a round of
+	// sources is read, so it is given the moment the stop takes to
+	// write it, before the models go.
+	s.collecting.written()
 	s.store.machine.CloseModels()
 	s.downloads.cancel(kindSpeech)
 	s.downloads.cancel(kindLanguage)

@@ -39,14 +39,15 @@
 # push, since GitHub runs nothing for its opening. So does a commit
 # pushed in the same second as the opening but after it: the opening
 # builds the commit before it, and the push counts as before the opening. The close builds
-# nothing and only has publish.yml write the list again without it. The
+# nothing, and the app stops listing the pull request once GitHub says it
+# is not open. The
 # build is of the branch as it is, not merged with main, so a conflict
 # does not make it wrong to test.
 #
 # A commit that is built already, or that only changes the docs, tests or
 # code the app does not ship, like the release tool, against the build
 # there is, gets no build of its own and takes no Mac. needsBuild in
-# cmd/ethertimes-release decides that for the build and for the list
+# cmd/ethertimes-release decides that for the build and for the publish
 # alike, from what the app's programs import, see
 # docs/decisions/2026-11-25-the-release-tool-knows-what-the-app-is-built-from.md.
 #
@@ -80,8 +81,8 @@ permissions:
 jobs:
   which:
     # A branch deleted is a push too, of nothing. A pull request that
-    # closes runs this job and nothing in it, so publish.yml hears that the
-    # run ended and writes the list without it.
+    # closes runs this job and nothing in it, and publish.yml hears that
+    # the run ended and finds nothing to publish.
     if: >-
       (github.event_name == 'push' && !github.event.deleted) ||
       github.event.pull_request.head.repo.full_name == github.repository

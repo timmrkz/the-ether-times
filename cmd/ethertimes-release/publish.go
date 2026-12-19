@@ -128,7 +128,7 @@ func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 // notPublished marks a commit whose build was not published, whatever
 // failed: the check or the signer refused it, or a step on the way went
 // wrong. The pull request shows why on the commit, and the
-// channel list reads the mark and stops saying a build is coming.
+// app reads the mark and stops saying a build is coming.
 // refusal is what check or sign wrote when they refused, if anything.
 func notPublished(gh gitHub, commit string, refusal []byte, run string) error {
 	why := "Not published: a step of its publishing failed, see the run"

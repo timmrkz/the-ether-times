@@ -4,8 +4,14 @@ import type { StoryRow, Today } from "./api";
 
 // The merges that reach the Go side, keep and gone.
 const merged = vi.hoisted(() => [] as string[][]);
+// The stories the pane read from the Go side, by ID.
+const read = vi.hoisted(() => [] as string[]);
 vi.mock("./api", () => ({
   api: {
+    story: (id: string) => {
+      read.push(id);
+      return new Promise(() => {});
+    },
     merge: (keep: string, gone: string) => {
       merged.push([keep, gone]);
       return Promise.reject(new Error("only counted"));
@@ -51,5 +57,41 @@ describe("merge", () => {
     today.now = brief({ earlier: true });
     await today.merge("q", "r");
     expect(merged).toEqual([]);
+  });
+});
+
+describe("the open story as Today is told again", () => {
+  beforeEach(() => {
+    today.close();
+    today.now = brief({});
+    today.show("a");
+    read.length = 0;
+  });
+
+  // Issue 225: every story judged or drafted read the story open again,
+  // which runs its checks on the Go side.
+  test("a story judged elsewhere leaves the open story as it was", () => {
+    today.take(brief({ left_out: [{ ...row("r", "left out"), section: "Ecosystem" }] }), true);
+    today.take(brief({ left_out: [{ ...row("r", "left out"), section: "Ecosystem" }], queued: [{ ...row("q", "queued"), drafted: true }] }), true);
+    expect(read).toEqual([]);
+  });
+
+  // Drafting after a Collect drafts the stories of the brief, which
+  // changes how long the brief takes to read with each one.
+  test("another story of the brief drafted leaves it, the open story drafted reads it again", () => {
+    const b = brief({ in_brief: [row("a", "brief"), row("b", "brief")] });
+    today.take(b);
+    read.length = 0;
+    today.take({ ...b, in_brief: [row("a", "brief"), { ...row("b", "brief"), drafted: true }], seconds: 40 }, true);
+    expect(read).toEqual([]);
+    today.take({ ...b, in_brief: [{ ...row("a", "brief"), drafted: true }, { ...row("b", "brief"), drafted: true }], seconds: 80 }, true);
+    expect(read).toEqual(["a"]);
+  });
+
+  // The answer to an act reads it whatever came, as an act may change
+  // what only the pane shows, its note or its links.
+  test("the answer to an act reads it again", () => {
+    today.take(brief({}));
+    expect(read).toEqual(["a"]);
   });
 });

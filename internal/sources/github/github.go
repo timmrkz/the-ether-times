@@ -30,8 +30,9 @@ import (
 // API is GitHub's REST API.
 const API = "https://api.github.com"
 
-// PerPage is how many things one read asks for, the newest first. A
-// repository makes a few a day at most.
+// PerPage is how many things one page of a list holds, the newest first.
+// A repository makes a few a day, and a busy one more, which the next
+// pages bring, see Reader.list.
 const PerPage = 50
 
 // Reader reads repositories through its client, from API, or the server
@@ -179,9 +180,13 @@ func ParseAddress(address string) (Repo, error) {
 	return r, nil
 }
 
-// list is the address of the API's list of what r reads.
-func (r Repo) list(api string) string {
+// page is the address of a page of the API's list of what r reads,
+// counted from 1, as GitHub counts them.
+func (r Repo) page(api string, n int) string {
 	q := url.Values{"per_page": {strconv.Itoa(PerPage)}}
+	if n > 1 {
+		q.Set("page", strconv.Itoa(n))
+	}
 	path := Releases
 	switch r.What {
 	case Issues:
@@ -222,7 +227,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	if repo.What != Everything {
 		cur := sources.ParseCursor(req.Source.Cursor)
-		items, next, unchanged, err := r.list(ctx, api, header, repo, cur, req.Since)
+		items, next, unchanged, cut, err := r.list(ctx, api, header, repo, cur, req.Since, req.Most)
 		if err != nil {
 			return sources.Result{}, err
 		}
@@ -232,7 +237,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		for i := range items {
 			items[i].Source = req.Source.ID
 		}
-		return sources.Result{Items: items, Cursor: next.String()}, nil
+		return sources.Result{Items: items, Cursor: next.String(), More: cut}, nil
 	}
 	// The three lists are asked at once, so a repository takes as long
 	// to read as one list. Each goroutine has its own recover, since the
@@ -243,6 +248,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items     []store.Item
 		next      sources.Cursor
 		unchanged bool
+		cut       bool
 		err       error
 	}
 	answers := make([]answer, len(lists))
@@ -256,12 +262,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 					a.err = ErrFault
 				}
 			}()
-			a.items, a.next, a.unchanged, a.err = r.list(ctx, api, header, one, cur, req.Since)
+			a.items, a.next, a.unchanged, a.cut, a.err = r.list(ctx, api, header, one, cur, req.Since, req.Most)
 		})
 	}
 	wg.Wait()
 	var items []store.Item
-	unchanged := true
+	unchanged, more := true, false
 	for i, what := range lists {
 		a := answers[i]
 		if what != Releases && errors.Is(a.err, sources.ErrMissing) {
@@ -273,6 +279,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		cursors[what] = a.next
 		unchanged = unchanged && a.unchanged
+		more = more || a.cut
 		items = append(items, a.items...)
 	}
 	// A repository read whole is read for its releases: its issues and
@@ -283,29 +290,58 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items[i].Code = items[i].Kind != "release"
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged}, nil
+	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged, More: more}, nil
 }
 
 // list asks for one list of repo, from its cursor, and gives what is new
 // in it, the cursor the next read carries on from, and whether the list
-// answered that nothing changed.
-func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time) ([]store.Item, sources.Cursor, bool, error) {
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: repo.list(api), Header: header, Validators: cur.Validators})
+// answered that nothing changed. It reads page after page until a page
+// reaches back to the cursor or the brief's window, so a busy repository
+// loses none of what is new, issue 217: one page of 50, newest first,
+// moved the cursor past the rest. Once it holds most, the source's
+// cut-off, it stops, keeps the newest most and says it cut, the rest
+// skipped for good.
+func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time, most int) ([]store.Item, sources.Cursor, bool, bool, error) {
+	from := cur.From(since)
+	var items []store.Item
+	var validators sources.Validators
+	unchanged := false
+	cut, err := sources.Back(from, most, func(n int) (sources.Paged, error) {
+		call := sources.Call{Address: repo.page(api, n+1), Header: header}
+		if n == 0 {
+			call.Validators = cur.Validators
+		}
+		ans, err := sources.Fetch(ctx, r.Client, call)
+		if err != nil {
+			return sources.Paged{}, err
+		}
+		if n == 0 {
+			if ans.Unchanged {
+				unchanged = true
+				return sources.Paged{}, nil
+			}
+			validators = ans.Validators
+		}
+		got, page, err := parse(ans.Body, repo, from)
+		items = append(items, got...)
+		page.New = len(got)
+		return page, err
+	})
 	if err != nil {
-		return nil, cur, false, err
+		return nil, cur, false, false, err
 	}
-	if ans.Unchanged {
-		return nil, cur, true, nil
+	if unchanged {
+		return nil, cur, true, false, nil
 	}
-	items, err := Parse(ans.Body, repo, cur.From(since))
-	if err != nil {
-		return nil, cur, false, err
+	items = sources.OnceOldestFirst(items, sources.Itself)
+	if cut {
+		items = sources.Newest(items, most)
 	}
-	next := sources.Cursor{Validators: ans.Validators, After: cur.After}
+	next := sources.Cursor{Validators: validators, After: cur.After}
 	for _, it := range items {
 		next.Past(it.At)
 	}
-	return items, next, false, nil
+	return items, next, false, cut, nil
 }
 
 // parseCursors reads the cursor of a repository's own address, one
@@ -364,6 +400,7 @@ type thing struct {
 	Body        string     `json:"body"`
 	Draft       bool       `json:"draft"`
 	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 	PublishedAt *time.Time `json:"published_at"`
 	MergedAt    *time.Time `json:"merged_at"`
 	PullRequest *struct{}  `json:"pull_request"`
@@ -381,12 +418,33 @@ type thing struct {
 // draft release, a pull request in the list of issues and a pull request
 // closed without a merge are left out.
 func Parse(doc []byte, repo Repo, after time.Time) ([]store.Item, error) {
+	items, _, err := parse(doc, repo, after)
+	return items, err
+}
+
+// parse is Parse, and what the page says for sources.Back: every entry
+// on it by its ID, when the oldest was made by the order the list is
+// in, and a next page when the page is full. Releases and issues are
+// listed by when they were made, and merged pull requests by when they
+// last changed, which is never before they were merged.
+func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged, error) {
 	var list []thing
 	if err := json.Unmarshal(doc, &list); err != nil {
-		return nil, ErrNotAList
+		return nil, sources.Paged{}, ErrNotAList
 	}
 	if len(list) > PerPage*2 {
 		list = list[:PerPage*2]
+	}
+	page := sources.Paged{More: len(list) >= PerPage}
+	for _, t := range list {
+		page.Keys = append(page.Keys, strconv.FormatInt(t.ID, 10))
+		at := t.CreatedAt
+		if repo.What == Merged {
+			at = t.UpdatedAt
+		}
+		if page.Oldest.IsZero() || at.Before(page.Oldest) {
+			page.Oldest = at
+		}
 	}
 	home := &url.URL{Scheme: "https", Host: "github.com"}
 	full := repo.Owner + "/" + repo.Name
@@ -446,5 +504,5 @@ func Parse(doc []byte, repo Repo, after time.Time) ([]store.Item, error) {
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return items, nil
+	return items, page, nil
 }

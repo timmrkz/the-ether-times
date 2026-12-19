@@ -382,10 +382,13 @@ var xLike = reader(func(_ context.Context, req sources.Request) (sources.Result,
 	return sources.Result{Items: []store.Item{item(req.Source.Address, start)}}, nil
 })
 
-// paid is a collector of n X accounts on a budget of one dollar.
+// paid is a collector of n X accounts on a budget of one dollar, on
+// the last day of the month, whose share of the month is all of it left,
+// so what is tested is the month, see TestACollectionKeepsToTheDaysShare.
 func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []int64) {
 	t.Helper()
 	st, c := open(t)
+	c.move(time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC).Sub(start))
 	_ = st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("1"), c.now()) })
 	var handles []string
 	for i := range n {
@@ -519,8 +522,16 @@ func TestAStoppedCollectionKeepsWhatItRead(t *testing.T) {
 	if !res.Stopped || res.Found != 1 || res.Failed != 0 {
 		t.Errorf("%+v: want stopped with the first source's item", res)
 	}
-	if cut := source(st, ids[1]); len(cut.Health) != 0 || cut.Errors != 0 {
+	if cut := source(st, ids[1]); len(cut.Health) != 0 || cut.Errors != 0 || cut.Cursor != "" {
 		t.Errorf("the source cut short %+v: want nothing kept of it", cut)
+	}
+	// What the first source gave is in the brief, and its cursor goes
+	// on from it, though the brief is written once the reading ends.
+	if got := items(t, st, res.Brief); len(got) != 1 || got[0].ID != "first" {
+		t.Errorf("the brief holds %+v, want the first source's item", got)
+	}
+	if first := source(st, ids[0]); first.Cursor != "c1" {
+		t.Errorf("the first source kept cursor %q, want c1", first.Cursor)
 	}
 }
 
@@ -749,7 +760,7 @@ func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
 	if _, err := col.Collect(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := col.Budgets.of(store.PaidX).hold(store.Micros); got != store.Micros {
+	if got, _ := col.Budgets.of(store.PaidX).hold(store.Micros, false); got != store.Micros {
 		t.Errorf("the month holds %d, want the whole dollar back", got)
 	}
 }

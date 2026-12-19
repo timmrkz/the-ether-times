@@ -32,7 +32,13 @@ func briefOf(t testing.TB, ss ...store.Story) (*Review, string) {
 // briefAt is briefOf on a clock that stands at now.
 func briefAt(t testing.TB, now time.Time, ss ...store.Story) (*Review, string) {
 	t.Helper()
-	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	return briefOn(t, afero.NewMemMapFs(), now, ss...)
+}
+
+// briefOn is briefAt in the app's folder on files.
+func briefOn(t testing.TB, files afero.Fs, now time.Time, ss ...store.Story) (*Review, string) {
+	t.Helper()
+	st, err := store.Open(files, "/app", func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}

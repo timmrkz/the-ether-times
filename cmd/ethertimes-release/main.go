@@ -44,7 +44,7 @@
 //	    runtime, with rcodesign, before pack, see devid.go
 //	ethertimes-release sign -zip F -channel C -name N -version V -commit X -url U -out F [-parts F] [-made T] [-team-file F] [-refusal F]
 //	    sign a build that check passed with the private half, read from
-//	    ETHERTIMES_UPDATE_KEY, and write its entry for the channel list.
+//	    ETHERTIMES_UPDATE_KEY, and write its channel's entry.
 //	    Once build/team-id.txt names a team, it refuses a build not signed
 //	    by that team with the hardened runtime, see hardened.go
 //	ethertimes-release publish -zip F -as NAME -entry F -channel C -commit X [-packed D] [-again]
@@ -52,9 +52,9 @@
 //	    and mark a pull request's commit Ready to update to
 //	ethertimes-release not-published -commit X -run URL [-refusal F]
 //	    mark a commit whose build was not published, and why
-//	ethertimes-release channels
-//	    write the channel list again from every entry, and take away what
-//	    nobody can reach any more
+//	ethertimes-release tidy
+//	    take away the entries of pull requests that ended, and what no
+//	    entry reaches any more
 //	ethertimes-release failed -workflow W -run URL -commit X -attempt N -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
@@ -156,8 +156,8 @@ func main() {
 		err = publishCommand(args, gitHubFromEnv())
 	case "not-published":
 		err = notPublishedCommand(args, gitHubFromEnv())
-	case "channels":
-		err = channelsCommand(gitHubFromEnv())
+	case "tidy":
+		err = tidyRelease(gitHubFromEnv(), time.Now(), os.Stdout)
 	case "failed":
 		err = failedCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "again":
@@ -188,7 +188,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | channels | failed | again | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | failed | again | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 
@@ -481,7 +481,7 @@ func publishCommand(args []string, gh gitHub) error {
 	fs := flag.NewFlagSet("publish", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the signed zip")
 	as := fs.String("as", "", "the name it is published under")
-	entry := fs.String("entry", "", "its entry for the channel list")
+	entry := fs.String("entry", "", "its channel's entry")
 	channel := fs.String("channel", "", "main, or pr- and the pull request's number")
 	commit := fs.String("commit", "", "the whole commit it was built from")
 	packed := fs.String("packed", "", "the folder pack wrote, whose parts and pieces go up too")
@@ -498,25 +498,6 @@ func notPublishedCommand(args []string, gh gitHub) error {
 	_ = fs.Parse(args)
 	text, _ := os.ReadFile(*refusal)
 	return notPublished(gh, *commit, text, *run)
-}
-
-// channelsCommand writes the list with the public half in the checkout of
-// main it runs in. Until the key is made there is no list to write, since
-// a list without it cannot be checked.
-func channelsCommand(gh gitHub) error {
-	text, err := os.ReadFile(publicKeyFile)
-	if err != nil {
-		return err
-	}
-	public, err := updates.PublicKey(string(text))
-	if err != nil {
-		return err
-	}
-	if public == nil {
-		fmt.Println("::notice::No update key yet, so there is no list to write.")
-		return nil
-	}
-	return writeChannels(gh, public, time.Now(), os.Stdout)
 }
 
 func writeJSON(path string, v any) error {

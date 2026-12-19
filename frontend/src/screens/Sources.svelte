@@ -47,7 +47,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, readsWhen, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -101,11 +101,10 @@
 
   // Read again as a collection reads each source and as it ends, so the
   // rows say what happened while it happens, and as Find sources ends,
-  // since it writes what it found only then.
+  // since it writes what it found only then, see readsWhen.
+  const reads = $derived(readsWhen(collecting.now, finding.now));
   $effect(() => {
-    void collecting.now?.done;
-    void collecting.now?.running;
-    void finding.now?.running;
+    void reads;
     load();
   });
 
@@ -509,8 +508,8 @@
     padding: 0 var(--edge);
   }
 
-  /* The tabs, one of them on: the mockup's switch, its parts sharing a
-     well as tall as a control. It is as wide as its tabs' words and
+  /* The tabs, one of them on: a button each, see Tabs.svelte. They are
+     as wide as their words and
      counts, never a width of its own: a fixed 340px held four tabs, and
      the fifth, Wires, ran into the search, as Tim found on 16 December
      2026. The search gives up the room. */

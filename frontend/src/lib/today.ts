@@ -29,19 +29,57 @@ export function rowsIn(t: Today | null, tab: Group): StoryRow[] {
 // its letters in order, so rolup finds Rollup and lido v3 finds Lido v3
 // vaults. A word at a time, since a story says many words, and letters
 // picked out of a whole paragraph would find almost anything.
+//
+// It runs for every story on every key, so what it works out is kept:
+// each story's words, once each, for as long as its row is the one Today
+// holds, and whether a word answers a word typed, for the search as it
+// stands, since the stories of a brief share most of their words. A
+// brief of 400 stories took 118 ms a key without them, see #224.
 export function found(r: StoryRow, typed: string): boolean {
   const want = typed.trim().toLowerCase();
   if (!want) return true;
-  const have = (r.find || r.headline).toLowerCase();
+  const { have, words } = wordsOf(r);
   if (have.includes(want)) return true;
-  const words = have.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return want.split(/\s+/).every((w) => words.some((h) => matches(h, w)));
+  if (want !== answered.typed) answered = { typed: want, by: new Map() };
+  const by = answered.by;
+  return want.split(/\s+/).every((w) => {
+    let known = by.get(w);
+    if (!known) by.set(w, (known = new Map()));
+    return words.some((h) => {
+      let yes = known.get(h);
+      if (yes === undefined) known.set(h, (yes = matches(h, w)));
+      return yes;
+    });
+  });
 }
+
+// The text a story is searched in and its words, each once, by row. A
+// row stands for one text: Today told again comes with rows of its own.
+const texts = new WeakMap<StoryRow, { have: string; words: string[] }>();
+function wordsOf(r: StoryRow): { have: string; words: string[] } {
+  let t = texts.get(r);
+  if (!t) {
+    const have = (r.find || r.headline).toLowerCase();
+    t = { have, words: [...new Set(have.split(/[^\p{L}\p{N}]+/u).filter(Boolean))] };
+    texts.set(r, t);
+  }
+  return t;
+}
+
+// Whether each word of the stories answers each word typed, for the
+// search as it was last typed.
+let answered: { typed: string; by: Map<string, Map<string, boolean>> } = { typed: "", by: new Map() };
 
 // The rows the list shows and the keys walk: those of the tab chosen
 // that answer the search.
 export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
   return rowsIn(t, tab).filter((r) => found(r, typed));
+}
+
+// The rows of every tab that answer the search, each story looked at
+// once, for the counts on the tabs and the list shown together.
+export function searched(t: Today | null, typed = ""): Record<Group, StoryRow[]> {
+  return { brief: walked(t, "brief", typed), queued: walked(t, "queued", typed), "left out": walked(t, "left out", typed) };
 }
 
 // The story at the place of id in the list tab of before, searched for
@@ -54,14 +92,20 @@ export function sameRow(before: Today | null, now: Today | null, id: string, tab
   return rows[Math.min(at, rows.length - 1)].id;
 }
 
-// How many stories each tab holds, or holds of what was searched for, so
-// the tabs say where the rest of what was found is.
-export function counts(t: Today | null, typed = ""): Record<Group, number> {
-  return {
-    brief: walked(t, "brief", typed).length,
-    queued: walked(t, "queued", typed).length,
-    "left out": walked(t, "left out", typed).length,
-  };
+// How many stories each tab holds of those searched, so the tabs say
+// where the rest of what was found is.
+export function tally(rows: Record<Group, StoryRow[]>): Record<Group, number> {
+  return { brief: rows.brief.length, queued: rows.queued.length, "left out": rows["left out"].length };
+}
+
+// What a Today told says of the story id open on the pane: its row,
+// which the Go side makes from all the story holds, its items, its
+// drafts and its research. The Go side tells Today whole for each story
+// judged or drafted, so the pane reads its story again only when its own
+// row changed, see #225. What the pane takes from Today itself, like how
+// many drafts a round writes, it reads from Today as it is drawn.
+export function storyKey(t: Today | null, id: string): string {
+  return JSON.stringify(rowOf(t, id) ?? null);
 }
 
 // The row of a story, wherever it is in Today.

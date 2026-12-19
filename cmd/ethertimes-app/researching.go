@@ -50,6 +50,12 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
 // taking back what Tim did, not work that ended meanwhile.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
+	// A story of Tim's own with an empty note is said at once, before
+	// it is taken in or waits its turn: it failed only after both, once
+	// after 26 minutes in line, issue 192. Read again once its turn came.
+	if err := s.researchable(brief, id); err != nil {
+		return review.Today{}, err
+	}
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
@@ -87,6 +93,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
+	}
+	if stories.Empty(story) {
+		// The note was emptied while the run waited.
+		return review.Today{}, stories.ErrNothingToResearch
 	}
 	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
 	s.reads.start(brief, id)
@@ -127,7 +137,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	var best []float64
-	run.Earlier, best = research.Related(ctx, e.Embed, story, items, earlier)
+	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
 	built := time.Now()
 	run.Archive, err = s.archive()
 	if err != nil {
@@ -514,6 +524,19 @@ func (s *EtherTimes) archive() (*research.Archive, error) {
 		return nil, err
 	}
 	return research.ArchiveFrom(s.briefsBefore(ids, len(ids))), nil
+}
+
+// researchable refuses research of the story id of brief that nothing
+// could draft, see stories.Empty.
+func (s *EtherTimes) researchable(brief, id string) error {
+	story, _, err := s.storyOf(brief, id)
+	if err != nil {
+		return err
+	}
+	if stories.Empty(story) {
+		return stories.ErrNothingToResearch
+	}
+	return nil
 }
 
 // storyOf is the story id of brief and its items.

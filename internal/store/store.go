@@ -36,7 +36,8 @@
 //     sites asked and how the last search for sources ended: only
 //     internal/discover.
 //   - The starting sources added, and a source its reader no longer
-//     knows removed: collect.AddStarting, as the app opens.
+//     knows removed, and brought back once it knows it again:
+//     collect.AddStarting, as the app opens.
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife and Data.RemoveSource, which hold the rules.
 //   - A search as it was asked: only internal/discover, Data.Asked.
@@ -72,9 +73,6 @@
 //     before it, whole: only the store, as Store.OpenBrief starts it, see carryQueued.
 //   - The day a story went into Queued, Story.QueuedOn: only the store,
 //     as it writes and reads a brief, see Brief.markQueued.
-//   - Putting back on its day a brief a later day's Collect added to,
-//     as builds before Brief.Over let it: only Store.Mend, as the app
-//     opens.
 //   - What research found on a story, Story.Research: only
 //     internal/review, as Researched keeps what internal/research gave.
 //   - The checks: only internal/brief.
@@ -257,6 +255,10 @@ type Store struct {
 	// is read or written so a brief is parsed once while the app runs.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
+	// held is the briefs Publish is sending, which take no act, see
+	// Hold. It is kept only in memory: a send cut off by a quit is no
+	// send in hand when the app starts again.
+	held map[string]bool
 	// log is the decision log, see decisions.go.
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.

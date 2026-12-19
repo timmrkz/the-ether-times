@@ -32,11 +32,11 @@ type trees interface {
 }
 
 // needsBuild says whether a pull request's commit needs a build of its
-// own, and why. The build asks it before building, and the channel list
-// asks it to know whether a pull request has a commit still to come, so
-// the two never disagree about a commit: the list once said a build was
-// coming that the build had decided against, and the Updates page waited
-// for it for good.
+// own, and why. The build asks it before building, and the publish of
+// a run that left no build hears it from the run, so the two never
+// disagree about a commit: the channel list once said a build was coming
+// that the build had decided against, and the Updates page waited for it
+// for good.
 //
 // It compares against what is built, not against the push before. A push
 // that stops the build of the one before and only changes the docs would

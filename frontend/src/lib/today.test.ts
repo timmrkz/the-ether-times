@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, tally, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -111,8 +111,27 @@ describe("Today", () => {
     const t = today(["a"], [], ["d"]);
     t.queued = [lido];
     t.left_out.push(saying("e", "left out", "Lido DAO grants round"));
-    expect(counts(t, "lido")).toEqual({ brief: 0, queued: 1, "left out": 1 });
-    expect(counts(t, "")).toEqual({ brief: 1, queued: 1, "left out": 2 });
+    expect(tally(searched(t, "lido"))).toEqual({ brief: 0, queued: 1, "left out": 1 });
+    expect(tally(searched(t, ""))).toEqual({ brief: 1, queued: 1, "left out": 2 });
+  });
+
+  // What the search works out is kept between keys, see found, and it
+  // must never answer for a story's old words or for a search before.
+  test("a story told again is searched in its new words, and each search answers for itself", () => {
+    const saying = (find: string) => ({ ...row("s", "left out"), find });
+    const before = saying("Rollup fees fall");
+    expect(found(before, "rolup")).toBe(true);
+    expect(found(before, "blob")).toBe(false);
+    // Today told again: the same story with other words.
+    const now = saying("Blob fees fall");
+    expect(found(now, "rolup")).toBe(false);
+    expect(found(now, "blob")).toBe(true);
+    // The row before still answers for its own words.
+    expect(found(before, "rolup")).toBe(true);
+    // A word typed as part of a longer search answers as it did alone.
+    expect(found(now, "blob fal")).toBe(true);
+    expect(found(now, "blob rolup")).toBe(false);
+    expect(found(before, "rolup fal")).toBe(true);
   });
 
   // A row says what the model does with its story: drafting one Tim
