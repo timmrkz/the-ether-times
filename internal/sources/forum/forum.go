@@ -1,8 +1,9 @@
 // Package forum reads Discourse forums: ethresear.ch, Ethereum
 // Magicians and the governance forums. A forum is asked for its latest
-// topics as JSON, the whole forum's or one category's, with the ETag of
-// its last answer, and each topic started since the last collection is
-// one item, with the words of its first post. A forum's own feeds are
+// topics as JSON, the whole forum's or one category's, by when each
+// started, page after page back to the last collection, with the ETag
+// of its last answer, and each topic started since then is one item,
+// with the words of its first post. A forum's own feeds are
 // known as the forum, see Recognise, so it is never read as a feed that
 // gives every reply.
 package forum

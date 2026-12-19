@@ -30,8 +30,9 @@ import (
 // API is GitHub's REST API.
 const API = "https://api.github.com"
 
-// PerPage is how many things one read asks for, the newest first. A
-// repository makes a few a day at most.
+// PerPage is how many things one page of a list holds, the newest first.
+// A repository makes a few a day, and a busy one more, which the next
+// pages bring, see Reader.list.
 const PerPage = 50
 
 // Reader reads repositories through its client, from API, or the server

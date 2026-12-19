@@ -47,6 +47,17 @@ func serve(t *testing.T) *api {
 			http.Error(w, `{"message":"Unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
+		if r.URL.Query().Get("channel_ids") == "busy" {
+			switch r.URL.Query().Get("cursor") {
+			case "":
+				_, _ = w.Write(fixture(t, "busy-1.json"))
+			case "page-2":
+				_, _ = w.Write(fixture(t, "busy-2.json"))
+			default:
+				http.NotFound(w, r)
+			}
+			return
+		}
 		switch r.URL.Path {
 		case "/v2/farcaster/user/by_username":
 			_, _ = w.Write(fixture(t, "user.json"))
@@ -191,4 +202,27 @@ func FuzzParseUser(f *testing.F) {
 			t.Fatalf("fid %d", fid)
 		}
 	})
+}
+
+// A busy channel with more new casts than one page holds loses none of
+// them: the reader follows Neynar's cursor until a page reaches back to
+// the brief's window, issue 217. One page of the newest moved the
+// cursor past the rest for good.
+func TestABusyChannelIsReadBackToTheWindow(t *testing.T) {
+	a := serve(t)
+	res := a.read(t, "https://farcaster.xyz/~/channel/busy", "")
+	var texts []string
+	for _, it := range res.Items {
+		texts = append(texts, it.Text)
+	}
+	if got := strings.Join(texts, ","); got != "Cast 2,Cast 3,Cast 4,Cast 5" {
+		t.Errorf("casts %q, want 2 to 5, each once, oldest first, none from before the window", got)
+	}
+	var pages []string
+	for _, r := range a.asked {
+		pages = append(pages, r.URL.Query().Get("cursor"))
+	}
+	if got := strings.Join(pages, ","); got != ",page-2" {
+		t.Errorf("asked with cursors %q, want the first page and page-2, and none past the window", got)
+	}
 }
