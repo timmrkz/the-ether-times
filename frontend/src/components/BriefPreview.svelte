@@ -26,8 +26,10 @@
   //
   // Everything here is what the brief says, so the pane is data-private.
   import { onDestroy, onMount, untrack } from "svelte";
+  import { Popover } from "bits-ui";
   import { api, errorText } from "../lib/api";
   import { out, stepWords, wentWords } from "../lib/brief";
+  import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
@@ -134,17 +136,32 @@
   // and to no network but its pictures, so a slip in how Go escapes the
   // email would still run nothing.
   //
+  // A click in the frame gives it the keyboard, and the keys pressed in
+  // it never reach the app's, so J, K, P, Z and Escape did nothing until
+  // a click outside it, issue 229. So the script says each click, and
+  // the app takes the keyboard back, the way a pressed button lets go of
+  // it, see letButtonGo in App.svelte. A click that leaves words selected
+  // leaves the keyboard in the frame, so Cmd+C copies them.
+  //
   // The same script says when the pointer comes onto the email and leaves
   // it, for the copy button in its corner: the pointer on a frame was no
   // :hover of what holds it in Chromium, found by the walk on 18 December
   // 2026.
   let frame = $state<HTMLIFrameElement>();
   const OPEN = "ethertimes-open";
+  const CLICKED = "ethertimes-clicked";
   const POINTER = "ethertimes-pointer";
   let onMail = $state(false);
   function heard(e: MessageEvent) {
     if (!frame || e.source !== frame.contentWindow) return;
     const d = e.data as { kind?: unknown; link?: unknown; on?: unknown } | null;
+    if (d?.kind === CLICKED) {
+      // blur lets go of the frame by the standard. Should an engine keep
+      // the keyboard there all the same, the app's window takes it.
+      if (document.activeElement === frame) frame.blur();
+      if (document.activeElement === frame) window.focus();
+      return;
+    }
     if (d?.kind === POINTER && typeof d.on === "boolean") {
       onMail = d.on;
       return;
@@ -156,7 +173,7 @@
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
-  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
+  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a){e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")}var s=getSelection();if(!s||s.isCollapsed)parent.postMessage({kind:"${CLICKED}"},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
   // The email as a page of the pane, not a box in it, as Tim asked, 12
   // December 2026: no frame round it, the pane's own colour under it, no
   // room of its own round it, and its column the width of the pane, so
@@ -219,6 +236,43 @@
   const tested = $derived(
     preview.tested && !today.now?.earlier ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
+  const said = $derived([went, tested].filter(Boolean).join(" · "));
+
+  // How the brief's thread on X stands, after the time it went out, and
+  // only while a post of it is not out, as Tim chose on 17 December 2026
+  // in the mockup "When X stops": nothing about X while all went. While
+  // it posts the status counts the posts. Once it stopped, or for a brief
+  // scheduled, which is never posted by itself, the status is a button
+  // that hangs a panel of its posts over the email, the way a list hangs
+  // from its button, the email under it not moving. Publish says Post
+  // again meanwhile, see Publish.svelte.
+  const thread = $derived(p && out(p.step, p.link) ? preview.thread : null);
+  let open = $state(false);
+  $effect(() => {
+    if (!thread || thread.posting) open = false;
+  });
+  // The panel's rows: the posts that are out, the one it stopped at with
+  // why under it, and how many more wait after it.
+  const rows = $derived.by(() => {
+    if (!thread) return null;
+    const posts = thread.thread.posts;
+    const at = posts.findIndex((post) => !post.posted);
+    return {
+      out: posts.slice(0, at),
+      stop: posts[at],
+      first: at === 0,
+      left: posts.length - at - 1,
+    };
+  });
+  const why = $derived(thread?.thread.failed ?? "");
+  const lead = $derived.by(() => {
+    if (!thread || !p) return "";
+    const email = p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.";
+    // A brief sent at a set time, which is never posted by itself, or
+    // one the app quit on before its first post.
+    if (!thread.stopped) return `${email} Its thread on ${thread.network} is not posted yet. Post again posts it.`;
+    return `${email} The thread on ${thread.network} stopped after ${thread.posted} of its ${thread.total} posts.`;
+  });
 </script>
 
 <svelte:window onmessage={heard} />
@@ -230,7 +284,71 @@
        the preview, which Tim found said nothing, 12 December 2026. -->
   <Publish />
   <ReadingTime />
-  <span class="status">{[went, tested].filter(Boolean).join(" · ")}</span>
+  {#if thread && !thread.posting}
+    <span class="status told-in">
+      <Popover.Root bind:open>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <button {...props} class="quiet told"
+              ><span class="words">{said ? `${said} · ` : ""}<span class:stopped={thread.stopped}>{thread.words}</span></span><Icon
+                name={open ? "ascending" : "descending"}
+                size={14}
+              /></button
+            >
+          {/snippet}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content sideOffset={6} align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
+            {#snippet child({ props, wrapperProps, open: shownNow })}
+              {#if shownNow && rows}
+                <div {...wrapperProps}>
+                  <!-- Keys pressed in the panel are the panel's: none
+                       reaches Today behind it, where X would reject the
+                       story open. Escape and Tab go on, to close it and
+                       leave it, as in the calendar of the date. -->
+                  <div {...props} class="panel thread" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+                    <p class="lead">{lead}</p>
+                    <ul>
+                      {#each rows.out as post, i (i)}
+                        <li class="row"><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{post.line}{i === 0 ? ", the first post" : ""}</span></li>
+                      {/each}
+                      {#if rows.stop}
+                        <li class="row">
+                          <span class="sign" class:failed={!!why}>{#if why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
+                            >{rows.stop.line}{rows.first ? ", the first post" : ""}</span
+                          >
+                        </li>
+                        {#if why}
+                          <li class="why selectable">{why}</li>
+                        {/if}
+                      {/if}
+                      {#if rows.left > 0}
+                        <li class="row"><span class="sign">·</span><span class="line muted">{rows.left === 1 ? "1 more waits" : `${rows.left} more wait`}, in the brief’s order</span></li>
+                      {/if}
+                    </ul>
+                    {#if why}
+                      <!-- Report a Problem with these words, as a toast's Report opens it. -->
+                      <div class="foot">
+                        <button
+                          disabled={reporting.open}
+                          onclick={() => {
+                            api.reportAbout(`${thread.words}. ${why}`).catch(() => {});
+                            open = false;
+                          }}>Report</button
+                        >
+                      </div>
+                    {/if}
+                  </div>
+                </div>
+              {/if}
+            {/snippet}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    </span>
+  {:else}
+    <span class="status">{[said, thread?.words].filter(Boolean).join(" · ")}</span>
+  {/if}
   <button class="quiet close" aria-label="Close" onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>
@@ -299,6 +417,117 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* The status as a button, once X stopped: its words where the status
+     stands, the wash under the pointer and while its panel is open, as
+     the date in the head of Today has, and the arrow after them saying
+     it opens. */
+  /* The status reaches out to the left by the button's padding, so the
+     words stand where the status's words stood, and the wash under the
+     pointer is not cut off by the status's own edge. */
+  .told-in {
+    margin-left: calc(-1 * var(--control-pad));
+  }
+
+  .told {
+    box-sizing: border-box;
+    max-width: 100%;
+    height: var(--control-h);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 var(--control-pad);
+    font-size: var(--size-s);
+    color: var(--muted);
+  }
+
+  .told:focus-visible {
+    outline: none;
+  }
+
+  .told[data-state="open"] {
+    background: var(--ink-3);
+  }
+
+  .words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stopped {
+    color: var(--err);
+  }
+
+  /* The panel of the thread's posts, a row each as tall as a control, the
+     width the mockup gives it, room for a headline before its ellipsis. */
+  .thread {
+    width: 30em;
+    max-width: calc(100dvw - 2 * var(--edge));
+    font-size: var(--size-s);
+  }
+
+  .lead {
+    margin: 0;
+    padding: 10px 10px 8px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .thread ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    height: var(--control-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .sign {
+    flex: none;
+    width: 14px;
+    display: inline-flex;
+    justify-content: center;
+    color: var(--muted);
+  }
+
+  .sign.done {
+    color: var(--ok);
+  }
+
+  .sign.failed {
+    color: var(--err);
+  }
+
+  .line {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+
+  .why {
+    padding: 2px 10px 10px 32px;
+    color: var(--err);
+    line-height: 1.5;
+  }
+
+  .foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px 10px;
+    border-top: 1px solid var(--line);
   }
 
   .close {

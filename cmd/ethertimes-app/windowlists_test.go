@@ -83,6 +83,22 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, empty, story, researched, preview)
+	// Once the brief went out, its thread on X, with no post in it yet.
+	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+		b.Step = istore.StepSent
+		b.Threads = []istore.Thread{{Network: istore.PaidX}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	threaded, err := s.review.Preview(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(threaded.Threads) != 1 {
+		t.Fatalf("the preview of a brief that went out shows %d threads, not its one", len(threaded.Threads))
+	}
+	sent = append(sent, threaded)
 	// Where links open, with no browser and with one.
 	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
 	sent = append(sent, s.LinksOpen())

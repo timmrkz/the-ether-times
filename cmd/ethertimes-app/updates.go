@@ -95,13 +95,13 @@ type UpdateState struct {
 	// now: the one picked, or with none picked the one this build came from.
 	Picked  string `json:"picked"`
 	Follows string `json:"follows"`
-	// Gone is the channel followed when it is not on the list any more, a
+	// Gone is the channel followed when it is not open any more, a
 	// pull request merged or closed. Nothing is downloaded for it, and
 	// nothing else is either until another channel is picked. Whenever it
 	// is set, Phase is gone, see settle.
 	Gone string `json:"gone"`
-	// Ended is what became of the pull request in Gone, as the list says:
-	// merged, closed, or empty when the list does not say.
+	// Ended is what became of the pull request in Gone, as GitHub says:
+	// merged, closed, or empty when it does not say.
 	Ended string `json:"ended"`
 	// Building is the newest commit of the channel followed when its build
 	// has not come yet, so the page does not offer the build there is as
@@ -163,10 +163,13 @@ type UpdateChannel struct {
 	// Conflict is true for a pull request that no longer merges into
 	// main. Its build can still be installed, see updates.Build.
 	Conflict bool `json:"conflict"`
+	// NoBuild is true, from GitHub, for a channel with no build published
+	// yet: its entry is not there.
+	NoBuild bool `json:"noBuild"`
 }
 
 // updating finds, fetches and installs a newer build, through Wails'
-// updater and the channel list. See docs/UPDATES.md.
+// updater and each channel's entry. See docs/UPDATES.md.
 type updating struct {
 	// u is the updater that looks. Every build is downloaded by an updater
 	// of its own, see download, and the one whose build is ready is held.
@@ -217,10 +220,10 @@ type updating struct {
 	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
 	ours map[string]bool
-	// list is the channel list last read, and pulls the open pull
-	// requests last read, in the mode build. The page lists the channels
-	// of the one for the mode, so a pull request whose build GitHub never
-	// published can be built here.
+	// list is the builds last read, from their entries, and pulls the
+	// open pull requests last read. From GitHub the page lists those with
+	// a build, and built here all of them, so a pull request whose build
+	// GitHub never published can be built here.
 	list                updates.List
 	listRead, pullsRead bool
 	pulls               []github.Pull
@@ -253,7 +256,7 @@ type updating struct {
 	// returned. Nil but in the tests, which hold a check there.
 	ended    func()
 	lastSent time.Time
-	// listed is when the channel list was last read for the settings.
+	// listed is when the channels were last read for the settings.
 	listed time.Time
 
 	// picking keeps two picks from writing updates.json at once.
@@ -399,7 +402,10 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		},
 	}
 	exe, _ := os.Executable()
-	src := &updates.Source{URL: updates.ListURL, Copies: updates.ListCopies, Entries: updates.EntriesURL, Client: &http.Client{}}
+	// Each channel's build is read from its own entry, of the channels
+	// GitHub's API says are open, so the channel list the workflow wrote
+	// is not read, see docs/decisions/2026-12-18-the-app-asks-github.md.
+	src := &updates.Source{Entries: updates.EntriesURL, Client: &http.Client{}, Channels: c.entryChannels}
 	// The builds already downloaded, so going back to a channel has its
 	// build at once. In the user's caches, which is where macOS expects a
 	// file that can always be fetched again.
@@ -636,17 +642,16 @@ func (c *updating) seen(l updates.List) {
 
 // factsLocked says in s whether a newer commit of the channel followed is
 // being built, or its build failed, with c.mu held: from what GitHub said
-// of it, see askComing, or with no answer from GitHub, from the list as
-// publish.yml wrote it. Only of a channel the list has a build of, and
-// never of the commit that build is of.
+// of it, see askComing. With no answer from GitHub, nothing is said.
+// Never of the commit its build is of.
 func (c *updating) factsLocked(s *UpdateState) {
 	s.Building, s.Failed = "", ""
 	followed := updates.Followed(s.Picked, c.own)
 	b, ok := c.list.Find(followed)
 	switch {
-	case !ok || followed == "":
+	case followed == "":
 	case c.coming.ok && c.coming.channel == followed:
-		if sameCommit(b.Commit, c.coming.commit) {
+		if ok && sameCommit(b.Commit, c.coming.commit) {
 			return
 		}
 		switch c.coming.what {
@@ -655,8 +660,6 @@ func (c *updating) factsLocked(s *UpdateState) {
 		case github.Failed:
 			s.Failed = c.coming.commit
 		}
-	default:
-		s.Building, s.Failed = b.Newest, b.Failed
 	}
 }
 
@@ -666,8 +669,8 @@ func (c *updating) factsLocked(s *UpdateState) {
 // wrote that into the list on every start of a build, and on 18 December
 // 2026 those runs used up the workflows' calls to GitHub's API, see
 // docs/decisions/2026-12-18-the-app-asks-github.md. Only with the GitHub
-// token from Settings: with none, or no answer, the list says it as
-// before. A commit the list has the build of is not asked about, so a
+// token from Settings: with none, or no answer, the page says nothing of
+// it. A commit there is a build of is not asked about, so a
 // look with nothing on its way is one call, mostly an answer of no
 // change, which counts against no limit.
 func (c *updating) askComing(ctx context.Context, round int) {
@@ -696,10 +699,10 @@ func (c *updating) askComing(ctx context.Context, round int) {
 	switch {
 	case say:
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).
-			Msg("GitHub refused the token from Settings, so the page says a newer commit is being built only once the list does")
+			Msg("GitHub refused the token from Settings, so the page does not say whether a newer commit is being built")
 	case err != nil && !errors.Is(err, github.ErrNoKey) && ctx.Err() == nil:
 		theLog.line(zerolog.DebugLevel, "updates").Str("channel", followed).Err(err).
-			Msg("GitHub could not say whether a newer commit is being built, so the list says it")
+			Msg("GitHub could not say whether a newer commit is being built, so the page says nothing of it")
 	}
 	c.changeIn(round, func(s *UpdateState) {
 		// An ask started before another that answered already says
@@ -732,41 +735,61 @@ func (c *updating) pullsSeen(pulls []github.Pull) {
 	c.changed.WakeLocked()
 }
 
-// listLocked lists the channels of the mode in s, with c.mu held: from
-// GitHub, the channel list, whose builds are what there is to download,
-// and built here, main and the open pull requests of this repository's
-// own branches, as GitHub's API says, whether a build of them was
-// published or not. Each says whether the channel followed is there, or
-// has gone.
+// listLocked lists the channels of the mode in s, with c.mu held: main
+// and the open pull requests of this repository's own branches, as
+// GitHub's API says, from GitHub those with a build to download, as
+// their entries say, and built here all of them, whether a build of them
+// was published or not. Each says whether the channel followed is there,
+// or has gone.
 func (c *updating) listLocked(s *UpdateState) {
+	fromGitHub := s.Mode != "build"
+	if fromGitHub && !c.listRead && !c.pullsRead || !fromGitHub && !c.pullsRead {
+		// Nothing read yet for this mode: what the page lists stays.
+		return
+	}
 	var chans []UpdateChannel
-	switch {
-	case s.Mode == "build" && c.pullsRead:
-		chans = append(chans, UpdateChannel{ID: "main", Name: "main"})
+	listed := func(channel string) bool {
+		return slices.ContainsFunc(chans, func(ch UpdateChannel) bool { return ch.ID == channel })
+	}
+	// From GitHub, a channel says it has no build yet when its entry was
+	// not there. Built here, every channel is built here.
+	add := func(channel, name string) {
+		// One GitHub says is merged or closed has gone, whatever else
+		// still names it.
+		if st, ok := c.states[channel]; ok && !st.Open || listed(channel) {
+			return
+		}
+		b, built := c.list.Find(channel)
+		if name == "" {
+			name = b.Name
+		}
+		ch := UpdateChannel{ID: channel, Name: name, Conflict: c.conflictLocked(channel)}
+		if fromGitHub {
+			ch.Version, ch.NoBuild = b.Version, !built
+		}
+		chans = append(chans, ch)
+	}
+	add("main", "main")
+	if c.pullsRead {
 		for _, p := range c.pulls {
 			if !p.Ours {
 				continue
 			}
-			ch := UpdateChannel{ID: p.Channel(), Name: p.Title}
-			if ch.Name == "" {
-				ch.Name = "Pull request " + strconv.Itoa(p.Number)
+			name := p.Title
+			if name == "" {
+				name = "Pull request " + strconv.Itoa(p.Number)
 			}
-			b, _ := c.list.Find(ch.ID)
-			ch.Conflict = c.conflictLocked(b)
-			chans = append(chans, ch)
+			add(p.Channel(), name)
 		}
-	case s.Mode != "build" && c.listRead:
+	} else {
+		// GitHub has not said which pull requests are open yet: those
+		// whose builds were read, and the one followed.
 		for _, b := range c.list.Channels {
-			// One GitHub says is merged or closed has gone, though the
-			// list, written once a build ends, still names it.
-			if st, ok := c.states[b.Channel]; ok && !st.Open {
-				continue
-			}
-			chans = append(chans, UpdateChannel{ID: b.Channel, Name: b.Name, Version: b.Version, Conflict: c.conflictLocked(b)})
+			add(b.Channel, "")
 		}
-	default:
-		// Nothing read yet for this mode: what the page lists stays.
-		return
+		if followed := updates.Followed(s.Picked, c.own); updates.ValidChannel(followed) {
+			add(followed, "")
+		}
 	}
 	s.Channels = chans
 	s.Follows, s.Gone, s.Ended = "", "", ""
@@ -779,20 +802,16 @@ func (c *updating) listLocked(s *UpdateState) {
 		return
 	}
 	s.Gone = followed
-	s.Ended = c.list.Ended(followed)
 	if st, ok := c.states[followed]; ok {
 		s.Ended = st.Ended()
 	}
 }
 
-// conflictLocked says whether the pull request of b, a build the list
-// has or none, no longer merges into main, with c.mu held: as GitHub said
-// last, see askStates, or as the list says.
-func (c *updating) conflictLocked(b updates.Build) bool {
-	if st, ok := c.states[b.Channel]; ok {
-		return st.Conflict
-	}
-	return b.Conflict
+// conflictLocked says whether the pull request of channel no longer
+// merges into main, with c.mu held, as GitHub said last, see askStates.
+// With no token GitHub is not asked, and nothing is said.
+func (c *updating) conflictLocked(channel string) bool {
+	return c.states[channel].Conflict
 }
 
 // maxStates is the most pull requests a look asks GitHub about. The page
@@ -847,7 +866,7 @@ func (c *updating) askStatesLocked() {
 // build ended, and the app asks GitHub itself so the list can go, see
 // docs/decisions/2026-12-18-the-app-asks-github.md. Only with the GitHub
 // token from Settings. A pull request GitHub does not answer for keeps
-// what it said last, and one it never answered for the list says. So
+// what it said last, and one it never answered for is said nothing of. So
 // does whether one conflicts, while GitHub works it out again after a
 // push: on every merge into main every pull request lost its mark for a
 // look.
@@ -980,7 +999,7 @@ func (c *updating) progress(written, total int64) {
 	}
 }
 
-// refreshList reads the channel list, so the settings can offer the
+// refreshList reads the channels, so the settings can offer the
 // channels to a build that has not looked yet. At most once a minute.
 func (c *updating) refreshList() {
 	if c.u == nil {
@@ -1001,14 +1020,14 @@ func (c *updating) refreshList() {
 	c.change(func(*UpdateState) {})
 }
 
-// readChannels reads what the page lists in the mode: the channel list,
-// or in the mode build the open pull requests, see readPulls.
+// readChannels reads what the page lists in the mode: the open pull
+// requests, see readPulls, and from GitHub the entries of their builds.
 func (c *updating) readChannels(ctx context.Context) error {
+	_, err := c.readPulls(ctx)
 	if c.mode() == "build" && c.builder != nil {
-		_, err := c.readPulls(ctx)
 		return err
 	}
-	_, err := c.src.Fetch(ctx)
+	_, err = c.src.Fetch(ctx)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the channels could not be read")
 	}
@@ -1016,28 +1035,32 @@ func (c *updating) readChannels(ctx context.Context) error {
 }
 
 // readPulls asks GitHub's API for the open pull requests, and lists them.
-// The channel list is read first, only for what the API's list does not
-// say: whether a pull request that has gone was merged or closed, and
-// whether one conflicts with main, where askStates has no answer of
-// GitHub's for it yet. It is never asked what to trust, and when it
-// cannot be read the page says neither. The two are asked at
-// once, so a look waits for the slower of them, not for both.
+// Whether one conflicts with main, and whether one that has gone was
+// merged or closed, GitHub says too, see askStates.
 func (c *updating) readPulls(ctx context.Context) ([]github.Pull, error) {
-	listed := make(chan struct{})
-	go func() {
-		defer close(listed)
-		if _, err := c.src.Fetch(ctx); err != nil {
-			theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the channel list could not be read for what became of the pull requests")
-		}
-	}()
 	pulls, err := c.openPulls(ctx)
-	<-listed
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the open pull requests could not be read")
 		return nil, err
 	}
 	c.pullsSeen(pulls)
 	return pulls, nil
+}
+
+// entryChannels are the channels whose builds a look reads from their
+// entries, see updates.Source.Channels: main and the open pull requests
+// GitHub's API says are of this repository's own branches, and whether
+// GitHub has said yet, so the cache keeps every build until it has.
+func (c *updating) entryChannels() ([]string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	chans := []string{"main"}
+	for _, p := range c.pulls {
+		if p.Ours {
+			chans = append(chans, p.Channel())
+		}
+	}
+	return chans, c.pullsRead
 }
 
 func (c *updating) openPulls(ctx context.Context) ([]github.Pull, error) {
@@ -1111,7 +1134,7 @@ func (c *updating) changeIn(round int, f func(*UpdateState)) {
 }
 
 // checkNow is Check on the Updates page and in the app menu: it reads the
-// channel list at once, so a channel made a moment ago is on the list
+// channels at once, so a channel made a moment ago is on the list
 // whatever else is going on, and then looks for the followed channel's
 // build. The list used to be read only by the check, which waited for a
 // check already running, and by the page at most once a minute.
@@ -1229,17 +1252,35 @@ func (c *updating) checkOnce() {
 		c.checkBuild(ctx, round, hand, mine)
 		return
 	}
-	// A pull request GitHub says has ended is gone, though the list,
-	// written once a build ends, may still name its build: nothing of it
-	// downloads.
+	// A pull request GitHub says has ended is gone, though its entry may
+	// still be there: nothing of it downloads.
 	c.mu.Lock()
 	st, said := c.states[updates.Followed(c.state.Picked, c.own)]
 	c.mu.Unlock()
+	// The open pull requests are read beside the look, which reads the
+	// entries of those read last time. The first look of all waits for
+	// them, so the page lists every channel from the start.
+	c.mu.Lock()
+	first := !c.pullsRead
+	c.mu.Unlock()
+	pulled := make(chan struct{})
+	go func() {
+		defer close(pulled)
+		if pulls, err := c.openPulls(ctx); err == nil {
+			c.pullsSeen(pulls)
+		} else if ctx.Err() == nil {
+			theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the open pull requests could not be read, so the page lists the channels read last")
+		}
+	}()
+	if first {
+		<-pulled
+	}
 	var rel *updater.Release
 	var err error
 	if !said || st.Open {
 		rel, err = c.u.Check(ctx)
 	}
+	<-pulled
 	if err != nil {
 		if ctx.Err() == context.Canceled {
 			return

@@ -157,10 +157,20 @@ type settings struct {
 	words    int
 }
 
+// knowing is the house style as the drafting reads it: Tim's style, then
+// the words his reader knows, from Settings beside it, which the format
+// says a draft never explains. None when he leaves them empty.
+func knowing(style, known string) string {
+	if known = oneLine(known); known != "" {
+		style = strings.TrimSpace(style) + "\n\nThe reader knows these words: " + known + "."
+	}
+	return style
+}
+
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
+		s = settings{brief: d.Text(store.EditorialBrief), style: knowing(d.Text(store.HouseStyle), d.Text(store.ReaderKnows)), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
 	})
 	s.variants = DraftsWanted(s.variants)
 	return s

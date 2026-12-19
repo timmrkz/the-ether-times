@@ -28,7 +28,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { added, groups, offers, searchLine, sections, shownSearches, summary, type Offer } from "../lib/searches";
+  import { actLabel, added, groups, offers, ownedByStory, searchLine, sections, shownSearches, summary, type Offer } from "../lib/searches";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SearchesPage | null>(null);
@@ -238,8 +238,8 @@
                     {:else}
                       <tr class:paused={r.paused}>
                         <td class="what">
-                          <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words || "A story of a past brief"}</span>
-                          <span class="line muted" data-private={r.way === "story" ? true : undefined}
+                          <span class="line words" data-private={ownedByStory(r) || undefined}>{r.words || "A story of a past brief"}</span>
+                          <span class="line muted" data-private={ownedByStory(r) || undefined}
                             >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
                           >
                           {#if r.failed}<span class="line note bad">{r.failed}</span>{/if}
@@ -250,13 +250,13 @@
                                  as on Sources. -->
                             <button
                               class="quiet bin toggle"
-                              aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
+                              aria-label={actLabel(r.paused ? "Resume" : "Pause", r)}
                               onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button
                             >
                             {#if r.way === "yours" || r.way === "built"}
                               <button
                                 class="quiet danger bin"
-                                aria-label="Remove {r.words}"
+                                aria-label={actLabel("Remove", r)}
                                 onclick={() => remove(r)}
                               >
                                 <Icon name="trash" />

@@ -92,6 +92,10 @@ internal/store     Collection.Cut and More, Spend.Day, Data.Share
   of them less than once in 1,000 Collects, however many sources there
   are. Never below the most one read gave, the fewest its API sells
   (X's 5, a search's 10), or one.
+- **Paging.** A reader that pages back to its cursor, a forum, a
+  repository or a Farcaster channel, stops once it holds `Most` new
+  items, `sources.Back`, keeps the newest and says `More`, so a burst
+  costs no more pages. Within its cut-off it still loses nothing.
 - **Not cut.** A kind that keeps its few strongest items already,
   `Kind.Most`, the dashboards, since its items come strongest first and
   the newest are not the strongest.

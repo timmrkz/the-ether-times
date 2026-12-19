@@ -626,9 +626,9 @@ func TestAFolderWithoutItsBriefIsNoBrief(t *testing.T) {
 // not press Publish, stays on its day: a Collect up to midnight in
 // Berlin still adds to it, and the first after starts the next brief
 // from where it ended, instead of moving it to the new day, report of
-// 18 December 2026. The stories it took in come along queued, on top of
-// Queued, done where they were done, and the brief left behind keeps
-// everything it had.
+// 18 December 2026. Only the stories it queued come along: the ones it
+// took in stay on its day, as Tim chose on 19 December 2026, and the
+// brief left behind keeps everything it had.
 func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	s, _, c := open(t)
 	// 17:00 UTC is 18:00 in Berlin, 9 December.
@@ -686,22 +686,13 @@ func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	for _, it := range read.Items {
 		items = append(items, it.ID)
 	}
-	if !slices.Equal(ids, []string{"in", "done", "waits"}) || !slices.Equal(items, []string{"a", "b", "c"}) || len(read.Order) != 0 {
-		t.Fatalf("the next brief has stories %v, items %v, order %v: want what the last took in and queued, nothing in its brief", ids, items, read.Order)
+	// What the brief took in stays on its day: only what was queued
+	// comes, as Tim chose on 19 December 2026.
+	if !slices.Equal(ids, []string{"waits"}) || !slices.Equal(items, []string{"c"}) || len(read.Order) != 0 {
+		t.Fatalf("the next brief has stories %v, items %v, order %v: want only what the last queued", ids, items, read.Order)
 	}
-	for _, st := range read.Stories {
-		if st.State != StateQueued {
-			t.Errorf("%s came as %q, want queued", st.ID, st.State)
-		}
-	}
-	if in := read.Stories[0]; in.Done || in.Note != "Lead with the date" || len(in.Drafts) != 1 {
-		t.Errorf("the story taken in came as %+v, want it whole and not done", in)
-	}
-	if !read.Stories[1].Done {
-		t.Error("the story done in the brief left behind came not done")
-	}
-	if !slices.Equal(read.Hand[StateQueued], []string{"done", "in", "waits"}) {
-		t.Errorf("Queued's order %v, want the brief's stories on top in its order", read.Hand[StateQueued])
+	if read.Stories[0].State != StateQueued || !slices.Equal(read.Hand[StateQueued], []string{"waits"}) {
+		t.Errorf("the queued story came as %q, Queued's order %v", read.Stories[0].State, read.Hand[StateQueued])
 	}
 	now, err := s.BriefBytes(first.ID)
 	if err != nil {
@@ -1303,5 +1294,29 @@ func TestADaysShareSpreadsTheMonthLeft(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A story with no items, like one Tim adds by hand, is written with an
+// empty list, never null, so the brief file reads the same for every
+// story, issue 244.
+func TestAStoryWithNoItemsIsWrittenWithAnEmptyList(t *testing.T) {
+	s, files, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories = append(b.Stories, Story{ID: "own-1", State: StateBrief})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := afero.ReadFile(files, filepath.Join("/app", BriefsDir, b.ID, BriefFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"items": null`) {
+		t.Errorf("a story with no items was written with null:\n%s", raw)
 	}
 }

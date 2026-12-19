@@ -3,7 +3,8 @@
 // drafts the brief, P shows the email with its checks, the title is typed
 // into, the split button sends a test to the test tag only, and with
 // Publish picked on its arrow it asks first, sends once and is never
-// offered again. The next collection opens the next brief, and the
+// offered again. With X connected, stood in for, the thread X stopped
+// says so in the head of the preview and Post again posts the rest. The next collection opens the next brief, and the
 // arrows beside the date go back to the one that went out, read only,
 // and forward again. See The walks in docs/TESTING.md.
 //
@@ -303,6 +304,28 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
+  say("After a click in the email, Today's keys work at once: P closes the preview and P opens it again, issue 229");
+  await frame.locator("body").click({ position: { x: 2, y: 2 } });
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await press("p");
+  await until(() => !document.querySelector(".pane iframe.email"));
+  await press("p");
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+
+  say("A double-click that selects a word in the email leaves the keyboard there, so Cmd+C copies it");
+  // The two clicks as a hand makes them, the first heard by the app
+  // before the second comes. Playwright's dblclick sends both at once.
+  const words = frame.locator("p").first();
+  const at = await words.boundingBox();
+  await page.mouse.click(at.x + 4, at.y + 4);
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await settled();
+  const kept = await page.evaluate(() => document.activeElement?.tagName);
+  const chosen = await words.evaluate(() => getSelection().toString());
+  expect(kept === "IFRAME" && chosen.trim() !== "", `after the double-click the keyboard is on ${kept} with "${chosen}" selected`);
+
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
     page.evaluate(() => {
@@ -488,11 +511,73 @@ try {
     "a changed brief was published",
   );
 
+  // X connected in Settings, the post after the first refused once.
+  await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "1" }));
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
+  expect(
+    await page.evaluate(() => document.querySelector("dialog p")?.textContent.trim() === "To Kit and X. It can't be taken back."),
+    "the box does not name X among the places the brief goes",
+  );
   await page.locator("dialog button", { hasText: "Send now" }).click();
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
+
+  say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post again, as Tim chose on 17 December 2026");
+  await until(() => / · X stopped at 2 of 6$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  expect(
+    await page.evaluate(() => {
+      const red = document.querySelector(".pane .status .stopped");
+      return red?.textContent === "X stopped at 2 of 6" && getComputedStyle(red).color !== getComputedStyle(red.parentElement).color;
+    }),
+    "where X stopped is not said in its own colour",
+  );
+  await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 6. X says: X is over capacity."));
+  await page.locator(".toast .close").first().click();
+  expect(
+    await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post again"),
+    "Publish does not offer Post again",
+  );
+
+  say("The status opens a panel over the email, the email not moving: the posts that went, the one X stopped at with why, and how many wait, and Escape closes it");
+  const emailTop = await page.evaluate(() => document.querySelector(".pane iframe.email")?.getBoundingClientRect().top);
+  await page.locator(".pane .status button").click();
+  await until(() => !!document.querySelector(".panel.thread"));
+  const panel = await page.evaluate(() => {
+    const p = document.querySelector(".panel.thread");
+    const box = p.getBoundingClientRect();
+    return {
+      text: p.textContent,
+      out: p.querySelectorAll(".sign.done").length,
+      failed: p.querySelectorAll(".sign.failed").length,
+      inside: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+      email: document.querySelector(".pane iframe.email")?.getBoundingClientRect().top,
+    };
+  });
+  expect(panel.out === 1 && panel.failed === 1, `the panel marks ${panel.out} posts out and ${panel.failed} failed`);
+  expect(panel.text.includes("stopped after 1 of its 6 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("4 more wait"), `the panel says ${panel.text}`);
+  expect(panel.inside && panel.email === emailTop, `the panel is not inside the window, or the email moved from ${emailTop} to ${panel.email}`);
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".panel.thread"));
+
+  say("Post again says Posting in the frame it is pressed, posts the rest, and the head goes back to the time alone, Publish to Sent");
+  const frames = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const b = document.querySelector(".pane .head .split > button");
+        const out = [];
+        b.click();
+        const tick = () => {
+          out.push(b.textContent.trim());
+          out.length < 2 ? requestAnimationFrame(tick) : done(out);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  expect(frames.every((f) => f === "Posting"), `after Post again the button said ${frames.join(", ")}`);
+  // The test sent before still says its time after the brief's.
+  await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");
 
   say("Sent, the brief stays on Today, read only: its stories, its wording and On the web, and no act");
   await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "On the web"));

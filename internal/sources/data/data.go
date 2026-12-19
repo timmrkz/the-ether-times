@@ -1,7 +1,8 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
 // growthepie, ETHBEAT, Ethproofs and validatorqueue.com, Derive's
-// options through DefiLlama, and the prices of Ethereum's assets on
-// Coinbase and Kraken, each through what it serves anyone with no key, and gives
+// options through DefiLlama, the prices of Ethereum's assets on Coinbase
+// and Kraken, and the gaps between the two, each through what it serves
+// anyone with no key, and gives
 // what stands out in them as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
 // one of its pages. The reader keeps a map of a site's places, read from
@@ -144,6 +145,9 @@ type site struct {
 	// places are all read at every collection rather than walked, see
 	// prices.go. nil for a dashboard.
 	venue *venue
+	// compares is the exchanges whose prices of the same asset a site of
+	// gaps compares, see venues.go. nil for every other site.
+	compares []*site
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -165,7 +169,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, derive, coinbase, kraken}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, derive, coinbase, kraken, venues}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -262,6 +266,10 @@ type Reader struct {
 	// the exchange's limit of requests is kept, see pacer. A timer when
 	// nil.
 	Wait func(ctx context.Context, d time.Duration) error
+	// paced is the pacers of the exchanges' hosts this reader shares
+	// with others. Nil shares the package's own, live, when Wait is nil,
+	// and keeps a read's pacers to itself when a test gives Wait.
+	paced *pacers
 }
 
 func (r Reader) now() time.Time {
@@ -303,6 +311,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	})
 	if st.venue != nil {
 		return r.readPrices(ctx, req, st, m)
+	}
+	if st.compares != nil {
+		return r.readGaps(ctx, req, st, m)
 	}
 	m.Kept = maps.Clone(m.Kept)
 	now := r.now()
@@ -489,6 +500,9 @@ func short(why string) string {
 func (st site) remap(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
 	if st.venue != nil {
 		return st.remapPrices(fetch, m, briefs)
+	}
+	if st.compares != nil {
+		return st.remapGaps(fetch, m, briefs)
 	}
 	known := map[string]store.Place{}
 	for _, p := range m.Places {

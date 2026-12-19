@@ -46,7 +46,7 @@ const Lead = 10 * time.Minute
 func (p *Publisher) CopySubject(id string) (Post, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	b, post, _, err := p.now(id)
+	b, post, _, _, err := p.now(id)
 	if err != nil {
 		return post, err
 	}
@@ -60,31 +60,36 @@ func (p *Publisher) CopySubject(id string) (Post, error) {
 
 // CopyEmail gives the brief id as it would go out now, and its Markdown
 // for a paste that takes only text, and keeps the email as it was copied,
-// which is the one marked sent.
+// which is the one marked sent, and its threads with it, as a send
+// through Kit keeps them, see Send.
 func (p *Publisher) CopyEmail(id string) (Post, string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	b, post, md, err := p.now(id)
+	b, post, md, out, err := p.now(id)
 	if err != nil {
 		return post, md, err
 	}
 	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	at := p.Store.Now()
-	return post, md, p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepEmailCopied, at, sent })
+	threads := p.threadsOf(out)
+	return post, md, p.step(id, func(b *store.Brief) {
+		b.Step, b.SendAt, b.Sent, b.Threads = store.StepEmailCopied, at, sent, threads
+	})
 }
 
-// now is the brief id, not out yet, as it would go out now.
-func (p *Publisher) now(id string) (store.Brief, Post, string, error) {
+// now is the brief id, not out yet, as it would go out now, and as the
+// threads are made from it.
+func (p *Publisher) now(id string) (store.Brief, Post, string, brief.Brief, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
-		return b, Post{}, "", err
+		return b, Post{}, "", brief.Brief{}, err
 	}
 	if b.Out() {
-		return b, Post{}, "", ErrOut
+		return b, Post{}, "", brief.Brief{}, ErrOut
 	}
-	post, md, err := PostAt(p.Store, &b, p.Store.Now())
-	return b, post, md, err
+	post, md, out, err := postAt(p.Store, &b, p.Store.Now())
+	return b, post, md, out, err
 }
 
 // MarkSent marks the brief id sent, the email copied last as what went

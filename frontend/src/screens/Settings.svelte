@@ -141,6 +141,7 @@
   // on 18 December 2026: its switch, what it sends, whether it is ready,
   // and the one setting it needs, right on the tile. Publish goes to
   // every place switched on.
+  const xKey = $derived(keys.find((k) => k.kind === "x-posting"));
   const places = $derived([
     {
       name: "Kit",
@@ -159,6 +160,15 @@
       readyText: "Ready",
       needs: "Needs its address",
       field: settingOf("substack_address"),
+    },
+    {
+      name: "X",
+      on: settingOf("publish_x"),
+      what: "Posts the brief as a thread, a post for each story",
+      ready: !!xKey?.saved,
+      readyText: xKey ? keyLine(xKey) : "",
+      needs: "Needs connecting, under Keys",
+      field: undefined,
     },
   ]);
 
@@ -189,6 +199,7 @@
     story_count_max: "Stories, at most",
     editorial_brief: "Editorial brief",
     house_style: "Writing style",
+    reader_knows: "Reader knows",
     research_questions: "Research questions",
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
@@ -201,7 +212,7 @@
     footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
-  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "research_questions" || s.key === "footer";
+  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "reader_knows" || s.key === "research_questions" || s.key === "footer";
   // The parts of the newsletter that are one line, read whole under their
   // names like the long ones, as the mockup's The email draws them.
   const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
@@ -1128,11 +1139,12 @@
     margin: 1px 1px 0 0;
   }
 
-  /* The places Publish sends to, a tile each, two to a row, like the
-     tiles of the shortcuts. A place switched off is drawn in outline. */
+  /* The places Publish sends to, a tile each, all three in one row, so
+     no tile stands alone beside a strip of nothing. A place switched off
+     is drawn in outline. */
   .places {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--gap);
   }
 
