@@ -412,6 +412,7 @@ type pass struct {
 func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
 	var later []store.Source
 	l := newLine(round, perHost)
+	rooms := rooms(round)
 	var wg sync.WaitGroup
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
@@ -426,7 +427,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				if kind := c.Kinds[src.Kind]; kind.Most == 0 {
 					most = cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), kind.Fewest, p.w.total)
 				}
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most)
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most, rooms[src.ID])
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
@@ -467,6 +468,43 @@ func slowest(s store.Source) time.Duration {
 		most = max(most, c.Took)
 	}
 	return most
+}
+
+// rooms is, for each source of round, how long it may take without the
+// round waiting longer for it, see sources.Request.Room: how long the
+// slowest source on another host usually takes, the median of the times
+// its health keeps, less what the other sources on its own host usually
+// take, since a host's calls are paced together.
+func rooms(round []store.Source) map[int64]time.Duration {
+	took := make([]time.Duration, len(round))
+	hosts := make([]string, len(round))
+	busy, slowest := map[string]time.Duration{}, map[string]time.Duration{}
+	for i, s := range round {
+		var all []time.Duration
+		for _, c := range s.Health {
+			if c.Skipped == "" {
+				all = append(all, c.Took)
+			}
+		}
+		if len(all) > 0 {
+			slices.Sort(all)
+			took[i] = all[len(all)/2]
+		}
+		hosts[i] = hostOf(s.Address)
+		busy[hosts[i]] += took[i]
+		slowest[hosts[i]] = max(slowest[hosts[i]], took[i])
+	}
+	out := make(map[int64]time.Duration, len(round))
+	for i, s := range round {
+		var most time.Duration
+		for h, t := range slowest {
+			if h != hosts[i] {
+				most = max(most, t)
+			}
+		}
+		out[s.ID] = max(0, most-(busy[hosts[i]]-took[i]))
+	}
+	return out
 }
 
 // line is the sources of a round still to read, in order, and how many
@@ -590,7 +628,7 @@ type read struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool, most int) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool, most int, room time.Duration) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -609,7 +647,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		if err != nil {
 			return read{err: err}
 		}
-		req.Map, req.Briefs, req.Ran, req.Seen = &m, briefs, ran, seen
+		req.Map, req.Briefs, req.Ran, req.Seen, req.Room = &m, briefs, ran, seen, room
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)

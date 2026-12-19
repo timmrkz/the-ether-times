@@ -1,6 +1,7 @@
 package data
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -35,11 +36,13 @@ func hoursKey(p store.Place) string { return "hours:" + p.Key() }
 // growHours is the hourly closes of product kept, with the hours it
 // lacks up to the last one closed before now, asked of the venue
 // through fetch most hours a call: from the hour after its last, or
-// for none kept, hoursKept back. An hour with no trade has the close of
-// the one before, and only the last hoursKept are kept. An exchange
-// that has no hours of the product gives a series of none. A call that
-// fails ends the asking, and the hours read till then come with its
-// error.
+// for none kept, hoursKept back. A venue that gives only its recent
+// hours is asked once, from its most hours back at the earliest, and
+// hours kept that end before those are left, as the hours between
+// would be a gap. An hour with no trade has the close of the one
+// before, and only the last hoursKept are kept. An exchange that has
+// no hours of the product gives a series of none. A call that fails
+// ends the asking, and the hours read till then come with its error.
 func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, now time.Time) (store.Series, error) {
 	open := now.UTC().Truncate(time.Hour)
 	first := open.Add(-hoursKept * time.Hour)
@@ -57,6 +60,10 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 		from = kept.Day(n)
 	}
 	most := time.Duration(v.most) * time.Hour
+	if newest := open.Add(-most); v.recent && from.Before(newest) {
+		from = newest
+		clear(closes)
+	}
 	for t := from; t.Before(open); t = t.Add(most) {
 		to := t.Add(most)
 		if to.After(open) {
@@ -82,6 +89,95 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 		}
 	}
 	return hourly(closes)
+}
+
+// hoursDue is the places of a venue that gives only its recent hours
+// whose hours a collection asks for, see venue.recent. First those whose
+// hours kept would lose an hour if not asked now, the oldest first,
+// then those whose range of the last 24 hours, in ticks, could hold a
+// move that stands out, see mostHour, if their hours were not asked yet
+// today, the most first, and then those with none kept, or whose hours
+// kept end before the venue's recent ones. As many are asked as calls
+// of the venue fit in room beside its call for every product's range,
+// one at least: the collection then waits no longer for them, or a call
+// longer when it has no room, and the rest are asked at the
+// collections after.
+func (v venue) hoursDue(places []store.Place, kept map[string]store.Series, ticks map[string]tick, now time.Time, room time.Duration) map[string]bool {
+	open := now.UTC().Truncate(time.Hour)
+	newest := open.Add(-time.Duration(v.most) * time.Hour)
+	today := day(open)
+	type ask struct {
+		key  string
+		rank int
+		by   float64
+	}
+	var asks []ask
+	for _, p := range places {
+		h := kept[hoursKey(p)]
+		var end time.Time
+		if n := len(h.Values); n > 0 && h.Step == time.Hour {
+			end = h.Day(n)
+		}
+		t := ticks[p.Subject]
+		switch {
+		case end.IsZero() || end.Before(newest):
+			asks = append(asks, ask{key: p.Key(), rank: 2, by: float64(end.Unix())})
+		case end.Before(newest.Add(24 * time.Hour)):
+			asks = append(asks, ask{key: p.Key(), rank: 0, by: float64(end.Unix())})
+		case end.Before(today):
+			if most := mostHour(h, t.low, t.high, today); most >= priceBar {
+				asks = append(asks, ask{key: p.Key(), rank: 1, by: -most})
+			}
+		}
+	}
+	slices.SortStableFunc(asks, func(a, b ask) int {
+		if a.rank != b.rank {
+			return a.rank - b.rank
+		}
+		return cmp.Compare(a.by, b.by)
+	})
+	due := map[string]bool{}
+	for _, a := range asks[:min(len(asks), max(1, int(room/v.every)-1))] {
+		due[a.key] = true
+	}
+	return due
+}
+
+// mostHour is how strongly a move of an hour or of 4 hours could stand
+// out today in an asset whose price ranged from low to high in the last
+// 24 hours, by its hours kept h: no larger than the range, and as rare
+// at most as a move as large is in h. 0 when h holds fewer than
+// historyLeast days, as such a move counts by itself alone, short of
+// priceBar, or when the range is unknown.
+func mostHour(h store.Series, low, high float64, today time.Time) float64 {
+	if h.Step != time.Hour || len(h.Values) == 0 || !(low > 0) || !(high >= low) {
+		return 0
+	}
+	of := min(int(today.Sub(day(h.First))/(24*time.Hour)), year)
+	if of < historyLeast {
+		return 0
+	}
+	first := today.AddDate(0, 0, -year)
+	most := 0.0
+	for _, size := range []float64{high/low - 1, low/high - 1} {
+		if math.Abs(size) < leastMove {
+			continue
+		}
+		for _, span := range hourSpans {
+			seen := map[time.Time]bool{}
+			for j := span; j < len(h.Values); j++ {
+				d := day(h.Day(j))
+				if d.Before(first) || !d.Before(today) {
+					continue
+				}
+				if c, ok := change(h.Values, j, span); ok && (c > 0) == (size > 0) && math.Abs(c) >= math.Abs(size) {
+					seen[d] = true
+				}
+			}
+			most = max(most, math.Log10(float64(of)/float64(len(seen)+1))+min(math.Abs(size), 1))
+		}
+	}
+	return most
 }
 
 // hourly is the closes by their hour as a series from the first to the

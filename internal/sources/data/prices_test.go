@@ -45,6 +45,13 @@ func readVenue(t *testing.T, a *apis, st site, now time.Time, m *store.Map) (sou
 // readSeen is readVenue with the items told already, seen.
 func readSeen(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen func(id string) bool) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readRoom(t, a, st, now, m, seen, 0)
+}
+
+// readRoom is readSeen with the time the collection's slowest other
+// source takes, room.
+func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
@@ -59,7 +66,7 @@ func readSeen(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen 
 	a.mu.Lock()
 	before := len(a.asked)
 	a.mu.Unlock()
-	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Seen: seen}
+	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Seen: seen, Room: room}
 	res, err := r.Read(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +78,17 @@ func readSeen(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen 
 
 // candleCalls is how many of the addresses asked an exchange for
 // candles.
+// hourCalls is how many calls of asked are for hourly candles.
+func hourCalls(asked []string) int {
+	n := 0
+	for _, a := range asked {
+		if strings.Contains(a, "granularity=3600") || strings.Contains(a, "interval=60&") || strings.HasSuffix(a, "interval=60") {
+			n++
+		}
+	}
+	return n
+}
+
 func candleCalls(asked []string) int {
 	n := 0
 	for _, a := range asked {
@@ -454,10 +472,11 @@ func FuzzPriceAnswers(f *testing.F) {
 				}
 			}
 		}
-		if opens, err := krakenOpens(doc); err == nil {
-			for name, x := range opens {
-				if !product.MatchString(name) || !(x > 0) || x > maxValue {
-					t.Fatalf("open %s %v", name, x)
+		if ticks, err := krakenTicks(doc); err == nil {
+			for name, x := range ticks {
+				ok := func(v float64) bool { return v == 0 || v > 0 && v <= maxValue }
+				if !product.MatchString(name) || !ok(x.open) || !ok(x.low) || !ok(x.high) || x.low > x.high {
+					t.Fatalf("tick %s %+v", name, x)
 				}
 			}
 		}
@@ -499,7 +518,9 @@ func mustJSON(t *testing.T, v any) []byte {
 // history: it gives only an asset's newest 720 days, so the first read
 // asks once an asset and starts there. A day later its ticker says what
 // every asset opened at today, yesterday's close, in one call, and no
-// asset asks for candles. When that call fails, each asks for its own.
+// asset asks for its days. When that call fails, each asks for its own.
+// Its hours, only its newest 720, are asked a few a collection, as many
+// as fit in the time the slowest other source takes, one at least.
 func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
@@ -516,11 +537,16 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 			t.Errorf("%s: %+v, %d days to %s", p.Name, p, len(s.Values), s.Day(len(s.Values)-1))
 		}
 	}
-	if calls := candleCalls(asked); calls != len(m.Places) || len(asked) != calls+6 {
-		t.Errorf("%d calls for candles of %d assets, %d in all: %v", calls, len(m.Places), len(asked), asked)
+	hours := hourCalls(asked)
+	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != 1 || len(asked) != days+hours+7 {
+		t.Errorf("%d calls for days of %d assets, %d for hours, %d in all: %v", days, len(m.Places), hours, len(asked), asked)
 	}
-	if slices.Max(waits) != time.Duration(len(m.Places)-1)*kraken.venue.every {
-		t.Errorf("waits up to %s for %d calls", slices.Max(waits), len(m.Places))
+	aave := m.Places[0]
+	if h := m.Series[hoursKey(aave)]; aave.Name != "AAVE" || len(h.Values) < 600 || !h.Day(len(h.Values)).Equal(pricesAt.Truncate(time.Hour)) {
+		t.Errorf("%s's hours: %d to %s", aave.Name, len(h.Values), h.Day(len(h.Values)))
+	}
+	if slices.Max(waits) != time.Duration(len(m.Places)+1)*kraken.venue.every {
+		t.Errorf("waits up to %s for %d calls", slices.Max(waits), len(m.Places)+2)
 	}
 	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && it.URL == "https://www.kraken.com/convert/eth/usd" }) {
 		t.Errorf("ETH's low is not told: %+v", res.Items)
@@ -528,20 +554,26 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 
 	next := pricesAt.AddDate(0, 0, 1)
 	day, asked, _ := readVenue(t, a, kraken, next, m)
-	if len(asked) != 1 || !strings.HasPrefix(asked[0], krakenTicker+"?pair=") {
+	if len(asked) != 2 || !strings.HasPrefix(asked[0], krakenTicker+"?pair=") || !strings.Contains(asked[1], "pair=AERO%2FUSD&interval=60&since=") {
 		t.Fatalf("the next day asked %v", asked)
 	}
 	s := day.Map.Series[eth]
 	if n := len(s.Values); !s.Day(n-1).Equal(last.AddDate(0, 0, 1)) || s.Values[n-1] != 1435.43 {
 		t.Errorf("ETH's 18 December is %v on %s", s.Values[n-1], s.Day(n-1))
 	}
+	// With room for 4 calls, the ticker and 3 assets with no hours kept.
+	_, asked, _ = readRoom(t, a, kraken, next, day.Map, nil, 4*kraken.venue.every)
+	if hourCalls(asked) != 3 || len(asked) != 4 {
+		t.Errorf("with room for 4, the next day asked %v", asked)
+	}
 
 	a.mu.Lock()
 	a.broken = map[string]int{asked[0]: http.StatusBadGateway}
 	a.mu.Unlock()
+	// The asset whose hours are asked takes its day from them.
 	_, asked, _ = readVenue(t, a, kraken, next, m)
-	if calls := candleCalls(asked); calls != len(m.Places) {
-		t.Errorf("with the ticker down, %d calls for candles of %d assets", calls, len(m.Places))
+	if calls := candleCalls(asked) - hourCalls(asked); calls != len(m.Places)-1 || hourCalls(asked) != 1 {
+		t.Errorf("with the ticker down, %d calls for days of %d assets, %d for hours", calls, len(m.Places), hourCalls(asked))
 	}
 
 	// Kraken refuses the whole list for one pair it no longer knows: the
@@ -551,7 +583,7 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	a.broken, a.refused = nil, map[string]string{asked[0]: `{"error":["EQuery:Unknown asset pair"]}`}
 	a.mu.Unlock()
 	refused, asked, _ := readVenue(t, a, kraken, next, m)
-	if calls := candleCalls(asked); calls != len(m.Places) || refused.Map.Mapped != -1 {
+	if calls := candleCalls(asked) - hourCalls(asked); calls != len(m.Places)-1 || refused.Map.Mapped != -1 {
 		t.Errorf("with a pair refused, %d calls for candles of %d assets, mapped at %d", calls, len(m.Places), refused.Map.Mapped)
 	}
 	_, asked, _ = readVenue(t, a, kraken, next, refused.Map)

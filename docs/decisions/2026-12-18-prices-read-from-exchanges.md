@@ -391,3 +391,84 @@ prices. Coinbase's map as Sources reads it, five runs each:
 Read whole, as before, it would have been 60 ms. A build without the
 hours removes them from the map, so going to such a build on Updates
 and back reads the year of hours again.
+
+## Later: Kraken's hours
+
+Asked for on 19 December 2026, after the hours of Coinbase: the user
+asked why Kraken gives no hours, and pointed out that Collect runs
+several times a day, every day, so Kraken's hours can be kept as they
+come, a few a Collect, rather than all of them at one.
+
+- Kraken gives only its newest 720 hours, 30 days, one call an asset
+  at a second apart, 53 assets. Its ticker, one call for every pair,
+  gives each pair's lowest and highest price of the last 24 hours,
+  checked on 19 December 2026, `l` and `h`, the second of each.
+- A move of an hour or 4 hours is no larger than the range of the 24
+  hours it lies in, and as rare at most as a move as large was in the
+  hours kept. Measured on 39 assets both exchanges list, every 6 hours
+  over the 29 days to 19 December 2026, 117 times, with a year of
+  Binance's hours, since Coinbase was down for maintenance that hour:
+
+  | assets of 39 a Collect could ask | mean | most |
+  | --- | ---: | ---: |
+  | a range of 5 % or more | 24.7 | 37 |
+  | a range that could hold a move standing 2.5 | 10.7 | 29 |
+
+### Five simulations
+
+1. **Fewest calls: one asset a Collect, the oldest.** The hours stay
+   whole, about a call a Collect, but a move is read up to a month
+   after it, long after the brief it was news for.
+2. **Freshest: every asset every Collect.** Every move is read the
+   Collect after it, at 53 s a Collect, what the user asked to avoid.
+3. **The ticker's range: assets that moved 5 %.** One call more, the
+   ticker, tells which assets could hold a move, but 25 of 39 do on a
+   usual day, so it saves half the calls.
+4. **The ticker's range against each asset's own year.** Only assets
+   whose range could hold a move rare for them ask, about 11 of 39,
+   each once a day, as Coinbase's hours come once a day. As many ask a
+   Collect as fit in the time the slowest source on another host takes,
+   less what the other sources on Kraken's host take, the room, and the
+   rest at the next Collects.
+5. **Shared with the gap between exchanges.** That site reads Kraken's
+   newest 720 hours of the 6 assets traded enough each Collect already.
+   Its hours would cost nothing more, but two sites would write one
+   map, and only 6 of 53 assets have them.
+
+### What converges
+
+- (4), with the hours kept whole by (1): an asset's hours are asked
+  first when they would lose an hour if not asked now, then when its
+  range could hold a move that stands out and its hours were not asked
+  yet today, the most first, then when none are kept, oldest first.
+  `hoursDue` in `hours.go`, `venue.recent` on Kraken.
+- The room is the collection's to know, `sources.Request.Room`, from
+  the times its health keeps, the median of each source's, so one
+  first read does not widen it. Kraken's host is paced as one, so the
+  sources on it are counted against it. One call at least, so the
+  hours fill when there is no room. Not a number of calls written in
+  the code.
+- Hours kept that end before Kraken's newest 720 are left, since the
+  hour after the gap would read as a move. A Collect after a month
+  without one starts each asset's hours again.
+- Kraken's hours tell nothing until 90 days are kept, as for every
+  price, and count fully after a year. The first fill takes about 52
+  Collects at one call each, well inside those 90 days.
+- Dropped: (1) alone and (2), by their own measure, (3), which saves too
+  little, and (5), which shares state between sites for 6 assets.
+
+### What follows
+
+Measured from the cloud on 19 December 2026, Kraken read as a Collect
+reads it, the calls to Kraken counted, one run each:
+
+| Kraken read, 52 assets | calls | time (s) |
+| --- | ---: | ---: |
+| first, the whole history | 56 | 54.8 |
+| again, no room | 2 | 2.0 |
+| again, 4 s of room, twice | 4 | 4.0 |
+
+Before, a Collect the same day asked Kraken nothing, and a day after
+the last one call, 0.03 to 0.15 s, see Later: Kraken. Kraken's map
+grows by its hours, about 0.4 MB after 30 days and 3.5 MB after a
+year, as Coinbase's did.
