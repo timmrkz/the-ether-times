@@ -128,10 +128,12 @@ func startedAt(brief, headline string, out bool) string {
 // outside the sites of leave, and gives what the pages it takes point
 // at: a source a kind knows from its link, or a site to ask, each
 // pointed at enough to suggest, and named with the search's key. A
-// search is noted in probed as asked once it was answered, and kept in
-// res.searches with what it gave, failed or not. It stops at the first
-// search the month or a missing key refuses, and counts what it
-// searched and spent in res.
+// search Exa answered is written to the store as asked at once, see
+// answered, and so is one whose answer could not be read, since Exa was
+// paid for it. One that failed before it was answered is kept in
+// res.searches with why, and asked again by the next run. It stops at
+// the first search the month or a missing key refuses, and counts what
+// it searched and spent in res.
 func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, have []store.Source, leave []string, probed map[string]time.Time, res *Result, told func(Progress)) Found {
 	var out Found
 	if f.Keys == nil || f.Budgets == nil || len(ask) == 0 {
@@ -142,7 +144,9 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 	enough := k.enough()
 	// search asks Exa with words in a's window, and says whether the run
 	// goes on: a missing key or a month spent stops it.
-	search := func(a asking, words string) ([]sources.Origin, error, bool) {
+	// paid says Exa answered and was paid, whether its answer could be
+	// read or not.
+	search := func(a asking, words string) (got []sources.Origin, paid bool, err error, goes bool) {
 		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, words, a.from, a.to, leave)
 		res.Spent += cost
 		switch {
@@ -151,7 +155,7 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		case errors.Is(err, store.ErrOverBudget):
 			res.Unasked = store.SearchSpent
 		}
-		return got, err, res.Unasked == "" && ctx.Err() == nil
+		return got, err == nil || cost > 0, err, res.Unasked == "" && ctx.Err() == nil
 	}
 	// point takes the pages of got a's search keeps, and what each points
 	// at.
@@ -194,10 +198,7 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if ctx.Err() != nil || *m == nil {
 			break
 		}
-		got, err, goes := search(a, words)
-		if !goes {
-			break
-		}
+		got, paid, err, goes := search(a, words)
 		kept := a.search()
 		kept.Pages = len(got)
 		if words != a.words {
@@ -207,16 +208,24 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 			kept.Maker = maker
 		}
 		if err != nil {
-			// A search that failed is asked again by the next run, and
-			// Searches says why it failed.
-			res.fail(ByExa, err)
 			kept.Pages, kept.Failed = 0, err.Error()
-			res.searches = append(res.searches, kept)
+		}
+		if paid {
+			f.answered(originKey(a.story), kept, probed, res)
+		}
+		if !goes {
+			break
+		}
+		if err != nil {
+			// Searches says why it failed. One that failed before Exa
+			// answered is asked again by the next run.
+			res.fail(ByExa, err)
+			if !paid {
+				res.searches = append(res.searches, kept)
+			}
 			continue
 		}
-		res.searches = append(res.searches, kept)
 		res.Searched++
-		probed[originKey(a.story)] = f.Store.Now()
 		why := a.why
 		if a.way == store.SearchHome {
 			got = f.home(ctx, m, a.made, got, func(link string) bool { return followed[siteOf(link)] }, res)
@@ -236,4 +245,27 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		told(Progress{Step: StepExa, Done: len(ask), Total: len(ask)})
 	}
 	return out
+}
+
+// answered notes a search Exa answered, s by its key in Data.Looked, as
+// asked, and writes it to the store at once, with what it gave for
+// Searches. A run cut short, by a stop or by the app quitting, so never
+// pays for it again, issue 219: it was written only as the run ended. A
+// note the run takes back as it ends, see Find, is taken out again then.
+func (f *Finder) answered(key string, s store.Search, probed map[string]time.Time, res *Result) {
+	at := f.Store.Now()
+	probed[key] = at
+	res.searches = append(res.searches, s)
+	res.written = append(res.written, key)
+	err := f.Store.Update(func(d *store.Data) error {
+		if d.Looked == nil {
+			d.Looked = map[string]time.Time{}
+		}
+		d.Looked[key] = at
+		d.Asked(s, at)
+		return nil
+	})
+	if err != nil {
+		res.Errors = append(res.Errors, err)
+	}
 }

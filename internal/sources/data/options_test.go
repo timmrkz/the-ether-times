@@ -181,10 +181,10 @@ func TestTheOptionsVenuesTellOnlyWhatPassesTheBar(t *testing.T) {
 		}
 	}
 	want := []string{
-		"2026-06-08 CallPut jumps to $13.9 million in a week in options volume on Ethereum and its layer 2s, 14 times its usual week",
-		"2026-08-26 CallPut jumps to $50.3 million in a week in options volume on Ethereum and its layer 2s, 6 times its usual week",
-		"2026-08-26 Panoptic V2 jumps to $11.3 million in a week in options volume on Ethereum and its layer 2s, 6 times its usual week",
-		"2026-11-29 CallPut jumps to $20.6 million in a week in options volume on Ethereum and its layer 2s, 5 times its usual week",
+		"2026-06-08 CallPut jumps to $13.9 million in a week in options volume on Ethereum and its layer 2s",
+		"2026-08-26 CallPut jumps to $50.3 million in a week in options volume on Ethereum and its layer 2s",
+		"2026-08-26 Panoptic V2 jumps to $11.3 million in a week in options volume on Ethereum and its layer 2s",
+		"2026-11-29 CallPut jumps to $20.6 million in a week in options volume on Ethereum and its layer 2s",
 	}
 	if byRules < 365 || !slices.Equal(titles, want) || moves != 0 {
 		t.Errorf("in the year the rules told %d, the bar let %q through, want %q, and %d week's moves were brought", byRules, titles, want, moves)
@@ -210,7 +210,13 @@ func TestAnOptionsVenueThatPassesTheLeaderIsTold(t *testing.T) {
 	got := boards[0].Leaders("https://defillama.com", time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC))
 	told := false
 	for _, f := range got {
-		told = told || strings.HasPrefix(f.item.Title, "Newcomer Options passes Derive V3 Options to lead options volume on Ethereum") && f.item.Stands >= llamaOptionsBar
+		told = told || strings.HasPrefix(f.item.Title, "Newcomer Options passes Derive V3 Options to lead options volume on Ethereum") && f.item.Stands >= llamaOptionsBar &&
+			f.item.URL == "https://defillama.com/protocol/newcomer-options"
+		// A venue's row may join several listings, a total no page of
+		// DefiLlama shows, so its finding says the sum is the app's.
+		if !strings.Contains(f.item.Text, " A venue DefiLlama lists more than once is the app's own sum of its listings, a total no page of DefiLlama shows.") {
+			t.Errorf("%q does not say a venue's total may be the app's: %s", f.item.Title, f.item.Text)
+		}
 		if strings.Contains(f.item.Text, "Elsewhere") || strings.Contains(f.item.Text, "Nowhere") {
 			t.Errorf("a venue also on Solana, or on no chain, is told of: %s", f.item.Text)
 		}
@@ -263,9 +269,9 @@ func TestAVenuesWeekThatJumpsIsTold(t *testing.T) {
 		want  string
 	}{
 		{"five times its usual week", 10e6, row{Name: "Up", Month: 12e6 + 23e6/7*2, MonthBefore: 8e6, Week: 12e6, WeekBefore: 2e6},
-			"Up jumps to $12 million in a week in options, 6 times its usual week"},
+			"Up jumps to $12 million in a week in options"},
 		{"from nothing", 10e6, row{Name: "Up", Month: 11e6, MonthBefore: 0, Week: 11e6},
-			"Up jumps to $11 million in a week in options, over 100 times its usual week"},
+			"Up jumps to $11 million in a week in options"},
 		{"under the board's Jump", 10e6, row{Name: "Up", Month: 9e6, Week: 9e6}, ""},
 		{"only four times its usual week", 10e6, row{Name: "Up", Month: 12e6 + 23e6/7*3, MonthBefore: 12e6, Week: 12e6, WeekBefore: 3e6}, ""},
 		{"on a board with no Jump", 0, row{Name: "Up", Month: 11e6, Week: 11e6}, ""},

@@ -272,3 +272,29 @@ requests until this one is merged, drops them when it writes
 `ethertimes.json`, so the searches it kept, with their pages, start
 again from the built-in list.
 
+
+## Later: a search paid for once
+
+A run noted the searches Exa answered only as it ended, so a run the
+app quit in noted none of its paid searches and the next run paid for
+them again. And a search Exa answered with something that could not be
+read was asked again by every run, paid each time.
+
+- A search Exa answered is written to `ethertimes.json` the moment it is
+  answered, in `Data.Looked` and in `Data.Searches` with what it gave,
+  `Finder.answered`. One whose answer could not be read counts as
+  asked, since Exa was paid for it, and Searches says why it failed.
+- One that failed before Exa answered, which costs nothing, is asked
+  again by the next run, as before.
+- A run stopped by hand still takes back a story whose site Exa named
+  was not asked yet, so the next run asks it again, see
+  `TestAStopBeforeExasSiteIsAskedAsksTheStoryAgain`. As it ends it puts
+  back what Looked held of that search before the run. A quit never
+  reaches that end, so the search stays asked and the site it named is
+  not asked, which costs a site rather than a search.
+- A stop by hand that lands after Exa answered and before the run
+  follows the pages it gave leaves the search asked too, and its pages
+  unread, see `TestAStopAsExaAnswersLeavesTheSearchAsked`. Taken back,
+  the next run would pay Exa a second time for the same answer, and the
+  stop has a window of microseconds there. So it costs what the pages
+  would have named, as a quit does.
