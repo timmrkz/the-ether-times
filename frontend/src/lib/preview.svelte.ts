@@ -1,10 +1,12 @@
 // The brief as Preview shows it, the email itself with its checks, and
 // the test email and Publish, see internal/review's Preview and
-// cmd/ethertimes-app/briefing.go. Read when the preview opens and after
-// every act while it is open, and told again by the Go side as each
-// check that asks the model or the web comes back.
+// cmd/ethertimes-app/briefing.go. Read when the preview opens, and told
+// again by the Go side while it is open, when an act or the work on the
+// stories changed the email, and as each check that asks the model or
+// the web comes back. It was read again for every Today told, as each
+// story was judged or drafted too, which issue 225 took away.
 
-import { api, errorText, onPreview, onToday, type Preview } from "./api";
+import { api, errorText, onPreview, type Preview } from "./api";
 import { threadState, type ThreadState } from "./brief";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
@@ -70,8 +72,9 @@ class PreviewState {
     }
   }
 
-  // A ticket on every read, so an answer older than one shown is
-  // dropped, see the interface skill.
+  // A ticket on Publish and Post again, whose answers carry no count of
+  // their own, so one older than a preview told meanwhile is dropped,
+  // see the interface skill. A read is kept by its count, see older.
   private asked = 0;
 
   constructor() {
@@ -80,15 +83,30 @@ class PreviewState {
     // land. With an earlier brief on Today it is not the one shown, so it
     // is dropped, and the email in the pane stays the brief's own.
     onPreview((p) => {
-      if (p.brief !== today.now?.brief) return;
+      if (p.brief !== today.now?.brief || this.older(p)) return;
       this.asked++;
       this.stopped(this.now, p);
       this.now = p;
       if (!this.reposting && !threadState(p.threads)?.posting) this.again = "";
     });
-    onToday(() => {
-      if (today.previewing) this.load();
-    });
+  }
+
+  // watch tells the Go side the preview opened, or gave way, see
+  // EtherTimes.Previewing. Each saying is counted, so one that comes
+  // late is not taken over a later one.
+  // It counts from the clock, so a page loaded again, with the Go side
+  // still running, counts on from where the page before it stood.
+  private said = 0;
+  watch(on: boolean) {
+    this.said = Math.max(this.said + 1, Date.now());
+    void api.previewing(on, this.said).catch(() => {});
+  }
+
+  // older says p was made before the preview shown, see Preview's made:
+  // told and read answers reach the window by separate ways, so either
+  // may come last.
+  private older(p: Preview): boolean {
+    return (p.made ?? 0) > 0 && (p.made ?? 0) < (this.now?.made ?? 0);
   }
 
   // copy puts the subject or the email of the brief on the clipboard,
@@ -124,13 +142,13 @@ class PreviewState {
     }
   }
 
-  // load reads the preview, which starts the checks on what changed.
+  // load reads the preview, which starts the checks on what changed. The
+  // answer is shown unless a newer preview came meanwhile, see older.
   load(): Promise<Preview | null> {
-    const ticket = ++this.asked;
     return api
       .preview()
       .then((p) => {
-        if (ticket === this.asked) this.now = p;
+        if (!this.older(p)) this.now = p;
         return p;
       })
       .catch((e) => {

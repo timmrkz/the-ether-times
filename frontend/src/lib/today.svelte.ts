@@ -114,12 +114,16 @@ class TodayState {
   // take shows Today as the Go side says it is, and the open story with
   // it, since a judgement or an act may have changed what its pane says.
   // told is a Today the Go side told by itself, for a story judged or
-  // drafted, or after an act whose answer comes too: the open story is
-  // read again only when what Today says of it changed, see storyKey.
+  // drafted, or work that ended, an act's own being its answer alone: the
+  // open story is read again only when what Today says of it changed,
+  // see storyKey.
   take(t: Today, told = false) {
     // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.
     if ((t.view ?? 0) < this.view) return;
+    // A Today made before the one shown, told during a collection and
+    // come after an act's answer, is older than it, and dropped.
+    if ((t.view ?? 0) === this.view && (t.made ?? 0) < (this.now?.made ?? 0)) return;
     this.view = t.view ?? 0;
     this.asked++;
     const before = this.now;
@@ -131,8 +135,9 @@ class TodayState {
 
   // gone goes on from the story open that left the list, a story of
   // Tim's own removed or taken back, to the story that took its place, as
-  // an act does, see act: Today told of the act may come before its
-  // answer does. With nothing left in its list the story closes.
+  // an act does, see act: a story left as it came is taken back with
+  // Today told and no answer, and Z may take back the act that added it.
+  // With nothing left in its list the story closes.
   private gone(before: Today | null, id: string) {
     const next = before ? after(before, this.now!, id) : id;
     if (next !== id) this.show(next);

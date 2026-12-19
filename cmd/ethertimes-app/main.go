@@ -377,6 +377,11 @@ type EtherTimes struct {
 	// stands in for the web when a test sets it.
 	checking checking
 	getLink  func(ctx context.Context, link string) error
+	// previewed is the email in Preview as the window last had it, see
+	// previewAgain.
+	previewed previewed
+	// todayMade counts the Todays made for the window, see Today.
+	todayMade made
 	// service is the newsletter service, Kit unless a test hands in its
 	// own, and publishing the publisher made from it once.
 	publishOnce sync.Once

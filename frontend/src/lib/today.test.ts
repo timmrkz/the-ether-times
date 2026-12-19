@@ -41,6 +41,7 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
   next: "",
   earlier: false,
   view: 0,
+  made: 0,
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
