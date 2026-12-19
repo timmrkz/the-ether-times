@@ -688,15 +688,19 @@
        With less room than --at, where the list would get narrower than
        that, the pane stops taking room from the list and lies over it,
        as wide as it was there, as Speaker Trail's People does and as Tim
-       asked on 19 December 2026, and over the whole of it once the room
-       is narrower than the pane. --beside is 1 while it stands beside the
+       asked on 19 December 2026. Once the list would show less than
+       --list-glimpse beside it, a strip too narrow to pick a story from,
+       it lies over the whole of the room, from the rail's edge, as Tim
+       asked the same evening. --beside is 1 while it stands beside the
        list and 0 while it lies over it. Both are worked out here once,
        see @property below, so every part reads the same numbers. */
     --room: calc(100dvw - var(--rail));
     --list-least: 40em;
+    --list-glimpse: 12em;
     --at: calc(var(--list-least) / (1 - var(--share)));
     --beside: max(0, sign(var(--room) - var(--at)));
-    --pane-w: round(down, min(var(--room), max(var(--room) * var(--share), var(--at) * var(--share))), 1px);
+    --over: min(var(--room), max(var(--room) * var(--share), var(--at) * var(--share)));
+    --pane-w: round(down, calc(var(--over) + (var(--room) - var(--over)) * max(0, sign(var(--list-glimpse) - (var(--room) - var(--over))))), 1px);
   }
 
   /* Typed, so each is worked out once on .today, its em from .today's
