@@ -1965,3 +1965,54 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 		t.Errorf("research set aside shows %+v, %v", s.Research, err)
 	}
 }
+
+// busyDay fills b as a busy day of Tim's fills a brief, his of 18
+// December 2026: 343 stories of 810 items, about 2.4 MB on the disk,
+// 10 of them in the brief with their drafts, 20 queued and the rest in
+// Rejected by their scores.
+func busyDay(b *store.Brief, at time.Time) {
+	for i := range 343 {
+		id := fmt.Sprint("s", i)
+		s := store.Story{ID: id, Headline: "A story " + id, Section: "protocol", Judged: "j", Score: 1 + i%5}
+		for k := range 1 + i%4 {
+			it := store.Item{ID: fmt.Sprint(id, "i", k), URL: fmt.Sprintf("https://a.example/%s/%d", id, k), Title: "An item about " + id, Text: strings.Repeat("words of the item ", 145), At: at, Kind: "post"}
+			b.Items = append(b.Items, it)
+			s.Items = append(s.Items, it.ID)
+		}
+		switch {
+		case i < 10:
+			s.State = store.StateAccept
+			s.Drafts = []store.Draft{{Headline: "Headline " + id, Blurb: strings.Repeat("a blurb word ", 30)}}
+			b.Order = append(b.Order, id)
+		case i < 30:
+			s.State = store.StateQueued
+		}
+		b.Stories = append(b.Stories, s)
+	}
+}
+
+// BenchmarkTodayOfABusyDay times Today of a brief as busy as Tim's
+// busiest, which the window is told after every act and as each story
+// is judged or drafted, see issue 225.
+func BenchmarkTodayOfABusyDay(bm *testing.B) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		bm.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		bm.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		busyDay(b, now)
+		return nil
+	}); err != nil {
+		bm.Fatal(err)
+	}
+	r := &Review{Store: st}
+	for bm.Loop() {
+		if _, err := r.Today(b.ID); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}

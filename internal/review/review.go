@@ -69,11 +69,15 @@ type book struct {
 // and Redo to reach it, and whether any can: 0 for a brief that has not
 // gone out, the line Publish logged for one that did, since what was done
 // before it stays as it went, and none while the brief is still on its
-// way and that line is not written yet. Called with r.mu held.
-func (r *Review) after(brief string, bk *book) (int64, bool, error) {
-	b, err := r.Store.Brief(brief)
-	if err != nil {
-		return 0, false, err
+// way and that line is not written yet. b is the brief as the caller
+// read it, nil to read it here. Called with r.mu held.
+func (r *Review) after(brief string, b *store.Brief, bk *book) (int64, bool, error) {
+	if b == nil {
+		read, err := r.Store.Brief(brief)
+		if err != nil {
+			return 0, false, err
+		}
+		b = &read
 	}
 	if !b.Out() {
 		return 0, true, nil
@@ -99,12 +103,12 @@ func (r *Review) after(brief string, bk *book) (int64, bool, error) {
 }
 
 // reach is the acts done and undone on brief that Undo and Redo reach,
-// see after. Called with r.mu held.
-func (r *Review) reach(brief string) (bk *book, undo, redo bool, err error) {
+// see after, which b is handed to. Called with r.mu held.
+func (r *Review) reach(brief string, b *store.Brief) (bk *book, undo, redo bool, err error) {
 	if bk, err = r.bookOf(brief); err != nil {
 		return nil, false, false, err
 	}
-	from, ok, err := r.after(brief, bk)
+	from, ok, err := r.after(brief, b, bk)
 	if err != nil || !ok {
 		return bk, false, false, err
 	}
@@ -1064,7 +1068,7 @@ func (r *Review) step(brief string, undo bool) (Step, error) {
 
 // stepHeld is step, called with r.mu held.
 func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
-	bk, canUndo, canRedo, err := r.reach(brief)
+	bk, canUndo, canRedo, err := r.reach(brief, nil)
 	if err != nil {
 		return Step{}, err
 	}
@@ -1139,9 +1143,16 @@ func ownPlace(b *store.Brief, d store.Decision, m mark) mark {
 
 // Steps says whether brief has an act to undo and one to redo.
 func (r *Review) Steps(brief string) (undo, redo bool, err error) {
+	return r.stepsOf(brief, nil)
+}
+
+// stepsOf is Steps of the brief b as the caller read it, so Today reads
+// the brief once, not twice, see issue 225: a busy day's brief is
+// 2.4 MB to read and decode.
+func (r *Review) stepsOf(brief string, b *store.Brief) (undo, redo bool, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	_, undo, redo, err = r.reach(brief)
+	_, undo, redo, err = r.reach(brief, b)
 	return undo, redo, err
 }
 

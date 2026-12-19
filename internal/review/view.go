@@ -158,7 +158,7 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Cap, t.Drafts = thebrief.CapOf(d, &b), stories.DraftsWanted(d.Int(stories.VariantsSetting))
 		t.Least, t.Most = d.Int(stories.StoryCountMin), d.Int(stories.StoryCountMax)
 	})
-	t.Undo, t.Redo, err = r.Steps(brief)
+	t.Undo, t.Redo, err = r.stepsOf(brief, &b)
 	if err != nil {
 		return Today{}, err
 	}
