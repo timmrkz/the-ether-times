@@ -148,19 +148,15 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	if err := l.mend(); err != nil {
+	size, err := l.mend()
+	if err != nil {
 		return Decision{}, err
 	}
 	f, err := l.files.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return Decision{}, err
 	}
-	var size int64
-	info, err := f.Stat()
-	if err == nil {
-		size = info.Size()
-		_, err = f.Write(append(line, '\n'))
-	}
+	_, err = f.Write(append(line, '\n'))
 	if err == nil {
 		err = f.Sync()
 	}
@@ -199,35 +195,37 @@ func (l *Log) unwrite(size int64) {
 // so the next line starts on a line of its own. Appended to, the piece
 // would have joined the next line into one nobody can read, and every
 // read after it would have failed. The piece was never a decision: the
-// Append that wrote it did not return it.
-func (l *Log) mend() error {
+// Append that wrote it did not return it. It gives the size of the log
+// mended, where the next line starts.
+func (l *Log) mend() (int64, error) {
 	f, err := l.files.OpenFile(l.path, os.O_RDWR, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return 0, nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || info.Size() == 0 {
-		return err
+		return 0, err
 	}
 	last := make([]byte, 1)
 	if _, err := f.ReadAt(last, info.Size()-1); err != nil {
-		return err
+		return 0, err
 	}
 	if last[0] == '\n' {
-		return nil
+		return info.Size(), nil
 	}
 	raw, err := afero.ReadFile(l.files, l.path)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if err := f.Truncate(int64(bytes.LastIndexByte(raw, '\n') + 1)); err != nil {
-		return err
+	size := int64(bytes.LastIndexByte(raw, '\n') + 1)
+	if err := f.Truncate(size); err != nil {
+		return 0, err
 	}
-	return f.Sync()
+	return size, f.Sync()
 }
 
 // Undo appends a line that takes back the line seq, with a note of why if
