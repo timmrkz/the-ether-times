@@ -230,4 +230,9 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 	if grouped(t, coinbase, aave) {
 		t.Error("ETH's and AAVE's falls became one story")
 	}
+	gap := price("d", 9, "gap/ETH-USD", "ETH", "https://www.coinbase.com/price/eth")
+	gap.Title = "ETH up to 3.0 % cheaper on Kraken than on Coinbase for 3 hours"
+	if !grouped(t, kraken, gap) {
+		t.Error("ETH's fall and the gap between exchanges beside it are two stories")
+	}
 }
