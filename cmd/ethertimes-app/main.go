@@ -114,6 +114,7 @@ func main() {
 	// collection and Find sources running at once never both spend the
 	// last of one, see collect.Budgets.
 	budgets := &collect.Budgets{Store: st.data}
+	svc.budgets = budgets
 	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets, Wait: collect.Sleep}
 	// New sources are found when Find sources is pressed, asking Exa
 	// where the stories of the briefs started, and only sites on the
@@ -136,12 +137,12 @@ func main() {
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
 	// A finding is carried through collect.Carried briefs, a week, so the
-	// app looks that far back for an act on it before it queues one, and
-	// a data story it queued goes back to Rejected after as many.
+	// app looks that far back for an act on it before it queues one.
 	svc.collecting.queue = func(brief string) (review.Queued, error) {
 		return svc.review.AutoQueue(brief, collect.Carried)
 	}
 	svc.collecting.changed = svc.storiesChanged
+	svc.collecting.handed = svc.sentFromSubstack
 	// A language model that arrives judges what waited for one.
 	svc.keeping.loaded = svc.collecting.modelHere
 	// What the Go side tells the window goes through Wails' events, once
@@ -319,8 +320,13 @@ type EtherTimes struct {
 	// model.
 	installSpeech   func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.SpeechModel, dir string) error
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
-	// clipboard stands in for the system's in tests, see copyText.
-	clipboard func(string) bool
+	// clipboard stands in for the system's in tests, see copyText, and
+	// richClipboard for its HTML, see copyRich.
+	clipboard     func(string) bool
+	richClipboard func(html, text string) bool
+	// substackFeed stands in for the publication's feed in tests, see
+	// MarkSent.
+	substackFeed publish.Finder
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
 	// redrafts are the stories Tim's Draft is writing now, see briefing.go.
@@ -369,6 +375,9 @@ type EtherTimes struct {
 	publishOnce sync.Once
 	service     publish.Service
 	publishing  *publish.Publisher
+	// budgets are the months of the paid APIs, held once for the app,
+	// and nil in a test that hands in none.
+	budgets *collect.Budgets
 	// xSign is the sign-in to X under way, see xsignin.go.
 	xSign xSigning
 }

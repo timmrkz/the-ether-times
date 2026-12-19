@@ -30,7 +30,7 @@ var ErrNoSpeechModel = errors.New("no speech model")
 
 // NoSpeechModelSaid is how the app says that the speech model is not
 // there, for a dictation.
-const NoSpeechModelSaid = "The speech model is not on this computer. Download it in the settings, under Speech model."
+const NoSpeechModelSaid = "The speech model is not on this Mac. Download it in Settings, under Speech model."
 
 // noSpeechModel is the speech model in dir that would not open, err. One
 // that is not there says so with the way to get it, the settings.

@@ -24,6 +24,15 @@ Their choices since, on the mockups of 17 December 2026:
 
 On 18 December: "Okay, let's start building that."
 
+On 19 December the user took X Premium's Plus plan for the account:
+"That means the character limit is gone and we have the formatting for
+the headlines available." So a story is posted whole, up to X's long
+limit, and cut to 280 only when X refuses a post as too long, which an
+account without the plan gets. The headline stays plain: X's API takes
+no bold or italic in a post, as far as could be found, since the long
+post's `note_tweet` field is only read, never written, and the
+formatting is the composer's alone.
+
 What was found on the code and on X as they are.
 
 - `internal/publish/` is the one writer of a brief's post, its step, its
@@ -54,7 +63,12 @@ What was found on the code and on X as they are.
   `twitter-text/config/v3.json`, read on 18 December 2026: 280 at most,
   one for every code point up to U+10FF and a few punctuation ranges,
   two for everything else, the three dots `…` included, and 23 for a
-  link, whatever its length.
+  link, whatever its length. An account with X Premium posts up to
+  25,000 through `POST /2/tweets`, as guides read on 19 December 2026
+  say, with no field to ask for it: the same call, refused as too long
+  for an account without the plan. docs.x.com could not be read from
+  where this was written, so the thread keeps each post's 280 form
+  beside it and falls back to it on that refusal.
 - Prices, from guides and not seen in X's console: $0.015 a post, $0.20
   a post with a link, $0.005 a post read. A brief of eight stories is
   nine posts, $0.135, about $4 a month, in the monthly X budget of
@@ -131,9 +145,10 @@ for the same parts as 1 and 3.
   each post written as asked before its call and with its ID after.
 - Only 1 names `Network` as an interface now. Casting each brief to
   Farcaster is designed beside this, so a second network is in sight,
-  and the interface costs little. Whether it comes in the second pull
-  request or waits for Farcaster is decided there, by whether the
-  publisher reads simpler with it.
+  and the interface costs little. It came in the publishing pull
+  request: `internal/publish/x` already imports `internal/publish`, so
+  the publisher can only reach X through an interface, and its tests
+  post on a fake network with no server.
 - The review asked for three alternatives the simulations did not draw:
   the thread in a file of its own beside `brief.json`, posting as a job
   of the queue, and finding a lost post by its place in the thread. The
@@ -165,8 +180,17 @@ It is built in four pull requests, each one self-contained:
    address, and the sign-in kept in a key file of its own,
    `keys.XPosting`, refreshed once when it runs out, the new pair kept
    before it is used. Nothing posts yet.
-3. Publishing: `Brief.Threads`, `Publisher.Share`, the setting that
-   turns it on, off by default, and the posts counted in the X budget.
+3. Publishing: `Brief.Threads`, `Publisher.Share` and `publish.Network`,
+   with the posts and the look ups counted in the X budget. No setting
+   turns it on: a brief is posted on X while X is connected in
+   Settings, and Remove there stops it, since a switch beside the
+   sign-in would say the same thing twice. Publish's box names the
+   account and the posts, so the one click that posts says so. Only a
+   brief sent now is posted by itself, at once. One scheduled keeps its
+   thread for Post again, by hand, since nothing runs on a timer, as
+   the user chose on 18 December 2026. Each post is kept long and
+   short, `ThreadPost.Short`, and the first refusal as too long posts
+   that post and every post after it short.
 4. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 
@@ -174,9 +198,10 @@ It is built in four pull requests, each one self-contained:
 
 - It costs about $4 a month in posts. A post looked for after its answer
   was lost costs a look up of the account and up to ten posts read,
-  $0.010 and $0.005 each, about $0.015 for a reply, since only the posts
-  made after the one it answers are read. These count in the X budget
-  too.
+  $0.010 and $0.005 each. The budget is charged the most, $0.06, since
+  how many posts X read is not counted. These count in the X budget
+  too, shared with collecting: a month collecting spent stops the
+  thread, which says so.
 - It buys every brief on X with no work by hand, story by story, each
   one liked, reposted and answered on its own.
 - A word in a blurb that X takes for a link, `ethereum.org`, makes that

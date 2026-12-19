@@ -54,8 +54,17 @@ export function stepWords(step: Step): string {
       return "Scheduled";
     case "sent":
       return "Sent";
+    case "email copied":
+      return "Email copied";
   }
   return "Not sent";
+}
+
+// placeWords names the places switched on, as the box Publish asks in
+// says them: "Kit", "Kit and Substack".
+export function placeWords(places: { kit: boolean; substack: boolean }): string {
+  const on = [places.kit && "Kit", places.substack && "Substack"].filter(Boolean);
+  return on.join(" and ");
 }
 
 // out says the brief went out or is on its way, so it is never sent

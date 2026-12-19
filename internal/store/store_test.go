@@ -481,6 +481,10 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		{XBudget, `1.5`},
 		{EditorialBrief, `"  "`},
 		{"no_such_setting", `1`},
+		{PublishSubstack, `"yes"`},
+		{SubstackAddress, `"http://theethertimes.substack.com"`},
+		{SubstackAddress, `"theethertimes.substack.com/p/one"`},
+		{SubstackAddress, `"localhost"`},
 	} {
 		if err := d.SetSetting(bad.key, json.RawMessage(bad.value), at); err == nil {
 			t.Errorf("%s took %s", bad.key, bad.value)
@@ -491,6 +495,54 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 	}
 	if _, kept := d.Settings["draft_variants"]; kept {
 		t.Error("a value equal to the default was kept as a change")
+	}
+}
+
+// A Substack address is kept as its host, however it was typed, so the
+// app builds every page and the feed from one form.
+func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
+	var d Data
+	d.fill()
+	for typed, want := range map[string]string{
+		"theethertimes.substack.com":            "theethertimes.substack.com",
+		" https://TheEtherTimes.substack.com/ ": "theethertimes.substack.com",
+		"the-ether-times.com":                   "the-ether-times.com",
+		"":                                      "",
+	} {
+		if err := d.SetSetting(SubstackAddress, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(SubstackAddress); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// A place to publish to is a switch: typed on or off in Settings, it is
+// kept as true or false, and Kit is on and Substack off until Tim says.
+func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
+	var d Data
+	d.fill()
+	if !d.On(PublishKit) || d.On(PublishSubstack) {
+		t.Fatalf("Kit on %v, Substack on %v at first, want Kit alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	for key, typed := range map[string]string{PublishSubstack: "true", PublishKit: "false"} {
+		v, err := SettingText(key, typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.SetSetting(key, v, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.On(PublishKit) || !d.On(PublishSubstack) {
+		t.Errorf("switched: Kit on %v, Substack on %v, want Substack alone", d.On(PublishKit), d.On(PublishSubstack))
+	}
+	if s, _ := d.Setting(PublishKit); s.Kind != "switch" || s.Group != GroupPublish {
+		t.Errorf("Kit's switch is a %q in %q", s.Kind, s.Group)
+	}
+	if _, err := SettingText(PublishKit, "maybe"); err == nil {
+		t.Error("a switch took maybe")
 	}
 }
 
@@ -613,6 +665,40 @@ func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	}
 }
 
+// A brief whose email was copied for Substack may have gone out there
+// before the app heard, so when its day is over the next brief starts
+// without the stories it took in, only those queued: nothing is sent
+// twice, report of 18 December 2026.
+func TestABriefCopiedForSubstackKeepsItsStoriesWhenLeftBehind(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", At: at}, {ID: "c", At: at}}
+		b.Stories = []Story{{ID: "in", Items: []string{"a"}, State: StateBrief}, {ID: "waits", Items: []string{"c"}, State: StateQueued}}
+		b.Order = []string{"in"}
+		b.Hand = map[string][]string{StateQueued: {"waits"}}
+		b.Step = StepEmailCopied
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, opened, err := s.BriefToCollect(time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, st := range next.Stories {
+		ids = append(ids, st.ID)
+	}
+	if !opened || !slices.Equal(ids, []string{"waits"}) || !slices.Equal(next.Hand[StateQueued], []string{"waits"}) {
+		t.Errorf("the next brief opened %v with stories %v, Queued %v: want only the queued one", opened, ids, next.Hand[StateQueued])
+	}
+}
+
 // A story Tim queued is in the next brief whole, still queued, with its
 // items, note, drafts and Queued's order. The rest of the brief that went out stays
 // there.
@@ -674,6 +760,57 @@ func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 	gone, _ := s.Brief(first.ID)
 	if len(gone.Stories) != 4 || gone.Stories[0].State != StateQueued {
 		t.Errorf("the brief that went out changed: %+v", gone.Stories)
+	}
+}
+
+// A story keeps the day it went into Queued as Queued carries it into
+// the next brief, so the app can tell how long it waited, see
+// review.AutoQueue. A story taken in from a brief that did not go out
+// went in on the next brief's day, and one that left Queued has no day.
+func TestAQueuedStoryKeepsTheDayItWentIn(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "q", State: StateQueued}, {ID: "in", State: StateBrief}, {ID: "out", State: StateReject, QueuedOn: "2026-12-01"}}
+		b.Order = []string{"in"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	day := first.Day().Format(time.DateOnly)
+	next, err := s.OpenBrief(c.now().Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == first.ID {
+		t.Fatal("no new brief")
+	}
+	read, err := s.Brief(next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextDay := next.Day().Format(time.DateOnly)
+	want := map[string]string{"q": day, "in": nextDay}
+	for _, st := range read.Stories {
+		if st.QueuedOn != want[st.ID] {
+			t.Errorf("%s went into Queued on %q, want %q", st.ID, st.QueuedOn, want[st.ID])
+		}
+	}
+	gone, err := s.Brief(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := gone.Stories[2]; out.QueuedOn != "" {
+		t.Errorf("a rejected story keeps the day %q", out.QueuedOn)
+	}
+	if err := s.UpdateBrief(next.ID, func(b *Brief) error { b.Stories[0].State = StateReject; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if read, err = s.Brief(next.ID); err != nil || read.Stories[0].QueuedOn != "" {
+		t.Errorf("rejected, q keeps the day %q, %v", read.Stories[0].QueuedOn, err)
 	}
 }
 

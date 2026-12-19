@@ -121,6 +121,10 @@ func (m *Machine) machineMemory() int64 {
 	return MachineMemory()
 }
 
+// smallerModel is the way on, in the app, from a language model that
+// does not fit in memory, said where Settings picks one.
+const smallerModel = " Quit other programs, or choose a smaller language model in Settings, under Language model."
+
 // ErrNoRoom is a model that does not fit in the memory free now. A search
 // that ends on it says so as it is, without "planning failed" in front,
 // so its first sentence fits the row of the search.
@@ -133,7 +137,7 @@ var ErrNoRoom = errors.New("not enough memory")
 // read on hover.
 func tooLittleMemory(need, free int64, servers []string) error {
 	said := fmt.Sprintf(". The model needs about %s and %s are free.", inGB(need), inGB(free))
-	way := twoWays(true, said+" Quit other programs, or choose a smaller clip model in the settings.",
+	way := twoWays(true, said+smallerModel,
 		said+" Quit other programs, or choose a smaller model.")
 	if len(servers) > 0 {
 		held := said + " Another llama-server holds memory, process " + strings.Join(servers, ", ") +

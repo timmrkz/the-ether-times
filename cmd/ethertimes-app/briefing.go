@@ -17,6 +17,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/kit"
+	"ethertimes/internal/publish/substack"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -153,8 +154,11 @@ func draftShare(asks int) float64 {
 // drafting after any act would write it a second time meanwhile, and
 // Tim's Draft would wait behind it at the model. The first drafts leave
 // such a story to the Draft, see stories.Editor.Drafting. Each piece of
-// work holds a context Stop ends, see StopStory, and the research of a
-// story taken in ends too when the story leaves the brief, see left.
+// work holds a context Stop ends, see StopStory. Moving the story,
+// into the brief, to Queued or to Rejected, ends nothing, as Tim asked
+// on 18 December 2026. Besides Stop, only Remove or a merge ends it, see
+// gone, and Undo of the act that took a story in ends the research that
+// act started, see left.
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
@@ -172,9 +176,14 @@ type work struct {
 // errStopped is why work Tim stopped by hand ended.
 var errStopped = errors.New("stopped by hand")
 
-// errLeft is why the research of a story taken in ended: the story left
-// the brief, by Undo, Reject, Queue or Remove, so nobody asks for it.
-var errLeft = errors.New("the story left the brief")
+// errGone is why work on a story ended when the story was removed, by
+// Remove or a merge into another, so there is nothing left to write it
+// to.
+var errGone = errors.New("the story was removed")
+
+// errUndone is why the research of a story taken in ended: Undo took
+// back the act that took the story in, and the work it started with it.
+var errUndone = errors.New("the taking in was undone")
 
 // begin says Draft or Research writes story id of brief, until the func
 // it gives is called, and gives the context the work runs in, which
@@ -202,7 +211,7 @@ func (r *redrafts) begin(brief, id string, taken bool) (context.Context, func())
 
 // has says whether Draft or Research writes story id of brief now. Work
 // that was ended and is on its way out writes nothing more, so a story
-// taken in again as it goes is researched again.
+// taken in as it goes is researched again.
 func (r *redrafts) has(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -219,23 +228,38 @@ func (r *redrafts) stop(brief, id string) bool {
 	return len(r.now[brief+"/"+id]) > 0
 }
 
-// left ends the research of every story of brief taken in that is no
-// longer in it, waiting its turn or running, and gives their IDs. It
-// went on for minutes on the one model, every other research waiting
-// behind it, and drafted a story Tim had thrown out. What Tim pressed
-// himself runs on until he stops it.
+// gone ends the work on every story of brief that is on none of
+// Today's lists any more, waiting its turn or running, and gives their
+// IDs: Remove removed it, or a merge into another. A story that only
+// moved, into the brief, to Queued or to Rejected, keeps its work going
+// until Tim stops it, as he asked on 18 December 2026, after a research
+// nearly done ended as he queued its story.
+func (r *redrafts) gone(brief string, on func(id string) bool) []string {
+	return r.end(brief, on, errGone, func(*work) bool { return true })
+}
+
+// left ends the research of every story taken into brief that Undo took
+// out of it again, waiting its turn or running, and gives their IDs. Z
+// after A takes back the taking in, and the minutes of research it
+// started with it. What Tim pressed himself runs on until he stops it.
 func (r *redrafts) left(brief string, in func(id string) bool) []string {
+	return r.end(brief, in, errUndone, func(w *work) bool { return w.taken })
+}
+
+// end ends, for why, the work of each story of brief that keep does not
+// keep, when of is the kind to end, and gives their IDs.
+func (r *redrafts) end(brief string, keep func(id string) bool, why error, of func(*work) bool) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var ids []string
 	for key, all := range r.now {
 		b, id, _ := strings.Cut(key, "/")
-		if b != brief || in(id) {
+		if b != brief || keep(id) {
 			continue
 		}
 		for _, w := range all {
-			if w.taken && w.ctx.Err() == nil {
-				w.cancel(errLeft)
+			if of(w) && w.ctx.Err() == nil {
+				w.cancel(why)
 				ids = append(ids, id)
 			}
 		}
@@ -243,11 +267,12 @@ func (r *redrafts) left(brief string, in func(id string) bool) []string {
 	return ids
 }
 
-// stopped says whether the work of ctx was stopped, by hand or because
-// its story left the brief: it ends quietly, keeping what it found.
+// stopped says whether the work of ctx was stopped, by hand, by Undo of
+// its taking in, or because its story was removed: it ends quietly,
+// keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errLeft)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone)
 }
 
 // StopStory stops the Research or the Draft running on story id, at
@@ -290,15 +315,12 @@ func (s *EtherTimes) Retitle(title string) error {
 // Research works on now is left to it. The work shows on the story, not
 // on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
-	// A story taken in and out again is not researched on, and taking
-	// it in once more researches it then.
-	in := map[string]bool{}
-	for _, row := range t.InBrief {
-		in[row.ID] = true
-	}
-	for _, id := range s.redrafts.left(t.Brief, func(id string) bool { return in[id] }) {
+	// Work on a story removed ends, and a story Undo brings back is
+	// researched again once it is in the brief. A story that only moved
+	// keeps its work, see redrafts.gone.
+	for _, id := range s.redrafts.gone(t.Brief, func(id string) bool { return onToday(t, id) }) {
 		s.researchAsked.forget(t.Brief + "/" + id)
-		theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story taken in ended, as the story left the brief")
+		theLog.line(zerolog.InfoLevel, "research").Msg("the work on a story ended, as the story was removed")
 	}
 	var todo []string
 	for _, row := range t.InBrief {
@@ -414,11 +436,14 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 			s.service = &kit.Kit{Client: sources.Client(), Key: func() (string, error) { return s.store.keys.Get(keys.Kit) },
 				TestTag: func() string {
 					var tag string
-					s.store.data.Read(func(d *istore.Data) { tag = d.Text("kit_test_tag") })
+					s.store.data.Read(func(d *istore.Data) { tag = d.Text(istore.KitTestTag) })
 					return tag
 				}}
 		}
-		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service}
+		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks}
+		if s.budgets != nil {
+			s.publishing.Budgets = func(api string) publish.Budget { return s.budgets.Of(api) }
+		}
 	})
 	return s.publishing
 }
@@ -445,11 +470,24 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 // TestEmail sends the brief as it is now to the test tag in Kit only,
 // and a brief that went out as it went, as often as Tim likes.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
+	if !s.kitOn() {
+		return review.Preview{}, errKitOff
+	}
 	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
 	return s.sent(id, "test email", func(ctx context.Context) error { return s.publisher().Test(ctx, id) })
+}
+
+// errKitOff is a send through Kit with Kit switched off in Settings.
+var errKitOff = errors.New("Kit is switched off under Publish to in Settings")
+
+// kitOn says whether Publish sends through Kit, by Settings.
+func (s *EtherTimes) kitOn() bool {
+	var on bool
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishKit) })
+	return on
 }
 
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
@@ -460,6 +498,9 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
+	}
+	if !s.kitOn() {
+		return review.Preview{}, errKitOff
 	}
 	if _, err := s.open(); err != nil {
 		// Publish sends the newest brief, never one Today does not show.
@@ -482,7 +523,10 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		when = t
 	}
 	return s.sent(id, "publish", func(ctx context.Context) error {
-		_, err := s.publisher().Send(ctx, id, when, version)
+		b, err := s.publisher().Send(ctx, id, when, version)
+		if err == nil {
+			s.shareAfter(b)
+		}
 		return err
 	})
 }
@@ -562,4 +606,154 @@ func (s *EtherTimes) OpenBriefLink(id string) error {
 		return errors.New("the brief is not on the web yet")
 	}
 	return s.openWeb(b.Link)
+}
+
+// Substack has no way for an app to post, so with Substack in Settings
+// Publish hands the brief to it by the clipboard: the subject, as a new
+// post opens in the browser, then the email, which Tim pastes and sends
+// from Substack, then Mark sent, which finds the post on the
+// publication's feed. See internal/publish's handoff.go.
+
+// substackHost is the publication's host by Settings, "" for none.
+func (s *EtherTimes) substackHost() string {
+	var host string
+	s.store.data.Read(func(d *istore.Data) { host = d.Text(istore.SubstackAddress) })
+	return host
+}
+
+// handed is the brief a copy or a mark is for: the newest, never one
+// Today shows from before.
+func (s *EtherTimes) handed() (string, error) {
+	if _, err := s.open(); err != nil {
+		return "", err
+	}
+	id := s.current()
+	if id == "" {
+		if s.shown() != "" {
+			return "", publish.ErrOut
+		}
+		return "", errors.New("there is no brief yet")
+	}
+	return id, nil
+}
+
+// CopySubject puts the subject of the brief, sent now, on the clipboard,
+// for it to be pasted as the title of a new post on Substack.
+func (s *EtherTimes) CopySubject() (review.Preview, error) {
+	id, err := s.handed()
+	if err != nil {
+		return review.Preview{}, err
+	}
+	return s.sent(id, "copy subject", func(context.Context) error {
+		post, err := s.publisher().CopySubject(id)
+		if err != nil {
+			return err
+		}
+		if !s.copyText(post.Subject) {
+			return errors.New("the clipboard did not take the subject")
+		}
+		return nil
+	})
+}
+
+// CopyEmail puts the brief's email, sent now, on the clipboard as
+// formatted text, with its Markdown for a paste that takes only text.
+func (s *EtherTimes) CopyEmail() (review.Preview, error) {
+	id, err := s.handed()
+	if err != nil {
+		return review.Preview{}, err
+	}
+	return s.sent(id, "copy email", func(context.Context) error {
+		post, md, err := s.publisher().CopyEmail(id)
+		if err != nil {
+			return err
+		}
+		if !s.copyRich(post.HTML, md) {
+			return errors.New("the clipboard did not take the email")
+		}
+		return nil
+	})
+}
+
+// Marked is how Mark sent ended: the preview after it, and Missing, why
+// the post was not found on the feed, "" once the brief is marked sent,
+// so the window asks before it marks it sent anyway.
+type Marked struct {
+	Preview review.Preview `json:"preview"`
+	Missing string         `json:"missing"`
+}
+
+// MarkSent marks the brief sent once the publication's feed shows the
+// post, or anyway when Tim said so after the feed did not.
+func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
+	id, err := s.marked()
+	if err != nil {
+		return Marked{}, err
+	}
+	feed := s.substackFinder()
+	var missing string
+	p, err := s.sent(id, "mark sent", func(ctx context.Context) error {
+		_, err := s.publisher().MarkSent(ctx, id, feed, anyway)
+		if errors.Is(err, publish.ErrNotFound) || errors.Is(err, publish.ErrUnread) {
+			// Either way Tim is asked whether it went.
+			missing = err.Error()
+			return nil
+		}
+		return err
+	})
+	return Marked{Preview: p, Missing: missing}, err
+}
+
+// marked is the brief Mark sent is for: the one Today shows when its
+// email was copied, even an earlier one whose day went by before it was
+// marked sent, see store.Brief.Over, or else the newest.
+func (s *EtherTimes) marked() (string, error) {
+	if id := s.shown(); id != "" {
+		if b, err := s.store.data.Brief(id); err == nil && b.Step == istore.StepEmailCopied {
+			return id, nil
+		}
+	}
+	return s.handed()
+}
+
+// substackFinder is the feed Mark sent reads, the publication's by
+// Settings unless a test hands in its own.
+func (s *EtherTimes) substackFinder() publish.Finder {
+	if s.substackFeed != nil {
+		return s.substackFeed
+	}
+	return substack.Feed{Client: sources.Client(), Host: s.substackHost}
+}
+
+// sentFromSubstack marks a brief sent, before a collection, when its
+// email was copied and the feed shows the post: Tim sent it and did not
+// press Mark sent. That is the newest brief, or one its day left behind,
+// see stories.Copied. A brief the feed does not show stays as it is: the
+// collection adds to it on its own day, and starts the next brief on a
+// later one, without its stories, see store.Brief.Over.
+func (s *EtherTimes) sentFromSubstack(ctx context.Context) {
+	ids, err := stories.Copied(s.store.data)
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "brief").Err(err).Msg("the briefs could not be read")
+	}
+	if len(ids) == 0 {
+		return
+	}
+	feed := s.substackFinder()
+	for _, id := range ids {
+		if _, err := s.publisher().MarkSent(ctx, id, feed, false); err != nil {
+			theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
+			continue
+		}
+		theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
+	}
+}
+
+// copyRich puts html on the clipboard with text beside it, for a paste
+// that takes only text. Tests put their own in its place.
+func (s *EtherTimes) copyRich(html, text string) bool {
+	if s.richClipboard != nil {
+		return s.richClipboard(html, text)
+	}
+	return setRichClipboard(html, text, s.copyText)
 }

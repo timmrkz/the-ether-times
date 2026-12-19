@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -67,10 +68,13 @@ func testStep(t *testing.T, target, from string, wait func(int, time.Duration) b
 	return installStep{
 		target: target, from: from, version: "0.3.0-main.5", pid: 42, folder: folder,
 		program: "ethertimes-app", gone: wait,
-		loads:   func(string) error { return nil },
-		launch:  func(string) error { t.Error("the step on quit opened an app"); return nil },
-		started: func(string, time.Duration) bool { t.Error("the step on quit waited for a start"); return false },
-		stop:    func(int) { t.Error("the step on quit ended a program") },
+		// A stand-in waits for nothing, so as long as the app lives is
+		// the longest wait there is.
+		goneAtLast: func(pid int) bool { return wait(pid, math.MaxInt64) },
+		loads:      func(string) error { return nil },
+		launch:     func(string) error { t.Error("the step on quit opened an app"); return nil },
+		started:    func(string, time.Duration) bool { t.Error("the step on quit waited for a start"); return false },
+		stop:       func(int) { t.Error("the step on quit ended a program") },
 	}
 }
 

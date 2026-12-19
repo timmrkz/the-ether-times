@@ -817,7 +817,7 @@ func TestAStoryMovedGoesOnTopOfItsList(t *testing.T) {
 	}
 
 	// The app's own acts move a story where its list puts it: one it
-	// takes back to Rejected a week on stands by its score, not on top.
+	// takes back to Rejected five days on stands by its score, not on top.
 	step("r1 rejected", r.Reject(brief, "r1"), b("b1", "b2", "b3"), b("q1", "q2"), b("r1", "r2", "lo"))
 	r.mu.Lock()
 	err = r.autoMove(brief, "q2", store.ActAutoUnqueue, "")

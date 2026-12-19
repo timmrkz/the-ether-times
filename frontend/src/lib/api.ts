@@ -96,15 +96,15 @@ export interface Settings {
   asrModel: string;
 }
 
-// One setting of the brief, the editor or the budgets,
-// with its value and its default, see internal/store/settings.go.
+// One setting of the brief, the editor, the budgets or the places Publish
+// sends to, with its value and its default, see internal/store/settings.go.
 export interface EditorSetting {
   key: string;
   value: unknown;
   description: string;
-  // number or text, so the field fits.
-  kind: "number" | "text";
-  group: "budgets" | "brief" | "editor";
+  // number, text or a switch, so the field fits.
+  kind: "number" | "text" | "switch";
+  group: "budgets" | "brief" | "editor" | "publish";
   min?: number;
   updated_at?: string;
 }
@@ -454,6 +454,14 @@ export const api = {
   // Sends the brief to every subscriber at a time in RFC 3339, or now
   // for "". It cannot be taken back, so the window asks first.
   publish: (at: string, version: string) => call<Preview>("Publish", at, version),
+  // With Substack switched on in Settings, the brief is handed to it by
+  // the clipboard: the subject, and the email as formatted text, each
+  // copied from the preview. With Kit off, Publish is Mark sent, which
+  // finds the post on the publication's feed, see internal/publish's
+  // handoff.go.
+  copySubject: () => call<Preview>("CopySubject"),
+  copyEmail: () => call<Preview>("CopyEmail"),
+  markSent: (anyway: boolean) => call<Marked>("MarkSent", anyway),
   // Every brief, the oldest first, for the calendar by the date,
   // and the one to show on Today, "" for the newest.
   days: () => call<Day[]>("Days"),
@@ -1026,14 +1034,16 @@ export interface Today {
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in
-// Kit, a draft there, being sent, scheduled, or sent.
+// Kit, a draft there, being sent, scheduled, or sent, and for Substack
+// the email copied.
 export type Step =
   | ""
   | "creating"
   | "draft"
   | "sending"
   | "scheduled"
-  | "sent";
+  | "sent"
+  | "email copied";
 
 export interface StoryRow {
   id: string;
@@ -1144,6 +1154,15 @@ export interface Preview {
   send_at: string;
   step: Step;
   link: string;
+  // The places Publish sends it to, as Settings switches them.
+  places: { kit: boolean; substack: boolean };
+}
+
+// How Mark sent ended: the preview after it, and why the post was not
+// found on the feed, "" once the brief is marked sent.
+export interface Marked {
+  preview: Preview;
+  missing: string;
 }
 
 // A check that failed, or has not run on the brief as it is yet.

@@ -1,7 +1,7 @@
 <!--
   Under a row of Settings while a search shows it, its list's choices,
   when one it does not have answers what was typed, marked: a choice is out
-  of sight until the list opens, so Substack under Send through is found
+  of sight until the list opens, so Dark under Theme is found
   this way. See lib/settingsearch.ts.
 -->
 <script lang="ts">

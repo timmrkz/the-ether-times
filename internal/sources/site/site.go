@@ -322,7 +322,7 @@ func article(base *url.URL, under, link string) (string, bool) {
 	if dot := strings.LastIndexByte(last, '.'); dot >= 0 && !webPage[strings.ToLower(last[dot:])] {
 		return "", false
 	}
-	u.RawQuery, u.Fragment = "", ""
+	u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
 	return u.String(), true
 }
 
@@ -339,7 +339,7 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return "", nil
 	}
-	u.RawQuery, u.Fragment = "", ""
+	u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
 	u.Path = strings.TrimSuffix(u.Path, "/")
 	if u.Path == "" {
 		return "", nil
