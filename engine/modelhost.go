@@ -54,6 +54,9 @@ func (host *modelHost) launchFor(e *Engine, ctx context.Context, m LocalModel, s
 	if host.launch != nil {
 		return host.launch(e, ctx, m, size)
 	}
+	if m.Embeddings {
+		return e.launchEmbedding(ctx, m, size)
+	}
 	return e.startServer(ctx, m, size)
 }
 
@@ -87,7 +90,8 @@ type hostedModel struct {
 
 // One language model at a time, never two. The embedding model, about
 // 0.6 GB, is the one exception: it runs beside it for as long as one
-// grouping takes, outside the host, see Engine.Embed. Two language models do not fit in the memory of
+// grouping takes, started by the host under its guard but not counted as
+// its model, see modelHost.embed. Two language models do not fit in the memory of
 // the machines this is for: a second llama-server beside the first is
 // swapping, a frozen machine or one of the two killed for memory. So an
 // ask that needs another model, or more room, waits until the one loaded
@@ -108,8 +112,12 @@ type modelHost struct {
 	// down ends every load under way when the app stops the models.
 	down    context.Context
 	stopAll context.CancelFunc
-	// closed is set when the app quits. No model is loaded after it.
+	// closed is set when the app quits. No model is loaded after it, and
+	// no embedding model's server started.
 	closed bool
+	// embeds is the embedding model's servers running or starting, see
+	// embed.
+	embeds map[*embedServer]struct{}
 	// kept is the model that stays loaded when nobody holds it, see
 	// KeepModel, empty for none.
 	kept string
@@ -443,13 +451,12 @@ func (e *Engine) keep(ctx context.Context, local LocalModel, maxTokens int) (boo
 }
 
 // StopModels stops the local model, loaded or still loading, and every
-// embedding model's server running, and returns once they are stopped.
-// The app calls it on the way out, so no server is left holding the
-// memory after it. A model still loading used to be left to its loader,
-// which never ran again once the app had quit, and a llama-server held
-// its memory until the machine was restarted.
+// embedding model's server, running or starting, and returns once they
+// are stopped. The app calls it on the way out, so no server is left
+// holding the memory after it. A model still loading used to be left to
+// its loader, which never ran again once the app had quit, and a
+// llama-server held its memory until the machine was restarted.
 func (m *Machine) StopModels() {
-	m.embeds.stopAll()
 	host := &m.host
 	host.mu.Lock()
 	host.kept = ""
@@ -461,16 +468,36 @@ func (m *Machine) StopModels() {
 	if h != nil && loaded(h) {
 		h.shutLocked()
 	}
-	host.changedLocked()
-	host.mu.Unlock()
-	if h != nil {
-		// The loader sees it was stopped and stops its server. That takes
-		// llama-server at most five seconds and then it is killed.
-		select {
-		case <-h.ready:
-		case <-time.After(10 * time.Second):
+	var stopping sync.WaitGroup
+	var starts []chan struct{}
+	for s := range host.embeds {
+		if s.stop != nil {
+			stopping.Go(s.stop)
+		} else {
+			// Its start sees it was stopped and stops its server.
+			starts = append(starts, s.loaded)
 		}
 	}
+	clear(host.embeds)
+	host.changedLocked()
+	host.mu.Unlock()
+	// A loader stops its server once it sees it was stopped. That takes
+	// llama-server at most five seconds and then it is killed.
+	bound, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	if h != nil {
+		select {
+		case <-h.ready:
+		case <-bound.Done():
+		}
+	}
+	for _, loaded := range starts {
+		select {
+		case <-loaded:
+		case <-bound.Done():
+		}
+	}
+	stopping.Wait()
 	host.mu.Lock()
 	host.down, host.stopAll = context.WithCancel(context.Background())
 	host.mu.Unlock()
@@ -485,7 +512,6 @@ func (m *Machine) CloseModels() {
 	m.host.mu.Lock()
 	m.host.closed = true
 	m.host.mu.Unlock()
-	m.embeds.close()
 	m.speechHost.keepNoSpeech(true)
 	m.StopModels()
 }

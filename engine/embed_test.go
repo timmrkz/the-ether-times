@@ -4,15 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/spf13/afero"
+
+	"ethertimes/engine/runlog"
 )
 
 // The embedding server is asked each text as it was given, its
@@ -140,68 +145,107 @@ func TestTheEmbeddingServerHasASlotForEachTextOfARequest(t *testing.T) {
 	}
 }
 
-// Quitting stops every embedding model's server running, a Collect's and
-// a research's, with the language model, and starts none after: one
-// that is up only once the app quits is stopped at once, and one asked
-// for later is never started. Each is stopped once, though its holder
-// stops it too. Issue 235: quitting during grouping or research left
-// one running until the app started again.
+// Quitting stops every embedding model's server, a Collect's and a
+// research's that are up and one still loading, before CloseModels
+// returns, and starts none after. Each is stopped once, though its
+// holder stops it too. Issue 235: quitting during grouping or research
+// left one running until the app started again. The servers are started
+// through StartEmbedding, so a start that leaves the host out fails here.
 func TestQuittingStopsTheEmbeddingServers(t *testing.T) {
 	m := NewMachine(afero.NewMemMapFs())
+	e := NewEngine(runlog.New(io.Discard, false, false), m)
+	var mu sync.Mutex
+	var launched []string
 	stopped := map[string]int{}
-	started := 0
-	server := func(name string, during func()) func() (string, func(), error) {
-		return func() (string, func(), error) {
-			started++
-			if during != nil {
-				during()
-			}
-			return "http://127.0.0.1:1", func() { stopped[name]++ }, nil
+	loading := make(chan struct{})
+	// The stand-in names each server by the server it was asked for. The
+	// one named loading is held in its load until the app stops the
+	// models, and is up just then.
+	m.host.launch = func(_ *Engine, ctx context.Context, lm LocalModel, size int) (string, func(), error) {
+		if !lm.Embeddings || size != embedContext {
+			t.Errorf("started %+v with a context of %d, not the embedding model", lm, size)
 		}
+		mu.Lock()
+		launched = append(launched, lm.Server)
+		mu.Unlock()
+		if lm.Server == "loading" {
+			close(loading)
+			<-ctx.Done()
+		}
+		return "http://" + lm.Server, func() {
+			mu.Lock()
+			stopped[lm.Server]++
+			mu.Unlock()
+		}, nil
 	}
-	_, collect, err := m.embeds.run(server("collect", nil))
+	ctx := context.Background()
+	collect, err := e.StartEmbedding(ctx, "collect")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := m.embeds.run(server("research", nil)); err != nil {
-		t.Fatal(err)
-	}
-	_, done, err := m.embeds.run(server("grouping", nil))
+	research, err := e.StartEmbedding(ctx, "research")
 	if err != nil {
 		t.Fatal(err)
 	}
-	done()
-	if stopped["grouping"] != 1 || stopped["collect"] != 0 || stopped["research"] != 0 {
-		t.Fatalf("stopped %v before quitting, want only the grouping that was done", stopped)
+	grouping, err := e.StartEmbedding(ctx, "grouping")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Up only once the app quits.
-	if _, _, err := m.embeds.run(server("late", m.CloseModels)); !errors.Is(err, errQuitting) {
-		t.Errorf("a server up after quitting gave %v", err)
+	if collect.url != "http://collect" || research.url != "http://research" {
+		t.Errorf("the servers are at %q and %q", collect.url, research.url)
 	}
-	if stopped["collect"] != 1 || stopped["research"] != 1 || stopped["late"] != 1 || stopped["grouping"] != 1 {
-		t.Errorf("stopped %v after quitting, want every server once", stopped)
+	grouping.Stop()
+	late := make(chan error, 1)
+	go func() {
+		_, err := e.StartEmbedding(ctx, "loading")
+		late <- err
+	}()
+	<-loading
+	mu.Lock()
+	before := maps.Clone(stopped)
+	mu.Unlock()
+	if !maps.Equal(before, map[string]int{"grouping": 1}) {
+		t.Fatalf("stopped %v before quitting, want only the grouping that was done", before)
 	}
-	collect()
-	if stopped["collect"] != 1 {
-		t.Errorf("the Collect's server was stopped %d times", stopped["collect"])
+
+	m.CloseModels()
+	mu.Lock()
+	after := maps.Clone(stopped)
+	mu.Unlock()
+	if want := map[string]int{"collect": 1, "research": 1, "grouping": 1, "loading": 1}; !maps.Equal(after, want) {
+		t.Errorf("stopped %v once quitting returned, want %v", after, want)
 	}
-	if _, _, err := m.embeds.run(server("after", nil)); !errors.Is(err, errQuitting) || started != 4 {
-		t.Errorf("a server asked for after quitting gave %v, %d started", err, started)
+	if err := <-late; !errors.Is(err, ErrCancelled) {
+		t.Errorf("the server up only once the app quit gave %v", err)
+	}
+	collect.Stop()
+	research.Stop()
+	if _, err := e.StartEmbedding(ctx, "after"); !errors.Is(err, ErrCancelled) {
+		t.Errorf("a server asked for after quitting gave %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := map[string]int{"collect": 1, "research": 1, "grouping": 1, "loading": 1}; !maps.Equal(stopped, want) {
+		t.Errorf("stopped %v after their holders stopped them too, want %v", stopped, want)
+	}
+	if want := []string{"collect", "research", "grouping", "loading"}; !slices.Equal(launched, want) {
+		t.Errorf("started %v, want %v", launched, want)
 	}
 }
 
 // Servers started and stopped from many goroutines while the app quits
 // are each stopped exactly once, and none is left running, whichever
-// comes first, the holder's stop or the quitting.
+// comes first, the holder's stop, the start or the quitting.
 func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
 	m := NewMachine(afero.NewMemMapFs())
+	e := NewEngine(runlog.New(io.Discard, false, false), m)
 	var mu sync.Mutex
 	stops := map[int]int{}
-	n := 0
-	start := func() (string, func(), error) {
+	m.host.launch = func(_ *Engine, ctx context.Context, _ LocalModel, _ int) (string, func(), error) {
+		// Others get their turn while this one loads.
+		runtime.Gosched()
 		mu.Lock()
-		id := n
-		n++
+		id := len(stops)
 		stops[id] = 0
 		mu.Unlock()
 		return "http://127.0.0.1:1", func() {
@@ -210,28 +254,30 @@ func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
 			mu.Unlock()
 		}, nil
 	}
-	var held []func()
+	var held []*Embedding
 	for range 16 {
-		_, stop, err := m.embeds.run(start)
+		emb, err := e.StartEmbedding(context.Background(), "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		held = append(held, stop)
+		held = append(held, emb)
 	}
 	var wg sync.WaitGroup
-	for _, stop := range held {
-		wg.Go(stop)
+	for _, emb := range held {
+		wg.Go(emb.Stop)
 	}
 	for i := range 16 {
 		wg.Go(func() {
-			_, stop, err := m.embeds.run(start)
+			emb, err := e.StartEmbedding(context.Background(), "")
 			if err == nil && i%2 == 0 {
-				stop()
+				emb.Stop()
 			}
 		})
 	}
 	wg.Go(m.CloseModels)
 	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
 	if len(stops) < 16 {
 		t.Fatalf("%d servers started, want the 16 held at least", len(stops))
 	}
