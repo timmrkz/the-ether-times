@@ -7,8 +7,8 @@ import (
 )
 
 // Carried is how many briefs a finding is offered in at most, the one it
-// came in counted: a week of briefs.
-const Carried = 7
+// came in counted, see store.Carried.
+const Carried = store.Carried
 
 // carry offers the findings of the last briefs again in the open brief,
 // and says how many. A number that stood out is news for a week, not

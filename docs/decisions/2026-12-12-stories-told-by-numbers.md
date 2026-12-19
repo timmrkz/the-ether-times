@@ -673,3 +673,18 @@ The user then asked for the next step, the venues beside Derive.
   sum would be Derive's chart again.
 - Paradex, the second largest by premium, runs on its own chain, which
   DefiLlama does not tie to Ethereum, so it is not on the list.
+
+## Later: five briefs, and what ran
+
+- On 19 December 2026 the user asked, after the report of 18 December
+  22:26, for a finding no brief ran to come back for 5 briefs rather
+  than 7, since a number goes stale. `store.Carried` is 5, and
+  `collect.Carried` is that number.
+- The same report showed a number of what a brief had just run come
+  back as a story of its own: Aligned ran on 16 December, and its new
+  week came in on the 17th at +437 %. A new finding of a place that a
+  brief which went out ran in the 5 briefs before is scored 1, the
+  least, by `stories.byNumbers`, from `Store.RanPlaces`, so it waits at
+  the foot of the data stories and is never queued by itself. A brief
+  that did not go out ran nothing, so BOB and Derive, taken into the
+  brief of 17 December that Kit refused, are news still.

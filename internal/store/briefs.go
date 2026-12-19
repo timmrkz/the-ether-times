@@ -798,15 +798,16 @@ type itemRef struct {
 	id     string
 	source int64
 	at     time.Time
-	// kind is the kind of place of a finding, see Item.Place.
-	kind string
+	// kind is the kind of place of a finding, see Item.Place, and place
+	// the place itself.
+	kind, place string
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place})
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere || st.Aside {
@@ -995,6 +996,58 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 		fn(x)
 	}
 	return nil
+}
+
+// Carried is how many briefs a finding of a dashboard is news in: one
+// no brief ran is offered again in the briefs after its own, in Carried
+// briefs at most, the one it came in counted, see collect's carry, and
+// a new number of a place a brief ran is no news in the Carried briefs
+// after it, see RanPlaces. Tim asked for 5 briefs rather than 7 on 19
+// December 2026: a number goes stale, and one that ran is reported.
+const Carried = 5
+
+// RanPlaces is the places, Item.Place, of the findings that ran in the
+// briefs that went out among the back briefs before the brief id, from
+// their index, so it costs one read of each brief the first time and
+// none after.
+func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return nil, err
+	}
+	at := slices.Index(ids, id)
+	if at < 0 {
+		at = len(ids)
+	}
+	ran := map[string]bool{}
+	for _, other := range ids[max(0, at-back):at] {
+		x, ok := s.index[other]
+		if !ok {
+			if _, err := s.readBrief(other); err != nil {
+				return nil, err
+			}
+			x = s.index[other]
+		}
+		if !x.out {
+			continue
+		}
+		places := make(map[string]string, len(x.items))
+		for _, it := range x.items {
+			if it.place != "" {
+				places[it.id] = it.place
+			}
+		}
+		for _, story := range x.sent {
+			for _, item := range story {
+				if place := places[item]; place != "" {
+					ran[place] = true
+				}
+			}
+		}
+	}
+	return ran, nil
 }
 
 // OutBefore counts the briefs before the brief id that went out, from

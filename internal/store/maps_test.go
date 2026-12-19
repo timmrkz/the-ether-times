@@ -93,3 +93,58 @@ func TestPlaceCountsSayWhichFindingsRan(t *testing.T) {
 		t.Errorf("counted %v, want %v", got, want)
 	}
 }
+
+// RanPlaces is the places of the findings that ran in the briefs that
+// went out among the last back before a brief: a finding rejected did
+// not run, a brief that did not go out ran nothing, Kit refused the one
+// of 17 December 2026, and a brief further back is not looked at.
+func TestRanPlacesAreWhatTheLastBriefsThatWentOutRan(t *testing.T) {
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding := func(id, place string) Item {
+		return Item{ID: id, Source: 1, Kind: "finding", Place: place, At: at}
+	}
+	brief := func(items []Item, stories []Story, order []string, out bool) string {
+		t.Helper()
+		b, err := s.OpenBrief(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+			b.Items, b.Stories, b.Order = items, stories, order
+			b.Window.To = at
+			if out {
+				b.Step = StepSent
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		at = at.Add(24 * time.Hour)
+		return b.ID
+	}
+	brief([]Item{finding("old", "fees/base")}, []Story{{ID: "s0", Items: []string{"old"}}}, []string{"s0"}, true)
+	brief([]Item{finding("aligned", "provers-week//Aligned"), finding("gone", "fees/zora"), {ID: "p", Source: 1, Kind: "post", At: at}},
+		[]Story{{ID: "s1", Items: []string{"aligned", "p"}}, {ID: "s2", Items: []string{"gone"}, State: StateReject}}, []string{"s1"}, true)
+	brief([]Item{finding("bob", "fees/bob")}, []Story{{ID: "s3", Items: []string{"bob"}}}, []string{"s3"}, false)
+	open := brief([]Item{finding("aligned-2", "provers-week//Aligned")}, nil, nil, false)
+	for _, c := range []struct {
+		back int
+		want map[string]bool
+	}{
+		{0, map[string]bool{}},
+		{2, map[string]bool{"provers-week//Aligned": true}},
+		{3, map[string]bool{"provers-week//Aligned": true, "fees/base": true}},
+	} {
+		got, err := s.RanPlaces(open, c.back)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%d briefs back ran %v, want %v", c.back, got, c.want)
+		}
+	}
+}
