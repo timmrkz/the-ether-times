@@ -40,17 +40,15 @@ func DataStory(s store.Story, items map[string]store.Item) bool {
 // Zero for a story with none. One story may hold findings of two places
 // on one board, Weighted Pool AMM's rise of 235 % and Hook-based AMM's
 // fall of 53 %, all of one day, report of 18 December 2026, and its
-// headline says which it tells. The headline stays on the first finding
-// of its place, while a newer one holds the others' days, see
-// newestSeries: Goliath AMM's headline said 3rd when the newer finding
-// said 4th. A tie keeps the one the headline names.
+// headline says which it tells. A tie keeps the one the headline names.
 func Finding(s store.Story, items map[string]store.Item) store.Item {
-	var named, newest store.Item
-	for _, id := range s.Items {
-		if it, ok := items[id]; ok && it.Kind == "finding" && named.ID == "" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
-			named = it
-		}
-	}
+	return newestOf(s, items, namedFinding(s, items))
+}
+
+// newestOf is the newest finding of s of the place of named, or of any
+// place when named is zero, and named on a tie.
+func newestOf(s store.Story, items map[string]store.Item, named store.Item) store.Item {
+	var newest store.Item
 	for _, id := range s.Items {
 		it, ok := items[id]
 		if !ok || it.Kind != "finding" || named.ID != "" && it.Place != named.Place {
@@ -61,6 +59,33 @@ func Finding(s store.Story, items map[string]store.Item) store.Item {
 		}
 	}
 	return newest
+}
+
+// namedFinding is the first finding of s whose title is its headline,
+// zero when the headline names none.
+func namedFinding(s store.Story, items map[string]store.Item) store.Item {
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
+			return it
+		}
+	}
+	return store.Item{}
+}
+
+// followFinding heads s with the newest finding of the place its
+// headline names, once grouping has put a newer one in it. A headline
+// is set once, from the item that opens the story, so Goliath AMM's row
+// said 3rd from the finding of 17 December when the one of 18 December
+// in the same story said 4th, issue 287. A headline that names no
+// finding stays as it is.
+func followFinding(s *store.Story, items map[string]store.Item) {
+	named := namedFinding(*s, items)
+	if named.ID == "" {
+		return
+	}
+	if f := newestOf(*s, items, named); f.ID != named.ID {
+		s.Headline = Headline(f)
+	}
 }
 
 // dataScore is the section and score of a data story: the score of the

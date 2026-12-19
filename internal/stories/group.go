@@ -266,7 +266,8 @@ type Joining struct {
 
 // Apply puts the joinings into b: each item still in no story into its
 // story, a new story made for it when it is new. A story that gains an
-// item is judged again, see Judged.
+// item is judged again, see Judged, and one that gains a newer finding
+// of the place its headline names is headed by it, see followFinding.
 func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
@@ -295,6 +296,9 @@ func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 			at[j.Story] = i
 		}
 		b.Stories[i].Items = append(b.Stories[i].Items, j.Item)
+		if it.Kind == "finding" {
+			followFinding(&b.Stories[i], items)
+		}
 		inStory[j.Item] = true
 		if !slices.Contains(changed, j.Story) {
 			changed = append(changed, j.Story)

@@ -69,3 +69,21 @@ type Joined struct {
 	Story string `json:"story"`
 	Into  string `json:"into"`
 }
+
+// followJoined heads each story others joined by the newest finding of
+// the place its headline names, see followFinding, once for all the
+// joins of a grouping, so the items are looked up once.
+func followJoined(b *store.Brief, joins []Joined) {
+	if len(joins) == 0 {
+		return
+	}
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	for _, j := range joins {
+		if i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == j.Into }); i >= 0 {
+			followFinding(&b.Stories[i], items)
+		}
+	}
+}

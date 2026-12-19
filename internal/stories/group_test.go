@@ -236,3 +236,45 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 		t.Error("ETH's fall and the gap between exchanges beside it are two stories")
 	}
 }
+
+// A story is headed by the newest finding of the place its headline
+// names, once grouping puts a newer one in it, by an item joining it or
+// by a story joining it. Goliath AMM's row said 3rd from its first
+// finding while the newer one in the same story said 4th, report of 18
+// December 2026, issue 287. An older finding, one of another place and
+// a headline that names no finding change nothing.
+func TestADataStoryIsHeadedByItsNewestFinding(t *testing.T) {
+	t.Parallel()
+	const goliath = "dexs-kinds/Prop AMM/Goliath AMM"
+	finding := func(id, place, title string, days int) store.Item {
+		return store.Item{ID: id, Kind: "finding", Place: place, At: day.AddDate(0, 0, days), Title: title}
+	}
+	third := finding("third", goliath, "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th", -1)
+	fourth := finding("fourth", goliath, "Goliath AMM climbs to 4th in Prop AMM volume on Ethereum, from 7th", 0)
+	fifth := finding("fifth", goliath, "Goliath AMM climbs to 5th in Prop AMM volume on Ethereum, from 7th", -2)
+	hook := finding("hook", "dexs-kinds//Hook-based AMM", "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", 1)
+	news := store.Item{ID: "news", Kind: "article", At: day, Title: "Goliath AMM opens on Ethereum"}
+
+	b := &store.Brief{Items: []store.Item{third, fourth, fifth, hook, news}}
+	Apply(b, []Joining{{Item: "third", Story: "g", New: true}, {Item: "hook", Story: "g"}, {Item: "fifth", Story: "g"}})
+	if b.Stories[0].Headline != third.Title {
+		t.Errorf("headed %q after an older finding and another place's joined, want %q", b.Stories[0].Headline, third.Title)
+	}
+	Apply(b, []Joining{{Item: "fourth", Story: "g"}})
+	if b.Stories[0].Headline != fourth.Title {
+		t.Errorf("headed %q after a newer finding of its place joined, want %q", b.Stories[0].Headline, fourth.Title)
+	}
+
+	b = &store.Brief{Items: []store.Item{third, fourth, news}}
+	Apply(b, []Joining{{Item: "third", Story: "k", New: true}, {Item: "fourth", Story: "gone", New: true}, {Item: "news", Story: "n", New: true}})
+	joined := Join(b, "k", "gone", nil)
+	followJoined(b, []Joined{{Story: "gone", Into: "k"}})
+	if !joined || b.Stories[0].Headline != fourth.Title {
+		t.Errorf("headed %q after a story with a newer finding of its place joined it, want %q", b.Stories[0].Headline, fourth.Title)
+	}
+	joined = Join(b, "n", "k", nil)
+	followJoined(b, []Joined{{Story: "k", Into: "n"}})
+	if !joined || b.Stories[0].Headline != news.Title {
+		t.Errorf("a story headed by news is headed %q after findings joined it, want %q", b.Stories[0].Headline, news.Title)
+	}
+}

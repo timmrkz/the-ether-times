@@ -359,6 +359,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 				r.Joins = append(r.Joins, j)
 			}
 		}
+		followJoined(b, r.Joins)
 		// After the stories grouping made, so FreeID sees their IDs: an
 		// item set aside with the link of an item about crypto would take
 		// the ID of that item's story, and the item with it.
