@@ -167,7 +167,7 @@ func TestAStoryOfYourOwnLeftEmptyGoes(t *testing.T) {
 // top, then the empty story left: it goes, and Queued keeps the order
 // the two Qs gave it. Shift Z brings the empty story back at the end,
 // where New story put it, and keeps that order too, issue 221. So does
-// the log read again.
+// the brief as it was saved, read again.
 func TestAnEmptyStoryLeftInQueuedKeepsItsOrder(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"), picked("c", "protocol"))
@@ -200,7 +200,7 @@ func TestAnEmptyStoryLeftInQueuedKeepsItsOrder(t *testing.T) {
 	}
 	again := &Review{Store: r.Store}
 	if got := ids(today(t, again, brief).Queued); !slices.Equal(got, []string{"b", "a"}) {
-		t.Errorf("queued %v read back from the log, want b and a", got)
+		t.Errorf("queued %v read again from what was saved, want b and a", got)
 	}
 }
 

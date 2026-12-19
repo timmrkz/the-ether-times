@@ -32,14 +32,15 @@ var Starting = []store.Source{
 // else Tim has, and the starting sources of each kind, Kind.Starting,
 // whenever the app has none of them in any state, so a folder made before
 // a kind came reads them too, and one Tim removed stays removed. It
-// removes a source whose kind's reader no longer knows its address,
-// Kind.Knows, which a newer build added, and marks it Unknown, so it
-// comes back once a build knows it again, issue 241. It writes an address an
-// older build kept in a site's own way as the link it stands for, see
-// asLink, makes a forum an older build kept as its feed the forum, see
-// forum.Recognise, and removes a source that is then a second one at the
-// address of another, which an older build adds when the account is
-// typed there or suggested again.
+// removes a source whose kind's reader does not know its address,
+// Kind.Knows, one an older build added that this one no longer reads, or
+// one a newer build added that this one does not read yet, and marks it
+// Unknown, so it comes back once a build knows it again, issue 241. It
+// writes an address an older build kept in a site's own way as the link
+// it stands for, see asLink, makes a forum an older build kept as its
+// feed the forum, see forum.Recognise, and removes a source that is then
+// a second one at the address of another, which an older build adds when
+// the account is typed there or suggested again.
 func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {

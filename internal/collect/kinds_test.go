@@ -390,6 +390,36 @@ func TestAStartingSourceAnOlderBuildRemovedComesBack(t *testing.T) {
 	if got[tim].State != store.Removed {
 		t.Errorf("the source Tim removed is %+v, want it removed still", got[tim])
 	}
+
+	// Removed again by the older build, it stays removed on the newer
+	// one while a source at its address is listed: Tim added it again
+	// meanwhile, and it is read once. That one stands first, so the
+	// pass that removes a second source at one address never reaches
+	// the one that came back.
+	if err := AddStarting(st, older, at); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(func(d *store.Data) error {
+		d.Sources = append([]*store.Source{{ID: d.NewID(), Kind: store.KindData, Address: gap, State: store.Active}}, d.Sources...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddStarting(st, newer, at); err != nil {
+		t.Fatal(err)
+	}
+	listed := 0
+	st.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if s.Address == gap && s.State != store.Removed {
+				listed++
+			}
+		}
+	})
+	if listed != 1 {
+		t.Errorf("the source is listed %d times, want once", listed)
+	}
 }
 
 // A folder an older build kept X accounts and Farcaster accounts and
