@@ -59,8 +59,8 @@ func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 }
 
 // ranBefore says a finding of the data story s is of a place a brief
-// that went out ran in the last store.Carried briefs, ran: a new number
-// of what readers were told already. It is scored 1, the least, so it
+// held in the last store.Carried briefs, ran, sent or not, see
+// store.RanPlaces: a new number of what was reported already. It is scored 1, the least, so it
 // stands at the foot of the data stories and is never queued by itself.
 // Aligned ran on 16 December 2026, and its new week came the next day
 // as a story of its own, report of 18 December 2026.

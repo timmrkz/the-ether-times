@@ -86,11 +86,12 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 	}
 }
 
-// A new number of a place a brief that went out ran lately is no news:
-// it is scored the least, so it waits at the foot and is never queued by
-// itself, as Tim asked on 19 December 2026 when Aligned came back the
-// day after it ran. A brief that did not go out ran nothing, and a place
-// that ran further back than store.Carried briefs is news again.
+// A new number of a place a brief held lately is no news: it is scored
+// the least, so it waits at the foot and is never queued by itself, as
+// Tim asked on 19 December 2026 when Aligned came back the day after it
+// ran. A brief that did not go out counts as one that did, since what
+// was in the brief on its day is what matters, and a place in a brief
+// further back than store.Carried briefs is news again.
 func TestANumberOfAPlaceABriefRanIsScoredTheLeast(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -133,7 +134,7 @@ func TestANumberOfAPlaceABriefRanIsScoredTheLeast(t *testing.T) {
 	// BOB's story of the brief left behind came along queued, and the new
 	// number joined it.
 	b, _ := st.Brief(id)
-	want := map[string]int{"aligned-2": 1, "bob-2": 4, "zora-2": 4}
+	want := map[string]int{"aligned-2": 1, "bob-2": 1, "zora-2": 4}
 	if len(b.Stories) != len(want) {
 		t.Fatalf("%d stories, want %d", len(b.Stories), len(want))
 	}

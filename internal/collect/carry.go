@@ -10,10 +10,10 @@ import (
 // and says how many. A number that stood out is news for some days, not
 // only on its day, so one no brief ran and Tim did not reject comes
 // back, to be grouped and judged with that day's news, in at most
-// store.Carried briefs, the one it came in first. One of a place a brief that
-// went out ran, in the store.Carried briefs before the one it came in or since,
-// is no news: it was shown once, at the foot, see stories.byNumbers, and
-// does not come back. See
+// store.Carried briefs, the one it came in first. One of a place a
+// brief held, in the store.Carried briefs before the one it came in or
+// since, is no news: it was shown once, at the foot, see
+// stories.byNumbers, and does not come back. See
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 //
 // A brief is only made once the one before it went out or its day was

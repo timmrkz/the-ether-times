@@ -94,11 +94,12 @@ func TestPlaceCountsSayWhichFindingsRan(t *testing.T) {
 	}
 }
 
-// RanPlaces is the places of the findings that ran in the briefs that
-// went out among the last back before a brief: a finding rejected did
-// not run, a brief that did not go out ran nothing, Kit refused the one
-// of 17 December 2026, and a brief further back is not looked at.
-func TestRanPlacesAreWhatTheLastBriefsThatWentOutRan(t *testing.T) {
+// RanPlaces is the places of the findings in the stories of the last
+// back briefs before a brief: a finding rejected was not in a brief, a
+// brief that did not go out counts as one that did, as Tim said of the
+// one of 17 December 2026 that Kit refused, and a brief further back is
+// not looked at.
+func TestRanPlacesAreWhatTheLastBriefsHeld(t *testing.T) {
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
 	if err != nil {
@@ -136,8 +137,9 @@ func TestRanPlacesAreWhatTheLastBriefsThatWentOutRan(t *testing.T) {
 		want map[string]bool
 	}{
 		{0, map[string]bool{}},
-		{2, map[string]bool{"provers-week//Aligned": true}},
-		{3, map[string]bool{"provers-week//Aligned": true, "fees/base": true}},
+		{1, map[string]bool{"fees/bob": true}},
+		{2, map[string]bool{"fees/bob": true, "provers-week//Aligned": true}},
+		{3, map[string]bool{"fees/bob": true, "provers-week//Aligned": true, "fees/base": true}},
 	} {
 		got, err := s.RanPlaces(open, c.back)
 		if err != nil {

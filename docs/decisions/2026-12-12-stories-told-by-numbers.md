@@ -683,21 +683,22 @@ The user then asked for the next step, the venues beside Derive.
 - The same report showed a number of what a brief had just run come
   back as a story of its own: Aligned ran on 16 December, and its new
   week came in on the 17th at +437 %. A new finding of a place that a
-  brief which went out ran in the 5 briefs before is scored 1, the
+  brief held in the 5 briefs before is scored 1, the
   least, by `stories.byNumbers`, from `Store.RanPlaces`, so it waits at
   the foot of the data stories and is never queued by itself, and
   `collect.carry` does not offer it again, nor a number of that place
   that came in in the 5 briefs after the run. A brief that did not go
-  out ran nothing, so BOB and Derive, taken into the brief of 17
-  December that Kit refused, are news still.
+  out counts as one that did. BOB and Derive were in the brief of 17
+  December that Kit refused, and the user said: "What matters is
+  what's in the brief on that day."
 - This is no return of the check of repeats the user had taken out on
   14 December, see Later: no check of repeats, and a fact check of the
   model's drafts, in
   `2026-12-11-the-brief-and-publishing.md`. That check asked the model
   to guess whether news repeated a brief, and every mark the user looked
   at was wrong. This rule asks no model and guesses nothing: a finding
-  carries the exact place it was read from, and a place either ran in a
-  brief that went out or did not. Nothing is shown for it, and the
+  carries the exact place it was read from, and a place either was in a
+  brief or was not. Nothing is shown for it, and the
   number still stands in Rejected, at the foot, so a reversal can be
   seen.
 - Prices are matched by their exact place, one exchange's pair. Every

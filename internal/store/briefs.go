@@ -778,6 +778,9 @@ type briefIndex struct {
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
+	// briefed are the items of each story in the brief, Brief.Order,
+	// whether it went out or not.
+	briefed [][]string
 	// judged are the stories the judge scored or grouping set aside, in
 	// any brief.
 	judged []judgedRef
@@ -814,8 +817,13 @@ func (s *Store) keepIndex(b *Brief) {
 			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
 		}
 	}
-	for _, st := range b.Ran() {
-		x.sent = append(x.sent, slices.Clone(st.Items))
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			x.briefed = append(x.briefed, slices.Clone(st.Items))
+		}
+	}
+	if b.Out() {
+		x.sent = x.briefed
 	}
 	if s.index == nil {
 		s.index = map[string]*briefIndex{}
@@ -1003,14 +1011,17 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 // briefs at most, the one it came in counted, see collect's carry, and
 // a new number of a place a brief ran is no news in the Carried briefs
 // after it, see RanPlaces. Tim asked for 5 briefs rather than 7 on 19
-// December 2026: a number goes stale, and one that ran is reported.
+// December 2026: a number goes stale, and one in a brief is reported.
 const Carried = 5
 
-// RanPlaces is the places, Item.Place, of the findings that ran in the
-// briefs that went out among the back briefs before the brief id, or
-// among the last back briefs when there is no brief id, from
-// their index, so it costs one read of each brief the first time and
-// none after.
+// RanPlaces is the places, Item.Place, of the findings in the stories
+// of the back briefs before the brief id, Brief.Order, or of the last
+// back briefs when there is no brief id. A brief that did not go out
+// counts as one that did: what was in the brief on its day is what
+// matters, not whether a mail service sent it, as Tim said on 19
+// December 2026 of the brief of the 17th that Kit refused. From their
+// index, so it costs one read of each brief the first time and none
+// after.
 func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
@@ -1031,8 +1042,7 @@ func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 			}
 			x = s.index[other]
 		}
-		// A brief that did not go out ran nothing, Brief.Ran.
-		if len(x.sent) == 0 {
+		if len(x.briefed) == 0 {
 			continue
 		}
 		places := make(map[string]string, len(x.items))
@@ -1041,7 +1051,7 @@ func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 				places[it.id] = it.place
 			}
 		}
-		for _, story := range x.sent {
+		for _, story := range x.briefed {
 			for _, item := range story {
 				if place := places[item]; place != "" {
 					ran[place] = true
