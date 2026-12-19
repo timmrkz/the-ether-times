@@ -335,10 +335,24 @@ Most came on days everything fell, 26 of them on 4 and 5 December.
   move adds itself. A move's own hours are none of its past. Rises and
   falls are counted apart. The bar is a price's, 2.5. Counted in hours,
   the bar would mean once in 13 days an asset, 2.7 stories a day.
-- An hour's move is its own finding beside the day's, both told when
-  both clear the bar, and joined in one story by the asset's key. Its
-  series is the asset's daily closes up to the day before, so research
-  reads days as it does for every finding.
+- A fall or a rise is news once, at its largest: a move with a larger
+  one of the same span and way within a day of it, or one as large
+  before it, is part of that one. Without that, the 4 hours of one
+  crash were told again at each Collect, one window after the other.
+- The moves looked at end after Since's hour, or after the end of the
+  hours kept when that is earlier, by a day at most. The hours grow only
+  at a day's first Collect, so the hours after it are looked at by the
+  next day's.
+- An asset gives one finding a Collect, the day's or the hours',
+  whichever stands out more, so one asset never takes two of the three
+  a read may bring. Both are joined in one story by the asset's key
+  anyway. An hour's finding keeps the asset's daily closes up to the
+  day before, so research reads days as it does for every finding.
+- Hours that cannot be read leave the day to its own call, and the
+  hours read before the failure are kept, the next read going on from
+  them. The kept hours end at the last hour Coinbase gave, so an hour
+  it had not given yet is asked again rather than kept as the one
+  before.
 - What it tells is what a reader can check on Coinbase's page: both
   prices, the hours to their UTC end, and on how many days of the year
   before a move as large came.
@@ -366,4 +380,14 @@ written whole, Go's JSON on the cloud's 4 cores, five runs each:
 | --- | ---: | ---: | --- |
 | read and written once | 18.8 | 125.2 | 566 % slower, ± 11 % |
 
-About a tenth of a second more each Collect.
+About a tenth of a second more each Collect. Sources shows only a
+map's places, so it reads them alone, `store.MapPlaces`, skipping the
+prices. Coinbase's map as Sources reads it, five runs each:
+
+| Coinbase's map on Sources | before (ms) | after (ms) | change |
+| --- | ---: | ---: | --- |
+| read once | 9.2 | 24.2 | 164 % slower, ± 10 % |
+
+Read whole, as before, it would have been 60 ms. A build without the
+hours removes them from the map, so going to such a build on Updates
+and back reads the year of hours again.

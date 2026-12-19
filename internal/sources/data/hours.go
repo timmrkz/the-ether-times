@@ -37,7 +37,9 @@ func hoursKey(p store.Place) string { return "hours:" + p.Key() }
 // through fetch most hours a call: from the hour after its last, or
 // for none kept, hoursKept back. An hour with no trade has the close of
 // the one before, and only the last hoursKept are kept. An exchange
-// that has no hours of the product gives a series of none.
+// that has no hours of the product gives a series of none. A call that
+// fails ends the asking, and the hours read till then come with its
+// error.
 func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, now time.Time) (store.Series, error) {
 	open := now.UTC().Truncate(time.Hour)
 	first := open.Add(-hoursKept * time.Hour)
@@ -61,24 +63,38 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 			to = open
 		}
 		doc, err := fetch(v.hours(product, t, to.Add(-time.Second)))
-		if err != nil {
-			return store.Series{}, err
-		}
-		got, err := k.parse(doc)
-		if err != nil && !errors.Is(err, errNoSeries) {
-			return store.Series{}, err
-		}
-		for _, p := range got {
-			if !p.At.Before(t) && p.At.Before(to) && p.At.Equal(p.At.Truncate(time.Hour)) {
-				closes[p.At] = p.Value
+		if err == nil {
+			var got []point
+			if got, err = k.parse(doc); errors.Is(err, errNoSeries) {
+				err = nil
+			}
+			for _, p := range got {
+				if !p.At.Before(t) && p.At.Before(to) && p.At.Equal(p.At.Truncate(time.Hour)) {
+					closes[p.At] = p.Value
+				}
 			}
 		}
+		if err != nil {
+			// The hours are asked oldest first, so what was read runs
+			// unbroken from the first and the next read goes on from it.
+			s, _ := hourly(closes)
+			return s, err
+		}
 	}
+	return hourly(closes)
+}
+
+// hourly is the closes by their hour as a series from the first to the
+// last, an hour with none taking the close before it. The series ends
+// at the last close the exchange gave, so an hour it had not given yet
+// is asked again rather than kept as the hour before.
+func hourly(closes map[time.Time]float64) (store.Series, error) {
 	if len(closes) == 0 {
 		return store.Series{}, nil
 	}
-	start := slices.MinFunc(slices.Collect(maps.Keys(closes)), func(a, b time.Time) int { return a.Compare(b) })
-	values := make([]float64, open.Sub(start)/time.Hour)
+	hours := slices.SortedFunc(maps.Keys(closes), func(a, b time.Time) int { return a.Compare(b) })
+	start, last := hours[0], hours[len(hours)-1]
+	values := make([]float64, last.Sub(start)/time.Hour+1)
 	for i := range values {
 		c, ok := closes[start.Add(time.Duration(i)*time.Hour)]
 		if !ok {
@@ -87,6 +103,20 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 		values[i] = c
 	}
 	return store.Series{Unit: Price, First: start, Step: time.Hour, Values: values}, nil
+}
+
+// hoursFrom is the moment the hour moves a collection tells end after:
+// Since's hour, or the end of the hours kept h if that is earlier, by a
+// day at most. The hours grow only at the first collection of a day, so
+// a move in the hours after it is told at the next day's.
+func hoursFrom(h store.Series, since time.Time) time.Time {
+	from := since.UTC().Truncate(time.Hour)
+	if n := len(h.Values); n > 0 && h.Step == time.Hour {
+		if end := h.Day(n); end.Before(from) && !end.Before(from.Add(-24*time.Hour)) {
+			return end
+		}
+	}
+	return from
 }
 
 // dayCloses is the close of every day of the hourly closes h, the close
@@ -127,7 +157,7 @@ func strongestHour(s store.Series, from time.Time, told func(hourMove) bool) (ho
 	for i := len(v) - 1; i >= 0 && s.Day(i+1).After(from); i-- {
 		for _, span := range hourSpans {
 			c, ok := change(v, i, span)
-			if !ok || math.Abs(c) < leastMove {
+			if !ok || math.Abs(c) < leastMove || outdone(v, i, span, c) {
 				continue
 			}
 			m := hourMove{at: s.Day(i + 1), hours: span, change: c, before: v[i-span], after: v[i]}
@@ -141,6 +171,22 @@ func strongestHour(s store.Series, from time.Time, told func(hourMove) bool) (ho
 		}
 	}
 	return best, found
+}
+
+// outdone says a move over span hours the same way as c, larger, or as
+// large and earlier, ended within a day of the hour i of v: c is then
+// part of that fall or rise, which is news once, at its largest.
+func outdone(v []float64, i, span int, c float64) bool {
+	for j := max(i-24, span); j <= min(i+24, len(v)-1); j++ {
+		p, ok := change(v, j, span)
+		if j == i || !ok || (p > 0) != (c > 0) {
+			continue
+		}
+		if math.Abs(p) > math.Abs(c) || math.Abs(p) == math.Abs(c) && j < i {
+			return true
+		}
+	}
+	return false
 }
 
 // hourTimes is on how many days of the year before the day of the hour

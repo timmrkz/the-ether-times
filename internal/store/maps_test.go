@@ -21,15 +21,24 @@ func TestAMapIsKeptForItsSource(t *testing.T) {
 	if m, err := s.Map(7); err != nil || m.Mapped != -1 || len(m.Places) != 0 {
 		t.Fatalf("no map yet gave %+v, %v", m, err)
 	}
-	want := Map{Mapped: 3, Places: []Place{
+	want := Map{Mapped: 3, Version: 2, Unread: []string{"news"}, Unmapped: "index down", Places: []Place{
 		{Kind: "tvl", Name: "Value locked on Ethereum"},
 		{Kind: "protocol-fees", Subject: "aave-v3", Name: "Aave V3", Seen: 3, Visited: true, Failed: "down"},
 	}}
+	places := want
+	want.Series = map[string]Series{"price/ETH-USD": {Unit: "price", First: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Step: time.Hour, Values: []float64{1, 2}}}
 	if err := s.WriteMap(7, want); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.Map(7); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("read back %+v, %v", got, err)
+	}
+	// Sources reads the places alone, without the prices.
+	if got, err := s.MapPlaces(7); err != nil || !reflect.DeepEqual(got, places) {
+		t.Errorf("places read back %+v, %v", got, err)
+	}
+	if m, err := s.MapPlaces(8); err != nil || m.Mapped != -1 {
+		t.Errorf("another source's places are %+v, %v", m, err)
 	}
 	if m, _ := s.Map(8); m.Mapped != -1 {
 		t.Errorf("another source has %+v", m)

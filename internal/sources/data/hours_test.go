@@ -1,6 +1,7 @@
 package data
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -140,9 +141,10 @@ func TestHoursAreGrownAndHeldToAYear(t *testing.T) {
 	if !h.First.Equal(time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)) || len(h.Values) != 3 || h.Values[1] != 10 || h.Values[2] != 12 {
 		t.Errorf("hours %+v", h)
 	}
-	// An hour later only the hour since is asked, and nothing more.
+	// An hour later only the hour since is asked, and nothing more. The
+	// series ends at the last hour given, 12:00, not the hour still open.
 	asked = nil
-	if h, err = coinbase.venue.growHours(fetch, k, "ETH-USD", h, now.Add(time.Hour)); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "start=2026-12-19T13:00:00Z&end=2026-12-19T13:59:59Z") || len(h.Values) != 4 || h.Values[3] != 12 {
+	if h, err = coinbase.venue.growHours(fetch, k, "ETH-USD", h, now.Add(time.Hour)); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "start=2026-12-19T13:00:00Z&end=2026-12-19T13:59:59Z") || len(h.Values) != 3 {
 		t.Errorf("an hour later asked %v for %+v, %v", asked, h, err)
 	}
 	// A year on, the old hours are left out.
@@ -176,5 +178,86 @@ func TestADayClosesWithItsLastHour(t *testing.T) {
 func scale(v []float64, f float64) {
 	for i := range v {
 		v[i] *= f
+	}
+}
+
+// A fall over a day is news once, at its largest: every 4 hours that
+// hold the drop fall as far, and only the first is told. A fall told,
+// the next 4 hours of it are not told either.
+func TestOneFallIsToldOnce(t *testing.T) {
+	s := calmHours(400)
+	drop := len(s.Values) - 30
+	scale(s.Values[drop:], 0.9)
+	none := func(hourMove) bool { return false }
+	m, ok := strongestHour(s, s.Day(drop-10), none)
+	if !ok || m.hours != 1 || !m.at.Equal(s.Day(drop+1)) {
+		t.Fatalf("the drop told is %+v", m)
+	}
+	// The 4 hours to the drop's end fall 9 % too, from 100, an hour
+	// later than the hour's own fall of 11 % from 101.
+	var fours int
+	for i := drop; i < drop+4; i++ {
+		if c, _ := change(s.Values, i, 4); c < -0.05 && !outdone(s.Values, i, 4, c) {
+			fours++
+		}
+	}
+	if fours != 1 {
+		t.Errorf("%d spans of 4 hours of one drop are news", fours)
+	}
+	told := func(h hourMove) bool { return h.at.Equal(m.at) }
+	if again, ok := strongestHour(s, s.Day(drop-10), told); ok && again.hours == 1 {
+		t.Errorf("the drop is told again: %+v", again)
+	}
+}
+
+// The hour moves a collection tells end after Since's hour, or after the
+// hours kept when they end earlier, by a day at most: hours read at a
+// morning collection are told at the next day's, not lost.
+func TestHourMovesAreLookedAtFromWhereTheHoursEnded(t *testing.T) {
+	since := time.Date(2026, 12, 19, 18, 40, 0, 0, time.UTC)
+	h := store.Series{Unit: Price, First: time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC), Step: time.Hour, Values: make([]float64, 36)}
+	for _, c := range []struct {
+		name string
+		h    store.Series
+		want time.Time
+	}{
+		{"no hours", store.Series{}, time.Date(2026, 12, 19, 18, 0, 0, 0, time.UTC)},
+		{"hours to 12:00", h, time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)},
+		{"hours past Since", store.Series{Unit: Price, First: h.First, Step: time.Hour, Values: make([]float64, 48)}, time.Date(2026, 12, 19, 18, 0, 0, 0, time.UTC)},
+		{"hours of days ago", store.Series{Unit: Price, First: h.First.AddDate(0, 0, -5), Step: time.Hour, Values: make([]float64, 36)}, time.Date(2026, 12, 19, 18, 0, 0, 0, time.UTC)},
+	} {
+		if got := hoursFrom(c.h, since); !got.Equal(c.want) {
+			t.Errorf("%s: from %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// A call for hours that fails gives the hours read before it, oldest
+// first and unbroken, and the next read goes on from their end.
+func TestHoursReadBeforeAFailureAreKept(t *testing.T) {
+	now := time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
+	calls := 0
+	fetch := func(address string) ([]byte, error) {
+		calls++
+		if calls == 2 {
+			return nil, errors.New("down")
+		}
+		// The first window, from 18 December 2025 13:00, two candles.
+		return []byte(`[[1766066400,1,1,1,2,1],[1766062800,1,1,1,1,1]]`), nil
+	}
+	k := coinbase.kinds["price"]
+	h, err := coinbase.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now)
+	if err == nil || calls != 2 || len(h.Values) != 2 || !h.First.Equal(time.Date(2025, 12, 18, 13, 0, 0, 0, time.UTC)) {
+		t.Fatalf("after a failure, %d calls gave %+v, %v", calls, h, err)
+	}
+	var asked string
+	_, _ = coinbase.venue.growHours(func(address string) ([]byte, error) {
+		if asked == "" {
+			asked = address
+		}
+		return []byte(`[]`), nil
+	}, k, "ETH-USD", h, now)
+	if !strings.Contains(asked, "start=2025-12-18T15:00:00Z") {
+		t.Errorf("the next read asked first %s", asked)
 	}
 }

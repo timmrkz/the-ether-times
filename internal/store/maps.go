@@ -100,6 +100,33 @@ func (s *Store) Map(source int64) (Map, error) {
 	return m, nil
 }
 
+// MapPlaces is the map of the source as Map reads it, but for what it
+// keeps of the site's answers and prices, Kept and Series, which are
+// skipped rather than read: Sources shows only the places, and an
+// exchange's prices are most of its map.
+func (s *Store) MapPlaces(source int64) (Map, error) {
+	s.maps.Lock()
+	defer s.maps.Unlock()
+	raw, err := afero.ReadFile(s.files, s.mapPath(source))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Map{Mapped: -1}, nil
+	}
+	if err != nil {
+		return Map{}, err
+	}
+	var m struct {
+		Mapped   int      `json:"mapped"`
+		Version  int      `json:"version,omitempty"`
+		Places   []Place  `json:"places"`
+		Unread   []string `json:"unread,omitempty"`
+		Unmapped string   `json:"unmapped,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return Map{Mapped: -1}, nil
+	}
+	return Map{Mapped: m.Mapped, Version: m.Version, Places: m.Places, Unread: m.Unread, Unmapped: m.Unmapped}, nil
+}
+
 // WriteMap writes the map of the source whole.
 func (s *Store) WriteMap(source int64, m Map) error {
 	s.maps.Lock()

@@ -172,7 +172,13 @@ func serve(t testing.TB) *apis {
 			return
 		}
 		if name == coinbaseHoursFile {
-			_, _ = w.Write(hoursAsked(t, address))
+			b, err := hoursAsked(t, address)
+			if err != nil {
+				t.Errorf("asked %s: %v", address, err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write(b)
 			return
 		}
 		b, err := testdata.ReadFile("testdata/" + name)
@@ -861,24 +867,30 @@ var yearOfHours = sync.OnceValues(func() ([][]float64, error) {
 
 // hoursAsked is the hours of doc an address asks for, from its start to
 // its end, both counted, as Coinbase answers them, or its newest 300
-// when it names none.
-func hoursAsked(t testing.TB, address string) []byte {
+// when it names none. It runs on the server's goroutine, so it gives
+// its error back rather than end the test.
+func hoursAsked(t testing.TB, address string) ([]byte, error) {
 	t.Helper()
-	all, err := yearOfHours()
-	if err != nil {
-		t.Fatal(err)
-	}
 	u, err := url.Parse(address)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	q := u.Query()
+	// Every product asks the same hours, so each answer is made once.
+	key := q.Get("start") + " " + q.Get("end")
+	if b, ok := hoursAnswers.Load(key); ok {
+		return b.([]byte), nil
+	}
+	all, err := yearOfHours()
+	if err != nil {
+		return nil, err
+	}
 	rows := all[:300]
 	if q.Get("start") != "" {
 		from, err1 := time.Parse(time.RFC3339, q.Get("start"))
 		to, err2 := time.Parse(time.RFC3339, q.Get("end"))
-		if err1 != nil || err2 != nil {
-			t.Fatalf("asked %s", address)
+		if err := errors.Join(err1, err2); err != nil {
+			return nil, err
 		}
 		rows = nil
 		for _, r := range all {
@@ -888,8 +900,11 @@ func hoursAsked(t testing.TB, address string) []byte {
 		}
 	}
 	b, err := json.Marshal(rows)
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		hoursAnswers.Store(key, b)
 	}
-	return b
+	return b, err
 }
+
+// hoursAnswers is hoursAsked's answers by the hours asked.
+var hoursAnswers sync.Map

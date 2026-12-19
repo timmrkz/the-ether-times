@@ -756,15 +756,19 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 				known[today.AddDate(0, 0, -1)] = o
 			}
 			// The hours are asked with the day the daily closes lack, so a
-			// collection later the same day asks nothing.
+			// collection later the same day asks nothing. Hours that could
+			// not be read leave the days to their own call, and what was
+			// read is kept for the next collection to go on from.
 			h := m.Series[hoursKey(p)]
+			told := hoursFrom(h, req.Since)
 			if kept := m.Series[p.Key()]; st.venue.hours != nil && (len(kept.Values) == 0 || !kept.Day(len(kept.Values)).After(today.AddDate(0, 0, -1))) {
-				var err error
-				if h, err = st.venue.growHours(fetch, k, p.Subject, m.Series[hoursKey(p)], now); err != nil {
-					got[i].err = err
-					return
+				grown, err := st.venue.growHours(fetch, k, p.Subject, h, now)
+				if err == nil {
+					known = dayCloses(grown)
 				}
-				known = dayCloses(h)
+				if len(grown.Values) > 0 {
+					h = grown
+				}
 			}
 			s, err := st.venue.grow(fetch, k, p.Subject, m.Series[p.Key()], known, today)
 			if err != nil {
@@ -775,17 +779,19 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			page := k.page(p.Subject)
 			ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: Price}
 			seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
+			// One finding an asset, the day's or the hours', whichever
+			// stands out more, so one asset never takes two of the few a
+			// collection keeps.
+			var best *found
 			if f, ok := strongest(s, from, prices, func(f Finding) bool { return seen(f.Item(ser).ID) }); ok && f.stands(0) >= priceBar {
-				item := f.Item(ser)
-				item.Place, item.Section = p.Key(), st.Section
-				got[i].found = append(got[i].found, found{item: item, weight: ruleWeight[f.Rule]})
+				best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
 			}
-			// The hours a collection tells end after Since's hour.
-			told := func(m hourMove) bool { return seen(m.item(ser, st.Name, s).ID) }
-			if mv, ok := strongestHour(h, req.Since.UTC().Truncate(time.Hour), told); ok && mv.stands() >= priceBar {
-				item := mv.item(ser, st.Name, s)
-				item.Place, item.Section = p.Key(), st.Section
-				got[i].found = append(got[i].found, found{item: item, weight: ruleWeight[RuleMove]})
+			if mv, ok := strongestHour(h, told, func(m hourMove) bool { return seen(m.item(ser, st.Name, s).ID) }); ok && mv.stands() >= priceBar && (best == nil || mv.stands() > best.item.Stands) {
+				best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove]}
+			}
+			if best != nil {
+				best.item.Place, best.item.Section = p.Key(), st.Section
+				got[i].found = []found{*best}
 			}
 		})
 	}
