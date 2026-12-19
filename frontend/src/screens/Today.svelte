@@ -32,7 +32,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, cards, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, inLine, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, cards, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -42,7 +42,10 @@
 
   const t = $derived(today.now);
   const empty = $derived(!!t && t.in_brief.length + t.queued.length + t.left_out.length === 0);
-  const held = $derived(counts(t, today.query));
+  // The rows of every tab that answer the search, looked at once a key
+  // for the counts on the tabs and the list shown, see searched.
+  const hits = $derived(searched(t, today.query));
+  const held = $derived(tally(hits));
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
@@ -86,7 +89,7 @@
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
-    const rows = walked(t, today.tab, today.query);
+    const rows = hits[today.tab];
     return sorting && drag ? dragged(rows, drag.id, drag.to) : rows;
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
