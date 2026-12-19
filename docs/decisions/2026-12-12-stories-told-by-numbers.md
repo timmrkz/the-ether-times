@@ -704,3 +704,8 @@ The user then asked for the next step, the venues beside Derive.
 - Prices are matched by their exact place, one exchange's pair. Every
   exchange read gives the same move of an asset on one day, and they
   group into one story, so a story with any place that ran is scored 1.
+- The user chose on 19 December, on the same grounds, that a brief left
+  behind no longer sends the stories it took in to the next brief as
+  queued, which `store.carryQueued` had done since 18 December. Only
+  what was queued carries. That is how BOB and Derive came back on the
+  18th.

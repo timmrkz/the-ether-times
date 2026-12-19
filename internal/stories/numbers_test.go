@@ -131,8 +131,7 @@ func TestANumberOfAPlaceABriefRanIsScoredTheLeast(t *testing.T) {
 	if _, err := e.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	// BOB's story of the brief left behind came along queued, and the new
-	// number joined it.
+	// BOB was in the brief left behind, so its new number is no news.
 	b, _ := st.Brief(id)
 	want := map[string]int{"aligned-2": 1, "bob-2": 1, "zora-2": 4}
 	if len(b.Stories) != len(want) {

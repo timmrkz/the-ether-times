@@ -882,8 +882,7 @@ const FirstWindow = 24 * time.Hour
 // it has not started going out and its day is not over, see Brief.Over,
 // or else a new one, whose window starts where the last one's ended, or
 // FirstWindow before now for the first. A new brief starts with the
-// stories queued in the one before, and those it took in when it never
-// went out, see carryQueued.
+// stories queued in the one before, see carryQueued.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 	b, _, err := s.BriefToCollect(now)
 	return b, err
@@ -917,29 +916,19 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 
 // carryQueued starts next with the stories queued in last, whole: the
 // items they have, the note, the drafts, the draft picked and Tim's own
-// wording, each still queued, in Queued's order. When last never went
-// out, its day over, the stories it took in were sent to nobody, so
-// they come too, queued on top of Queued in the brief's order, done
-// where they were done: Tim takes in again what still counts, and
-// nothing reaches the new brief without his hand, see Brief.Over. The same news keeps one story ID
-// across briefs, so grouping joins the new items of a queued story's
-// news to it. Only the store writes it, as it starts next: nothing above
-// it knows a story came from the brief before, as Tim asked on 14
-// December 2026, see
+// wording, each still queued, in Queued's order. The stories last took
+// in stay in it, whether it went out or not: what was in the brief on
+// its day is what counts, as Tim chose on 19 December 2026 after Kit
+// refused the brief of the 17th and its stories came back the next day.
+// The same news keeps one story ID across briefs, so grouping joins the
+// new items of a queued story's news to it. Only the store writes it,
+// as it starts next: nothing above it knows a story came from the brief
+// before, as Tim asked on 14 December 2026, see
 // docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
 func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
-	var unsent []string
-	if !last.Out() {
-		unsent = last.Order
-	}
 	for _, st := range last.Stories {
-		if slices.Contains(unsent, st.ID) {
-			// Done stays: a story done in the brief is StateAccept,
-			// which fill made Done as the brief was read, see keepDone.
-			st.State = StateQueued
-		}
 		if st.State != StateQueued {
 			continue
 		}
@@ -965,13 +954,7 @@ func carryQueued(last, next *Brief) {
 		}
 	}
 	next.Stories = append(next.Stories, queued...)
-	hand := slices.Clone(unsent)
-	for _, id := range last.Hand[StateQueued] {
-		if !slices.Contains(unsent, id) {
-			hand = append(hand, id)
-		}
-	}
-	if len(hand) > 0 {
+	if hand := slices.Clone(last.Hand[StateQueued]); len(hand) > 0 {
 		if next.Hand == nil {
 			next.Hand = map[string][]string{}
 		}
