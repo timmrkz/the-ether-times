@@ -183,3 +183,19 @@ func TestACollectionKeepsToTheDaysShare(t *testing.T) {
 		t.Errorf("%d accounts wait for tomorrow, %d failed: want 1 waiting and none failed", waiting, res.Failed)
 	}
 }
+
+// What the cut-off adds to a collection: the usual of every kind, then a
+// cut-off for each source, for 300 sources with full histories.
+func BenchmarkCutOffs(b *testing.B) {
+	var all []*store.Source
+	for i := range 300 {
+		h := daily(start.Add(-24*time.Hour), 1, 0, 2, 1, 3, 0, 1, 1, 2, i%5)
+		all = append(all, &store.Source{Kind: store.KindFeed, Health: h})
+	}
+	for b.Loop() {
+		usual := usuals(all)
+		for _, s := range all {
+			cutoff(*s, usual[s.Kind], start.Add(-24*time.Hour), start, 0)
+		}
+	}
+}
