@@ -264,10 +264,10 @@ describe("Sources", () => {
     expect(numbersSaid).toContain("last 30 days");
   });
 
-  // Every column has its share of the width, out of 100, given once, and
-  // never more whatever it holds, so a long name cannot push the buttons,
-  // which are last and as wide as they need, out of the table, and a
-  // floor it never goes under.
+  // Every column has its share of the width, out of 100, given once, a
+  // column of words never more whatever it holds, so a long name cannot
+  // push the buttons, which are last and as wide as they need, out of the
+  // table, and a floor it never goes under.
   test("gives every column its share, its floor and the buttons their room", () => {
     for (const tab of ["sources", "suggested", "failing", "wires", "retired"] as const) {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);

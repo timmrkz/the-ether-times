@@ -250,9 +250,9 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 // suggested has been read yet. The others show how each source is read.
 //
 // Each column has its share of the width the row's buttons leave, out
-// of 100, given once, so a long name or a long health ends in an
-// ellipsis in its own column and moves no other, and never pushes the
-// buttons out of the table, as Tim asked on 14 December 2026.
+// of 100, given once, so a long name or a why ends in an ellipsis in its
+// own column and moves no other, and never pushes the buttons out of the
+// table, as Tim asked on 14 December 2026.
 //
 // A column of a kind, a health, a time, a count or a sum is never
 // narrower than what it holds, fit, since a number cut short reads as
@@ -302,9 +302,9 @@ export function columnsOf(tab: Tab): Column[] {
 export const numbersSaid = "Items and In briefs count the last 30 days. Cost is what the source cost this month so far.";
 
 // The table's columns as the stylesheet lays them out: each its share
-// of what is left, and never more than its share whatever it holds, and
-// never less than its floor, and last the buttons, as wide as the widest
-// row of them needs. A window too narrow for every floor scrolls the
+// of what is left, a column of words never more than its share whatever
+// it holds, and none less than its floor, and last the buttons, as wide
+// as the widest row of them needs. A window too narrow for every floor scrolls the
 // table sideways rather than cut a column, see Sources.svelte.
 export function tracks(columns: Column[]): string {
   const floor = (c: Column) => (c.fit ? "max-content" : c.least ? `${c.least}em` : "0");
