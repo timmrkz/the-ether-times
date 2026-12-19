@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/afero"
 )
 
-// flaky is a disk whose files fail to flush, and fail to be cut back
+// flaky is a disk in memory whose files fail to flush, and fail to be cut back
 // too when stuck says so, while fail says so.
 type flaky struct {
 	afero.Fs
@@ -24,47 +24,47 @@ func (f *flaky) OpenFile(name string, flag int, perm os.FileMode) (afero.File, e
 	if err != nil {
 		return nil, err
 	}
-	return &flakyFile{File: file, disk: f}, nil
+	return &flakyFile{File: file, flushes: f}, nil
 }
 
 type flakyFile struct {
 	afero.File
-	disk *flaky
+	flushes *flaky
 }
 
 func (f *flakyFile) Sync() error {
-	if f.disk.fail {
+	if f.flushes.fail {
 		return errFlush
 	}
 	return f.File.Sync()
 }
 
 func (f *flakyFile) Truncate(size int64) error {
-	if f.disk.stuck {
+	if f.flushes.stuck {
 		return errFlush
 	}
 	return f.File.Truncate(size)
 }
 
 func flakyLog() (*Log, *flaky) {
-	disk := &flaky{Fs: afero.NewMemMapFs()}
+	flushes := &flaky{Fs: afero.NewMemMapFs()}
 	at := time.Date(2026, 12, 19, 14, 0, 0, 0, time.UTC)
-	return &Log{files: disk, path: "/app/" + DecisionsName, now: func() time.Time { return at }}, disk
+	return &Log{files: flushes, path: "/app/" + DecisionsName, now: func() time.Time { return at }}, flushes
 }
 
 // Issue 233: a decision whose flush failed stayed in the log, and the
 // next act took its number, so an Undo of that number could take back
 // the wrong story.
 func TestADecisionWhoseFlushFailedIsTakenAway(t *testing.T) {
-	log, disk := flakyLog()
+	log, flushes := flakyLog()
 	if _, err := log.Append(Decision{Act: ActNote, Story: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	disk.fail = true
+	flushes.fail = true
 	if _, err := log.Append(Decision{Act: ActReject, Story: "b"}); !errors.Is(err, errFlush) {
 		t.Fatalf("the failed flush gave %v", err)
 	}
-	disk.fail = false
+	flushes.fail = false
 	next, err := log.Append(Decision{Act: ActAccept, Story: "c"})
 	if err != nil {
 		t.Fatal(err)
@@ -81,15 +81,15 @@ func TestADecisionWhoseFlushFailedIsTakenAway(t *testing.T) {
 // A line the log could not take away again keeps its number, and the
 // next act takes the number after it.
 func TestALineThatStayedKeepsItsNumber(t *testing.T) {
-	log, disk := flakyLog()
+	log, flushes := flakyLog()
 	if _, err := log.Append(Decision{Act: ActNote, Story: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	disk.fail, disk.stuck = true, true
+	flushes.fail, flushes.stuck = true, true
 	if _, err := log.Append(Decision{Act: ActReject, Story: "b"}); err == nil {
 		t.Fatal("the failed flush was taken")
 	}
-	disk.fail, disk.stuck = false, false
+	flushes.fail, flushes.stuck = false, false
 	next, err := log.Append(Decision{Act: ActAccept, Story: "c"})
 	if err != nil {
 		t.Fatal(err)
