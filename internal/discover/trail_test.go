@@ -232,8 +232,10 @@ func TestOnlyEthereumsNewsIsFollowed(t *testing.T) {
 		// Grouping put the Solana item with Ethereum's news, as it put
 		// Tim's under a story of Circle's deadline.
 		{ID: "news", Items: []string{"solana", "eth"}, Judged: "judged", Score: 4},
-		{ID: "chain", Items: []string{"chain"}, Judged: "judged", Elsewhere: true},
-		{ID: "aside", Items: []string{"aside"}, Aside: true},
+		// Queued, so it is one of the stories kept, as Tim's was.
+		{ID: "chain", Items: []string{"chain"}, Judged: "judged", Elsewhere: true, State: store.StateQueued},
+		// Judged, so only its mark keeps it out.
+		{ID: "aside", Items: []string{"aside"}, Judged: "judged", Aside: true},
 		{ID: "unread", Items: []string{"unread"}},
 	}, m)
 	model := f.model()

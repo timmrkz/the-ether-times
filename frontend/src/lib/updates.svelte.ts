@@ -108,6 +108,10 @@ export function standing(
   const here = u.mode === "build";
   const building = u.building && !here ? short(u.building) : "";
   const stillBuilding = building ? ` ${building} is being built.` : "";
+  // GitHub's build of the very commit made on this Mac, which takes its
+  // place for the Developer ID, is not newer, so it is not called so.
+  const signed = !here && u.here && next !== "" && next === u.version;
+  const coming = signed ? "GitHub's build of this commit" : "A newer build";
   switch (u.phase) {
     case "checking":
       return {
@@ -126,12 +130,12 @@ export function standing(
     case "downloading": {
       const part = u.total > 0 ? `${Math.floor((u.written / u.total) * 100)} % of ${size(u.total)}.` : "";
       // Work running, the same as looking.
-      return { mark: "look", head: "A newer build is downloading", more: `${next}. ${part}${stillBuilding}`.trim() };
+      return { mark: "look", head: `${coming} is downloading`, more: `${next}. ${part}${stillBuilding}`.trim() };
     }
     case "ready":
       return {
         mark: "new",
-        head: "A newer build is ready",
+        head: `${coming} is ready`,
         // A newer commit that did not build while this one waits says so
         // after it, where the build would have been.
         more: here

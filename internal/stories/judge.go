@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"ethertimes/internal/sources"
@@ -203,10 +204,11 @@ func Elsewhere(chain string, s store.Story, items map[string]store.Item) bool {
 
 // otherChain is the word that names chain, when the model's answer
 // names a chain other than Ethereum, see notChains, and nil when it
-// names none.
+// names none. A name with no letter, "-" or ".", names none: it would
+// match inside "post-quantum" or "v1.30", found by the review of PR 330.
 func otherChain(chain string) *regexp.Regexp {
 	c := strings.ToLower(strings.TrimSpace(chain))
-	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") {
+	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") || !strings.ContainsFunc(c, unicode.IsLetter) {
 		return nil
 	}
 	word, err := regexp.Compile(`(?i)\b` + regexp.QuoteMeta(c) + `\b`)

@@ -146,7 +146,7 @@ func TestATrailPageNamesTheLinksItCites(t *testing.T) {
 		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,1]}`, nil, false},
 		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,2,1,2]}`, nil, false},
 		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says"}`, nil, false},
-		{`{"verdict":"retelling","by":"a news site","sentence":"Not on the page at all, really","cites":[1]}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"Not on the page at all, really","cites":[1]}`, nil, false},
 	} {
 		got, err := ParseTrail(c.answer, page, len(cites))
 		if (err == nil) != c.fits || !slices.Equal(got.Cites, c.want) {
@@ -182,6 +182,9 @@ func TestATrailPageSaysTheOtherChainItsNewsIsAbout(t *testing.T) {
 		{"a layer 2", "Base", solana, false},
 		{"no chain", "", solana, false},
 		{"a chain the page never names", "Cosmos", solana, false},
+		// A name with no letter would match inside "post-quantum".
+		{"no letter", "-", solana, false},
+		{"a dot", ".", solana, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			answer := fmt.Sprintf(`{"chain":%q,"verdict":"retelling","by":"a wire","sentence":"Solana's co-founder set a date","cites":[]}`, c.chain)
