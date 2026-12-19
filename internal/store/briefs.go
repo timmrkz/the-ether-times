@@ -179,16 +179,19 @@ type Story struct {
 	// he asked on 16 December 2026. In the brief a done story is
 	// StateAccept, the word every build reads as done, see keepDone.
 	Done bool `json:"done,omitempty"`
-	// Worked says Tim pressed Research or Draft on the story, so it
-	// stands with the others he worked on, under the stories he marked
-	// done, as he asked on 19 December 2026, see review.Work. Like Done
-	// it stays with the story wherever it goes.
-	Worked bool `json:"worked,omitempty"`
-	// Finished says the drafts of a Research or Draft Tim pressed landed,
-	// so the story stands under the stories done and over those still
-	// worked on, in the order their work finished, as he asked on 19
-	// December 2026, see review.Redrafted. It stays with the story too.
-	Finished bool `json:"finished,omitempty"`
+	// Began is the step at which Research or Draft was last pressed on
+	// the story, or the app last began to research it by itself, and
+	// Landed the step at which the drafts of that work landed, steps
+	// counted up within the brief, see review.Work. A story that began
+	// after it last landed is worked on now. They order its list as Tim
+	// asked on 19 December 2026: a story worked on goes under the stories
+	// done and those worked on now, and once its drafts land under the
+	// stories done and those whose drafts landed since it began, so what
+	// finished last of the work that ran apart stands first, and what
+	// finished first of the work that ran together. They stay with the
+	// story wherever it goes.
+	Began  int64 `json:"began,omitempty"`
+	Landed int64 `json:"landed,omitempty"`
 	// Apart is the stories Tim split this one from, or split from it,
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
@@ -285,7 +288,7 @@ func (b *Brief) Touched(id string) bool {
 	for i := range b.Stories {
 		s := &b.Stories[i]
 		if s.ID == id {
-			return s.State != "" || s.Worked || s.Finished || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
+			return s.State != "" || s.Began > 0 || s.Landed > 0 || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
 				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}

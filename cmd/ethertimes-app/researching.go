@@ -66,6 +66,14 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			return review.Today{}, err
 		}
 	}
+	// Work that ends with no drafts, stopped, failed or ended by Z, no
+	// longer counts as worked on now, see review.Halted.
+	drafted := false
+	defer func() {
+		if !drafted {
+			s.placed(s.review.Halted(brief, id))
+		}
+	}()
 	// As many researches at once as the model answers asks at once, see
 	// researchRoom: more would each wait behind the others' asks and all
 	// end late. A run waiting its turn shows its place in the line, and
@@ -206,9 +214,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}
 	draft(1)
+	drafted = true
 	if !pressed {
-		// Its drafts landing put it among those finished, with no act,
-		// see review.Ended, so the drafts shown after are none either.
+		// Its drafts landing place it with no act, see review.Ended, so
+		// showing them after changes nothing more and logs no act either.
 		s.placed(s.review.Ended(brief, id))
 		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}

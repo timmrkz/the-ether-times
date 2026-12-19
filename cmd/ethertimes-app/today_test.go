@@ -257,7 +257,7 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 					return false
 				}
 				i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == out })
-				return i >= 0 && b.Stories[i].Worked
+				return i >= 0 && b.Stories[i].Began > 0
 			}
 			var mu sync.Mutex
 			var asks, twice int
@@ -345,8 +345,10 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 				t.Error("an act while the Draft wrote asked for the story's drafts")
 			}
 			mu.Unlock()
-			if now, _ := s.Today(); !inRejected(now) || !worked() {
-				t.Fatalf("after the Draft the story is not worked on in Rejected: %+v", now)
+			// A Draft that fails leaves the story worked on no more, see
+			// review.Halted, so the next press goes over it.
+			if now, _ := s.Today(); !inRejected(now) || worked() == c.fails {
+				t.Fatalf("after the Draft the story is not in Rejected, or worked on %v: %+v", worked(), now)
 			}
 			logged, err := s.store.data.Decisions().All()
 			if err != nil {
@@ -358,7 +360,7 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 					acts = append(acts, d.Act)
 				}
 			}
-			// Drafts that land put the story among those finished, an act
+			// Drafts that land place the story among those finished, an act
 			// Z takes back before the press, see review.Redrafted.
 			want := []string{istore.ActWork}
 			if !c.fails {
