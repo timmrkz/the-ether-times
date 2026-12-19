@@ -736,14 +736,28 @@ function todayNow() {
     ...neighbours,
   };
 }
+// An act is answered with Today, and nothing is told besides but the
+// email in Preview, while it is open and only when the act changed it,
+// as EtherTimes.acted does.
+const stubPreviewing = { on: false, seq: 0, last: "" };
+function stubAnswer() {
+  const t = todayNow();
+  if (stubPreviewing.on) {
+    const p = stubPreview();
+    const raw = JSON.stringify(p);
+    if (raw !== stubPreviewing.last) {
+      stubPreviewing.last = raw;
+      previewListeners.forEach((fn) => fn({ data: p }));
+    }
+  }
+  return t;
+}
 function stubAct(change: () => void) {
   const before = stubSnap();
   change();
   stubDone.push(before);
   stubUndone.length = 0;
-  const t = todayNow();
-  todayListeners.forEach((fn) => fn({ data: t }));
-  return t;
+  return stubAnswer();
 }
 function stubStep(from: string[], to: string[]) {
   const snap = from.pop();
@@ -751,9 +765,7 @@ function stubStep(from: string[], to: string[]) {
     to.push(stubSnap());
     stubRestore(snap);
   }
-  const t = todayNow();
-  todayListeners.forEach((fn) => fn({ data: t }));
-  return t;
+  return stubAnswer();
 }
 function stubMove(id: string, by: number) {
   const order = stubInOrder();
@@ -970,7 +982,10 @@ const Answers = {
       case "EditDone":
         (window as any).__editing = false;
         (window as any).__edited = ((window as any).__edited ?? 0) + 1;
-        todayListeners.forEach((fn) => fn({ data: todayNow() }));
+        {
+          const t = stubAnswer();
+          todayListeners.forEach((fn) => fn({ data: t }));
+        }
         return null;
       case "Redraft":
         return stubAct(() => {
@@ -1003,8 +1018,16 @@ const Answers = {
         return null;
       case "Preview": {
         const p = stubPreview();
+        stubPreviewing.last = JSON.stringify(p);
         return p;
       }
+      case "Previewing":
+        if (Number(args[1]) > stubPreviewing.seq) {
+          stubPreviewing.seq = Number(args[1]);
+          stubPreviewing.on = !!args[0];
+          if (!stubPreviewing.on) stubPreviewing.last = "";
+        }
+        return null;
       case "TestEmail":
         stubBrief.tests++;
         (window as any).__tests = stubBrief.tests;

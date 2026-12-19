@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -106,7 +108,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
-	return s.acted(s.review.Redrafted(brief, id, round, asked))
+	return s.worked(s.review.Redrafted(brief, id, round, asked))
 }
 
 // Drafting is how far Draft has come on a story, from 0 to 1, what its
@@ -299,6 +301,7 @@ func (s *EtherTimes) stoppedToday() (review.Today, error) {
 	t, err := s.Today()
 	if err == nil {
 		todayEvent.to(s.tell, t)
+		s.previewAgain()
 	}
 	return t, err
 }
@@ -340,12 +343,99 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
-	p, err := s.previewOf(id)
+	p, err := s.previewed.read(func() (review.Preview, error) { return s.previewOf(id) })
 	if err != nil {
 		return p, err
 	}
 	s.checking.run(s, id)
 	return p, nil
+}
+
+// Previewing says whether the window shows the email in Preview: on as
+// it opens, off as it gives way. While it is on, the Go side tells the
+// window the preview again whenever an act or the work on the stories
+// changed the email, and only then, see previewAgain. seq counts what
+// the window said, so a saying that comes late is not taken over a
+// later one.
+func (s *EtherTimes) Previewing(on bool, seq int) {
+	s.previewed.watch(on, seq)
+}
+
+// previewAgain tells the window the preview of the brief shown when
+// Preview is open and the email is not the one the window last had, and
+// runs its checks on what changed, as reading it does. The window read
+// the preview again itself for every Today told, as each story was
+// judged or drafted too, which is what issue 225 took away.
+func (s *EtherTimes) previewAgain() {
+	if !s.previewed.open() {
+		return
+	}
+	id := s.shown()
+	if id == "" {
+		return
+	}
+	if s.previewed.tell(func() (review.Preview, error) { return s.previewOf(id) }, s.tell, false) {
+		s.checking.run(s, id)
+	}
+}
+
+// previewed is the email in Preview as the window last had it, as the
+// answer to reading it or as told, and whether Preview is open. Its lock
+// is held from making a preview to telling it, so two told at once reach
+// the window in the order they were made, the newer last.
+type previewed struct {
+	mu   sync.Mutex
+	on   bool
+	seq  int
+	last []byte
+}
+
+func (p *previewed) watch(on bool, seq int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if seq <= p.seq {
+		return
+	}
+	p.seq, p.on = seq, on
+	if !on {
+		p.last = nil
+	}
+}
+
+func (p *previewed) open() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.on
+}
+
+// read is the preview made, kept as the one the window has, since it
+// answers the window's read.
+func (p *previewed) read(made func() (review.Preview, error)) (review.Preview, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	v, err := made()
+	if err == nil {
+		p.last, _ = json.Marshal(v)
+	}
+	return v, err
+}
+
+// tell tells w the preview made, when always says to or it is not the
+// one the window has, and says whether it did.
+func (p *previewed) tell(made func() (review.Preview, error), w emitter, always bool) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	v, err := made()
+	if err != nil {
+		return false
+	}
+	raw, err := json.Marshal(v)
+	if err != nil || (!always && bytes.Equal(raw, p.last)) {
+		return false
+	}
+	p.last = raw
+	previewEvent.to(w, v)
+	return true
 }
 
 // OpenLink opens a link Tim clicked in the preview's email in the
@@ -424,9 +514,7 @@ func (s *EtherTimes) check(id string) {
 
 // previewChanged tells the window the preview of the brief id as it is.
 func (s *EtherTimes) previewChanged(id string) {
-	if p, err := s.previewOf(id); err == nil {
-		previewEvent.to(s.tell, p)
-	}
+	s.previewed.tell(func() (review.Preview, error) { return s.previewOf(id) }, s.tell, true)
 }
 
 // publisher is the publisher of the app, through Kit with its key.

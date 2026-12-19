@@ -154,7 +154,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// What the whole turns before found is kept, so Research again
 		// goes on from there, after a stop by hand too.
 		if c.Turns > 0 {
-			if _, kept := s.acted(s.review.Researched(brief, id, res, pressed)); kept != nil {
+			if _, kept := s.worked(s.review.Researched(brief, id, res, pressed)); kept != nil {
 				return review.Today{}, kept
 			}
 		}
@@ -175,7 +175,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Msg("research ended")
-	if _, err := s.acted(s.review.Researched(brief, id, res, pressed)); err != nil {
+	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
 	// The drafts are the run's last step, told on the same rule, and
@@ -202,9 +202,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	draft(1)
 	if !pressed {
-		return s.acted(s.review.Redrafted(brief, id, round, ""))
+		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}
-	return s.acted(s.review.ResearchDrafted(brief, id, round))
+	return s.worked(s.review.ResearchDrafted(brief, id, round))
 }
 
 // turn lets one piece of work run at a time, the rest waiting theirs in

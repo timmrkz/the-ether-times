@@ -1,10 +1,12 @@
 // The brief as Preview shows it, the email itself with its checks, and
 // the test email and Publish, see internal/review's Preview and
-// cmd/ethertimes-app/briefing.go. Read when the preview opens and after
-// every act while it is open, and told again by the Go side as each
-// check that asks the model or the web comes back.
+// cmd/ethertimes-app/briefing.go. Read when the preview opens, and told
+// again by the Go side while it is open, when an act or the work on the
+// stories changed the email, and as each check that asks the model or
+// the web comes back. It was read again for every Today told, as each
+// story was judged or drafted too, which issue 225 took away.
 
-import { api, errorText, onPreview, onToday, type Preview } from "./api";
+import { api, errorText, onPreview, type Preview } from "./api";
 import { threadState, type ThreadState } from "./brief";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
@@ -86,9 +88,14 @@ class PreviewState {
       this.now = p;
       if (!this.reposting && !threadState(p.threads)?.posting) this.again = "";
     });
-    onToday(() => {
-      if (today.previewing) this.load();
-    });
+  }
+
+  // watch tells the Go side the preview opened, or gave way, see
+  // EtherTimes.Previewing. Each saying is counted, so one that comes
+  // late is not taken over a later one.
+  private said = 0;
+  watch(on: boolean) {
+    void api.previewing(on, ++this.said).catch(() => {});
   }
 
   // copy puts the subject or the email of the brief on the clipboard,

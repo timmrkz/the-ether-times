@@ -139,10 +139,11 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	}
 }
 
-// Every act on Today gives Today as it is after it, tells the window,
-// and Undo and Redo take it back and do it again.
+// Every act on Today gives Today as it is after it, and Undo and Redo
+// take it back and do it again. The answer is all the window gets of it,
+// see TestAnActIsAnsweredAndNotTold.
 func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
-	s, idle, told := todayWith(t)
+	s, idle, _ := todayWith(t)
 	collected(t, s, idle)
 	before, _ := s.Today()
 	out := before.LeftOut[0].ID
@@ -152,9 +153,6 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	}
 	if len(after.InBrief) != 2 || !after.Undo {
 		t.Errorf("after the accept %+v", after)
-	}
-	if last := told(); last[len(last)-1].InBrief == nil || len(last[len(last)-1].InBrief) != 2 {
-		t.Error("the window was not told Today after the act")
 	}
 	// The story taken in is researched and drafted, as Research does,
 	// with no act of its own, so Undo takes back the accept.

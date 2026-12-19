@@ -227,6 +227,32 @@ try {
   await countTo("Stories, at most", 12);
   await until(() => !document.querySelector(".today .rows .break"));
 
+  say("With the email open, a story dragged in the brief and Z taking it back read nothing again: the email comes in its new order, and back, as the Go side tells it, issue 225");
+  const emailNow = () => page.evaluate(() => document.querySelector(".pane iframe.email")?.srcdoc ?? "");
+  const inOrder = (html, a, b) => html.indexOf(a) >= 0 && html.indexOf(b) >= 0 && html.indexOf(a) < html.indexOf(b);
+  const firstTwo = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].slice(0, 2).map((h) => h.textContent.trim()));
+  expect(inOrder(await emailNow(), firstTwo[0], firstTwo[1]), `the email does not have ${JSON.stringify(firstTwo)} in the order of the rows`);
+  const askedFrom = await page.evaluate(() => window.__calls.length);
+  const topRow = await rowBox(0);
+  const secondRow = await rowBox(1);
+  await page.mouse.move(topRow.x, topRow.y);
+  await page.mouse.down();
+  await page.mouse.move(topRow.x, topRow.y + 8);
+  await page.mouse.move(secondRow.x, secondRow.y + secondRow.h / 4, { steps: 8 });
+  await page.mouse.up();
+  await until(([a, b]) => {
+    const html = document.querySelector(".pane iframe.email")?.srcdoc ?? "";
+    return html.indexOf(b) >= 0 && html.indexOf(b) < html.indexOf(a);
+  }, firstTwo);
+  await press("z");
+  await until(([a, b]) => {
+    const html = document.querySelector(".pane iframe.email")?.srcdoc ?? "";
+    return html.indexOf(a) >= 0 && html.indexOf(a) < html.indexOf(b);
+  }, firstTwo);
+  await settled();
+  const readAgain = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), askedFrom);
+  expect(!readAgain.includes("Preview") && !readAgain.includes("Today"), `the window read again after the move and Z: ${JSON.stringify(readAgain)}`);
+
   say("The head of the preview starts with Publish, the reading time beside it as numbers alone, and a click on them makes them a pill whose foot is the bar, kept, and back again");
   const head = () =>
     page.evaluate(() => {

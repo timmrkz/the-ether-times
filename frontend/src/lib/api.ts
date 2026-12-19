@@ -450,6 +450,9 @@ export const api = {
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
   preview: () => call<Preview>("Preview"),
+  // previewing says the preview is open, or gave way, so the Go side
+  // tells the email again when it changed, see EtherTimes.Previewing.
+  previewing: (on: boolean, seq: number) => call<void>("Previewing", on, seq),
   testEmail: () => call<Preview>("TestEmail"),
   // Sends the brief to every subscriber at a time in RFC 3339, or now
   // for "". It cannot be taken back, so the window asks first.
