@@ -1,7 +1,8 @@
 // Package keys keeps the API keys of the app, each in a file of its
 // own in the app's folder that only Tim's account can read: X, Exa,
-// Neynar, GitHub and Kit, and the sign-in that posts on X, which the app
-// makes when Tim connects X rather than one he pastes. Ported from Speaker Trail's
+// Neynar, GitHub and Kit, the signer that casts on Farcaster, and the
+// sign-in that posts on X, which the app makes when Tim connects X
+// rather than one he pastes. Ported from Speaker Trail's
 // internal/keys, which keeps its one Exa key this way. Not in the
 // keychain: every build macOS did not know yet asked for the keychain
 // password to read it (Tim, 26 November 2026). The new app has no keys in
@@ -41,6 +42,10 @@ const (
 	// XPosting is the sign-in that posts on X in an account's name, see
 	// internal/publish/x.
 	XPosting Kind = "x-posting"
+	// FarcasterSigner is the UUID of the signer Neynar keeps for the
+	// Farcaster account the brief is cast from. With the Neynar key it
+	// casts in the account's name, so it is kept as a key is.
+	FarcasterSigner Kind = "farcaster-signer"
 )
 
 // About is what the app knows of one key: its file, the variable that
@@ -66,6 +71,7 @@ var All = []About{
 	{Neynar, "Neynar API key", "neynar-key", "NEYNAR_API_KEY", "dev.neynar.com, under your app", false},
 	{GitHub, "GitHub token", "github-key", "ETHERTIMES_GITHUB_TOKEN", "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only", false},
 	{Kit, "Kit API key", "kit-key", "KIT_API_KEY", "app.kit.com, Settings, Developer, a V4 API key", false},
+	{FarcasterSigner, "Farcaster signer", "farcaster-signer", "FARCASTER_SIGNER_UUID", "dev.neynar.com, your app, Agents and bots, the signer UUID of the account the brief is cast from", false},
 	{XPosting, "X posting", "x-posting", "X_SIGN_IN", "console.x.com, your app's OAuth 2.0 Client ID under keys and tokens, with Read and write and the callback http://127.0.0.1:47817/x", true},
 }
 

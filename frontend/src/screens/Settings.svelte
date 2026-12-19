@@ -170,6 +170,16 @@
       needs: "Needs connecting, under Keys",
       field: undefined,
     },
+    {
+      // Off until Tim has the account, as he asked on 19 December 2026.
+      name: "Farcaster",
+      on: settingOf("publish_farcaster"),
+      what: "Casts the brief as a thread, a cast for each story",
+      ready: keys.some((k) => k.kind === "neynar" && k.saved) && keys.some((k) => k.kind === "farcaster-signer" && k.saved),
+      readyText: "Ready",
+      needs: "Needs the Neynar key and its signer, under Keys",
+      field: settingOf("farcaster_channel"),
+    },
   ]);
 
   // A change goes once the hand rests, and a refusal is said at the field
@@ -206,6 +216,7 @@
     blurb_words: "Blurb words",
     substack_address: "Substack address",
     kit_test_tag: "Test tag in Kit",
+    farcaster_channel: "Channel on Farcaster",
     subject: "Subject",
     masthead: "Heading at the top",
     dateline: "Line under the heading",
@@ -496,7 +507,8 @@
     },
     // The places Publish sends to: a tile answers by its name, by what
     // it sends, by the words behind its mark, and by the name of its
-    // field, Test tag in Kit or Substack address, which the tile holds.
+    // field, Test tag in Kit, Substack address or Channel on Farcaster,
+    // which the tile holds.
     {
       id: "publish",
       head: "Publish to",

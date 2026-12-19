@@ -251,28 +251,22 @@
   $effect(() => {
     if (!thread || thread.posting) open = false;
   });
-  // The panel's rows: the posts that are out, the one it stopped at with
-  // why under it, and how many more wait after it.
-  const rows = $derived.by(() => {
-    if (!thread) return null;
-    const posts = thread.thread.posts;
-    const at = posts.findIndex((post) => !post.posted);
-    return {
-      out: posts.slice(0, at),
-      stop: posts[at],
-      first: at === 0,
-      left: posts.length - at - 1,
-    };
+  // The panel's groups, one for each network with a post left, so one
+  // that stopped is never hidden behind another: what became of its
+  // thread, the posts that are out, the one it stopped at with why under
+  // it, and how many more wait after it.
+  const groups = $derived.by(() => {
+    if (!thread) return [];
+    return thread.each.map((e) => {
+      const posts = e.thread.posts;
+      const at = posts.findIndex((post) => !post.posted);
+      // A brief sent at a set time, which is never posted by itself, or
+      // one the app quit on before its first post.
+      const lead = e.stopped ? `The thread on ${e.network} stopped after ${e.posted} of its ${e.total} posts.` : `Its thread on ${e.network} is not posted yet. Post again posts it.`;
+      return { e, lead, why: e.thread.failed, out: posts.slice(0, at), stop: posts[at], first: at === 0, left: posts.length - at - 1 };
+    });
   });
-  const why = $derived(thread?.thread.failed ?? "");
-  const lead = $derived.by(() => {
-    if (!thread || !p) return "";
-    const email = p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.";
-    // A brief sent at a set time, which is never posted by itself, or
-    // one the app quit on before its first post.
-    if (!thread.stopped) return `${email} Its thread on ${thread.network} is not posted yet. Post again posts it.`;
-    return `${email} The thread on ${thread.network} stopped after ${thread.posted} of its ${thread.total} posts.`;
-  });
+  const email = $derived(p?.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
 </script>
 
 <svelte:window onmessage={heard} />
@@ -300,44 +294,46 @@
         <Popover.Portal>
           <Popover.Content sideOffset={6} align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
             {#snippet child({ props, wrapperProps, open: shownNow })}
-              {#if shownNow && rows}
+              {#if shownNow && groups.length > 0}
                 <div {...wrapperProps}>
                   <!-- Keys pressed in the panel are the panel's: none
                        reaches Today behind it, where X would reject the
                        story open. Escape and Tab go on, to close it and
                        leave it, as in the calendar of the date. -->
                   <div {...props} class="panel thread" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
-                    <p class="lead">{lead}</p>
-                    <ul>
-                      {#each rows.out as post, i (i)}
-                        <li class="row"><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{post.line}{i === 0 ? ", the first post" : ""}</span></li>
-                      {/each}
-                      {#if rows.stop}
-                        <li class="row">
-                          <span class="sign" class:failed={!!why}>{#if why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
-                            >{rows.stop.line}{rows.first ? ", the first post" : ""}</span
-                          >
-                        </li>
-                        {#if why}
-                          <li class="why selectable">{why}</li>
+                    {#each groups as g, gi (g.e.network)}
+                      <p class="lead">{gi === 0 ? `${email} ${g.lead}` : g.lead}</p>
+                      <ul>
+                        {#each g.out as post, i (i)}
+                          <li class="row"><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{post.line}{i === 0 ? ", the first post" : ""}</span></li>
+                        {/each}
+                        {#if g.stop}
+                          <li class="row">
+                            <span class="sign" class:failed={!!g.why}>{#if g.why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
+                              >{g.stop.line}{g.first ? ", the first post" : ""}</span
+                            >
+                          </li>
+                          {#if g.why}
+                            <li class="why selectable">{g.why}</li>
+                          {/if}
                         {/if}
+                        {#if g.left > 0}
+                          <li class="row"><span class="sign">·</span><span class="line muted">{g.left === 1 ? "1 more waits" : `${g.left} more wait`}, in the brief’s order</span></li>
+                        {/if}
+                      </ul>
+                      {#if g.why}
+                        <!-- Report a Problem with these words, as a toast's Report opens it. -->
+                        <div class="foot">
+                          <button
+                            disabled={reporting.open}
+                            onclick={() => {
+                              api.reportAbout(`${g.e.words}. ${g.why}`).catch(() => {});
+                              open = false;
+                            }}>Report</button
+                          >
+                        </div>
                       {/if}
-                      {#if rows.left > 0}
-                        <li class="row"><span class="sign">·</span><span class="line muted">{rows.left === 1 ? "1 more waits" : `${rows.left} more wait`}, in the brief’s order</span></li>
-                      {/if}
-                    </ul>
-                    {#if why}
-                      <!-- Report a Problem with these words, as a toast's Report opens it. -->
-                      <div class="foot">
-                        <button
-                          disabled={reporting.open}
-                          onclick={() => {
-                            api.reportAbout(`${thread.words}. ${why}`).catch(() => {});
-                            open = false;
-                          }}>Report</button
-                        >
-                      </div>
-                    {/if}
+                    {/each}
                   </div>
                 </div>
               {/if}
