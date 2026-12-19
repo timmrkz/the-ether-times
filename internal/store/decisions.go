@@ -148,8 +148,7 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	size, err := l.mend()
-	if err != nil {
+	if err := l.mend(); err != nil {
 		return Decision{}, err
 	}
 	f, err := l.files.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
@@ -164,68 +163,50 @@ func (l *Log) Append(d Decision) (Decision, error) {
 		err = closeErr
 	}
 	if err != nil {
-		l.unwrite(size)
+		// The line may be on the disk though its flush failed, and the
+		// act it logs is in the brief already, as Review writes the brief
+		// first, so it stays. Its number is read from the file again
+		// before the next line, which never takes it twice, issue 233.
+		l.counted = false
 		return Decision{}, err
 	}
 	l.last = d.Seq
 	return d, nil
 }
 
-// unwrite takes away a line whose write or flush failed, back to the
-// size the log had before it, since the Append that wrote it returns no
-// decision and nobody can take it back by its number. Whatever happens,
-// the number of the last line is read from the file again before the
-// next line, so a line that stayed is never given its number twice.
-func (l *Log) unwrite(size int64) {
-	l.counted = false
-	f, err := l.files.OpenFile(l.path, os.O_RDWR, 0)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	if info, err := f.Stat(); err != nil || info.Size() <= size {
-		return
-	}
-	if err := f.Truncate(size); err == nil {
-		_ = f.Sync()
-	}
-}
-
 // mend takes away the end of a line a crash or a failed write cut short,
 // so the next line starts on a line of its own. Appended to, the piece
 // would have joined the next line into one nobody can read, and every
 // read after it would have failed. The piece was never a decision: the
-// Append that wrote it did not return it. It gives the size of the log
-// mended, where the next line starts.
-func (l *Log) mend() (int64, error) {
+// Append that wrote it did not return it.
+func (l *Log) mend() error {
 	f, err := l.files.OpenFile(l.path, os.O_RDWR, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
+		return nil
 	}
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || info.Size() == 0 {
-		return 0, err
+		return err
 	}
 	last := make([]byte, 1)
 	if _, err := f.ReadAt(last, info.Size()-1); err != nil {
-		return 0, err
+		return err
 	}
 	if last[0] == '\n' {
-		return info.Size(), nil
+		return nil
 	}
 	raw, err := afero.ReadFile(l.files, l.path)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	size := int64(bytes.LastIndexByte(raw, '\n') + 1)
-	if err := f.Truncate(size); err != nil {
-		return 0, err
+	if err := f.Truncate(int64(bytes.LastIndexByte(raw, '\n') + 1)); err != nil {
+		return err
 	}
-	return size, f.Sync()
+	return f.Sync()
 }
 
 // Undo appends a line that takes back the line seq, with a note of why if
@@ -259,7 +240,7 @@ func (l *Log) step(act string, seq int64, note string) (Decision, error) {
 }
 
 // count reads the number of the last line, under the lock, the first
-// time and again after a write that failed, see unwrite.
+// time and again after a write that failed.
 func (l *Log) count() error {
 	if l.counted {
 		return nil

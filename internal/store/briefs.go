@@ -705,8 +705,18 @@ var ErrOut = errors.New("this brief went out already, and stays as it went out")
 
 // ErrSending is an act on a brief Publish is sending: what goes out is
 // the brief as Publish read it, so nothing in it may change until the
-// newsletter service answers.
-var ErrSending = errors.New("this brief is being sent, and takes no change until the newsletter service answers")
+// newsletter service answers. It is an ErrOut too, so work running in
+// the background lets it pass quietly as it does a brief that went
+// out, and only Tim's act says it, in its own words.
+var ErrSending error = sendingError{}
+
+type sendingError struct{}
+
+func (sendingError) Error() string {
+	return "this brief is being sent, and takes no change until the newsletter service answers"
+}
+
+func (sendingError) Is(target error) bool { return target == ErrOut }
 
 // Hold closes the brief id to every act, UpdateOpen and UpdateUnsent,
 // until release is called, so the email Publish sends is the brief as

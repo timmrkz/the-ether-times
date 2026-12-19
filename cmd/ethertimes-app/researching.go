@@ -526,7 +526,6 @@ func (s *EtherTimes) archive() (*research.Archive, error) {
 	return research.ArchiveFrom(s.briefsBefore(ids, len(ids))), nil
 }
 
-// storyOf is the story id of brief and its items.
 // researchable refuses research of the story id of brief that nothing
 // could draft, see stories.Empty.
 func (s *EtherTimes) researchable(brief, id string) error {
@@ -540,6 +539,7 @@ func (s *EtherTimes) researchable(brief, id string) error {
 	return nil
 }
 
+// storyOf is the story id of brief and its items.
 func (s *EtherTimes) storyOf(brief, id string) (istore.Story, []istore.Item, error) {
 	b, err := s.store.data.Brief(brief)
 	if err != nil {
