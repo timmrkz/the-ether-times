@@ -198,7 +198,7 @@ const editorSettings = [
   },
   {
     key: "reader_knows",
-    value: "ETH, Ethereum, Bitcoin, crypto, blockchains, stablecoins like USDT and USDC, crypto exchanges, wallets",
+    value: "ETH, Ethereum, Bitcoin, crypto, blockchains, tokens, stablecoins like USDT and USDC, crypto exchanges, DEXs, AMMs, wallets, layer 2s (L2s), rollups",
     description: "Words the reader knows, which a draft never explains. A draft explains only the one new idea its story turns on. Empty to have every other term explained or left out",
     kind: "text",
     group: "editor",

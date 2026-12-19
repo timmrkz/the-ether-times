@@ -70,10 +70,10 @@ const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. N
 // writes his own. Told to explain every term, the drafts explained USDT
 // and stablecoins to a reader Tim asked them to stop explaining to,
 // 14 December 2026, and left the story's hard idea unsaid, issue 204.
-// It is short on purpose: the reader does not follow Ethereum every
-// day, so a word like TVL or staking is still explained when the story
-// turns on it.
-const DefaultReaderKnows = `ETH, Ethereum, Bitcoin, crypto, blockchains, stablecoins like USDT and USDC, crypto exchanges, wallets`
+// Tim added DEXs, AMMs, layer 2s, rollups and tokens on 19 December
+// 2026. Words like TVL or staking stay off it, so they are still
+// explained when a story turns on them.
+const DefaultReaderKnows = `ETH, Ethereum, Bitcoin, crypto, blockchains, tokens, stablecoins like USDT and USDC, crypto exchanges, DEXs, AMMs, wallets, layer 2s (L2s), rollups`
 
 // DefaultResearchQuestions are the questions research serves until Tim
 // writes his own, one a line, in the order they are served. Each was
