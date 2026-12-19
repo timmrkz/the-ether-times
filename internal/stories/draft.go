@@ -77,6 +77,18 @@ func blurbMost(words int) int {
 // same words in both, so the two never part on what it covers.
 const namedThings = "what a thing the story names is or does, a product, a vault, a token or an upgrade, and what it is for"
 
+// headlineRule is how a headline is written: who did what, by name, in
+// three to eight words, with the number that tells the news. Told to
+// keep to six words and a name only with a word for its kind, the
+// drafts left the names out, "Ether funds arrive on Italian market" for
+// Bitwise's products, and Tim's notes asked for Bitwise, the Aave
+// borrower and Robinhood by name, report of 17 December 2026, issue
+// 205. His own 58 headlines name who did it bare, "Lido pauses L2
+// staking", "Convex revenue hits 373k USD", in 3 to 8 words, 5 most often.
+const headlineRule = "three to eight words that say who did what. " +
+	"Name who did it, the company, project, protocol or person the items name, never a stand-in like a lender, a firm or ether funds. " +
+	"Put in the number that tells the news when there is one. No colon, no full stop."
+
 // draftFormat is what a drafting answers and how, after the editorial
 // brief and the house style. It is not part of either, so a style Tim
 // writes cannot break it. It says who reads the brief, as Tim asked on
@@ -107,8 +119,7 @@ func draftFormat(words int) string {
 		"Where the items have too few facts for that, a draft tells one another draft has in its own words, never one made up.\n\n"+
 		"The reader is curious and sharp but does not follow Ethereum every day. The brief explains the world to them in plain words. "+
 		"After a blurb they can tell a friend what happened and why it matters.\n\n"+
-		"headline: two to six words that say what happened, in words the reader already knows. "+
-		"A name only with a word that says what kind of thing it is, an upgrade, a wallet, a company. Take that word from the items, or leave the name out. No colon, no full stop.\n"+
+		"headline: "+headlineRule+"\n"+
 		"blurb: %d words, never fewer than %d and never more than %d, in about %s. Count them. "+
 		"It answers its angle with what the items say, and names what happened in a few words where it fits, so it stands alone. Where the items say nothing an angle asks for, tell it with what they do say, never with a guess.\n"+
 		"Explain the one idea the story turns on that the reader would not know, in a few plain words. "+
