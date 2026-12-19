@@ -253,6 +253,9 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	if err := e.roomWith(m.Model, contextSize, slots); err != nil {
 		return "", nil, err
 	}
+	if !m.Embeddings {
+		e.slotsOf.Store(m.Model, slots)
+	}
 	keep := e.promptCacheWith(m.Model, contextSize, slots)
 	server, err := e.serverToRun(m.Server)
 	if err != nil {
@@ -293,7 +296,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// and llama.cpp keeps 32 of them by itself, gigabytes of them.
 		"--ctx-checkpoints", itoa(checkpoints),
 		// Copies of the prompts it read last, in ordinary memory, at most
-		// keep MiB, see promptCacheMiB, kept until that is full and then
+		// keep MiB, see promptCacheWith, kept until that is full and then
 		// the oldest given up. With one slot, an ask that starts otherwise
 		// than the one before, a fact check after a drafting, the next page of
 		// research after its sorting, threw away all it had read, and the

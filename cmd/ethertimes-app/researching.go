@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -74,7 +75,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// December 2026. Only the research's own goroutine touches it.
 	var live *liveRun
 	tell := func(f float64) {
-		r := Researching{Brief: brief, Story: id, Fraction: f}
+		r := Researching{Brief: brief, Story: id, Fraction: f, Room: s.researchTurn.size()}
 		if live != nil {
 			live.fraction = f
 			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
@@ -85,7 +86,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
 	given, err := s.researchTurn.take(ctx, func(place int) {
-		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place})
+		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size()})
 	})
 	if err != nil {
 		return s.stoppedToday()
@@ -215,8 +216,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 type turn struct {
 	mu sync.Mutex
 	// room is how many may run at once, read as each takes the turn, so
-	// a language model chosen in Settings meanwhile counts from the next.
+	// a language model chosen in Settings meanwhile counts from the next,
+	// and last is what it said then, see size.
 	room func() int
+	last atomic.Int32
 	// held is how many run now.
 	held int
 	line []*waiter
@@ -239,7 +242,7 @@ type waiter struct {
 // they never reach the window out of order.
 func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
 	t.mu.Lock()
-	if t.held < t.roomNow() {
+	if t.held < t.roomNow() && len(t.line) == 0 {
 		t.held++
 		t.mu.Unlock()
 		return t.give, nil
@@ -247,6 +250,8 @@ func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
 	w := &waiter{ready: make(chan struct{}), place: place}
 	t.line = append(t.line, w)
 	place(len(t.line))
+	// A room that grew lets the line in, from its first.
+	t.pump()
 	t.mu.Unlock()
 	if t.waits != nil {
 		t.waits()
@@ -292,26 +297,42 @@ func (s *EtherTimes) researchRoom() int {
 
 // roomNow is how many may run at once, at least one. t.mu is held.
 func (t *turn) roomNow() int {
-	if t.room == nil {
-		return 1
+	n := 1
+	if t.room != nil {
+		n = max(t.room(), 1)
 	}
-	return max(t.room(), 1)
+	t.last.Store(int32(n))
+	return n
 }
 
-// give hands the turn to the first in the line, or frees it. A turn
-// whose room shrank while it ran is freed rather than handed on until
-// as few run as the room has.
+// size is how many may run at once, as room last said, at least one.
+// It takes no lock, so a place told under the turn's lock may ask it.
+func (t *turn) size() int { return max(int(t.last.Load()), 1) }
+
+// give hands the turn on to the first in the line, or frees it. A
+// turn whose room shrank while it ran is freed rather than handed on
+// until as few run as the room has.
 func (t *turn) give() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.line) == 0 || t.held > t.roomNow() {
-		t.held--
-		return
+	t.held--
+	t.pump()
+}
+
+// pump hands the turn to the line, its first first, while there is
+// room, and tells those left their places. t.mu is held.
+func (t *turn) pump() {
+	room, handed := t.roomNow(), false
+	for t.held < room && len(t.line) > 0 {
+		first := t.line[0]
+		t.line = t.line[1:]
+		close(first.ready)
+		t.held++
+		handed = true
 	}
-	first := t.line[0]
-	t.line = t.line[1:]
-	close(first.ready)
-	t.moved()
+	if handed {
+		t.moved()
+	}
 }
 
 // moved tells everyone in the line their place. t.mu is held.
@@ -427,7 +448,11 @@ type Researching struct {
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
 	Place    int     `json:"place,omitempty"`
-	Drafting bool    `json:"drafting,omitempty"`
+	// Room is how many researches run at once, see researchRoom, so a
+	// Research pressed beside them says its place in the frame of the
+	// press, see placeAtPress in the window.
+	Room     int  `json:"room,omitempty"`
+	Drafting bool `json:"drafting,omitempty"`
 	// Run is the run as it goes, Step what it does now, since Since,
 	// one of research's steps or drafting, and Reading the page it
 	// reads, see liveRun.

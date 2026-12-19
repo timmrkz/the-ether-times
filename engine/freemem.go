@@ -44,14 +44,10 @@ func (m *Machine) freeMemory() int64 {
 // and on macOS so does what other programs hold, see vmStatFree.
 func FreeMemory() int64 { return systemFreeMemory() }
 
-// modelNeeds is the memory a model takes started with a context of ctx
-// tokens: what the engine knows of it, or for a model it does not know
-// its file, which it takes at least.
-func modelNeeds(model string, ctx int) int64 { return modelNeedsWith(model, ctx, 1) }
-
-// modelNeedsWith is modelNeeds for a model that answers slots asks at
-// once, see Machine.slots. A model the engine does not know is started
-// with one.
+// modelNeedsWith is the memory a model takes started with a context of
+// ctx tokens for each of slots slots, see Machine.slots: what the engine
+// knows of it, or for a model it does not know its file, which it takes
+// at least, with one.
 func modelNeedsWith(model string, ctx, slots int) int64 {
 	if m, ok := LanguageModelByName(filepath.Base(model)); ok {
 		return m.needsWith(ctx, slots)
@@ -82,8 +78,8 @@ func (m *Machine) roomWith(model string, ctx, slots int) error {
 	return tooLittleMemory(need, free, m.otherServers())
 }
 
-// promptCacheMost is the most memory the copies of earlier prompts may
-// take, in MiB, see --cache-ram in startServer. A copy of Gemma 4 26B
+// promptCacheMost is the most memory the copies of earlier prompts of
+// one slot may take, in MiB, see --cache-ram in startServer. A copy of Gemma 4 26B
 // A4B is about 944 MB and 20 KB a token, its checkpoints with it, and
 // the server holds the copy it leaves and the one it takes back at once.
 // So 3 GiB holds any two prompts of up to 16,384 tokens: a drafting and
@@ -96,9 +92,9 @@ const promptCacheMost = 3072
 // so nothing is ever taken back and the memory is spent for nothing.
 const promptCacheLeast = 2048
 
-// promptCacheMiB is how much memory llama-server may keep copies of
+// promptCacheWith is how much memory llama-server may keep copies of
 // earlier prompts in, in MiB: what the machine has beyond what the model
-// needs and memoryHeadroom, at most promptCacheMost. A Mac with less than
+// answering slots asks at once needs and memoryHeadroom, at most promptCacheMost. A Mac with less than
 // promptCacheLeast to spare, or on which the model fits only tightly,
 // keeps none, and so does one that does not say
 // how much memory it has, or a model whose needs are not known. It is
@@ -107,12 +103,6 @@ const promptCacheLeast = 2048
 // long after the model loads, when the Mac may be fuller. They are not
 // part of what a model is judged to need, see FitsIn, so the headroom
 // kept for the system and other programs is held here instead.
-func (m *Machine) promptCacheMiB(model string, ctx int) int {
-	return m.promptCacheWith(model, ctx, m.slots(model, ctx))
-}
-
-// promptCacheWith is promptCacheMiB for a model that answers slots asks
-// at once.
 func (m *Machine) promptCacheWith(model string, ctx, slots int) int {
 	known, ok := LanguageModelByName(filepath.Base(model))
 	total := m.machineMemory()
@@ -123,16 +113,19 @@ func (m *Machine) promptCacheWith(model string, ctx, slots int) int {
 	if spare < promptCacheLeast {
 		return 0
 	}
-	return int(min(spare, promptCacheMost))
+	// Each slot's prompts: two runs of research side by side each go
+	// back and forth between a page and its sorting.
+	return int(min(spare, promptCacheMost*int64(slots)))
 }
 
 // askSlots is the most asks the language model answers at once. Tim
 // chose two on 19 December 2026, after timing them on his M2 Max with
 // Gemma 4 26B A4B: two asks of research, each reading 3,000 tokens and
 // writing 700, took 24.2 s one after the other, in six runs, and 19.4 s
-// side by side, in four. Each slot wrote 52 tokens a second, 105
-// together, where one alone writes 58. Reading the prompt gained
-// nothing. So a line of stories waiting for research ends about a fifth
+// side by side, in four: over each pair, reading included, 58 tokens
+// written a second against 72. Writing alone, each of two slots wrote
+// 52 tokens a second, 105 together. Reading the prompt gained nothing.
+// So a line of stories waiting for research ends about a fifth
 // sooner, while the first of two ends later than it would alone. More
 // than two was not timed.
 const askSlots = 2
@@ -140,8 +133,8 @@ const askSlots = 2
 // slots is how many asks the language model answers at once on this
 // machine, started with a context of ctx tokens for each: askSlots when
 // the machine has the memory for each slot's cache and checkpoints and
-// still keeps the least room for copies of earlier prompts, see
-// promptCacheLeast, since a prompt read again costs more than a second
+// still keeps the least room for copies of each slot's earlier prompts,
+// see promptCacheLeast, since a prompt read again costs more than a second
 // slot gains, and one otherwise. A machine that does not say how much
 // memory it has, or a model the engine does not know, answers one at a
 // time, as both did before.
@@ -152,7 +145,7 @@ func (m *Machine) slots(model string, ctx int) int {
 		return 1
 	}
 	for n := askSlots; n > 1; n-- {
-		if (total-known.needsWith(ctx, n)-memoryHeadroom)>>20 >= promptCacheLeast {
+		if (total-known.needsWith(ctx, n)-memoryHeadroom)>>20 >= promptCacheLeast*int64(n) {
 			return n
 		}
 	}
@@ -160,9 +153,16 @@ func (m *Machine) slots(model string, ctx int) int {
 }
 
 // Slots is how many asks the language model in the file model answers
-// at once when it is loaded for the asks of every day, see warmContext,
-// so the app lets as many runs of research go at once, see Machine.slots.
-func (m *Machine) Slots(model string) int { return m.slots(model, warmContext) }
+// at once, so the app lets as many runs of research go at once: as many
+// as its server was last started with, which is one where the memory
+// free then had no room for more, or else as many as it will be started
+// with for the asks of every day, see warmContext and Machine.slots.
+func (m *Machine) Slots(model string) int {
+	if n, ok := m.slotsOf.Load(model); ok {
+		return n.(int)
+	}
+	return m.slots(model, warmContext)
+}
 
 // machineMemory is how much memory this machine has, in bytes, or zero
 // when it will not say, see Machine.total.

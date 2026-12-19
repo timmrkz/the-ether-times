@@ -146,15 +146,13 @@ const checkpoints = 3
 
 func perToken(layers, heads, dim int) int64 { return int64(2 * layers * heads * dim * 2) }
 
-// cacheBytes is the key and value cache for a context of ctx tokens, at
+// cacheBytesFor is the key and value cache for a context of ctx tokens, at
 // two bytes a number, which is llama.cpp's default. Every layer keeps a key
 // and a value for each of its heads. For Gemma 4 26B A4B at 65536 tokens
 // this says 1280 MiB for the layers that see everything and 300 MiB for
-// the window, and llama-server said the same to the MiB.
-func (s Shape) cacheBytes(ctx int) int64 { return s.cacheBytesFor(ctx, 1) }
-
-// cacheBytesFor is cacheBytes for slots slots that share one cache of
-// slots times ctx tokens, --kv-unified: the layers that see everything
+// the window, and llama-server said the same to the MiB, with one slot.
+// With slots slots they share one cache of slots times ctx tokens,
+// --kv-unified: the layers that see everything
 // keep every token of it, and the window keeps the last Window tokens of
 // each slot and one batch more, see llama-kv-cache-iswa.cpp in llama.cpp,
 // and every slot has a recurrent state of its own.

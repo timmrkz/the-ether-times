@@ -1264,6 +1264,107 @@ func TestTurnLetsAsManyRunAsItHasRoomFor(t *testing.T) {
 	b()
 }
 
+// A room that grows lets the line in from its first: a newcomer never
+// passes work that waited before it.
+func TestTurnLetsTheLineInWhenTheRoomGrows(t *testing.T) {
+	t.Parallel()
+	var room atomic.Int32
+	room.Store(1)
+	tr := turn{room: func() int { return int(room.Load()) }}
+	first, _ := tr.take(context.Background(), func(int) {})
+	waits := make(chan struct{}, 2)
+	tr.waits = func() { waits <- struct{}{} }
+	ran := make(chan string, 2)
+	gives := make(chan func(), 2)
+	go func() {
+		g, _ := tr.take(context.Background(), func(int) {})
+		ran <- "waited"
+		gives <- g
+	}()
+	<-waits
+	room.Store(2)
+	go func() {
+		g, _ := tr.take(context.Background(), func(int) {})
+		ran <- "newcomer"
+		gives <- g
+	}()
+	if got := <-ran; got != "waited" {
+		t.Errorf("the turn went to the %s first, want the one that waited", got)
+	}
+	<-waits
+	first()
+	if got := <-ran; got != "newcomer" {
+		t.Errorf("the turn went to the %s, want the newcomer", got)
+	}
+	(<-gives)()
+	(<-gives)()
+}
+
+// With room for two, two stories taken in research at once: each run's
+// reading of its pages waits until the other's has begun, which it never
+// would one at a time. Each tells the window the room.
+func TestTwoStoriesResearchAtOnce(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	devnet, rollup := now.LeftOut[0].ID, now.LeftOut[1].ID
+	s.researchTurn.room = func() int { return 2 }
+	var mu sync.Mutex
+	reading := map[string]bool{}
+	both := make(chan struct{})
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"quote"`) {
+			mu.Lock()
+			for _, h := range []string{"Devnet", "Rollup"} {
+				if strings.Contains(a.User, h) {
+					reading[h] = true
+				}
+			}
+			if len(reading) == 2 && !isClosed(both) {
+				close(both)
+			}
+			mu.Unlock()
+			<-both
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	var rooms []int
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := data[0].(Researching); ok && name == string(researchEvent) && !r.Done {
+			mu.Lock()
+			rooms = append(rooms, r.Room)
+			mu.Unlock()
+		}
+		return true
+	})
+	if _, err := s.TakeIn(devnet); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TakeIn(rollup); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reading) != 2 {
+		t.Errorf("the pages of %v were read, want both stories", reading)
+	}
+	if len(rooms) == 0 || slices.ContainsFunc(rooms, func(n int) bool { return n != 2 }) {
+		t.Errorf("the window was told rooms %v, want 2 each time", rooms)
+	}
+}
+
+func isClosed(c chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
+}
+
 // A room that shrinks while two run hands the turn on only once one
 // runs, so a model started again with one slot is never asked by two.
 func TestTurnHandsOnOnlyWithinARoomThatShrank(t *testing.T) {
