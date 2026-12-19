@@ -391,32 +391,6 @@ func periodStart(d time.Time, rule string) (time.Time, bool) {
 	return next.AddDate(0, -months, 0), true
 }
 
-// calendarTimes is how many of the calendar months, or quarters, by
-// rule, that ended in the moveBack days before the one ending on day i
-// of s moved as much as c, the same way with apart, and how many there
-// were.
-func calendarTimes(s store.Series, i int, rule string, c float64, apart bool) (n, of int) {
-	start, ok := periodStart(s.Day(i), rule)
-	if !ok {
-		return 0, 0
-	}
-	for end := start.AddDate(0, 0, -1); s.Day(i).Sub(end) <= moveBack*24*time.Hour; {
-		from, _ := periodStart(end, rule)
-		j := int(end.Sub(s.First) / (24 * time.Hour))
-		days := int(end.Sub(from)/(24*time.Hour)) + 1
-		p, ok := change(s.Values, j, days)
-		if j < 0 || !ok {
-			break
-		}
-		of++
-		if math.Abs(p) >= math.Abs(c) && (!apart || (p > 0) == (c > 0)) {
-			n++
-		}
-		end = from.AddDate(0, 0, -1)
-	}
-	return n, of
-}
-
 // moveIn says the same move, over the same span and the same way, was
 // rare on one of the quiet days before i, so a move is news on the day it
 // became rare, not on every day it stays so. A move of one day is its
@@ -567,7 +541,10 @@ func (f Finding) stands(floor float64) float64 {
 	switch f.Rule {
 	case RuleMilestone, RuleYear:
 		rare = 1.0 / year
-	case RuleMove, RuleWeek:
+	case RuleMove, RuleWeek, RuleMonth, RuleQuarter:
+		// A calendar month or quarter is held against every span of
+		// its days before, not only the months or quarters, so it is
+		// as rare as a rolling move would be.
 		moved = min(math.Abs(f.Change), 1)
 		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
 		if of < historyLeast {
@@ -575,17 +552,6 @@ func (f Finding) stands(floor float64) float64 {
 			return moved
 		}
 		rare = max(float64(n*f.Days)/float64(of), rarest)
-		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
-		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
-	case RuleMonth, RuleQuarter:
-		// As rare as the share of the calendar months, or quarters, of
-		// the moveBack days before that moved as much.
-		moved = min(math.Abs(f.Change), 1)
-		n, of := calendarTimes(f.Series, i, f.Rule, f.Change, f.rules.apart)
-		if of*f.Days < historyLeast {
-			return moved
-		}
-		rare = max(float64(n)/float64(of), rarest)
 		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
 		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
 	}
@@ -696,7 +662,8 @@ func (f Finding) text(name string) string {
 	}
 	calendar := f.Rule == RuleMonth || f.Rule == RuleQuarter
 	if c, ok := change(v, i, f.Days); calendar && ok {
-		fmt.Fprintf(&b, " At the end of %s: %s, %s.", periodName(f.Series.Day(i-f.Days), f.Rule), amount(v[i-f.Days], unit), signed(c))
+		end := f.Series.Day(i - f.Days)
+		fmt.Fprintf(&b, " On %s, the end of %s: %s, %s.", end.Format("2 January 2006"), periodName(end, f.Rule), amount(v[i-f.Days], unit), signed(c))
 	}
 	if since, ok := last(v, i, f.Up); ok && i-since >= sinceLeast {
 		way := "highest"
@@ -707,7 +674,7 @@ func (f Finding) text(name string) string {
 	}
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
 	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
-	if f.Rule == RuleMove || f.Rule == RuleWeek {
+	if f.Rule == RuleMove || f.Rule == RuleWeek || calendar {
 		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
 		what := "move"
 		switch {
@@ -717,18 +684,6 @@ func (f Finding) text(name string) string {
 			what = "fall"
 		}
 		fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
-	}
-	if calendar {
-		n, of := calendarTimes(f.Series, i, f.Rule, f.Change, f.rules.apart)
-		what := "rise"
-		if !f.Up {
-			what = "fall"
-		}
-		periods := f.Rule + "s"
-		if of == 1 {
-			periods = f.Rule
-		}
-		fmt.Fprintf(&b, " A %s this large in a calendar %s came %s in the %d %s before.", what, f.Rule, timesName(n), of, periods)
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))

@@ -601,15 +601,30 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	}
 }
 
-// monthly is a price calm from first to the last day of September 2026,
-// then sliding day by day through October 2026 by fall, and, with
-// before, the same slide in the October a year before, climbing back in
-// November 2025.
+// september is the last day of September 2026, where the made-up prices
+// of the calendar's tests end before their October.
+var september = time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+
+// toSeptember is a price calm around level from first to september.
+func toSeptember(level float64) []float64 {
+	return calm(int(september.Sub(first)/(24*time.Hour))+1, level, 0.01)
+}
+
+// october is v, which ends on september, with October 2026 after it,
+// sliding by fall a little every day.
+func october(v []float64, fall float64) store.Series {
+	for range 31 {
+		v = append(v, v[len(v)-1]*math.Pow(1+fall, 1.0/31))
+	}
+	return store.Series{First: first, Unit: Price, Values: v}
+}
+
+// monthly is a price calm to september sliding through October 2026 by
+// fall, and, with before, the same slide in the October a year before,
+// climbing back through November 2025.
 func monthly(fall float64, before bool) store.Series {
-	end := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
-	v := calm(int(end.Sub(first)/(24*time.Hour))+1, 80, 0.01)
+	v := toSeptember(80)
 	if before {
-		// October 2025 slides by fall and November 2025 climbs back.
 		from := int(time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC).Sub(first) / (24 * time.Hour))
 		for d := range 61 {
 			share := float64(d+1) / 31
@@ -619,17 +634,16 @@ func monthly(fall float64, before bool) store.Series {
 			v[from+d] *= math.Pow(1+fall, share)
 		}
 	}
-	for d := 1; d <= 31; d++ {
-		v = append(v, v[len(v)-1]*math.Pow(1+fall, 1.0/31))
-	}
-	return store.Series{First: first, Unit: Price, Values: v}
+	return october(v, fall)
 }
 
-// A price that slides a quarter down through October, never by much on
-// one day, a week or 30 days, is news on 31 October as the fall of its
-// calendar month, as Tim asked on 18 December 2026 for spans up to a
-// quarter, and not on a day before. The text says where the month began
-// and how rare such a month was, so a reader can check it on the chart.
+// A price that slides a quarter down through October is told on 31
+// October as the fall of its calendar month, as Tim asked on 18 December
+// 2026 for spans up to a quarter, and not on a day before. The rolling
+// spans tell such a slide on the day it first becomes rare, at that
+// day's size, and hold back while it goes on, so only the month tells
+// how far it went. The text names the day the month is measured from,
+// so a reader finds both closes on the exchange's chart.
 func TestACalendarMonthsFallIsToldOnItsLastDay(t *testing.T) {
 	s := monthly(-0.25, false)
 	i := len(s.Values) - 1
@@ -652,8 +666,8 @@ func TestACalendarMonthsFallIsToldOnItsLastDay(t *testing.T) {
 	}
 	text := f.text("A token")
 	for _, want := range []string{
-		"At the end of September 2026: $",
-		"A fall this large in a calendar month came never in the 24 months before.",
+		"On 30 September 2026, the end of September 2026: $",
+		"A fall this large over 31 days came never in the",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the text %q says nothing like %q", text, want)
@@ -661,10 +675,11 @@ func TestACalendarMonthsFallIsToldOnItsLastDay(t *testing.T) {
 	}
 }
 
-// A month's fall as large as one the October before is no news: it came
-// once in 24 months. A rise as large before does not make a fall common,
-// since rises and falls are counted apart.
-func TestACalendarMonthIsAsRareAsTheMonthsBefore(t *testing.T) {
+// A month is held against every 31 days of the two years before, as a
+// rolling move is: a fall as large the October before makes it no news,
+// and a rise as large before does not make a fall common, since rises and
+// falls are counted apart.
+func TestACalendarMonthIsAsRareAsEverySpanOfItsDays(t *testing.T) {
 	s := monthly(-0.25, true)
 	i := len(s.Values) - 1
 	f, ok := calendarMove(s, i, RuleMonth)
@@ -672,14 +687,38 @@ func TestACalendarMonthIsAsRareAsTheMonthsBefore(t *testing.T) {
 		t.Fatal("October 2026 is no month's move")
 	}
 	f.Series, f.rules, f.Day = s, prices, s.Day(i)
-	if n, of := calendarTimes(s, i, RuleMonth, f.Change, true); n != 1 || of != 24 {
-		t.Errorf("a fall as large came %d times in %d months, want once in 24", n, of)
+	if n, _ := times(s.Values, i, f.Days, f.Change, true); n != 1 {
+		t.Errorf("a fall as large came %d times, want once", n)
 	}
 	if x := f.stands(0); x >= priceBar {
-		t.Errorf("a fall that came once in 24 months stands %.2f, over the bar %.1f", x, priceBar)
+		t.Errorf("a fall that came once before stands %.2f, over the bar %.1f", x, priceBar)
 	}
-	if n, _ := calendarTimes(s, i, RuleMonth, 0.25, true); n != 1 {
+	if n, _ := times(s.Values, i, f.Days, 0.25, true); n != 1 {
 		t.Errorf("the rise of November 2025 counts %d times for a rise of 25 %%", n)
+	}
+}
+
+// A month's fall that ends above the lows of the 30 days before it
+// breaks out of nothing, so it counts half and is not told, though no
+// fall as large came before: the price climbed from $55 in the last days
+// of September and October took it back to $60.
+func TestACalendarMonthInsideItsRangeIsNotTold(t *testing.T) {
+	v := toSeptember(55)
+	for d := range 10 {
+		v[len(v)-10+d] = 55 + 25*float64(d+1)/10
+	}
+	s := october(v, -0.25)
+	i := len(s.Values) - 1
+	f, ok := calendarMove(s, i, RuleMonth)
+	if !ok {
+		t.Fatal("October 2026 is no month's move")
+	}
+	f.Series, f.rules, f.Day = s, prices, s.Day(i)
+	if n, _ := times(s.Values, i, f.Days, f.Change, true); n != 0 {
+		t.Fatalf("a fall as large came %d times before", n)
+	}
+	if x, half := f.stands(0), -math.Log10(rarest)/2+0.25; math.Abs(x-half) > 0.001 || x >= priceBar {
+		t.Errorf("the month stands %.2f, want %.2f, under the bar %.1f", x, half, priceBar)
 	}
 }
 
@@ -710,28 +749,28 @@ func TestCalendarPeriodsEndOnTheirLastDay(t *testing.T) {
 	}
 }
 
-// ETH as recorded rose 71 % in the third quarter of 2026, the most of any
-// quarter in the two years before, and it is told on 30 September as the
-// quarter's rise. November 2026's fall of 26 % came a year after a fall
-// almost as large and is no news as a month.
-func TestETHsQuarterIsToldAtItsEnd(t *testing.T) {
+// ETH as recorded rose 71 % in the third quarter of 2026, more than in
+// any calendar quarter before, but it rose 137 % over the 92 days from
+// 21 April to 22 July 2025, so the quarter is no news. November 2026's fall of 26 %
+// came a year after one almost as large, and is no news either.
+func TestETHsQuarterIsHeldAgainstEvery92Days(t *testing.T) {
 	all := ethDays(t)
-	end := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
-	s := all
-	s.Values = s.Values[:int(end.Sub(s.First)/(24*time.Hour))+1]
-	f, ok := strongest(s, end, prices, func(Finding) bool { return false })
-	if !ok || f.Rule != RuleQuarter || f.stands(0) < priceBar {
-		t.Fatalf("30 September 2026 finds %+v, standing %.2f", f, f.stands(0))
-	}
-	if got := f.title("ETH"); got != "ETH up 71 % in Q3 2026" {
-		t.Errorf("title %q", got)
-	}
-	november := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
-	i := int(november.Sub(all.First) / (24 * time.Hour))
-	m, ok := calendarMove(all, i, RuleMonth)
-	m.Series, m.rules, m.Day = all, prices, november
-	if !ok || m.Up || m.stands(0) >= priceBar {
-		t.Errorf("November 2026 is %+v, standing %.2f", m, m.stands(0))
+	for _, tc := range []struct {
+		day  time.Time
+		rule string
+	}{
+		{time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC), RuleQuarter},
+		{time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), RuleMonth},
+	} {
+		i := int(tc.day.Sub(all.First) / (24 * time.Hour))
+		f, ok := calendarMove(all, i, tc.rule)
+		f.Series, f.rules, f.Day = all, prices, tc.day
+		if !ok {
+			t.Fatalf("%s is no move", tc.day.Format(time.DateOnly))
+		}
+		if n, _ := times(all.Values, i, f.Days, f.Change, true); n == 0 || f.stands(0) >= priceBar {
+			t.Errorf("%s %+.0f %% came %d times before and stands %.2f", tc.day.Format(time.DateOnly), f.Change*100, n, f.stands(0))
+		}
 	}
 }
 

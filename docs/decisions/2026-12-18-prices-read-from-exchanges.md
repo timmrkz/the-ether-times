@@ -502,71 +502,72 @@ Kraken's own read.
 
 Built after Kraken's hours merged, on 19 December 2026, for the longest
 spans the user asked for on 18 December 2026, "to a quarter". A move of
-a day, a week and 30 days is told already, by the rolling spans.
-
-Measured first on Coinbase's daily closes of the 39 assets it lists, the
-largest calendar move the same way in the periods before, as a rough
-count of how often it would be news:
-
-| largest of the periods before | months: findings a month | quarters: findings a quarter |
-| --- | ---: | ---: |
-| 12 months, or 4 quarters | 2.9 | 6.4 |
-| 24 months, or 8 quarters | 0.8 | 3.5 |
-| 36 months, or 12 quarters | 0.3 | 1.4 |
+a day, a week and 30 days is told already, by the rolling spans. A
+rolling span tells a slide on the day it first becomes rare, at that
+day's size, and holds back while the slide goes on, so how far a slow
+slide went over its month or quarter is told nowhere.
 
 ### Five simulations
 
 1. **Fewest new rules: a rolling 90 days beside 1, 7 and 30.** One
-   number in `prices.spans`, nothing else. But a reader says "in the
-   third quarter", not "in the 90 days to 17 September", and a rolling
-   span is told on the day it first becomes rare, which is any day.
-2. **The calendar as a rule of the daily series.** On the last day of a
-   calendar month or quarter, its move from the close of the last day
-   of the one before, counted against the months, or quarters, of the
-   730 days before, the same way apart, as every price move is. Weighed
-   beside the rolling spans, the one that stands out most told. No new
-   state, no new call.
-3. **Against all the history kept.** As (2), counted against every
-   month since the series begins. A long history makes every month
-   less rare than a short one does, so two assets are held to two bars,
-   and the rolling spans count over 730 days.
+   number in `prices.spans`. But a reader says "in the third quarter",
+   not "in the 90 days to 17 September", and a rolling span is told
+   once, the day it first becomes rare, at that day's size.
+2. **The calendar against the calendar.** On the last day of a month
+   or quarter, its move from the close of the last day of the one
+   before, as rare as the share of the months, or quarters, of the 730
+   days before that moved as much. A rarity of its own beside `times`,
+   and a looser one: the largest of 24 months comes once in about 25 by
+   chance, where a rolling move scored the same is the largest of every
+   span of its days in 730.
+3. **The calendar as the frame, the rolling count as its rarity.** As
+   (2), but the move is held against every span of its days in the 730
+   days before, by `times`, the way a rolling move is. One count of
+   rarity for every move, and a month scores what a rolling move of the
+   same size and rarity scores.
 4. **A series of its own: monthly closes on the map.** The month's
    close kept by the key `months:`, as the hours are by `hours:`. The
-   daily closes hold them already, so it is a copy that can drift, the
-   thing the one-primitive rule forbids.
+   daily closes hold them already, so it is a copy that can drift.
 5. **Context only: the month said in a day's text.** "ETH is down 28 %
-   since October began" beside a day's move. Costs nothing new, but a
-   month that slid by little each day, the kind of news only a month
-   shows, is never told.
+   since October began" beside a day's move. Nothing new is told, so a
+   slow slide still goes untold at its whole size.
 
 ### What converges
 
-- (2), in four of five: the rule lives where the rolling spans live,
-  `moveOn` in `notable.go`, under `rules.calendar`, on prices only. A
-  dashboard keeps its rules.
-- A month or quarter is as rare as the share of the months, or
-  quarters, of the 730 days before that moved as much the same way,
-  `calendarTimes`, never rarer than once in 730 days, as a rolling
-  move is. With no month as large in 24, it stands 2.86 and its move,
-  so the rule reads: the largest month the same way in two years, or
-  quarter in eight quarters, told when it also breaks the range before
-  it, the same as a rolling move. A history of less than 90 days tells
-  nothing.
-- The title says the month as a reader says it, "ETH up 71 % in Q3
-  2026", and the text the close at the end of the period before and how
-  often such a month came, so the move is checked on the exchange's
-  chart.
-- Dropped: (1), which tells no calendar period, (3), which holds
-  assets to two bars, (4), a copy of the daily closes, and (5), which
-  misses the slow slide.
+- (3). The rule lives where the rolling spans live, `moveOn` in
+  `notable.go`, under `rules.calendar`, on prices only, and is scored
+  by the same lines of `stands` as a rolling move. A dashboard keeps its
+  rules.
+- (2) was built first and measured, see below: it told six times as
+  many as (3), up to 18 assets at one quarter's end, so it was dropped
+  for (3) in review. (1) tells no calendar period, (4) is a copy of the
+  daily closes and (5) tells nothing new.
+- The title says the period as a reader says it, "ETH down 32 % in
+  February 2025", and the text the day the period is measured from,
+  "On 31 January 2025, the end of January 2025", and its close, so both
+  closes are found on the exchange's chart.
+- A month told as a rolling move inside it can be told again at its
+  end. It came in 4 of the 38 calendar findings below, so no rule keeps
+  them apart.
 
 ### What follows
 
-On the recorded history of the 39 assets, two years from December 2024,
-the rules told 76 calendar months and quarters, about 3 a month, each on
-a day with nothing else to tell. They come together at the end of a
-quarter when everything fell or rose at once, 14 at the end of the first
-quarter of 2025, the same as a market-wide day, see #291.
+Measured on Coinbase's daily closes of the 39 assets it lists, every
+asset's whole history as read on 19 December 2026, each month's and
+quarter's last day scored by the rules, one run. The closes were read
+live and are not kept in the repository:
+
+| calendar findings over the bar | (2) | (3) | change |
+| --- | ---: | ---: | --- |
+| whole history | 153 | 38 | 75 % fewer |
+| the 24 months to November 2026 | 82 | 14 | 83 % fewer |
+| the most in one month of those 24 | 18 | 4 | 78 % fewer |
+
+ETH's rise of 71 % in the third quarter of 2026, the most of any of its
+calendar quarters, is no longer told: ETH rose 137 % over the 92 days
+to 22 July 2025. The findings left still come together when everything
+fell or rose at once, 4 at the end of the first quarter of 2025, like a
+market-wide day.
 
 The rules on ETH's recorded days, the strongest of its last 30, five
 runs each in one benchmark run on the cloud's 4 cores,
@@ -574,7 +575,6 @@ runs each in one benchmark run on the cloud's 4 cores,
 
 | ETH's last 30 days | before (ms) | after (ms) | change |
 | --- | ---: | ---: | --- |
-| strongest finding | 3.95 | 4.06 | 3 % slower, ± 6 % |
+| strongest finding | 4.05 | 4.21 | 4 % slower, ± 5 % |
 
-Inside the noise. Only the last day of a month is weighed more, so a
-Collect of 92 assets spends about 10 ms more at most.
+Inside the noise. Only the last day of a month is weighed more.
