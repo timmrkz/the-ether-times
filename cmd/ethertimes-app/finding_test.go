@@ -292,3 +292,42 @@ func TestASourceFoundInANoteKeepsTheNoteOutOfTheLog(t *testing.T) {
 		t.Errorf("the note's story is logged: %v", said[1])
 	}
 }
+
+// writing is a finder that, stopped, writes how its run ended into the
+// store, as discover.Finder does at its end, and never ends unstopped.
+type writing struct {
+	began chan struct{}
+	store *istore.Store
+}
+
+func (w writing) Find(ctx context.Context, _ func(discover.Progress)) (discover.Result, error) {
+	close(w.began)
+	<-ctx.Done()
+	err := w.store.Update(func(d *istore.Data) error {
+		d.Found = &istore.FindEnd{At: time.Date(2026, 12, 19, 23, 0, 0, 0, time.UTC), Stopped: true, Suggested: 1}
+		return nil
+	})
+	return discover.Result{}, err
+}
+
+// Quit in the middle of Find sources stops the run and waits for it to
+// write what it found, before the models go, issue 304. It went on
+// against stopped models until the app was gone, and wrote nothing.
+func TestQuitDuringFindSourcesKeepsWhatItFound(t *testing.T) {
+	s, idle := findingWith(t, nil)
+	w := writing{began: make(chan struct{}), store: s.store.data}
+	s.finding.finder = w
+	s.FindSources()
+	<-w.began
+	s.closeDown()
+	s.store.data.Read(func(d *istore.Data) {
+		if d.Found == nil || !d.Found.Stopped {
+			t.Errorf("after Quit the store keeps %+v of the run, want it stopped and written", d.Found)
+		}
+	})
+	// Stopped here too, so a Quit that left it going fails, not hangs.
+	s.StopFinding()
+	if end := over(t, s, idle); !end.Last.Stopped {
+		t.Errorf("it ended %+v, want stopped", end.Last)
+	}
+}
