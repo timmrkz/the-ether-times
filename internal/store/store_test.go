@@ -520,6 +520,51 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 	}
 }
 
+// A brief folder left without its file, the app quit between making the
+// folder and writing into it, is no brief: Collect still opens the day's
+// brief, that day and days later, issue 232.
+func TestAFolderWithoutItsBriefIsNoBrief(t *testing.T) {
+	s, files, c := open(t)
+	// 17:00 UTC is 18:00 in Berlin, 9 December.
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.MkdirAll("/app/briefs/2026-12-10", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{first.ID}) {
+		t.Fatalf("the briefs are %v, want only %s, not the empty folder", ids, first.ID)
+	}
+	for _, at := range []struct {
+		now  time.Time
+		want string
+	}{
+		// The day of the empty folder, then two days later.
+		{time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC), "2026-12-10"},
+		{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), "2026-12-12"},
+	} {
+		next, opened, err := s.BriefToCollect(at.now)
+		if err != nil {
+			t.Fatalf("Collect on %s failed: %v", at.want, err)
+		}
+		if !opened || next.ID != at.want {
+			t.Fatalf("Collect on %s gave %s, opened %v: want a new brief %s", at.want, next.ID, opened, at.want)
+		}
+		if _, err := s.Brief(next.ID); err != nil {
+			t.Fatalf("the brief %s Collect opened cannot be read: %v", next.ID, err)
+		}
+		// The next day's Collect starts a new brief from this one.
+		if err := s.UpdateBrief(next.ID, func(b *Brief) error { b.Link = "https://example.com/" + b.ID; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A brief that never went out, because Kit refused the send or Tim did
 // not press Publish, stays on its day: a Collect up to midnight in
 // Berlin still adds to it, and the first after starts the next brief

@@ -509,16 +509,30 @@ func (s *Store) Briefs() ([]string, error) {
 	return s.briefIDs()
 }
 
+// briefIDs lists the folders that hold a brief's file. A folder without
+// one is no brief: the app quit between making it and writing into it,
+// and the next brief of its day is written into it, issue 232.
 func (s *Store) briefIDs() ([]string, error) {
-	entries, err := afero.ReadDir(s.files, filepath.Join(s.dir, BriefsDir))
+	dir := filepath.Join(s.dir, BriefsDir)
+	entries, err := afero.ReadDir(s.files, dir)
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
 	for _, e := range entries {
-		if e.IsDir() && briefID.MatchString(e.Name()) {
-			ids = append(ids, e.Name())
+		if !e.IsDir() || !briefID.MatchString(e.Name()) {
+			continue
 		}
+		if _, ok := s.index[e.Name()]; !ok {
+			has, err := afero.Exists(s.files, filepath.Join(dir, e.Name(), BriefFile))
+			if err != nil {
+				return nil, err
+			}
+			if !has {
+				continue
+			}
+		}
+		ids = append(ids, e.Name())
 	}
 	// A date sorts by its text. A second brief of a day, -2, after the
 	// first, which has no number.
