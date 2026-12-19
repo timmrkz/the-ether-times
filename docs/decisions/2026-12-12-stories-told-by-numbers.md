@@ -725,7 +725,19 @@ fell and grew.
   protocols stays, each row a protocol's own numbers. The page itself
   could not be reached from a cloud session to be checked.
 - The list of the kinds of DEX sums its DEXs the same way, and stays,
-  as the user chose on 17 December 2026, see the kinds of DEX above.
+  as the user chose on 17 December 2026, see the kinds of DEX above. A
+  venue of options listed more than once is summed too, see the venues
+  above. On 19 December 2026 the user chose that both stay and that
+  their findings say the total is the app's own sum, a total the page
+  does not show, the board's `Note`.
+- A protocol's page on DefiLlama counts every chain it runs on, and a
+  row of a list of Ethereum's alone is Ethereum's. A finding about such
+  a row linked the protocol's page, where Aave V3's $111 million could
+  not be found. It now links the list's page, which shows each
+  protocol's numbers on Ethereum: the research in the report read
+  "Weekly Change -48.26%" there, Aave V3's own week on Ethereum. The
+  list of options venues still links a venue's page, since its numbers
+  are counted on every chain the venue runs on.
 - A finding of a list told the 30 days it is ranked by and the last
   week beside them, and the two can point opposite ways: Lending's 30
   days were up 58 % and its week down 64 %. A finding now tells one
@@ -733,4 +745,13 @@ fell and grew.
   a climb and a share tell the span the list is ranked by, with no week.
   A week apart from the rest and the week a walk brings tell the last
   7 days against the 7 before, and the top 5 over them. A jump tells
-  its week and the 23 days before it.
+  its week and the 30 days that hold it.
+- A finding states no number the app worked out from the site's: not a
+  jump's usual week or how many times it, and not the median week of
+  the top a week apart is far from. Its share of the top stays, and
+  says it is worked out by the app.
+- A finding in a chart told its day against a week, 30 days and a year
+  before, side by side, whatever its rule. A move now tells the one
+  span it was measured over, and a record, a milestone and a year's
+  high or low tell none, `Finding.text`. The angles drafts are written
+  from name no span of their own either, `stories.Angles`.

@@ -146,7 +146,9 @@ func TestAListsMoverIsTheLeaderThatMovedMostInAWeek(t *testing.T) {
 // fell and another that they grew. A rule of the 30 days tells the 30
 // days and nothing of the week, a rule of the week tells the week and
 // nothing of the 30 days, on a list of levels too, and a jump its week
-// beside the days before it.
+// and the 30 days that hold it. None states a number the app worked
+// out, the usual week or the others' median week, since no page shows
+// them, but the share, which says so.
 func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 	day := firstDay
 	fees := func(aave float64) board {
@@ -178,9 +180,9 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 		got               func(t *testing.T) store.Item
 	}{
 		{"a new leader of 30 days whose week fell", "Aave V3 passes Lido to lead fees paid on Ethereum",
-			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of the top 5: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
+			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of the top 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
 			func(t *testing.T) store.Item { return only(t, fees(111e6).Leaders("https://defillama.com", day)) }},
-		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees paid on Ethereum, while the top 5 moved -2 %",
+		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees paid on Ethereum, far from the rest of the top 5",
 			"Aave V3: $18.6 million in the last 7 days, $51.7 million in the 7 days before, -64 %. The top 5 in the last 7 days: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",
 			func(t *testing.T) store.Item { return only(t, fees(80e6).Leaders("https://defillama.com", day)) }},
 		{"the week a walk brings, of a level that grew in a month", "USDT down 4 % in a week in stablecoins on Ethereum",
@@ -195,8 +197,8 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 				}
 				return mv.bring().item
 			}},
-		{"a jump", "Up jumps to $12 million in a week in options, 6 times its usual week",
-			"Up: $12 million in the last 7 days. In the 23 days before them: $6.57 million, $2 million a week. The top 5 in the last 7 days: Derive $700 million, Up $12 million.",
+		{"a jump", "Up jumps to $12 million in a week in options",
+			"Up: $12 million in the last 7 days, $18.6 million in the last 30 days. The top 5 in the last 7 days: Derive $700 million, Up $12 million.",
 			func(t *testing.T) store.Item { return only(t, options.Leaders("https://defillama.com", day)) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

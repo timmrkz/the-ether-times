@@ -25,7 +25,10 @@ type board struct {
 	Of   string
 	Page string
 	// RowPage is the site's own page of one row, by its Slug, which a
-	// finding about that row links to, nil where the site has none.
+	// finding about that row links to, nil where the site has none, or
+	// where that page counts more than the row does: a protocol's page
+	// counts every chain it runs on, while a row of a list of one chain
+	// is that chain's alone.
 	RowPage func(slug string) string
 	Unit    string
 	// Flow says a row's number is counted over a span, fees over 30
@@ -224,7 +227,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 	case b.jumps(s.row):
 		r := s.row
 		return standout{rule: RuleJump, weight: 4, stands: 2,
-			title: fmt.Sprintf("%s jumps to %s in a week in %s, %s its usual week", name, amount(r.Week, b.Unit), b.Name, timesSaid(r.Week/usualWeek(r)))}, true
+			title: fmt.Sprintf("%s jumps to %s in a week in %s", name, amount(r.Week, b.Unit), b.Name)}, true
 	case s.now <= lead && s.then == 0:
 		return standout{rule: RuleNewcomer, weight: 3, stands: 1.5,
 			title: fmt.Sprintf("%s enters the top %d of %s", name, lead, b.Name)}, true
@@ -248,7 +251,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		}
 		z := math.Abs(s.weekChange-mid) / spread
 		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5, stands: min(math.Abs(s.weekChange), 1) + min(z, 10)/20,
-			title: fmt.Sprintf("%s %s %s in a week in %s, while the top %d moved %s", name, way, percent(math.Abs(s.weekChange)), b.Name, k, signed(mid))}, true
+			title: fmt.Sprintf("%s %s %s in a week in %s, far from the rest of the top %d", name, way, percent(math.Abs(s.weekChange)), b.Name, k)}, true
 	}
 	return standout{}, false
 }
@@ -264,15 +267,6 @@ func usualWeek(r row) float64 {
 	return max(r.Month-r.Week, 0) * 7 / 23
 }
 
-// timesSaid says how many times as large a number is, "34 times", or "over
-// 100 times" past a hundred and where the usual was nothing.
-func timesSaid(x float64) string {
-	if math.IsInf(x, 0) || math.IsNaN(x) || x > 100 {
-		return "over 100 times"
-	}
-	return fmt.Sprintf("%.0f times", x)
-}
-
 // item is what s stands out by, o, as an item: the numbers of the one
 // span its rule reads, and the top five over that span, the row's own
 // page as its link, or the board's where the row has none.
@@ -282,16 +276,20 @@ func timesSaid(x float64) string {
 // One span, so every draft of it tells the same way: a list ranked by
 // 30 days told a week beside them, and on 18 December 2026 Lending's
 // fees up 58 % in 30 days and down 64 % in a week gave one draft that
-// fell and another that grew. A rule of the last week, a week apart, a
-// jump or the move a walk brings, tells the week, and every other rule
-// the span the list is ranked by.
+// fell and another that grew. A rule of the last week, a week apart or
+// the move a walk brings, tells the week, a jump its week and the 30
+// days that hold it, and every other rule the span the list is ranked
+// by. It states no number the app worked out from the site's numbers,
+// like the median of the others' weeks or a usual week, since the page
+// it links shows none of them. Its share of the top is the one it
+// keeps, and says it is the app's.
 func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
 	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
 	var t strings.Builder
 	r := s.row
 	switch {
 	case o.rule == RuleJump:
-		fmt.Fprintf(&t, "%s: %s in the last 7 days. In the 23 days before them: %s, %s a week.", r.Name, amount(r.Week, b.Unit), amount(max(r.Month-r.Week, 0), b.Unit), amount(usualWeek(r), b.Unit))
+		fmt.Fprintf(&t, "%s: %s in the last 7 days, %s in the last 30 days.", r.Name, amount(r.Week, b.Unit), amount(r.Month, b.Unit))
 		b.weekTop(&t)
 	case !b.Week && (o.rule == RuleApart || o.rule == RuleWeek):
 		span, before := "in the last 7 days", "in the 7 days before"
@@ -342,7 +340,7 @@ func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
 	if b.Note != "" {
 		fmt.Fprintf(t, " %s", b.Note)
 	}
-	fmt.Fprintf(t, " Its share of the top %d: %s.", min(top, len(now)), percent(s.share))
+	fmt.Fprintf(t, " Its share of the top %d, worked out by the app: %s.", min(top, len(now)), percent(s.share))
 	fmt.Fprintf(t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
 	fmt.Fprintf(t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 }

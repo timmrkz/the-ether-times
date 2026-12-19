@@ -142,10 +142,10 @@ func TestAFindingIsAnItemThatSaysItsNumbers(t *testing.T) {
 	if it.Title != s.Name+" passes $100 billion for the first time" {
 		t.Errorf("title %q", it.Title)
 	}
-	for _, want := range []string{s.Name + " was $101 billion on 11 March 2026.", "A week before: $80.4 billion, +26 %.", "It was never over $100 billion before."} {
-		if !strings.Contains(it.Text, want) {
-			t.Errorf("text %q, want %q in it", it.Text, want)
-		}
+	// A milestone tells no span before it: its day, its record and the
+	// round number passed, see TestAChartFindingTellsOneSpan.
+	if want := s.Name + " was $101 billion on 11 March 2026. Its record: $101 billion on 11 March 2026. It was never over $100 billion before."; it.Text != want {
+		t.Errorf("text %q, want %q", it.Text, want)
 	}
 	if len(it.Series.Values) != Kept || it.Series.Values[Kept-1] != 101e9 || !it.Series.Day(Kept-1).Equal(it.At) {
 		t.Errorf("series of %d ending %v on %s", len(it.Series.Values), it.Series.Values[len(it.Series.Values)-1], it.Series.Day(len(it.Series.Values)-1))
@@ -294,4 +294,41 @@ func FuzzLists(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A finding in a chart tells the one span its move was measured over,
+// so every draft of it tells the same way. A week, 30 days and a year
+// told side by side could point opposite ways, as a list's week and 30
+// days did in the report of 18 December 2026: here the week fell 20 %
+// while the 30 days and the year before rose 20 %.
+func TestAChartFindingTellsOneSpan(t *testing.T) {
+	values := then(calm(380, 100, 0), 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 140, 140, 130, 130, 125, 125, 120)
+	s := made(values)
+	at := len(values) - 1
+	for _, tc := range []struct {
+		name string
+		f    Finding
+		want string
+	}{
+		{"a week's fall", Finding{Rule: RuleMove, At: at, Day: s.Day(at), Change: 120.0/150 - 1, Days: 7, Series: s},
+			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %."},
+		{"a day's fall", Finding{Rule: RuleMove, At: at, Day: s.Day(at), Change: 120.0/125 - 1, Days: 1, Series: s},
+			"The value locked was $120 on 3 February 2025. A day before: $125, -4 %."},
+		{"the move a walk brings", Finding{Rule: RuleWeek, At: at, Day: s.Day(at), Change: 120.0/150 - 1, Days: 7, Series: s},
+			"The value locked was $120 on 3 February 2025. A week before: $150, -20 %."},
+		{"a record", Finding{Rule: RuleRecord, At: at - 7, Day: s.Day(at - 7), Up: true, Series: s},
+			"The value locked was $150 on 27 January 2025."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.f.text("The value locked")
+			if !strings.HasPrefix(got, tc.want) {
+				t.Errorf("text %q, want it to start %q", got, tc.want)
+			}
+			for _, other := range []string{"30 days before", "A year before", "A week before", "A day before"} {
+				if strings.Count(got, "before:") > 1 || (!strings.Contains(tc.want, other) && strings.Contains(got, other+":")) {
+					t.Errorf("text %q tells %s too", got, other)
+				}
+			}
+		})
+	}
 }
