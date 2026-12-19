@@ -380,8 +380,16 @@
 
 
 
+  /* The version keeps its width, and where the channel list beside it
+     would have to shrink, the list and its mark go to a row of their own
+     under it, at the right. */
+  .item.build {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .build .words {
-    flex: none;
+    flex: 1 0 auto;
   }
 
   .act {

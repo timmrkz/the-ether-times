@@ -121,6 +121,18 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
+  say("In a window 390 px wide, the numbers on Sources stack rather than breaking a number over lines");
+  await page.locator(".stats .stat").first().waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await settled();
+  const broken = await page.evaluate(() =>
+    [...document.querySelectorAll(".stats .value")]
+      .filter((v) => v.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(v).lineHeight))
+      .map((v) => v.textContent),
+  );
+  expect(broken.length === 0, `numbers broken over lines at 390 wide: ${broken.join(", ")}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settled();
   await page.getByLabel("Search sources").focus();
   const rings = await page.evaluate(() => {
     const input = document.querySelector('[aria-label="Search sources"]');

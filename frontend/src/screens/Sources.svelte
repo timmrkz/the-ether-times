@@ -565,13 +565,17 @@
     padding: var(--gap) var(--edge) var(--edge);
   }
 
+  /* As many numbers to a row as fit at 12em each, and a card left alone
+     on its row takes the row, so a narrow window stacks them rather than
+     breaking a number over lines. */
   .stats {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--gap);
   }
 
   .stat {
-    flex: 1;
+    flex: 1 1 12em;
     padding: 14px 18px;
     border-radius: 10px;
     background: var(--ink-2);

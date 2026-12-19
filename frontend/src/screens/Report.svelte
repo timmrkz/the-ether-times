@@ -550,13 +550,26 @@
     flex: none;
   }
 
+  /* The card takes the room the pictures leave, and the field in it
+     grows into that room, never under its ten lines. A taller window
+     gives the words more room, rather than a strip of nothing under the
+     pictures. */
+  section > .card {
+    flex: 1 0 auto;
+  }
+
+  .card > .item:first-child {
+    flex: 1 0 auto;
+    align-items: stretch;
+  }
+
   .always {
     opacity: 1;
     pointer-events: auto;
   }
 
-  /* A field of ten whole lines of the card's 19 px, with the padding of a
-     control round them. */
+  /* A field of at least ten whole lines of the card's 19 px, with the
+     padding of a control round them. */
   .box {
     position: relative;
     flex: 1;
@@ -565,7 +578,7 @@
 
   .telling {
     flex: 1;
-    height: calc(10 * 19px + 2 * 8px + 2px);
+    min-height: calc(10 * 19px + 2 * 8px + 2px);
     box-sizing: border-box;
     overflow-y: auto;
     white-space: pre-wrap;
