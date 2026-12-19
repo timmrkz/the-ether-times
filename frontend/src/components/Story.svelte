@@ -694,6 +694,11 @@
     overflow-wrap: anywhere;
   }
 
+  /* The blurb keeps the lines Tim broke it into, issue 322. */
+  .blurb {
+    white-space: pre-line;
+  }
+
   /* The note of a brief that went out, in the frame of the note that
      takes typing, Note.svelte, with nothing to type in, so a story
      reads the same on every brief, found by Tim. */

@@ -105,6 +105,7 @@ export const FIXED: { name: string; keys: string[] }[] = [
   { name: "Close the sidebar", keys: ["Esc"] },
   { name: "Keep the dictation", keys: ["Return", "Esc"] },
   { name: "On to the blurb", keys: ["Return"] },
+  { name: "New line in the blurb", keys: ["⇧ Return"] },
   { name: "Story wider, narrower", keys: ["←", "→"] },
   { name: "Between answers", keys: ["←", "→", "Tab"] },
 ];

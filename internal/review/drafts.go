@@ -218,7 +218,7 @@ func (r *Review) Edit(brief, id, headline, blurb string) error {
 				s.EditOf = ptr(s.Picked)
 			}
 		}
-		s.HandEdit = &store.Draft{Headline: oneLine(headline), Blurb: oneLine(blurb)}
+		s.HandEdit = &store.Draft{Headline: oneLine(headline), Blurb: thebrief.Lines(blurb)}
 		s.Mine = true
 		return nil
 	})
