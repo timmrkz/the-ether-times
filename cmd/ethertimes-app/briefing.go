@@ -379,15 +379,17 @@ func (s *EtherTimes) previewAgain() {
 	}
 }
 
-// previewed is the email in Preview as the window last had it, as the
-// answer to reading it or as told, and whether Preview is open. Its lock
-// is held from making a preview to telling it, so two told at once reach
-// the window in the order they were made, the newer last.
+// previewed is the email in Preview as the Go side last gave it, as the
+// answer to a read or as told, and whether Preview is open. Its lock is
+// held from making a preview to giving it, and each it gives counts one
+// more in its Made, so the window keeps the newest whichever way it
+// came, and what it keeps is what last holds.
 type previewed struct {
 	mu   sync.Mutex
 	on   bool
 	seq  int
 	last []byte
+	made int64
 }
 
 func (p *previewed) watch(on bool, seq int) {
@@ -408,24 +410,26 @@ func (p *previewed) open() bool {
 	return p.on
 }
 
-// read is the preview made, kept as the one the window has, since it
-// answers the window's read.
-func (p *previewed) read(made func() (review.Preview, error)) (review.Preview, error) {
+// read is the preview build makes, kept as the one the window has,
+// since it answers the window's read.
+func (p *previewed) read(build func() (review.Preview, error)) (review.Preview, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	v, err := made()
+	v, err := build()
 	if err == nil {
 		p.last, _ = json.Marshal(v)
+		p.made++
+		v.Made = p.made
 	}
 	return v, err
 }
 
-// tell tells w the preview made, when always says to or it is not the
-// one the window has, and says whether it did.
-func (p *previewed) tell(made func() (review.Preview, error), w emitter, always bool) bool {
+// tell tells w the preview build makes, when always says to or it is
+// not the one the window has, and says whether it did.
+func (p *previewed) tell(build func() (review.Preview, error), w emitter, always bool) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	v, err := made()
+	v, err := build()
 	if err != nil {
 		return false
 	}
@@ -434,6 +438,8 @@ func (p *previewed) tell(made func() (review.Preview, error), w emitter, always 
 		return false
 	}
 	p.last = raw
+	p.made++
+	v.Made = p.made
 	previewEvent.to(w, v)
 	return true
 }

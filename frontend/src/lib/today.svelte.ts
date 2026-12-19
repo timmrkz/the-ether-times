@@ -119,6 +119,9 @@ class TodayState {
     // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.
     if ((t.view ?? 0) < this.view) return;
+    // A Today made before the one shown, told during a collection and
+    // come after an act's answer, is older than it, and dropped.
+    if ((t.view ?? 0) === this.view && (t.made ?? 0) < (this.now?.made ?? 0)) return;
     this.view = t.view ?? 0;
     this.asked++;
     const before = this.now;

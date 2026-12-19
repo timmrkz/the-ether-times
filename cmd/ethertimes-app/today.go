@@ -226,10 +226,22 @@ func (s *EtherTimes) ShowBrief(id string) (review.Today, error) {
 // Today is the brief as Today shows it: the stories in the brief, the
 // queued ones and the rejected, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
+	s.todayMade.mu.Lock()
+	defer s.todayMade.mu.Unlock()
 	id, view := s.shownOf(s.newest())
 	t, err := s.review.Today(id)
 	t.View = view
+	s.todayMade.n++
+	t.Made = s.todayMade.n
 	return t, err
+}
+
+// made counts what the app made for the window, under the lock it is
+// made in, so a later count holds what an earlier one did, see
+// review.Today's Made.
+type made struct {
+	mu sync.Mutex
+	n  int64
 }
 
 // Story is one story as its pane shows it, with the items it was built

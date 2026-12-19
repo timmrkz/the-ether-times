@@ -156,6 +156,7 @@ func TestAnActIsAnsweredAndNotTold(t *testing.T) {
 // after a later one is not taken. The window read the preview again
 // for every Today told, issue 225.
 func TestThePreviewIsToldWhenAnActChangedTheEmail(t *testing.T) {
+	t.Parallel()
 	s := busyToday(t, 40)
 	w := &toldWindow{}
 	s.tell = w
@@ -230,4 +231,149 @@ func TestThePreviewFromSeveralAtOnce(t *testing.T) {
 	}
 	wg.Wait()
 	s.checking.runs.Wait()
+}
+
+// With Preview open, the work after a collection, or a setting, tells
+// the email again when it changed it: drafts landing on a story in the
+// brief do, a story judged in Rejected does not. Review of #302.
+func TestThePreviewIsToldWhenTheWorkChangedTheEmail(t *testing.T) {
+	t.Parallel()
+	s := busyToday(t, 40)
+	w := &toldWindow{}
+	s.tell = w
+	s.Previewing(true, 1)
+	if _, err := s.Preview(); err != nil {
+		t.Fatal(err)
+	}
+	s.checking.runs.Wait()
+	w.heard()
+	brief := s.shown()
+	work := func(id string, change func(*istore.Story)) {
+		t.Helper()
+		err := s.store.data.UpdateBrief(brief, func(b *istore.Brief) error {
+			for i := range b.Stories {
+				if b.Stories[i].ID == id {
+					change(&b.Stories[i])
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.storiesChanged()
+		s.checking.runs.Wait()
+	}
+
+	work("s35", func(st *istore.Story) { st.Score = 5 })
+	today, previews := w.heard()
+	if len(today) != 1 || len(previews) != 0 {
+		t.Errorf("a story judged in Rejected told %d Today and %d previews", len(today), len(previews))
+	}
+
+	work("s2", func(st *istore.Story) {
+		st.Drafts = []istore.Draft{{Headline: "Drafts landed", Blurb: "A new draft of the story."}}
+	})
+	_, previews = w.heard()
+	if len(previews) == 0 || !strings.Contains(previews[0].HTML, "Drafts landed") {
+		t.Errorf("drafts landing in the brief told %d previews, the first without them", len(previews))
+	}
+}
+
+// A read of the preview is the email the window has: an act that leaves
+// it as it was tells nothing, even while the checks the read started
+// have told nothing yet. Review of #302.
+func TestAReadIsTheEmailTheWindowHas(t *testing.T) {
+	s := busyToday(t, 40)
+	w := &toldWindow{}
+	s.tell = w
+	// The checks wait on the web until the end of the test, so only the
+	// read can say what the window has.
+	web := make(chan struct{})
+	s.getLink = func(ctx context.Context, _ string) error {
+		<-web
+		return nil
+	}
+	defer func() {
+		close(web)
+		s.checking.runs.Wait()
+	}()
+	s.Previewing(true, 1)
+	if _, err := s.Preview(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Queue("s35"); err != nil {
+		t.Fatal(err)
+	}
+	if _, previews := w.heard(); len(previews) != 0 {
+		t.Errorf("an act that left the email as it was told %d previews", len(previews))
+	}
+}
+
+// Every Today and every preview made for the window counts one more than
+// the last, whichever way it goes, told or answered, so the window keeps
+// the newest. Review of #302.
+func TestWhatTheWindowGetsCountsOn(t *testing.T) {
+	s := busyToday(t, 12)
+	w := &toldWindow{}
+	s.tell = w
+	s.Previewing(true, 1)
+	read, err := s.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.checking.runs.Wait()
+	w.heard()
+	answer, err := s.Move("s1", -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.checking.runs.Wait()
+	s.storiesChanged()
+	s.checking.runs.Wait()
+	today, previews := w.heard()
+	if len(today) != 1 || today[0].Made <= answer.Made || answer.Made == 0 {
+		t.Errorf("the answer counted %d, Today told after it %+v", answer.Made, len(today))
+	}
+	if len(previews) == 0 || previews[0].Made <= read.Made || read.Made == 0 {
+		t.Errorf("the read counted %d, the previews told after it %d", read.Made, len(previews))
+	}
+}
+
+// BenchmarkAnActsAnswer times what a press on Today waits on, the act
+// and its answer, on a busy day, with Preview closed and open. What the
+// window is told meanwhile is encoded as Wails encodes it.
+func BenchmarkAnActsAnswer(bm *testing.B) {
+	for _, open := range []bool{false, true} {
+		name := "Preview closed"
+		if open {
+			name = "Preview open"
+		}
+		bm.Run(name, func(bm *testing.B) {
+			s := busyToday(bm, 343)
+			s.tell = emitterFunc(func(_ string, data ...any) bool {
+				_, _ = json.Marshal(data[0])
+				return true
+			})
+			if open {
+				s.Previewing(true, 1)
+				if _, err := s.Preview(); err != nil {
+					bm.Fatal(err)
+				}
+				s.checking.runs.Wait()
+			}
+			acts := 0
+			for bm.Loop() {
+				if _, err := s.Queue("s40"); err != nil {
+					bm.Fatal(err)
+				}
+				if _, err := s.Reject("s40"); err != nil {
+					bm.Fatal(err)
+				}
+				acts += 2
+			}
+			s.checking.runs.Wait()
+			bm.ReportMetric(float64(bm.Elapsed().Nanoseconds())/float64(acts), "ns/act")
+		})
+	}
 }

@@ -1,0 +1,63 @@
+import { describe, expect, test, vi } from "vitest";
+
+import type { Preview } from "./api";
+
+// What the Go side is asked, and the preview it is told, as the window
+// hears them. The preview hears the Go side only in a window.
+const go = vi.hoisted(() => ({
+  window: ((globalThis as { window?: unknown }).window ??= globalThis),
+  told: null as ((p: Preview) => void) | null,
+  answer: null as ((p: Preview) => void) | null,
+  said: [] as [boolean, number][],
+}));
+vi.mock("./api", () => ({
+  api: {
+    preview: () => new Promise<Preview>((done) => (go.answer = done)),
+    previewing: (on: boolean, seq: number) => {
+      go.said.push([on, seq]);
+      return Promise.resolve();
+    },
+  },
+  errorText: (e: unknown) => String(e),
+  onPreview: (fn: (p: Preview) => void) => {
+    go.told = fn;
+    return () => {};
+  },
+}));
+vi.mock("./today.svelte", () => ({ today: { now: { brief: "b" } } }));
+vi.mock("./toast.svelte", () => ({ toasts: { say: () => {} } }));
+
+import { preview } from "./preview.svelte";
+
+const made = (n: number, title: string) => ({ brief: "b", made: n, title, threads: [] }) as unknown as Preview;
+
+describe("preview", () => {
+  // A read and a preview told reach the window by separate ways, so the
+  // older may come last. The window kept whichever came last, and with
+  // no read after every Today told nothing put it right, review of #302.
+  test("a read answered after a newer preview was told keeps the newer", async () => {
+    const asked = preview.load();
+    go.told!(made(7, "told"));
+    go.answer!(made(6, "read"));
+    await asked;
+    expect(preview.now?.title).toBe("told");
+    const again = preview.load();
+    go.answer!(made(8, "read again"));
+    await again;
+    expect(preview.now?.title).toBe("read again");
+  });
+
+  // The page can load again with the Go side running, after WebKit's
+  // renderer went down, and must not count from 0 below what it said
+  // before, review of #302.
+  test("what the window says of Preview counts on from the clock", () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    preview.watch(true);
+    preview.watch(false);
+    vi.useRealTimers();
+    expect(go.said).toEqual([
+      [true, 1_000_000],
+      [false, 1_000_001],
+    ]);
+  });
+});

@@ -72,8 +72,9 @@ class PreviewState {
     }
   }
 
-  // A ticket on every read, so an answer older than one shown is
-  // dropped, see the interface skill.
+  // A ticket on Publish and Post again, whose answers carry no count of
+  // their own, so one older than a preview told meanwhile is dropped,
+  // see the interface skill. A read is kept by its count, see older.
   private asked = 0;
 
   constructor() {
@@ -82,7 +83,7 @@ class PreviewState {
     // land. With an earlier brief on Today it is not the one shown, so it
     // is dropped, and the email in the pane stays the brief's own.
     onPreview((p) => {
-      if (p.brief !== today.now?.brief) return;
+      if (p.brief !== today.now?.brief || this.older(p)) return;
       this.asked++;
       this.stopped(this.now, p);
       this.now = p;
@@ -93,9 +94,19 @@ class PreviewState {
   // watch tells the Go side the preview opened, or gave way, see
   // EtherTimes.Previewing. Each saying is counted, so one that comes
   // late is not taken over a later one.
+  // It counts from the clock, so a page loaded again, with the Go side
+  // still running, counts on from where the page before it stood.
   private said = 0;
   watch(on: boolean) {
-    void api.previewing(on, ++this.said).catch(() => {});
+    this.said = Math.max(this.said + 1, Date.now());
+    void api.previewing(on, this.said).catch(() => {});
+  }
+
+  // older says p was made before the preview shown, see Preview's made:
+  // told and read answers reach the window by separate ways, so either
+  // may come last.
+  private older(p: Preview): boolean {
+    return (p.made ?? 0) > 0 && (p.made ?? 0) < (this.now?.made ?? 0);
   }
 
   // copy puts the subject or the email of the brief on the clipboard,
@@ -131,13 +142,13 @@ class PreviewState {
     }
   }
 
-  // load reads the preview, which starts the checks on what changed.
+  // load reads the preview, which starts the checks on what changed. The
+  // answer is shown unless a newer preview came meanwhile, see older.
   load(): Promise<Preview | null> {
-    const ticket = ++this.asked;
     return api
       .preview()
       .then((p) => {
-        if (ticket === this.asked) this.now = p;
+        if (!this.older(p)) this.now = p;
         return p;
       })
       .catch((e) => {

@@ -759,6 +759,13 @@ function stubAct(change: () => void) {
   stubUndone.length = 0;
   return stubAnswer();
 }
+// Work that ends by itself, Draft and Research, tells Today too, as
+// EtherTimes.worked does.
+function stubWorked(change: () => void) {
+  const t = stubAct(change);
+  todayListeners.forEach((fn) => fn({ data: t }));
+  return t;
+}
 function stubStep(from: string[], to: string[]) {
   const snap = from.pop();
   if (snap) {
@@ -988,7 +995,7 @@ const Answers = {
         }
         return null;
       case "Redraft":
-        return stubAct(() => {
+        return stubWorked(() => {
           const st = stubById(String(args[0]));
           (window as any).__redrafted = [args[0], args[1]];
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
@@ -1002,7 +1009,7 @@ const Answers = {
           }
         });
       case "Research":
-        return stubAct(() => {
+        return stubWorked(() => {
           const st = stubById(String(args[0]));
           (window as any).__researched = args[0];
           st.drafts = stubDraftsOf(st.headline, "what research found");
@@ -1212,14 +1219,17 @@ const Answers = {
         if (stubOwn(st) && st.state !== "removed" && !st.note.trim() && st.drafts.length === 0) {
           st.state = "removed";
           stubOrder = stubOrder.filter((o) => o !== st.id);
-          const t = todayNow();
+          const t = stubAnswer();
           todayListeners.forEach((fn) => fn({ data: t }));
         }
         return null;
       }
-      case "NoteDone":
+      case "NoteDone": {
         (window as any).__noted = ((window as any).__noted ?? 0) + 1;
+        const t = stubAnswer();
+        todayListeners.forEach((fn) => fn({ data: t }));
         return null;
+      }
       case "UndoAct":
         return stubStep(stubDone, stubUndone);
       case "RedoAct":
