@@ -9,8 +9,10 @@ import (
 // Tim's brief of 17 December 2026 never went out, and the Collect of
 // the 18th added to it, so it showed as the 18th and the 17th was gone.
 // Mend puts it back: what the 17th had stays on the 17th, what the 18th
-// brought starts the brief of the 18th, with the stories the 17th took
-// in queued on top, and a story with items of both days is in both.
+// brought starts the brief of the 18th, with the stories queued on the
+// 17th, and a story with items of both days is in both. The stories the
+// 17th took in stay on the 17th alone, as Tim chose on 19 December 2026:
+// what was in the brief on its day is what counts.
 func TestMendPutsABriefBackOnItsDay(t *testing.T) {
 	s, _, c := open(t)
 	berlin := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, Berlin) }
@@ -80,10 +82,10 @@ func TestMendPutsABriefBackOnItsDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := itemIDs(next); !slices.Equal(got, []string{"a", "c", "d", "e"}) {
-		t.Errorf("the 10th has items %v, want a, carried, then c, d and e", got)
+	if got := itemIDs(next); !slices.Equal(got, []string{"c", "d", "e"}) {
+		t.Errorf("the 10th has items %v, want c, d and e", got)
 	}
-	if got := storyIDs(next); !slices.Equal(got, []string{"in", "own-1", "both", "fresh"}) {
+	if got := storyIDs(next); !slices.Equal(got, []string{"both", "fresh"}) {
 		t.Errorf("the 10th has stories %v", got)
 	}
 	if !next.Window.From.Equal(berlin(9, 11)) || !next.Window.To.Equal(berlin(10, 12)) || len(next.Order) != 0 || next.Step != "" {
@@ -98,10 +100,10 @@ func TestMendPutsABriefBackOnItsDay(t *testing.T) {
 			t.Errorf("%s is %q on the 10th, want %q", st.ID, st.State, want)
 		}
 	}
-	if both := next.Stories[2]; !slices.Equal(both.Items, []string{"c"}) {
+	if both := next.Stories[0]; !slices.Equal(both.Items, []string{"c"}) {
 		t.Errorf("the story of both days has %v on the 10th, want c", both.Items)
 	}
-	if !slices.Equal(next.Hand[StateQueued], []string{"in", "own-1", "fresh"}) {
+	if !slices.Equal(next.Hand[StateQueued], []string{"fresh"}) {
 		t.Errorf("Queued's order on the 10th is %v", next.Hand[StateQueued])
 	}
 

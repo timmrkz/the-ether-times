@@ -58,8 +58,19 @@ func dataScore(s store.Story, items map[string]store.Item) (string, int) {
 	return section, 1
 }
 
+// ranBefore says a finding of the data story s is of a place a brief
+// held in the last store.Carried briefs, ran, sent or not, see
+// store.RanPlaces: a new number of what was reported already. It is scored 1, the least, so it
+// stands at the foot of the data stories and is never queued by itself.
+// Aligned ran on 16 December 2026, and its new week came the next day
+// as a story of its own, report of 18 December 2026.
+func ranBefore(s store.Story, items map[string]store.Item, ran map[string]bool) bool {
+	return slices.ContainsFunc(s.Items, func(id string) bool { return ran[items[id].Place] })
+}
+
 // byNumbers scores each data story of todo, writes it as the judge's
 // score would be written, and gives back the stories left for the judge.
+// One of a place that ran lately is scored the least, see ranBefore.
 func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store.Item, brief string, r *Result) ([]store.Story, error) {
 	type scored struct {
 		section string
@@ -68,12 +79,22 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 	}
 	found := map[string]scored{}
 	rest := todo[:0:0]
+	var ran map[string]bool
 	for _, s := range todo {
 		if !dataStory(s, items) {
 			rest = append(rest, s)
 			continue
 		}
+		if ran == nil {
+			var err error
+			if ran, err = e.Store.RanPlaces(id, store.Carried); err != nil {
+				return rest, err
+			}
+		}
 		section, score := dataScore(s, items)
+		if ranBefore(s, items, ran) {
+			score = 1
+		}
 		found[s.ID] = scored{section, score, Judged(s, brief)}
 	}
 	if len(found) == 0 {

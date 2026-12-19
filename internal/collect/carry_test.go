@@ -15,7 +15,7 @@ import (
 )
 
 // A finding no brief ran and Tim did not reject is offered again in the
-// briefs after it, in Carried briefs at most, and one a brief ran
+// briefs after it, in store.Carried briefs at most, and one a brief ran
 // or Tim rejected is not, see
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
@@ -89,7 +89,7 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		t.Fatalf("a second collection into the brief makes it %v", got)
 	}
 	send(first)
-	for n := 2; n <= Carried; n++ {
+	for n := 2; n <= store.Carried; n++ {
 		b := collect()
 		if got := ids(b); !slices.Equal(got, []string{"waits"}) {
 			t.Fatalf("brief %d has %v, want the finding no brief ran", n, got)
@@ -97,7 +97,7 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		send(b)
 	}
 	if got := ids(collect()); len(got) != 0 {
-		t.Errorf("brief %d, after %d briefs offered it, has %v", Carried+1, Carried, got)
+		t.Errorf("brief %d, after %d briefs offered it, has %v", store.Carried+1, store.Carried, got)
 	}
 
 	// Sources counts a finding offered in several briefs once.
@@ -186,5 +186,77 @@ func TestAFindingForgottenIsNotOfferedAgain(t *testing.T) {
 	}
 	if res.Carried != 0 || len(items(t, st, res.Brief)) != 0 {
 		t.Errorf("a finding with no words was offered again: %+v", res)
+	}
+}
+
+// A number of a place a brief that went out ran is shown once, at the
+// foot, see stories.byNumbers, and not offered again: not in the briefs
+// after its own, and not once the briefs that ran its place are further
+// back than the open one can see, as Tim asked on 19 December 2026 when
+// Aligned came back the day after it ran. A number of another place no
+// brief ran is offered as before.
+func TestANumberOfAPlaceThatRanIsNotOfferedAgain(t *testing.T) {
+	st, c := open(t)
+	col := &Collector{Store: st}
+	brief := func(sent bool, items ...store.Item) store.Brief {
+		t.Helper()
+		b, err := st.OpenBrief(c.now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := col.carry(b); err != nil {
+			t.Fatal(err)
+		}
+		err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
+			b.Items = append(b.Items, items...)
+			b.Window.To = c.now()
+			if sent {
+				b.Step = store.StepSent
+				for _, it := range items {
+					if it.ID == "aligned" {
+						b.Stories = []store.Story{{ID: "s-aligned", Items: []string{it.ID}}}
+						b.Order = []string{"s-aligned"}
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.move(24 * time.Hour)
+		b, err = st.Brief(b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	finding := func(id, place string) store.Item {
+		return store.Item{ID: id, Kind: "finding", Source: 1, Place: place, Title: id, At: c.now()}
+	}
+	has := func(b store.Brief, id string) bool {
+		return slices.ContainsFunc(b.Items, func(it store.Item) bool { return it.ID == id })
+	}
+	// Aligned's number of the day before it ran was offered beside it,
+	// and not in its story, and is not offered after.
+	brief(true, finding("aligned-0", "provers-week//Aligned"))
+	brief(true, finding("aligned", "provers-week//Aligned"))
+	brief(true, finding("aligned-1", "provers-week//Aligned"), finding("base", "fees/base"))
+	for n := 2; n <= store.Carried+1; n++ {
+		// Aligned's new numbers keep coming, and none is offered again,
+		// once the brief that ran Aligned is out of sight too.
+		var items []store.Item
+		if n <= store.Carried {
+			items = append(items, finding(fmt.Sprint("aligned-", n), "provers-week//Aligned"))
+		}
+		b := brief(true, items...)
+		for _, it := range b.Items {
+			if strings.HasPrefix(it.ID, "aligned-") && it.ID != fmt.Sprint("aligned-", n) {
+				t.Errorf("brief %d after Aligned ran offers %s again", n, it.ID)
+			}
+		}
+		if want := n <= store.Carried; has(b, "base") != want {
+			t.Errorf("brief %d offers Base's number: %v, want %v", n, has(b, "base"), want)
+		}
 	}
 }

@@ -17,9 +17,9 @@ import (
 // it read it, so the items a later day brought start with the first
 // item dated after the brief's own day: what comes before it stays, and
 // the rest starts the next brief, the way BriefToCollect would have
-// started it, with the stories the brief left behind took in queued on
-// top. A story with items on both sides is in both, each with its own
-// items, and is one story again in the next brief when it was carried.
+// started it, with the stories the brief left behind queued. A story
+// with items on both sides is in both, each with its own items, and is
+// one story again in the next brief when it was carried.
 // The next brief is written first, so a crash between the two writes
 // leaves an item in both briefs, never in none.
 func (s *Store) Mend() (string, error) {
