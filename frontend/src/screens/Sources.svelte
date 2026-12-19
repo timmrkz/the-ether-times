@@ -509,8 +509,8 @@
     padding: 0 var(--edge);
   }
 
-  /* The tabs, one of them on: the mockup's switch, its parts sharing a
-     well as tall as a control. It is as wide as its tabs' words and
+  /* The tabs, one of them on: a button each, see Tabs.svelte. They are
+     as wide as their words and
      counts, never a width of its own: a fixed 340px held four tabs, and
      the fifth, Wires, ran into the search, as Tim found on 16 December
      2026. The search gives up the room. */

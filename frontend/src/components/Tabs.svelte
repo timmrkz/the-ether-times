@@ -2,9 +2,9 @@
   import Mark from "./Mark.svelte";
 
   // A choice of the list a page shows, each tab with how many it holds,
-  // the chosen one raised from the well around them, the way a segmented
-  // control on the Mac shows it. Sources and Today both have one, so it is
-  // one component, see Consistency over novelty in CLAUDE.md.
+  // a button each, the chosen one on, as Tim picked on 19 December 2026,
+  // issue 95. Sources and Today both have one, so it is one component,
+  // see Consistency over novelty in CLAUDE.md.
   //
   // over names a tab something dragged is over, so it shows it would take
   // it, see Today. Every tab says its value as data-tab, so a drag finds
@@ -28,6 +28,7 @@
     label = "Show",
     over = null,
     of = "",
+    share = false,
   }: {
     tabs: { value: T; label: string; count: number; busy?: boolean }[];
     value: T;
@@ -35,10 +36,12 @@
     label?: string;
     over?: T | null;
     of?: string;
+    // share says the tabs share the width of the row, equally.
+    share?: boolean;
   } = $props();
 </script>
 
-<div class="switch" role="group" aria-label={label}>
+<div class="switch" class:share role="group" aria-label={label}>
   {#each tabs as t (t.value)}
     <button
       class:on={value === t.value}
@@ -55,54 +58,36 @@
 </div>
 
 <style>
-  /* The tabs fill the well, each as tall as a button, with a button's
-     words, as the segments of a Mac's segmented control fill it, so they
-     read at the size of Collect and the source pills beside them. In a
-     padded well they were 22 px high with smaller words, and Tim found
-     them small, issue 95. */
+  /* Each tab is a button like Collect, the same height, face and words,
+     a gap apart, sharing the row. The chosen one is marked as a button
+     that is on, as Queue is on a queued story. In a padded well the tabs
+     were 22 px high with smaller words, and Tim found them small beside
+     the buttons. He picked three buttons from a mockup on 19 December
+     2026, issue 95. */
   .switch {
     flex: none;
     display: flex;
+    gap: var(--gap);
     width: 100%;
-    height: var(--control-h);
-    box-sizing: border-box;
-    border-radius: var(--radius-m);
-    background: var(--ink-1);
-    box-shadow: inset 0 0 0 var(--line-w) var(--btn-line);
   }
 
-  .switch button {
-    flex: 1;
-    height: var(--control-h);
-    border: 0;
-    border-radius: var(--radius-m);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--size-m);
-    font-weight: 500;
+  /* On Today the tabs share the width of the list, equally, as Tim
+     picked them, and never narrower than their words. Where the tabs
+     stand beside a field, on Sources, each is as wide as its words, as
+     every button is. */
+  .switch.share button {
+    flex: 1 0 0;
+    min-width: max-content;
   }
 
-  /* A tab under the pointer darkens its words and takes half the face of
-     the chosen one, so it shows it can be chosen, as Tim asked. */
-  .switch button:hover:not(.on, :disabled) {
-    color: var(--text);
-    background: color-mix(in srgb, var(--ink-2) 55%, transparent);
-  }
-
-  .switch button.on {
-    background: var(--ink-2);
-    color: var(--text);
-    font-weight: 600;
-    box-shadow: inset 0 0 0 var(--line-w) var(--muted);
-  }
-
-  /* A tab something dragged is over, ready to take it: edged in ink, as
-     a field with the keyboard in it is. */
+  /* A tab something dragged is over, ready to take it: edged in ink with
+     the wash of a field with the keyboard in it, on the face a button
+     has under the pointer, so it is not read as the chosen one. The gap
+     between the tabs holds the wash. */
   .switch button.over {
-    color: var(--text);
-    box-shadow:
-      0 0 0 var(--line-w) var(--muted),
-      0 0 0 3px var(--accent-wash);
+    background: var(--ink-3);
+    border-color: var(--muted);
+    box-shadow: 0 0 0 3px var(--accent-wash);
   }
 
   /* The ring stands left of the words, one small space from them, and
