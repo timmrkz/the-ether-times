@@ -48,6 +48,9 @@ const (
 	EditorialBrief = "editorial_brief"
 	// HouseStyle says how a blurb is written.
 	HouseStyle = "house_style"
+	// ReaderKnows is the words the reader knows, which a draft never
+	// explains.
+	ReaderKnows = "reader_knows"
 	// ResearchQuestions are the questions research serves on a story,
 	// one a line, see internal/research.
 	ResearchQuestions = "research_questions"
@@ -76,6 +79,15 @@ const DefaultEditorialBrief = `The Ether Times is a daily email that explains wh
 // DefaultHouseStyle is the house style until Tim writes their own, from
 // the spec of 9 December 2026.
 const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.`
+
+// DefaultReaderKnows is the words a draft never explains until Tim
+// writes his own. Told to explain every term, the drafts explained USDT
+// and stablecoins to a reader Tim asked them to stop explaining to,
+// 14 December 2026, and left the story's hard idea unsaid, issue 204.
+// Tim added DEXs, AMMs, layer 2s, rollups and tokens on 19 December
+// 2026. Words like TVL or staking stay off it, so they are still
+// explained when a story turns on them.
+const DefaultReaderKnows = `ETH, Ethereum, Bitcoin, crypto, blockchains, tokens, stablecoins like USDT and USDC, crypto exchanges, DEXs, AMMs, wallets, layer 2s (L2s), rollups`
 
 // DefaultResearchQuestions are the questions research serves until Tim
 // writes his own, one a line, in the order they are served. Each was
@@ -123,6 +135,7 @@ var Defaults = []Default{
 	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
+	{ReaderKnows, mustJSON(DefaultReaderKnows), "Words the reader knows, which a draft never explains. A draft explains only the one new idea its story turns on. Empty to have every other term explained or left out", GroupEditor},
 	{ResearchQuestions, mustJSON(DefaultResearchQuestions), "The questions research answers on a story, one a line, the first served first. Each question adds about two pages to a run. Research also asks up to three of the story's own, and your note on a story first", GroupEditor},
 	{"subject", mustJSON(DefaultSubject), "The subject line of the newsletter, what a reader sees in the inbox. {headline} is the first story's headline, {number} the brief's number, {day}, {weekday} and {date} the day it goes out and {minutes} its reading time. The subject field on Preview changes it for one brief", GroupBrief},
 	{"masthead", mustJSON(DefaultMasthead), "The heading at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
