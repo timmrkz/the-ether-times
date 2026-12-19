@@ -497,3 +497,84 @@ runs each:
 
 About a tenth of a second more each Collect after a year, inside
 Kraken's own read.
+
+## Later: the months and quarters
+
+Built after Kraken's hours merged, on 19 December 2026, for the longest
+spans the user asked for on 18 December 2026, "to a quarter". A move of
+a day, a week and 30 days is told already, by the rolling spans.
+
+Measured first on Coinbase's daily closes of the 39 assets it lists, the
+largest calendar move the same way in the periods before, as a rough
+count of how often it would be news:
+
+| largest of the periods before | months: findings a month | quarters: findings a quarter |
+| --- | ---: | ---: |
+| 12 months, or 4 quarters | 2.9 | 6.4 |
+| 24 months, or 8 quarters | 0.8 | 3.5 |
+| 36 months, or 12 quarters | 0.3 | 1.4 |
+
+### Five simulations
+
+1. **Fewest new rules: a rolling 90 days beside 1, 7 and 30.** One
+   number in `prices.spans`, nothing else. But a reader says "in the
+   third quarter", not "in the 90 days to 17 September", and a rolling
+   span is told on the day it first becomes rare, which is any day.
+2. **The calendar as a rule of the daily series.** On the last day of a
+   calendar month or quarter, its move from the close of the last day
+   of the one before, counted against the months, or quarters, of the
+   730 days before, the same way apart, as every price move is. Weighed
+   beside the rolling spans, the one that stands out most told. No new
+   state, no new call.
+3. **Against all the history kept.** As (2), counted against every
+   month since the series begins. A long history makes every month
+   less rare than a short one does, so two assets are held to two bars,
+   and the rolling spans count over 730 days.
+4. **A series of its own: monthly closes on the map.** The month's
+   close kept by the key `months:`, as the hours are by `hours:`. The
+   daily closes hold them already, so it is a copy that can drift, the
+   thing the one-primitive rule forbids.
+5. **Context only: the month said in a day's text.** "ETH is down 28 %
+   since October began" beside a day's move. Costs nothing new, but a
+   month that slid by little each day, the kind of news only a month
+   shows, is never told.
+
+### What converges
+
+- (2), in four of five: the rule lives where the rolling spans live,
+  `moveOn` in `notable.go`, under `rules.calendar`, on prices only. A
+  dashboard keeps its rules.
+- A month or quarter is as rare as the share of the months, or
+  quarters, of the 730 days before that moved as much the same way,
+  `calendarTimes`, never rarer than once in 730 days, as a rolling
+  move is. With no month as large in 24, it stands 2.86 and its move,
+  so the rule reads: the largest month the same way in two years, or
+  quarter in eight quarters, told when it also breaks the range before
+  it, the same as a rolling move. A history of less than 90 days tells
+  nothing.
+- The title says the month as a reader says it, "ETH up 71 % in Q3
+  2026", and the text the close at the end of the period before and how
+  often such a month came, so the move is checked on the exchange's
+  chart.
+- Dropped: (1), which tells no calendar period, (3), which holds
+  assets to two bars, (4), a copy of the daily closes, and (5), which
+  misses the slow slide.
+
+### What follows
+
+On the recorded history of the 39 assets, two years from December 2024,
+the rules told 76 calendar months and quarters, about 3 a month, each on
+a day with nothing else to tell. They come together at the end of a
+quarter when everything fell or rose at once, 14 at the end of the first
+quarter of 2025, the same as a market-wide day, see #291.
+
+The rules on ETH's recorded days, the strongest of its last 30, five
+runs each in one benchmark run on the cloud's 4 cores,
+`BenchmarkPriceFindings`, without the calendar and with it:
+
+| ETH's last 30 days | before (ms) | after (ms) | change |
+| --- | ---: | ---: | --- |
+| strongest finding | 3.95 | 4.06 | 3 % slower, ± 6 % |
+
+Inside the noise. Only the last day of a month is weighed more, so a
+Collect of 92 assets spends about 10 ms more at most.

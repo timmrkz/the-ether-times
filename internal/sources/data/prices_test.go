@@ -280,7 +280,7 @@ func TestRisesAndFallsAreCountedApart(t *testing.T) {
 }
 
 // ethDays is ETH's daily closes on Coinbase, as recorded.
-func ethDays(t *testing.T) store.Series {
+func ethDays(t testing.TB) store.Series {
 	t.Helper()
 	points, err := parseCoinbaseCandles(fixture(t, coinbaseCandles("ETH-USD", time.Time{}, time.Time{})))
 	if err != nil {
@@ -598,5 +598,159 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	_, asked, _ = readVenue(t, a, kraken, next, refused.Map)
 	if !slices.Contains(asked, krakenPairs) {
 		t.Errorf("the collection after a pair was refused did not read Kraken's pairs again: %v", asked)
+	}
+}
+
+// monthly is a price calm from first to the last day of September 2026,
+// then sliding day by day through October 2026 by fall, and, with
+// before, the same slide in the October a year before, climbing back in
+// November 2025.
+func monthly(fall float64, before bool) store.Series {
+	end := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+	v := calm(int(end.Sub(first)/(24*time.Hour))+1, 80, 0.01)
+	if before {
+		// October 2025 slides by fall and November 2025 climbs back.
+		from := int(time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC).Sub(first) / (24 * time.Hour))
+		for d := range 61 {
+			share := float64(d+1) / 31
+			if d >= 31 {
+				share = float64(61-d-1) / 30
+			}
+			v[from+d] *= math.Pow(1+fall, share)
+		}
+	}
+	for d := 1; d <= 31; d++ {
+		v = append(v, v[len(v)-1]*math.Pow(1+fall, 1.0/31))
+	}
+	return store.Series{First: first, Unit: Price, Values: v}
+}
+
+// A price that slides a quarter down through October, never by much on
+// one day, a week or 30 days, is news on 31 October as the fall of its
+// calendar month, as Tim asked on 18 December 2026 for spans up to a
+// quarter, and not on a day before. The text says where the month began
+// and how rare such a month was, so a reader can check it on the chart.
+func TestACalendarMonthsFallIsToldOnItsLastDay(t *testing.T) {
+	s := monthly(-0.25, false)
+	i := len(s.Values) - 1
+	if !s.Day(i).Equal(time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("the series ends on %s", s.Day(i).Format(time.DateOnly))
+	}
+	if f, ok := calendarMove(s, i-1, RuleMonth); ok {
+		t.Errorf("30 October is told as a month: %+v", f)
+	}
+	f, ok := notableOn(s, i, prices)
+	if !ok || f.Rule != RuleMonth || f.Days != 31 || math.Abs(f.Change+0.25) > 0.001 {
+		t.Fatalf("31 October finds %+v, %v", f, ok)
+	}
+	f.Series, f.rules, f.Day = s, prices, s.Day(i)
+	if x := f.stands(0); x < priceBar {
+		t.Errorf("the month stands %.2f, under the bar %.1f", x, priceBar)
+	}
+	if got, want := f.title("A token"), "A token down 25 % in October 2026"; got != want {
+		t.Errorf("title %q, want %q", got, want)
+	}
+	text := f.text("A token")
+	for _, want := range []string{
+		"At the end of September 2026: $",
+		"A fall this large in a calendar month came never in the 24 months before.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the text %q says nothing like %q", text, want)
+		}
+	}
+}
+
+// A month's fall as large as one the October before is no news: it came
+// once in 24 months. A rise as large before does not make a fall common,
+// since rises and falls are counted apart.
+func TestACalendarMonthIsAsRareAsTheMonthsBefore(t *testing.T) {
+	s := monthly(-0.25, true)
+	i := len(s.Values) - 1
+	f, ok := calendarMove(s, i, RuleMonth)
+	if !ok {
+		t.Fatal("October 2026 is no month's move")
+	}
+	f.Series, f.rules, f.Day = s, prices, s.Day(i)
+	if n, of := calendarTimes(s, i, RuleMonth, f.Change, true); n != 1 || of != 24 {
+		t.Errorf("a fall as large came %d times in %d months, want once in 24", n, of)
+	}
+	if x := f.stands(0); x >= priceBar {
+		t.Errorf("a fall that came once in 24 months stands %.2f, over the bar %.1f", x, priceBar)
+	}
+	if n, _ := calendarTimes(s, i, RuleMonth, 0.25, true); n != 1 {
+		t.Errorf("the rise of November 2025 counts %d times for a rise of 25 %%", n)
+	}
+}
+
+// A calendar month and quarter end on their last day, and are named the
+// way a reader says them.
+func TestCalendarPeriodsEndOnTheirLastDay(t *testing.T) {
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
+	for _, tc := range []struct {
+		day   time.Time
+		rule  string
+		start time.Time
+		name  string
+	}{
+		{day(time.February, 28), RuleMonth, day(time.February, 1), "February 2026"},
+		{day(time.November, 30), RuleMonth, day(time.November, 1), "November 2026"},
+		{day(time.November, 29), RuleMonth, time.Time{}, ""},
+		{day(time.December, 31), RuleQuarter, day(time.October, 1), "Q4 2026"},
+		{day(time.March, 31), RuleQuarter, day(time.January, 1), "Q1 2026"},
+		{day(time.November, 30), RuleQuarter, time.Time{}, ""},
+	} {
+		start, ok := periodStart(tc.day, tc.rule)
+		if ok != !tc.start.IsZero() || !start.Equal(tc.start) {
+			t.Errorf("%s %s starts %s, %v, want %s", tc.rule, tc.day.Format(time.DateOnly), start.Format(time.DateOnly), ok, tc.start.Format(time.DateOnly))
+		}
+		if ok && periodName(tc.day, tc.rule) != tc.name {
+			t.Errorf("%s %s is named %q, want %q", tc.rule, tc.day.Format(time.DateOnly), periodName(tc.day, tc.rule), tc.name)
+		}
+	}
+}
+
+// ETH as recorded rose 71 % in the third quarter of 2026, the most of any
+// quarter in the two years before, and it is told on 30 September as the
+// quarter's rise. November 2026's fall of 26 % came a year after a fall
+// almost as large and is no news as a month.
+func TestETHsQuarterIsToldAtItsEnd(t *testing.T) {
+	all := ethDays(t)
+	end := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+	s := all
+	s.Values = s.Values[:int(end.Sub(s.First)/(24*time.Hour))+1]
+	f, ok := strongest(s, end, prices, func(Finding) bool { return false })
+	if !ok || f.Rule != RuleQuarter || f.stands(0) < priceBar {
+		t.Fatalf("30 September 2026 finds %+v, standing %.2f", f, f.stands(0))
+	}
+	if got := f.title("ETH"); got != "ETH up 71 % in Q3 2026" {
+		t.Errorf("title %q", got)
+	}
+	november := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	i := int(november.Sub(all.First) / (24 * time.Hour))
+	m, ok := calendarMove(all, i, RuleMonth)
+	m.Series, m.rules, m.Day = all, prices, november
+	if !ok || m.Up || m.stands(0) >= priceBar {
+		t.Errorf("November 2026 is %+v, standing %.2f", m, m.stands(0))
+	}
+}
+
+// How long the price rules take to find the strongest move of ETH's last
+// 30 days as recorded, with the calendar months and quarters and without.
+func BenchmarkPriceFindings(b *testing.B) {
+	s := ethDays(b)
+	from := s.Day(len(s.Values) - 30)
+	none := func(Finding) bool { return false }
+	without := prices
+	without.calendar = false
+	for _, r := range []struct {
+		name  string
+		rules rules
+	}{{"without", without}, {"with", prices}} {
+		b.Run(r.name, func(b *testing.B) {
+			for b.Loop() {
+				strongest(s, from, r.rules, none)
+			}
+		})
 	}
 }

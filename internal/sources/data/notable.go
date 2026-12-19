@@ -80,6 +80,10 @@ const (
 	RuleRecord    = "record"
 	RuleMove      = "move"
 	RuleYear      = "year"
+	// RuleMonth and RuleQuarter are a move over a calendar month or
+	// quarter, told on its last day, see calendarMove.
+	RuleMonth   = "month"
+	RuleQuarter = "quarter"
 	// RuleWeek is no rule a series breaks: the move of its last week, the
 	// largest of a walk that found nothing standing out, which the walk
 	// brings so every collection has a number for the judge to weigh, as
@@ -140,6 +144,10 @@ type rules struct {
 	// stands out most, so a day's crash is not hidden by a month's fall
 	// told days before.
 	everySpan bool
+	// calendar weighs too, on the last day of a calendar month or
+	// quarter, its move from the last day of the one before, as Tim
+	// asked of prices on 18 December 2026, spans "to a quarter".
+	calendar bool
 }
 
 // dashboard is how the rules read a dashboard's numbers, and prices how
@@ -147,7 +155,7 @@ type rules struct {
 // record 2026-12-18-prices-read-from-exchanges.md.
 var (
 	dashboard = rules{spans: []int{7, 30}}
-	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true}
+	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true, calendar: true}
 )
 
 // Finding is what stands out in a series on one day.
@@ -337,7 +345,76 @@ func moveOn(s store.Series, i int, r rules) (Finding, bool) {
 			best, most, found = f, x, true
 		}
 	}
+	if !r.calendar {
+		return best, found
+	}
+	for _, rule := range []string{RuleMonth, RuleQuarter} {
+		f, ok := calendarMove(s, i, rule)
+		if !ok {
+			continue
+		}
+		f.Series, f.rules = s, r
+		if x := f.stands(0); !found || x > most {
+			best, most, found = f, x, true
+		}
+	}
 	return best, found
+}
+
+// calendarMove is the move of s over the calendar month, or quarter, by
+// rule, that day i is the last of: from the close of the last day of the
+// one before, leastMove or more.
+func calendarMove(s store.Series, i int, rule string) (Finding, bool) {
+	start, ok := periodStart(s.Day(i), rule)
+	if !ok {
+		return Finding{}, false
+	}
+	days := int(s.Day(i).Sub(start)/(24*time.Hour)) + 1
+	c, ok := change(s.Values, i, days)
+	if !ok || math.Abs(c) < leastMove {
+		return Finding{}, false
+	}
+	return Finding{Rule: rule, At: i, Up: c > 0, Change: c, Days: days}, true
+}
+
+// periodStart is the first day of the calendar month, or quarter, by
+// rule, whose last day is d, and false when d is no such last day.
+func periodStart(d time.Time, rule string) (time.Time, bool) {
+	next := d.AddDate(0, 0, 1)
+	months := 1
+	if rule == RuleQuarter {
+		months = 3
+	}
+	if next.Day() != 1 || (next.Month()-1)%time.Month(months) != 0 {
+		return time.Time{}, false
+	}
+	return next.AddDate(0, -months, 0), true
+}
+
+// calendarTimes is how many of the calendar months, or quarters, by
+// rule, that ended in the moveBack days before the one ending on day i
+// of s moved as much as c, the same way with apart, and how many there
+// were.
+func calendarTimes(s store.Series, i int, rule string, c float64, apart bool) (n, of int) {
+	start, ok := periodStart(s.Day(i), rule)
+	if !ok {
+		return 0, 0
+	}
+	for end := start.AddDate(0, 0, -1); s.Day(i).Sub(end) <= moveBack*24*time.Hour; {
+		from, _ := periodStart(end, rule)
+		j := int(end.Sub(s.First) / (24 * time.Hour))
+		days := int(end.Sub(from)/(24*time.Hour)) + 1
+		p, ok := change(s.Values, j, days)
+		if j < 0 || !ok {
+			break
+		}
+		of++
+		if math.Abs(p) >= math.Abs(c) && (!apart || (p > 0) == (c > 0)) {
+			n++
+		}
+		end = from.AddDate(0, 0, -1)
+	}
+	return n, of
 }
 
 // moveIn says the same move, over the same span and the same way, was
@@ -500,6 +577,17 @@ func (f Finding) stands(floor float64) float64 {
 		rare = max(float64(n*f.Days)/float64(of), rarest)
 		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
 		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
+	case RuleMonth, RuleQuarter:
+		// As rare as the share of the calendar months, or quarters, of
+		// the moveBack days before that moved as much.
+		moved = min(math.Abs(f.Change), 1)
+		n, of := calendarTimes(f.Series, i, f.Rule, f.Change, f.rules.apart)
+		if of*f.Days < historyLeast {
+			return moved
+		}
+		rare = max(float64(n)/float64(of), rarest)
+		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
+		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
 	}
 	score := -math.Log10(rare)
 	if !breaks {
@@ -579,6 +667,12 @@ func (f Finding) title(name string) string {
 			way = "down"
 		}
 		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), spanName(f.Days))
+	case RuleMonth, RuleQuarter:
+		way := "up"
+		if !f.Up {
+			way = "down"
+		}
+		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), periodName(f.Day, f.Rule))
 	}
 	if f.Up {
 		return fmt.Sprintf("%s at its highest in a year, %s", name, amount(v, unit))
@@ -600,6 +694,10 @@ func (f Finding) text(name string) string {
 			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))
 		}
 	}
+	calendar := f.Rule == RuleMonth || f.Rule == RuleQuarter
+	if c, ok := change(v, i, f.Days); calendar && ok {
+		fmt.Fprintf(&b, " At the end of %s: %s, %s.", periodName(f.Series.Day(i-f.Days), f.Rule), amount(v[i-f.Days], unit), signed(c))
+	}
 	if since, ok := last(v, i, f.Up); ok && i-since >= sinceLeast {
 		way := "highest"
 		if !f.Up {
@@ -619,6 +717,18 @@ func (f Finding) text(name string) string {
 			what = "fall"
 		}
 		fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
+	}
+	if calendar {
+		n, of := calendarTimes(f.Series, i, f.Rule, f.Change, f.rules.apart)
+		what := "rise"
+		if !f.Up {
+			what = "fall"
+		}
+		periods := f.Rule + "s"
+		if of == 1 {
+			periods = f.Rule
+		}
+		fmt.Fprintf(&b, " A %s this large in a calendar %s came %s in the %d %s before.", what, f.Rule, timesName(n), of, periods)
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
@@ -646,6 +756,15 @@ func beforeName(days int) string {
 		return "A week before"
 	}
 	return fmt.Sprintf("%d days before", days)
+}
+
+// periodName names the calendar month, or quarter, by rule, that d is
+// in: "November 2026" or "Q4 2026".
+func periodName(d time.Time, rule string) string {
+	if rule == RuleQuarter {
+		return fmt.Sprintf("Q%d %d", (d.Month()-1)/3+1, d.Year())
+	}
+	return d.Format("January 2006")
 }
 
 func spanName(days int) string {
