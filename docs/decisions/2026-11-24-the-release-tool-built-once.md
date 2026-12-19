@@ -151,11 +151,14 @@ what the workflows trust, and without a public address for the file.
    An artifact of the same run is read through the Actions service
    with the runner's own token, not through the REST API. Anything
    that is not that very file, or none, and the job goes the old way.
-2. **Trust first: check it again in every job.** Hand it on, and run
-   `gh attestation verify` on it in each job as well. It is the check
-   that costs the call, so this keeps one call of three a job, and
-   adds nothing the SHA-256 does not: the file `plan` checked is the
-   file run, byte for byte, and `plan` runs main's own action.
+2. **Across runs: hand the tool on from the build.** `builds.yml`'s
+   job `which` fetches and checks the tool already, in the run whose
+   end starts `publish.yml`, and could hand it on by that run's id.
+   That run is the branch's own code, so whatever it says the file is
+   proves nothing, and a download from another run is read through the
+   REST API, which is the cost this is about. Checking the file again
+   in every job, to trust it either way, spends the attestation read
+   again, one call of the three.
 3. **Speed first: download from the public address.** The release is
    public, so the file can be downloaded with no API download at all.
    The user did not want it. It would also save only one call of three,
@@ -170,9 +173,8 @@ what the workflows trust, and without a public address for the file.
 
 ### What converges
 
-1 and 2 are the same hand-on, and 2 only spends a call to repeat a check
-the SHA-256 already makes. 3, 4 and 5 each give up something the user
-or this record kept. So 1: `plan` hands the tool on, and the jobs after
+2 hands on a file nobody trusted, or checks it again and saves little.
+3, 4 and 5 each give up something the user or this record kept. So 1: `plan` hands the tool on, and the jobs after
 it check the SHA-256 and ask it whether it fits, as a downloaded one is
 asked. `plan` saves the file only when a channel waits, since most runs
 publish nothing and no job comes after.
@@ -189,10 +191,19 @@ GitHub says is left, so the next burst is measured, not estimated.
 ### What follows
 
 - A run that publishes one build, with main and two pull requests
-  open, asks the API about 20 times fewer, from about 44 to about 27
-  besides what `tidy` reads, see the pull request for the counts.
+  open, asks the API about 17 times fewer, from about 44 to about 27
+  besides what `tidy` reads, see the pull request for the counts. A
+  commit pushed to a pull request and published checks the tool three
+  times where it did five: `which` in `builds.yml`, `plan`, and
+  `conflicts.yml`'s job, which run in workflows of their own.
 - `internal/workflows` fails when `publish` or `tidy` fetches the tool
   again, when `plan` saves a file that is not the tool on its path, and
   when the action runs a handed tool before its SHA-256 check.
 - Wrong if: the artifact service counts against the same rate limit.
-  The line each command ends on says so after the first burst.
+  That the artifact client reads the run's own artifacts with the
+  runner's token, not through the REST API, is read from its design,
+  not measured. The line each command ends on counts only the tool's
+  own calls, and in a burst the limit left moves with every other
+  workflow, so it cannot settle this. A publish run in a quiet moment
+  can: the limit left before and after it, against the sum of its
+  jobs' closing lines.

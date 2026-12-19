@@ -509,9 +509,46 @@ func TestEveryGoSetUpIsTheGoTheCIImagePins(t *testing.T) {
 func TestPublishChecksTheReleaseToolOnceARun(t *testing.T) {
 	t.Parallel()
 	type step struct {
-		cacheStep `yaml:",inline"`
-		ID        string `yaml:"id"`
-		If        string `yaml:"if"`
+		cacheStep       `yaml:",inline"`
+		ID              string `yaml:"id"`
+		If              string `yaml:"if"`
+		ContinueOnError any    `yaml:"continue-on-error"`
+	}
+	var action struct {
+		Runs struct {
+			Steps []step `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	readYAML(t, filepath.Join("..", "..", filepath.FromSlash(strings.TrimPrefix(releaseToolAction, "./")), "action.yml"), &action)
+	// The action takes the artifact of this run alone, by a name nothing
+	// else gives one, and once the handed tool fits, it neither fetches
+	// nor builds another, which is the whole saving.
+	taken, handedFits := "", ""
+	for _, s := range action.Runs.Steps {
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+			taken = fmt.Sprint(s.With["name"])
+			if _, ok := s.With["run-id"]; ok {
+				t.Errorf("%s takes the handed tool from another run: only this run's plan checked it", releaseToolAction)
+			}
+		}
+		if _, ok := s.Env["HANDED"]; ok {
+			handedFits = s.ID
+		}
+	}
+	if taken == "" || taken == "ethertimes-release" {
+		t.Errorf("%s takes the handed tool as %q: a name of its own, not the one release-tool.yml gives a branch's build", releaseToolAction, taken)
+	}
+	fetched := 0
+	for _, s := range action.Runs.Steps {
+		if s.ID == "download" || strings.HasPrefix(s.Uses, "actions/setup-go@") || strings.Contains(s.Run, "ethertimes-release self ") {
+			fetched++
+			if want := "steps." + handedFits + ".outputs.fits != 'true'"; handedFits == "" || !strings.Contains(s.If, want) {
+				t.Errorf("%s fetches or builds the tool if %q, also when the handed one fits: want %q in it", releaseToolAction, s.If, want)
+			}
+		}
+	}
+	if fetched != 3 {
+		t.Errorf("%s has %d steps that fetch or build the tool, want the download, setup-go and the build", releaseToolAction, fetched)
 	}
 	var wf struct {
 		Jobs map[string]struct {
@@ -530,8 +567,13 @@ func TestPublishChecksTheReleaseToolOnceARun(t *testing.T) {
 		}
 		if strings.HasPrefix(s.Uses, "actions/upload-artifact@") {
 			saved = true
-			if got := fmt.Sprint(s.With["name"]); got != "ethertimes-release" {
-				t.Errorf("publish.yml: plan saves the tool as %q, which %s does not take", got, releaseToolAction)
+			if got := fmt.Sprint(s.With["name"]); got != taken {
+				t.Errorf("publish.yml: plan saves the tool as %q, and %s takes %q", got, releaseToolAction, taken)
+			}
+			// The jobs after fetch and check it themselves when it is not
+			// there, so a failed save must not stop the publish.
+			if s.ContinueOnError != true {
+				t.Error("publish.yml: a failed save of the tool fails plan, and nothing is published: give it continue-on-error: true")
 			}
 			if want := "${{ steps." + tool + ".outputs.path }}"; tool == "" || fmt.Sprint(s.With["path"]) != want {
 				t.Errorf("publish.yml: plan saves %v, want the tool %s put on the path, %s", s.With["path"], releaseToolAction, want)

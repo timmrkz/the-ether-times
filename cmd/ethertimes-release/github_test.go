@@ -560,3 +560,63 @@ func TestTheReleaseIsReadOncePerJob(t *testing.T) {
 		t.Errorf("the tool ended on %q, want %q", got, want)
 	}
 }
+
+// publish-next reads the release for its bases in a goroutine of its
+// own, beside its other calls, so the release cached is reached from
+// several goroutines at once: reads, uploads and removals together, each
+// with the race detector watching, and every upload still lands.
+func TestTheReleaseCachedIsSharedSafely(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var up []string
+	next := int64(10)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/repos/o/r/releases/tags/dev":
+			_, _ = w.Write([]byte(`{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channel-main.json"}]}`))
+		case r.Method == http.MethodPost:
+			next++
+			up = append(up, r.URL.Query().Get("name"))
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprintf(w, `{"id":%d,"name":%q}`, next, r.URL.Query().Get("name"))
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds}
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if _, err := gh.assets(); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := gh.uploadNew(fmt.Sprintf("piece-%d.zst", i), []byte("p")); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := gh.upload(fmt.Sprintf("app-%d.zip", i), []byte("z")); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := gh.remove(asset{id: int64(100 + i), name: fmt.Sprintf("old-%d.zip", i)}); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() { _ = gh.spent() })
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(up) != 16 {
+		t.Errorf("GitHub was given %d files, want the 16 uploaded: %v", len(up), up)
+	}
+}

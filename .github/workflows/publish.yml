@@ -113,12 +113,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RETRY: ${{ github.event.inputs.retry == 'true' }}
         run: ethertimes-release publish-waiting -retry="$RETRY"
-      # Only when a job comes after: most runs publish nothing.
+      # Only when a job comes after: most runs publish nothing. A tool
+      # not handed on fails nothing: the jobs after fetch and check it
+      # themselves.
       - name: Hand the release tool on
         if: steps.waiting.outputs.channels != '[]'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ethertimes-release
+          name: release-tool-checked
           path: ${{ steps.tool.outputs.path }}
           retention-days: 1
           if-no-files-found: error

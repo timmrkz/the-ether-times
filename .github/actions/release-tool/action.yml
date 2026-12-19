@@ -24,12 +24,13 @@
 # its own. With download false it only builds: the job that signs the
 # tool as main runs no tool it downloaded.
 #
-# Fetching and checking the tool costs two of the calls to GitHub's API
-# that every workflow of the repository shares, so publish.yml does it
-# once a run: its job plan hands the tool it checked to the jobs after it
-# as an artifact of the run, which the Actions service keeps and no API
-# call reads. With handed, the SHA-256 of that tool as plan put it on
-# the path, this action takes the artifact, and only when it holds that
+# Fetching and checking the tool costs three of the calls to GitHub's
+# API that every workflow of the repository shares, so publish.yml does
+# it once a run: its job plan hands the tool it checked to the jobs after
+# it as an artifact of the run, which the artifact client reads with the
+# runner's own token from the Actions service, not from the API. With
+# handed, the SHA-256 of that tool as plan put it on the path, this
+# action takes the artifact of this run, and only when it holds that
 # very file. Anything else, a file that differs or none, and the action
 # goes the way above. See "Later: one check a run" in
 # docs/decisions/2026-11-24-the-release-tool-built-once.md.
@@ -41,7 +42,7 @@ inputs:
     description: false to build the tool here and never run a downloaded one.
     default: "true"
   handed:
-    description: The SHA-256 of the tool an earlier job of this run put on its path and saved as the artifact ethertimes-release, to take that one.
+    description: The SHA-256 of the tool an earlier job of this run put on its path and saved as the artifact release-tool-checked, to take that one.
     default: ""
 
 outputs:
@@ -66,7 +67,10 @@ runs:
       continue-on-error: true
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        name: ethertimes-release
+        # Not ethertimes-release, the name release-tool.yml gives the
+        # tool a branch built in a run of builds.yml, so that one is
+        # never taken for this one, whatever run is read.
+        name: release-tool-checked
         path: ${{ runner.temp }}/release-tool/handed
     # Only the very file the earlier job checked: anything else that
     # took the name in this run is never run.

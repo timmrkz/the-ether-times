@@ -129,14 +129,17 @@ type restGitHub struct {
 	release          releaseInfo
 
 	// mu holds read, the release as this program last read it and as its
-	// own uploads and removals changed it since. A command runs in one
+	// own uploads and removals changed it since, and what was asked. A command runs in one
 	// job, and an upload reads the release from here, so a publish of
 	// ten files reads it once and not ten times. What another job did
 	// meanwhile is not in it: an upload GitHub refuses reads the release
 	// again, see put.
 	mu   sync.Mutex
 	read *devRelease
-	used spend
+	// changed counts the uploads and removals, so a read that was on its
+	// way while one happened is not kept in place of what it changed.
+	changed int
+	used    spend
 }
 
 // spend is what the program asked of GitHub, for the line a command ends
@@ -487,11 +490,17 @@ type devAsset struct {
 // current reads the release from GitHub, every time, and keeps it for
 // the uploads after it.
 func (g *restGitHub) current() (devRelease, error) {
+	g.mu.Lock()
+	before := g.changed
+	g.mu.Unlock()
 	var r devRelease
 	err := g.get("releases/tags/"+url.PathEscape(g.release.tag), &r)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if err != nil {
+	// A read on its way while this program uploaded or removed a file
+	// may or may not hold the change, so it is not kept, and the next
+	// upload reads again.
+	if err != nil || g.changed != before {
 		g.read = nil
 		return r, err
 	}
@@ -499,9 +508,9 @@ func (g *restGitHub) current() (devRelease, error) {
 	return r, nil
 }
 
-// kept is the release as it was last read and changed since, read from
+// cached is the release as it was last read and changed since, read from
 // GitHub only when it was not read yet.
-func (g *restGitHub) kept() (devRelease, error) {
+func (g *restGitHub) cached() (devRelease, error) {
 	g.mu.Lock()
 	if g.read != nil {
 		r := devRelease{ID: g.read.ID, UploadURL: g.read.UploadURL, Assets: slices.Clone(g.read.Assets)}
@@ -512,12 +521,13 @@ func (g *restGitHub) kept() (devRelease, error) {
 	return g.current()
 }
 
-// keep changes the release kept: the file named goes, and up, after an
-// upload, comes in its place. An upload whose answer did not name the
-// file leaves nothing to keep, so the next upload reads again.
-func (g *restGitHub) keep(name string, up *devAsset) {
+// track changes the release cached: the file named goes, and up, after
+// an upload, comes in its place. An upload whose answer did not name the
+// file leaves nothing to go by, so the next upload reads again.
+func (g *restGitHub) track(name string, up *devAsset) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.changed++
 	if g.read == nil {
 		return
 	}
@@ -571,7 +581,7 @@ func (g *restGitHub) download(a asset) ([]byte, error) {
 }
 
 // upload puts a file in the release in place of the one of the same
-// name. The release kept may be behind another job's upload of that
+// name. The release cached may be behind another job's upload of that
 // name, and GitHub then refuses the upload, so a refused upload reads
 // the release again and tries once more.
 func (g *restGitHub) upload(name string, data []byte) error {
@@ -607,10 +617,10 @@ func (g *restGitHub) uploadNew(name string, data []byte) error {
 
 // put uploads a file to the release, made first when there is none, and
 // with replace takes away the file of the same name before it. It goes
-// by the release kept, so an upload is one request, two with a file to
+// by the release cached, so an upload is one request, two with a file to
 // take away.
 func (g *restGitHub) put(name string, data []byte, replace bool) error {
-	r, err := g.kept()
+	r, err := g.cached()
 	if errors.Is(err, errNotFound) {
 		body, _ := json.Marshal(map[string]any{
 			"tag_name": g.release.tag, "target_commitish": "main", "name": g.release.title,
@@ -654,7 +664,7 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	if json.Unmarshal(said, &up) != nil || up.ID == 0 {
 		up = devAsset{}
 	}
-	g.keep(name, &up)
+	g.track(name, &up)
 	return nil
 }
 
@@ -664,7 +674,7 @@ func (g *restGitHub) remove(a asset) error {
 		err = nil
 	}
 	if err == nil {
-		g.keep(a.name, nil)
+		g.track(a.name, nil)
 	}
 	return err
 }
