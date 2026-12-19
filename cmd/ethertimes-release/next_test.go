@@ -40,6 +40,11 @@ func TestEveryRunPublishesEveryBuildStillWaiting(t *testing.T) {
 	if err != nil || outputs(got)["channels"] != `["pr-7","pr-8"]` {
 		t.Errorf("named %v, %v, want pr-7 and pr-8", outputs(got), err)
 	}
+	// Each channel's builds are read knowing what is up, so the build
+	// that is up is not asked what it left.
+	if want := map[string]string{"main": m[:12], "b": "", "c": ""}; !equalMaps(gh.up, want) {
+		t.Errorf("the builds were read knowing %v is up, want %v", gh.up, want)
+	}
 	// Each channel's job publishes its own build, and nothing else.
 	got, err = publishNext(gh, "pr-7", false, io.Discard)
 	if err != nil {

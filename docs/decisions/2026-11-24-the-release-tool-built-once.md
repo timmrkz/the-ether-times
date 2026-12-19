@@ -128,3 +128,71 @@ jobs that use the action may read attestations, `attestations: read`.
 - Wrong if: the check refuses the binary on main for a reason of its
   own, which the log shows as a build every time. Then the jobs are as
   slow as the first answer, and as safe.
+
+## Later: one check a run
+
+On 18 and 19 December 2026 bursts of builds ran the workflows out of
+GitHub's API rate limit for the repository, "API rate limit exceeded
+for installation", which every workflow's token shares. The release
+tool is fetched and checked in every job that runs it, and each fetch
+is a read of the release, a download through the API and a read of the
+attestation: three calls. A run of `publish.yml` that publishes one
+build has three such jobs, `plan`, `publish` and `tidy`, all on the
+same commit of main, so it fetched and checked the same file three
+times. The user asked for the structure to be improved without changing
+what the workflows trust, and without a public address for the file.
+
+### Five simulations
+
+1. **Least change: hand the file on within the run.** `plan` fetches
+   and checks the tool as now, saves it as an artifact of the run, and
+   says its SHA-256 as a job output. `publish` and `tidy` take the
+   artifact and run it only when its SHA-256 is the one `plan` said.
+   An artifact of the same run is read through the Actions service
+   with the runner's own token, not through the REST API. Anything
+   that is not that very file, or none, and the job goes the old way.
+2. **Trust first: check it again in every job.** Hand it on, and run
+   `gh attestation verify` on it in each job as well. It is the check
+   that costs the call, so this keeps one call of three a job, and
+   adds nothing the SHA-256 does not: the file `plan` checked is the
+   file run, byte for byte, and `plan` runs main's own action.
+3. **Speed first: download from the public address.** The release is
+   public, so the file can be downloaded with no API download at all.
+   The user did not want it. It would also save only one call of three,
+   since the check still reads the attestation.
+4. **Fewest jobs: one job publishes every channel.** No hand-on is
+   needed with one job, but the channels then wait on each other, which
+   the user turned down on 16 December 2026: builds must be fastest in
+   bursts.
+5. **Simplest: keep the tool in the cache of the run's first job.**
+   A cache any run on main can write is what this record moved away
+   from, and the cache is read through the API too.
+
+### What converges
+
+1 and 2 are the same hand-on, and 2 only spends a call to repeat a check
+the SHA-256 already makes. 3, 4 and 5 each give up something the user
+or this record kept. So 1: `plan` hands the tool on, and the jobs after
+it check the SHA-256 and ask it whether it fits, as a downloaded one is
+asked. `plan` saves the file only when a channel waits, since most runs
+publish nothing and no job comes after.
+
+Beside it, in the same change, the tool spends fewer of the calls itself,
+which changes nothing anybody trusts: a command reads the release once
+and keeps it up with its own uploads and removals, so an upload is one
+call and not two or three, and one refused because another job uploaded
+the name meanwhile reads it again. `publish-waiting` and `publish-next`
+no longer ask what a run left when it is the run of the commit already
+up. And each command ends its log on how many calls it made and what
+GitHub says is left, so the next burst is measured, not estimated.
+
+### What follows
+
+- A run that publishes one build of one channel, with main and three
+  pull requests open, asks the API about 21 fewer times, see the pull
+  request for the counts.
+- `internal/workflows` fails when `publish` or `tidy` fetches the tool
+  again, when `plan` saves a file that is not the tool on its path, and
+  when the action runs a handed tool before its SHA-256 check.
+- Wrong if: the artifact service counts against the same rate limit.
+  The line each command ends on says so after the first burst.

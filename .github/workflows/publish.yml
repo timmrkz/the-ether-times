@@ -45,7 +45,11 @@
 # publish signs and uploads each of them at the same time, one job a
 # channel, and tidy takes away what no entry reaches any more once they
 # are done. No job writes a channel list: the app takes the channels from
-# GitHub's open pull requests and each build from its entry. Each step is one command of cmd/ethertimes-release, which
+# GitHub's open pull requests and each build from its entry. plan
+# fetches and checks the release tool once, and hands it to the other
+# jobs of the run as an artifact, so a job that publishes asks GitHub's
+# API none of the calls that fetch and check it. See "Later: one check a
+# run" in docs/decisions/2026-11-24-the-release-tool-built-once.md. Each step is one command of cmd/ethertimes-release, which
 # makes every decision in Go, see
 # docs/decisions/2026-11-14-update-decisions-in-go.md.
 #
@@ -91,12 +95,17 @@ jobs:
       attestations: read
     outputs:
       channels: ${{ steps.waiting.outputs.channels }}
+      # The SHA-256 of the release tool plan checked, which the jobs
+      # after it take from the run's artifacts and run only when it is
+      # that very file.
+      tool: ${{ steps.tool.outputs.sha256 }}
     steps:
       # main, the default for a workflow_run, never the branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/release-tool
+      - id: tool
+        uses: ./.github/actions/release-tool
       - id: waiting
         name: Which channels wait
         env:
@@ -104,6 +113,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RETRY: ${{ github.event.inputs.retry == 'true' }}
         run: ethertimes-release publish-waiting -retry="$RETRY"
+      # Only when a job comes after: most runs publish nothing.
+      - name: Hand the release tool on
+        if: steps.waiting.outputs.channels != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ethertimes-release
+          path: ${{ steps.tool.outputs.path }}
+          retention-days: 1
+          if-no-files-found: error
 
   publish:
     needs: plan
@@ -149,8 +167,11 @@ jobs:
         with:
           persist-credentials: false
       # main's own build of the tool for Linux, signed, from no cache
-      # anybody else wrote, see .github/actions/release-tool.
+      # anybody else wrote, as plan checked it, see
+      # .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
+        with:
+          handed: ${{ needs.plan.outputs.tool }}
 
       # Whether the channel's newest finished build is still not up,
       # asked again now this job holds the channel's queue, and only a
@@ -331,6 +352,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/release-tool
+        with:
+          handed: ${{ needs.plan.outputs.tool }}
       - name: Take away what no entry reaches
         env:
           GH_TOKEN: ${{ github.token }}
