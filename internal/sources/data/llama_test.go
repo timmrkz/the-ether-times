@@ -50,8 +50,10 @@ func TestTheDEXsOfAKindAreAListOfTheirOwn(t *testing.T) {
 	titles := ""
 	for _, f := range prop.Leaders("https://defillama.com", recordedAt) {
 		titles += f.item.Title + "\n"
-		if !strings.HasPrefix(f.item.URL, "https://defillama.com/protocol/") {
-			t.Errorf("%q links to %s, want the DEX's own page", f.item.Title, f.item.URL)
+		// The DEX's own page counts every chain it runs on, the list's
+		// page its volume on Ethereum, the number the finding tells.
+		if f.item.URL != llamaDexsPage {
+			t.Errorf("%q links to %s, want the list of DEX volume on Ethereum", f.item.Title, f.item.URL)
 		}
 	}
 	// A list of fewer than 20 says how many its top holds.
@@ -77,6 +79,16 @@ func TestTheDEXsOfAKindAreAListOfTheirOwn(t *testing.T) {
 	}
 	if sum == nil || sum.Week != week {
 		t.Errorf("the prop AMMs together: %+v, want their week of %v", sum, week)
+	}
+	// A kind's volume is a sum no page shows, so its finding says so.
+	told := kinds.Leaders("https://defillama.com", recordedAt)
+	if len(told) == 0 {
+		t.Fatal("the kinds of DEX tell nothing to check")
+	}
+	for _, f := range told {
+		if !strings.Contains(f.item.Text, " A kind's volume is the app's own sum of the DEXs DefiLlama tags that way, a total its page does not show.") {
+			t.Errorf("%q does not say its total is the app's: %s", f.item.Title, f.item.Text)
+		}
 	}
 }
 
@@ -298,5 +310,72 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 	// The map keeps the tagged protocols alone, not the whole answer.
 	if n := len(res.Map.Kept[llamaTagged].Body); n == 0 || n > 200<<10 {
 		t.Errorf("the map keeps %d bytes of an answer of %d", n, big.Len())
+	}
+}
+
+// Every number a list of fees tells is a protocol's own, as the overview
+// DefiLlama's page of fees on Ethereum is drawn from gives it. On 18
+// December 2026 a list of categories, each the sum of its protocols,
+// told Lending's fees over 30 days, a total Tim could not find on the
+// page the finding linked. The lists of a category's protocols stay.
+func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
+	doc := fixture(t, llamaFeesOverview)
+	rows, err := llamaProtocols(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := map[string]row{}
+	for _, r := range rows {
+		own[r.Name] = r
+	}
+	boards, err := llamaFees(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lending := false
+	for _, b := range boards {
+		lending = lending || b.Key == "llama-fees:Lending"
+		if b.Of != "protocols" || len(b.Rows) == 0 {
+			t.Errorf("%s lists %d %s", b.Key, len(b.Rows), b.Of)
+		}
+		for _, r := range b.Rows {
+			if o, ok := own[r.Name]; !ok || o.Month != r.Month || o.Week != r.Week || o.MonthBefore != r.MonthBefore || o.WeekBefore != r.WeekBefore {
+				t.Errorf("%s tells %q with %+v, no protocol's own numbers", b.Key, r.Name, r)
+			}
+		}
+	}
+	if !lending {
+		t.Error("no list of the protocols of Lending")
+	}
+	// A protocol's own page counts every chain it runs on, so a finding
+	// of a list of Ethereum's links the list's page, which shows each
+	// protocol's numbers on Ethereum. The same for the DEXs.
+	dexs, err := llamaDexs(fixture(t, llamaDexsOverview))
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]string{"llama-fees": "https://defillama.com/fees/chain/ethereum", "llama-dexs": "https://defillama.com/dexs/chain/ethereum"}
+	told := 0
+	for _, b := range append(boards, dexs...) {
+		want := links[strings.Split(b.Key, ":")[0]]
+		for _, f := range b.Leaders("https://defillama.com", recordedAt) {
+			told++
+			if f.item.URL != want {
+				t.Errorf("%q of %s links to %s, want %s", f.item.Title, b.Key, f.item.URL, want)
+			}
+		}
+	}
+	if told == 0 {
+		t.Error("the lists of fees and DEX volume tell nothing to check")
+	}
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Map.Places {
+		if p.Kind == "fees-categories" {
+			t.Errorf("the map has a place of every category, %+v", p)
+		}
 	}
 }

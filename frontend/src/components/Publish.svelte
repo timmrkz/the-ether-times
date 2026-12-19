@@ -285,14 +285,20 @@
     color: var(--warn);
   }
 
+  /* A headline keeps 12em to be read, and where that and why it failed
+     do not fit on one line, the why goes under it. A long headline in a
+     wide box is cut at its end, as before. */
   .failed .line {
     display: flex;
+    flex-wrap: wrap;
     overflow: hidden;
     white-space: nowrap;
   }
 
   .headline {
+    flex: 1 1 12em;
     min-width: 0;
+    max-width: max-content;
     overflow: hidden;
     text-overflow: ellipsis;
   }

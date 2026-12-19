@@ -45,7 +45,12 @@ const (
 var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9.+()_-]{0,79}$`)
 
 // llamaProtocolPage is DefiLlama's page of one protocol, by its slug,
-// which a place of the protocol and a finding about it on a list link to.
+// which a place of the protocol and a finding about it on the list of
+// options venues link to. It counts every chain the protocol runs on,
+// so a finding of a list of Ethereum's alone links the list's page,
+// which lists each protocol's numbers on Ethereum: the report of 18
+// December 2026 read "Weekly Change -48.26%" there, Aave V3's own week
+// on Ethereum, near the -48.15 % its overview gave a day later.
 func llamaProtocolPage(slug string) string {
 	return "https://defillama.com/protocol/" + url.PathEscape(slug)
 }
@@ -89,8 +94,6 @@ var llama = site{
 			name: named("Weekly DEX volume on Ethereum"), unit: USD, flow: Sum, parse: parseLlamaOverview},
 		"fees-list": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
 			board: func(string) string { return "llama-fees" }},
-		"fees-categories": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
-			board: func(string) string { return "llama-fees-categories" }},
 		"fees-category": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
 			board: func(c string) string { return "llama-fees:" + c }},
 		"dexs-list": {address: fixedAddress(llamaDexsOverview), boards: llamaDexs,
@@ -116,7 +119,6 @@ var llama = site{
 		{Kind: "fees", Name: "Fees paid on Ethereum"},
 		{Kind: "dexs", Name: "DEX volume on Ethereum"},
 		{Kind: "fees-list", Name: "Fees on Ethereum by protocol"},
-		{Kind: "fees-categories", Name: "Fees on Ethereum by kind of protocol"},
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
 		{Kind: "dexs-kinds", Name: "DEX volume on Ethereum by kind of DEX"},
 		{Kind: "stablecoin-list", Name: "Stablecoins on Ethereum by supply"},
@@ -238,22 +240,22 @@ func or0(p *float64) float64 {
 }
 
 // llamaFees is the boards of the fees paid on Ethereum: every protocol,
-// every category, and the protocols of each category with at least
-// categoryLeast of them.
+// and the protocols of each category with at least categoryLeast of
+// them. No board sums a category: the overview DefiLlama's page of fees
+// on Ethereum is drawn from gives each protocol's totals and no total of
+// a category, so a finding about one stated numbers Tim could not find
+// on the page it linked, in the report of 18 December 2026.
 func llamaFees(doc []byte) ([]board, error) {
 	rows, err := llamaProtocols(doc)
 	if err != nil {
 		return nil, err
 	}
 	name := "fees paid on Ethereum"
-	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}
+	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: rows}}
 	g := grouped(rows)
-	if len(g.sums) > 0 {
-		out = append(out, board{Key: "llama-fees-categories", Name: name, Of: "kinds of protocol", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.sums})
-	}
 	for _, c := range g.order {
 		if len(g.of[c]) >= categoryLeast {
-			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: g.of[c]})
+			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.of[c]})
 		}
 	}
 	return out, nil
@@ -293,6 +295,12 @@ func grouped(rows []row) groups {
 	return g
 }
 
+// llamaKindsNote says a kind of DEX's volume is the app's own sum. The
+// list of the kinds stays, as Tim chose on 17 December 2026 to follow
+// the prop AMMs by it, and on 19 December 2026 that its findings say so,
+// so neither a draft nor Tim looks for the total on the page it links.
+const llamaKindsNote = "A kind's volume is the app's own sum of the DEXs DefiLlama tags that way, a total its page does not show."
+
 // llamaDexKinds is the boards of the DEXs on Ethereum by their kind, the
 // first tag DefiLlama gives each in tagged, its list of every protocol:
 // every kind by the volume of its DEXs, and the DEXs of each kind with
@@ -320,10 +328,10 @@ func llamaDexKinds(doc, tagged []byte) ([]board, error) {
 	if len(g.sums) == 0 {
 		return nil, errNoSeries
 	}
-	out := []board{{Key: "llama-dexs-kinds", Name: "DEX volume on Ethereum", Of: "kinds of DEX", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: g.sums}}
+	out := []board{{Key: "llama-dexs-kinds", Name: "DEX volume on Ethereum", Of: "kinds of DEX", Page: llamaDexsPage, Unit: USD, Flow: true, Note: llamaKindsNote, Rows: g.sums}}
 	for _, t := range g.order {
 		if len(g.of[t]) >= categoryLeast {
-			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: g.of[t]})
+			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: g.of[t]})
 		}
 	}
 	return out, nil
@@ -408,7 +416,7 @@ func llamaDexs(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []board{{Key: "llama-dexs", Name: "DEX volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}, nil
+	return []board{{Key: "llama-dexs", Name: "DEX volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: rows}}, nil
 }
 
 // llamaStablecoins is the board of DefiLlama's /stablecoins: each dollar
@@ -453,6 +461,11 @@ func llamaStablecoins(doc []byte) ([]board, error) {
 	}
 	return []board{{Key: "llama-stablecoins", Name: "stablecoins on Ethereum", Of: "stablecoins", Page: llamaStablecoinsPage, Unit: USD, Rows: rows}}, nil
 }
+
+// llamaVenuesNote says a venue listed more than once is the app's own
+// sum of its listings, see llamaOptions, as Tim chose on 19 December
+// 2026 for the kinds of DEX, see llamaKindsNote.
+const llamaVenuesNote = "A venue DefiLlama lists more than once is the app's own sum of its listings, a total no page of DefiLlama shows."
 
 // llamaOptionsBar is the bar of the list of options venues, see
 // kind.bar: a venue that passes Derive to lead, a venue's week that
@@ -542,7 +555,7 @@ func llamaOptions(doc, chains []byte) ([]board, error) {
 		return nil, fmt.Errorf("it lists no options venue on Ethereum: %w", err)
 	}
 	return []board{{Key: "llama-options", Name: "options volume on Ethereum and its layer 2s", Of: "options venues",
-		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Jump: llamaOptionsJump, Rows: out}}, nil
+		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Jump: llamaOptionsJump, Note: llamaVenuesNote, Rows: out}}, nil
 }
 
 // llamaChainsCut is what the reader keeps of DefiLlama's index of

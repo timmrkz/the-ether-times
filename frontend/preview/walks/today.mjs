@@ -121,6 +121,18 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
+  say("In a window 390 px wide, the numbers on Sources stack rather than breaking a number over lines");
+  await page.locator(".stats .stat").first().waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await settled();
+  const broken = await page.evaluate(() =>
+    [...document.querySelectorAll(".stats .value")]
+      .filter((v) => v.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(v).lineHeight))
+      .map((v) => v.textContent),
+  );
+  expect(broken.length === 0, `numbers broken over lines at 390 wide: ${broken.join(", ")}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settled();
   await page.getByLabel("Search sources").focus();
   const rings = await page.evaluate(() => {
     const input = document.querySelector('[aria-label="Search sources"]');
@@ -478,37 +490,43 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("Rejected is in the order of the judge's scores, the close calls on top and the story scored lowest at the foot, and Done takes a close call into the brief, with its check, and Z takes it back to Rejected");
+  say("Rejected is in the order of the judge's scores, the close calls on top and the story scored lowest at the foot, and Done on a story there leaves it in Rejected with its check, on top, as no story there is done, as Tim chose on 19 December 2026");
   await tab("left out");
   const left = await shownRows();
   expect(left.length === 3 && left[0].startsWith("Close call") && left[1].startsWith("Close call") && left[2].startsWith("Validator"), `Rejected reads ${left}`);
-  // The DAO's, as the wallet's is drafted from Rejected further on, with
-  // no drafts until then.
-  const close = left.find((h) => h.startsWith("Close call: DAO"));
-  await page.locator(".today .row", { hasText: close }).click();
-  await openIs(close);
+  const doneRows = () => page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].filter((r) => r.querySelector(".mark.done")).map((r) => r.querySelector(".headline")?.textContent));
+  await page.locator(".today .row", { hasText: left[2] }).click();
+  await openIs(left[2]);
   await page.locator(".pane .head button", { hasText: "Done" }).click();
-  await countIs("brief", 4);
-  await countIs("left out", 2);
-  await tab("brief");
-  // Its row shows its draft's headline, so the check is found by itself:
-  // the one story done.
-  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1);
+  await listIs([left[2], left[0], left[1]]);
+  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1 && !!document.querySelector(".today .rows .row .mark")?.classList.contains("done"));
+  await countIs("brief", 3);
+  await countIs("left out", 3);
+  // J goes on from where the story stood, the foot of the list, to the
+  // nearest still there, not to the story under it now.
+  await press("j");
+  await openIs(left[1]);
+  await page.locator(".today .row", { hasText: left[0] }).click();
+  await openIs(left[0]);
+  await press("Space");
+  await listIs([left[2], left[0], left[1]]);
+  expect((await doneRows()).length === 2, `the stories done are ${await doneRows()}`);
+  await press("z");
 
-  say("The space bar on it takes its Done back, and it stays in the brief, not done");
-  const checked = await page.locator(".today .rows .row:has(.mark.done) .headline").textContent();
-  await page.locator(".today .rows .row:has(.mark.done)").click();
-  await openIs(checked);
+  say("The space bar on a story done takes its Done back, and it stays where it is, not done, and Z gives each back");
+  await page.locator(".today .row", { hasText: left[2] }).click();
+  await openIs(left[2]);
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await press("Space");
   await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0);
-  await countIs("brief", 4);
-  await countIs("left out", 2);
+  await listIs([left[2], left[0], left[1]]);
+  await countIs("brief", 3);
+  await countIs("left out", 3);
   await press("z");
   await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1);
   await press("z");
-  await countIs("brief", 3);
-  await countIs("left out", 3);
+  await listIs(left);
+  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0);
 
   say("A pulls a rejected story in, not done, Brief's tab shows the ring while the story is drafted, and Z takes it back");
   await tab("left out");
@@ -565,8 +583,9 @@ try {
   await countIs("brief", 2);
   await press("z");
   await countIs("brief", 3);
-  await press("z");
-  await press("z");
+  // Done put it on top of the brief, with no story done, and Z takes
+  // back the two spaces and the two clicks, the first Done last.
+  for (let i = 0; i < 4; i++) await press("z");
   await briefIs(first);
 
   say("Done is Tim's own mark and goes wherever the story goes: done and queued, it keeps its check in Queued, A takes it back into the brief with its check, and the space bar in Queued takes the check off and leaves it there, which Z gives back");
@@ -1258,6 +1277,10 @@ try {
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+  // Done put the story on top of the brief, and Z takes both clicks back.
+  await press("z");
+  await press("z");
+  await briefIs(first);
   await edge.focus();
   await page.keyboard.press("Home");
   await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
@@ -1311,17 +1334,21 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   // What the story's mark goes through, seen as it happens: it drafts,
   // its ring fills, the mark bounces, and it is back at rest.
+  // The story moves to the top of the brief as R is pressed, as Tim
+  // asked on 19 December 2026, so the mark is read afresh from the row
+  // open each time the list changes.
   await page.evaluate(() => {
-    const mark = document.querySelector(".today .row.open .mark");
     window.__mark = [];
     const note = () => {
+      const mark = document.querySelector(".today .row.open .mark");
+      if (!mark) return;
       const fill = mark.querySelector(".fill");
       const bounce = mark.classList.contains("bounce");
       const now = !mark.classList.contains("working") ? "rest" : fill && bounce ? "fill and bounce" : fill || bounce ? "half" : "drafting";
       if (window.__mark.at(-1) !== now) window.__mark.push(now);
     };
     window.__marking = new MutationObserver(note);
-    window.__marking.observe(mark, { subtree: true, attributes: true, childList: true });
+    window.__marking.observe(document.querySelector(".today .rows"), { subtree: true, attributes: true, childList: true });
   });
   await press("r");
   await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
@@ -1331,8 +1358,14 @@ try {
   await until(() => window.__mark.at(-1) === "rest");
   const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
   expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
+  // R put the story on top of the brief, the first worked on, and it
+  // stays there while its drafts are taken back.
+  const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
+  await openOnTop();
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
+  await briefIs([second, ...first.filter((h) => h !== second)]);
+  await press("z");
   await briefIs(first);
 
   say("S researches the story open, its button says Researching meanwhile, it drafts the story from what research found as its note asks, though it has drafts, and Z takes those drafts back");
@@ -1342,6 +1375,8 @@ try {
   await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Research" && !b.disabled));
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
+  // Z again takes back its place among the stories worked on.
+  await press("z");
   await briefIs(first);
 
   say("R reads the pages the note links to, and a link it could not read is said under the note until Z takes the redraft back");
@@ -1357,6 +1392,8 @@ try {
   await until(() => document.querySelector('.pane [aria-label="Links not read"] li')?.textContent === "Not read: https://example.org/gone: the walk reads no page");
   await press("z");
   await until(() => !document.querySelector('.pane [aria-label="Links not read"]'));
+  // Z again takes back its place among the stories worked on.
+  await press("z");
   await briefIs(first);
   await press("n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
@@ -1387,11 +1424,13 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await press("z");
   await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Shorter: ")));
+  // Z takes back its place among the stories worked on, then the words.
+  await press("z");
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, Today pulses in the sidebar while its drafts are written and Sources does not, until they land, its drafts fill in there, the pane stays on it, and Z takes it back");
+  say("A story in Rejected drafted with R stays in Rejected and goes on top of it the moment R is pressed, the first story there worked on, as Tim chose on 19 December 2026, not done, Today pulses in the sidebar while its drafts are written and Sources does not, until they land, its drafts fill in there, the pane stays on it, J goes on from where it stood, and Z takes its place back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
@@ -1420,49 +1459,51 @@ try {
   const stood = await shownRows();
   const at = stood.findIndex((h) => h.startsWith("Close call: wallet"));
   const tookItsPlace = stood[at + 1] ?? stood[at - 1];
-  // While the model writes, the story is in the brief already, as Tim
-  // asked on 15 December 2026, and the cards waiting say Drafting and
-  // breathe, with no rule along their foot, as Tim asked on 17 December
-  // 2026.
+  // While the model writes, the story is on top of Rejected already, and
+  // the cards waiting say Drafting and breathe, with no rule along their
+  // foot, as Tim asked on 17 December 2026.
   // The model held on the Go side, so Draft's call stays out until it
   // is let go, and nothing waits for the calls to settle meanwhile.
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.keyboard.press("r");
-  await countIs("left out", inRejected - 1);
-  await countIs("brief", inBrief + 1);
+  await until(() => document.querySelector(".today .rows .row .headline")?.textContent.startsWith("Close call: wallet"));
+  await countIs("left out", inRejected);
+  await countIs("brief", inBrief);
   await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && c.classList.contains("breathing") && !c.querySelector(".rule-frame")));
   // Today pulses in the sidebar while the story is drafted, and Sources,
   // which reads nothing now, does not, as Tim asked on 16 December 2026.
   const pulsing = await page.evaluate(() => ["Today", "Sources"].map((p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`)));
   expect(pulsing[0] && !pulsing[1], `while Draft ran, Today and Sources pulsed ${JSON.stringify(pulsing)}`);
-  // The pane stays on the story, whose row has left Rejected, and J goes
-  // on from where it stood there, to the story that took its place, not
-  // back to the top of the list, while the model still writes.
-  expect(await page.evaluate(() => !document.querySelector(".today .rows .row.open")), "the story drafted is still listed in Rejected");
+  // The pane stays on the story, its row open on top of Rejected, and J
+  // goes on from where it stood there, to the story that took its place,
+  // not to the story under it now, while the model still writes.
+  expect(
+    await page.evaluate(() => !!document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet")),
+    "the story drafted is not open in Rejected",
+  );
   await page.keyboard.press("j");
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, tookItsPlace);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
   await until(() => !document.querySelector('aside [aria-label="Today"] .dot.busy'));
-  await countIs("left out", inRejected - 1);
-  await countIs("brief", inBrief + 1);
-  // In Brief it is headed by its first draft, not done, and says nothing
-  // of what was asked over its cards.
-  await tab("brief");
+  await countIs("left out", inRejected);
+  await countIs("brief", inBrief);
+  // It is headed by its first draft, not done, and says nothing of what
+  // was asked over its cards.
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".pane .headline")?.textContent.startsWith("Close call: wallet"));
   await until(() => document.querySelectorAll(".pane .card").length === 2);
-  expect(await page.evaluate(() => !document.querySelector(".pane .head button[aria-pressed='true']")), "the story drafted into the brief is marked done or rejected");
+  expect(await page.evaluate(() => !document.querySelector(".pane .head button[aria-pressed='true']")), "the story drafted in Rejected is marked done or rejected");
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
+  // Its first drafts are no act, so Z takes back its place.
   await press("z");
+  await until((stood) => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent.split(":")[0]).join() === stood.map((h) => h.split(":")[0]).join() && document.querySelectorAll(".today .rows .row").length === stood.length, stood);
   await countIs("left out", inRejected);
   await countIs("brief", inBrief);
-  await tab("left out");
-  // Back in Rejected, the story drafted is opened again.
   await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
 
-  say("Draft and Research pressed again while they run ask first, opening on keeping the work, Escape keeps it running, and Stop says Stopping in the frame it is clicked in, stops the work at once with no toast, and Z takes the story back to Rejected");
+  say("Draft and Research pressed again while they run ask first, opening on keeping the work, Escape keeps it running, and Stop says Stopping in the frame it is clicked in, stops the work at once with no toast, and Z takes back the story's place");
   // The pane's acts by their word, and what each button says now.
   const act = (word) => page.evaluate((word) => [...document.querySelectorAll(".pane .head button")].find((b) => b.querySelector(".word")?.textContent.trim().startsWith(word))?.querySelector(".word")?.textContent.trim() ?? null, word);
   // The box asks with the safe answer first and focused, and Stop last,
@@ -1499,7 +1540,7 @@ try {
   const cardsBefore = await paneCards();
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.keyboard.press("r");
-  await countIs("brief", inBrief + 1);
+  await until(() => document.querySelector(".today .rows .row .headline")?.textContent.startsWith("Close call: wallet"));
   await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Drafting"));
   await page.keyboard.press("r");
   await until(() => !!document.querySelector("dialog[open]"));
@@ -1565,7 +1606,7 @@ try {
   await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
 
-  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves or while a new story is being added, Remove takes one away, and one left empty goes");
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it where it is, A takes it into the brief, its links are its sources, New story under the list shows with the pointer on it and goes when it leaves or while a new story is being added, Remove takes one away, and one left empty goes");
   const wallet = await open();
   await tab("queued");
   const queued = await tabCount("queued");
@@ -1580,8 +1621,11 @@ try {
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
-  // Drafted, it left Queued for the brief, as every story drafted
-  // from Queued does.
+  // Drafted, it stays in Queued, as every story drafted there does, as
+  // Tim chose on 19 December 2026, and A takes it into the brief.
+  await countIs("queued", queued + 1);
+  await countIs("brief", inBrief);
+  await press("a");
   await countIs("queued", queued);
   await countIs("brief", inBrief + 1);
   // A story of your own is removed, not rejected: its pane says Remove,
@@ -1703,7 +1747,8 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   await press("Space");
-  await page.locator(".today .rows .row").first().click();
+  // Done put it on top of the brief, so another story is opened.
+  await page.locator(".today .rows .row:not(:has(.headline.untitled))").first().click();
   await until(() => !document.querySelector(".today .rows .row.open .headline.untitled"));
   await pointAtSlot();
   await slotIs(true);

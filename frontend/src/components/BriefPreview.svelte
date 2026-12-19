@@ -55,6 +55,12 @@
     void brief;
     untrack(() => void preview.load());
   });
+  // The Go side tells the email again while it is open, see
+  // preview.watch.
+  onMount(() => {
+    preview.watch(true);
+    return () => preview.watch(false);
+  });
   onMount(() => {
     const system = matchMedia("(prefers-color-scheme: dark)");
     const read = () => {
@@ -78,9 +84,12 @@
   const p = $derived(preview.now);
 
   // The subject as Tim types it, kept a moment after the last key and
-  // logged once the field is left, the way a note is.
+  // logged once the field is left, the way a note is. Once it is left,
+  // the field takes the subject as saved, the one Settings makes when it
+  // was emptied: the preview read after the last key came while he was
+  // still typing, and the Go side tells it again only when it changed.
   let title = $state<HTMLInputElement>();
-  let typing = false;
+  let typing = $state(false);
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
   $effect(() => {

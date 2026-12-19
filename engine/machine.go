@@ -53,6 +53,9 @@ type Machine struct {
 	// memory, each the system's when it is empty, see freemem.go.
 	free, total func() int64
 	servers     func() []string
+	// slotsOf is how many asks the server of each language model, by its
+	// file, was last started to answer at once, see Machine.Slots.
+	slotsOf sync.Map
 	// network is how a request leaves the program, for a model's
 	// download. A machine NewMachine makes has none until UseSystem
 	// hands it the system's.

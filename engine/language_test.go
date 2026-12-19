@@ -585,7 +585,7 @@ func TestACacheGrowsWithTheSearchOnlyWhereTheModelLooksBackOverAllOfIt(t *testin
 	}
 	growth := func(title string) float64 {
 		m := byTitle[title]
-		return float64(m.Shape.cacheBytes(131072)) / float64(m.Shape.cacheBytes(32768))
+		return float64(m.Shape.cacheBytesFor(131072, 1)) / float64(m.Shape.cacheBytesFor(32768, 1))
 	}
 	// Four times the context. Every layer of Qwen3 and Ministral holds all
 	// of it, so their cache is four times the size.
@@ -610,7 +610,7 @@ func TestACacheGrowsWithTheSearchOnlyWhereTheModelLooksBackOverAllOfIt(t *testin
 func TestTheCacheIsWorkedOutFromTheShape(t *testing.T) {
 	for _, m := range LanguageModels() {
 		if m.Title == "Qwen3 14B" {
-			if got := m.Shape.cacheBytes(65536); got != 10<<30 {
+			if got := m.Shape.cacheBytesFor(65536, 1); got != 10<<30 {
 				t.Errorf("Qwen3 14B at 64k: %d bytes of cache, want exactly 10 GiB", got)
 			}
 		}
@@ -622,11 +622,11 @@ func TestTheCacheIsWorkedOutFromTheShape(t *testing.T) {
 			// recurrent layers of 3 × (4096 + 2 × 16 × 128) + 128 × 4096
 			// numbers, from its maker's config.json, at four bytes each.
 			state := int64(30 * (3*(4096+2*16*128) + 128*4096) * 4)
-			if got := m.Shape.cacheBytes(65536); got != 1280<<20+state {
+			if got := m.Shape.cacheBytesFor(65536, 1); got != 1280<<20+state {
 				t.Errorf("Qwen3.6 at 64k: %d bytes of cache, want 1280 MiB and %d of state", got, state)
 			}
 			// The state is the same however long the search.
-			if got := m.Shape.cacheBytes(0); got != state {
+			if got := m.Shape.cacheBytesFor(0, 1); got != state {
 				t.Errorf("Qwen3.6 with no context: %d bytes, want the state alone, %d", got, state)
 			}
 			// Three checkpoints, each a copy of the state, and no window.
@@ -655,7 +655,7 @@ func TestWhatAModelNeedsCoversWhatLlamaServerTook(t *testing.T) {
 			gemma = m
 		}
 	}
-	if got := gemma.Shape.cacheBytes(65536); got != 1580*mib {
+	if got := gemma.Shape.cacheBytesFor(65536, 1); got != 1580*mib {
 		t.Errorf("the cache at 65536 tokens is %d MiB, llama-server made 1280 + 300 MiB", got/mib)
 	}
 	window := perToken(gemma.Shape.WindowLayers, gemma.Shape.WindowKVHeads, gemma.Shape.WindowHeadDim) *

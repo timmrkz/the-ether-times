@@ -93,6 +93,10 @@ type Today struct {
 	// View counts the briefs chosen by the arrows or the calendar, so the window
 	// drops a Today told before the latest choice. The app sets it.
 	View int `json:"view"`
+	// Made counts the Todays the app made, in the order it read them, so
+	// the window keeps the newest, whether it came told or as an answer,
+	// which reach it by separate ways. The app sets it.
+	Made int64 `json:"made"`
 }
 
 // Row is one story in Today's list.
@@ -158,7 +162,7 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Cap, t.Drafts = thebrief.CapOf(d, &b), stories.DraftsWanted(d.Int(stories.VariantsSetting))
 		t.Least, t.Most = d.Int(stories.StoryCountMin), d.Int(stories.StoryCountMax)
 	})
-	t.Undo, t.Redo, err = r.Steps(brief)
+	t.Undo, t.Redo, err = r.stepsOf(brief, &b)
 	if err != nil {
 		return Today{}, err
 	}
@@ -611,6 +615,10 @@ type Preview struct {
 	// on them alone, with no email, see publish.PostOnly.
 	Threads []PreviewThread `json:"threads"`
 	NoEmail bool            `json:"no_email"`
+	// Made counts the previews the app made for Preview to read or be
+	// told, in order, so the window keeps the newest, as Today's Made.
+	// The app sets it, and 0 is a preview another act answered with.
+	Made int64 `json:"made"`
 }
 
 // PreviewThread is how the brief's thread on one network stands: each

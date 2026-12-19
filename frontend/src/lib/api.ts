@@ -450,6 +450,9 @@ export const api = {
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
   preview: () => call<Preview>("Preview"),
+  // previewing says the preview is open, or gave way, so the Go side
+  // tells the email again when it changed, see EtherTimes.Previewing.
+  previewing: (on: boolean, seq: number) => call<void>("Previewing", on, seq),
   testEmail: () => call<Preview>("TestEmail"),
   // Sends the brief to every subscriber at a time in RFC 3339, or now
   // for "". It cannot be taken back, so the window asks first.
@@ -1034,6 +1037,9 @@ export interface Today {
   // view counts the briefs chosen by the arrows or the calendar, so a Today told
   // before the latest choice is dropped, see TodayState.take.
   view: number;
+  // made counts the Todays the Go side made, so the newest is kept,
+  // whether it came told or as an answer, see TodayState.take.
+  made: number;
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in
@@ -1166,6 +1172,9 @@ export interface Preview {
   threads: PreviewThread[];
   // It went out on the social networks alone, with no email.
   no_email: boolean;
+  // made counts the previews the Go side made for Preview to read or be
+  // told, so the newest is kept, 0 for one another act answered with.
+  made: number;
 }
 
 // The brief's thread on one network, see review.PreviewThread: each post
@@ -1235,6 +1244,8 @@ export interface Researching {
   fraction: number;
   // Where it waits in the line, 1 for the next, while fraction is -1.
   place?: number;
+  // How many researches run at once.
+  room?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at

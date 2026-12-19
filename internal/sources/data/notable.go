@@ -587,16 +587,17 @@ func (f Finding) title(name string) string {
 }
 
 // text says the numbers of the finding's day and what the history says.
+// A move tells the one span it was measured over, and every other rule
+// none: a week, 30 days and a year told side by side can point opposite
+// ways, and then one draft tells a fall and another a rise, as the
+// drafts of a list did in the report of 18 December 2026.
 func (f Finding) text(name string) string {
 	v, i, unit := f.Series.Values, f.At, f.Series.Unit
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s was %s on %s.", name, amount(v[i], unit), f.Day.Format("2 January 2006"))
-	for _, back := range []struct {
-		days int
-		name string
-	}{{7, "A week before"}, {30, "30 days before"}, {year, "A year before"}} {
-		if c, ok := change(v, i, back.days); ok {
-			fmt.Fprintf(&b, " %s: %s, %s.", back.name, amount(v[i-back.days], unit), signed(c))
+	if f.Rule == RuleMove || f.Rule == RuleWeek {
+		if c, ok := change(v, i, f.Days); ok {
+			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))
 		}
 	}
 	if since, ok := last(v, i, f.Up); ok && i-since >= sinceLeast {
@@ -634,6 +635,17 @@ func last(v []float64, i int, up bool) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// beforeName names the day a span of days back, "A week before".
+func beforeName(days int) string {
+	switch days {
+	case 1:
+		return "A day before"
+	case 7:
+		return "A week before"
+	}
+	return fmt.Sprintf("%d days before", days)
 }
 
 func spanName(days int) string {

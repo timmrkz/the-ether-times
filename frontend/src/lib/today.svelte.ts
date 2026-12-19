@@ -45,9 +45,11 @@ class TodayState {
   // The stories whose Research or Draft Tim stopped, until the work has
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
-  // The story open that a Draft took into the brief from the list shown,
-  // and that list as it stood, so J and K go on from its place, see
-  // stepTo.
+  // room is how many researches run at once, as the Go side last said.
+  room = 1;
+  // The story open that Done, Research or Draft moved up the list shown,
+  // and that list as it stood, so J and K go on from its place while it
+  // stays open, see stepTo.
   stood = $state<{ id: string; rows: string[] } | null>(null);
 
   // The note of the pane as it is saved and logged, which every act
@@ -112,12 +114,16 @@ class TodayState {
   // take shows Today as the Go side says it is, and the open story with
   // it, since a judgement or an act may have changed what its pane says.
   // told is a Today the Go side told by itself, for a story judged or
-  // drafted, or after an act whose answer comes too: the open story is
-  // read again only when what Today says of it changed, see storyKey.
+  // drafted, or work that ended, an act's own being its answer alone: the
+  // open story is read again only when what Today says of it changed,
+  // see storyKey.
   take(t: Today, told = false) {
     // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.
     if ((t.view ?? 0) < this.view) return;
+    // A Today made before the one shown, told during a collection and
+    // come after an act's answer, is older than it, and dropped.
+    if ((t.view ?? 0) === this.view && (t.made ?? 0) < (this.now?.made ?? 0)) return;
     this.view = t.view ?? 0;
     this.asked++;
     const before = this.now;
@@ -129,8 +135,9 @@ class TodayState {
 
   // gone goes on from the story open that left the list, a story of
   // Tim's own removed or taken back, to the story that took its place, as
-  // an act does, see act: Today told of the act may come before its
-  // answer does. With nothing left in its list the story closes.
+  // an act does, see act: a story left as it came is taken back with
+  // Today told and no answer, and Z may take back the act that added it.
+  // With nothing left in its list the story closes.
   private gone(before: Today | null, id: string) {
     const next = before ? after(before, this.now!, id) : id;
     if (next !== id) this.show(next);
@@ -166,6 +173,9 @@ class TodayState {
     this.leaving = this.previewing;
     if (id === this.open) return;
     this.leave();
+    // Where the story open stood holds only while it stays open, see
+    // stepTo.
+    this.stood = null;
     this.open = id;
     this.read(id);
   }
@@ -236,6 +246,12 @@ class TodayState {
     const before = this.now;
     const row = rowOf(before, id);
     if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(row)))) return;
+    // Done moves the story open up its list, so J and K go on from
+    // where it stood, see stepTo.
+    if (what === "accept" && this.open === id) {
+      const rows = walked(before, this.tab, this.query).map((r) => r.id);
+      if (rows.includes(id)) this.stood = { id, rows };
+    }
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -372,11 +388,10 @@ class TodayState {
   }
 
   // redraft asks the model for new drafts of a story, as asked, which
-  // takes the model's time. Its Redraft says so meanwhile. A story in
-  // Queued or Rejected leaves the list the moment Draft is pressed, told
-  // by the Go side before the drafts land, so the list as it stood is
-  // kept from the press: J and K go on from its place, see stepTo, which
-  // reads it only once the story has left the rows shown.
+  // takes the model's time. Its Redraft says so meanwhile. The story
+  // moves up its list among those worked on the moment Draft is pressed,
+  // told by the Go side before the drafts land, so the list as it stood
+  // is kept from the press: J and K go on from its place, see stepTo.
   async redraft(id: string, asked: string) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
@@ -405,12 +420,12 @@ class TodayState {
 
   // research reads pages beyond a story's items and drafts it from what
   // it found, minutes of the model's time. Its Research says so
-  // meanwhile, and the story leaves Queued or Rejected at the press, as
-  // with redraft. The note is read while it runs, so it waits only for
+  // meanwhile, and the story moves up its list at the press, as with
+  // redraft. The note is read while it runs, so it waits only for
   // the note to be saved.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
-    const place = placeAtPress(this.researching, id);
+    const place = placeAtPress(this.researching, id, this.room);
     if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
@@ -437,6 +452,7 @@ class TodayState {
   // heard keeps what the window heard of a research, and says why one
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
+    if (r.room) this.room = r.room;
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);
     if (r.done && r.error) toasts.say("today", r.error, { report: true });

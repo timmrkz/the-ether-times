@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"ethertimes/engine/runes"
 )
@@ -25,7 +26,8 @@ import (
 // and runs in a llama-server of its own for as long as one call of
 // Embed takes, or while a Collect reads its sources, see Embedding,
 // beside the language model, the one exception to one model at a time,
-// see modelHost.
+// see modelHost. The host starts it and knows each one running, so
+// quitting stops it with the language model, see modelHost.embed.
 
 // EmbeddingModel is the model grouping asks what items mean.
 func EmbeddingModel() LanguageModel {
@@ -113,21 +115,86 @@ type Embedding struct {
 
 // StartEmbedding starts the embedding model's server, which runs until
 // Stop is called: ctx bounds only the start, so whoever starts it stops
-// it.
+// it. The model host starts it, under the guard that quitting holds, so
+// the app stops it with the language model, see modelHost.embed.
 func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding, error) {
-	model := EmbeddingModel()
-	path := filepath.Join(EmbeddingDir(), model.Name)
-	if !model.Installed(EmbeddingDir()) {
-		return nil, ErrNoEmbeddingModel
-	}
-	if err := e.checkModel(path, EmbeddingDir(), model); err != nil {
-		return nil, err
-	}
-	url, stop, err := e.startServer(ctx, LocalModel{Server: server, Model: path, Embeddings: true}, embedContext)
+	path := filepath.Join(EmbeddingDir(), EmbeddingModel().Name)
+	url, stop, err := e.host.embed(e, ctx, LocalModel{Server: server, Model: path, Embeddings: true})
 	if err != nil {
 		return nil, err
 	}
 	return &Embedding{e: e, url: url, stop: stop}, nil
+}
+
+// launchEmbedding starts the embedding model's server at m, once its
+// file is there and is the file its checksum says, see launchFor.
+func (e *Engine) launchEmbedding(ctx context.Context, m LocalModel, size int) (string, func(), error) {
+	model := EmbeddingModel()
+	if !model.Installed(EmbeddingDir()) {
+		return "", nil, ErrNoEmbeddingModel
+	}
+	if err := e.checkModel(m.Model, EmbeddingDir(), model); err != nil {
+		return "", nil, err
+	}
+	return e.startServer(ctx, m, size)
+}
+
+// An embedServer is an embedding model's server the host started, see
+// modelHost.embed.
+type embedServer struct {
+	// stop stops it, nil while it loads.
+	stop func()
+	// loaded is closed when its start has ended, up or not.
+	loaded chan struct{}
+}
+
+// embed starts the embedding model's server m beside the language
+// model, with what stops it. It is no model of the host's one at a time,
+// but it starts under the host's guard: none starts once the app quits,
+// host.closed, a start under way ends when the app stops the models,
+// host.down, and StopModels stops every one running and waits for every
+// start. Grouping, research and drafting start it on contexts quitting
+// never ends, and one left running held its memory until the app
+// started again, issue 235.
+func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (string, func(), error) {
+	host.mu.Lock()
+	if host.closed {
+		host.mu.Unlock()
+		return "", nil, ErrCancelled
+	}
+	s := &embedServer{loaded: make(chan struct{})}
+	if host.embeds == nil {
+		host.embeds = map[*embedServer]struct{}{}
+	}
+	host.embeds[s] = struct{}{}
+	down := host.downLocked()
+	host.mu.Unlock()
+
+	loading, cancel := context.WithCancel(ctx)
+	unwatch := context.AfterFunc(down, cancel)
+	url, stop, err := host.launchFor(e, loading, m, embedContext)
+	unwatch()
+	cancel()
+
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	defer close(s.loaded)
+	if err == nil && down.Err() != nil {
+		// Up only once the app stopped the models, as it quits.
+		stop()
+		stop, err = nil, ErrCancelled
+	}
+	if err != nil {
+		delete(host.embeds, s)
+		return "", nil, err
+	}
+	s.stop = sync.OnceFunc(stop)
+	return url, func() {
+		host.mu.Lock()
+		delete(host.embeds, s)
+		host.mu.Unlock()
+		s.stop()
+	}, nil
 }
 
 // Embed gives each text its point, as Engine.Embed does, from the

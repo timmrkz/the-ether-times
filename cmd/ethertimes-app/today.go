@@ -226,10 +226,22 @@ func (s *EtherTimes) ShowBrief(id string) (review.Today, error) {
 // Today is the brief as Today shows it: the stories in the brief, the
 // queued ones and the rejected, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
+	s.todayMade.mu.Lock()
+	defer s.todayMade.mu.Unlock()
 	id, view := s.shownOf(s.newest())
 	t, err := s.review.Today(id)
 	t.View = view
+	s.todayMade.n++
+	t.Made = s.todayMade.n
 	return t, err
+}
+
+// made counts what the app made for the window, under the lock it is
+// made in, so a later count holds what an earlier one did, see
+// review.Today's Made.
+type made struct {
+	mu sync.Mutex
+	n  int64
 }
 
 // Story is one story as its pane shows it, with the items it was built
@@ -248,8 +260,12 @@ func (s *EtherTimes) Story(id string) (review.Story, error) {
 	return st, err
 }
 
-// acted is Today after an act, or the act's error. A story the act took
-// into the brief gets its drafts, see afterAct.
+// acted is Today after an act, or the act's error, which the press the
+// act came from takes as its answer. The window is not told it too: it
+// read and drew Today twice for every act, once as told and once as
+// answered, see issue 225. The email in Preview is told when the act
+// changed it, see previewAgain. A story the act took into the brief
+// gets its drafts, see afterAct.
 func (s *EtherTimes) acted(err error) (review.Today, error) {
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
@@ -257,13 +273,26 @@ func (s *EtherTimes) acted(err error) (review.Today, error) {
 	}
 	t, err := s.Today()
 	if err == nil {
-		todayEvent.to(s.tell, t)
+		s.previewAgain()
 		s.afterAct(t)
 	}
 	return t, err
 }
 
-// Accept takes a story into the brief.
+// worked is acted for work that ends by itself, research and drafting,
+// and for an act no press waits on, a story left as it came: the window
+// is told Today too, since nothing may ask for it, a story taken in being
+// researched with no press, or the press was answered minutes ago.
+func (s *EtherTimes) worked(err error) (review.Today, error) {
+	t, err := s.acted(err)
+	if err == nil {
+		todayEvent.to(s.tell, t)
+	}
+	return t, err
+}
+
+// Accept marks a story done and puts it under the stories done in its
+// list, see review.Accept.
 func (s *EtherTimes) Accept(id string) (review.Today, error) {
 	return s.acted(s.review.Accept(s.shown(), id))
 }
@@ -366,7 +395,8 @@ func (s *EtherTimes) Place(id, before string) (review.Today, error) {
 }
 
 // AddStory adds a story of Tim's own under group, Brief or Queued,
-// and gives its ID, for the window to open it, see review.Add.
+// and gives its ID, for the window to open it once it read Today
+// again, see review.Add.
 func (s *EtherTimes) AddStory(group string) (string, error) {
 	id, err := s.review.Add(s.shown(), group)
 	if _, err := s.acted(err); err != nil {
@@ -387,7 +417,7 @@ func (s *EtherTimes) LeaveStory(brief, id string) error {
 	if err != nil || !gone {
 		return err
 	}
-	_, err = s.acted(nil)
+	_, err = s.worked(nil)
 	return err
 }
 
@@ -477,6 +507,7 @@ func (s *EtherTimes) storiesChanged() {
 		return
 	}
 	todayEvent.to(s.tell, t)
+	s.previewAgain()
 }
 
 // OpenReadPage opens a page research read on a story, as the line at

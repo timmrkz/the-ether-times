@@ -95,3 +95,20 @@ describe("the open story as Today is told again", () => {
     expect(read).toEqual(["a"]);
   });
 });
+
+// An act's answer and a Today told during a collection reach the window
+// by separate ways, and the one made first may come last. The window
+// kept whichever came last, and since #302 no Today told after the act
+// puts it right, so it keeps the newest the Go side made, see made.
+describe("take", () => {
+  test("a Today made before the one shown is dropped, a newer one taken", () => {
+    const shown = (): Today | null => today.now;
+    today.now = null;
+    today.take(brief({ made: 5, queued: [row("q", "queued")] }));
+    today.take(brief({ made: 4, queued: [] }), true);
+    expect(shown()?.made).toBe(5);
+    expect(shown()?.queued.map((r) => r.id)).toEqual(["q"]);
+    today.take(brief({ made: 6, queued: [] }), true);
+    expect(shown()?.made).toBe(6);
+  });
+});

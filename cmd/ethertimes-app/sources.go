@@ -110,7 +110,7 @@ func (s *EtherTimes) places(src SourceRow, kind string) (*SourcePlaces, error) {
 	if !ok || !k.Walks {
 		return nil, nil
 	}
-	m, err := s.store.data.Map(src.ID)
+	m, err := s.store.data.MapPlaces(src.ID)
 	if err != nil {
 		return nil, err
 	}

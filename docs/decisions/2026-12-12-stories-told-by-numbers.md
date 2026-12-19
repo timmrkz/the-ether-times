@@ -709,3 +709,71 @@ The user then asked for the next step, the venues beside Derive.
   queued, which `store.carryQueued` had done since 18 December. Only
   what was queued carries. That is how BOB and Derive came back on the
   18th.
+
+## Later: one span, and only numbers the page shows
+
+The report of 18 December 2026, 22:26, held the story "Lending passes
+Liquid Staking to lead fees paid on Ethereum". The user could not find
+its numbers on the page it linked, and its drafts said Lending's fees
+fell and grew.
+
+- Lending's $111 million was the sum of every protocol DefiLlama calls
+  Lending, made by the reader. The overview the page of fees on
+  Ethereum is drawn from gives each protocol's totals and no total of a
+  category, so no page the app could link was known to show it. The
+  list of the categories is gone, and the list of each category's
+  protocols stays, each row a protocol's own numbers. The page itself
+  could not be reached from a cloud session to be checked.
+- The list of the kinds of DEX sums its DEXs the same way, and stays,
+  as the user chose on 17 December 2026, see the kinds of DEX above. A
+  venue of options listed more than once is summed too, see the venues
+  above. On 19 December 2026 the user chose that both stay and that
+  their findings say the total is the app's own sum, a total the page
+  does not show, the board's `Note`.
+- A protocol's page on DefiLlama counts every chain it runs on, and a
+  row of a list of Ethereum's alone is Ethereum's. A finding about such
+  a row linked the protocol's page, where Aave V3's $111 million could
+  not be found. It now links the list's page, which shows each
+  protocol's numbers on Ethereum: the research in the report read
+  "Weekly Change -48.26%" there, Aave V3's own week on Ethereum. The
+  list of options venues still links a venue's page, since its numbers
+  are counted on every chain the venue runs on.
+- A finding of a list told the 30 days it is ranked by and the last
+  week beside them, and the two can point opposite ways: Lending's 30
+  days were up 58 % and its week down 64 %. A finding now tells one
+  span, the one its rule reads, `board.item`. A new leader, a newcomer,
+  a climb and a share tell the span the list is ranked by, with no week.
+  A week apart from the rest and the week a walk brings tell the last
+  7 days against the 7 before, and the top 5 over them. A jump tells
+  its week and the 30 days that hold it.
+- A finding states no number the app worked out from the site's: not a
+  jump's usual week or how many times it, and not the median week of
+  the top a week apart is far from. Its share of the top stays, and
+  says it is worked out by the app.
+- A finding in a chart told its day against a week, 30 days and a year
+  before, side by side, whatever its rule. A move now tells the one
+  span it was measured over, and a record, a milestone and a year's
+  high or low tell none, `Finding.text`. The angles drafts are written
+  from name no span of their own either, `stories.Angles`.
+
+## Later: drafted from every finding
+
+- Since 19 December 2026 a data story is drafted and fact checked from
+  all its findings, each with the day of its numbers, those of the place
+  its headline names first and each the one that stands out most first,
+  see `stories.numbersText`, and no longer from its newest finding alone.
+  The user said a data story lives about 5 days, ranks by its most
+  noteworthy change, and whether a newer number is told "has to be
+  figured out on a case-by-case basis" by research and drafting. So
+  `numbersRule` asks the model to choose, among the findings about the
+  thing the story is about, the change that tells it best and say it
+  with that finding's numbers and day, and the research file gives no
+  core, which named one finding.
+- Beside a research file each finding is read as the judge reads it.
+  So the largest ask still fits the context the model is kept loaded
+  with, the findings give way last of all, after the pages and the
+  blurbs: all but the first, the last first, and then the first from its
+  end, the page it links to before the change it states.
+- Research itself is unchanged: its core is the title of the newest
+  finding of the headline's place, and it reads one finding for each
+  dashboard page a story's findings link to, the last of them.

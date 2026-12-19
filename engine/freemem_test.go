@@ -24,13 +24,13 @@ func TestTheLlamaServersRunning(t *testing.T) {
 // is not judged.
 func TestWhatAModelNeeds(t *testing.T) {
 	gemma, _ := LanguageModelByName("gemma-4-26B_q4_0-it.gguf")
-	if got := modelNeeds("/models/gemma-4-26B_q4_0-it.gguf", 32768); got != gemma.NeedsAt(32768) {
+	if got := modelNeedsWith("/models/gemma-4-26B_q4_0-it.gguf", 32768, 1); got != gemma.NeedsAt(32768) {
 		t.Errorf("Gemma needs %d", got)
 	}
-	if got := modelNeeds("/nowhere/own.gguf", 32768); got != 0 {
+	if got := modelNeedsWith("/nowhere/own.gguf", 32768, 1); got != 0 {
 		t.Errorf("a missing model needs %d", got)
 	}
-	if got := modelNeeds(os.Args[0], 4096); got <= workingAllowance {
+	if got := modelNeedsWith(os.Args[0], 4096, 1); got <= workingAllowance {
 		t.Errorf("a file of its own needs %d", got)
 	}
 }

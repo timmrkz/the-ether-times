@@ -380,8 +380,17 @@
 
 
 
+  /* The version keeps its width, and where the channel list beside it
+     would have to shrink, the list goes to a row of its own under it, at
+     the right. The info mark stays at the end of the version's row, the
+     card's top right corner. */
+  .item.build {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .build .words {
-    flex: none;
+    flex: 1 0 auto;
   }
 
   .act {

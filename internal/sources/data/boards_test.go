@@ -5,6 +5,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"ethertimes/internal/store"
 )
 
 // steady is a board of n protocols with fees over 30 days of 100, 99, ...
@@ -135,5 +137,78 @@ func TestAListsMoverIsTheLeaderThatMovedMostInAWeek(t *testing.T) {
 	week.Rows[3].Month *= 1.06
 	if mv := week.Mover("https://ethbeat.org", firstDay); mv == nil || mv.bring().item.Title != "L04 up 6 % in a week in layer 2s by value secured" {
 		t.Errorf("the mover of a week's list is %+v", mv)
+	}
+}
+
+// A finding tells one span, so every draft of it tells the same way. On
+// 18 December 2026 a list ranked by 30 days told Lending's fees up 58 %
+// over them and down 64 % over the last week, and one draft said they
+// fell and another that they grew. A rule of the 30 days tells the 30
+// days and nothing of the week, a rule of the week tells the week and
+// nothing of the 30 days, on a list of levels too, and a jump its week
+// and the 30 days that hold it. None states a number the app worked
+// out, the usual week or the others' median week, since no page shows
+// them, but the share, which says so.
+func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
+	day := firstDay
+	fees := func(aave float64) board {
+		return board{Key: "fees", Name: "fees paid on Ethereum", Of: "protocols", Unit: USD, Flow: true, Rows: []row{
+			{Name: "Aave V3", Month: aave, MonthBefore: 70.2e6, Week: 18.6e6, WeekBefore: 51.7e6},
+			{Name: "Lido", Month: 90e6, MonthBefore: 80e6, Week: 20e6, WeekBefore: 21e6},
+			{Name: "Uniswap", Month: 40e6, MonthBefore: 38e6, Week: 9e6, WeekBefore: 9.2e6},
+			{Name: "Sky", Month: 30e6, MonthBefore: 31e6, Week: 7e6, WeekBefore: 7.1e6},
+			{Name: "Ondo", Month: 20e6, MonthBefore: 21e6, Week: 5e6, WeekBefore: 5.05e6},
+		}}
+	}
+	stables := board{Key: "stables", Name: "stablecoins on Ethereum", Of: "stablecoins", Unit: USD, Rows: []row{
+		{Name: "USDT", Month: 100e9, MonthBefore: 90e9, Week: 100e9, WeekBefore: 104e9},
+		{Name: "USDC", Month: 50e9, MonthBefore: 50e9, Week: 50e9, WeekBefore: 50e9},
+	}}
+	options := board{Key: "options", Name: "options", Of: "venues", Unit: USD, Flow: true, Jump: 10e6, Rows: []row{
+		{Name: "Derive", Month: 3e9, MonthBefore: 3e9, Week: 7e8, WeekBefore: 7e8},
+		{Name: "Up", Month: 12e6 + 23e6/7*2, MonthBefore: 8e6, Week: 12e6, WeekBefore: 2e6},
+	}}
+	only := func(t *testing.T, fs []found) store.Item {
+		t.Helper()
+		if len(fs) != 1 {
+			t.Fatalf("%d findings, want 1: %+v", len(fs), fs)
+		}
+		return fs[0].item
+	}
+	for _, tc := range []struct {
+		name, title, text string
+		got               func(t *testing.T) store.Item
+	}{
+		{"a new leader of 30 days whose week fell", "Aave V3 passes Lido to lead fees paid on Ethereum",
+			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. Its share of the top 5, worked out by the app: 38 %. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
+			func(t *testing.T) store.Item { return only(t, fees(111e6).Leaders("https://defillama.com", day)) }},
+		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees paid on Ethereum, far from the rest of the top 5",
+			"Aave V3: $18.6 million in the last 7 days, $51.7 million in the 7 days before, -64 %. The top 5 in the last 7 days: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",
+			func(t *testing.T) store.Item { return only(t, fees(80e6).Leaders("https://defillama.com", day)) }},
+		{"the week a walk brings, of a level that grew in a month", "USDT down 4 % in a week in stablecoins on Ethereum",
+			"USDT: $100 billion now, $104 billion a week before, -4 %. The top 5 now: USDT $100 billion, USDC $50 billion.",
+			func(t *testing.T) store.Item {
+				if fs := stables.Leaders("https://defillama.com", day); len(fs) != 0 {
+					t.Errorf("the stablecoins told %+v", fs)
+				}
+				mv := stables.Mover("https://defillama.com", day)
+				if mv == nil {
+					t.Fatal("no mover")
+				}
+				return mv.bring().item
+			}},
+		{"a jump", "Up jumps to $12 million in a week in options",
+			"Up: $12 million in the last 7 days, $18.6 million in the last 30 days. The top 5 in the last 7 days: Derive $700 million, Up $12 million.",
+			func(t *testing.T) store.Item { return only(t, options.Leaders("https://defillama.com", day)) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			it := tc.got(t)
+			if it.Title != tc.title {
+				t.Errorf("title %q, want %q", it.Title, tc.title)
+			}
+			if it.Text != tc.text {
+				t.Errorf("text\n%q\nwant\n%q", it.Text, tc.text)
+			}
+		})
 	}
 }

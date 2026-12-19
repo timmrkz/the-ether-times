@@ -42,9 +42,26 @@ type Map struct {
 	Kept map[string]Kept `json:"kept,omitempty"`
 	// Series is what a site of prices keeps of each place, by its key:
 	// an asset's daily closes since it was listed, grown by the days it
-	// lacks at each collection. See the decision record
+	// lacks at each collection, and by "hours:" and its key its hourly
+	// closes of the last year, where the exchange gives them. See the
+	// decision record
 	// 2026-12-18-prices-read-from-exchanges.md.
 	Series map[string]Series `json:"series,omitempty"`
+	// Ranges is, for a site of prices that keeps only an exchange's
+	// recent hours, the lowest and highest each place traded at since
+	// its hours kept end, as the exchange's ticker said at each
+	// collection, by the place's key. See the decision record
+	// 2026-12-18-prices-read-from-exchanges.md, Later: Kraken's hours.
+	Ranges map[string]Range `json:"ranges,omitempty"`
+}
+
+// Range is the lowest and highest price of a place from one moment to
+// another.
+type Range struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	Low  float64   `json:"low"`
+	High float64   `json:"high"`
 }
 
 // Kept is one answer kept on a map: when it was read, and what the
@@ -96,6 +113,33 @@ func (s *Store) Map(source int64) (Map, error) {
 		return Map{Mapped: -1}, nil
 	}
 	return m, nil
+}
+
+// MapPlaces is the map of the source as Map reads it, but for what it
+// keeps of the site's answers and prices, Kept and Series, which are
+// skipped rather than read: Sources shows only the places, and an
+// exchange's prices are most of its map.
+func (s *Store) MapPlaces(source int64) (Map, error) {
+	s.maps.Lock()
+	defer s.maps.Unlock()
+	raw, err := afero.ReadFile(s.files, s.mapPath(source))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Map{Mapped: -1}, nil
+	}
+	if err != nil {
+		return Map{}, err
+	}
+	var m struct {
+		Mapped   int      `json:"mapped"`
+		Version  int      `json:"version,omitempty"`
+		Places   []Place  `json:"places"`
+		Unread   []string `json:"unread,omitempty"`
+		Unmapped string   `json:"unmapped,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return Map{Mapped: -1}, nil
+	}
+	return Map{Mapped: m.Mapped, Version: m.Version, Places: m.Places, Unread: m.Unread, Unmapped: m.Unmapped}, nil
 }
 
 // WriteMap writes the map of the source whole.
