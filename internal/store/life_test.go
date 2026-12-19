@@ -305,7 +305,7 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 	now := time.Date(2027, 3, 20, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-(ProbationBriefs + 5) * 24 * time.Hour)
 	sent := daily(now, ProbationBriefs)
-	month := monthOf(now)
+	month := MonthOf(now)
 	x := func(id int64, micros int64, added time.Time) *Source {
 		return &Source{ID: id, Kind: KindX, State: Active, Added: added, Spent: Spend{Month: month, Micros: micros}}
 	}
@@ -326,7 +326,7 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 		t.Errorf("costly %v after %d briefs", got, ProbationBriefs-1)
 	}
 	// Spent last month is not this month's cost.
-	d.Sources[0].Spent.Month = monthOf(now.AddDate(0, -1, 0))
+	d.Sources[0].Spent.Month = MonthOf(now.AddDate(0, -1, 0))
 	if got := d.Costly(now, nil, sent); got[1] {
 		t.Errorf("costly %v counted last month's spending", got)
 	}
@@ -380,8 +380,8 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainForAProbation(t *testing.T) {
 		for range 2 {
 			d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: "a", State: Active, Added: now.Add(-(ProbationBriefs + 5) * 24 * time.Hour)})
 		}
-		d.Sources[0].Spent = Spend{Month: monthOf(now), Micros: 3_000_000}
-		d.Sources[1].Spent = Spend{Month: monthOf(now), Micros: 500_000}
+		d.Sources[0].Spent = Spend{Month: MonthOf(now), Micros: 3_000_000}
+		d.Sources[1].Spent = Spend{Month: MonthOf(now), Micros: 500_000}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

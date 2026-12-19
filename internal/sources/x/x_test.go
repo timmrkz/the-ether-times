@@ -3,11 +3,16 @@ package x
 import (
 	"context"
 	"embed"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -154,9 +159,10 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 // else carries nothing on. X is asked for no more posts than before.
 func TestAnAuthorsReplyToTheirOwnPostCarriesItOn(t *testing.T) {
 	t.Parallel()
-	items, _, returned, err := ParsePosts(fixture(t, "thread.json"), "example_client", MaxPosts)
-	if err != nil || returned != 3 || len(items) != 3 {
-		t.Fatalf("%d items of %d returned, %v", len(items), returned, err)
+	page, err := ParsePosts(fixture(t, "thread.json"), "example_client", MaxPosts)
+	items := page.Items
+	if err != nil || page.Returned != 3 || len(items) != 3 {
+		t.Fatalf("%d items of %d returned, %v", len(items), page.Returned, err)
 	}
 	first, reply, other := items[0], items[1], items[2]
 	if first.Continues != "" {
@@ -268,12 +274,16 @@ func FuzzParsePosts(f *testing.F) {
 	f.Add(fixture(f, "thread.json"), 5)
 	f.Fuzz(func(t *testing.T, doc []byte, most int) {
 		most = max(1, most%(MaxPosts+1))
-		items, newest, returned, err := ParsePosts(doc, "example_client", most)
+		page, err := ParsePosts(doc, "example_client", most)
 		if err != nil {
 			return
 		}
-		if len(items) > most || len(items) > returned || (newest != "" && !number.MatchString(newest)) {
-			t.Fatalf("%d items of %d returned, at most %d, newest %q", len(items), returned, most, newest)
+		items := page.Items
+		if len(items) > most || len(items) > page.Returned || (page.Newest != "" && !number.MatchString(page.Newest)) || (page.Oldest == "") != (page.Newest == "") {
+			t.Fatalf("%d items of %d returned, at most %d, newest %q, oldest %q", len(items), page.Returned, most, page.Newest, page.Oldest)
+		}
+		if page.Next != "" && !pageToken.MatchString(page.Next) {
+			t.Fatalf("next page %q", page.Next)
 		}
 		for _, it := range items {
 			if !strings.HasPrefix(it.URL, "https://x.com/example_client/status/") || !number.MatchString(strings.TrimPrefix(it.URL, "https://x.com/example_client/status/")) {
@@ -355,4 +365,323 @@ func FuzzPost(f *testing.F) {
 			t.Fatalf("page %q", page)
 		}
 	})
+}
+
+// timeline is X's API for one account's posts, as many as a test gives,
+// answering since_id, until_id, max_results and pagination_token the way
+// X does: the newest first, a page at a time.
+type timeline struct {
+	*httptest.Server
+	mu    sync.Mutex
+	posts []int64
+	asked int
+	// refuse says X answers an ask with until_id with a 400.
+	refuse bool
+}
+
+func (tl *timeline) add(from, to int64) {
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+	for id := from; id <= to; id++ {
+		tl.posts = append(tl.posts, id)
+	}
+}
+
+func newTimeline(t *testing.T) *timeline {
+	t.Helper()
+	tl := &timeline{}
+	tl.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tl.mu.Lock()
+		defer tl.mu.Unlock()
+		tl.asked++
+		q := r.URL.Query()
+		if tl.refuse && q.Get("until_id") != "" {
+			http.Error(w, `{"title":"Invalid Request"}`, http.StatusBadRequest)
+			return
+		}
+		num := func(k string, or int64) int64 {
+			if q.Get(k) == "" {
+				return or
+			}
+			n, err := strconv.ParseInt(q.Get(k), 10, 64)
+			if err != nil {
+				t.Errorf("%s=%q", k, q.Get(k))
+			}
+			return n
+		}
+		since, until, most := num("since_id", 0), num("until_id", 1<<62), num("max_results", 10)
+		if most < MinPosts || most > MaxPosts {
+			t.Errorf("max_results=%d", most)
+		}
+		var in []int64
+		for i := len(tl.posts) - 1; i >= 0; i-- {
+			if id := tl.posts[i]; id > since && id < until {
+				in = append(in, id)
+			}
+		}
+		from := 0
+		if p := q.Get("pagination_token"); p != "" {
+			n, err := strconv.Atoi(strings.TrimPrefix(p, "p"))
+			if err != nil {
+				t.Errorf("pagination_token=%q", p)
+			}
+			from = n
+		}
+		page := in[min(from, len(in)):min(from+int(most), len(in))]
+		var data []string
+		for _, id := range page {
+			at := postedAt(id)
+			data = append(data, fmt.Sprintf(`{"id":"%d","text":"Post %d","created_at":%q}`, id, id, at.Format(time.RFC3339)))
+		}
+		meta := fmt.Sprintf(`"result_count":%d`, len(page))
+		if len(page) > 0 {
+			meta += fmt.Sprintf(`,"newest_id":"%d","oldest_id":"%d"`, page[0], page[len(page)-1])
+		}
+		if from+len(page) < len(in) {
+			meta += fmt.Sprintf(`,"next_token":"p%d"`, from+len(page))
+		}
+		_, _ = fmt.Fprintf(w, `{"data":[%s],"meta":{%s}}`, strings.Join(data, ","), meta)
+	}))
+	t.Cleanup(tl.Close)
+	return tl
+}
+
+func (tl *timeline) read(t *testing.T, cursor string, b sources.Budget) sources.Result {
+	t.Helper()
+	return tl.readFrom(t, since, cursor, b)
+}
+
+// readFrom is read for a brief whose window starts at from.
+func (tl *timeline) readFrom(t *testing.T, from time.Time, cursor string, b sources.Budget) sources.Result {
+	t.Helper()
+	c := sources.Client()
+	c.Transport = tl.Client().Transport
+	res, err := Reader{Client: c, API: tl.URL}.Read(context.Background(), sources.Request{Source: account(cursor), Key: "x-secret", Since: from, Budget: b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// postedAt is when the timeline's post id was posted, a minute apart.
+func postedAt(id int64) time.Time {
+	return time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC).Add(time.Duration(id) * time.Minute)
+}
+
+// numbers are the posts items are, by their number.
+func numbers(items []store.Item) []string {
+	var out []string
+	for _, it := range items {
+		out = append(out, strings.TrimPrefix(it.URL, "https://x.com/example_client/status/"))
+	}
+	return out
+}
+
+func span(from, to int) []string {
+	var out []string
+	for id := from; id <= to; id++ {
+		out = append(out, strconv.Itoa(id))
+	}
+	return out
+}
+
+// A read the budget cut short reads the posts it had no room for the
+// next time, before the newer ones, and pays for no post twice, issue
+// 216. Posts that came in meanwhile are read too.
+func TestAReadCutShortByTheBudgetSkipsNoPost(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1012)
+	b := &budget{room: MinPosts * PostCost}
+	first := tl.read(t, `{"user":"1491234567890123456","since":"1000"}`, b)
+	if got := numbers(first.Items); !slices.Equal(got, span(1008, 1012)) {
+		t.Fatalf("the first read gave %v, want the five newest", got)
+	}
+	tl.add(1013, 1015)
+	b.room = store.Micros
+	second := tl.read(t, first.Cursor, b)
+	if got := numbers(second.Items); !slices.Equal(got, append(span(1001, 1007), span(1013, 1015)...)) {
+		t.Fatalf("the second read gave %v, want the seven it had no room for and the three new ones", got)
+	}
+	if b.spent != 15*PostCost {
+		t.Errorf("paid for %d posts, want each of the 15 once", b.spent/PostCost)
+	}
+	asked := tl.asked
+	third := tl.read(t, second.Cursor, b)
+	if len(third.Items) != 0 || b.spent != 15*PostCost || tl.asked != asked+1 {
+		t.Errorf("a read with nothing new gave %v, paid for %d posts in all, asked %d times: want one ask for nothing", numbers(third.Items), b.spent/PostCost, tl.asked-asked)
+	}
+}
+
+// An account with more new posts than X gives at once is read page by
+// page, every post once, issue 216.
+func TestMorePostsThanAPageAreAllRead(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1250)
+	b := &budget{room: 10 * store.Micros}
+	res := tl.read(t, `{"user":"1491234567890123456","since":"1000"}`, b)
+	if got := numbers(res.Items); !slices.Equal(got, span(1001, 1250)) {
+		t.Fatalf("read %d posts, from %v to %v: want the 250 new ones, oldest first", len(got), got[0], got[len(got)-1])
+	}
+	if b.spent != 250*PostCost || parseCursor(res.Cursor) != (cursor{User: "1491234567890123456", Since: "1250"}) {
+		t.Errorf("paid for %d posts, cursor %s: want 250 and the newest read", b.spent/PostCost, res.Cursor)
+	}
+}
+
+// A gap read in turns keeps its newest end, and closes only once read
+// whole, the cursor then at the newest post read.
+func TestAGapReadInTurnsClosesOnce(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1020)
+	b := &budget{room: MinPosts * PostCost}
+	cur := `{"user":"1491234567890123456","since":"1000"}`
+	var all []string
+	for range 4 {
+		res := tl.read(t, cur, b)
+		all = append(numbers(res.Items), all...)
+		cur = res.Cursor
+		b.room = MinPosts * PostCost
+	}
+	if !slices.Equal(all, span(1001, 1020)) {
+		t.Fatalf("four reads of five gave %v, want the 20 posts once each", all)
+	}
+	if c := parseCursor(cur); c.Upto != "" || c.Newest != "" || c.Since != "1020" {
+		t.Errorf("cursor %s after the gap was read: want no gap, since the newest post", cur)
+	}
+}
+
+// X charges for every post it returned, so an answer this build cannot
+// read whole still counts them, issue 218.
+func TestPostsXReturnedAreCountedThoughTheyDoNotParse(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"1001","text":"a","created_at":"today"},{"id":"1002","text":"b","created_at":"today"},{"id":"1003","text":"c","created_at":"today"}],"meta":{"result_count":3}}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := sources.Client()
+	c.Transport = srv.Client().Transport
+	b := &budget{room: store.Micros}
+	_, err := Reader{Client: c, API: srv.URL}.Read(context.Background(), sources.Request{Source: account(`{"user":"1491234567890123456","since":"1000"}`), Key: "x-secret", Since: since, Budget: b})
+	if !errors.Is(err, ErrNotX) {
+		t.Fatalf("error %v, want X's answer not read", err)
+	}
+	if b.spent != 3*PostCost {
+		t.Errorf("paid %d, want the three posts X returned", b.spent)
+	}
+}
+
+// An account X says it has none of is looked up once a month, not on
+// every Collect, issue 218. Another name is looked up at once.
+func TestAnAccountXHasNoneOfIsPaidForOnceAMonth(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte(`{"errors":[{"detail":"Could not find user with username: [example_client].","title":"Not Found Error"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := sources.Client()
+	c.Transport = srv.Client().Transport
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	r := Reader{Client: c, API: srv.URL, Now: func() time.Time { return now }}
+	b := &budget{room: store.Micros}
+	read := func(address, cursor string) sources.Result {
+		t.Helper()
+		src := account(cursor)
+		src.Address = address
+		res, err := r.Read(context.Background(), sources.Request{Source: src, Key: "x-secret", Since: since, Budget: b})
+		if !errors.Is(err, ErrNoAccount) {
+			t.Fatalf("error %v, want no such account", err)
+		}
+		return res
+	}
+	first := read("https://x.com/example_client", "")
+	second := read("https://x.com/example_client", first.Cursor)
+	if asked.Load() != 1 || b.spent != LookupCost || second.Cursor != first.Cursor {
+		t.Errorf("asked %d times, paid %d, cursor %q then %q: want one lookup paid, the answer kept", asked.Load(), b.spent, first.Cursor, second.Cursor)
+	}
+	read("https://x.com/other_client", first.Cursor)
+	if asked.Load() != 2 {
+		t.Errorf("another name was asked %d times in all, want looked up at once", asked.Load())
+	}
+	now = time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC) // 00:30 on 1 January in Berlin
+	read("https://x.com/example_client", first.Cursor)
+	if asked.Load() != 3 || b.spent != 3*LookupCost {
+		t.Errorf("asked %d times, paid %d: want the account looked up again in the new month", asked.Load(), b.spent)
+	}
+}
+
+// An account with a backlog older than the brief's window, after a month
+// the budget ran out, pages back only as far as the window: one page,
+// not every post since the cursor.
+func TestPagingStopsAtTheWindow(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1500)
+	b := &budget{room: 10 * store.Micros}
+	res := tl.readFrom(t, postedAt(1450), `{"user":"1491234567890123456","since":"1000"}`, b)
+	if got := numbers(res.Items); !slices.Equal(got, span(1401, 1500)) {
+		t.Fatalf("read %v, want the one page that reaches back past the window", got)
+	}
+	if b.spent != 100*PostCost || parseCursor(res.Cursor) != (cursor{User: "1491234567890123456", Since: "1500"}) {
+		t.Errorf("paid for %d posts, cursor %s: want one page and no gap", b.spent/PostCost, res.Cursor)
+	}
+	// A gap older than the window is closed after a page too.
+	gap := tl.readFrom(t, postedAt(1450), `{"user":"1491234567890123456","since":"1000","upto":"1301","newest":"1500"}`, b)
+	if got := numbers(gap.Items); !slices.Equal(got, span(1201, 1300)) || parseCursor(gap.Cursor) != (cursor{User: "1491234567890123456", Since: "1500"}) {
+		t.Errorf("a gap older than the window gave %d posts, cursor %s: want one page and the gap closed", len(got), gap.Cursor)
+	}
+}
+
+// An answer that pages on without older posts, the same posts again or
+// none, ends the ask: it neither loops nor spends the month.
+func TestAnAnswerThatPagesOnWithNothingNewEnds(t *testing.T) {
+	t.Parallel()
+	for name, page := range map[string]string{
+		"the same posts": `{"id":"1002","text":"b","created_at":"2026-12-10T12:00:00Z"},{"id":"1001","text":"a","created_at":"2026-12-10T11:00:00Z"}`,
+		"no posts":       ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var asked atomic.Int32
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				n := asked.Add(1)
+				meta := fmt.Sprintf(`"next_token":"p%d"`, n)
+				if page != "" {
+					meta += `,"newest_id":"1002","oldest_id":"1001"`
+				}
+				_, _ = fmt.Fprintf(w, `{"data":[%s],"meta":{%s}}`, page, meta)
+			}))
+			t.Cleanup(srv.Close)
+			c := sources.Client()
+			c.Transport = srv.Client().Transport
+			b := &budget{room: 10 * store.Micros}
+			_, err := Reader{Client: c, API: srv.URL}.Read(context.Background(), sources.Request{Source: account(`{"user":"1491234567890123456","since":"1000"}`), Key: "x-secret", Since: since, Budget: b})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if asked.Load() > 2 || b.spent > 4*PostCost {
+				t.Errorf("asked %d times, paid %d: want the ask ended", asked.Load(), b.spent)
+			}
+		})
+	}
+}
+
+// A gap X will not read, a 400 to until_id, is given up, so the account
+// is read on rather than refused on every Collect.
+func TestAGapXRefusesIsGivenUp(t *testing.T) {
+	t.Parallel()
+	tl := newTimeline(t)
+	tl.add(1001, 1020)
+	tl.refuse = true
+	b := &budget{room: store.Micros}
+	res := tl.read(t, `{"user":"1491234567890123456","since":"1000","upto":"1011","newest":"1015"}`, b)
+	if got := numbers(res.Items); !slices.Equal(got, span(1016, 1020)) {
+		t.Fatalf("read %v, want the posts since the gap's newest end", got)
+	}
+	if parseCursor(res.Cursor) != (cursor{User: "1491234567890123456", Since: "1020"}) {
+		t.Errorf("cursor %s, want the gap gone", res.Cursor)
+	}
 }

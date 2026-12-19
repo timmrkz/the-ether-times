@@ -128,7 +128,7 @@ func TestTheFilesAreWrittenAndReadFromSeveralGoroutines(t *testing.T) {
 			for i := range each {
 				if err := s.Update(func(d *Data) error {
 					d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: fmt.Sprintf("@a%d_%d", g, i)})
-					return d.Spend(PaidX, 5000, c.now())
+					return d.Paid(PaidX, 5000, 0, c.now())
 				}); err != nil {
 					t.Error(err)
 				}
@@ -415,25 +415,30 @@ func TestABriefThatCannotBeReadIsStillGivenAsItIs(t *testing.T) {
 	}
 }
 
-func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
+// Money paid is counted whatever the budget says: a budget lowered
+// under what the month spent, then a call paid, shows every dollar,
+// issue 218. A new month starts from nothing.
+func TestMoneyPaidIsCountedPastTheBudget(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SetSetting(XBudget, json.RawMessage(`1`), c.now()); err != nil {
+		if err := d.Paid(PaidX, 30*Micros, 0, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 990_000, c.now()); err != nil {
+		if err := d.SetSetting(XBudget, json.RawMessage(`20`), c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 20_000, c.now()); !errors.Is(err, ErrOverBudget) {
-			t.Errorf("a call past the budget gave %v", err)
+		if err := d.Paid(PaidX, 5*Micros, 0, c.now()); err != nil {
+			t.Errorf("money paid past the budget was refused: %v", err)
 		}
-		if got := d.SpentIn(PaidX, c.now()); got != 990_000 {
-			t.Errorf("a refused call was counted: %d", got)
+		if got := d.SpentIn(PaidX, c.now()); got != 35*Micros {
+			t.Errorf("the month spent %d, want 35000000, every dollar paid", got)
 		}
-		// A new month starts from nothing.
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 20_000, next); err != nil {
-			t.Errorf("the next month refused a call: %v", err)
+		if err := d.Paid(PaidX, 20_000, 0, next); err != nil {
+			return err
+		}
+		if got := d.SpentIn(PaidX, next); got != 20_000 {
+			t.Errorf("the next month spent %d, want 20000", got)
 		}
 		return nil
 	})
@@ -447,17 +452,17 @@ func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
 func TestWhatIsPaidOnceIsCountedApart(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SpendOnce(PaidX, 10_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 10_000, 10_000, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 5_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, c.now()); err != nil {
 			return err
 		}
 		if spent, once := d.SpentIn(PaidX, c.now()), d.OnceIn(PaidX, c.now()); spent != 15_000 || once != 10_000 {
 			t.Errorf("spent %d, %d once, want 15000 and 10000", spent, once)
 		}
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 5_000, next); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, next); err != nil {
 			return err
 		}
 		if once := d.OnceIn(PaidX, next); once != 0 {
@@ -569,6 +574,51 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 	}
 	if next.ID == first.ID || !next.Window.From.Equal(end) {
 		t.Errorf("after it went out: %s from %v, want a new brief from %v", next.ID, next.Window.From, end)
+	}
+}
+
+// A brief folder left without its file, the app quit between making the
+// folder and writing into it, is no brief: Collect still opens the day's
+// brief, that day and days later, issue 232.
+func TestAFolderWithoutItsBriefIsNoBrief(t *testing.T) {
+	s, files, c := open(t)
+	// 17:00 UTC is 18:00 in Berlin, 9 December.
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.MkdirAll("/app/briefs/2026-12-10", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{first.ID}) {
+		t.Fatalf("the briefs are %v, want only %s, not the empty folder", ids, first.ID)
+	}
+	for _, at := range []struct {
+		now  time.Time
+		want string
+	}{
+		// The day of the empty folder, then two days later.
+		{time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC), "2026-12-10"},
+		{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), "2026-12-12"},
+	} {
+		next, opened, err := s.BriefToCollect(at.now)
+		if err != nil {
+			t.Fatalf("Collect on %s failed: %v", at.want, err)
+		}
+		if !opened || next.ID != at.want {
+			t.Fatalf("Collect on %s gave %s, opened %v: want a new brief %s", at.want, next.ID, opened, at.want)
+		}
+		if _, err := s.Brief(next.ID); err != nil {
+			t.Fatalf("the brief %s Collect opened cannot be read: %v", next.ID, err)
+		}
+		// The next day's Collect starts a new brief from this one.
+		if err := s.UpdateBrief(next.ID, func(b *Brief) error { b.Link = "https://example.com/" + b.ID; return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
