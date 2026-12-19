@@ -568,8 +568,12 @@
     pointer-events: auto;
   }
 
-  /* A field of at least ten whole lines of the card's 19 px, with the
-     padding of a control round them. */
+  /* A field of whole lines of the card's 19 px, at least ten, with the
+     padding and frame of a control round them, 18 px. It fills the room
+     the card is given, rounded down to a whole line, so a field that
+     scrolls never shows a line cut through, and lib/reveal.ts lands on
+     whole lines. What the rounding leaves, under a line, stays under
+     the field. */
   .box {
     position: relative;
     flex: 1;
@@ -578,6 +582,8 @@
 
   .telling {
     flex: 1;
+    align-self: flex-start;
+    height: calc(round(down, 100% - 2 * 8px - 2px, 19px) + 2 * 8px + 2px);
     min-height: calc(10 * 19px + 2 * 8px + 2px);
     box-sizing: border-box;
     overflow-y: auto;

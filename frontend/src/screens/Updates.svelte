@@ -381,8 +381,9 @@
 
 
   /* The version keeps its width, and where the channel list beside it
-     would have to shrink, the list and its mark go to a row of their own
-     under it, at the right. */
+     would have to shrink, the list goes to a row of its own under it, at
+     the right. The info mark stays at the end of the version's row, the
+     card's top right corner. */
   .item.build {
     flex-wrap: wrap;
     justify-content: flex-end;
