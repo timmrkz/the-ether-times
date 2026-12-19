@@ -394,7 +394,7 @@ type pass struct {
 func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
 	var later []store.Source
 	l := newLine(round, perHost)
-	rooms := rooms(round)
+	rooms, start := rooms(round), c.Store.Now()
 	var wg sync.WaitGroup
 	for range min(parallel, len(round)) {
 		wg.Go(func() {
@@ -403,7 +403,10 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				if !ok {
 					return
 				}
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, rooms[src.ID])
+				// The room counts from the round's start, so a source read
+				// late in it has what is left.
+				room := max(0, rooms[src.ID]-c.Store.Now().Sub(start))
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, room)
 				l.done(src)
 				if c.again(ctx, p, src, r, try) {
 					p.mu.Lock()

@@ -718,7 +718,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 // lacks, and what stands out in them from a day before since on.
 func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m store.Map) (sources.Result, error) {
 	now := r.now()
-	m.Kept, m.Series = maps.Clone(m.Kept), maps.Clone(m.Series)
+	m.Kept, m.Series, m.Ranges = maps.Clone(m.Kept), maps.Clone(m.Series), maps.Clone(m.Ranges)
 	if m.Series == nil {
 		m.Series = map[string]store.Series{}
 	}
@@ -740,6 +740,11 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			delete(m.Series, key)
 		}
 	}
+	for key := range m.Ranges {
+		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == key }) {
+			delete(m.Ranges, key)
+		}
+	}
 	fetch := r.pacers().fetch(ctx, r, st.venue)
 	today := now.UTC().Truncate(24 * time.Hour)
 	// The day Since falls on closes after it: its move is the window's.
@@ -751,7 +756,15 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	}
 	var due map[string]bool
 	if st.venue.recent {
-		due = st.venue.hoursDue(m.Places, m.Series, ticks, now, req.Room)
+		if m.Ranges == nil {
+			m.Ranges = map[string]store.Range{}
+		}
+		for _, p := range m.Places {
+			if r := ranged(m.Ranges[p.Key()], ticks[p.Subject], now); !r.From.IsZero() {
+				m.Ranges[p.Key()] = r
+			}
+		}
+		due = st.venue.hoursDue(m.Places, m.Series, m.Ranges, now, req.Room)
 	}
 	type read struct {
 		series, hours store.Series
@@ -835,6 +848,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			m.Series[p.Key()] = got[i].series
 			if h := got[i].hours; len(h.Values) > 0 {
 				m.Series[hoursKey(*p)] = h
+				// The range starts again from where the hours read end.
+				if due[p.Key()] {
+					m.Ranges[p.Key()] = rangeFrom(h, ticks[p.Subject], now)
+				}
 			}
 			v.Findings = len(got[i].found)
 			all = append(all, got[i].found...)
