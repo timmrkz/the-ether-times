@@ -33,14 +33,11 @@ const (
 	envInstallOpen    = "ETHERTIMES_INSTALL_OPEN"    // 1 on Relaunch: open it and wait for it
 )
 
-// installGrace is how long the step waits for the app to be gone. An app
-// still there after it is one that did not quit after all, and replacing
-// it under itself is what must not happen.
+// installGrace is how long the step on quit waits for the app to be
+// gone. An app still there after it is one that did not quit after all,
+// and replacing it under itself is what must not happen. On Relaunch the
+// step waits for as long as quitting takes, see run.
 const installGrace = 60 * time.Second
-
-// untilGone is a wait for the app to be gone that lasts as long as
-// quitting takes, the wait on Relaunch, see run.
-const untilGone time.Duration = 0
 
 // installIfAsked does the step and ends the program, when this program was
 // started to do it. Otherwise it returns at once. main calls it first.
@@ -52,18 +49,19 @@ func installIfAsked() {
 	pid, _ := strconv.Atoi(os.Getenv(envInstallPID))
 	exe, _ := os.Executable()
 	s := installStep{
-		target:  target,
-		from:    os.Getenv(envInstallFrom),
-		version: os.Getenv(envInstallVersion),
-		open:    os.Getenv(envInstallOpen) == "1",
-		pid:     pid,
-		folder:  appFolder(),
-		program: filepath.Base(exe),
-		gone:    gone,
-		loads:   loads,
-		launch:  launchApp,
-		started: saysStarted,
-		stop:    stop,
+		target:     target,
+		from:       os.Getenv(envInstallFrom),
+		version:    os.Getenv(envInstallVersion),
+		open:       os.Getenv(envInstallOpen) == "1",
+		pid:        pid,
+		folder:     appFolder(),
+		program:    filepath.Base(exe),
+		gone:       gone,
+		goneAtLast: goneAtLast,
+		loads:      loads,
+		launch:     launchApp,
+		started:    saysStarted,
+		stop:       stop,
 	}
 	for _, k := range []string{envInstallTarget, envInstallFrom, envInstallPID, envInstallVersion, envInstallOpen} {
 		_ = os.Unsetenv(k)
@@ -94,10 +92,12 @@ type installStep struct {
 	// program is the name of the app's program in Contents/MacOS.
 	program string
 	gone    func(pid int, within time.Duration) bool
-	loads   func(program string) error
-	launch  func(app string) error
-	started func(folder string, within time.Duration) bool
-	stop    func(pid int)
+	// goneAtLast waits for as long as the app lives, on Relaunch.
+	goneAtLast func(pid int) bool
+	loads      func(program string) error
+	launch     func(app string) error
+	started    func(folder string, within time.Duration) bool
+	stop       func(pid int)
 }
 
 // run waits for the app to be gone and then puts the new one in its
@@ -118,11 +118,13 @@ func (s installStep) run() error {
 	// after installGrace, and an app slower to quit than that ended with
 	// no app open. On quit an app still there after installGrace did not
 	// quit after all, and it is left as it is.
-	within := installGrace
-	if s.open {
-		within = untilGone
+	quit := s.pid > 0
+	if quit && s.open {
+		quit = s.goneAtLast(s.pid)
+	} else if quit {
+		quit = s.gone(s.pid, installGrace)
 	}
-	if s.pid <= 0 || !s.gone(s.pid, within) {
+	if !quit {
 		return errors.New("the app did not quit, so it was left as it is")
 	}
 	// The build before is opened again whenever the new one does not go

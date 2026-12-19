@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -72,9 +73,8 @@ func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
 		}
 	})
 	// An app that takes a minute and a half to quit.
-	s.gone = func(_ int, within time.Duration) bool {
-		return within == untilGone || within >= 90*time.Second
-	}
+	s.gone = func(_ int, within time.Duration) bool { return within >= 90*time.Second }
+	s.goneAtLast = func(pid int) bool { return s.gone(pid, math.MaxInt64) }
 	if err := s.run(); err != nil {
 		t.Fatal(err)
 	}

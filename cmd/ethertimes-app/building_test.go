@@ -338,7 +338,8 @@ func TestAPickStopsTheBuildInHand(t *testing.T) {
 // Quitting while a build is made here ends the build before the app is
 // gone, make and all it started with it. It ran on under a context
 // nothing cancelled but the tests, and the next start built over it in
-// the same folder while it still wrote there.
+// the same folder while it still wrote there. The test quits the way
+// Cmd+Q and the shutdown hook do, through closeDown.
 func TestQuittingEndsTheBuildInHand(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
@@ -350,12 +351,13 @@ func TestQuittingEndsTheBuildInHand(t *testing.T) {
 	}
 	go c.checkNow()
 	<-f.started
-	c.quitting()
+	app := &EtherTimes{store: memoryStore(), updates: c}
+	app.closeDown()
 	f.mu.Lock()
 	stopped := f.stopped
 	f.mu.Unlock()
 	if !errors.Is(stopped, context.Canceled) {
-		t.Errorf("the build in hand was still running when quitting returned: %v", stopped)
+		t.Errorf("the build in hand was still running when the app had closed down: %v", stopped)
 	}
 	// Nothing starts another build on the way out.
 	c.checkNow()
