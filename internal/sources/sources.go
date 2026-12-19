@@ -68,6 +68,12 @@ type Request struct {
 	// kind that walks a site: what the walk brings when nothing stands
 	// out is then a number not brought before. Nil for every other kind.
 	Seen func(id string) bool
+	// Most is the most new items this read may give, worked out from
+	// what the source usually gives, 0 for no limit, see collect's
+	// cut-off. A reader that pays for each item asks for no more than
+	// this, the newest, and sets Result.More when the source had more.
+	// The collection keeps no more than this of any reader's items.
+	Most int
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.
@@ -110,6 +116,10 @@ type Result struct {
 	// and what each gave, for the log to say why a walk found what it
 	// found. Nil for a kind that walks no site.
 	Walk []Visit
+	// More says the reader stopped at Request.Most while the source had
+	// more, which it never asked for and skips for good: its cursor
+	// carries on from the newest it read.
+	More bool
 }
 
 // Visit is one place a walk visited: its key and name, how many findings

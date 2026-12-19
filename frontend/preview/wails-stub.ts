@@ -171,8 +171,8 @@ const tellKeys = () => keysListeners.forEach((fn) => fn({ data: keysNow() }));
 
 // The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
-  { key: "x_monthly_budget_usd", value: 40, description: "Dollars X may cost a month. Collections stop asking X once it is spent", kind: "number", group: "budgets", min: 0 },
-  { key: "exa_monthly_budget_usd", value: 10, description: "Dollars Exa may cost a month. Collections stop asking Exa once it is spent", kind: "number", group: "budgets", min: 0 },
+  { key: "x_monthly_budget_usd", value: 40, description: "Dollars X may cost a month. A Collect spends at most an even share of what is left each day", kind: "number", group: "budgets", min: 0 },
+  { key: "exa_monthly_budget_usd", value: 10, description: "Dollars Exa may cost a month. A Collect spends at most an even share of what is left each day", kind: "number", group: "budgets", min: 0 },
   { key: "send_time", value: "13:00", description: "When the brief goes out, Berlin time, like 13:00", kind: "text", group: "brief" },
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },

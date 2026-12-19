@@ -132,6 +132,13 @@ type Collection struct {
 	// Skipped is why it was not read, when that was no fault of its own:
 	// no key saved, or the month's budget spent.
 	Skipped string `json:"skipped,omitempty"`
+	// Cut is how many new items it gave past its cut-off, far more than
+	// it usually gives, which were left out, the newest kept. More says
+	// it had more still, which its reader never asked for, as X does to
+	// pay for no more than the cut-off. A cut read does not count in
+	// what the source usually gives, see collect's cut-off.
+	Cut  int  `json:"cut,omitempty"`
+	More bool `json:"more,omitempty"`
 }
 
 // Collected keeps what a collection at made of the source: c in its
@@ -189,7 +196,8 @@ const Empty = 14 * 24 * time.Hour
 // HealthAt says how the source stands at now, as a state, the words
 // Sources shows, and why: OK, New with that it was not collected yet,
 // Failed with how often and what the last failure said, Empty with how
-// long nothing came, or Skipped with why it could not be read. The
+// long nothing came, Skipped with why it could not be read, or Cut with
+// what its last read left out as far more than usual. The
 // words are one word, so the column of Health is narrow, and why is
 // behind the row's info mark, as Tim asked on 14 December 2026. A source whose last collection failed says so at
 // once, in its row, so the one that failed is the one Tim sees.
@@ -210,6 +218,14 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 			}
 		}
 		return HealthFailed, "Failed", fmt.Sprintf("Failed %d of the last %d collections: %s", failed, len(s.Health), said)
+	}
+	// A read that gave far more than usual did its work, and says what
+	// it left out, so a burst of spam or a big day is seen.
+	switch {
+	case last.Cut > 0:
+		return HealthGood, "Cut", fmt.Sprintf("Gave far more than usual: kept the newest %d, left out %d", last.Found, last.Cut)
+	case last.More:
+		return HealthGood, "Cut", fmt.Sprintf("Had far more than usual: read the newest %d and left the rest unread", last.Found)
 	}
 	since := s.Found
 	if since.IsZero() {

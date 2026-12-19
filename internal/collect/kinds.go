@@ -36,7 +36,7 @@ func Readers(client *http.Client) Kinds {
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
-		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Older: x.Older, Page: x.Page,
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Older: farcaster.Older, Page: farcaster.Page},
@@ -45,7 +45,7 @@ func Readers(client *http.Client) Kinds {
 		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
 			Starting: events.Starting(), Knows: events.Known, Recognise: events.Recognise},
 		store.KindSite: {Name: "Site", Reader: site.Reader{Client: client}, Probe: site.Probe, ProbeLast: true, Page: site.Page},
-		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
+		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Fewest: exa.Results, Recognise: exa.Recognise,
 			Origins: exa.Reader{Client: client}.Origins},
 	}
 }

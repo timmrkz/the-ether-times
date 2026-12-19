@@ -29,6 +29,10 @@ type Spend struct {
 	// Once is the part of Micros paid once and not again, like looking
 	// an X account up. It is no rate, so the month's end leaves it be.
 	Once int64 `json:"once,omitempty"`
+	// Day is the day in Berlin, like 2026-12-19, and DayMicros what was
+	// spent that day, which a collection's daily pace counts, see Share.
+	Day       string `json:"day,omitempty"`
+	DayMicros int64  `json:"day_micros,omitempty"`
 }
 
 // Micros is a dollar in millionths.
@@ -50,6 +54,9 @@ var Berlin = func() *time.Location {
 
 // MonthOf names the month at, in Berlin, the month a budget counts.
 func MonthOf(at time.Time) string { return at.In(Berlin).Format("2006-01") }
+
+// DayOf names the day at, in Berlin, the day a daily pace counts.
+func DayOf(at time.Time) string { return at.In(Berlin).Format("2006-01-02") }
 
 // OnCourse is what spent by at comes to by the end of its month in
 // Berlin, at the rate of the days gone. once, the part of spent paid
@@ -112,8 +119,32 @@ func (d *Data) Paid(api string, micros, once int64, at time.Time) error {
 	if micros < 0 || once < 0 || once > micros {
 		return fmt.Errorf("a cost of %d, %d of it once, cannot be counted", micros, once)
 	}
-	d.Spent[api] = Spend{Month: MonthOf(at), Micros: d.SpentIn(api, at) + micros, Once: d.OnceIn(api, at) + once}
+	d.Spent[api] = Spend{Month: MonthOf(at), Micros: d.SpentIn(api, at) + micros, Once: d.OnceIn(api, at) + once,
+		Day: DayOf(at), DayMicros: d.SpentOn(api, at) + micros}
 	return nil
+}
+
+// SpentOn is what api spent on the day of at, in Berlin.
+func (d *Data) SpentOn(api string, at time.Time) int64 {
+	s, ok := d.Spent[api]
+	if !ok || s.Day != DayOf(at) {
+		return 0
+	}
+	return s.DayMicros
+}
+
+// Share is what a collection may still spend of api on the day of at,
+// the daily pace Tim chose on 19 December 2026: what the month had left
+// when the day began, spread evenly over the days left of it, this one
+// too, less what the day spent. So the month lasts to its end however
+// many sources are added at once. Find sources and Publish are not held
+// to it, since Tim starts them for one thing at a time.
+func (d *Data) Share(api string, at time.Time) int64 {
+	today := d.SpentOn(api, at)
+	left := d.BudgetOf(api) - (d.SpentIn(api, at) - today)
+	in := at.In(Berlin)
+	days := time.Date(in.Year(), in.Month()+1, 0, 0, 0, 0, 0, Berlin).Day() - in.Day() + 1
+	return max(left/int64(days)-today, 0)
 }
 
 // OnceIn is the part of what api spent in the month of at that was paid

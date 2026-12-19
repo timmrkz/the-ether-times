@@ -49,20 +49,28 @@ type budget struct {
 	unsaved, unsavedOnce int64
 }
 
-// hold sets aside up to most, as much as the month has room for.
-func (b *budget) hold(most int64) int64 {
+// hold sets aside up to most, as much as the month has room for, and
+// for a collection, paced, as much as the day's share has, see
+// store.Data.Share. byDay says the day's share held it to less than
+// the month would have.
+func (b *budget) hold(most int64, paced bool) (take int64, byDay bool) {
 	if most <= 0 {
-		return 0
+		return 0, false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var room int64
+	var room, day int64
 	b.store.Read(func(d *store.Data) {
-		room = d.BudgetOf(b.api) - d.SpentIn(b.api, b.store.Now()) - b.held - b.unsaved
+		now := b.store.Now()
+		room = d.BudgetOf(b.api) - d.SpentIn(b.api, now) - b.held - b.unsaved
+		day = d.Share(b.api, now) - b.held - b.unsaved
 	})
-	take := min(most, max(room, 0))
+	take = min(most, max(room, 0))
+	if paced && day < take {
+		take, byDay = max(day, 0), true
+	}
 	b.held += take
-	return take
+	return take, byDay
 }
 
 // spend counts spent against the month and gives back what was held,
@@ -97,20 +105,33 @@ func (b *budget) spend(held, spent int64, once bool) error {
 // spending is the budget as one source's reader holds it, sources.Budget,
 // counting what that source cost.
 type spending struct {
-	budget     *budget
+	budget *budget
+	// paced holds it to the day's share too, for a collection's read.
+	paced      bool
 	mu         sync.Mutex
 	cost, once int64
 	// out is what it holds and has not spent yet.
 	out int64
+	// byDay says the day's share held a call to less than the month
+	// would have.
+	byDay bool
 }
 
 // Hold sets aside up to most for one call.
 func (s *spending) Hold(most int64) int64 {
-	got := s.budget.hold(most)
+	got, byDay := s.budget.hold(most, s.paced)
 	s.mu.Lock()
 	s.out += got
+	s.byDay = s.byDay || byDay
 	s.mu.Unlock()
 	return got
+}
+
+// paceSpent says the day's share, not the month, held a call back.
+func (s *spending) paceSpent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.byDay
 }
 
 // release gives back what a reader held and never spent, as one that
