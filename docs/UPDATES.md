@@ -487,7 +487,7 @@ request that changes the signing starts it on its branch.
 
 Each part is signed with a time stamp from Apple's server, which misses
 a request now and then: three builds in four days of December 2026 were
-left unsigned by one miss, issue 198. So a part whose time stamp alone
+left unsigned by one miss. So a part whose time stamp alone
 failed is signed once more, after a pause as long as the failed try
 took, and the run says so in a warning. A second miss in a row fails the
 build, since Apple's server is then down.
