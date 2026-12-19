@@ -300,3 +300,49 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 		t.Errorf("the map keeps %d bytes of an answer of %d", n, big.Len())
 	}
 }
+
+// Every number a list of fees tells is a protocol's own, as the overview
+// DefiLlama's page of fees on Ethereum is drawn from gives it. On 18
+// December 2026 a list of categories, each the sum of its protocols,
+// told Lending's fees over 30 days, a total Tim could not find on the
+// page the finding linked. The lists of a category's protocols stay.
+func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
+	doc := fixture(t, llamaFeesOverview)
+	rows, err := llamaProtocols(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := map[string]row{}
+	for _, r := range rows {
+		own[r.Name] = r
+	}
+	boards, err := llamaFees(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lending := false
+	for _, b := range boards {
+		lending = lending || b.Key == "llama-fees:Lending"
+		if b.Of != "protocols" || len(b.Rows) == 0 {
+			t.Errorf("%s lists %d %s", b.Key, len(b.Rows), b.Of)
+		}
+		for _, r := range b.Rows {
+			if o, ok := own[r.Name]; !ok || o.Month != r.Month || o.Week != r.Week || o.MonthBefore != r.MonthBefore || o.WeekBefore != r.WeekBefore {
+				t.Errorf("%s tells %q with %+v, no protocol's own numbers", b.Key, r.Name, r)
+			}
+		}
+	}
+	if !lending {
+		t.Error("no list of the protocols of Lending")
+	}
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Map.Places {
+		if p.Kind == "fees-categories" {
+			t.Errorf("the map has a place of every category, %+v", p)
+		}
+	}
+}

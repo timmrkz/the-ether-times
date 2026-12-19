@@ -89,8 +89,6 @@ var llama = site{
 			name: named("Weekly DEX volume on Ethereum"), unit: USD, flow: Sum, parse: parseLlamaOverview},
 		"fees-list": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
 			board: func(string) string { return "llama-fees" }},
-		"fees-categories": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
-			board: func(string) string { return "llama-fees-categories" }},
 		"fees-category": {address: fixedAddress(llamaFeesOverview), boards: llamaFees,
 			board: func(c string) string { return "llama-fees:" + c }},
 		"dexs-list": {address: fixedAddress(llamaDexsOverview), boards: llamaDexs,
@@ -116,7 +114,6 @@ var llama = site{
 		{Kind: "fees", Name: "Fees paid on Ethereum"},
 		{Kind: "dexs", Name: "DEX volume on Ethereum"},
 		{Kind: "fees-list", Name: "Fees on Ethereum by protocol"},
-		{Kind: "fees-categories", Name: "Fees on Ethereum by kind of protocol"},
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
 		{Kind: "dexs-kinds", Name: "DEX volume on Ethereum by kind of DEX"},
 		{Kind: "stablecoin-list", Name: "Stablecoins on Ethereum by supply"},
@@ -238,8 +235,11 @@ func or0(p *float64) float64 {
 }
 
 // llamaFees is the boards of the fees paid on Ethereum: every protocol,
-// every category, and the protocols of each category with at least
-// categoryLeast of them.
+// and the protocols of each category with at least categoryLeast of
+// them. No board sums a category: the overview DefiLlama's page of fees
+// on Ethereum is drawn from gives each protocol's totals and no total of
+// a category, so a finding about one stated numbers Tim could not find
+// on the page it linked, in the report of 18 December 2026.
 func llamaFees(doc []byte) ([]board, error) {
 	rows, err := llamaProtocols(doc)
 	if err != nil {
@@ -248,9 +248,6 @@ func llamaFees(doc []byte) ([]board, error) {
 	name := "fees paid on Ethereum"
 	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}
 	g := grouped(rows)
-	if len(g.sums) > 0 {
-		out = append(out, board{Key: "llama-fees-categories", Name: name, Of: "kinds of protocol", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.sums})
-	}
 	for _, c := range g.order {
 		if len(g.of[c]) >= categoryLeast {
 			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: g.of[c]})

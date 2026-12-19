@@ -709,3 +709,28 @@ The user then asked for the next step, the venues beside Derive.
   queued, which `store.carryQueued` had done since 18 December. Only
   what was queued carries. That is how BOB and Derive came back on the
   18th.
+
+## Later: one span, and only numbers the page shows
+
+The report of 18 December 2026, 22:26, held the story "Lending passes
+Liquid Staking to lead fees paid on Ethereum". The user could not find
+its numbers on the page it linked, and its drafts said Lending's fees
+fell and grew.
+
+- Lending's $111 million was the sum of every protocol DefiLlama calls
+  Lending, made by the reader. The overview the page of fees on
+  Ethereum is drawn from gives each protocol's totals and no total of a
+  category, so no page the app could link was known to show it. The
+  list of the categories is gone, and the list of each category's
+  protocols stays, each row a protocol's own numbers. The page itself
+  could not be reached from a cloud session to be checked.
+- The list of the kinds of DEX sums its DEXs the same way, and stays,
+  as the user chose on 17 December 2026, see the kinds of DEX above.
+- A finding of a list told the 30 days it is ranked by and the last
+  week beside them, and the two can point opposite ways: Lending's 30
+  days were up 58 % and its week down 64 %. A finding now tells one
+  span, the one its rule reads, `board.item`. A new leader, a newcomer,
+  a climb and a share tell the span the list is ranked by, with no week.
+  A week apart from the rest and the week a walk brings tell the last
+  7 days against the 7 before, and the top 5 over them. A jump tells
+  its week and the 23 days before it.

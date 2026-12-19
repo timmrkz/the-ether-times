@@ -273,39 +273,36 @@ func timesSaid(x float64) string {
 	return fmt.Sprintf("%.0f times", x)
 }
 
-// item is what s stands out by, o, as an item: its numbers and the top
-// five now and a month before in its text, the row's own page as its
-// link, or the board's where the row has none.
+// item is what s stands out by, o, as an item: the numbers of the one
+// span its rule reads, and the top five over that span, the row's own
+// page as its link, or the board's where the row has none.
 // Its ID is the dashboard, the board, the rule, the row, its place and
 // the way it went, so the same news is one item while it holds.
+//
+// One span, so every draft of it tells the same way: a list ranked by
+// 30 days told a week beside them, and on 18 December 2026 Lending's
+// fees up 58 % in 30 days and down 64 % in a week gave one draft that
+// fell and another that grew. A rule of the last week, a week apart, a
+// jump or the move a walk brings, tells the week, and every other rule
+// the span the list is ranked by.
 func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
 	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
 	var t strings.Builder
 	r := s.row
-	span, before, then5 := "now", "A month before", "a month before"
 	switch {
-	case b.Week && b.Flow:
-		span, before, then5 = "in the last 7 days", "In the 7 days before", "in the 7 days before"
-	case b.Week:
-		before, then5 = "A week before", "a week before"
-	case b.Flow:
-		span, before = "in the last 30 days", "In the 30 days before"
+	case o.rule == RuleJump:
+		fmt.Fprintf(&t, "%s: %s in the last 7 days. In the 23 days before them: %s, %s a week.", r.Name, amount(r.Week, b.Unit), amount(max(r.Month-r.Week, 0), b.Unit), amount(usualWeek(r), b.Unit))
+		b.weekTop(&t)
+	case !b.Week && (o.rule == RuleApart || o.rule == RuleWeek):
+		span, before := "in the last 7 days", "in the 7 days before"
+		if !b.Flow {
+			span, before = "now", "a week before"
+		}
+		fmt.Fprintf(&t, "%s: %s %s, %s %s, %s.", r.Name, amount(r.Week, b.Unit), span, amount(r.WeekBefore, b.Unit), before, signed(s.weekChange))
+		b.weekTop(&t)
+	default:
+		b.spanText(&t, s, now, then)
 	}
-	fmt.Fprintf(&t, "%s: %s %s, %s of %d %s on the board.", r.Name, amount(r.Month, b.Unit), span, nth(s.now), len(now), b.Of)
-	if s.then > 0 {
-		fmt.Fprintf(&t, " %s: %s, %s.", before, amount(r.MonthBefore, b.Unit), nth(s.then))
-	} else {
-		fmt.Fprintf(&t, " %s it was not on the board.", before)
-	}
-	if s.weekKnown && !b.Week {
-		fmt.Fprintf(&t, " Over the last week: %s, %s.", amount(r.Week, b.Unit), signed(s.weekChange))
-	}
-	if b.Note != "" {
-		fmt.Fprintf(&t, " %s", b.Note)
-	}
-	fmt.Fprintf(&t, " Its share of the top %d: %s.", min(top, len(now)), percent(s.share))
-	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
-	fmt.Fprintf(&t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 	page := b.Page
 	if b.RowPage != nil && r.Slug != "" {
 		page = b.RowPage(r.Slug)
@@ -320,6 +317,49 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		Kind:   "finding",
 		Stands: o.stands,
 	}
+}
+
+// spanText says s over the span b is ranked by, and the span before it:
+// its number and place in each, its share of the top, and the top five
+// of each.
+func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
+	r := s.row
+	span, before, then5 := "now", "A month before", "a month before"
+	switch {
+	case b.Week && b.Flow:
+		span, before, then5 = "in the last 7 days", "In the 7 days before", "in the 7 days before"
+	case b.Week:
+		before, then5 = "A week before", "a week before"
+	case b.Flow:
+		span, before = "in the last 30 days", "In the 30 days before"
+	}
+	fmt.Fprintf(t, "%s: %s %s, %s of %d %s on the board.", r.Name, amount(r.Month, b.Unit), span, nth(s.now), len(now), b.Of)
+	if s.then > 0 {
+		fmt.Fprintf(t, " %s: %s, %s.", before, amount(r.MonthBefore, b.Unit), nth(s.then))
+	} else {
+		fmt.Fprintf(t, " %s it was not on the board.", before)
+	}
+	if b.Note != "" {
+		fmt.Fprintf(t, " %s", b.Note)
+	}
+	fmt.Fprintf(t, " Its share of the top %d: %s.", min(top, len(now)), percent(s.share))
+	fmt.Fprintf(t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
+	fmt.Fprintf(t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
+}
+
+// weekTop says b's note and its top five over the last week, which a
+// finding about a week tells in place of the span b is ranked by.
+func (b board) weekTop(t *strings.Builder) {
+	if b.Note != "" {
+		fmt.Fprintf(t, " %s", b.Note)
+	}
+	_, weekFloor := b.least()
+	week := ranked(b.Rows, weekFloor, func(r row) float64 { return r.Week })
+	span := "in the last 7 days"
+	if !b.Flow {
+		span = "now"
+	}
+	fmt.Fprintf(t, " The top 5 %s: %s.", span, leaders(week, b.Unit, func(r row) float64 { return r.Week }))
 }
 
 // least is the smallest number a row of b is read at, and the smallest a
