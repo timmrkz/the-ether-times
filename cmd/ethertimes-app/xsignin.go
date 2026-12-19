@@ -16,6 +16,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/x"
+	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 )
@@ -48,6 +49,43 @@ type xSigning struct {
 	poster *x.X
 	// background stands in for a goroutine in a test, see shareAfter.
 	background func(func())
+	// posting is the briefs whose threads are being posted now.
+	posting posting
+}
+
+// posting is the briefs whose threads are being posted now, each by one
+// Share at a time, see startPosting, apart from the sign-in's lock.
+type posting struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+// start marks the brief id as posting, and says false when it was.
+func (p *posting) start(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ids[id] {
+		return false
+	}
+	if p.ids == nil {
+		p.ids = map[string]bool{}
+	}
+	p.ids[id] = true
+	return true
+}
+
+// end takes the mark off the brief id.
+func (p *posting) end(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.ids, id)
+}
+
+// on says whether the brief id is posting.
+func (p *posting) on(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ids[id]
 }
 
 // waiting says whether a sign-in waits for X, and why the last failed.
@@ -221,10 +259,68 @@ func (s *EtherTimes) networks() []publish.Network {
 // posted by itself: one scheduled keeps its thread for Post again, by
 // hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
 func (s *EtherTimes) shareAfter(b istore.Brief) {
-	if b.Step == istore.StepScheduled || !slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() }) {
+	if !unposted(b) || s.publisher().Shareable(b.ID) != nil {
 		return
 	}
-	s.background(func() { s.share(b.ID) })
+	s.startPosting(b.ID)
+}
+
+// unposted says whether a thread of b still has a post to make.
+func unposted(b istore.Brief) bool {
+	return slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() })
+}
+
+// PostAgain posts what is left of the threads of the brief shown, once
+// its email is on its way or out: a thread that stopped, or one of a
+// brief scheduled, which is never posted by itself. Each post is posted
+// once, see publish.Share. It gives the preview at once, saying it is
+// posting, and the window is told each post as it goes.
+func (s *EtherTimes) PostAgain() (review.Preview, error) {
+	id := s.shown()
+	if id == "" {
+		return review.Preview{}, errors.New("there is no brief yet")
+	}
+	if err := s.publisher().Shareable(id); err != nil {
+		return review.Preview{}, err
+	}
+	b, err := s.store.data.Brief(id)
+	if err != nil {
+		return review.Preview{}, err
+	}
+	if !unposted(b) {
+		return review.Preview{}, errors.New("every post of the brief's thread is out")
+	}
+	s.startPosting(id)
+	return s.previewOf(id)
+}
+
+// startPosting marks the brief id as posting and posts its threads in the
+// background, unless they are posting already.
+func (s *EtherTimes) startPosting(id string) {
+	if s.xSign.posting.start(id) {
+		s.background(func() { s.share(id) })
+	}
+}
+
+// previewOf is the preview of the brief id, its threads saying whether
+// they are posting now. A thread left to post shows only once it may be
+// posted, see publish.Shareable, which reads the log, so only then.
+func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
+	p, err := s.review.Preview(id)
+	if err != nil {
+		return p, err
+	}
+	if slices.ContainsFunc(p.Threads, func(t review.PreviewThread) bool {
+		return slices.ContainsFunc(t.Posts, func(post review.PreviewPost) bool { return !post.Posted })
+	}) && s.publisher().Shareable(id) != nil {
+		p.Threads = []review.PreviewThread{}
+	}
+	if s.xSign.posting.on(id) {
+		for i := range p.Threads {
+			p.Threads[i].Posting = slices.ContainsFunc(p.Threads[i].Posts, func(post review.PreviewPost) bool { return !post.Posted })
+		}
+	}
+	return p, nil
 }
 
 // background runs fn on a goroutine of its own, or as a test hands it.
@@ -237,12 +333,14 @@ func (s *EtherTimes) background(fn func()) {
 }
 
 // share posts the threads of the brief id, behind a recover, since it
-// reaches out to the web.
+// reaches out to the web, and then tells the window how they stand.
 func (s *EtherTimes) share(id string) {
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("posting the brief's thread stopped unexpectedly: %v", v)
 		}
+		s.xSign.posting.end(id)
+		s.previewChanged(id)
 	}()
 	b, err := s.publisher().Share(context.Background(), id)
 	switch {

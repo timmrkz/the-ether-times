@@ -192,7 +192,14 @@ It is built in four pull requests, each one self-contained:
    short, `ThreadPost.Short`, and the first refusal as too long posts
    that post and every post after it short.
 4. The interface: the status and its panel, shown only when posting
-   stopped, and Post again.
+   stopped, and Post again. `review.Preview` carries each thread's
+   posts by their first line, why it stopped and whether it posts now,
+   and the app tells the window each post as it goes,
+   `Publisher.Posted`. The status says "X stopped at 2 of 6" in red, or
+   "Not on X yet" for a brief sent at a set time, and opens a panel of
+   the posts. Publish says Post again whatever its arrow picked, so a
+   stopped thread is never behind Send a test, `PostAgain` posts what
+   is left, and a toast says once that it stopped.
 
 ## What follows
 

@@ -569,6 +569,41 @@ const previewListeners = new Set<(ev: unknown) => void>();
 // stubOn says whether a switch of Settings is on.
 const stubOn = (key: string) => editorSettings.find((e) => e.key === key)?.value === true;
 
+// The brief's thread on X, once it went out: ?xstopped, a thread X
+// stopped at its fourth post, and ?xwaits, one never posted, a brief
+// scheduled. Post again posts one post every 400 ms.
+const stubThread = {
+  on: location.search.includes("xstopped") || location.search.includes("xwaits"),
+  posted: location.search.includes("xstopped") ? 3 : 0,
+  failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post again." : "",
+  posting: false,
+};
+function stubThreads(title: string, lines: string[]) {
+  if (!stubThread.on || (stubBrief.step !== "sent" && stubBrief.step !== "sending")) return [];
+  const all = [title, ...lines];
+  return [
+    {
+      network: "X",
+      posts: all.map((line, i) => ({ line, posted: i < stubThread.posted })),
+      failed: stubThread.failed,
+      posting: stubThread.posting,
+    },
+  ];
+}
+function stubPostAgain() {
+  if (stubThread.posting) return;
+  stubThread.posting = true;
+  stubThread.failed = "";
+  const total = todayNow().in_brief.length + 1;
+  const tick = () => {
+    stubThread.posted++;
+    stubThread.posting = stubThread.posted < total;
+    const p = stubPreview();
+    previewListeners.forEach((fn) => fn({ data: p }));
+    if (stubThread.posting) setTimeout(tick, 400);
+  };
+  setTimeout(tick, 400);
+}
 function stubPreview() {
   const t = todayNow();
   const rows = t.in_brief;
@@ -623,6 +658,10 @@ function stubPreview() {
     link: stubBrief.link,
     // The places Publish sends to, as Settings' tiles switch them.
     places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack") },
+    threads: stubThreads(
+      title,
+      rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
+    ),
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -992,6 +1031,10 @@ const Answers = {
         stubBrief.sentAt = new Date().toISOString();
         stubBrief.link = location.search.includes("onfeed") ? "https://theethertimes.substack.com/p/the-ether-times-12" : "";
         return { preview: stubPreview(), missing: "" };
+      case "PostAgain":
+        if (stubBrief.step !== "sent" && stubBrief.step !== "sending") throw new Error("the brief's thread is posted once its email went out");
+        stubPostAgain();
+        return stubPreview();
       case "Days":
         return stubDays();
       case "ShowBrief": {
