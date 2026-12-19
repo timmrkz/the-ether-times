@@ -462,6 +462,9 @@ export const api = {
   copySubject: () => call<Preview>("CopySubject"),
   copyEmail: () => call<Preview>("CopyEmail"),
   markSent: (anyway: boolean) => call<Marked>("MarkSent", anyway),
+  // postAgain posts what is left of the brief's threads, once its email
+  // went out, and gives the preview at once, saying it is posting.
+  postAgain: () => call<Preview>("PostAgain"),
   // Every brief, the oldest first, for the calendar by the date,
   // and the one to show on Today, "" for the newest.
   days: () => call<Day[]>("Days"),
@@ -1154,6 +1157,18 @@ export interface Preview {
   link: string;
   // The places Publish sends it to, as Settings switches them.
   places: { kit: boolean; substack: boolean };
+  // How the brief's thread on each social network stands, once the
+  // email is on its way or out.
+  threads: PreviewThread[];
+}
+
+// The brief's thread on one network, see review.PreviewThread: each post
+// by its first line, why posting stopped, and whether it is posting now.
+export interface PreviewThread {
+  network: string;
+  posts: { line: string; posted: boolean }[];
+  failed: string;
+  posting: boolean;
 }
 
 // How Mark sent ended: the preview after it, and why the post was not

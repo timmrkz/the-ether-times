@@ -36,7 +36,7 @@
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, later, out, placeWords, publishWords, sendWords } from "../lib/brief";
+  import { failedStories, failing, later, out, placeWords, publishWords, sendWords, threadState } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -61,6 +61,11 @@
   const markOnly = $derived(!places.kit && places.substack);
   const noPlace = $derived(!places.kit && !places.substack);
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
+  // The brief's thread on X once the email went out, while a post of it
+  // is not out, so Publish offers Post again in its place, and says
+  // Posting with its rule filling post by post, as the mockup "When X
+  // stops" draws it.
+  const thread = $derived(gone && preview.now?.brief === t?.brief ? threadState(preview.now?.threads, preview.reposting) : null);
 
   // The box shows the brief as it is now, its checks with it, so it is
   // read before the box opens.
@@ -106,6 +111,12 @@
 {#if markOnly}
   {#if t?.earlier && !gone && !earlierCopied}
     <button disabled>Not sent</button>
+  {:else if thread}
+    <!-- What is left of the brief's thread on X, posted where it stopped,
+         or the thread of a brief scheduled, never posted by itself. -->
+    <button disabled={thread.posting} onclick={() => preview.postAgain()}
+      >{thread.posting ? "Posting" : "Post again"}<Rule on={thread.posting} fraction={thread.posting ? thread.posted / thread.total : -1} /></button
+    >
   {:else if gone && t?.brief}
     <button disabled>{publishWords(step, link, false)}</button>
   {:else}
@@ -119,6 +130,12 @@
       <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
            only the newest is published or tested, so the button says so. -->
       <button disabled>Not sent</button>
+    {:else if thread}
+      <!-- What is left of the brief's thread on X, posted where it
+           stopped, or the thread of a brief scheduled, never posted by
+           itself. It stands whatever the arrow picked, so a stopped
+           thread is never hidden behind Send a test. -->
+      <button disabled={thread.posting} onclick={() => preview.postAgain()}>{thread.posting ? "Posting" : "Post again"}</button>
     {:else if testing}
       <button
         disabled={preview.testing || !t?.brief}
@@ -147,7 +164,10 @@
       split
       disabled={!t?.brief || (t?.earlier && !gone) || noPlace}
     />
-    <Rule on={testing ? preview.testing : busy} />
+    <Rule
+      on={thread ? thread.posting : testing ? preview.testing : busy}
+      fraction={thread?.posting ? thread.posted / thread.total : -1}
+    />
   </span>
 {/if}
 {#if !testing && gone && link}

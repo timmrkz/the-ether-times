@@ -3,7 +3,7 @@
 // internal/brief, as plain values with no page in them, so each is
 // tested on its own.
 
-import type { DraftCard, Finding, Preview, Step } from "./api";
+import type { DraftCard, Finding, Preview, PreviewThread, Step } from "./api";
 
 // The reading time of the brief against its cap, as the bar over the
 // list says it, see the spec's Today: the words, and how much of the
@@ -181,4 +181,37 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
 export function failing(p: Preview | null): { failed: Finding[]; waiting: Finding[] } {
   const all = p?.findings ?? [];
   return { failed: all.filter((f) => !f.waiting), waiting: all.filter((f) => f.waiting) };
+}
+
+// How the brief's thread on a network stands, said after the time it
+// went out in the head of the preview, and nothing while every post is
+// out, as Tim chose on 17 December 2026, see the mockup "When X stops".
+// posting, the thread posting now, Post again just pressed too. stopped
+// is a thread posting stopped on, said in the colour of what failed, and
+// waiting one never posted by itself, a brief scheduled, which waits
+// for Post again: both open the panel of its posts. posted and total
+// count its posts.
+export type ThreadState = {
+  network: string;
+  words: string;
+  posting: boolean;
+  stopped: boolean;
+  posted: number;
+  total: number;
+  thread: PreviewThread;
+};
+
+export function threadState(threads: PreviewThread[] | undefined, pressed = false): ThreadState | null {
+  const t = threads?.find((t) => t.posts.some((p) => !p.posted));
+  if (!t) return null;
+  const total = t.posts.length;
+  const posted = t.posts.filter((p) => p.posted).length;
+  const at = Math.min(posted + 1, total);
+  if (t.posting || pressed) {
+    return { network: t.network, words: `Posting on ${t.network}, ${at} of ${total}`, posting: true, stopped: false, posted, total, thread: t };
+  }
+  if (posted === 0 && !t.failed) {
+    return { network: t.network, words: `Not on ${t.network} yet`, posting: false, stopped: false, posted, total, thread: t };
+  }
+  return { network: t.network, words: `${t.network} stopped at ${at} of ${total}`, posting: false, stopped: true, posted, total, thread: t };
 }

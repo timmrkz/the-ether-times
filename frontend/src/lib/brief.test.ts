@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { DraftCard, Finding, Preview } from "./api";
-import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, placeWords, publishWords, sendWords, stepWords, wentWords } from "./brief";
+import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
+import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, placeWords, publishWords, sendWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -163,5 +163,42 @@ describe("the brief", () => {
       { headline: "Aztec releases app building skill", wrong: "No source to link, No wording yet" },
       { headline: "Fork date set", wrong: "No wording yet" },
     ]);
+  });
+});
+
+// The thread on X says nothing while every post is out, counts its
+// posts while it posts, and says where it stopped, or that it was never
+// posted, a brief scheduled, once it is not posting.
+describe("the brief's thread", () => {
+  const thread = (posted: number, total: number, more: Partial<PreviewThread> = {}): PreviewThread => ({
+    network: "X",
+    posts: Array.from({ length: total }, (_, i) => ({ line: `post ${i}`, posted: i < posted })),
+    failed: "",
+    posting: false,
+    ...more,
+  });
+
+  test("all out says nothing", () => {
+    expect(threadState([thread(9, 9)])).toBeNull();
+    expect(threadState([])).toBeNull();
+    expect(threadState(undefined)).toBeNull();
+  });
+
+  test("posting counts the post at work", () => {
+    expect(threadState([thread(3, 9, { posting: true })])).toMatchObject({ words: "Posting on X, 4 of 9", posting: true, stopped: false, posted: 3, total: 9 });
+  });
+
+  test("Post again pressed says posting in the same frame", () => {
+    expect(threadState([thread(3, 9, { failed: "X says no" })], true)).toMatchObject({ words: "Posting on X, 4 of 9", posting: true });
+  });
+
+  test("a thread that stopped says where", () => {
+    expect(threadState([thread(3, 9, { failed: "X says no" })])).toMatchObject({ words: "X stopped at 4 of 9", stopped: true });
+    // Cut off with no reason kept, the app quit mid-thread.
+    expect(threadState([thread(3, 9)])).toMatchObject({ words: "X stopped at 4 of 9", stopped: true });
+  });
+
+  test("a thread never posted waits for Post again", () => {
+    expect(threadState([thread(0, 9)])).toMatchObject({ words: "Not on X yet", stopped: false, posting: false });
   });
 });
