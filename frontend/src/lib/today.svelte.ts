@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
+import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, storyKey, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -62,7 +62,7 @@ class TodayState {
 
   constructor() {
     if (typeof window === "undefined") return;
-    onToday((t) => this.take(t));
+    onToday((t) => this.take(t, true));
     onResearch((r) => this.heard(r));
     onDrafting((d) => (this.drafted = heardDraft(this.drafted, this.redrafting, d.story, d.fraction)));
     // A check that lands tells the preview, and the open story shows its
@@ -111,7 +111,10 @@ class TodayState {
 
   // take shows Today as the Go side says it is, and the open story with
   // it, since a judgement or an act may have changed what its pane says.
-  take(t: Today) {
+  // told is a Today the Go side told by itself, for a story judged or
+  // drafted, or after an act whose answer comes too: the open story is
+  // read again only when what Today says of it changed, see storyKey.
+  take(t: Today, told = false) {
     // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.
     if ((t.view ?? 0) < this.view) return;
@@ -121,7 +124,7 @@ class TodayState {
     this.now = t;
     if (before?.brief !== t.brief) this.follow(before, t);
     else if (this.open && !this.previewing && !rowOf(t, this.open)) this.gone(before, this.open);
-    else if (this.open) this.read(this.open);
+    else if (this.open && (!told || storyKey(before, this.open) !== storyKey(t, this.open))) this.read(this.open);
   }
 
   // gone goes on from the story open that left the list, a story of

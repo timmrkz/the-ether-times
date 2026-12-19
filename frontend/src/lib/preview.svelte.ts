@@ -4,7 +4,8 @@
 // every act while it is open, and told again by the Go side as each
 // check that asks the model or the web comes back.
 
-import { api, errorText, onPreview, onToday, type Preview } from "./api";
+import { api, errorText, onPreview, onToday, type Preview, type Today } from "./api";
+import { briefKey } from "./today";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -53,6 +54,8 @@ class PreviewState {
   // A ticket on every read, so an answer older than one shown is
   // dropped, see the interface skill.
   private asked = 0;
+  // What the last Today told said of the email, see briefKey.
+  private told = "";
 
   constructor() {
     if (typeof window === "undefined") return;
@@ -64,9 +67,18 @@ class PreviewState {
       this.asked++;
       this.now = p;
     });
-    onToday(() => {
-      if (today.previewing) this.load();
-    });
+    onToday((t) => this.heard(t));
+  }
+
+  // heard is Today told again, which reads the email again only when
+  // what it says of the email changed, see briefKey, so a story judged
+  // or drafted outside the brief leaves the email, and where it was
+  // scrolled, as it was.
+  heard(t: Today) {
+    const key = briefKey(t);
+    if (key === this.told) return;
+    this.told = key;
+    if (today.previewing) void this.load();
   }
 
   // copy puts the subject or the email of the brief on the clipboard,
