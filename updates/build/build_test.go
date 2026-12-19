@@ -33,12 +33,19 @@ type fakeRun struct {
 	fail, said string
 	// moved is the commit the ref is at when it is fetched.
 	moved string
+	// killed makes the next fetch end the way a fetch killed halfway
+	// does: its lock is left in the copy and it says why it ended.
+	killed bool
 }
 
 func (f *fakeRun) Run(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ran = append(f.ran, strings.TrimSpace(dir+" "+name+" "+strings.Join(args, " ")))
+	// What git is asked to do comes after the settings it is given.
+	for len(args) > 1 && args[0] == "-c" {
+		args = args[2:]
+	}
 	if name == f.fail || (len(args) > 0 && name+" "+args[0] == f.fail) {
 		return []byte(f.said), errors.New("exit status 2")
 	}
@@ -51,6 +58,22 @@ func (f *fakeRun) Run(_ context.Context, dir string, env []string, name string, 
 		return []byte(got + "\t" + args[2] + "\n"), nil
 	case name == "git" && args[0] == "init":
 		return nil, f.fs.MkdirAll(filepath.Join(dir, ".git"), 0o700)
+	case name == "git" && args[0] == "fetch":
+		// Git takes each lock by making its file, and stops on one that
+		// is there, whoever left it.
+		for _, lock := range []string{"shallow.lock", "index.lock", "refs/heads/main.lock"} {
+			if ok, _ := afero.Exists(f.fs, filepath.Join(dir, ".git", lock)); ok {
+				return []byte("fatal: Unable to create '" + filepath.Join(dir, ".git", lock) + "': File exists.\n\n" +
+					"Another git process seems to be running in this repository, or the lock file may be stale\n"), errors.New("exit status 128")
+			}
+		}
+		if ok, _ := afero.Exists(f.fs, filepath.Join(dir, ".git", "objects", "cut-short")); ok {
+			return []byte("error: object file .git/objects/cut-short is empty\nfatal: loose object is corrupt\n"), errors.New("exit status 128")
+		}
+		if f.killed {
+			f.killed = false
+			return nil, errors.Join(afero.WriteFile(f.fs, filepath.Join(dir, ".git", "shallow.lock"), nil, 0o600), errors.New("signal: killed"))
+		}
 	case name == "git" && args[0] == "checkout":
 		return nil, afero.WriteFile(f.fs, filepath.Join(dir, "engine", "doc.go"), []byte("// Version: 0.4.0\npackage engine\n\nconst Version = \"0.4.0\"\n"), 0o600)
 	case name == "git" && args[0] == "rev-parse":
@@ -140,7 +163,7 @@ func TestABuildFetchesMakesAndStagesBesideTheApp(t *testing.T) {
 	}
 	want := []string{
 		dir + " git init --quiet",
-		dir + " git fetch --quiet --no-tags --depth=1 " + repo + " refs/pull/171/head",
+		dir + " git -c gc.autoDetach=false -c maintenance.autoDetach=false fetch --quiet --no-tags --depth=1 " + repo + " refs/pull/171/head",
 		dir + " git checkout --quiet --force --detach FETCH_HEAD",
 		dir + " git rev-parse HEAD",
 		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1",
@@ -168,6 +191,113 @@ func TestTheSecondBuildReusesTheCopy(t *testing.T) {
 	}
 	if inits != 1 {
 		t.Errorf("the copy was made %d times, want once", inits)
+	}
+}
+
+// On Tim's Mac on 19 December 2026 a build was called off mid-fetch by
+// a pick of another channel. Its git was killed and left shallow.lock in
+// the copy, and every build after stopped on it, Retry too.
+func TestALockAKilledGitLeftDoesNotStopTheNextBuild(t *testing.T) {
+	b, run, _ := builder(t)
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	// The pick of another channel calls the build off, and its git is
+	// killed.
+	run.killed = true
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := b.Build(ctx, "main", commit); err == nil {
+		t.Fatal("a fetch that was killed made a build")
+	}
+	if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, ".git", "shallow.lock")); !ok {
+		t.Fatal("the killed fetch left no lock, so this test proves nothing")
+	}
+	if _, err := b.Build(t.Context(), "pr-171", commit); err != nil {
+		t.Fatalf("the build after a killed fetch: %v", err)
+	}
+}
+
+// Every lock git leaves is cleared, wherever in the copy's .git it is,
+// and nothing else there is touched.
+func TestOnlyGitsLocksAreCleared(t *testing.T) {
+	b, _, _ := builder(t)
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	locks := []string{"index.lock", "shallow.lock", "refs/heads/main.lock", "objects/info/commit-graph.lock"}
+	kept := []string{"config", "shallow", "refs/heads/main", "objects/pack/pack-1.pack"}
+	for _, name := range append(slices.Clone(locks), kept...) {
+		if err := afero.WriteFile(b.Fs, filepath.Join(dir, ".git", name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A folder named like a lock is no lock git takes, and a lock in the
+	// checked out code is the code's own, a package-lock.json's kin.
+	if err := b.Fs.MkdirAll(filepath.Join(dir, ".git", "odd.lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(b.Fs, filepath.Join(dir, "frontend", "bun.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatalf("the build with locks left in the copy: %v", err)
+	}
+	for _, name := range locks {
+		if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, ".git", name)); ok {
+			t.Errorf(".git/%s is still there", name)
+		}
+	}
+	for _, name := range append(kept, "odd.lock") {
+		if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, ".git", name)); !ok {
+			t.Errorf(".git/%s was removed", name)
+		}
+	}
+	if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, "frontend", "bun.lock")); !ok {
+		t.Error("the lock of the code's own packages was removed")
+	}
+}
+
+// A copy git cannot fetch into, here an object a power cut left empty,
+// is made again, and the build goes on from it.
+func TestACopyGitFailsInIsMadeAgain(t *testing.T) {
+	b, run, _ := builder(t)
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(b.Fs, filepath.Join(dir, ".git", "objects", "cut-short"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run.ran = nil
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatalf("the build in a copy git fails in: %v", err)
+	}
+	if !slices.Contains(run.ran, dir+" git init --quiet") {
+		t.Errorf("ran\n%s\nwith no new copy", strings.Join(run.ran, "\n"))
+	}
+	if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, "engine", "doc.go")); !ok {
+		t.Error("what was checked out went with the copy's .git")
+	}
+}
+
+// A build that was called off leaves the copy as it is: a fetch that
+// failed because it was stopped says nothing about the copy.
+func TestACalledOffBuildKeepsTheCopy(t *testing.T) {
+	b, run, _ := builder(t)
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(b.Fs, filepath.Join(dir, ".git", "objects", "cut-short"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	run.ran = nil
+	if _, err := b.Build(ctx, "main", commit); err == nil {
+		t.Fatal("a build that failed and was called off made a build")
+	}
+	if slices.Contains(run.ran, dir+" git init --quiet") {
+		t.Error("a build that was called off made the copy again")
 	}
 }
 

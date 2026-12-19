@@ -967,13 +967,26 @@ func TestFootnoteNumbersAreTakenOffADraft(t *testing.T) {
 		t.Fatalf("%d drafts, err %v, want 3", len(got), err)
 	}
 	for i, want := range []store.Draft{
-		{Headline: "PoolTogether hack", Blurb: blurbOf(30) + " stole $157,000. Old Pods fell."},
+		{Headline: "PoolTogether hack", Blurb: blurbOf(30) + " stole $157k. Old Pods fell."},
 		{Headline: "PoolTogether hack", Blurb: blurbOf(30) + " lost 1,200 ETH in 2026 (EIP-7702)."},
 		{Headline: "Quantum keys", Blurb: blurbOf(30) + " keys outlast attacks. Slots (1,375) went in May (2026)."},
 	} {
 		if got[i].Headline != want.Headline || got[i].Blurb != want.Blurb {
 			t.Errorf("draft %d is %q: %q, want %q: %q", i+1, got[i].Headline, got[i].Blurb, want.Headline, want.Blurb)
 		}
+	}
+}
+
+// A number in the hundreds of thousands a model writes is said in whole
+// thousands with a k, as Tim asked on 19 December 2026, issue 316: his
+// draft of Fraxtal read "rose from 149,057 on November 17 to 334,536".
+// Which numbers it leaves is num's, see engine/num.
+func TestHundredsOfThousandsAreSaidInThousands(t *testing.T) {
+	t.Parallel()
+	answer := `{"drafts":[{"headline":"Fraxtal at 334,536 a week","blurb":"` + blurbOf(30) + ` rose from 149,057."}]}`
+	got, err := ParseDrafts(answer, 40)
+	if err != nil || len(got) != 1 || got[0].Headline != "Fraxtal at 335k a week" || got[0].Blurb != blurbOf(30)+" rose from 149k." {
+		t.Errorf("ParseDrafts: %+v, err %v", got, err)
 	}
 }
 

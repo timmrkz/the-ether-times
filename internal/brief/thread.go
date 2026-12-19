@@ -47,7 +47,7 @@ func Thread(b Brief, fits func(string) bool) []string {
 	posts := []string{first}
 	for _, e := range all {
 		post := oneLine(e.Headline)
-		if blurb := oneLine(e.Blurb); blurb != "" {
+		if blurb := Lines(e.Blurb); blurb != "" {
 			post += "\n\n" + blurb
 		}
 		posts = append(posts, post)

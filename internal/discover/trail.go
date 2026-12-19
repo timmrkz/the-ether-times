@@ -25,7 +25,11 @@ import (
 // other news, and names the links the page cites as where its news came
 // from, as a person picks the link a sentence gives as its source. Only
 // those are followed, never an advertisement, a related story or a
-// share button.
+// share button. Only Ethereum's news is followed, as Tim asked on 19
+// December 2026, when a run suggested the accounts on X behind news of
+// Solana and Bitcoin: a trail starts only from a story the judge held
+// to be about Ethereum, see trailStarts, and a page whose news the model
+// says is of another chain ends its branch, see stories.TrailJudged.
 const (
 	// MaxTrailPages is how many pages one run reads on the trails, so a
 	// run stays short, as the user asked on 16 December 2026: Find
@@ -40,15 +44,17 @@ const (
 
 // TrailPage is a page a trail read: its link, how many links from the
 // wire item's page it is, how many of its links the model was given,
-// the ones it named as where the page's news came from, and its verdict
-// on the page, or why the page could not be read or judged.
+// the ones it named as where the page's news came from, its verdict on
+// the page and whether the page's news is of another chain, or why the
+// page could not be read or judged.
 type TrailPage struct {
-	Link    string
-	Step    int
-	Offered int
-	Cited   []string
-	Verdict stories.Verdict
-	Failed  string
+	Link      string
+	Step      int
+	Offered   int
+	Cited     []string
+	Verdict   stories.Verdict
+	Elsewhere bool
+	Failed    string
 }
 
 // trailKey is the key of Data.Looked for a wire item whose trail was
@@ -182,12 +188,16 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 				}
 				continue
 			}
-			was.Verdict = j.Verdict
+			was.Verdict, was.Elsewhere = j.Verdict, j.Elsewhere
 			for _, c := range j.Cites {
 				was.Cited = append(was.Cited, cites[c].Link)
 			}
 			_, retold := sources.Retold(h.link, leave)
 			switch {
+			case j.Elsewhere:
+				// News of another chain ends the branch, the wire's own
+				// page too: nothing it cites is followed or suggested.
+				continue
 			case h.step == 0:
 				// The wire's own page told the news, whatever the model
 				// made of it: its links are followed.
@@ -251,7 +261,10 @@ func retoldWhy(wire, from string) string {
 // trailStarts is the wire items of briefs whose trail was not followed
 // within the month: first those of the stories the user kept, as kept
 // gives them, with the story's headline, then the rest, the newest
-// first, with their own title.
+// first, with their own title. Only the items of a story about
+// Ethereum: one the judge held to be news of another chain, see
+// store.Story.Elsewhere, or set aside as not about crypto is never
+// followed, nor among the rest one the judge has not read.
 func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]time.Time, now time.Time) []trailStart {
 	wire := map[int64]string{}
 	for _, s := range have {
@@ -286,6 +299,9 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 		out = append(out, trailStart{item: it, headline: headline, wire: name})
 	}
 	for _, ks := range kept(briefs, now) {
+		if !ethereums(*ks.story) {
+			continue
+		}
 		for _, id := range ks.story.Items {
 			if it, ok := ks.items[id]; ok {
 				take(it, ks.story.Headline)
@@ -297,7 +313,19 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 		if b.Window.To.Before(now.Add(-Accepted)) {
 			continue
 		}
-		rest = append(rest, b.Items...)
+		judged := map[string]bool{}
+		for _, st := range b.Stories {
+			if st.Judged != "" && ethereums(st) {
+				for _, id := range st.Items {
+					judged[id] = true
+				}
+			}
+		}
+		for _, it := range b.Items {
+			if judged[it.ID] {
+				rest = append(rest, it)
+			}
+		}
 	}
 	slices.SortStableFunc(rest, func(a, b store.Item) int { return b.At.Compare(a.At) })
 	for _, it := range rest {
@@ -305,6 +333,10 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 	}
 	return out
 }
+
+// ethereums says st may be news of Ethereum: the judge did not hold it
+// to be of another chain, and grouping did not set it aside.
+func ethereums(st store.Story) bool { return !st.Elsewhere && !st.Aside }
 
 // citable is the links of the page at link the model is asked to pick
 // from, at most stories.TrailCites, in the page's order: those that lead

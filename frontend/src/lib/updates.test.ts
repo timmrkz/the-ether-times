@@ -175,6 +175,11 @@ describe("the line under the build", () => {
     ["staging on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "stage" }, {}, "Building the newest commit here", "0123456. Putting it beside the app."],
     ["ready on this Mac", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456" }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit."],
     ["ready on this Mac, a newer commit did not build", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456", problem: "abcdef0 did not build. Check builds it again." }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit. abcdef0 did not build. Check builds it again."],
+    // From GitHub, the build of the commit made on this Mac takes its
+    // place for the Developer ID, as Tim asked on 19 December 2026. It is
+    // not newer.
+    ["GitHub's build of the commit made here downloading", { here: true, phase: "downloading", next: "0.3.0-pr400.102dc91", total: 2_000_000, written: 1_000_000 }, {}, "GitHub's build of this commit is downloading", "0.3.0-pr400.102dc91. 50 % of 2 MB."],
+    ["GitHub's build of the commit made here ready", { here: true, phase: "ready", next: "0.3.0-pr400.102dc91" }, {}, "GitHub's build of this commit is ready", "0.3.0-pr400.102dc91. Relaunch to finish updating, or it goes in when you quit."],
     ["failed on this Mac", { mode: "build", phase: "failed", problem: "0123456 did not build. Retry builds it again.", checked: justNow }, {}, "Nothing was built", "0123456 did not build. Retry builds it again. Checked just now."],
     ["up to date on this Mac", { mode: "build", building: "abcdef0123", failed: "0123456789", checked: justNow }, {}, "Up to date", "This is the newest commit of PR #400. Checked just now."],
     // From GitHub, a pull request with no build published yet is never

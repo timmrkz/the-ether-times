@@ -1356,7 +1356,7 @@ try {
   await page.keyboard.press("Home");
   await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
 
-  say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
+  say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, Shift Enter breaks a line of the blurb, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
   await press("z");
@@ -1367,6 +1367,10 @@ try {
   await page.keyboard.type(" today");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  // Issue 322: the lines Tim breaks a blurb into stay.
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("A second paragraph.");
   await page.keyboard.press("Escape");
   await until(() => window.__calls.some((c) => c.name === "EditDone"));
   await settled();
@@ -1385,6 +1389,8 @@ try {
   await page.locator(".pane .card.on .swap", { hasText: "Yours" }).click();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
+  // Put back from what the Go side kept, the blurb still has its paragraph.
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith("\n\nA second paragraph."));
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Original");
   await press("z");
@@ -1429,8 +1435,10 @@ try {
   await until(() => window.__mark.at(-1) === "rest");
   const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
   expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
-  // R put the story on top of the brief, the first worked on, and it
-  // stays there while its drafts are taken back.
+  // R put the story on top of the brief, the only one worked on, since
+  // the app's own research of the three had ended, and its drafts
+  // landing kept it there, the latest finished. It stays there while
+  // its drafts are taken back.
   const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
   await openOnTop();
   await press("z");

@@ -1,7 +1,7 @@
 // Package farcaster casts on Farcaster for the account whose signer the
 // user approved, through Neynar's API v2, so each brief goes out as a
 // thread there as it does on X, see
-// docs/decisions/2026-12-18-each-brief-a-thread-on-x.md. A cast is
+// docs/decisions/2026-12-19-each-brief-a-thread-on-farcaster.md. A cast is
 // POST /v2/farcaster/cast with the signer's UUID: the first cast of a
 // thread goes into a channel, /ethereum by default, and each reply names
 // the cast before it, since a cast is in a channel or answers a cast,

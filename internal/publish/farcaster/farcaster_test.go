@@ -442,3 +442,21 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// A cast's page is made only from a hash as Post gives it, whole, in
+// small letters, after 0x, so a hash read back from a brief file never
+// makes a link to anywhere else.
+func TestLinkOnlyForAHashPostGives(t *testing.T) {
+	hash := "0x0123456789abcdef0123456789abcdef01234567"
+	for id, want := range map[string]string{
+		hash:     "https://explorer.neynar.com/" + hash,
+		hash[2:]: "",
+		"0x0123456789ABCDEF0123456789abcdef01234567": "",
+		"0x1": "",
+		"":    "",
+	} {
+		if got := Link(id); got != want {
+			t.Errorf("Link(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

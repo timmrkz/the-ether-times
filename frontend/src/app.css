@@ -88,9 +88,12 @@
   --toast-track: rgba(160, 0, 21, 0.25);
   --toast-time: #a00015;
   /* How bright something is drawn while it is not in play, like the
-     chosen clip while the playhead is on the video. A button that cannot
-     be pressed is not dimmed, its words turn ink 3, see button:disabled. */
+     chosen clip while the playhead is on the video. */
   --dimmed: 0.45;
+  /* How bright a button that cannot be pressed is drawn, flat and with
+     its words in ink 3 under it, see button:disabled: lighter than
+     what is not in play, so its words are still read. */
+  --disabled: 0.6;
 
   /* What a control lays over whatever it sits on while the pointer is on
      it. It is a layer and not a colour on purpose. A control that names a
@@ -453,8 +456,9 @@ input {
    never a width of its own, so it fits Check again and then Checking.
    Its states are the spec's and the Controls and motion artboard's:
    rest, hover by colour only, pressed at 97 % for 80 ms, focus with a
-   2 px ink ring. Disabled is the button at rest with its words in ink 3,
-   the way a Mac greys a button it will not take. The artboard drew a
+   2 px ink ring. Disabled is the button flat on its ground and faded,
+   with its words in ink 3 and a faint edge, the way a Mac fades a button
+   it will not take, see button:disabled. The artboard drew a
    dashed edge, and Tim found it wrong on screen, on a button and on a
    list's trigger alike. */
 button {
@@ -492,18 +496,28 @@ button:not(.quiet, .link, .item, .mark) {
   }
 }
 
-/* A button that cannot be pressed says so by its words, not by fading
-   the whole of it: ink 3 keeps 4.5 to 1 on its face. A button whose own
-   work runs is not this: it says so in its word, Checking, stands at
-   rest, and its work is the rule along its foot, see Rule.svelte, as Tim
-   asked. The rule of a split button lies beside its halves, along both,
-   see Publish.svelte. */
+/* A button that cannot be pressed lies flat on what holds it, with no
+   face of its own and only a faint edge, its words in ink 3, and the
+   whole of it drawn at --disabled, the way a Mac fades a button it will
+   not take. With its face kept and only its words in ink 3, Sent beside
+   the arrow of Send a test still looked pressable, Tim found on 19
+   December 2026. Its words are no longer held to 4.5 to 1, as nothing
+   that cannot be used is. A button whose own work runs is not this: it says so in its word,
+   Checking, stands at rest, and its work is the rule along its foot, see
+   Rule.svelte, as Tim asked. The rule of a split button lies beside its
+   halves, along both, see Publish.svelte. */
 button:disabled {
   cursor: default;
 }
 
 button:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)) {
   color: var(--faint);
+}
+
+button:not(.quiet, .link, .item, .mark):disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)) {
+  background: transparent;
+  border-color: var(--line);
+  opacity: var(--disabled);
 }
 
 button.primary {
@@ -576,9 +590,10 @@ button > .rule-frame {
 
 button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)),
 button.danger:not(.quiet):disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)) {
-  background: var(--btn);
-  border-color: var(--btn-line);
+  background: transparent;
+  border-color: var(--line);
   color: var(--faint);
+  opacity: var(--disabled);
 }
 
 /* What cannot be taken back. It is not the highlighted answer and never
@@ -1015,6 +1030,10 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
    the lists wear, so the three are one thing and none drifts the day
    another changes. Each keeps only its size and what is in it. */
 .panel {
+  /* The row under the hand in a panel, a list's in Pick.svelte and a
+     place in the head of the preview, a step darker than the raised
+     panel in light and lighter in dark, so it shows on it in both. */
+  --row-lit: color-mix(in srgb, var(--text) 8%, var(--raised));
   color: var(--text);
   background: var(--raised);
   border: 1px solid var(--btn-line);

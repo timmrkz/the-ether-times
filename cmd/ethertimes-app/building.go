@@ -158,13 +158,17 @@ func sameCommit(a, b string) bool {
 }
 
 // newerThanHere says whether GitHub's build rel may take the place of the
-// build running, when that was made on this Mac. A build made here is of
-// a commit GitHub may not have built yet, and every build published
+// build running, when that was made on this Mac. GitHub's build of the
+// commit running always may: it is the same code, signed with the
+// Developer ID, so macOS keeps the app's permissions, which a build made
+// here does not. Tim switched back to Update from GitHub on 19 December
+// 2026 to have it, and was told Up to date. A build made here is of a
+// commit GitHub may not have built yet, and every build published
 // before it is older. Which commit came first only git knows, so GitHub's
-// build is taken only when it is of the channel's newest commit, the one
-// GitHub's git server names, or with no git on this Mac any more GitHub's
-// API: until then the build made here stays. Should neither answer, it
-// stays too. Tim got GitHub's build of the
+// build of another commit is taken only when it is of the channel's
+// newest commit, the one GitHub's git server names, or with no git on
+// this Mac any more GitHub's API: until then the build made here stays.
+// Should neither answer, it stays too. Tim got GitHub's build of the
 // commit before put in its place, which went in when he quit.
 func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool {
 	c.mu.Lock()
@@ -175,7 +179,7 @@ func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool
 	}
 	commit, _ := rel.Metadata["commit"].(string)
 	if sameCommit(commit, running) {
-		return false
+		return true
 	}
 	// With no git to ask on this Mac any more, GitHub's API names the
 	// channel's newest commit, with the token from Settings.

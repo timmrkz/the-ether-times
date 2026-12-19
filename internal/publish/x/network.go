@@ -25,6 +25,15 @@ var _ publish.Network = (*X)(nil)
 func (x *X) Name() string  { return store.PaidX }
 func (x *X) Title() string { return "X" }
 
+// Link is the page of the post id, under x.com/i/status, which X opens
+// under its account, "" for an ID X would not give, see isID.
+func Link(id string) string {
+	if !isID(id) {
+		return ""
+	}
+	return "https://x.com/i/status/" + id
+}
+
 // Fits says whether text is one post as it is, for every account or,
 // long, for one that pays for long posts.
 func (x *X) Fits(text string, long bool) bool { return Count(text) <= most(long) }

@@ -508,6 +508,7 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 		src.App = os.DirFS(exe[:i+len(".app")])
 	}
 	src.Pieced = pieced
+	src.Here = c.here
 	c.cfg = updater.Config{
 		CurrentVersion: c.state.Version,
 		Providers:      []updater.Provider{src},
@@ -626,6 +627,13 @@ func (c *updating) picked() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.state.Picked
+}
+
+// here says the build running was made on this Mac, see updates.Source.Here.
+func (c *updating) here() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state.Here
 }
 
 func (c *updating) seen(l updates.List) {

@@ -80,6 +80,14 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
 	}
+	// A Draft that ends with no drafts no longer counts as worked on
+	// now, see review.Halted.
+	drafted := false
+	defer func() {
+		if !drafted {
+			s.placed(s.review.Halted(brief, id))
+		}
+	}()
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
@@ -101,6 +109,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
+	drafted = true
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
 }
 
@@ -325,7 +334,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 		}
 	}
 	if len(todo) > 0 {
-		s.takenIn(t.Brief, todo)
+		s.takenIn(t.Brief, todo, false)
 	}
 }
 
@@ -577,16 +586,27 @@ func (s *EtherTimes) kitOn() bool {
 	return on
 }
 
+// substackOn says whether the brief goes out on Substack, by Settings.
+func (s *EtherTimes) substackOn() bool {
+	var on bool
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishSubstack) })
+	return on
+}
+
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
 // or now for "". It cannot be taken back, so the window asks first, and
 // sends only the brief its box showed, version, the preview's Version:
 // one that changed since is refused. It is never sent twice, see
-// internal/publish.
+// internal/publish. With Kit and Substack both off, it posts the brief
+// on the social networks switched on alone, now, see
+// publish.PostOnly.
 func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
 	}
-	if !s.kitOn() {
+	kit := s.kitOn()
+	social := !kit && !s.substackOn()
+	if !kit && !social {
 		return review.Preview{}, errKitOff
 	}
 	if _, err := s.open(); err != nil {
@@ -600,6 +620,20 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 			return review.Preview{}, publish.ErrOut
 		}
 		return review.Preview{}, errors.New("there is no brief yet")
+	}
+	if social {
+		// No email place is switched on: the brief goes out on the social
+		// networks alone, now, since nothing runs on a timer.
+		if at != "" {
+			return review.Preview{}, errors.New("a brief posted on social networks alone goes out now, never at a set time")
+		}
+		return s.sent(id, "post", func(ctx context.Context) error {
+			b, err := s.publisher().PostOnly(id, version)
+			if err == nil {
+				s.shareAfter(b)
+			}
+			return err
+		})
 	}
 	var when time.Time
 	if at != "" {
@@ -693,6 +727,25 @@ func (s *EtherTimes) OpenBriefLink(id string) error {
 		return errors.New("the brief is not on the web yet")
 	}
 	return s.openWeb(b.Link)
+}
+
+// OpenThread opens the first post of the brief's thread on network, as
+// people name it, X or Farcaster, read from the brief, never taken from
+// the window, see threadLink.
+func (s *EtherTimes) OpenThread(id, network string) error {
+	b, err := s.store.data.Brief(id)
+	if err != nil {
+		return err
+	}
+	for _, t := range b.Threads {
+		if istore.NetworkTitle(t.Network) != network {
+			continue
+		}
+		if link := threadLink(t); link != "" {
+			return s.openWeb(link)
+		}
+	}
+	return fmt.Errorf("the brief's thread on %s is not out yet", network)
 }
 
 // Substack has no way for an app to post, so with Substack in Settings

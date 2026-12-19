@@ -2067,19 +2067,21 @@ func TestDoneAndWorkOrderEveryList(t *testing.T) {
 			step("Research on x puts it under z", work("x"), "y", "z", "x", "w")
 			step("Done on x puts it under y", r.Accept(brief, "x"), "y", "x", "z", "w")
 			step("Research on a story done leaves it", work("y"), "y", "x", "z", "w")
-			step("Draft again on a story worked on leaves it", work("z"), "y", "x", "z", "w")
-			if all := acts(t, r); len(all) != 4 {
-				t.Errorf("logged %d acts, want 4, the presses that changed something", len(all))
+			step("Draft again on z, worked on, starts it again under the done", work("z"), "y", "x", "z", "w")
+			if all := acts(t, r); len(all) != 5 {
+				t.Errorf("logged %d acts, want 5, the presses that changed something", len(all))
 			}
 			_, err := r.Undo(brief)
+			step("Z takes back the Draft again", err, "y", "x", "z", "w")
+			_, err = r.Undo(brief)
 			step("Z takes back the last Done", err, "y", "z", "x", "w")
 			_, err = r.Undo(brief)
 			step("and Z the Research", err, "y", "z", "w", "x")
 			if s, _ := r.Story(brief, "x"); s.Group != c.group {
 				t.Errorf("x is in %q after Z, want %q", s.Group, c.group)
 			}
-			if st, err := r.Store.Brief(brief); err != nil || st.Stories[1].Worked || !st.Stories[3].Worked {
-				t.Errorf("Z left x worked on %v or took z's mark (%v)", st.Stories[1].Worked, err)
+			if st, err := r.Store.Brief(brief); err != nil || st.Stories[1].Began != 0 || st.Stories[3].Began == 0 {
+				t.Errorf("Z left x worked on (began %d) or took z's mark (%v)", st.Stories[1].Began, err)
 			}
 			_, err = r.Redo(brief)
 			step("Shift Z does the Research again", err, "y", "z", "x", "w")
@@ -2093,12 +2095,14 @@ func TestDoneAndWorkOrderEveryList(t *testing.T) {
 }
 
 // Research and Draft run side by side, so a story whose drafts land
-// first stands first: the drafts landing put it under the lowest story
-// done or finished in its list, over those still worked on, whatever
-// order they were pressed in, as Tim asked on 19 December 2026. A story
-// finished before and pressed again is worked on until its new drafts
-// land. Z takes the place back with the drafts, and a story never
-// pressed keeps its place when its drafts land.
+// first stands first among the work that ran with it, and the latest
+// finished stands over what finished before it began: the drafts
+// landing put it under the lowest story done in its list, or whose
+// drafts landed since its own work began, over those still worked on,
+// as Tim asked on 19 December 2026. A story finished before and pressed
+// again is worked on until its new drafts land. Z takes the place back
+// with the drafts, and a story not worked on keeps its place when
+// drafts land.
 func TestDraftsLandingOrderEveryList(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -2139,29 +2143,105 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 			step("z's drafts land first, over y still at work", r.Redrafted(brief, "z", 1, ""), "d", "z", "y", "w", "x")
 			step("y's land next, under z", r.ResearchDrafted(brief, "y", 1), "d", "z", "y", "w", "x")
 			step("x's drafts, never pressed, leave it", r.Redrafted(brief, "x", 1, ""), "d", "z", "y", "w", "x")
-			step("Research again on z, finished, takes it under y to work again", work("z"), "d", "y", "z", "w", "x")
-			step("Draft again on y goes under z", work("y"), "d", "z", "y", "w", "x")
+			step("Research again on z, finished, leaves it on top under d", work("z"), "d", "z", "y", "w", "x")
+			step("Draft again on y goes under z, worked on", work("y"), "d", "z", "y", "w", "x")
 			step("y's drafts land first, over z still at work", r.Redrafted(brief, "y", 1, ""), "d", "y", "z", "w", "x")
 			step("z's land next, under y", r.ResearchDrafted(brief, "z", 1), "d", "y", "z", "w", "x")
 			step("Research on d, done, leaves it", work("d"), "d", "y", "z", "w", "x")
+			step("Draft on w, at the foot, takes it to the top under d", work("w"), "d", "w", "y", "z", "x")
+			step("w's drafts land, the latest, over y and z finished before", r.Redrafted(brief, "w", 1, ""), "d", "w", "y", "z", "x")
 			_, err := r.Undo(brief)
-			step("Z takes back z's drafts", err, "d", "y", "z", "w", "x")
-			_, err = r.Undo(brief)
-			step("Z takes back y's drafts and place", err, "d", "z", "y", "w", "x")
-			_, err = r.Undo(brief)
-			step("Z takes back the Draft on y", err, "d", "y", "z", "w", "x")
-			b, err := r.Store.Brief(brief)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, s := range b.Stories {
-				if want := s.ID == "y"; s.Finished != want {
-					t.Errorf("%s finished %v, want %v", s.ID, s.Finished, want)
+			step("Z takes back w's drafts", err, "d", "w", "y", "z", "x")
+			running := func(id string) bool {
+				t.Helper()
+				b, err := r.Store.Brief(brief)
+				if err != nil {
+					t.Fatal(err)
 				}
+				i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
+				return b.Stories[i].Began > b.Stories[i].Landed
+			}
+			if !running("w") || running("y") || running("z") {
+				t.Errorf("after Z w running %v, y %v, z %v, want w alone", running("w"), running("y"), running("z"))
+			}
+			_, err = r.Undo(brief)
+			step("Z takes back the Draft on w", err, "d", "y", "z", "w", "x")
+			if running("w") {
+				t.Error("w is still worked on after Z took back the Draft")
 			}
 			_, err = r.Redo(brief)
-			step("Shift Z does the Draft on y again", err, "d", "z", "y", "w", "x")
+			step("Shift Z does the Draft on w again", err, "d", "w", "y", "z", "x")
 		})
+	}
+}
+
+// Research the app runs by itself on a story taken in with no drafts
+// orders Brief as a press does, when it begins and when its drafts
+// land, with no line in the log, so Z still takes back what Tim did.
+// Before, only a press counted, and the first story researched in
+// Tim's 19 December 2026 report stayed at the foot of Brief. Work that
+// ends with no drafts stops counting as worked on, and outside Brief
+// the app moves nothing, since Z gives those lists back whole.
+func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
+	t.Parallel()
+	var ss []store.Story
+	for _, id := range []string{"d", "w", "x", "y", "z"} {
+		ss = append(ss, store.Story{ID: id, State: store.StateBrief})
+	}
+	ss = append(ss, store.Story{ID: "q1", State: store.StateQueued}, store.Story{ID: "q2", State: store.StateQueued})
+	r, brief := briefOf(t, ss...)
+	list := func() []string { return ids(today(t, r, brief).InBrief) }
+	step := func(name string, changed bool, err error, wantChanged bool, want ...string) {
+		t.Helper()
+		if err != nil || changed != wantChanged {
+			t.Fatalf("%s: changed %v, %v, want changed %v", name, changed, err, wantChanged)
+		}
+		if got := list(); !slices.Equal(got, want) {
+			t.Fatalf("%s: Brief is %v, want %v", name, got, want)
+		}
+	}
+	if err := r.Accept(brief, "d"); err != nil {
+		t.Fatal(err)
+	}
+	logged := len(acts(t, r))
+	c, err := r.Began(brief, "z")
+	step("z's research begins", c, err, true, "d", "z", "w", "x", "y")
+	c, err = r.Work(brief, "y")
+	step("Research pressed on y", c, err, true, "d", "z", "y", "w", "x")
+	c, err = r.Began(brief, "x")
+	step("x's research begins", c, err, true, "d", "z", "y", "x", "w")
+	c, err = r.Ended(brief, "x")
+	step("x's drafts land first, over z and y still at work", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "z")
+	step("z's land next, under x", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "z")
+	step("z landing again leaves it", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Began(brief, "d")
+	step("research on d, done, leaves it", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "w")
+	step("w, never begun, stays", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Halted(brief, "y")
+	step("y stopped with no drafts stays", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Halted(brief, "y")
+	step("and stopping again changes nothing", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Work(brief, "w")
+	step("Draft on w goes over y, worked on no more", c, err, true, "d", "w", "x", "z", "y")
+	if got := len(acts(t, r)); got != logged+2 {
+		t.Errorf("logged %d acts after Done, want 2, the presses on y and w", got-logged)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(); !slices.Equal(got, []string{"d", "x", "z", "y", "w"}) {
+		t.Errorf("Z gives Brief %v, want the app's own places kept", got)
+	}
+	queued := ids(today(t, r, brief).Queued)
+	c, err = r.Began(brief, "q2")
+	if err != nil || !c {
+		t.Fatalf("q2's research begins: changed %v, %v", c, err)
+	}
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, queued) {
+		t.Errorf("research beginning in Queued moved it from %v to %v", queued, got)
 	}
 }
 
@@ -2213,7 +2293,7 @@ func TestAMergeKeepsWorkedOn(t *testing.T) {
 			t.Fatal(err)
 		}
 		i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
-		return i >= 0 && b.Stories[i].Worked
+		return i >= 0 && b.Stories[i].Began > b.Stories[i].Landed
 	}
 	if worked("keep") || !worked("gone") {
 		t.Fatalf("before the merge keep worked %v, gone %v", worked("keep"), worked("gone"))

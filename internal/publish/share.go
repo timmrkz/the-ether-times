@@ -56,15 +56,17 @@ var ErrDuplicate = errors.New("the network already has a post that says the same
 // post, one that does not pay for long posts.
 var ErrTooLong = errors.New("the post is longer than the account may post")
 
-// ErrNotDue is a thread asked to post before its email is out: never
-// before the newsletter service took the send, and never before the
-// time it goes.
+// ErrNotDue is a thread asked to post before its brief is out: never
+// before the newsletter service took the send, or PostOnly published it
+// with no email, and never before the time it goes.
 var ErrNotDue = errors.New("the brief's thread is posted once its email went out")
 
 // Shareable says why the threads of the brief id may not be posted now,
 // nil when they may: its email out, or sent now and on its way, see
-// store.Brief.Due, and taken by the newsletter service. Share, and the
-// app before it starts one, ask it, so the rule is one.
+// store.Brief.Due, and its publish line in the decision log, which the
+// newsletter service taking the send writes, or Mark sent, or PostOnly
+// with no email. Share, and the app before it starts one, ask it, so
+// the rule is one.
 func (p *Publisher) Shareable(id string) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -81,6 +83,60 @@ func (p *Publisher) Shareable(id string) error {
 		return fmt.Errorf("%w, and the newsletter service has not taken the email yet", ErrNotDue)
 	}
 	return nil
+}
+
+// ErrNoNetwork is a brief to post on social networks alone with none
+// set up and switched on.
+var ErrNoNetwork = errors.New("no social network is switched on and set up under Publish to in Settings")
+
+// PostOnly publishes the brief id on the social networks alone, with no
+// email, as the user chose on 19 December 2026: a brief is made every
+// day, and each place switched on gets it by its own rules, whether an
+// email goes out or not. want is the Version of the brief the user
+// agreed to, "" for any, as in Send. The brief is marked sent now, its
+// email kept as it would have gone, and its threads frozen as they are,
+// and the act is a line of the decision log as a send is, so Share may
+// post them. It posts nothing itself.
+func (p *Publisher) PostOnly(id, want string) (store.Brief, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	release, err := p.Store.Hold(id)
+	if err != nil {
+		return store.Brief{}, err
+	}
+	defer release()
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	if b.Out() {
+		return b, ErrOut
+	}
+	now := p.Store.Now()
+	post, md, out, err := postAt(p.Store, &b, now)
+	if err != nil {
+		return b, err
+	}
+	if want != "" && Version(post) != want {
+		return b, ErrChanged
+	}
+	threads := p.threadsOf(out)
+	if len(threads) == 0 {
+		return b, ErrNoNetwork
+	}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, NoEmail: true}
+	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
+	// Logged first: a step that fails after it is taken again by the
+	// next press, and the log is never written twice, see logged.
+	if err := p.logged(id, md); err != nil {
+		return b, err
+	}
+	if err := p.step(id, func(b *store.Brief) {
+		b.Step, b.SendAt, b.Sent, b.Threads = store.StepSent, now, sent, threads
+	}); err != nil {
+		return b, err
+	}
+	return p.Store.Brief(id)
 }
 
 // spent is a thread n's budget for the month has no room for.
@@ -117,8 +173,8 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 }
 
 // Share posts the threads of the brief id, once the newsletter service
-// took its send: never before, and never in place of the email, whose
-// step it never touches. A thread is posted a post at a time, each a
+// took its send, or PostOnly published it with no email: never before,
+// and never in place of an email, whose step it never touches. A thread is posted a post at a time, each a
 // reply to the one before. A post is marked asked before its call and
 // gets its ID after, and one asked for with no ID is looked for before
 // it is posted again, so a Share cut off and run again goes on where it

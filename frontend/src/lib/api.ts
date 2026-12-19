@@ -473,6 +473,9 @@ export const api = {
   days: () => call<Day[]>("Days"),
   showBrief: (id: string) => call<Today>("ShowBrief", id),
   openBriefLink: (id: string) => call<void>("OpenBriefLink", id),
+  // The first post of the brief's thread on a network, X or Farcaster,
+  // read from the brief, see store.Thread.Link.
+  openThread: (id: string, network: string) => call<void>("OpenThread", id, network),
   undoAct: () => call<Today>("UndoAct"),
   redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
@@ -1170,18 +1173,22 @@ export interface Preview {
   // How the brief's thread on each social network stands, once the
   // email is on its way or out.
   threads: PreviewThread[];
+  // It went out on the social networks alone, with no email.
+  no_email: boolean;
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;
 }
 
 // The brief's thread on one network, see review.PreviewThread: each post
-// by its first line, why posting stopped, and whether it is posting now.
+// by its first line, why posting stopped, whether it is posting now, and
+// the page of its first post once that is out.
 export interface PreviewThread {
   network: string;
   posts: { line: string; posted: boolean }[];
   failed: string;
   posting: boolean;
+  link: string;
 }
 
 // How Mark sent ended: the preview after it, and why the post was not

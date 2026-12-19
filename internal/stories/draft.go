@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/store"
 )
 
@@ -493,10 +494,10 @@ func ParseDrafts(answer string, words int) ([]store.Draft, error) {
 		if d.Headline == nil || d.Blurb == nil {
 			return nil, errors.New("it left out a part of a draft")
 		}
-		h := strings.TrimRight(Uncited(oneLine(*d.Headline)), ".")
+		h := num.TextInK(strings.TrimRight(Uncited(oneLine(*d.Headline)), "."))
 		// Footnotes come off first, so a count of words they stood
 		// after, "(40 words) (2)", is at the end when it is looked for.
-		b := uncounted(Uncited(oneLine(*d.Blurb)))
+		b := num.TextInK(uncounted(Uncited(oneLine(*d.Blurb))))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle

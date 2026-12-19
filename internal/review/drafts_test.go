@@ -54,7 +54,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 			if err := r.Edit(brief, "a", "Mi", "As"); err != nil {
 				return err
 			}
-			if err := r.Edit(brief, "a", " Mine ", "As I\ntyped it."); err != nil {
+			if err := r.Edit(brief, "a", " Mine\n", " As  I\r\n\n\n typed it.\n"); err != nil {
 				return err
 			}
 			return r.EditDone(brief, "a")
@@ -105,7 +105,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 		t.Errorf("the redraft's line does not say what Tim asked: %+v", redraft)
 	}
 	st, _ := r.Story(brief, "a")
-	if len(st.Cards) != 3 || st.Cards[0].N != -1 || st.Cards[0].Headline != "Mine" || st.Cards[0].Blurb != "As I typed it." || st.Cards[1].N != 2 || !st.Cards[1].Picked {
+	if len(st.Cards) != 3 || st.Cards[0].N != -1 || st.Cards[0].Headline != "Mine" || st.Cards[0].Blurb != "As I\n\ntyped it." || st.Cards[1].N != 2 || !st.Cards[1].Picked {
 		t.Errorf("cards %+v, want Tim's own first, then the redraft's round with its first picked", st.Cards)
 	}
 	if st.Cards[1].Asked != "shorter" || st.Headline != "Three" {
@@ -399,8 +399,16 @@ func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := r.Preview(brief)
-	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 {
-		t.Errorf("the sent brief's preview %q, %q, %d findings, err %v", p.Title, p.HTML, len(p.Findings), err)
+	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 || p.NoEmail {
+		t.Errorf("the sent brief's preview %q, %q, %d findings, no email %v, err %v", p.Title, p.HTML, len(p.Findings), p.NoEmail, err)
+	}
+	// One that went out on the social networks alone says so, whatever
+	// Settings switches on since.
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Sent.NoEmail = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := r.Preview(brief); err != nil || !p.NoEmail || !p.Places.Kit {
+		t.Errorf("a brief posted alone previews with no email %v, Kit on %v, err %v", p.NoEmail, p.Places.Kit, err)
 	}
 }
 

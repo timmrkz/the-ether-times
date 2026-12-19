@@ -23,7 +23,8 @@
 // rule of the order is stories.Order, only adding on top and taking
 // out, and a story moved into Queued or Rejected goes on top of it,
 // arrived. Done, Research and Draft put a story under the stories done
-// or worked on in its list, under. See
+// or worked on now in its list, and its drafts landing under those done
+// or finished since its work began, under and landed. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
@@ -150,14 +151,12 @@ type mark struct {
 	// beside every State. A line written before it had none: there
 	// StateAccept alone was done.
 	Done *bool `json:"done,omitempty"`
-	// Worked is Research or Draft pressed on the story, see
-	// store.Story.Worked.
-	Worked *bool `json:"worked,omitempty"`
-	// Finished is the drafts of a press landing, see
-	// store.Story.Finished.
-	Finished *bool   `json:"finished,omitempty"`
-	At       *int    `json:"at,omitempty"`
-	Note     *string `json:"note,omitempty"`
+	// Began and Landed are when the work on the story began and when
+	// its drafts landed, see store.Story.Began.
+	Began  *int64  `json:"began,omitempty"`
+	Landed *int64  `json:"landed,omitempty"`
+	At     *int    `json:"at,omitempty"`
+	Note   *string `json:"note,omitempty"`
 	// The drafts: the round shown, the draft picked, whether Tim's own
 	// wording goes in instead, and his wording.
 	Round  *int      `json:"round,omitempty"`
@@ -176,7 +175,7 @@ type mark struct {
 	Hand *handMark `json:"hand,omitempty"`
 	// Into is the order of the list outside the brief an act moved the
 	// story into, which puts it on top, see arrived, or placed it in,
-	// under the stories done or worked on, see under. A line written
+	// under the stories done or worked on now, see under. A line written
 	// before 17 December 2026 has none.
 	Into *handMark `json:"into,omitempty"`
 	// Split is an item taken out of a story into the story the act
@@ -314,11 +313,11 @@ func apply(b *store.Brief, id string, m mark) error {
 	if m.Done != nil {
 		s.Done = *m.Done
 	}
-	if m.Worked != nil {
-		s.Worked = *m.Worked
+	if m.Began != nil {
+		s.Began = *m.Began
 	}
-	if m.Finished != nil {
-		s.Finished = *m.Finished
+	if m.Landed != nil {
+		s.Landed = *m.Landed
 	}
 	if m.Note != nil {
 		s.Note = *m.Note
@@ -462,7 +461,9 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 func forgetsUndone(act string) bool { return !appAct(act) }
 
 // appAct says the act is the app's own, not Tim's.
-func appAct(act string) bool { return act == store.ActAutoQueue || act == store.ActAutoUnqueue }
+func appAct(act string) bool {
+	return act == store.ActAutoQueue || act == store.ActAutoUnqueue || act == store.ActAutoTakeIn
+}
 
 // Accept marks the story done and leaves it in its list, Brief, Queued
 // or Rejected, since Done is Tim's own mark and says nothing of where a
@@ -529,13 +530,11 @@ func missed(s store.Story) bool {
 // changed anything. It marks the story worked on and leaves it in its
 // list, Brief, Queued or Rejected, as Tim chose on 19 December 2026,
 // when a press there stopped taking a story into the brief. It puts the
-// story under the lowest story done, finished or worked on in its list,
-// or on top of the list when none is, so what he worked on stands under
-// what he marked done, in the order he pressed, see under. Every press
-// does, a story finished before too, which is worked on again until its
-// new drafts land, see landed, as he asked the same day: work runs side
-// by side, so what finishes first must stand first. A story done keeps
-// its place.
+// story under the lowest story done or worked on now in its list, or on
+// top of the list when none is, so the work he starts stands under what
+// he marked done, at the top, in the order he pressed, see under, as he
+// asked the same day. Every press does, a story worked on before too. A
+// story done keeps its place.
 func (r *Review) Work(brief, id string) (bool, error) {
 	changed := false
 	err := r.act(brief, id, ptr(store.ActWork), func(b *store.Brief, s *store.Story) (mark, mark, error) {
@@ -543,14 +542,90 @@ func (r *Review) Work(brief, id string) (bool, error) {
 		if s.Done {
 			return before, before, nil
 		}
-		before.Worked, before.Finished = ptr(s.Worked), ptr(s.Finished)
-		was, now := under(b, s, worked)
-		s.Worked, s.Finished = true, false
+		before.Began = ptr(s.Began)
+		was, now := under(b, s, busy)
+		s.Began = tick(b)
 		after := stand(b, s)
-		after.Worked, after.Finished = ptr(true), ptr(false)
+		after.Began = ptr(s.Began)
 		before.Into, after.Into = was, now
 		changed = true
 		return before, after, nil
+	})
+	return changed, err
+}
+
+// Began marks a story the app researches by itself, one taken into the
+// brief with no drafts, worked on once its research begins, and puts
+// it under the stories done and those worked on now, as Research
+// pressed would, see Work, since what Tim sees on the list is the same
+// work. It is no act, as its drafts are none: Z goes on taking back
+// what he did, and the taking in. So it moves a story in the brief
+// alone, whose order keeps each act's own place, see apply: in Queued
+// and Rejected, Z gives a list back whole as an act left it, and would
+// take a place the log never held. It says whether it changed anything.
+// A story done keeps its place.
+func (r *Review) Began(brief, id string) (bool, error) {
+	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
+		if s.Done {
+			return false
+		}
+		if Group(*s) == GroupBrief {
+			under(b, s, busy)
+		}
+		s.Began = tick(b)
+		return true
+	})
+}
+
+// Ended marks the drafts of a story the app researched by itself
+// landed, and puts it as landed does, as Tim asked on 19 December 2026
+// when the first story researched stayed at the foot of Brief. It is
+// no act, see Began, and says whether it changed anything.
+func (r *Review) Ended(brief, id string) (bool, error) {
+	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
+		if !running(*s) || s.Done {
+			return false
+		}
+		if Group(*s) != GroupBrief {
+			s.Landed = tick(b)
+			return true
+		}
+		var before, after mark
+		landed(b, s, &before, &after)
+		return true
+	})
+}
+
+// Halted marks a story no longer worked on whose work ended with no
+// drafts, stopped, failed, or ended by Z taking back its taking in, so
+// the next story worked on in its list goes over it, not under it. It
+// stays where it stands. It is no act, and says whether it changed
+// anything.
+func (r *Review) Halted(brief, id string) (bool, error) {
+	return r.placed(brief, id, func(_ *store.Brief, s *store.Story) bool {
+		if !running(*s) {
+			return false
+		}
+		s.Began = s.Landed
+		return true
+	})
+}
+
+// placed changes the place of story id of brief by change, which says
+// whether it did, with no line in the log.
+func (r *Review) placed(brief, id string, change func(b *store.Brief, s *store.Story) bool) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	changed := false
+	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if changed = change(b, s); changed {
+			stories.Order(b)
+		}
+		return nil
 	})
 	return changed, err
 }
@@ -1024,7 +1099,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActWork:
+		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActWork:
 		return true
 	}
 	return false
@@ -1275,37 +1350,49 @@ func arrived(b *store.Brief, id, from string, hands map[string][]string, before,
 	return before, after
 }
 
-// done says Tim marked the story done, finished that he did or that the
-// drafts of a Research or Draft he pressed landed, and worked that he
-// did either or pressed Research or Draft on it: what Done, the drafts
-// landing and Work put a story under, see under.
-func done(s store.Story) bool     { return s.Done }
-func finished(s store.Story) bool { return s.Done || s.Finished }
-func worked(s store.Story) bool   { return s.Done || s.Worked || s.Finished }
+// done says Tim marked the story done, running that it is worked on
+// now, its work begun after its drafts last landed, and busy either:
+// what Done and Work put a story under, see under.
+func done(s store.Story) bool    { return s.Done }
+func running(s store.Story) bool { return s.Began > s.Landed }
+func busy(s store.Story) bool    { return s.Done || running(s) }
 
-// landed puts a story Tim pressed Research or Draft on under the lowest
-// story done or finished in its list, once the drafts of that press
-// land, as he asked on 19 December 2026: work runs side by side, so what
-// finishes first stands first, over the stories still worked on. It
-// keeps that in the marks of the act that shows the drafts, so Z takes
-// the place back with them. A story done keeps its place, and so does
-// one he never pressed, taken in and drafted by itself, and one whose
-// drafts landed already, since the press that started them.
+// tick is the next step of the work on the stories of b, see
+// store.Story.Began.
+func tick(b *store.Brief) int64 {
+	var n int64
+	for _, s := range b.Stories {
+		n = max(n, s.Began, s.Landed)
+	}
+	return n + 1
+}
+
+// landed puts a story worked on under the lowest story done in its
+// list, or whose drafts landed since its own work began, once its own
+// drafts land, as Tim asked on 19 December 2026: what finishes first of
+// the work that ran together stands first, over the stories still
+// worked on, and what finished before it began stands under it, so
+// the latest work stands on top. It keeps that in the marks of the act
+// that shows the drafts, so Z takes the place back with them. A story
+// done keeps its place, and so does one not worked on now: one taken
+// in and drafted by a run that never began, see Began.
 func landed(b *store.Brief, s *store.Story, before, after *mark) {
-	if !s.Worked || s.Done || s.Finished {
+	if !running(*s) || s.Done {
 		return
 	}
-	before.At = ptr(place(b, s.ID))
-	before.Into, after.Into = under(b, s, finished)
-	s.Finished = true
-	after.At = ptr(place(b, s.ID))
-	before.Finished, after.Finished = ptr(false), ptr(true)
+	since := s.Began
+	before.At, before.Landed = ptr(place(b, s.ID)), ptr(s.Landed)
+	before.Into, after.Into = under(b, s, func(o store.Story) bool {
+		return o.Done || !running(o) && o.Landed > since
+	})
+	s.Landed = tick(b)
+	after.At, after.Landed = ptr(place(b, s.ID)), ptr(s.Landed)
 }
 
 // under puts the story s under the lowest story of its list that over
 // says, or on top of the list when none does, as Done, Research and
 // Draft put a story, so the stories Tim marked done stand first and the
-// ones he worked on under them, each in the order he pressed, in every
+// ones worked on now under them, each in the order he pressed, in every
 // list alike, as he asked on 19 December 2026. Only the press moves a
 // story: a drag after it stands. In the brief it moves in the brief's
 // order, which the act's At marks. In Queued and Rejected it moves in

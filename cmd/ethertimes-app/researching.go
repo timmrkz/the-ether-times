@@ -41,17 +41,19 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	}
 	ctx, done := s.redrafts.begin(brief, id, false)
 	defer done()
-	return s.research(ctx, brief, id, e, true)
+	return s.research(ctx, brief, id, e, true, false)
 }
 
 // research researches the story id of brief and drafts it from what it
 // found, in ctx, which the caller began, see redrafts.begin, for
-// Research, pressed, and for a story taken into the brief, see takenIn. The window hears how far it has come, and when it ends.
+// Research, pressed, and for a story taken into the brief, see takenIn,
+// behind the work Tim started when the app took it in, see takeBehind.
+// The window hears how far it has come, and when it ends.
 // The drafts of a pressed research are Tim's act, which Undo takes back
 // with what research found. A story taken in gets its first drafts with
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
 // taking back what Tim did, not work that ended meanwhile.
-func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
+func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, pressed, behind bool) (review.Today, error) {
 	// A story of Tim's own with an empty note is said at once, before
 	// it is taken in or waits its turn: it failed only after both, once
 	// after 26 minutes in line, issue 192. Read again once its turn came.
@@ -59,13 +61,21 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	// Research pressed puts the story among those worked on, in the list
-	// it is in, see review.Work. Research of a story taken in is no
-	// press of Tim's and leaves it where it is.
+	// it is in, see review.Work. Research of a story taken in does once
+	// its turn begins, with no act, see review.Began.
 	if pressed {
 		if err := s.work(brief, id); err != nil {
 			return review.Today{}, err
 		}
 	}
+	// Work that ends with no drafts, stopped, failed or ended by Z, no
+	// longer counts as worked on now, see review.Halted.
+	drafted := false
+	defer func() {
+		if !drafted {
+			s.placed(s.review.Halted(brief, id))
+		}
+	}()
 	// As many researches at once as the model answers asks at once, see
 	// researchRoom: more would each wait behind the others' asks and all
 	// end late. A run waiting its turn shows its place in the line, and
@@ -85,13 +95,20 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
-	given, err := s.researchTurn.take(ctx, func(place int) {
+	take := s.researchTurn.take
+	if behind {
+		take = s.researchTurn.takeBehind
+	}
+	given, err := take(ctx, func(place int) {
 		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size()})
 	})
 	if err != nil {
 		return s.stoppedToday()
 	}
 	defer given()
+	if !pressed {
+		s.placed(s.review.Began(brief, id))
+	}
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
@@ -203,7 +220,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}
 	draft(1)
+	drafted = true
 	if !pressed {
+		// Its drafts landing place it with no act, see review.Ended, so
+		// showing them after changes nothing more and logs no act either.
+		s.placed(s.review.Ended(brief, id))
 		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}
 	return s.worked(s.review.ResearchDrafted(brief, id, round))
@@ -212,7 +233,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 // turn lets as many pieces of work run at once as room says, one when
 // it is nil, the rest waiting theirs in the order they came, each told
 // its place in the line as it changes, so Today shows where every story
-// waits, as Tim asked on 17 December 2026. Its zero value is ready.
+// waits, as Tim asked on 17 December 2026. Work Tim started goes ahead
+// of the app's own that waits, see takeBehind. Its zero value is ready.
 type turn struct {
 	mu sync.Mutex
 	// room is how many may run at once, read as each takes the turn, so
@@ -233,6 +255,8 @@ type turn struct {
 type waiter struct {
 	ready chan struct{}
 	place func(int)
+	// behind is the app's own work, which Tim's goes ahead of.
+	behind bool
 }
 
 // take waits for the turn, telling place where it stands in the line
@@ -241,15 +265,37 @@ type waiter struct {
 // behind it moves up. The places are told under the turn's lock, so
 // they never reach the window out of order.
 func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
+	return t.takeAs(ctx, place, false)
+}
+
+// takeBehind is take for the app's own work, the research of the
+// stories it took into the brief after a Collect: work Tim starts while
+// it waits goes ahead of it, so his Research and the stories he takes
+// in never wait behind the app's picks, only behind what already runs.
+func (t *turn) takeBehind(ctx context.Context, place func(int)) (func(), error) {
+	return t.takeAs(ctx, place, true)
+}
+
+func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func(), error) {
 	t.mu.Lock()
 	if t.held < t.roomNow() && len(t.line) == 0 {
 		t.held++
 		t.mu.Unlock()
 		return t.give, nil
 	}
-	w := &waiter{ready: make(chan struct{}), place: place}
-	t.line = append(t.line, w)
-	place(len(t.line))
+	w := &waiter{ready: make(chan struct{}), place: place, behind: behind}
+	at := len(t.line)
+	if !behind {
+		if i := slices.IndexFunc(t.line, func(o *waiter) bool { return o.behind }); i >= 0 {
+			at = i
+		}
+	}
+	t.line = slices.Insert(t.line, at, w)
+	if at == len(t.line)-1 {
+		place(len(t.line))
+	} else {
+		t.moved()
+	}
 	// A room that grew lets the line in, from its first.
 	t.pump()
 	t.mu.Unlock()
@@ -344,12 +390,13 @@ func (t *turn) moved() {
 
 // takenIn researches the stories an act took into the brief with no
 // drafts, each once, and drafts them from what it found, as Tim asked on
-// 15 December 2026: a story taken in is researched, whether by Research
-// or by a drag, A or a pull in. Each runs on its own goroutine, behind a
-// recover, and waits its turn, see research. One that fails says why in
+// 15 December 2026: a story taken in is researched, whether by Research,
+// a drag, A or a pull in, or by the app after a Collect, byApp, whose
+// research waits behind Tim's, see takeBehind. Each runs on its own
+// goroutine, behind a recover, and waits its turn, see research. One that fails says why in
 // a toast, and Research or Draft on its pane, or the next collection,
 // drafts it.
-func (s *EtherTimes) takenIn(brief string, ids []string) {
+func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 	e := s.editor()
 	if e.Model == nil {
 		return
@@ -374,7 +421,7 @@ func (s *EtherTimes) takenIn(brief string, ids []string) {
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(ctx, brief, id, e, false); err != nil {
+			if _, err := s.research(ctx, brief, id, e, false, byApp); err != nil {
 				failed(err.Error())
 			}
 		})
@@ -631,6 +678,19 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 		return research.Page{}, err
 	}
 	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links}, nil
+}
+
+// placed tells the window a place the app gave a story by itself, see
+// review.Began, and logs a place that could not be kept: the research
+// goes on, and only the order of the list is off.
+func (s *EtherTimes) placed(changed bool, err error) {
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the place of a story researched by itself could not be kept")
+		return
+	}
+	if changed {
+		s.storiesChanged()
+	}
 }
 
 // work is Research or Draft pressed on the story id of brief, which puts

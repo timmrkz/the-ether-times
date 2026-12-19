@@ -128,7 +128,12 @@ a new account, and whether Neynar casts a long text by itself, is seen
 on the first brief. A cast refused for either says so in the thread's
 line under Publish, with Post again, beside X's when both stopped.
 
-Casts still go out only after the email, as X's posts do. With Kit
-left and Substack off, nothing would reach Farcaster. Social places
-that go out without an email are a question for the user, kept as an
-issue.
+## Later: social networks with no email
+
+On 19 December 2026 the user made it plain that each place switched on
+gets the brief, whether an email goes out or not. So with Kit and
+Substack both off, Publish posts the brief on the social networks
+alone, now, through `publish.PostOnly`, beside `Send` and `MarkSent`:
+the brief is marked sent with no email, `Email.NoEmail`, its publish
+line logged once and its threads frozen, and `Share` posts them by the
+same rules.

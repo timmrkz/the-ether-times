@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/store"
 )
 
@@ -80,6 +81,10 @@ const (
 	RuleRecord    = "record"
 	RuleMove      = "move"
 	RuleYear      = "year"
+	// RuleMonth and RuleQuarter are a move over a calendar month or
+	// quarter, told on its last day, see calendarMove.
+	RuleMonth   = "month"
+	RuleQuarter = "quarter"
 	// RuleWeek is no rule a series breaks: the move of its last week, the
 	// largest of a walk that found nothing standing out, which the walk
 	// brings so every collection has a number for the judge to weigh, as
@@ -140,6 +145,10 @@ type rules struct {
 	// stands out most, so a day's crash is not hidden by a month's fall
 	// told days before.
 	everySpan bool
+	// calendar weighs too, on the last day of a calendar month or
+	// quarter, its move from the last day of the one before, as Tim
+	// asked of prices on 18 December 2026, spans "to a quarter".
+	calendar bool
 }
 
 // dashboard is how the rules read a dashboard's numbers, and prices how
@@ -147,7 +156,7 @@ type rules struct {
 // record 2026-12-18-prices-read-from-exchanges.md.
 var (
 	dashboard = rules{spans: []int{7, 30}}
-	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true}
+	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true, calendar: true}
 )
 
 // Finding is what stands out in a series on one day.
@@ -337,7 +346,50 @@ func moveOn(s store.Series, i int, r rules) (Finding, bool) {
 			best, most, found = f, x, true
 		}
 	}
+	if !r.calendar {
+		return best, found
+	}
+	for _, rule := range []string{RuleMonth, RuleQuarter} {
+		f, ok := calendarMove(s, i, rule)
+		if !ok {
+			continue
+		}
+		f.Series, f.rules = s, r
+		if x := f.stands(0); !found || x > most {
+			best, most, found = f, x, true
+		}
+	}
 	return best, found
+}
+
+// calendarMove is the move of s over the calendar month, or quarter, by
+// rule, that day i is the last of: from the close of the last day of the
+// one before, leastMove or more.
+func calendarMove(s store.Series, i int, rule string) (Finding, bool) {
+	start, ok := periodStart(s.Day(i), rule)
+	if !ok {
+		return Finding{}, false
+	}
+	days := int(s.Day(i).Sub(start)/(24*time.Hour)) + 1
+	c, ok := change(s.Values, i, days)
+	if !ok || math.Abs(c) < leastMove {
+		return Finding{}, false
+	}
+	return Finding{Rule: rule, At: i, Up: c > 0, Change: c, Days: days}, true
+}
+
+// periodStart is the first day of the calendar month, or quarter, by
+// rule, whose last day is d, and false when d is no such last day.
+func periodStart(d time.Time, rule string) (time.Time, bool) {
+	next := d.AddDate(0, 0, 1)
+	months := 1
+	if rule == RuleQuarter {
+		months = 3
+	}
+	if next.Day() != 1 || (next.Month()-1)%time.Month(months) != 0 {
+		return time.Time{}, false
+	}
+	return next.AddDate(0, -months, 0), true
 }
 
 // moveIn says the same move, over the same span and the same way, was
@@ -490,7 +542,10 @@ func (f Finding) stands(floor float64) float64 {
 	switch f.Rule {
 	case RuleMilestone, RuleYear:
 		rare = 1.0 / year
-	case RuleMove, RuleWeek:
+	case RuleMove, RuleWeek, RuleMonth, RuleQuarter:
+		// A calendar month or quarter is held against every span of
+		// its days before, not only the months or quarters, so it is
+		// as rare as a rolling move would be.
 		moved = min(math.Abs(f.Change), 1)
 		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
 		if of < historyLeast {
@@ -579,6 +634,12 @@ func (f Finding) title(name string) string {
 			way = "down"
 		}
 		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), spanName(f.Days))
+	case RuleMonth, RuleQuarter:
+		way := "up"
+		if !f.Up {
+			way = "down"
+		}
+		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), periodName(f.Day, f.Rule))
 	}
 	if f.Up {
 		return fmt.Sprintf("%s at its highest in a year, %s", name, amount(v, unit))
@@ -600,6 +661,11 @@ func (f Finding) text(name string) string {
 			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))
 		}
 	}
+	calendar := f.Rule == RuleMonth || f.Rule == RuleQuarter
+	if c, ok := change(v, i, f.Days); calendar && ok {
+		end := f.Series.Day(i - f.Days)
+		fmt.Fprintf(&b, " On %s, the end of %s: %s, %s.", end.Format("2 January 2006"), periodName(end, f.Rule), amount(v[i-f.Days], unit), signed(c))
+	}
 	if since, ok := last(v, i, f.Up); ok && i-since >= sinceLeast {
 		way := "highest"
 		if !f.Up {
@@ -609,7 +675,7 @@ func (f Finding) text(name string) string {
 	}
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
 	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
-	if f.Rule == RuleMove || f.Rule == RuleWeek {
+	if f.Rule == RuleMove || f.Rule == RuleWeek || calendar {
 		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
 		what := "move"
 		switch {
@@ -648,6 +714,15 @@ func beforeName(days int) string {
 	return fmt.Sprintf("%d days before", days)
 }
 
+// periodName names the calendar month, or quarter, by rule, that d is
+// in: "November 2026" or "Q4 2026".
+func periodName(d time.Time, rule string) string {
+	if rule == RuleQuarter {
+		return fmt.Sprintf("Q%d %d", (d.Month()-1)/3+1, d.Year())
+	}
+	return d.Format("January 2006")
+}
+
 func spanName(days int) string {
 	for _, m := range moves {
 		if m.days == days {
@@ -658,11 +733,13 @@ func spanName(days int) string {
 }
 
 // amount says x in its unit, in words a reader takes in at once:
-// $129.6 billion, 1.42 million.
+// $129.6 billion, 1.42 million, and a number in the hundreds of
+// thousands to the nearest thousand with a k, 335k, see num.InK.
 func amount(x float64, unit string) string {
 	if unit == Price {
 		return price(x)
 	}
+	x = math.Round(x)
 	sign := ""
 	if unit == USD {
 		sign = "$"
@@ -671,11 +748,16 @@ func amount(x float64, unit string) string {
 		at   float64
 		name string
 	}{{1e12, "trillion"}, {1e9, "billion"}, {1e6, "million"}} {
-		if math.Abs(x) >= s.at {
+		// From where three figures round up to it, so 999,600 is 1
+		// million and never 1,000k or 999,600.
+		if math.Abs(x) >= s.at*0.9995 {
 			return sign + trim(x/s.at) + " " + s.name
 		}
 	}
-	return sign + thousands(math.Round(x))
+	if k, ok := num.InK(x); ok {
+		return sign + k
+	}
+	return sign + thousands(x)
 }
 
 // price says a price in dollars to the cent, $2,931.50, and one under a

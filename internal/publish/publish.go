@@ -85,8 +85,9 @@ type Publisher struct {
 	Store   *store.Store
 	Service Service
 	// Networks are the social networks the app is signed in to now, the
-	// brief told on each as a thread once its email went out, see
-	// Share, and Budgets each one's month, by its name. nil for none.
+	// brief told on each as a thread once its email went out, or once
+	// PostOnly published it with no email, see Share, and Budgets each
+	// one's month, by its name. nil for none.
 	Networks func() []Network
 	Budgets  func(api string) Budget
 	// Posted hears that a post of the brief id's thread got its ID, so

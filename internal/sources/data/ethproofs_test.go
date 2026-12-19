@@ -45,9 +45,9 @@ func TestEthproofsTellsWhichTeamsMakeTheMostProofs(t *testing.T) {
 	}
 	for title, want := range map[string]struct{ url, text string }{
 		"MatterLabs passes ZisK to lead proofs of Ethereum blocks": {"https://ethproofs.org/teams/matter-labs",
-			"MatterLabs: 145,119 in the last 7 days, 1st of 7 teams on the board. In the 7 days before: 50,202, 3rd."},
+			"MatterLabs: 145k in the last 7 days, 1st of 7 teams on the board. In the 7 days before: 50,202, 3rd."},
 		"Aligned enters the top 10 of proofs of Ethereum blocks": {"https://ethproofs.org/teams/aligned",
-			"Aligned: 100,167 in the last 7 days, 2nd of 7 teams on the board. In the 7 days before it was not on the board."},
+			"Aligned: 100k in the last 7 days, 2nd of 7 teams on the board. In the 7 days before it was not on the board."},
 	} {
 		it, ok := found[title]
 		if !ok {

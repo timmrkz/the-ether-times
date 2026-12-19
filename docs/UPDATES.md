@@ -982,8 +982,11 @@ channel's newest commit by itself, holds it ready and offers
   user's caches, `~/Library/Caches/The Ether Times/source`, one commit
   fetched at a time. `make app` is stamped as `builds.yml` stamps it,
   with `BUILD_HERE=1` beside, so the build has GitHub's version of that
-  commit. When GitHub's build of it comes, the app already runs it and
-  downloads nothing. And in the mode from GitHub, a build made here is
+  commit. While the app builds here, it does not look at GitHub's
+  builds at all. In the mode from GitHub, a build made
+  here is replaced by GitHub's build of the same commit, signed with the
+  Developer ID, so macOS keeps the app's permissions, as the user asked
+  on 19 December 2026, `updates.Source.Here`. Of another commit it is
   replaced only by GitHub's build of the channel's newest commit, as git
   names it, since every build an entry names before that is older. The
   first build takes a few minutes, llama-server included. After it make
@@ -999,7 +1002,15 @@ channel's newest commit by itself, holds it ready and offers
   `cmd/ethertimes-app/updates.go`. make runs in a process group of its own, so
   its compilers and npm end with it, through `engine/tool`'s runner,
   at a lower priority than the work the user waits on. One build at a
-  time uses the copy.
+  time uses the copy, git's own tidying with gc included, which runs
+  in the foreground. A git that is stopped is killed and leaves its
+  lock files in the copy, `index.lock` or `shallow.lock`, and git stops
+  on any it finds. So each build clears the locks in the copy's `.git`
+  before it fetches. When git still fails in the copy, and the build
+  was not called off, the copy's `.git` is made again and the commit
+  fetched once more, while what was checked out and built stays. So
+  nothing a git left there, after a stop, a crash or a power cut, stops
+  every build after it.
 - **It goes in the way a download does.** The bundle is staged beside the
   app in a folder `ethertimes-build-*`, which the step that puts a build
   in place takes as it takes Wails' `wails-update-*`, with the same trial.

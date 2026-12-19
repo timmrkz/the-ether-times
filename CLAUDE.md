@@ -688,7 +688,9 @@ messages, pull request text, code comments and chat replies.
   place switched on under Publish to in Settings, a tile each, as the
   user chose on 18 December 2026. Substack lets no app post, so with it
   on a copy button shows on the subject and the email while the pointer
-  is on them, and with Kit off Publish marks the brief sent. The space bar marks the story open done, and pressed again
+  is on them, and with Kit off Publish marks the brief sent. With no
+  place that emails switched on, Publish posts the brief now on the
+  social networks alone, as the user chose on 19 December 2026. The space bar marks the story open done, and pressed again
   takes the mark off and leaves the story where it is. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
@@ -696,12 +698,17 @@ messages, pull request text, code comments and chat replies.
   done unless it was done already. Done, Research and Draft never move
   a story to another list, and in every list Done puts it under the
   lowest story done, or on top, and Research or Draft under the lowest
-  done or worked on, as the user chose on 19 December 2026. When the
-  drafts of that Research or Draft land, the story goes under the
-  lowest story done or finished, over those still worked on, so what
-  finishes first stands first, as the user asked the same day. Every
+  done or worked on now, as the user chose on 19 December 2026. When
+  the drafts of that Research or Draft land, the story goes under the
+  lowest story done or finished since its work began, over those still
+  worked on, so the latest finished stands first, and of work run
+  together what finished first, as the user asked the same day. Every
   press does this again, on a story finished before too, and only a
-  story done keeps its place. Research on the
+  story done keeps its place. Work that ends with no drafts, stopped
+  or failed, no longer counts as worked on. Research the app runs by
+  itself on a story taken in places it in Brief the same way when its
+  turn begins and when its drafts land, with no act, as the user asked
+  on 19 December 2026. Research on the
   pane, or S, reads further than the story's items, the note its first
   question, keeps what it found on the story and drafts it from that.
   A story taken into the brief with no drafts
@@ -754,8 +761,11 @@ messages, pull request text, code comments and chat replies.
   with each other and judged only once taken up, as the user chose on
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
-  Nothing is in the brief until the user takes it in, as they chose on
-  15 December 2026, when the simulations were removed. The pane shows nothing of what the model made of a story, as
+  After each Collect the app takes the news the judge scored best into
+  the brief, the best on top, up to the least Settings asks for, and Z
+  takes each back, the lowest first, as the user chose on 19 December
+  2026. Their research waits behind the user's own.
+  Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or C, adds a story of the user's own: its
   note is what Draft writes it from, its links are its sources, and
