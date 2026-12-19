@@ -181,6 +181,7 @@ const editorSettings = [
   { key: "publish_kit", value: !location.search.includes("substack"), description: "Publish emails every subscriber through Kit", kind: "switch", group: "publish" },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
+  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", kind: "switch", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
@@ -569,6 +570,41 @@ const previewListeners = new Set<(ev: unknown) => void>();
 // stubOn says whether a switch of Settings is on.
 const stubOn = (key: string) => editorSettings.find((e) => e.key === key)?.value === true;
 
+// The brief's thread on X, once it went out: ?xstopped, a thread X
+// stopped at its fourth post, and ?xwaits, one never posted, a brief
+// scheduled. Post again posts one post every 400 ms.
+const stubThread = {
+  on: location.search.includes("xstopped") || location.search.includes("xwaits"),
+  posted: location.search.includes("xstopped") ? 3 : 0,
+  failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post again." : "",
+  posting: false,
+};
+function stubThreads(title: string, lines: string[]) {
+  if (!stubThread.on || (stubBrief.step !== "sent" && stubBrief.step !== "sending")) return [];
+  const all = [title, ...lines];
+  return [
+    {
+      network: "X",
+      posts: all.map((line, i) => ({ line, posted: i < stubThread.posted })),
+      failed: stubThread.failed,
+      posting: stubThread.posting,
+    },
+  ];
+}
+function stubPostAgain() {
+  if (stubThread.posting) return;
+  stubThread.posting = true;
+  stubThread.failed = "";
+  const total = todayNow().in_brief.length + 1;
+  const tick = () => {
+    stubThread.posted++;
+    stubThread.posting = stubThread.posted < total;
+    const p = stubPreview();
+    previewListeners.forEach((fn) => fn({ data: p }));
+    if (stubThread.posting) setTimeout(tick, 400);
+  };
+  setTimeout(tick, 400);
+}
 function stubPreview() {
   const t = todayNow();
   const rows = t.in_brief;
@@ -622,7 +658,11 @@ function stubPreview() {
     step: stubBrief.step,
     link: stubBrief.link,
     // The places Publish sends to, as Settings' tiles switch them.
-    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack") },
+    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting") },
+    threads: stubThreads(
+      title,
+      rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
+    ),
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -992,6 +1032,10 @@ const Answers = {
         stubBrief.sentAt = new Date().toISOString();
         stubBrief.link = location.search.includes("onfeed") ? "https://theethertimes.substack.com/p/the-ether-times-12" : "";
         return { preview: stubPreview(), missing: "" };
+      case "PostAgain":
+        if (stubBrief.step !== "sent" && stubBrief.step !== "sending") throw new Error("the brief's thread is posted once its email went out");
+        stubPostAgain();
+        return stubPreview();
       case "Days":
         return stubDays();
       case "ShowBrief": {
