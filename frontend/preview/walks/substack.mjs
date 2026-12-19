@@ -4,8 +4,9 @@
 // switched off and Substack on under Publish to in Settings, the copy
 // buttons that show on the subject and the email while the pointer is on
 // them, and Publish, which then marks the brief sent, asking first, and
-// only once the email was copied. Nothing goes through Kit. See The
-// walks in docs/TESTING.md.
+// only once the email was copied. Nothing goes through Kit. On its way
+// it checks that the tiles of Settings stack rather than squeeze as the
+// window narrows. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/substack.mjs http://127.0.0.1:PORT
 //
@@ -53,6 +54,58 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.mouse.move(700, 300);
+  say("At the usual width Publish to is two tiles to a row, the one left alone spanning its row")
+  await page.getByRole("switch", { name: "Publish to Substack", exact: true }).waitFor();
+  const rows = await page.evaluate(() => {
+    const all = document.querySelector(".places").getBoundingClientRect();
+    return [...document.querySelectorAll(".places .place")].map((tile) => {
+      const box = tile.getBoundingClientRect();
+      return { top: Math.round(box.top), whole: Math.abs(box.width - all.width) < 1 };
+    });
+  });
+  expect(rows.length >= 3, `Publish to shows ${rows.length} tiles`);
+  expect(rows[0].top === rows[1].top && !rows[0].whole, "the first two tiles of Publish to are not side by side");
+  expect(rows.length % 2 === 0 || (rows.at(-1).top > rows[0].top && rows.at(-1).whole), "a tile alone on its row does not take the row");
+  for (const width of [560, 390]) {
+    say(`In a window ${width} px wide, the tiles of Publish to and of the shortcuts stack, and a model's controls go under its name, so nothing runs under or past anything`);
+    await page.setViewportSize({ width, height: 800 });
+    await settled();
+    const squeezed = await page.evaluate(() => {
+      const out = [];
+      const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+      for (const tile of document.querySelectorAll(".places .place")) {
+        const box = tile.getBoundingClientRect();
+        const name = tile.querySelector(".head").getBoundingClientRect();
+        const turn = tile.querySelector('[role="switch"]').getBoundingClientRect();
+        if (name.right > turn.left) out.push(`${tile.textContent.trim().slice(0, 12)}: its name runs under its switch`);
+        for (const line of tile.querySelectorAll(".small")) if (!inside(line.getBoundingClientRect(), box) || line.scrollWidth > line.clientWidth) out.push(`${line.textContent}: past its tile`);
+        const field = tile.querySelector("input.line");
+        if (field) {
+          const cs = getComputedStyle(field);
+          const pen = document.createElement("canvas").getContext("2d");
+          pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          if (pen.measureText(field.value || field.placeholder).width > room) out.push(`${field.placeholder}: cut short`);
+        }
+      }
+      for (const tile of document.querySelectorAll(".tiles .tile")) {
+        const box = tile.getBoundingClientRect();
+        for (const keys of tile.querySelectorAll(".caps")) if (!inside(keys.getBoundingClientRect(), box)) out.push(`${tile.textContent.trim()}: its key runs past its tile`);
+      }
+      for (const card of document.querySelectorAll(".card")) {
+        const list = card.querySelector(".item > button.pick");
+        if (!list) continue;
+        const head = card.querySelector(".item .words .head");
+        const line = parseFloat(getComputedStyle(head).lineHeight);
+        if (head.getBoundingClientRect().height > line * 1.5) out.push(`${head.textContent}: its name takes more than a line`);
+        if (!inside(list.getBoundingClientRect(), card.getBoundingClientRect())) out.push(`${head.textContent}: its list runs past its card`);
+      }
+      return out;
+    });
+    expect(squeezed.length === 0, `squeezed at ${width} wide: ${squeezed.join(", ")}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settled();
   say("A search for Substack in Settings shows its tile under Publish to, and only that tile");
   const searchField = page.getByRole("textbox", { name: "Search settings", exact: true });
   await searchField.fill("substack");

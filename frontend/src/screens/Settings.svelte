@@ -1139,13 +1139,22 @@
     margin: 1px 1px 0 0;
   }
 
-  /* The places Publish sends to, a tile each, all three in one row, so
-     no tile stands alone beside a strip of nothing. A place switched off
-     is drawn in outline. */
+  /* The places Publish sends to, a tile each, two to a row where two
+     fit whole and one to a row where they do not, however many places
+     there are. A column is never under half the row, so never three, and
+     never under 22em, room for a name beside its switch and a line in a
+     few words, so a narrow window stacks the tiles rather than squeezing
+     a word to a line. A tile left alone on
+     its row takes the whole row, so no strip of nothing sits beside it.
+     A place switched off is drawn in outline. */
   .places {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 22em), calc((100% - var(--gap)) / 2)), 1fr));
     gap: var(--gap);
+  }
+
+  .place:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .place {
@@ -1215,10 +1224,13 @@
     text-overflow: ellipsis;
   }
 
-  /* The field a key is pasted into, as wide as a key reads. */
+  /* The field a key is pasted into, as wide as a key reads, and on a
+     row of its own under the name, as wide as the row beside its
+     button. */
   .key {
-    flex: 0 1 240px;
+    flex: 1 1 8em;
     min-width: 0;
+    max-width: 240px;
   }
 
   /* A budget in dollars, the sign before the number. */
@@ -1227,6 +1239,20 @@
     align-items: center;
     gap: 6px;
     flex: none;
+  }
+
+  /* A row of a card in Settings, a model's among them, keeps room for
+     its name on one line, and where its controls would leave the words
+     less, the controls go to a row of their own under the words, still
+     hanging from the card's right edge and as wide as their words. A
+     narrow window moves them and never squeezes the name. */
+  .page :global(.card .item) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .page :global(.card .item > .words) {
+    flex: 1 1 14em;
   }
 
   .item input[type="number"] {
@@ -1243,7 +1269,7 @@
      key's, not as a short setting's. */
   .item input[type="text"].key {
     width: auto;
-    flex: 0 1 240px;
+    flex: 1 1 8em;
   }
 
   /* The editorial brief and the house style are read whole, under their
