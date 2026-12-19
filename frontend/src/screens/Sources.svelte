@@ -303,10 +303,6 @@
         {/each}
       </div>
       <div class="table">
-        <!-- What the numbers count, said once in the table's corner
-             rather than in every head, while the pointer is on the table,
-             as Tim asked on 14 December 2026. Suggested has no numbers. -->
-        {#if !suggesting}<span class="ask corner"><Info label="About the numbers" side="left">{numbersSaid}</Info></span>{/if}
         <div class="across">
           <table class:tall={suggesting} style:--cols={tracks(columns)}>
             <thead>
@@ -318,7 +314,16 @@
                     ></th
                   >
                 {/each}
-                <th class="act"><span class="hidden">Remove</span></th>
+                <!-- What the numbers count, said once in the head of the
+                     buttons' column rather than in every head, while the
+                     pointer is on the table, as Tim asked on 14 December
+                     2026. It scrolls with the heads, so it never lies over
+                     one. Suggested has no numbers. -->
+                <th class="act"
+                  >{#if !suggesting}<span class="ask corner"><Info label="About the numbers" side="left">{numbersSaid}</Info></span>{/if}<span class="hidden"
+                    >Remove</span
+                  ></th
+                >
               </tr>
               <!-- The buttons every source on the page offers, none of them
                    shown, so their column keeps its width whichever rows are
@@ -407,55 +412,55 @@
                     {/if}
                     <td class="act">
                       <div class="acts">
-                      {#if r.places}
+                        {#if r.places}
+                          <button
+                            class="word"
+                            class:on={mapped === r.id}
+                            class:shown={mapped === r.id || cannotRead(r.places).length > 0}
+                            aria-expanded={mapped === r.id}
+                            onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
+                          >
+                        {/if}
+                        {#if life && (life.act === "pause" || life.act === "resume")}
+                          <!-- Pause and Resume are the marks of a player, as
+                               Tim asked on 14 December 2026, with their words
+                               for the keyboard and VoiceOver. -->
+                          <button
+                            class="quiet bin"
+                            class:shown={life.act === "resume"}
+                            aria-label="{life.label} {r.name}"
+                            onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
+                          >
+                        {:else if life && r.state === "wire"}
+                          <!-- A wire is a source again by the other half of
+                               Wire, the link crossed out, shown while the
+                               pointer is on the row as Pause is. -->
+                          <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
+                        {:else if life}
+                          <button
+                            class="word shown"
+                            aria-label="{life.label} {r.name}"
+                            onclick={() => live(r, life.act)}>{life.label}</button
+                          >
+                        {/if}
+                        {#if wires(r, suggesting)}
+                          <!-- Follow its links as a wire's, the hand's way to
+                               what the app does with a source of weak stories. -->
+                          <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
+                        {/if}
+                        {#if asked}
+                          <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
+                            >Remove</button
+                          >
+                        {/if}
                         <button
-                          class="word"
-                          class:on={mapped === r.id}
-                          class:shown={mapped === r.id || cannotRead(r.places).length > 0}
-                          aria-expanded={mapped === r.id}
-                          onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
+                          class="quiet danger bin"
+                          class:shown={r.state === "suggested" || asked}
+                          aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
+                          onclick={() => (asked ? live(r, "keep") : remove(r))}
                         >
-                      {/if}
-                      {#if life && (life.act === "pause" || life.act === "resume")}
-                        <!-- Pause and Resume are the marks of a player, as
-                             Tim asked on 14 December 2026, with their words
-                             for the keyboard and VoiceOver. -->
-                        <button
-                          class="quiet bin"
-                          class:shown={life.act === "resume"}
-                          aria-label="{life.label} {r.name}"
-                          onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
-                        >
-                      {:else if life && r.state === "wire"}
-                        <!-- A wire is a source again by the other half of
-                             Wire, the link crossed out, shown while the
-                             pointer is on the row as Pause is. -->
-                        <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
-                      {:else if life}
-                        <button
-                          class="word shown"
-                          aria-label="{life.label} {r.name}"
-                          onclick={() => live(r, life.act)}>{life.label}</button
-                        >
-                      {/if}
-                      {#if wires(r, suggesting)}
-                        <!-- Follow its links as a wire's, the hand's way to
-                             what the app does with a source of weak stories. -->
-                        <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
-                      {/if}
-                      {#if asked}
-                        <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
-                          >Remove</button
-                        >
-                      {/if}
-                      <button
-                        class="quiet danger bin"
-                        class:shown={r.state === "suggested" || asked}
-                        aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
-                        onclick={() => (asked ? live(r, "keep") : remove(r))}
-                      >
-                        <Icon name="trash" />
-                      </button>
+                          <Icon name="trash" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -535,7 +540,7 @@
   }
 
   /* The search and Find sources, which leave the tabs' row once the
-     search would be narrower than its words, 18em, and then take the
+     search would be narrower than its words, 20em, and then take the
      whole row under them. */
   .tools {
     flex: 1 1 max-content;
@@ -549,7 +554,7 @@
      Tim asked on 12 December 2026. */
   .field {
     flex: 1 1 auto;
-    width: 18em;
+    width: 20em;
     min-width: 0;
     display: flex;
   }
@@ -633,16 +638,20 @@
 
   /* The mark about the numbers shows while the pointer is on the table,
      and only that mark: each row's own mark waits for its row. It stands
-     in the head's last column, which holds no words, centred on the head
-     row of 36 px, 8 px from its top, and over the trash cans, 28 px wide
-     and 7 px in, 11 px in. */
-  .table:hover > .ask,
-  .table:focus-within > .ask {
+     in the head of the buttons' column, which holds no words, centred on
+     the head row of 36 px, 8 px from its top, and over the trash cans,
+     28 px wide and 7 px in, 11 px in. */
+  .table:hover .ask.corner,
+  .table:focus-within .ask.corner {
     opacity: 1;
     pointer-events: auto;
   }
 
-  .table > .ask.corner {
+  th.act {
+    position: relative;
+  }
+
+  .ask.corner {
     top: 8px;
     right: 11px;
   }
@@ -650,22 +659,20 @@
   /* A window too narrow for every column's floor scrolls the table
      sideways, as Tim chose on 19 December 2026, rather than cut a column
      to nothing, and the source's name stays where it is, see .name
-     below. The scroll is inside the card, so its corners and the mark
-     about the numbers stay put, and what the keyboard reaches is
-     scrolled out from under the name, 12em wide at its narrowest. */
+     below. The scroll is inside the card, so its corners stay put, and
+     what the keyboard reaches is scrolled out from under the name, 12em
+     wide at its narrowest.
+
+     --pad is the room round the words in a cell, 16 px on a wide table,
+     8 px on a narrower one and 4 px on a narrow one, so every column
+     holds what it says whole on as narrow a table as can before it
+     scrolls. In steps, not in proportion to the width: room that changes
+     with every pixel of a drag lays every cell out again each frame, and
+     resizing took twice as long. */
   .across {
     overflow-x: auto;
     overflow-y: hidden;
     scroll-padding-left: 12em;
-  }
-
-  /* The room round the words in a cell, 16 px on a wide table, 8 px on
-     a narrower one and 4 px on a narrow one, so every column holds what
-     it says whole on as narrow a table as can before it scrolls. In
-     steps, not in proportion to the width: room that changes with every
-     pixel of a drag lays every cell out again each frame, and resizing
-     took twice as long. */
-  .across {
     --pad: 16px;
   }
 
@@ -686,12 +693,12 @@
      laid out by the browser's own rules gives a column what its longest
      words need, and on a narrow window that pushed the buttons past the
      table's edge, where they were cut off, as Tim found on 14 December
-     2026. */
+     2026. Columns past the table's width spill out of it into the
+     scroll, which costs less to lay out than a table sized to them. */
   table {
     display: grid;
     grid-template-columns: var(--cols);
     width: 100%;
-    min-width: min-content;
   }
 
   thead,
@@ -726,9 +733,13 @@
   }
 
   /* A row that stands for its source, a removed one or a site's map,
-     runs across every column. */
+     runs across every column, as wide as the card shows, and stays where
+     it is while the table scrolls. */
   td[colspan] {
     grid-column: 1 / -1;
+    position: sticky;
+    left: 0;
+    max-width: 100cqi;
   }
 
   /* A column head is a button that sorts by it, plain as the head was,
@@ -798,52 +809,30 @@
     font-weight: 500;
   }
 
-  /* The source's name, and its column's head, stay at the left while the
-     rest scrolls under them, on the card's own colour, so a row is
-     always read by its name. */
-  th:first-child,
-  td.name {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--ink-2);
-  }
-
-  /* Once the rest has scrolled under it, a line along the name's right
-     edge says where it ends, drawn by the scroll itself rather than by
-     a script that watches it. */
-  @supports (animation-timeline: scroll()) {
-    .across {
-      scroll-timeline: --across x;
-    }
-
+  /* On a table narrow enough to scroll, the source's name and its
+     column's head stay at the left while the rest scrolls under them, on
+     the card's own colour, with a line along their right edge where the
+     rest goes under, so a row is always read by its name. Only there:
+     cells that stay put cost every layout of the table, and on a wider
+     one opening Sources took over a third longer. */
+  @container (width < 810px) {
     th:first-child,
     td.name {
-      animation: under linear both;
-      animation-timeline: --across;
-      animation-range: 0 var(--gap);
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--ink-2);
     }
 
     th:first-child {
-      --row-line: 0 0 transparent;
+      box-shadow: inset calc(-1 * var(--line-w)) 0 var(--line);
     }
-  }
 
-  @keyframes under {
-    from {
-      box-shadow: var(--row-line, inset 0 var(--line-w) var(--line)), inset 0 0 transparent;
+    td.name {
+      box-shadow:
+        inset 0 var(--line-w) var(--line),
+        inset calc(-1 * var(--line-w)) 0 var(--line);
     }
-    to {
-      box-shadow: var(--row-line, inset 0 var(--line-w) var(--line)), inset calc(-1 * var(--line-w)) 0 var(--line);
-    }
-  }
-
-  /* A removed source and a site's map run across the table, as wide as
-     the card shows, and stay where they are while it scrolls. */
-  td[colspan] {
-    position: sticky;
-    left: 0;
-    max-width: 100cqi;
   }
 
   /* Suggested is two lines a row: a source's name over its kind and who
@@ -1026,5 +1015,4 @@
     padding: var(--line-w) 0 0;
     --card-h: 42px;
   }
-
 </style>

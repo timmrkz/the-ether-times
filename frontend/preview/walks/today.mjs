@@ -1953,7 +1953,7 @@ try {
     const buttons = [...document.querySelectorAll('[aria-label="Sources"] tbody .act button')].filter((b) => getComputedStyle(b).visibility === "visible");
     return { name: Math.round(name.left - table.left), past: Math.max(...buttons.map((b) => b.getBoundingClientRect().right)) - table.right };
   });
-  expect(scrolled.name <= 1, `scrolled to its end, the name stands ${scrolled.name} px from the card's left edge`);
+  expect(Math.abs(scrolled.name) <= 1, `scrolled to its end, the name stands ${scrolled.name} px from the card's left edge`);
   expect(scrolled.past <= 0, `scrolled to its end, the row's buttons end ${scrolled.past} px past the card`);
   // A name that opens ends in an ellipsis inside its column, never cut
   // mid-letter past it.
