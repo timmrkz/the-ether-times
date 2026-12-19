@@ -47,7 +47,8 @@ func TestMoneyPaidIsCountedThoughTheBudgetWasLowered(t *testing.T) {
 	}
 }
 
-// fullDisk is a disk whose files cannot be replaced while fail is set.
+// fullDisk is a disk in memory whose files cannot be replaced while
+// fail is set.
 type fullDisk struct {
 	afero.Fs
 	fail atomic.Bool
@@ -65,8 +66,8 @@ func (f *fullDisk) Rename(from, to string) error {
 // takes it, issue 218.
 func TestMoneyPaidWhileTheFileCannotBeWrittenIsKept(t *testing.T) {
 	c := &clock{at: start}
-	disk := &fullDisk{Fs: afero.NewMemMapFs()}
-	st, err := store.Open(disk, "/app", c.now)
+	files := &fullDisk{Fs: afero.NewMemMapFs()}
+	st, err := store.Open(files, "/app", c.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,15 +76,15 @@ func TestMoneyPaidWhileTheFileCannotBeWrittenIsKept(t *testing.T) {
 	}
 	b := &Budgets{Store: st}
 	s := &spending{budget: b.of(store.PaidX)}
-	disk.fail.Store(true)
+	files.fail.Store(true)
 	s.Spend(s.Hold(600_000), 600_000)
 	if got := month(st, c); got != 0 {
-		t.Fatalf("the month spent %d with the file not written, want 0 on the disk", got)
+		t.Fatalf("the month spent %d with the file not written, want 0 on the files", got)
 	}
 	if got := s.Hold(600_000); got != 400_000 {
 		t.Errorf("held %d after 60 cents were paid of a dollar, want the 40 cents left", got)
 	}
-	disk.fail.Store(false)
+	files.fail.Store(false)
 	s.Spend(400_000, 100_000)
 	if got := month(st, c); got != 700_000 {
 		t.Errorf("the month spent %d once the file was written again, want 700000, both calls", got)

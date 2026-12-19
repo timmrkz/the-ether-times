@@ -167,9 +167,6 @@ var (
 	monthName = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
 )
 
-// monthOf names the month of at, in Berlin, where the budget's month is.
-func monthOf(at time.Time) string { return at.In(store.Berlin).Format("2006-01") }
-
 func parseCursor(s string) cursor {
 	var c cursor
 	if s == "" || json.Unmarshal([]byte(s), &c) != nil {
@@ -219,7 +216,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	header := http.Header{"Authorization": {"Bearer " + req.Key}}
 	cur := parseCursor(req.Source.Cursor)
 	if cur.User == "" {
-		month := monthOf(r.now())
+		month := store.MonthOf(r.now())
 		if cur.Gone == name && cur.GoneIn == month {
 			return sources.Result{Cursor: cur.String()}, fmt.Errorf("%w, as it answered this month. It is asked again next month", ErrNoAccount)
 		}
@@ -250,11 +247,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	var items []store.Item
 	// read says a page was read, so what it gave is kept.
 	read := false
-	// span is one ask, the gap or the posts since, page by page: token
+	// One ask, the gap or the posts since, is read page by page: token
 	// is the page after the last, newest the newest post the ask gave,
 	// and oldest the oldest so far.
 	var token, newest, oldest string
-	tokens := map[string]bool{}
 	for {
 		held := req.Budget.Hold(MaxPosts * PostCost)
 		most := min(held/PostCost, MaxPosts)
@@ -287,6 +283,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		ans, err = sources.Fetch(ctx, r.Client, sources.Call{Address: api + "/2/users/" + cur.User + "/tweets?" + q.Encode(), Header: header})
 		if err != nil {
 			req.Budget.Spend(held, 0)
+			if cur.Upto != "" && sources.Refused(err) {
+				// X will not read the gap: it is given up, so the account
+				// is read on and not refused on every Collect.
+				cur.Since, cur.Upto, cur.Newest = cur.Newest, "", ""
+				token, newest, oldest, err = "", "", "", nil
+				continue
+			}
 			break
 		}
 		var page Posts
@@ -301,16 +304,22 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if newest == "" {
 			newest = page.Newest
 		}
-		if page.Oldest != "" {
+		// A page goes on only from posts older than the last page's, so
+		// an answer that pages on with nothing new ends the ask, and
+		// every page that goes on costs money the budget holds.
+		older := page.Oldest != "" && (oldest == "" || below(page.Oldest, oldest))
+		if older {
 			oldest = page.Oldest
 		}
-		if page.Next != "" && !tokens[page.Next] {
-			// More posts than the page held, older than it.
-			tokens[page.Next] = true
+		// The brief's window is as far back as an ask pages: posts
+		// before it are no news, so a backlog after a month without
+		// budget costs a page, not every post since.
+		back := !req.Since.IsZero() && len(page.Items) > 0 && page.Items[0].At.Before(req.Since)
+		if page.Next != "" && older && !back {
 			token = page.Next
 			continue
 		}
-		// The ask is read whole.
+		// The ask is read whole, or as far back as it goes.
 		if cur.Upto != "" {
 			// The gap is closed: the posts since its newest are next.
 			cur.Since, cur.Upto, cur.Newest = cur.Newest, "", ""
@@ -339,6 +348,15 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return sources.Result{Items: items, Cursor: cur.String()}, nil
+}
+
+// below says the post a is older than the post b, by their IDs, which
+// X gives in the order they were posted.
+func below(a, b string) bool {
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
 }
 
 // ErrNotX is an answer that is not X's.

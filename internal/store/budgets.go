@@ -48,8 +48,8 @@ var Berlin = func() *time.Location {
 	return time.UTC
 }()
 
-// monthOf names the month at, in Berlin.
-func monthOf(at time.Time) string { return at.In(Berlin).Format("2006-01") }
+// MonthOf names the month at, in Berlin, the month a budget counts.
+func MonthOf(at time.Time) string { return at.In(Berlin).Format("2006-01") }
 
 // OnCourse is what spent by at comes to by the end of its month in
 // Berlin, at the rate of the days gone. once, the part of spent paid
@@ -78,7 +78,7 @@ type Budget struct {
 // SpentIn is what api spent in the month of at.
 func (d *Data) SpentIn(api string, at time.Time) int64 {
 	s, ok := d.Spent[api]
-	if !ok || s.Month != monthOf(at) {
+	if !ok || s.Month != MonthOf(at) {
 		return 0
 	}
 	return s.Micros
@@ -112,7 +112,7 @@ func (d *Data) Paid(api string, micros, once int64, at time.Time) error {
 	if micros < 0 || once < 0 || once > micros {
 		return fmt.Errorf("a cost of %d, %d of it once, cannot be counted", micros, once)
 	}
-	d.Spent[api] = Spend{Month: monthOf(at), Micros: d.SpentIn(api, at) + micros, Once: d.OnceIn(api, at) + once}
+	d.Spent[api] = Spend{Month: MonthOf(at), Micros: d.SpentIn(api, at) + micros, Once: d.OnceIn(api, at) + once}
 	return nil
 }
 
@@ -120,7 +120,7 @@ func (d *Data) Paid(api string, micros, once int64, at time.Time) error {
 // once.
 func (d *Data) OnceIn(api string, at time.Time) int64 {
 	s, ok := d.Spent[api]
-	if !ok || s.Month != monthOf(at) {
+	if !ok || s.Month != MonthOf(at) {
 		return 0
 	}
 	return s.Once

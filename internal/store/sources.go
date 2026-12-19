@@ -153,17 +153,17 @@ func (s *Source) Collected(c Collection) {
 	}
 	if c.Cost > 0 {
 		spent, once := c.Cost, min(c.Once, c.Cost)
-		if s.Spent.Month == monthOf(c.At) {
+		if s.Spent.Month == MonthOf(c.At) {
 			spent += s.Spent.Micros
 			once += s.Spent.Once
 		}
-		s.Spent = Spend{Month: monthOf(c.At), Micros: spent, Once: once}
+		s.Spent = Spend{Month: MonthOf(c.At), Micros: spent, Once: once}
 	}
 }
 
 // SpentIn is what the source cost in the month of at.
 func (s Source) SpentIn(at time.Time) int64 {
-	if s.Spent.Month != monthOf(at) {
+	if s.Spent.Month != MonthOf(at) {
 		return 0
 	}
 	return s.Spent.Micros
