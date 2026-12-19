@@ -55,25 +55,30 @@
 </div>
 
 <style>
+  /* The tabs fill the well, each as tall as a button, with a button's
+     words, as the segments of a Mac's segmented control fill it, so they
+     read at the size of Collect and the source pills beside them. In a
+     padded well they were 22 px high with smaller words, and Tim found
+     them small, issue 95. */
   .switch {
     flex: none;
     display: flex;
-    gap: 2px;
     width: 100%;
-    padding: 3px;
+    height: var(--control-h);
     box-sizing: border-box;
     border-radius: var(--radius-m);
     background: var(--ink-1);
+    box-shadow: inset 0 0 0 var(--line-w) var(--btn-line);
   }
 
   .switch button {
     flex: 1;
-    height: calc(var(--control-h) - 6px);
+    height: var(--control-h);
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--radius-m);
     background: transparent;
     color: var(--muted);
-    font-size: var(--size-s);
+    font-size: var(--size-m);
     font-weight: 500;
   }
 
@@ -88,7 +93,7 @@
     background: var(--ink-2);
     color: var(--text);
     font-weight: 600;
-    box-shadow: 0 0 0 var(--line-w) var(--line);
+    box-shadow: inset 0 0 0 var(--line-w) var(--muted);
   }
 
   /* A tab something dragged is over, ready to take it: edged in ink, as
