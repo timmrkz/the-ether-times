@@ -254,18 +254,20 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 // ellipsis in its own column and moves no other, and never pushes the
 // buttons out of the table, as Tim asked on 14 December 2026.
 //
-// A column of a time, a count or a sum is never narrower than its
-// floor, least, while the window has room for it, since a number cut
-// short reads as another number. Words give way first, but for Health,
-// whose floor is whole, room for its longest word, its dot and its info
-// mark, since a health cut to its first letter says nothing.
+// A column of a kind, a health, a time, a count or a sum is never
+// narrower than what it holds, fit, since a number cut short reads as
+// another number and a health cut to its first letter says nothing. A
+// column of words, the name, why or a post, keeps room for its first
+// words, least, in em. Where the window has less room than all the
+// floors, the table scrolls sideways under the source's name, which
+// stays, as Tim chose on 19 December 2026.
 //
 // The heads are a word or two. That Items and In briefs count the last
 // 30 days and Cost this month is said once, by the info mark in the
 // table's corner, numbersSaid, and Health is one word, see
 // store.Source.HealthAt, so the columns of numbers and the source's name
 // keep the room, as Tim asked on 14 December 2026.
-export type Column = { key: SortKey; label: string; share: number; least?: number; whole?: boolean; n?: boolean };
+export type Column = { key: SortKey; label: string; share: number; least?: number; fit?: boolean; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   // Retired keeps every retired source with why and when it retired, so
   // one can be brought back, as Tim asked on 15 December 2026. A click on
@@ -273,26 +275,26 @@ export function columnsOf(tab: Tab): Column[] {
   // has the columns of Sources, and why it is one is behind its Health.
   if (tab === "retired") {
     return [
-      { key: "name", label: "Source", share: 30 },
-      { key: "life", label: "Why it retired", share: 50 },
-      { key: "moved", label: "Retired", share: 20, least: 72 },
+      { key: "name", label: "Source", share: 30, least: 12 },
+      { key: "life", label: "Why it retired", share: 50, least: 14 },
+      { key: "moved", label: "Retired", share: 20, fit: true },
     ];
   }
   if (tab === "suggested") {
     return [
-      { key: "name", label: "Source", share: 30 },
-      { key: "life", label: "Why it is suggested", share: 40 },
-      { key: "newest", label: "Latest post", share: 30 },
+      { key: "name", label: "Source", share: 30, least: 12 },
+      { key: "life", label: "Why it is suggested", share: 40, least: 14 },
+      { key: "newest", label: "Latest post", share: 30, least: 10 },
     ];
   }
   return [
-    { key: "name", label: "Source", share: 30 },
-    { key: "kind", label: "Kind", share: 10 },
-    { key: "health", label: "Health", share: 15, least: 128, whole: true },
-    { key: "checked", label: "Collected", share: 12, least: 72 },
-    { key: "items", label: "Items", share: 10, least: 64, n: true },
-    { key: "in_briefs", label: "In briefs", share: 11, least: 64, n: true },
-    { key: "cost", label: "Cost", share: 12, least: 72, n: true },
+    { key: "name", label: "Source", share: 30, least: 12 },
+    { key: "kind", label: "Kind", share: 10, fit: true },
+    { key: "health", label: "Health", share: 15, fit: true },
+    { key: "checked", label: "Collected", share: 12, fit: true },
+    { key: "items", label: "Items", share: 10, fit: true, n: true },
+    { key: "in_briefs", label: "In briefs", share: 11, fit: true, n: true },
+    { key: "cost", label: "Cost", share: 12, fit: true, n: true },
   ];
 }
 
@@ -301,14 +303,11 @@ export const numbersSaid = "Items and In briefs count the last 30 days. Cost is 
 
 // The table's columns as the stylesheet lays them out: each its share
 // of what is left, and never more than its share whatever it holds, and
-// last the buttons, as wide as the widest row of them needs, so they
-// always fit. A floor of a number is at most 9 % of the table, so the
-// floors give way on a narrow window before the buttons would: four of
-// them, Health's whole floor and the buttons still fit in the table of
-// a window 700 px wide, as the walk checks, and a window 900 px wide
-// holds every number whole.
+// never less than its floor, and last the buttons, as wide as the widest
+// row of them needs. A window too narrow for every floor scrolls the
+// table sideways rather than cut a column, see Sources.svelte.
 export function tracks(columns: Column[]): string {
-  const floor = (c: Column) => (!c.least ? "0" : c.whole ? `${c.least}px` : `min(${c.least}px, 9%)`);
+  const floor = (c: Column) => (c.fit ? "max-content" : c.least ? `${c.least}em` : "0");
   return [...columns.map((c) => `minmax(${floor(c)}, ${c.share}fr)`), "max-content"].join(" ");
 }
 
