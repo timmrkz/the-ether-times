@@ -207,4 +207,28 @@ describe("the brief's thread", () => {
   test("a thread never posted waits for Post again", () => {
     expect(threadState([thread(0, 9)])).toMatchObject({ words: "Not on X yet", stopped: false, posting: false });
   });
+
+  // With X and Farcaster both on, each thread left says how it stands,
+  // so Farcaster stopping is never hidden behind X, and the rule counts
+  // every post left.
+  test("every network left says how it stands", () => {
+    const cast = (posted: number, more: Partial<PreviewThread> = {}) => ({ ...thread(posted, 9, more), network: "Farcaster" });
+    const both = threadState([thread(3, 9, { failed: "X says no" }), cast(0, { failed: "Neynar says no" })]);
+    expect(both).toMatchObject({ words: "X stopped at 4 of 9 · Farcaster stopped at 1 of 9", stopped: true, posted: 3, total: 18 });
+    expect(both?.each.map((e) => e.thread.failed)).toEqual(["X says no", "Neynar says no"]);
+    expect(threadState([thread(9, 9), cast(0)])).toMatchObject({ words: "Not on Farcaster yet", network: "Farcaster", stopped: false });
+  });
+
+  // Post again posts every thread left, so its box names them all, the
+  // account on X, casts on Farcaster, and only what is left of a thread
+  // partly out.
+  test("Post again's box names every thread left", () => {
+    const cast = { ...thread(0, 3), network: "Farcaster" };
+    expect(postWords([thread(0, 9), cast], "ethertimes")).toEqual({
+      title: "Post the brief on X and Farcaster?",
+      text: "The brief goes on X as @ethertimes, a thread of 9 posts, and on Farcaster, a thread of 3 casts. It cannot be taken back.",
+    });
+    expect(postWords([thread(9, 9), cast], "")).toEqual({ title: "Post the brief on Farcaster?", text: "The brief goes on Farcaster, a thread of 3 casts. It cannot be taken back." });
+    expect(postWords([thread(5, 9)], "ethertimes").text).toBe("The brief goes on X as @ethertimes, the last 4 posts of its thread. It cannot be taken back.");
+  });
 });

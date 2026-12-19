@@ -341,22 +341,22 @@ func SubstackHost(text string) (string, error) {
 	return host, nil
 }
 
-// channelID is a channel's ID on Farcaster, as its channels are named.
-var channelID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+// ChannelName is a channel's name on Farcaster, ethereum for /ethereum,
+// the one rule the reader of casts, internal/sources/farcaster, and the
+// channel the brief is cast into share.
+var ChannelName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
-// ChannelID is a Farcaster channel's ID as it was typed, ethereum, with
-// its slash, /ethereum, or its address, farcaster.xyz/~/channel/ethereum,
-// in lower case, "" for none.
+// ChannelID is a Farcaster channel's name as it was typed, ethereum or
+// /ethereum, in lower case, "" for none. A link is refused, since
+// Farcaster's pages go by more than one host, which internal/sources
+// knows and the store does not.
 func ChannelID(text string) (string, error) {
-	id := strings.ToLower(strings.TrimSpace(text))
-	id = strings.TrimPrefix(id, "https://")
-	id = strings.TrimPrefix(id, "farcaster.xyz/~/channel/")
-	id = strings.TrimSuffix(strings.TrimPrefix(id, "/"), "/")
+	id := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "/")
 	if id == "" {
 		return "", nil
 	}
-	if !channelID.MatchString(id) {
-		return "", fmt.Errorf("%q is no channel like ethereum", text)
+	if !ChannelName.MatchString(id) {
+		return "", fmt.Errorf("%q is no channel name. Type the name alone, like ethereum", text)
 	}
 	return id, nil
 }

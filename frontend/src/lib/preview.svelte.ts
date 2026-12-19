@@ -150,8 +150,11 @@ class PreviewState {
     const posting = this.publishing || this.reposting || threadState(was.threads)?.posting;
     const after = threadState(now.threads);
     if (!posting || !after?.stopped) return;
-    const why = after.thread.failed ? ` ${after.thread.failed}` : "";
-    toasts.say("today", `${after.words}.${why}`, { report: true });
+    // A toast for each network that stopped, with its own reason.
+    for (const e of after.each.filter((e) => e.stopped)) {
+      const why = e.thread.failed ? ` ${e.thread.failed}` : "";
+      toasts.say("today", `${e.words}.${why}`, { report: true });
+    }
   }
 
   // postAgain posts what is left of the brief's threads, once its email

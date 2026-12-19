@@ -1,9 +1,11 @@
 package publish
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -23,6 +25,13 @@ func Call(client *http.Client, req *http.Request, who string, most int) (int, []
 	}
 	resp, err := c.Do(req)
 	if err != nil {
+		// Go's error names the whole address, and an address may hold a
+		// key, Neynar's signer in its query, so only why the call failed
+		// goes on into a thread, a toast and the log.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return 0, nil, fmt.Errorf("%s could not be reached: %w", who, err)
 	}
 	defer resp.Body.Close()

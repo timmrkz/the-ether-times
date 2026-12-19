@@ -523,8 +523,9 @@ func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
 	}
 }
 
-// A Farcaster channel is kept as its ID, however it was typed, and one
-// that is no channel's name is refused at the field. Farcaster is off
+// A Farcaster channel is kept as its name, with or without its slash,
+// and one that is no channel's name, a link too, is refused at the
+// field. Farcaster is off
 // until Tim switches it on, its channel /ethereum.
 func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
 	var d Data
@@ -533,10 +534,10 @@ func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
 		t.Fatalf("Farcaster on %v, channel %q at first", d.On(PublishFarcaster), d.Text(FarcasterChannel))
 	}
 	for typed, want := range map[string]string{
-		"/Base": "base",
-		" https://farcaster.xyz/~/channel/ethereum ": "ethereum",
-		"defi-2": "defi-2",
-		"":       "",
+		"/Base":      "base",
+		" ethereum ": "ethereum",
+		"defi-2":     "defi-2",
+		"":           "",
 	} {
 		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
 			t.Fatalf("%q: %v", typed, err)
@@ -545,7 +546,7 @@ func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
 			t.Errorf("%q was kept as %q, want %q", typed, got, want)
 		}
 	}
-	for _, bad := range []string{"eth news", "/-x", "ethereum?x=1", strings.Repeat("a", 33)} {
+	for _, bad := range []string{"eth news", "/-x", "ethereum?x=1", "https://farcaster.xyz/~/channel/ethereum", strings.Repeat("a", 33)} {
 		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(bad)), time.Now()); err == nil {
 			t.Errorf("%q was kept as a channel", bad)
 		}

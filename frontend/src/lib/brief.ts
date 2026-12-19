@@ -85,15 +85,16 @@ function listed(names: (string | false | undefined)[]): string {
 
 // postWords is what the box Post again asks in says of the threads left
 // to post: each network, the account on X when it is known, and how many
-// posts, or casts on Farcaster, its thread has.
+// posts, or casts on Farcaster, are left of its thread.
 export function postWords(threads: PreviewThread[], xAccount: string): { title: string; text: string } {
   const left = threads.filter((t) => t.posts.some((p) => !p.posted));
   const names = listed(left.map((t) => t.network));
   const each = left.map((t) => {
-    const n = t.posts.length;
+    const n = t.posts.filter((p) => !p.posted).length;
     const what = t.network === "Farcaster" ? (n === 1 ? "cast" : "casts") : n === 1 ? "post" : "posts";
     const as = t.network === "X" && xAccount ? ` as @${xAccount}` : "";
-    return `on ${t.network}${as}, a thread of ${n} ${what}`;
+    // A thread partly out says only what is left of it.
+    return n < t.posts.length ? `on ${t.network}${as}, the last ${n} ${what} of its thread` : `on ${t.network}${as}, a thread of ${n} ${what}`;
   });
   const goes = each.length > 1 ? `${each.slice(0, -1).join(", ")}, and ${each.at(-1)}` : (each[0] ?? "");
   return { title: `Post the brief on ${names}?`, text: `The brief goes ${goes}. It cannot be taken back.` };
@@ -223,7 +224,7 @@ export function failing(p: Preview | null): { failed: Finding[]; waiting: Findin
 // waiting one never posted by itself, a brief scheduled, which waits
 // for Post again: both open the panel of its posts. posted and total
 // count its posts.
-export type ThreadState = {
+export type ThreadOne = {
   network: string;
   words: string;
   posting: boolean;
@@ -233,9 +234,29 @@ export type ThreadState = {
   thread: PreviewThread;
 };
 
+// ThreadState is every thread left together, its words each one's, its
+// counts over all of them, and each one in each, the first's network
+// and thread first.
+export type ThreadState = ThreadOne & { each: ThreadOne[] };
+
 export function threadState(threads: PreviewThread[] | undefined, pressed = false): ThreadState | null {
-  const t = threads?.find((t) => t.posts.some((p) => !p.posted));
-  if (!t) return null;
+  const each = (threads ?? []).filter((t) => t.posts.some((p) => !p.posted)).map((t) => threadOne(t, pressed));
+  if (each.length === 0) return null;
+  // Every network left says how it stands, so one that stopped is never
+  // hidden behind another, and the rule fills over every post left.
+  return {
+    ...each[0],
+    words: each.map((e) => e.words).join(" · "),
+    posting: each.some((e) => e.posting),
+    stopped: each.some((e) => e.stopped),
+    posted: each.reduce((n, e) => n + e.posted, 0),
+    total: each.reduce((n, e) => n + e.total, 0),
+    each,
+  };
+}
+
+// threadOne is how one network's thread stands, t one with a post left.
+function threadOne(t: PreviewThread, pressed: boolean): ThreadOne {
   const total = t.posts.length;
   const posted = t.posts.filter((p) => p.posted).length;
   const at = Math.min(posted + 1, total);

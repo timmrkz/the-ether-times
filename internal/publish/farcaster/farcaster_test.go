@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,6 +57,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"signer_uuid":"good-signer","public_key":"0xab","status":"approved","fid":42}`))
 		case "waiting-signer":
 			_, _ = w.Write([]byte(`{"signer_uuid":"waiting-signer","public_key":"0xab","status":"pending_approval"}`))
+		case "revoked-signer":
+			_, _ = w.Write([]byte(`{"signer_uuid":"revoked-signer","public_key":"0xab","status":"revoked","fid":42}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"message":"Signer not found"}`))
@@ -93,7 +96,7 @@ func (f *fake) cast(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(in.Text) > Long {
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"message":"Text is too long: at most 1024 bytes"}`))
+		_, _ = w.Write([]byte(`{"message":"text > 1024 bytes"}`))
 		return
 	}
 	var c sent
@@ -121,9 +124,10 @@ func (f *fake) feed(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"message":"not the feed the app asks for"}`))
 		return
 	}
-	all := f.casts
+	all := slices.Clone(f.casts)
 	if f.other != nil {
-		all = append([]sent{*f.other}, all...)
+		// The newest, so the account's own cast is found only past it.
+		all = append(all, *f.other)
 	}
 	var out []map[string]any
 	for i := len(all) - 1; i >= 0; i-- {
@@ -264,8 +268,18 @@ func TestASignerNotApprovedSaysWhereToApproveIt(t *testing.T) {
 	if _, err := fc.Find(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
 		t.Errorf("a look up by a signer not approved gave %v", err)
 	}
-	if !strings.Contains(ErrNotApproved.Error(), "Neynar developer portal") {
+	if !strings.Contains(ErrNotApproved.Error(), "developer portal") {
 		t.Errorf("ErrNotApproved says %q", ErrNotApproved)
+	}
+	// Taken back, a signer keeps its account, and is still refused.
+	fc.Signer = func() (string, error) { return "revoked-signer", nil }
+	if _, err := fc.Find(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
+		t.Errorf("a look up by a signer taken back gave %v", err)
+	}
+	// One Neynar does not know is told apart: approving it would not help.
+	fc.Signer = func() (string, error) { return "mistyped", nil }
+	if _, err := fc.Find(ctx, "Friday's brief", ""); err == nil || errors.Is(err, ErrNotApproved) || !strings.Contains(err.Error(), "under Keys") {
+		t.Errorf("a look up by a signer Neynar does not know gave %v", err)
 	}
 	if len(f.casts) != 0 {
 		t.Errorf("Neynar took %d casts", len(f.casts))
@@ -299,6 +313,27 @@ func TestTheKeyAndARedirect(t *testing.T) {
 	}
 }
 
+// A Neynar that cannot be reached says so without the address called,
+// which holds the signer, so the signer never reaches a thread's line,
+// a toast or the log.
+func TestNeynarOutOfReachNeverNamesTheSigner(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	gone := srv.URL
+	srv.Close()
+	fc := client(t, &fake{})
+	fc.Base = gone
+	fc.Signer = func() (string, error) { return "SECRET-SIGNER-UUID", nil }
+	ctx := context.Background()
+	_, err := fc.Find(ctx, "Friday's brief", "")
+	if err == nil || strings.Contains(err.Error(), "SECRET-SIGNER-UUID") || !strings.Contains(err.Error(), "could not be reached") {
+		t.Errorf("a Neynar out of reach gave %v", err)
+	}
+	if _, err := fc.Post(ctx, "Friday's brief", ""); err == nil || strings.Contains(err.Error(), "SECRET-SIGNER-UUID") {
+		t.Errorf("a cast to a Neynar out of reach gave %v", err)
+	}
+}
+
 // A reply to something that is no cast's hash is refused before any
 // call, and a cast too long for Neynar is told apart, so publish.Share
 // casts it again cut.
@@ -320,6 +355,9 @@ func TestWhatNeynarCannotTakeIsToldApart(t *testing.T) {
 	}
 	if _, err := fc.Post(ctx, strings.Repeat("a", Long+1), ""); !errors.Is(err, ErrTooLong) {
 		t.Errorf("a cast too long gave %v, want ErrTooLong", err)
+	}
+	if err := parse(http.StatusInternalServerError, []byte(`{"message":"text > 320 bytes"}`), nil); !errors.Is(err, ErrTooLong) {
+		t.Errorf("the node's own words passed on gave %v, want ErrTooLong", err)
 	}
 	if err := parse(http.StatusBadRequest, []byte(`{"message":"Duplicate cast","code":"DuplicateCast"}`), nil); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("a duplicate gave %v, want ErrDuplicate", err)
@@ -382,6 +420,8 @@ func FuzzParse(f *testing.F) {
 		{200, `{"casts":[{"hash":"0x71d5225f77e0164388b1d4c120825f3a2c1f131c","text":"a","parent_hash":null,"author":{"fid":42}}],"next":{"cursor":null}}`},
 		{200, `{"signer_uuid":"x","status":"approved","fid":42}`},
 		{400, `{"message":"Text is too long","code":"InvalidField","property":"text"}`},
+		{500, `{"message":"text > 320 bytes"}`},
+		{404, `{"message":"Signer not found","code":"NotFound"}`},
 		{403, `{"message":"Signer is not approved\nApprove it","code":"SignerNotApproved"}`},
 		{409, `{"message":"Duplicate idempotency key"}`},
 		{401, `{"message":"Invalid API key"}`},

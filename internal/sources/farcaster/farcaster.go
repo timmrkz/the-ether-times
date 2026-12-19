@@ -54,7 +54,7 @@ type Feed struct {
 
 var (
 	username = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
-	channel  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	channel  = store.ChannelName
 	hash     = regexp.MustCompile(`^0x[0-9a-f]{8,64}$`)
 )
 

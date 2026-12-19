@@ -14,9 +14,12 @@
 // (github.com/farcasterxyz/snapchain): the API key is the user's
 // developer account at Neynar, which pays for calls and posts nothing
 // itself. A signer is a key Neynar keeps that may cast in the account's
-// name once the user approved it in the Farcaster app, and its UUID
+// name once it was approved for the account, and its UUID
 // works only with the API key it was made with. A cast holds 320 bytes,
-// and a long cast 1,024 for every account.
+// and a long cast 1,024 for every account. Farcaster's node also takes
+// casts of 10,000 bytes and chained casts since 23 October 2026, which
+// Neynar's API cannot make, see
+// docs/decisions/2026-12-19-each-brief-a-thread-on-farcaster.md.
 //
 // Every answer is untrusted, read by parse, which is fuzzed.
 package farcaster
@@ -69,7 +72,11 @@ type Farcaster struct {
 
 // ErrNotApproved is a signer the user has not approved in the Farcaster
 // app, or took back since.
-var ErrNotApproved = errors.New("Farcaster does not let the app cast for the account: its signer is not approved, or was taken back. Approve it in the Neynar developer portal, under your app's Agents and bots, then post again")
+var ErrNotApproved = errors.New("Farcaster does not let the app cast for the account: Neynar says its signer is not approved, or was taken back. Approve it for the account in Neynar's developer portal, then post again")
+
+// errUnknownSigner is a signer Neynar does not know with the API key
+// saved, one mistyped or made with another key.
+var errUnknownSigner = errors.New("Neynar does not know the Farcaster signer saved under Keys with the Neynar API key saved there. Check both in Settings, a signer works only with the key it was made with")
 
 // ErrDuplicate is a cast Neynar refused as asked for already.
 var ErrDuplicate = publish.ErrDuplicate
@@ -80,7 +87,10 @@ var ErrTooLong = publish.ErrTooLong
 var (
 	// tooLong and duplicate are the words Neynar refuses a cast in for
 	// its length, or as asked for already.
-	tooLong   = regexp.MustCompile(`(?i)too long|text length|bytes`)
+	// Farcaster's node says "text > 320 bytes", which Neynar may pass on.
+	tooLong = regexp.MustCompile(`(?i)too long|text length|bytes`)
+	// unknown are the words of a signer Neynar does not know.
+	unknown   = regexp.MustCompile(`(?i)not found|invalid|unknown|does not exist|doesn't exist`)
 	duplicate = regexp.MustCompile(`(?i)duplicate|idempoten`)
 	// castHash is a cast's hash as Neynar writes it.
 	castHash = regexp.MustCompile(`^(0x)?[0-9a-fA-F]{40}$`)
@@ -273,11 +283,13 @@ func parse(status int, raw []byte, into any) error {
 			return errors.New("Neynar did not take the API key. Check the Neynar API key in Settings")
 		case status == http.StatusTooManyRequests:
 			return errors.New("Neynar asks to wait before the next cast")
+		case strings.Contains(strings.ToLower(says+" "+e.Code), "signer") && unknown.MatchString(says+" "+e.Code):
+			return errUnknownSigner
 		case strings.Contains(strings.ToLower(says+" "+e.Code), "signer"):
 			return ErrNotApproved
 		case duplicate.MatchString(says + " " + e.Code):
 			return ErrDuplicate
-		case status == http.StatusBadRequest && tooLong.MatchString(says):
+		case tooLong.MatchString(says):
 			return ErrTooLong
 		case says != "":
 			return fmt.Errorf("Neynar says: %s", says)
