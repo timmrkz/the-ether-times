@@ -19,16 +19,18 @@ type Network interface {
 	Name() string
 	Title() string
 	// Fits says whether text is one post as it is, and Fit cuts text to
-	// one post.
-	Fits(text string) bool
-	Fit(text string) string
+	// one post: as every account may post, or, long, as an account that
+	// pays for long posts may, X Premium's.
+	Fits(text string, long bool) bool
+	Fit(text string, long bool) string
 	// Cost is what posting text costs, and FindCost the most looking a
 	// post up costs, in millionths of a dollar.
 	Cost(text string) int64
 	FindCost() int64
 	// Post posts text, as a reply to replyTo when it is not empty, and
 	// gives its ID. It cannot be taken back. ErrDuplicate is a post the
-	// network refused as saying what the account said a moment ago.
+	// network refused as saying what the account said a moment ago, and
+	// ErrTooLong one it refused as longer than the account may post.
 	Post(ctx context.Context, text, replyTo string) (string, error)
 	// Find gives the ID of the account's own post of text, the reply to
 	// replyTo when it is not empty, or "" for none.
@@ -48,26 +50,37 @@ type Budget interface {
 // whose answer was lost.
 var ErrDuplicate = errors.New("the network already has a post that says the same")
 
+// ErrTooLong is a post a network refused as longer than the account may
+// post, one that does not pay for long posts.
+var ErrTooLong = errors.New("the post is longer than the account may post")
+
 // spent is a thread n's budget for the month has no room for.
 func spent(n Network) error {
 	return fmt.Errorf("this month's budget for %s is spent, so the rest of the thread was not posted. Raise it in Settings", n.Title())
 }
 
 // threadsOf is the brief out as a thread on each network the app is
-// signed in to, every post fitted to it.
+// signed in to, every post fitted to it: long, as the user's account
+// pays for, X Premium since 19 December 2026, and short beside it, for
+// when the network refuses the long one.
 func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 	if p.Networks == nil {
 		return nil
 	}
 	var threads []store.Thread
 	for _, n := range p.Networks() {
-		texts := brief.Thread(out, n.Fits)
-		if len(texts) == 0 {
+		long := brief.Thread(out, func(text string) bool { return n.Fits(text, true) })
+		short := brief.Thread(out, func(text string) bool { return n.Fits(text, false) })
+		if len(long) == 0 || len(short) != len(long) {
 			continue
 		}
 		t := store.Thread{Network: n.Name()}
-		for _, text := range texts {
-			t.Posts = append(t.Posts, store.ThreadPost{Text: n.Fit(text)})
+		for j, text := range long {
+			post := store.ThreadPost{Text: n.Fit(text, true)}
+			if cut := n.Fit(short[j], false); cut != post.Text {
+				post.Short = cut
+			}
+			t.Posts = append(t.Posts, post)
 		}
 		threads = append(threads, t)
 	}
@@ -141,14 +154,17 @@ func (p *Publisher) failed(id string, i int, err error) error {
 	return err
 }
 
-// thread posts what is left of the thread i of the brief id on n.
+// thread posts what is left of the thread i of the brief id on n. Once
+// n refuses a post as too long, it and the posts after it are posted
+// short, each Short written over its Text first, so the thread keeps
+// what was posted.
 func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return err
 	}
 	posts := b.Threads[i].Posts
-	replyTo := ""
+	replyTo, short := "", false
 	for j, post := range posts {
 		if post.ID != "" {
 			replyTo = post.ID
@@ -162,8 +178,19 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 				return err
 			}
 		}
-		if got == "" {
-			if got, err = p.post(ctx, id, i, j, n, post.Text, replyTo); err != nil {
+		for got == "" {
+			if short && post.Short != "" {
+				post.Text, post.Short = post.Short, ""
+				if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j] = post }); err != nil {
+					return err
+				}
+			}
+			got, err = p.post(ctx, id, i, j, n, post.Text, replyTo)
+			if errors.Is(err, ErrTooLong) && !short && post.Short != "" {
+				short = true
+				continue
+			}
+			if err != nil {
 				return err
 			}
 		}

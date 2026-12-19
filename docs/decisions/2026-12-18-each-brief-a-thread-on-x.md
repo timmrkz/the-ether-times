@@ -24,6 +24,15 @@ Their choices since, on the mockups of 17 December 2026:
 
 On 18 December: "Okay, let's start building that."
 
+On 19 December the user took X Premium's Plus plan for the account:
+"That means the character limit is gone and we have the formatting for
+the headlines available." So a story is posted whole, up to X's long
+limit, and cut to 280 only when X refuses a post as too long, which an
+account without the plan gets. The headline stays plain: X's API takes
+no bold or italic in a post, as far as could be found, since the long
+post's `note_tweet` field is only read, never written, and the
+formatting is the composer's alone.
+
 What was found on the code and on X as they are.
 
 - `internal/publish/` is the one writer of a brief's post, its step, its
@@ -54,7 +63,12 @@ What was found on the code and on X as they are.
   `twitter-text/config/v3.json`, read on 18 December 2026: 280 at most,
   one for every code point up to U+10FF and a few punctuation ranges,
   two for everything else, the three dots `…` included, and 23 for a
-  link, whatever its length.
+  link, whatever its length. An account with X Premium posts up to
+  25,000 through `POST /2/tweets`, as guides read on 19 December 2026
+  say, with no field to ask for it: the same call, refused as too long
+  for an account without the plan. docs.x.com could not be read from
+  where this was written, so the thread keeps each post's 280 form
+  beside it and falls back to it on that refusal.
 - Prices, from guides and not seen in X's console: $0.015 a post, $0.20
   a post with a link, $0.005 a post read. A brief of eight stories is
   nine posts, $0.135, about $4 a month, in the monthly X budget of
@@ -174,7 +188,9 @@ It is built in four pull requests, each one self-contained:
    account and the posts, so the one click that posts says so. Only a
    brief sent now is posted by itself, at once. One scheduled keeps its
    thread for Post again, by hand, since nothing runs on a timer, as
-   the user chose on 18 December 2026.
+   the user chose on 18 December 2026. Each post is kept long and
+   short, `ThreadPost.Short`, and the first refusal as too long posts
+   that post and every post after it short.
 4. The interface: the status and its panel, shown only when posting
    stopped, and Post again.
 

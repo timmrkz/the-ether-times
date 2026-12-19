@@ -397,9 +397,14 @@ type Thread struct {
 
 // ThreadPost is one post of a thread. Asked is written before the call
 // that posts it and ID after, so a post asked for with no ID is looked
-// for before it is posted again, and nothing is posted twice.
+// for before it is posted again, and nothing is posted twice. Text is
+// as long as an account that pays for long posts may post, and Short
+// the post as every account may, empty when Text is that already: the
+// thread takes Short in place of Text once the network refuses a post
+// as too long.
 type ThreadPost struct {
 	Text  string `json:"text"`
+	Short string `json:"short,omitempty"`
 	Asked bool   `json:"asked,omitempty"`
 	ID    string `json:"id,omitempty"`
 }

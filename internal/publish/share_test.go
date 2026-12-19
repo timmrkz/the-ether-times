@@ -15,23 +15,36 @@ import (
 // network stands in for X: it keeps every post it took, refuses a post
 // that says what one before said, and loses the answer of a post named
 // in lose, as a dropped connection loses it. A post named in fail is
-// refused outright.
+// refused outright. A post is 280 letters, 2000 long, and with
+// shortOnly a post over 280 is refused as too long, counted in tooLong.
 type network struct {
-	mu    sync.Mutex
-	posts []netPost
-	lose  map[string]bool
-	fail  map[string]bool
-	finds int
+	mu        sync.Mutex
+	posts     []netPost
+	lose      map[string]bool
+	fail      map[string]bool
+	finds     int
+	shortOnly bool
+	tooLong   int
 }
 
 type netPost struct{ id, text, replyTo string }
 
-func (n *network) Name() string           { return store.PaidX }
-func (n *network) Title() string          { return "X" }
-func (n *network) Fits(text string) bool  { return len(text) <= 280 }
-func (n *network) Fit(text string) string { return text[:min(len(text), 280)] }
+func (n *network) Name() string                     { return store.PaidX }
+func (n *network) Title() string                    { return "X" }
+func (n *network) Fits(text string, long bool) bool { return len(text) <= netMost(long) }
+func (n *network) Fit(text string, long bool) string {
+	return text[:min(len(text), netMost(long))]
+}
 func (n *network) Cost(text string) int64 { return 15_000 }
 func (n *network) FindCost() int64        { return 60_000 }
+
+// netMost is the most letters of a post on network, long or not.
+func netMost(long bool) int {
+	if long {
+		return 2000
+	}
+	return 280
+}
 func (n *network) said() []netPost {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -43,6 +56,10 @@ func (n *network) Post(_ context.Context, text, replyTo string) (string, error) 
 	if n.fail[text] {
 		delete(n.fail, text)
 		return "", errors.New("X could not be reached")
+	}
+	if n.shortOnly && len(text) > 280 {
+		n.tooLong++
+		return "", fmt.Errorf("X says: too long: %w", ErrTooLong)
 	}
 	for _, p := range n.posts {
 		if p.text == text {
@@ -338,5 +355,68 @@ func TestASendAskedAgainKeepsItsThreads(t *testing.T) {
 	}
 	if fmt.Sprint(again.Threads) != fmt.Sprint(first.Threads) {
 		t.Errorf("the threads changed from %+v to %+v", first.Threads, again.Threads)
+	}
+}
+
+// longBlurbs gives the second and third story of the brief id a blurb
+// longer than a post of every account.
+func longBlurbs(t *testing.T, p *Publisher, id string) {
+	t.Helper()
+	if err := p.step(id, func(b *store.Brief) {
+		for _, s := range b.Stories[1:] {
+			s.Drafts[0].Blurb = strings.Repeat("A long story told whole. ", 20)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A story longer than 280 letters is posted whole, as the user's X
+// Premium lets it, since 19 December 2026, and the post shorter than
+// that has no short form to fall back on.
+func TestALongStoryIsPostedWhole(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	longBlurbs(t, p, id)
+	b := send(t, p, id)
+	posts := b.Threads[0].Posts
+	if posts[1].Short != "" || len(posts[2].Text) <= 280 || len(posts[2].Short) != 280 {
+		t.Fatalf("the thread keeps %+v", posts)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if said := n.said(); len(said) != 4 || said[2].text != posts[2].Text {
+		t.Errorf("X took %+v", said)
+	}
+}
+
+// An account X refuses a long post for gets the thread as every
+// account may post it: the refused post and every post after it short,
+// after one refusal, the thread keeping what was posted and the month
+// paying only the posts made.
+func TestALongPostRefusedGoesShortForTheRestOfTheThread(t *testing.T) {
+	t.Parallel()
+	n, m := &network{shortOnly: true}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	longBlurbs(t, p, id)
+	short := send(t, p, id).Threads[0].Posts
+	b, err := p.Share(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := n.said()
+	if len(said) != 4 || n.tooLong != 1 || n.finds != 0 || m.spent != 4*15_000 {
+		t.Fatalf("X took %d posts after %d refusals and %d look ups, the month spent %d", len(said), n.tooLong, n.finds, m.spent)
+	}
+	for j, post := range b.Threads[0].Posts {
+		want := short[j].Text
+		if short[j].Short != "" {
+			want = short[j].Short
+		}
+		if post.Text != want || post.Short != "" || said[j].text != want {
+			t.Errorf("post %d keeps %q and X took %q, want %q", j, post.Text, said[j].text, want)
+		}
 	}
 }

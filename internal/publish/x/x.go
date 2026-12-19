@@ -62,6 +62,12 @@ type X struct {
 // whose answer was lost. Find gives its ID.
 var ErrDuplicate = publish.ErrDuplicate
 
+// ErrTooLong is a post X refused as longer than the account may post.
+var ErrTooLong = publish.ErrTooLong
+
+// tooLong are the words X refuses a post's length in.
+var tooLong = regexp.MustCompile(`(?i)too long|shorter|length|characters`)
+
 // Post posts text, as a reply to the post replyTo when it is not empty,
 // and gives the new post's ID. It cannot be taken back.
 func (x *X) Post(ctx context.Context, text, replyTo string) (string, error) {
@@ -248,6 +254,8 @@ func parse(status int, raw []byte, into any) error {
 			return errors.New("X asks to wait before the next post")
 		case status == http.StatusForbidden && strings.Contains(strings.ToLower(says), "duplicate"):
 			return ErrDuplicate
+		case (status == http.StatusBadRequest || status == http.StatusForbidden) && tooLong.MatchString(says):
+			return fmt.Errorf("X says: %s: %w", publish.OneLine(says), ErrTooLong)
 		case says != "":
 			return fmt.Errorf("X says: %s", publish.OneLine(says))
 		}

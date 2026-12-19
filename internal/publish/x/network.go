@@ -25,11 +25,20 @@ var _ publish.Network = (*X)(nil)
 func (x *X) Name() string  { return store.PaidX }
 func (x *X) Title() string { return "X" }
 
-// Fits says whether text is one post as it is.
-func (x *X) Fits(text string) bool { return Count(text) <= Most }
+// Fits says whether text is one post as it is, for every account or,
+// long, for one that pays for long posts.
+func (x *X) Fits(text string, long bool) bool { return Count(text) <= most(long) }
 
 // Fit is text cut to one post, see Fit.
-func (x *X) Fit(text string) string { return Fit(text) }
+func (x *X) Fit(text string, long bool) string { return Fit(text, most(long)) }
+
+// most is the most a post may weigh, long or not.
+func most(long bool) int {
+	if long {
+		return Long
+	}
+	return Most
+}
 
 // Cost is what posting text costs: more when X may take a word in it for
 // a link, as Count does.
