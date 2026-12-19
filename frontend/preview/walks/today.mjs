@@ -1314,10 +1314,16 @@ try {
   await settled();
   shared = await sharing();
   expect(shared.pane === overWidth && shared.list === shared.room, `at 760 px the story is ${shared.pane} px wide over a list of ${shared.list}, not the ${overWidth} px it had at 900 px`);
-  // Once the list would show only a strip too narrow to pick a story
-  // from, the story covers the whole room from the rail's edge, as Tim
-  // asked on 19 December 2026, and at the narrowest window too.
-  for (const width of [640, 390]) {
+  // Once the list would show only a strip of its edge, the story covers
+  // the whole room, held to the rail's edge, as Tim asked on 19 December
+  // 2026, a pixel more or less of window moving neither edge, and at
+  // the narrowest window too. A strip wider than that is still the list.
+  const rail = shared.roomRight - shared.room;
+  await page.setViewportSize({ width: rail + overWidth + 60, height: roomy.height });
+  await settled();
+  shared = await sharing();
+  expect(shared.pane === overWidth, `with 60 px of the list beside it the story is ${shared.pane} px wide, not ${overWidth}`);
+  for (const width of [rail + overWidth + 40, rail + overWidth + 39, 600, 599, 390]) {
     await page.setViewportSize({ width, height: roomy.height });
     await settled();
     shared = await sharing();

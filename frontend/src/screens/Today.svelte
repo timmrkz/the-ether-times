@@ -689,18 +689,21 @@
        that, the pane stops taking room from the list and lies over it,
        as wide as it was there, as Speaker Trail's People does and as Tim
        asked on 19 December 2026. Once the list would show less than
-       --list-glimpse beside it, a strip too narrow to pick a story from,
-       it lies over the whole of the room, from the rail's edge, as Tim
-       asked the same evening. --beside is 1 while it stands beside the
-       list and 0 while it lies over it. Both are worked out here once,
-       see @property below, so every part reads the same numbers. */
+       --list-glimpse beside it, a strip of its edge with no story in it,
+       the pane covers the whole room, held to the rail's edge and the
+       app's, as one with them, see .pane, as Tim asked the same evening.
+       --beside is 1 while it stands beside the list and 0 while it lies
+       over it, --cover is 1 while it covers the room. They are worked
+       out here once, see @property below, so every part reads the same
+       numbers. */
     --room: calc(100dvw - var(--rail));
     --list-least: 40em;
-    --list-glimpse: 12em;
+    --list-glimpse: calc(2 * var(--edge));
     --at: calc(var(--list-least) / (1 - var(--share)));
     --beside: max(0, sign(var(--room) - var(--at)));
     --over: min(var(--room), max(var(--room) * var(--share), var(--at) * var(--share)));
-    --pane-w: round(down, calc(var(--over) + (var(--room) - var(--over)) * max(0, sign(var(--list-glimpse) - (var(--room) - var(--over))))), 1px);
+    --cover: max(0, sign(var(--list-glimpse) - (var(--room) - var(--over))));
+    --pane-w: round(down, var(--over), 1px);
   }
 
   /* Typed, so each is worked out once on .today, its em from .today's
@@ -710,6 +713,12 @@
     syntax: "<number>";
     inherits: true;
     initial-value: 1;
+  }
+
+  @property --cover {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
   }
 
   @property --pane-w {
@@ -1146,6 +1155,17 @@
     min-height: 0;
     background: var(--ink-0);
     box-shadow: inset 1px 0 var(--line);
+  }
+
+  /* Covering the room, it is held to both of its edges, the rail's and
+     the app's, rather than given a width worked out from the window, so
+     its left edge cannot fall a pixel off the rail's as the window is
+     dragged. */
+  @container style(--cover: 1) {
+    .pane {
+      left: 0;
+      width: auto;
+    }
   }
 
   /* While a row is over the pane, what it shows fades, its acts all the
