@@ -48,7 +48,7 @@ func TestAccountsOnXAreSuggestedAsFarAsTheBudgetHasRoom(t *testing.T) {
 			for i, micros := range c.spent {
 				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/read" + string(rune('a'+i)), State: store.Active,
 					Spent: store.Spend{Month: month, Micros: micros}})
-				if err := d.Spend(store.PaidX, micros, now); err != nil {
+				if err := d.Paid(store.PaidX, micros, 0, now); err != nil {
 					return err
 				}
 			}

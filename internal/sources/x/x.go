@@ -43,6 +43,15 @@ const (
 type Reader struct {
 	Client *http.Client
 	API    string
+	// Now is the time of a read, time.Now when nil.
+	Now func() time.Time
+}
+
+func (r Reader) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
 }
 
 var handle = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
@@ -140,14 +149,26 @@ func onX(text string) bool {
 // Newest the newest, and the posts after Since and before Upto are
 // still to read. The next read reads the gap first, then Since moves to
 // Newest, so no post is skipped and none is paid for twice, issue 216.
+// Gone is the account a paid lookup found X has none of, in the month
+// GoneIn, in Berlin: it is looked up again only in another month or by
+// another name, so a suspended or renamed account does not cost a cent
+// every Collect, issue 218.
 type cursor struct {
 	User   string `json:"user,omitempty"`
 	Since  string `json:"since,omitempty"`
 	Upto   string `json:"upto,omitempty"`
 	Newest string `json:"newest,omitempty"`
+	Gone   string `json:"gone,omitempty"`
+	GoneIn string `json:"gone_in,omitempty"`
 }
 
-var number = regexp.MustCompile(`^[0-9]{1,20}$`)
+var (
+	number    = regexp.MustCompile(`^[0-9]{1,20}$`)
+	monthName = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
+)
+
+// monthOf names the month of at, in Berlin, where the budget's month is.
+func monthOf(at time.Time) string { return at.In(store.Berlin).Format("2006-01") }
 
 func parseCursor(s string) cursor {
 	var c cursor
@@ -160,9 +181,12 @@ func parseCursor(s string) cursor {
 	if !number.MatchString(c.Since) {
 		c.Since = ""
 	}
-	// A gap is both its ends, or none.
+	// A gap is both its ends, or none, and so is an account gone.
 	if !number.MatchString(c.Upto) || !number.MatchString(c.Newest) {
 		c.Upto, c.Newest = "", ""
+	}
+	if !handle.MatchString(c.Gone) || !monthName.MatchString(c.GoneIn) {
+		c.Gone, c.GoneIn = "", ""
 	}
 	return c
 }
@@ -195,6 +219,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	header := http.Header{"Authorization": {"Bearer " + req.Key}}
 	cur := parseCursor(req.Source.Cursor)
 	if cur.User == "" {
+		month := monthOf(r.now())
+		if cur.Gone == name && cur.GoneIn == month {
+			return sources.Result{Cursor: cur.String()}, fmt.Errorf("%w, as it answered this month. It is asked again next month", ErrNoAccount)
+		}
 		held := req.Budget.Hold(LookupCost)
 		if held < LookupCost {
 			req.Budget.Spend(held, 0)
@@ -209,10 +237,14 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		// Paid once: the user ID is kept in the cursor.
 		req.Budget.Once(held, LookupCost)
 		id, err := ParseUser(ans.Body)
+		if errors.Is(err, ErrNoAccount) {
+			cur.Gone, cur.GoneIn = name, month
+			return sources.Result{Cursor: cur.String()}, err
+		}
 		if err != nil {
 			return sources.Result{}, err
 		}
-		cur.User = id
+		cur.User, cur.Gone, cur.GoneIn = id, "", ""
 	}
 
 	var items []store.Item
@@ -312,6 +344,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 // ErrNotX is an answer that is not X's.
 var ErrNotX = errors.New("X did not answer as its API does")
 
+// ErrNoAccount is an account X says it has none of: suspended, renamed
+// or never there.
+var ErrNoAccount = errors.New("X has no such account")
+
 // ParseUser reads X's answer to a lookup by username and gives the
 // account's user ID.
 func ParseUser(doc []byte) (string, error) {
@@ -328,7 +364,7 @@ func ParseUser(doc []byte) (string, error) {
 	}
 	if u.Data == nil || !number.MatchString(u.Data.ID) {
 		if len(u.Errors) > 0 {
-			return "", fmt.Errorf("X has no such account: %s", sources.Plain(u.Errors[0].Detail, 200))
+			return "", fmt.Errorf("%w: %s", ErrNoAccount, sources.Plain(u.Errors[0].Detail, 200))
 		}
 		return "", ErrNotX
 	}
@@ -338,7 +374,7 @@ func ParseUser(doc []byte) (string, error) {
 // Posts is one page of X's answer of an account's posts: the posts,
 // oldest first, the IDs of the newest and the oldest X returned, the
 // token of the next page when there are more, and how many posts X
-// returned, which is what it charges for.
+// returned, which is what it charges for, given with an error too.
 type Posts struct {
 	Items          []store.Item
 	Newest, Oldest string
@@ -378,8 +414,16 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 			NextToken string `json:"next_token"`
 		} `json:"meta"`
 	}
+	// X charges for every post it returned, also for an answer this
+	// build cannot read whole, so those are counted first, issue 218.
+	var raw struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(doc, &raw) == nil {
+		page.Returned = len(raw.Data)
+	}
 	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
-		return Posts{}, ErrNotX
+		return Posts{Returned: page.Returned}, ErrNotX
 	}
 	if !handle.MatchString(name) {
 		return Posts{}, fmt.Errorf("%q is not an X account", name)

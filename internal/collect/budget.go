@@ -37,6 +37,11 @@ type budget struct {
 	api   string
 	mu    sync.Mutex
 	held  int64
+	// unsaved is money paid that ethertimes.json could not be written
+	// with, once the part of it paid once. It is counted against the
+	// month while the app runs and written with the next spend, so a
+	// write that failed never lets a call cross the budget, issue 218.
+	unsaved, unsavedOnce int64
 }
 
 // hold sets aside up to most, as much as the month has room for.
@@ -48,7 +53,7 @@ func (b *budget) hold(most int64) int64 {
 	defer b.mu.Unlock()
 	var room int64
 	b.store.Read(func(d *store.Data) {
-		room = d.BudgetOf(b.api) - d.SpentIn(b.api, b.store.Now()) - b.held
+		room = d.BudgetOf(b.api) - d.SpentIn(b.api, b.store.Now()) - b.held - b.unsaved
 	})
 	take := min(most, max(room, 0))
 	b.held += take
@@ -56,22 +61,32 @@ func (b *budget) hold(most int64) int64 {
 }
 
 // spend counts spent against the month and gives back what was held,
-// as paid once when once is true. spent fits, since it is never more
-// than what was held.
+// as paid once when once is true. It is counted whatever the budget
+// says now, since it is paid: Tim may have lowered the budget while
+// the call ran. When ethertimes.json cannot be written, the money waits
+// in unsaved for the next spend, and the error, which the source's own
+// write meets too, fails the collection.
 func (b *budget) spend(held, spent int64, once bool) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.held -= held
 	spent = min(max(spent, 0), held)
-	if spent == 0 {
+	micros, onceMicros := b.unsaved+spent, b.unsavedOnce
+	if once {
+		onceMicros += spent
+	}
+	if micros == 0 {
 		return nil
 	}
-	return b.store.Update(func(d *store.Data) error {
-		if once {
-			return d.SpendOnce(b.api, spent, b.store.Now())
-		}
-		return d.Spend(b.api, spent, b.store.Now())
+	err := b.store.Update(func(d *store.Data) error {
+		return d.Paid(b.api, micros, onceMicros, b.store.Now())
 	})
+	if err != nil {
+		b.unsaved, b.unsavedOnce = micros, onceMicros
+		return err
+	}
+	b.unsaved, b.unsavedOnce = 0, 0
+	return nil
 }
 
 // spending is the budget as one source's reader holds it, sources.Budget,
@@ -107,7 +122,8 @@ func (s *spending) release() {
 }
 
 // Spend counts what the call cost. When ethertimes.json cannot be
-// written, the month misses it, and the source's own cost still has it.
+// written, the month counts it in memory until a later write takes it,
+// and the source's own cost has it, see budget.spend.
 func (s *spending) Spend(held, spent int64) { s.count(held, spent, false) }
 
 // Once counts what a call paid once cost, like an account looked up.

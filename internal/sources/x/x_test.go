@@ -3,6 +3,7 @@ package x
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -530,5 +532,66 @@ func TestAGapReadInTurnsClosesOnce(t *testing.T) {
 	}
 	if c := parseCursor(cur); c.Upto != "" || c.Newest != "" || c.Since != "1020" {
 		t.Errorf("cursor %s after the gap was read: want no gap, since the newest post", cur)
+	}
+}
+
+// X charges for every post it returned, so an answer this build cannot
+// read whole still counts them, issue 218.
+func TestPostsXReturnedAreCountedThoughTheyDoNotParse(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"1001","text":"a","created_at":"today"},{"id":"1002","text":"b","created_at":"today"},{"id":"1003","text":"c","created_at":"today"}],"meta":{"result_count":3}}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := sources.Client()
+	c.Transport = srv.Client().Transport
+	b := &budget{room: store.Micros}
+	_, err := Reader{Client: c, API: srv.URL}.Read(context.Background(), sources.Request{Source: account(`{"user":"1491234567890123456","since":"1000"}`), Key: "x-secret", Since: since, Budget: b})
+	if !errors.Is(err, ErrNotX) {
+		t.Fatalf("error %v, want X's answer not read", err)
+	}
+	if b.spent != 3*PostCost {
+		t.Errorf("paid %d, want the three posts X returned", b.spent)
+	}
+}
+
+// An account X says it has none of is looked up once a month, not on
+// every Collect, issue 218. Another name is looked up at once.
+func TestAnAccountXHasNoneOfIsPaidForOnceAMonth(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte(`{"errors":[{"detail":"Could not find user with username: [example_client].","title":"Not Found Error"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := sources.Client()
+	c.Transport = srv.Client().Transport
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	r := Reader{Client: c, API: srv.URL, Now: func() time.Time { return now }}
+	b := &budget{room: store.Micros}
+	read := func(address, cursor string) sources.Result {
+		t.Helper()
+		src := account(cursor)
+		src.Address = address
+		res, err := r.Read(context.Background(), sources.Request{Source: src, Key: "x-secret", Since: since, Budget: b})
+		if !errors.Is(err, ErrNoAccount) {
+			t.Fatalf("error %v, want no such account", err)
+		}
+		return res
+	}
+	first := read("https://x.com/example_client", "")
+	second := read("https://x.com/example_client", first.Cursor)
+	if asked.Load() != 1 || b.spent != LookupCost || second.Cursor != first.Cursor {
+		t.Errorf("asked %d times, paid %d, cursor %q then %q: want one lookup paid, the answer kept", asked.Load(), b.spent, first.Cursor, second.Cursor)
+	}
+	read("https://x.com/other_client", first.Cursor)
+	if asked.Load() != 2 {
+		t.Errorf("another name was asked %d times in all, want looked up at once", asked.Load())
+	}
+	now = time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC) // 00:30 on 1 January in Berlin
+	read("https://x.com/example_client", first.Cursor)
+	if asked.Load() != 3 || b.spent != 3*LookupCost {
+		t.Errorf("asked %d times, paid %d: want the account looked up again in the new month", asked.Load(), b.spent)
 	}
 }

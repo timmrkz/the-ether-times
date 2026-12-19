@@ -128,7 +128,7 @@ func TestTheFilesAreWrittenAndReadFromSeveralGoroutines(t *testing.T) {
 			for i := range each {
 				if err := s.Update(func(d *Data) error {
 					d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: fmt.Sprintf("@a%d_%d", g, i)})
-					return d.Spend(PaidX, 5000, c.now())
+					return d.Paid(PaidX, 5000, 0, c.now())
 				}); err != nil {
 					t.Error(err)
 				}
@@ -415,25 +415,30 @@ func TestABriefThatCannotBeReadIsStillGivenAsItIs(t *testing.T) {
 	}
 }
 
-func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
+// Money paid is counted whatever the budget says: a budget lowered
+// under what the month spent, then a call paid, shows every dollar,
+// issue 218. A new month starts from nothing.
+func TestMoneyPaidIsCountedPastTheBudget(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SetSetting(XBudget, json.RawMessage(`1`), c.now()); err != nil {
+		if err := d.Paid(PaidX, 30*Micros, 0, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 990_000, c.now()); err != nil {
+		if err := d.SetSetting(XBudget, json.RawMessage(`20`), c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 20_000, c.now()); !errors.Is(err, ErrOverBudget) {
-			t.Errorf("a call past the budget gave %v", err)
+		if err := d.Paid(PaidX, 5*Micros, 0, c.now()); err != nil {
+			t.Errorf("money paid past the budget was refused: %v", err)
 		}
-		if got := d.SpentIn(PaidX, c.now()); got != 990_000 {
-			t.Errorf("a refused call was counted: %d", got)
+		if got := d.SpentIn(PaidX, c.now()); got != 35*Micros {
+			t.Errorf("the month spent %d, want 35000000, every dollar paid", got)
 		}
-		// A new month starts from nothing.
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 20_000, next); err != nil {
-			t.Errorf("the next month refused a call: %v", err)
+		if err := d.Paid(PaidX, 20_000, 0, next); err != nil {
+			return err
+		}
+		if got := d.SpentIn(PaidX, next); got != 20_000 {
+			t.Errorf("the next month spent %d, want 20000", got)
 		}
 		return nil
 	})
@@ -447,17 +452,17 @@ func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
 func TestWhatIsPaidOnceIsCountedApart(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SpendOnce(PaidX, 10_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 10_000, 10_000, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 5_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, c.now()); err != nil {
 			return err
 		}
 		if spent, once := d.SpentIn(PaidX, c.now()), d.OnceIn(PaidX, c.now()); spent != 15_000 || once != 10_000 {
 			t.Errorf("spent %d, %d once, want 15000 and 10000", spent, once)
 		}
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 5_000, next); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, next); err != nil {
 			return err
 		}
 		if once := d.OnceIn(PaidX, next); once != 0 {
