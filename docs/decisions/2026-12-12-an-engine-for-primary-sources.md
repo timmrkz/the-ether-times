@@ -278,7 +278,7 @@ again from the built-in list.
 A run noted the searches Exa answered only as it ended, so a run the
 app quit in noted none of its paid searches and the next run paid for
 them again. And a search Exa answered with something that could not be
-read was asked again by every run, paid each time, issue 219.
+read was asked again by every run, paid each time.
 
 - A search Exa answered is written to `ethertimes.json` the moment it is
   answered, in `Data.Looked` and in `Data.Searches` with what it gave,
