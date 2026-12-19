@@ -80,23 +80,44 @@ internal/store     Collection.Cut and More, Spend.Day, Data.Share
 
 - **Usual.** New items an hour over the reads that worked and were not
   cut, leaning on the kind's rate as if the source had read one window
-  at it, so a new source is held to its kind.
+  at it, so a new source is held to its kind. How much the reads vary
+  is each source's own, around its own rate, and a kind's is that of
+  its sources, so busy and quiet sources of one kind do not make it
+  look bursty.
 - **Cut-off.** The count that usual, over the hours since the last read
-  and at most since the window began, goes past less than once in 1,000
-  reads, a Poisson count, or a negative binomial one when the source's
-  reads vary more than chance. Never below the most one read gave, the
-  fewest its API sells (X's 5, a search's 10), or one.
+  and at most since the window began, goes past with a chance under one
+  in 1,000 times the sources the Collect reads, a Poisson count, or a
+  negative binomial one when the source's reads vary more than chance.
+  So a Collect where every source gives what it usually gives cuts any
+  of them less than once in 1,000 Collects, however many sources there
+  are. Never below the most one read gave, the fewest its API sells
+  (X's 5, a search's 10), or one.
+- **Not cut.** A kind that keeps its few strongest items already,
+  `Kind.Most`, the dashboards, since its items come strongest first and
+  the newest are not the strongest.
 - **Kept.** The newest. The cursor moves past the rest, so it is never
-  read or paid for, and the next read carries on as usual.
+  read or paid for, and the next read carries on as usual. A source
+  that gives its whole window on every read, a feed, gives the rest
+  again: what is no newer than the oldest item kept stays out for the
+  rest of the brief, `Collection.Kept`.
 - **Pace.** On a day in Berlin a collection spends at most what the
-  month had left when the day began, over the days left with it, less
-  what the day spent. A source the pace stops waits for the next day,
+  month has left but for what the collections spent that day, over the
+  days left with it, less what they spent. Find sources and Publish are
+  not paced, and what they spend comes off the days to come. A reader
+  holds only what its ask may cost, so X holds 5 posts for a cut-off of
+  5, not a page of 100. A source the pace stops waits for the next day,
   and its row says so.
 
 ## What follows
 
-- A burst of 100 posts on one X account costs 5 posts, 2.5 cents,
-  where it cost $0.50. All 63 accounts bursting at once cost $1.58.
+- A burst of 100 posts on an X account that posts about once a day
+  costs about 8 posts, 4 cents, with 150 sources read, where it cost
+  $0.50. A new account is held to what X accounts give, which is looser
+  for a kind of busy accounts.
+- A build from before this one, taken from Updates, writes
+  `ethertimes.json` without `cut`, `more`, `kept`, `day` and
+  `day_micros`. The cut reads then count in the usual again and the
+  day's spend starts from nothing, until this build runs again.
 - On a real news day an account's posts past its cut-off are not read.
   Its row on Sources says Cut with how many were kept, so the user can
   see it. Keeping the rest to read on demand was offered and not
