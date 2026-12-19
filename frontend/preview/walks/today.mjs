@@ -1945,32 +1945,55 @@ try {
   await page.mouse.move(700, 300);
   await all(1);
 
-  say("On a narrow window every column of Sources keeps its share, Health its one word whole, the tabs end before the search, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
+  say("In a window 390 px wide, Sources cuts no column short but scrolls the table sideways under the source's name, which stays at the left, and the row's buttons are in the table at its end. The tabs wrap, and the search and Find sources take a row of their own under them, inside the window, as Tim chose on 19 December 2026. A click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
-  await page.setViewportSize({ width: 700, height: wide.height });
+  await page.setViewportSize({ width: 390, height: wide.height });
+  await settled();
+  const bar = await page.evaluate(() => {
+    const at = (e) => e.getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('[aria-label="Sources"] .bar .tabs button')].map(at);
+    const field = at(document.querySelector('[aria-label="Sources"] .bar .field'));
+    const find = at([...document.querySelectorAll('[aria-label="Sources"] .bar button')].find((b) => b.textContent.trim() === "Find sources"));
+    return {
+      out: Math.max(...[...tabs, field, find].map((r) => r.right)) - innerWidth,
+      under: field.top - Math.max(...tabs.map((r) => r.bottom)),
+      level: Math.abs(field.top - find.top) + Math.abs(field.bottom - find.bottom),
+    };
+  });
+  expect(bar.out <= 0, `the head of Sources runs ${bar.out} px past the window at 390 px`);
+  expect(bar.under > 0 && bar.level === 0, `the search and Find sources are not on a row of their own under the tabs at 390 px: ${JSON.stringify(bar)}`);
+  // Nothing in a column but a name is cut short: a number, a time, a
+  // kind or a health is whole, its head too.
+  const cut = await page.$$eval('[aria-label="Sources"] thead tr:first-child th:not(:first-child):not(.act) .words, [aria-label="Sources"] tbody td:not(.name):not(.act):not([colspan])', (cells) =>
+    cells.filter((c) => c.scrollWidth > c.clientWidth).map((c) => c.textContent.trim()),
+  );
+  expect(cut.length === 0, `cut short at 390 px: ${cut.join(", ")}`);
+  const across = await page.evaluate(() => {
+    const scroller = document.querySelector('[aria-label="Sources"] .across');
+    return scroller.scrollWidth - scroller.clientWidth;
+  });
+  expect(across > 0, "the table does not scroll sideways at 390 px");
+  // Scrolled to its end, the name stays at the card's left edge and the
+  // row's buttons are inside the card.
+  await page.evaluate(() => {
+    const scroller = document.querySelector('[aria-label="Sources"] .across');
+    scroller.scrollLeft = scroller.scrollWidth;
+  });
   await page.locator('[aria-label="Sources"] tbody tr').first().hover();
-  const past = await page.evaluate(() => {
+  const scrolled = await page.evaluate(() => {
     const table = document.querySelector('[aria-label="Sources"] .table').getBoundingClientRect();
+    const name = document.querySelector('[aria-label="Sources"] tbody td.name').getBoundingClientRect();
     const buttons = [...document.querySelectorAll('[aria-label="Sources"] tbody .act button')].filter((b) => getComputedStyle(b).visibility === "visible");
-    return Math.max(...buttons.map((b) => b.getBoundingClientRect().right)) - table.right;
+    return { name: Math.round(name.left - table.left), past: Math.max(...buttons.map((b) => b.getBoundingClientRect().right)) - table.right };
   });
-  expect(past <= 0, `the row's buttons end ${past} px past the table's edge`);
-  // Health keeps its one word whole on a narrow window too.
-  // The tabs keep to their own room and end before the search starts,
-  // however many there are.
-  const intoSearch = await page.evaluate(() => {
-    const tabs = [...document.querySelectorAll('[aria-label="Sources"] .bar .tabs button')].map((b) => b.getBoundingClientRect().right);
-    return Math.max(...tabs) - document.querySelector('[aria-label="Sources"] .bar .field').getBoundingClientRect().left;
-  });
-  expect(intoSearch < 0, `the tabs run ${intoSearch} px into the search at 700 px`);
+  expect(Math.abs(scrolled.name) <= 1, `scrolled to its end, the name stands ${scrolled.name} px from the card's left edge`);
+  expect(scrolled.past <= 0, `scrolled to its end, the row's buttons end ${scrolled.past} px past the card`);
   // A name that opens ends in an ellipsis inside its column, never cut
   // mid-letter past it.
   const pastLine = await page.$$eval('[aria-label="Sources"] tbody .line > .link', (links) =>
     Math.max(0, ...links.map((l) => l.getBoundingClientRect().right - l.parentElement.getBoundingClientRect().right)),
   );
-  expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 700 px`);
-  const cutHealth = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
-  expect(cutHealth.length === 0, `Health is cut short at 700 px: ${cutHealth.join(", ")}`);
+  expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 390 px`);
   await page.setViewportSize(wide);
   const kind = page.locator('[aria-label="Sources"] tbody button.kind').first();
   const its = (await kind.textContent()).trim().toLowerCase();
