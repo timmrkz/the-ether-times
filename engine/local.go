@@ -101,7 +101,7 @@ func onlyModel(dir string, models []string) (string, error) {
 	case 1:
 		return models[0], nil
 	case 0:
-		return "", twoWays(true, "No clip model is on this computer. Download one in the settings, under Clip model.",
+		return "", twoWays(true, "No language model is on this Mac. Download one in Settings, under Language model.",
 			runes.Format("no language model found in %s. Download one as docs/INSTALL.md "+
 				"describes, or name the file with --llm-model.", dir))
 	}
@@ -109,7 +109,7 @@ func onlyModel(dir string, models []string) (string, error) {
 	for i, m := range models {
 		names[i] = filepath.Base(m)
 	}
-	return "", twoWays(true, "Several clip models are on this computer and none is chosen. Choose one in the settings, under Clip model.",
+	return "", twoWays(true, "Several language models are on this Mac and none is chosen. Choose one in Settings, under Language model, in Judge and draft with.",
 		runes.Format("several language models are in %s (%s). Choose one with --llm-model.",
 			dir, strings.Join(names, ", ")))
 }
@@ -700,7 +700,7 @@ func stoppedLoading(server string, exitErr error, last string) error {
 	}
 	const why = " The system stopped it, which it does when memory runs out."
 	return twoWays(false,
-		stopped+why+" Quit other programs, or choose a smaller clip model in the settings."+output,
+		stopped+why+smallerModel+output,
 		stopped+why+" Another llama-server may be holding a model: quit the app, or find it with "+
 			"pgrep -fl llama-server."+output)
 }
