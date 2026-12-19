@@ -188,22 +188,49 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 // fetch brings the ref's commit into the copy and checks it out over what
 // was there, and says which commit that is. The copy is made on the first
 // build: an empty repository, since one commit at a time is all a build
-// needs.
+// needs. When git fails in a copy made before, and the build was not
+// called off, the copy's .git is made again and the commit fetched once
+// more. Whatever git left there that stops it, a lock clearLocks did not
+// know of or a file a power cut cut short, then never stops every build
+// after, as a lock did on Tim's Mac on 19 December 2026. What was checked
+// out and what make built from it stay, so it costs one shallow fetch.
 func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
+	gitDir := filepath.Join(b.Dir, ".git")
+	made, _ := afero.DirExists(b.Fs, gitDir)
+	got, err := b.fetchInto(ctx, ref, made)
+	if err == nil || !made || ctx.Err() != nil {
+		return got, err
+	}
+	if rmErr := b.Fs.RemoveAll(gitDir); rmErr != nil {
+		return "", err
+	}
+	return b.fetchInto(ctx, ref, false)
+}
+
+// fetchInto is one try of fetch, in the copy made before when made says
+// so, or in one it makes.
+func (b *Builder) fetchInto(ctx context.Context, ref string, made bool) (string, error) {
 	git := func(args ...string) ([]byte, error) {
 		return b.Run.Run(ctx, b.Dir, b.Env, b.program("git"), args...)
 	}
-	if ok, _ := afero.DirExists(b.Fs, filepath.Join(b.Dir, ".git")); !ok {
+	if made {
+		if err := b.clearLocks(); err != nil {
+			return "", err
+		}
+	} else {
 		if err := b.Fs.MkdirAll(b.Dir, 0o700); err != nil {
 			return "", fmt.Errorf("the copy of the code could not be made: %w", err)
 		}
 		if out, err := git("init", "--quiet"); err != nil {
 			return "", fmt.Errorf("the copy of the code could not be made: %w: %s", err, Last(out))
 		}
-	} else if err := b.clearLocks(); err != nil {
-		return "", err
 	}
-	if out, err := git("fetch", "--quiet", "--no-tags", "--depth=1", b.Repo, ref); err != nil {
+	// A fetch now and then tidies the copy with git gc, which by itself
+	// goes on in the background, out of the build's process group and
+	// past the end of the fetch, holding its locks. In the foreground it
+	// ends with the fetch, or is stopped with the build.
+	if out, err := git("-c", "gc.autoDetach=false", "-c", "maintenance.autoDetach=false",
+		"fetch", "--quiet", "--no-tags", "--depth=1", b.Repo, ref); err != nil {
 		return "", fmt.Errorf("git could not fetch the commit: %w: %s", err, Last(out))
 	}
 	if out, err := git("checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"); err != nil {
@@ -220,13 +247,13 @@ func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 // clearLocks removes every lock a git that ended halfway left in the
 // copy. Git takes a lock by making a file named for what it changes with
 // .lock after, index.lock or shallow.lock, and stops on one that is there,
-// whoever left it. A build that is stopped kills its git, and so does
-// quitting, a crash or the Mac going off, and the lock it held stayed:
-// every build after stopped on it, Retry too, found by Tim on 19 December
-// 2026. None of them is held by a git still running. The copy is the
-// app's own, every git in it runs under mu, which is held here, and a git
-// that was stopped was killed, so it runs not one more step of its own
-// and cleans nothing up. Only files in .git are git's locks: a lock among
+// whoever left it. A build that is stopped kills its git, and the lock it
+// held stays: every build after stopped on it, Retry too. Every git in
+// the copy runs under mu, which is held here, gc included, see fetchInto,
+// and one that was stopped was killed and runs not one more step of its
+// own. So no git of this app holds a lock found here, but for one case: a
+// git the app started before it crashed goes on by itself for the seconds
+// its fetch still takes. Only files in .git are git's locks: a lock among
 // the code checked out is the code's own.
 func (b *Builder) clearLocks() error {
 	root := filepath.Join(b.Dir, ".git")
