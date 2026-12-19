@@ -89,7 +89,7 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 			}
 			mu.Unlock()
 			if strings.Contains(a.User, "fee floor") {
-				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[],"note":"the change itself"}`, nil
+				return `{"facts":[{"quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[],"note":"the change itself"}`, nil
 			}
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):
@@ -146,7 +146,7 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	if !readNumbers {
 		t.Error("research did not read what the dashboard's series says, worked out in Go")
 	}
-	if !strings.Contains(researched, "fee floor falls to a tenth") {
+	if !strings.Contains(researched, "lowers the fee floor of the rollup to a tenth") {
 		t.Errorf("the drafts were asked from %q, not from the research file", researched)
 	}
 	mu.Unlock()
@@ -1029,7 +1029,7 @@ func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
 		switch {
 		case strings.Contains(a.Schema, `"quote"`):
 			if strings.Contains(a.User, "fee floor") {
-				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[{"n":1,"why":"the next change","for":[2]}],"note":"the change itself"}`, nil
+				return `{"facts":[{"quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the change itself"}`, nil
 			}
 			return `{"facts":[],"links":[],"note":"nothing"}`, nil
 		case strings.Contains(a.Schema, `"background"`):

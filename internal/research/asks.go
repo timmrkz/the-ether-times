@@ -43,26 +43,24 @@ const maxLinks = 40
 // noted is the model's note of one page.
 type noted struct {
 	Facts []struct {
-		Says    string `json:"says"`
 		Quote   string `json:"quote"`
 		Answers []int  `json:"answers"`
 	} `json:"facts"`
 	Links []struct {
-		N   int    `json:"n"`
-		Why string `json:"why"`
-		For []int  `json:"for"`
+		N   int   `json:"n"`
+		For []int `json:"for"`
 	} `json:"links"`
 	Note string `json:"note"`
 }
 
 const noteSystem = `You read one web page for the research of a news story about Ethereum. A page of The Ether Times is what an earlier brief told its readers.
 List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
-For each fact give its words, the exact words of the page that state it as quote, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
+For each fact give the exact words of the page that state it as quote, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.
-Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard. Say why in a few words, and which questions each may answer.
+Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.
 Note is one line on what the page is and what it gave.`
 
-const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"says":{"type":"string"},"quote":{"type":"string"},"answers":{"type":"array","items":{"type":"integer"}}},"required":["says","quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"why":{"type":"string"},"for":{"type":"array","items":{"type":"integer"}}},"required":["n","why","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
+const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
 
 // note asks the model what page states for the open questions, and
 // which of its links to read next. The links it is shown are kept, so
@@ -158,13 +156,13 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	w.WriteString("Old facts:\n")
 	words := 0
 	for _, f := range st.res.Facts {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Says)
-		words += len(strings.Fields(f.Says))
+		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
+		words += len(strings.Fields(f.Words()))
 	}
 	w.WriteString("\nNew facts:\n")
 	for _, f := range pool {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Says)
-		words += len(strings.Fields(f.Says))
+		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
+		words += len(strings.Fields(f.Words()))
 	}
 	n := len(st.res.Facts) + len(pool)
 	least := max(n-maxFacts, 0)
@@ -292,7 +290,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 func over(facts []store.Fact) bool {
 	words := 0
 	for _, f := range facts {
-		words += len(strings.Fields(f.Says))
+		words += len(strings.Fields(f.Words()))
 	}
 	return len(facts) > maxFacts || words > maxWords
 }
@@ -359,11 +357,11 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	}
 	w.WriteString("\nFacts by id:\n")
 	for _, f := range st.res.Facts {
-		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Says)
+		fmt.Fprintf(&w, "%d. %s\n", f.ID, f.Words())
 	}
 	w.WriteString("\nLinks not read yet:\n")
 	for i, p := range leads {
-		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, oneLine(p.lead.Why, 120))
+		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, reason(p.lead))
 	}
 	got, err := ask[asked](ctx, r.Model, stories.Ask{System: askSystem, User: w.String(), Schema: askSchema, MaxTokens: 1200})
 	if err != nil {
@@ -432,4 +430,21 @@ func (st *state) ownOpen() int {
 // other words.
 func (st *state) asked(text string) bool {
 	return slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return alike(q.Text, text) })
+}
+
+// reason says to the plan why a link not read yet is worth reading: the
+// words it came with, or else the questions it may answer, which grow as
+// more pages link to it.
+func reason(l store.Lead) string {
+	if l.Why != "" {
+		return oneLine(l.Why, 120)
+	}
+	if len(l.For) == 0 {
+		return ""
+	}
+	ids := make([]string, len(l.For))
+	for i, q := range l.For {
+		ids[i] = strconv.Itoa(q)
+	}
+	return "(may answer " + strings.Join(ids, ", ") + ")"
 }

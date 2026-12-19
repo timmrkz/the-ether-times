@@ -263,11 +263,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		facts := make([]store.Fact, 0, len(note.Facts))
 		for _, f := range note.Facts {
-			if !quoted(page.Text, f.Quote) || strings.TrimSpace(f.Says) == "" {
+			if !quoted(page.Text, f.Quote) {
 				continue
 			}
 			id := st.nextID()
-			facts = append(facts, store.Fact{ID: id, Says: oneLine(stories.Uncited(f.Says), 400), Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			facts = append(facts, store.Fact{ID: id, Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
 			// A fact answers one question, the first it names: one
 			// tied to every question would close them all at once.
 			for _, q := range f.Answers {
@@ -282,7 +282,9 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			if l.N < 1 || l.N > len(st.shown) {
 				continue
 			}
-			st.lead(store.Lead{Link: st.shown[l.N-1], Why: oneLine(l.Why, 120), From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
+			// The model no longer writes why for every link it picks: the
+			// plan reads the questions the link may answer, see reason.
+			st.lead(store.Lead{Link: st.shown[l.N-1], From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
 		r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
