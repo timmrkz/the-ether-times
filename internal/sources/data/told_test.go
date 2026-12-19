@@ -28,8 +28,8 @@ func TestToldSaysTheNumbersOfASeries(t *testing.T) {
 		"On 4 January 2027, World Chain's daily active addresses stood at 2,000.",
 		"That is 23 % lower than a week before, on 28 December 2026, when it stood at 2,600.",
 		"That is 33 % lower than 30 days before, on 5 December 2026, when it stood at 3,000.",
-		"That is 98 % lower than a year before, on 4 January 2026, when it stood at 100,000.",
-		"Over the year to 4 January 2027, its highest was 125,000, on 20 January 2026, and its lowest 2,000, on 4 January 2027.",
+		"That is 98 % lower than a year before, on 4 January 2026, when it stood at 100k.",
+		"Over the year to 4 January 2027, its highest was 125k, on 20 January 2026, and its lowest 2,000, on 4 January 2027.",
 		"It last stood this low on 21 December 2025.",
 	} {
 		if !strings.Contains(got, want) {

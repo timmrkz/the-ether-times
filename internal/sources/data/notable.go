@@ -658,7 +658,9 @@ func spanName(days int) string {
 }
 
 // amount says x in its unit, in words a reader takes in at once:
-// $129.6 billion, 1.42 million.
+// $129.6 billion, 1.42 million, and a number in the hundreds of
+// thousands in whole thousands with a k, 334k. The thousands are cut,
+// not rounded, as Tim's own example has it, 234,923 as 234k, issue 316.
 func amount(x float64, unit string) string {
 	if unit == Price {
 		return price(x)
@@ -674,6 +676,9 @@ func amount(x float64, unit string) string {
 		if math.Abs(x) >= s.at {
 			return sign + trim(x/s.at) + " " + s.name
 		}
+	}
+	if whole := math.Round(x); math.Abs(whole) >= 100_000 {
+		return sign + thousands(math.Trunc(whole/1000)) + "k"
 	}
 	return sign + thousands(math.Round(x))
 }
