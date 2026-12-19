@@ -188,9 +188,9 @@ GitHub says is left, so the next burst is measured, not estimated.
 
 ### What follows
 
-- A run that publishes one build of one channel, with main and three
-  pull requests open, asks the API about 21 fewer times, see the pull
-  request for the counts.
+- A run that publishes one build, with main and two pull requests
+  open, asks the API about 20 times fewer, from about 44 to about 27
+  besides what `tidy` reads, see the pull request for the counts.
 - `internal/workflows` fails when `publish` or `tidy` fetches the tool
   again, when `plan` saves a file that is not the tool on its path, and
   when the action runs a handed tool before its SHA-256 check.
