@@ -933,8 +933,9 @@ search says Stopped with Continue in the new build.
 the next start is the new build, and nothing opens by itself in between.
 Relaunch does the same at once and opens it. Both go through a step of
 our own, `install.go`: the same program, started again with five
-variables in its environment, which waits up to a minute for the app to
-be gone, starts the new build's program once, told only to load and end,
+variables in its environment, which waits for the app to be gone, up to
+a minute on quit and as long as quitting takes on Relaunch, so Relaunch
+never ends with no app open, starts the new build's program once, told only to load and end,
 moves the app aside into `update-before` in the app's folder, and moves
 the new build into its place. When the new build does not go in whole,
 the old app is put back. It only ever replaces a `.app`, only with a

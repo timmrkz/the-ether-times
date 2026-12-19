@@ -38,6 +38,10 @@ const (
 // it under itself is what must not happen.
 const installGrace = 60 * time.Second
 
+// untilGone is a wait for the app to be gone that lasts as long as
+// quitting takes, the wait on Relaunch, see run.
+const untilGone time.Duration = 0
+
 // installIfAsked does the step and ends the program, when this program was
 // started to do it. Otherwise it returns at once. main calls it first.
 func installIfAsked() {
@@ -109,7 +113,16 @@ func (s installStep) run() error {
 	if !filepath.IsAbs(s.folder) || s.version == "" {
 		return errors.New("the step was not told where the app's files are or which build it puts in")
 	}
-	if s.pid <= 0 || !s.gone(s.pid, installGrace) {
+	// On Relaunch the app was told to quit, and this step is what opens
+	// an app again, so it waits for as long as quitting takes. It gave up
+	// after installGrace, and an app slower to quit than that ended with
+	// no app open. On quit an app still there after installGrace did not
+	// quit after all, and it is left as it is.
+	within := installGrace
+	if s.open {
+		within = untilGone
+	}
+	if s.pid <= 0 || !s.gone(s.pid, within) {
 		return errors.New("the app did not quit, so it was left as it is")
 	}
 	// The build before is opened again whenever the new one does not go

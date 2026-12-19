@@ -57,6 +57,32 @@ func relaunched(t *testing.T, start func(step installStep)) (installStep, *[]str
 	return s, &opened, &stopped
 }
 
+// Relaunch waits for the app however long it takes to quit, and then puts
+// the new build in and opens it. The step gave up after a minute, and the
+// app, slower to quit than that, quit into no app at all.
+//
+// On the real disk: an update moves a bundle.
+func TestRelaunchOpensAnAppSlowToQuit(t *testing.T) {
+	s, opened, _ := relaunched(t, func(s installStep) {
+		if undone, err := startTrial(s.folder, s.version, 77, nil); undone || err != nil {
+			t.Fatalf("its first start undid it: %v", err)
+		}
+		if err := endTrial(s.folder, s.version); err != nil {
+			t.Fatal(err)
+		}
+	})
+	// An app that takes a minute and a half to quit.
+	s.gone = func(_ int, within time.Duration) bool {
+		return within == untilGone || within >= 90*time.Second
+	}
+	if err := s.run(); err != nil {
+		t.Fatal(err)
+	}
+	if len(*opened) != 1 || (*opened)[0] != "new" {
+		t.Errorf("opened %v, want the new build", *opened)
+	}
+}
+
 // A build put in place by Relaunch that says it started stays, and the
 // build before goes.
 //

@@ -8,10 +8,11 @@ import (
 	"time"
 )
 
-// gone says whether a process ends within the time given.
+// gone says whether a process ends within the time given. Given
+// untilGone, it waits for as long as the process lives.
 func gone(pid int, within time.Duration) bool {
 	deadline := time.Now().Add(within)
-	for time.Now().Before(deadline) {
+	for within == untilGone || time.Now().Before(deadline) {
 		if syscall.Kill(pid, 0) != nil {
 			return true
 		}
