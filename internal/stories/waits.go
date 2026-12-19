@@ -340,10 +340,7 @@ func WaitsToQueue(b *store.Brief, acted, byApp map[string]bool) []string {
 	var can []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		w := s.Wait
-		if w == nil || !w.Would || w.Of != s.Judged || s.Judged == "" || s.Score < waitScore ||
-			s.Elsewhere || s.Aside || s.Own() || b.Touched(s.ID) || DataStory(*s, items) ||
-			slices.ContainsFunc(s.Items, func(id string) bool { return acted[id] }) {
+		if !CanWait(*s) || s.Score < waitScore || !untouched(b, s, acted) || DataStory(*s, items) {
 			continue
 		}
 		can = append(can, s)

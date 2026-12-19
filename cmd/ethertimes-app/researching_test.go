@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -1549,5 +1550,132 @@ func TestResearchWhoseNoteWasEmptiedInLineEndsAtItsTurn(t *testing.T) {
 	give()
 	if err := <-done; !errors.Is(err, stories.ErrNothingToResearch) {
 		t.Fatalf("Research whose note was emptied in line answered %v, want ErrNothingToResearch", err)
+	}
+}
+
+// A story the app takes into the brief after a Collect is researched
+// and drafted as one Tim takes in is, but behind his own work: a story
+// he takes in while the app's pick waits its turn goes ahead of it, and
+// is told so.
+func TestTheAppsPickIsResearchedBehindTimsOwn(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	devnet, rollup := now.LeftOut[0].ID, now.LeftOut[1].ID
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].Score = map[bool]int{true: 5, false: 2}[b.Stories[i].ID == devnet]
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.StoryCountMin, json.RawMessage("1"), time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var order []string
+	places := map[string][]int{}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"quote"`) {
+			mu.Lock()
+			for _, h := range []string{"Devnet", "Rollup"} {
+				if strings.Contains(a.User, h) && !slices.Contains(order, h) {
+					order = append(order, h)
+				}
+			}
+			mu.Unlock()
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && r.Place > 0 {
+			mu.Lock()
+			places[r.Story] = append(places[r.Story], r.Place)
+			mu.Unlock()
+		}
+		return true
+	})
+	// A research that holds the turn, so both wait.
+	hold, holding := make(chan struct{}), make(chan struct{})
+	waits := make(chan struct{}, 2)
+	s.researchTurn.waits = func() { waits <- struct{}{} }
+	go func() {
+		unlock, _ := s.researchTurn.take(context.Background(), func(int) {})
+		close(holding)
+		<-hold
+		unlock()
+	}()
+	<-holding
+	q, err := s.afterCollect(now.Brief)
+	if err != nil || !slices.Equal(q.Brief, []string{devnet}) {
+		t.Fatalf("the app took in %v, %v, want the devnet story", q.Brief, err)
+	}
+	<-waits
+	if _, err := s.TakeIn(rollup); err != nil {
+		t.Fatal(err)
+	}
+	<-waits
+	mu.Lock()
+	if got := places[rollup]; len(got) == 0 || got[len(got)-1] != 1 {
+		t.Errorf("Tim's story was told places %v, want 1 last", got)
+	}
+	if got := places[devnet]; len(got) == 0 || got[len(got)-1] != 2 {
+		t.Errorf("the app's pick was told places %v, want 2 last", got)
+	}
+	mu.Unlock()
+	close(hold)
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(order, []string{"Rollup", "Devnet"}) {
+		t.Errorf("researched %v, want Tim's rollup story before the app's devnet pick", order)
+	}
+	if st, err := s.Story(devnet); err != nil || len(st.Cards) == 0 {
+		t.Errorf("the app's pick got %d cards, %v", len(st.Cards), err)
+	}
+}
+
+// Work Tim starts goes ahead of the app's own that waits, and behind
+// his own that waited before it. The app's own keeps its order.
+func TestTurnPutsTimsWorkAheadOfTheAppsOwn(t *testing.T) {
+	var tr turn
+	give, err := tr.take(context.Background(), func(int) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 4)
+	waits := make(chan struct{}, 4)
+	tr.waits = func() { waits <- struct{}{} }
+	start := func(name string, behind bool) {
+		take := tr.take
+		if behind {
+			take = tr.takeBehind
+		}
+		go func() {
+			g, err := take(context.Background(), func(int) {})
+			if err != nil {
+				return
+			}
+			got <- name
+			g()
+		}()
+		<-waits
+	}
+	start("app1", true)
+	start("tim1", false)
+	start("app2", true)
+	start("tim2", false)
+	give()
+	var order []string
+	for range 4 {
+		order = append(order, <-got)
+	}
+	if want := []string{"tim1", "tim2", "app1", "app2"}; !slices.Equal(order, want) {
+		t.Errorf("the turn went %v, want %v", order, want)
 	}
 }

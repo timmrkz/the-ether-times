@@ -754,8 +754,11 @@ messages, pull request text, code comments and chat replies.
   with each other and judged only once taken up, as the user chose on
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
-  Nothing is in the brief until the user takes it in, as they chose on
-  15 December 2026, when the simulations were removed. The pane shows nothing of what the model made of a story, as
+  After each Collect the app takes the news the judge scored best into
+  the brief, the best on top, up to the least Settings asks for, and Z
+  takes each back, the lowest first, as the user chose on 19 December
+  2026. Their research waits behind the user's own.
+  Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or C, adds a story of the user's own: its
   note is what Draft writes it from, its links are its sources, and

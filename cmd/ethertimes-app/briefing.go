@@ -325,7 +325,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 		}
 	}
 	if len(todo) > 0 {
-		s.takenIn(t.Brief, todo)
+		s.takenIn(t.Brief, todo, false)
 	}
 }
 

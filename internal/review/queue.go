@@ -10,12 +10,13 @@ import (
 )
 
 // Queued is what AutoQueue did: the data story it queued, "" for none,
-// the stories that can wait it queued, and the stories it took back to
-// Rejected.
+// the stories that can wait it queued, the stories it took back to
+// Rejected, and the stories it took into the brief.
 type Queued struct {
 	Numbers string
 	Waits   []string
 	Out     []string
+	Brief   []string
 }
 
 // QueuedDays is how many days a story waits in Queued at most: a story
@@ -31,7 +32,10 @@ const QueuedDays = 5
 // Then it queues the data story that
 // stands out most, stories.NumbersToQueue, and the stories that can
 // wait the judge scored highest, as many as fill Queued up to its five,
-// stories.WaitsToQueue, each ActAutoQueue.
+// stories.WaitsToQueue, each ActAutoQueue. Last it takes the judge's
+// best news of the rest into the brief, up to the least stories
+// Settings asks for, stories.ToTakeIn, each ActAutoTakeIn, as Tim chose
+// on 19 December 2026.
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
@@ -97,7 +101,36 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 		}
 		q.Waits = append(q.Waits, id)
 	}
+	// The stories queued now are no longer in Rejected, so they are
+	// left out of what is taken in, picked from the brief as it was read.
+	skip := map[string]bool{q.Numbers: true}
+	for _, id := range waits {
+		skip[id] = true
+	}
+	least := 0
+	r.Store.Read(func(d *store.Data) { least = d.Int(stories.StoryCountMin) })
+	// The best is taken in first, on top, and each next under the one
+	// before, so Z takes back the app's lowest pick first.
+	for at, id := range stories.ToTakeIn(&b, acted, skip, least) {
+		if err := r.autoTakeIn(brief, id, at); err != nil {
+			return q, err
+		}
+		q.Brief = append(q.Brief, id)
+	}
 	return q, nil
+}
+
+// autoTakeIn takes the story id of brief into the brief, at place at of
+// its order, as the app's own act. Called with r.mu held.
+func (r *Review) autoTakeIn(brief, id string, at int) error {
+	act := store.ActAutoTakeIn
+	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = store.StateBrief
+		at = min(at, len(b.Order))
+		b.Order = slices.Insert(b.Order, at, id)
+		return before, mark{State: ptr(s.State), At: ptr(at)}, nil
+	})
 }
 
 // autoMove moves the story id of brief to state as the app's own act.
