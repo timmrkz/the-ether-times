@@ -344,19 +344,18 @@ func TestPackPatchesFromTheChannelsBuildFirstOnANearlyFullRelease(t *testing.T) 
 	srv := releaseServing(t, served)
 
 	gh := &fakeGitHub{}
-	l := updates.List{}
 	at := now.Add(-3 * time.Hour)
 	for i := range 3 {
 		zip := fmt.Sprintf("app-pr-%d.zip", i+1)
-		l.Channels = append(l.Channels, updates.Build{Channel: fmt.Sprintf("pr-%d", i+1), Name: zip,
+		channel := fmt.Sprintf("pr-%d", i+1)
+		gh.put("channel-"+channel+".json", mustMarshal(t, updates.Build{Channel: channel, Name: zip,
 			Version: fmt.Sprintf("0.3.0-pr%d.aaaaaaa", i+1), Commit: "aaaaaaaaaaaa", URL: updates.EntriesURL + zip,
-			Size: 1, SHA256: strings.Repeat("a", 64), Signature: base64.StdEncoding.EncodeToString(make([]byte, 64))})
+			Size: 1, SHA256: strings.Repeat("a", 64), Signature: base64.StdEncoding.EncodeToString(make([]byte, 64))}), now)
 		gh.put(zip, nil, at.Add(time.Duration(i)*time.Hour))
 		gh.put(updates.PartsName(zip), served[updates.PartsName(zip)], at.Add(time.Duration(i)*time.Hour))
 	}
-	gh.put("channels.json", mustMarshal(t, l), now)
 	// 799 files leave room for a single patch.
-	for i := range maxAssets - keepFree - 1 - 7 {
+	for i := range maxAssets - keepFree - 1 - 9 {
 		gh.put(fmt.Sprintf("piece-%d.zst", i), nil, at)
 	}
 	var p plan
@@ -396,11 +395,11 @@ func TestAReleaseThatCannotBeReadGivesNoPatches(t *testing.T) {
 	}
 }
 
-// The builds patched against are the listed ones and, of the builds the
-// list does not name, the newest of three channels, never an older
+// The builds patched against are the entries' and, of the builds no
+// entry names, the newest of three channels, never an older
 // commit of a channel in place of another channel's build, and never a
 // file that is no parts of a build.
-func TestTheBasesAreTheListedBuildsAndTheNewestThatLeft(t *testing.T) {
+func TestTheBasesAreTheEntriesBuildsAndTheNewestThatLeft(t *testing.T) {
 	t.Parallel()
 	var all []asset
 	add := func(name string, hoursAgo int) {
@@ -419,13 +418,13 @@ func TestTheBasesAreTheListedBuildsAndTheNewestThatLeft(t *testing.T) {
 	}
 	add("app-pr-6-1.zip", 0)
 	add("piece-aaa.zst", 0)
-	l := updates.List{Channels: []updates.Build{
+	builds := []updates.Build{
 		{Channel: "main", URL: updates.EntriesURL + "app-main-9.zip"},
 		{Channel: "pr-5", URL: updates.EntriesURL + "app-pr-5-3.zip"},
-		// Listed, but the release no longer holds its parts.
+		// An entry's, but the release no longer holds its parts.
 		{Channel: "pr-7", URL: updates.EntriesURL + "app-pr-7-2.zip"},
-	}}
-	got := basesOf(l, all, "pr-5", "main")
+	}
+	got := basesOf(builds, all, "pr-5", "main")
 	want := []string{"app-pr-5-3.parts.json", "app-main-9.parts.json", "app-pr-5-2.parts.json", "app-pr-6-2.parts.json", "app-pr-1-1.parts.json"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the bases are\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))

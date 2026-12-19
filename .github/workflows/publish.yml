@@ -1,5 +1,5 @@
-# Signs and publishes the builds builds.yml makes, and keeps the channel
-# list the app updates itself from. See docs/UPDATES.md.
+# Signs and publishes the builds builds.yml makes, each as its channel's
+# entry the app updates itself from. See docs/UPDATES.md.
 #
 # builds.yml runs a branch's own code, so main's copy of it asks for no
 # secret and no token that can write. That is no wall: a push runs the
@@ -43,8 +43,9 @@
 # start ran too. Three jobs:
 # plan names each channel whose newest finished build is not up yet,
 # publish signs and uploads each of them at the same time, one job a
-# channel, and list writes the channel list from what GitHub says once
-# they are done. Each step is one command of cmd/ethertimes-release, which
+# channel, and tidy takes away what no entry reaches any more once they
+# are done. No job writes a channel list: the app takes the channels from
+# GitHub's open pull requests and each build from its entry. Each step is one command of cmd/ethertimes-release, which
 # makes every decision in Go, see
 # docs/decisions/2026-11-14-update-decisions-in-go.md.
 #
@@ -285,7 +286,7 @@ jobs:
 
       # Whatever failed, the refusal of the check or the signer, or any
       # step on the way, says so on the commit that was built, where the
-      # pull request shows it. The list reads it, and so does the next
+      # pull request shows it. The app reads it, and so does the next
       # run, which leaves it alone unless it was started with retry. A
       # retry cancelled half way, by hand or by its time running out, says
       # so too, or its Being published would stand for good. A first
@@ -301,26 +302,25 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: ethertimes-release not-published -commit "$SHA" -run "$RUN" -refusal "$RUNNER_TEMP/refused.txt"
 
-  # Whatever was published or failed: the list says what GitHub says now
-  # of every channel's newest commit, takes away the entry of a pull
-  # request that is not open any more, and what nobody can reach. Once
-  # the jobs that publish are done, whatever became of them, and once
-  # before, when none ran. One queue, so two lists are never written at
-  # once, and the one that waits reads GitHub only once it runs, so it
-  # says what the ones it replaced would have and more.
-  list:
+  # Once the jobs that publish are done, whatever became of them: takes
+  # away the entry of a pull request that is not open any more and every
+  # file of a build no entry points at, an hour after it went up. Not
+  # when none ran: such a run put up nothing that could leave a file
+  # behind, and the entry of a pull request just closed goes with the
+  # next build's run, while the app lists only the open ones anyway. One
+  # queue, so two never take the same files away at once, and the one
+  # that waits reads the release only once it runs.
+  tidy:
     needs: [plan, publish]
-    if: always() && needs.plan.result != 'skipped'
+    if: always() && needs.plan.result == 'success' && needs.publish.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
-      group: publish-list
+      group: publish-tidy
       cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: read
-      actions: read
-      statuses: read
       # To check the release tool's signature.
       attestations: read
     steps:
@@ -328,8 +328,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/release-tool
-      - name: Write the channel list
+      - name: Take away what no entry reaches
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: ethertimes-release channels
+        run: ethertimes-release tidy

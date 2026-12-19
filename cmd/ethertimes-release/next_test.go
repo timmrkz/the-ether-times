@@ -117,20 +117,17 @@ func TestABuildTriedAgainIsComingWhileItIsPublished(t *testing.T) {
 		main:     m,
 		open:     []pull{{number: 7, title: "Seven", head: p7, branch: "b"}},
 		done:     map[string]buildRun{"main": {id: "10", commit: m}, "b": {id: "17", commit: p7}},
-		runs:     map[string][2]string{m: {"completed", "success"}, p7: {"completed", "success"}},
-		zips:     map[string]int{"10": 1, "17": 1, "run-" + m: 1, "run-" + p7: 1},
+		zips:     map[string]int{"10": 1, "17": 1},
 		readies:  map[string]string{m: "failure"},
 		compares: map[string]string{m + "..." + m: "identical", p7 + "..." + p7: "identical"},
 		files:    map[string]string{"engine/doc.go@" + m: doc, "engine/doc.go@" + p7: doc},
 	}
-	if coming, failed, why := becameOf(gh, m); coming || !failed {
-		t.Fatalf("before the retry, the list says %q, want failed", why)
-	}
 	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" || outputs(got)["again"] != "true" {
 		t.Fatalf("with retry, main's job planned %v, %v, want main, tried again", outputs(got), err)
 	}
-	if coming, failed, why := becameOf(gh, m); !coming || failed {
-		t.Errorf("while the retry runs, the list says %q, want coming", why)
+	// Pending is what the app reads as a build coming, see github.Became.
+	if gh.readies[m] != "pending" {
+		t.Errorf("while the retry runs, main's commit says %q, want pending", gh.readies[m])
 	}
 	if got, err := publishNext(gh, "pr-7", false, io.Discard); err != nil || outputs(got)["channel"] != "pr-7" {
 		t.Fatalf("pr-7's job planned %v, %v, want pr-7", outputs(got), err)

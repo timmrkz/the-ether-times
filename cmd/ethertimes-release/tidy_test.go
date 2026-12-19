@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/ed25519"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,14 +12,15 @@ import (
 	"ethertimes/updates"
 )
 
-// The channel list, written from what the release dev holds and what
-// GitHub says of the open pull requests and main, the way publish.yml
-// writes it when a build ends.
+// Once a build is up, tidy takes away the entry of a pull request that
+// is not open any more and every file of a build no entry points at, an
+// hour after it was uploaded, the way publish.yml runs it after its
+// publish jobs. It writes no channel list, and leaves the last one
+// written where it is, for the builds made before the app read entries.
 //
 // On the real disk: the release tool reads the zips and the entries it signs as files.
-func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
-	private := release(t)
-	public := private.Public().(ed25519.PublicKey)
+func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
+	release(t)
 	entry := func(channel, name string) []byte {
 		data, err := os.ReadFile(signed(t, channel, name))
 		if err != nil {
@@ -28,20 +28,7 @@ func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
 		}
 		return data
 	}
-	head7 := "7777777777777777777777777777777777777777"
-	mainHead := "9999999999999999999999999999999999999999"
-	gh := &fakeGitHub{
-		main:  mainHead,
-		open:  []pull{{number: 7, title: "T", head: head7, branch: "b"}, {number: 8, title: "No build yet", head: "8", branch: "c"}},
-		dirty: map[int]bool{7: true},
-		// pr-9 was merged, so the app it followed says merged, not closed.
-		ended: []endedPull{{number: 9, merged: true}, {number: 6, merged: false}},
-		runs: map[string][2]string{
-			head7: {"in_progress", ""},
-			// main's newest build failed, so none is coming.
-			mainHead: {"completed", "failure"},
-		},
-	}
+	gh := &fakeGitHub{open: []pull{{number: 7, title: "T", head: "7", branch: "b"}}}
 	old := now.Add(-2 * time.Hour)
 	gh.put("channel-main.json", entry("main", "main"), old)
 	gh.put("channel-pr-7.json", entry("pr-7", "#7 T"), old)
@@ -51,62 +38,28 @@ func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
 	gh.put("app-pr-9-old.zip", []byte("zip"), old)
 	gh.put("app-pr-7-new.zip", []byte("zip"), now.Add(-10*time.Minute))
 	gh.put("channels.json", []byte("{}"), old)
-	gh.put("channels-a.json", []byte("{}"), now.Add(-time.Hour))
-	gh.put("channels-b.json", []byte("{}"), old)
+	gh.put("channels-a.json", []byte("{}"), old)
 
-	if err := writeChannels(gh, public, now, io.Discard); err != nil {
+	if err := tidyRelease(gh, now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"channels.json", "channels-b.json"} {
-		l, err := updates.Parse(gh.data[name])
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var channels []string
-		for _, b := range l.Channels {
-			channels = append(channels, b.Channel)
-		}
-		if strings.Join(channels, " ") != "main pr-7" {
-			t.Errorf("%s lists %v, want main and pr-7, and not pr-9, which closed", name, channels)
-		}
-		if b, _ := l.Find("pr-7"); b.Newest != head7[:12] || !b.Conflict {
-			t.Errorf("%s says pr-7 has %q coming and conflicts %v, want %s and true", name, b.Newest, b.Conflict, head7[:12])
-		}
-		// The page says the newest commit's build failed, not Up to date.
-		if b, _ := l.Find("main"); b.Newest != "" || b.Failed != mainHead[:12] {
-			t.Errorf("%s says main has %q coming and %q failed, want nothing coming and %s failed", name, b.Newest, b.Failed, mainHead[:12])
-		}
-		if b, _ := l.Find("pr-7"); b.Failed != "" {
-			t.Errorf("%s says pr-7's %s failed, whose build is running", name, b.Failed)
-		}
-		if l.Ended("pr-9") != "merged" || l.Ended("pr-6") != "closed" {
-			t.Errorf("%s says pr-9 %q and pr-6 %q, want merged and closed", name, l.Ended("pr-9"), l.Ended("pr-6"))
-		}
-		if !l.Written.Equal(now) {
-			t.Errorf("%s says it was written at %v", name, l.Written)
-		}
-	}
 	if _, ok := gh.release["channel-pr-9.json"]; ok {
 		t.Error("the entry of pr-9, which is not open, is still there")
-	}
-	// Only the older copy is replaced, so the newer one stays where an app
-	// reads it the whole time.
-	if string(gh.data["channels-a.json"]) != "{}" {
-		t.Error("channels-a.json, the newer copy, was replaced")
 	}
 	// A zip no entry points at goes after an hour, not before.
 	if _, ok := gh.release["app-pr-9-old.zip"]; ok {
 		t.Error("a zip nobody can reach, two hours old, is still there")
 	}
-	for _, kept := range []string{"app-pr-7-new.zip", "main.zip", "pr-7.zip"} {
+	for _, kept := range []string{"channel-main.json", "channel-pr-7.json", "app-pr-7-new.zip", "main.zip", "pr-7.zip", "channels.json", "channels-a.json"} {
 		if _, ok := gh.release[kept]; !ok {
 			t.Errorf("%s was taken away", kept)
 		}
 	}
-	// The list replaces channels.json under a name of its own first.
-	if i, j := slices.Index(gh.did, "upload channels.next.json"), slices.Index(gh.did, "rename channels.next.json channels.json"); i < 0 || j < i {
-		t.Errorf("channels.json was not put in place by a rename: %v", gh.did)
+	for _, did := range gh.did {
+		if strings.HasPrefix(did, "upload ") {
+			t.Errorf("tidy uploaded something: %s", did)
+		}
 	}
 }
 
@@ -114,19 +67,64 @@ func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
 // failure to read them would otherwise take every pull request away.
 //
 // On the real disk: the release tool reads the zips and the entries it signs as files.
-func TestTheListKeepsEveryEntryWhenThePullRequestsCannotBeRead(t *testing.T) {
-	private := release(t)
+func TestTidyKeepsEveryEntryWhenThePullRequestsCannotBeRead(t *testing.T) {
+	release(t)
 	data, err := os.ReadFile(signed(t, "pr-7", "#7 T"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	gh := &pullsDown{fakeGitHub: &fakeGitHub{}}
 	gh.put("channel-pr-7.json", data, now)
-	if err := writeChannels(gh, private.Public().(ed25519.PublicKey), now, io.Discard); err != nil {
+	if err := tidyRelease(gh, now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := gh.release["channel-pr-7.json"]; !ok {
 		t.Error("pr-7's entry was taken away because the open pull requests could not be read")
+	}
+}
+
+// An entry that does not read as its channel's build keeps no file: no
+// app is offered it, so its zip goes like any other no entry points at.
+// One of the wrong channel, or that is no build at all, is left out.
+func TestAnEntryThatDoesNotReadKeepsNothing(t *testing.T) {
+	t.Parallel()
+	gh := &fakeGitHub{open: []pull{{number: 7}}}
+	old := now.Add(-2 * time.Hour)
+	gh.put("channel-main.json", []byte("{"), old)
+	gh.put("channel-pr-7.json", mustMarshal(t, updates.Build{Channel: "pr-8", URL: updates.EntriesURL + "app-pr-7-1.zip"}), old)
+	gh.put("app-main-1.zip", []byte("zip"), old)
+	gh.put("app-pr-7-1.zip", []byte("zip"), old)
+	var log strings.Builder
+	if err := tidyRelease(gh, now, &log); err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"app-main-1.zip", "app-pr-7-1.zip"} {
+		if _, ok := gh.release[gone]; ok {
+			t.Errorf("%s is still there, though no entry that reads points at it", gone)
+		}
+	}
+	if !strings.Contains(log.String(), "left out channel-main.json") || !strings.Contains(log.String(), "left out channel-pr-7.json") {
+		t.Errorf("the log does not say which entries were left out:\n%s", log.String())
+	}
+}
+
+// Only a file named channel-<channel>.json, of a channel an app can
+// follow, is an entry.
+func TestTheChannelOfAnEntry(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"channel-main.json": "main",
+		"channel-pr-7.json": "pr-7",
+		"channels.json":     "",
+		"channels-a.json":   "",
+		"channel-pr-7.zip":  "",
+		"channel-../x.json": "",
+		"app-main-1.zip":    "",
+		"channel-.json":     "",
+	} {
+		if got := entryChannel(name); got != want {
+			t.Errorf("%s is the entry of %q, want %q", name, got, want)
+		}
 	}
 }
 

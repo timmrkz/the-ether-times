@@ -78,19 +78,20 @@ const maxPatched = 64 << 20
 const patchTime = 90 * time.Second
 
 // basesOf names the parts files of the builds a new build is patched
-// against: every build the list names, and of the builds it does not
-// name, the newest of each channel, the newest leftBases of those, among
-// the files the release holds, each once. Those are the builds an app
-// most likely runs: the build before the newest of a channel, which an
-// app that follows it runs until it updates, and the last build of a pull
-// request just merged, whose app goes on to main. An older commit of the
-// same channel is a build no app is likely to run any more, so it never
-// pushes one of those out. The listed builds of the channels first come
-// first, in that order, and the rest the newest first. A new build has
-// patches from the first ones when it may not have all: an app that runs
-// the channel's build before is the one most likely to update, then one
-// that runs main, then one that runs a build made lately.
-func basesOf(l updates.List, all []asset, first ...string) []string {
+// against: the build of every channel's entry, builds, and of the builds
+// no entry points at any more, the newest of each channel, the newest
+// leftBases of those, among the files the release holds, each once.
+// Those are the builds an app most likely runs: the build before the
+// newest of a channel, which an app that follows it runs until it
+// updates, and the last build of a pull request just merged, whose app
+// goes on to main. An older commit of the same channel is a build no app
+// is likely to run any more, so it never pushes one of those out. The
+// entries' builds of the channels first come first, in that order, and
+// the rest the newest first. A new build has patches from the first ones
+// when it may not have all: an app that runs the channel's build before
+// is the one most likely to update, then one that runs main, then one
+// that runs a build made lately.
+func basesOf(builds []updates.Build, all []asset, first ...string) []string {
 	holds := map[string]time.Time{}
 	for _, a := range all {
 		holds[a.name] = a.created
@@ -101,7 +102,7 @@ func basesOf(l updates.List, all []asset, first ...string) []string {
 			out = append(out, name)
 		}
 	}
-	for _, b := range l.Channels {
+	for _, b := range builds {
 		add(updates.PartsName(path.Base(b.URL)))
 	}
 	listed := len(out)
@@ -121,7 +122,7 @@ func basesOf(l updates.List, all []asset, first ...string) []string {
 	slices.SortStableFunc(out, func(a, b string) int { return holds[b].Compare(holds[a]) })
 	var front []string
 	for _, channel := range first {
-		for _, b := range l.Channels {
+		for _, b := range builds {
 			name := updates.PartsName(path.Base(b.URL))
 			if b.Channel == channel && slices.Contains(out, name) && !slices.Contains(front, name) {
 				front = append(front, name)
@@ -176,24 +177,19 @@ func planBases(gh gitHub, p *plan, channel string) {
 		none(err)
 		return
 	}
-	i := slices.IndexFunc(all, func(a asset) bool { return a.name == "channels.json" })
-	if i < 0 {
-		p.set("bases", "")
-		p.set("room", "0")
-		return
-	}
-	data, err := gh.download(all[i])
+	builds, err := entriesOf(gh, all, io.Discard)
 	if err != nil {
 		none(err)
 		return
 	}
-	l, err := updates.Parse(data)
-	if err != nil {
-		none(err)
-		return
+	bases := basesOf(builds, all, channel, "main")
+	room := 0
+	// A release with no build yet has nothing to patch against.
+	if len(bases) > 0 {
+		room = patchRoom(len(all))
 	}
-	p.set("bases", strings.Join(basesOf(l, all, channel, "main"), ","))
-	p.set("room", strconv.Itoa(patchRoom(len(all))))
+	p.set("bases", strings.Join(bases, ","))
+	p.set("room", strconv.Itoa(room))
 }
 
 // bases is what pack patches against: the parts of builds the release
