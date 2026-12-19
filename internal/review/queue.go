@@ -10,12 +10,13 @@ import (
 )
 
 // Queued is what AutoQueue did: the data story it queued, "" for none,
-// the stories that can wait it queued, and the stories it took back to
-// Rejected.
+// the stories that can wait it queued, the stories it took back to
+// Rejected, and the stories it took into the brief.
 type Queued struct {
 	Numbers string
 	Waits   []string
 	Out     []string
+	Brief   []string
 }
 
 // QueuedDays is how many days a story waits in Queued at most: a story
@@ -31,7 +32,10 @@ const QueuedDays = 5
 // Then it queues the data story that
 // stands out most, stories.NumbersToQueue, and the stories that can
 // wait the judge scored highest, as many as fill Queued up to its five,
-// stories.WaitsToQueue, each ActAutoQueue.
+// stories.WaitsToQueue, each ActAutoQueue. Last it takes the judge's
+// best news of the rest into the brief, up to the least stories
+// Settings asks for, stories.ToTakeIn, each ActAutoTakeIn, as Tim chose
+// on 19 December 2026.
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
@@ -96,6 +100,23 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 			return q, err
 		}
 		q.Waits = append(q.Waits, id)
+	}
+	// The stories queued now are no longer in Rejected, so they are
+	// left out of what is taken in, picked from the brief as it was read.
+	skip := map[string]bool{q.Numbers: true}
+	for _, id := range waits {
+		skip[id] = true
+	}
+	least := 0
+	r.Store.Read(func(d *store.Data) { least = d.Int(stories.StoryCountMin) })
+	// A story taken in goes on top of the brief, so the best is taken in
+	// last, to stand first.
+	in := stories.ToTakeIn(&b, acted, skip, least)
+	for _, id := range slices.Backward(in) {
+		if err := r.autoMove(brief, id, store.ActAutoTakeIn, store.StateBrief); err != nil {
+			return q, err
+		}
+		q.Brief = slices.Insert(q.Brief, 0, id)
 	}
 	return q, nil
 }

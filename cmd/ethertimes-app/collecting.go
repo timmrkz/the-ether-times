@@ -90,7 +90,8 @@ type collecting struct {
 	}
 	// queue puts the data story that stands out most and the best
 	// stories that can wait in Queued after a Collect, takes back to
-	// Rejected those that waited five days in Queued, and says which, see
+	// Rejected those that waited five days in Queued, takes the judge's
+	// best news into the brief up to Settings' least, and says which, see
 	// review.AutoQueue. Nil queues none.
 	queue func(brief string) (review.Queued, error)
 	// changed is told when that work changed the stories, and when a
@@ -496,7 +497,10 @@ func (c *collecting) autoQueue(brief string) {
 	for _, w := range q.Waits {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", w).Msg("a story that can wait was queued by itself")
 	}
-	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 {
+	for _, in := range q.Brief {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story was taken into the brief by itself")
+	}
+	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 || len(q.Brief) > 0 {
 		if c.changed != nil {
 			c.changed()
 		}

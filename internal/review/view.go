@@ -30,8 +30,8 @@ const (
 // Group is the group of Today's list a story is in: the brief, when Tim
 // took it in, queued, when he queued it, and left out, Rejected, for the
 // rest: what he rejected and what he has not decided, by the judge's
-// score, see listed. Nothing is in the brief by itself since the
-// simulations were removed, as Tim chose on 15 December 2026.
+// score, see listed. The app takes the judge's best news into the brief
+// after a Collect, see AutoQueue.
 func Group(s store.Story) string {
 	switch {
 	case s.State == store.StateRemoved:

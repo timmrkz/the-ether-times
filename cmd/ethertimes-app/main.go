@@ -140,8 +140,14 @@ func main() {
 	svc.collecting.editor = svc.editor
 	// A finding is carried through istore.Carried briefs, so the
 	// app looks that far back for an act on it before it queues one.
+	// A story the app takes into the brief is researched and drafted as
+	// one Tim takes in is, see takenIn.
 	svc.collecting.queue = func(brief string) (review.Queued, error) {
-		return svc.review.AutoQueue(brief, istore.Carried)
+		q, err := svc.review.AutoQueue(brief, istore.Carried)
+		if len(q.Brief) > 0 {
+			svc.takenIn(brief, q.Brief)
+		}
+		return q, err
 	}
 	svc.collecting.changed = svc.storiesChanged
 	svc.collecting.handed = svc.sentFromSubstack

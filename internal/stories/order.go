@@ -14,10 +14,8 @@ const (
 	StoryCountMax = "story_count_max"
 )
 
-// InBrief says a story is in the brief: Tim took it in. Nothing is in
-// the brief by default since the simulations went, as Tim chose on 15
-// December 2026, see
-// docs/decisions/2026-12-15-stories-grouped-by-ties.md.
+// InBrief says a story is in the brief: Tim took it in, or the app did
+// after a Collect, see ToTakeIn.
 func InBrief(s store.Story) bool {
 	return s.State == store.StateAccept || s.State == store.StateBrief
 }
@@ -106,3 +104,43 @@ func Order(b *store.Brief) {
 // propose is a pull in, and Find sources asks where a proposed story
 // Tim has not acted on started.
 func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
+
+// ToTakeIn is the stories of b the app takes into the brief by itself
+// after a Collect, the best first, as Tim chose on 19 December 2026:
+// the brief starts with the day's best news, and Z takes each back. Of
+// the stories in Rejected nobody acted on, the judge proposed, see
+// Proposed, with no item in acted, the items of stories Tim or the app
+// acted on before, and none of skip, they are the best by Better, as
+// many as bring the brief up to least, Settings' fewest stories. A
+// story set aside, of changes to code alone or of Tim's own is never
+// one. The taking in itself is review.AutoQueue.
+func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	in := 0
+	for _, s := range b.Stories {
+		if InBrief(s) {
+			in++
+		}
+	}
+	if in >= least {
+		return nil
+	}
+	var best []*store.Story
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if s.State != "" || s.Judged == "" || !Proposed(*s) || s.Aside || s.Own() || skip[s.ID] || b.Touched(s.ID) || Code(*s, items) ||
+			slices.ContainsFunc(s.Items, func(id string) bool { return acted[id] }) {
+			continue
+		}
+		best = append(best, s)
+	}
+	slices.SortStableFunc(best, Better)
+	out := make([]string, 0, min(len(best), least-in))
+	for _, s := range best[:min(len(best), least-in)] {
+		out = append(out, s.ID)
+	}
+	return out
+}
