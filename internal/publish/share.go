@@ -83,6 +83,60 @@ func (p *Publisher) Shareable(id string) error {
 	return nil
 }
 
+// ErrNoNetwork is a brief to post on social networks alone with none
+// set up and switched on.
+var ErrNoNetwork = errors.New("no social network is switched on and set up under Publish to in Settings")
+
+// PostOnly publishes the brief id on the social networks alone, with no
+// email, as the user chose on 19 December 2026: a brief is made every
+// day, and each place switched on gets it by its own rules, whether an
+// email goes out or not. want is the Version of the brief the user
+// agreed to, "" for any, as in Send. The brief is marked sent now, its
+// email kept as it would have gone, and its threads frozen as they are,
+// and the act is a line of the decision log as a send is, so Share may
+// post them. It posts nothing itself.
+func (p *Publisher) PostOnly(id, want string) (store.Brief, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	release, err := p.Store.Hold(id)
+	if err != nil {
+		return store.Brief{}, err
+	}
+	defer release()
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	if b.Out() {
+		return b, ErrOut
+	}
+	now := p.Store.Now()
+	post, md, out, err := postAt(p.Store, &b, now)
+	if err != nil {
+		return b, err
+	}
+	if want != "" && Version(post) != want {
+		return b, ErrChanged
+	}
+	threads := p.threadsOf(out)
+	if len(threads) == 0 {
+		return b, ErrNoNetwork
+	}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
+	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
+	// Logged first: a step that fails after it is taken again by the
+	// next press, and the log is never written twice, see logged.
+	if err := p.logged(id, md); err != nil {
+		return b, err
+	}
+	if err := p.step(id, func(b *store.Brief) {
+		b.Step, b.SendAt, b.Sent, b.Threads = store.StepSent, now, sent, threads
+	}); err != nil {
+		return b, err
+	}
+	return p.Store.Brief(id)
+}
+
 // spent is a thread n's budget for the month has no room for.
 func spent(n Network) error {
 	return fmt.Errorf("this month's budget for %s is spent, so the rest of the thread was not posted. Raise it in Settings", n.Title())

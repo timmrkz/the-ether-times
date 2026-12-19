@@ -59,7 +59,12 @@
   // With Kit off and Substack on, Publish marks the brief sent, even an
   // earlier one whose day went by after its email was copied.
   const markOnly = $derived(!places.kit && places.substack);
-  const noPlace = $derived(!places.kit && !places.substack);
+  // With no email place switched on, Publish posts the brief on the
+  // social networks alone, now, as Tim chose on 19 December 2026: each
+  // place switched on gets it by its own rules, email or not.
+  const noEmail = $derived(!places.kit && !places.substack);
+  const socialOnly = $derived(noEmail && !!social);
+  const noPlace = $derived(noEmail && !social);
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
   // The brief's thread on X once the email went out, while a post of it
   // is not out, so Publish offers Post again in its place, and says
@@ -177,7 +182,7 @@
       face="icon"
       icon="more"
       split
-      disabled={!t?.brief || (t?.earlier && !gone) || noPlace}
+      disabled={!t?.brief || (t?.earlier && !gone) || noEmail}
     />
     <Rule
       on={thread ? thread.posting : testing ? preview.testing : busy}
@@ -212,7 +217,7 @@
 
 {#if asking}
   {@const at = asking.send_at}
-  {@const scheduled = !markOnly && later(at, now())}
+  {@const scheduled = !markOnly && !socialOnly && later(at, now())}
   <Confirm title={markOnly ? "Sent on Substack?" : "Publish the brief?"} oncancel={() => (asking = null)}>
     <!-- Where it goes and that it cannot be taken back, and nothing more
          unless it needs Tim: a check that fails, or two places that both
@@ -256,7 +261,7 @@
         {#if scheduled}
           <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
         {/if}
-        <button class="danger" onclick={() => send("")}>Send now</button>
+        <button class="danger" onclick={() => send("")}>{socialOnly ? "Post now" : "Send now"}</button>
       {/if}
     {/snippet}
   </Confirm>

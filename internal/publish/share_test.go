@@ -504,3 +504,61 @@ func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
 		t.Errorf("marked sent, X took %d posts and the thread stands %+v", len(n.said()), b.Threads)
 	}
 }
+
+// With no email place, Publish posts the brief on the social networks
+// alone, as the user chose on 19 December 2026: the brief is marked
+// sent now, logged once as published, its threads frozen, and Kit is
+// never called. Share then posts the thread. A brief that changed
+// since the box, or one with no network set up, is refused, and one
+// already out is never posted again.
+func TestABriefWithNoEmailIsPostedOnTheNetworksAlone(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, kit, id := threeStories(t, n, m)
+	if _, err := p.PostOnly(id, "not what the box showed"); !errors.Is(err, ErrChanged) {
+		t.Errorf("a brief changed since the box gave %v", err)
+	}
+	networks := p.Networks
+	p.Networks = func() []Network { return nil }
+	if _, err := p.PostOnly(id, ""); !errors.Is(err, ErrNoNetwork) {
+		t.Errorf("no network set up gave %v", err)
+	}
+	p.Networks = networks
+	if b, _ := p.Store.Brief(id); b.Out() {
+		t.Fatal("a refused PostOnly marked the brief out")
+	}
+	b, _ := p.Store.Brief(id)
+	post, _, err := PostAt(p.Store, &b, p.Store.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err = p.PostOnly(id, Version(post))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Step != store.StepSent || b.Sent == nil || b.Sent.Subject != post.Subject || len(b.Threads) != 1 || kit.sent != nil || len(n.said()) != 0 {
+		t.Fatalf("PostOnly left the brief at %s with %+v, Kit sent %v, X holds %d", b.Step, b.Threads, kit.sent != nil, len(n.said()))
+	}
+	if err := p.Shareable(id); err != nil {
+		t.Fatalf("the brief posted alone may not be shared: %v", err)
+	}
+	if b, err = p.Share(context.Background(), id); err != nil || !b.Threads[0].Posted() || len(n.said()) != 4 {
+		t.Errorf("Share gave %v, X holds %d", err, len(n.said()))
+	}
+	if _, err := p.PostOnly(id, ""); !errors.Is(err, ErrOut) {
+		t.Errorf("posting a brief out again gave %v", err)
+	}
+	all, err := p.Store.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	logged := 0
+	for _, d := range all {
+		if d.Act == store.ActPublish && d.Brief == id {
+			logged++
+		}
+	}
+	if logged != 1 {
+		t.Errorf("the brief was logged published %d times", logged)
+	}
+}

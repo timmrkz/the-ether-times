@@ -490,16 +490,26 @@ func (s *EtherTimes) kitOn() bool {
 	return on
 }
 
+// substackOn says whether the brief goes out on Substack, by Settings.
+func (s *EtherTimes) substackOn() bool {
+	var on bool
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishSubstack) })
+	return on
+}
+
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
 // or now for "". It cannot be taken back, so the window asks first, and
 // sends only the brief its box showed, version, the preview's Version:
 // one that changed since is refused. It is never sent twice, see
-// internal/publish.
+// internal/publish. With Kit and Substack both off, it posts the brief
+// on the social networks switched on alone, now, see
+// publish.PostOnly.
 func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
 	}
-	if !s.kitOn() {
+	social := !s.kitOn() && !s.substackOn()
+	if !s.kitOn() && !social {
 		return review.Preview{}, errKitOff
 	}
 	if _, err := s.open(); err != nil {
@@ -513,6 +523,20 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 			return review.Preview{}, publish.ErrOut
 		}
 		return review.Preview{}, errors.New("there is no brief yet")
+	}
+	if social {
+		// No email place is switched on: the brief goes out on the social
+		// networks alone, now, since nothing runs on a timer.
+		if at != "" {
+			return review.Preview{}, errors.New("a brief posted on social networks alone goes out now, never at a set time")
+		}
+		return s.sent(id, "post", func(ctx context.Context) error {
+			b, err := s.publisher().PostOnly(id, version)
+			if err == nil {
+				s.shareAfter(b)
+			}
+			return err
+		})
 	}
 	var when time.Time
 	if at != "" {
