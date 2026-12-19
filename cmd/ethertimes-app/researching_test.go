@@ -1204,6 +1204,89 @@ func TestThePagesOfTheRunGoingOpen(t *testing.T) {
 	}
 }
 
+// Each research compares its story to the stories of earlier briefs by
+// what the embedding model says of them. The model is asked about the
+// earlier stories once: a story that changed is asked about again alone,
+// and Research again on a story as it was asks the model nothing, so it
+// is not even started, issue 234. Each research asked it about every
+// earlier story again, about 50 texts.
+func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	sent, err := s.store.data.NewBrief(time.Now().Add(-72*time.Hour), time.Now().Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(sent.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "fees", Drafts: []istore.Draft{{Headline: "Rollup cuts fees again", Blurb: "The rollup cuts fees once more."}}}}
+		b.Order = []string{"fees"}
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	collected(t, s, idle)
+	before, err := s.Today()
+	if err != nil || len(before.LeftOut) == 0 {
+		t.Fatalf("Rejected holds no story, %v", err)
+	}
+	id := before.LeftOut[0].ID
+	var mu sync.Mutex
+	var asked [][]string
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		mu.Lock()
+		asked = append(asked, slices.Clone(texts))
+		mu.Unlock()
+		out := make([][]float32, len(texts))
+		for i := range texts {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	}
+	// research runs it once and gives what it asked the model about
+	// stories, the asks of grouping and the like left out.
+	research := func() []string {
+		t.Helper()
+		mu.Lock()
+		n := len(asked)
+		mu.Unlock()
+		if _, err := s.Research(id); err != nil {
+			t.Fatal(err)
+		}
+		s.researchRuns.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		var out []string
+		for _, a := range asked[n:] {
+			for _, text := range a {
+				if strings.HasPrefix(text, stories.SameEvent("")) {
+					out = append(out, text)
+				}
+			}
+		}
+		return out
+	}
+	earlier := stories.SameEvent("Rollup cuts fees again\nThe rollup cuts fees once more.")
+	if got := research(); !slices.Contains(got, earlier) {
+		t.Fatalf("the first research asked %q, not about the earlier story", got)
+	}
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == id {
+				b.Stories[i].Headline = "A headline of its own"
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := research(); !slices.Equal(got, []string{stories.SameEvent("A headline of its own")}) {
+		t.Errorf("research of the story with a new headline asked %q, want the headline alone", got)
+	}
+	if got := research(); len(got) > 0 {
+		t.Errorf("Research again on the story as it was asked %q, want nothing", got)
+	}
+}
+
 // Research on a story of Tim's own whose note says nothing yet says so
 // at once, at the press, and leaves the story where it was: it waited
 // 26 minutes in line on Tim's Mac before it failed, issue 192. The turn

@@ -3,11 +3,13 @@ package store
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -115,12 +117,16 @@ type Log struct {
 	files afero.Fs
 	path  string
 	now   func() time.Time
-	// mu keeps one writer at a time, and last is the number of the last
-	// line, read from the file the first time it is needed and again
-	// after a write that failed.
-	mu      sync.Mutex
-	last    int64
-	counted bool
+	// mu keeps one writer at a time and guards lines, every line of the
+	// log, oldest first, read from the file the first time it is needed
+	// and again after a write that failed, and then added to by Append,
+	// so no Z, Collect or Undo on Sources reads the whole file again. A
+	// year of acts, about 100,000 lines, is about 31 MB held, where each
+	// read of it made 170 MB of garbage and took a third of a second,
+	// issue 231. loaded says lines was read.
+	mu     sync.Mutex
+	lines  []Decision
+	loaded bool
 }
 
 // errSeq is a decision handed in with a number of its own.
@@ -137,10 +143,15 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if err := l.count(); err != nil {
+	return l.append(d)
+}
+
+// append is Append with the lock held.
+func (l *Log) append(d Decision) (Decision, error) {
+	if err := l.load(); err != nil {
 		return Decision{}, err
 	}
-	d.Seq = l.last + 1
+	d.Seq = l.last() + 1
 	if d.At.IsZero() {
 		d.At = l.now()
 	}
@@ -165,13 +176,26 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	if err != nil {
 		// The line may be on the disk though its flush failed, and the
 		// act it logs is in the brief already, as Review writes the brief
-		// first, so it stays. Its number is read from the file again
-		// before the next line, which never takes it twice, issue 233.
-		l.counted = false
+		// first, so it stays. The lines are read from the file again
+		// before the next is numbered or read, which never takes its
+		// number twice, issue 233.
+		l.lines, l.loaded = nil, false
 		return Decision{}, err
 	}
-	l.last = d.Seq
+	// The line is held apart from what the caller gave, so nothing the
+	// caller does to its raw fields later reaches the log's lines.
+	d.Proposed, d.Before, d.After = bytes.Clone(d.Proposed), bytes.Clone(d.Before), bytes.Clone(d.After)
+	l.lines = append(l.lines, d)
 	return d, nil
+}
+
+// last is the number of the last line, 0 for none. Called with the
+// lock held, once the lines are loaded.
+func (l *Log) last() int64 {
+	if len(l.lines) == 0 {
+		return 0
+	}
+	return l.lines[len(l.lines)-1].Seq
 }
 
 // mend takes away the end of a line a crash or a failed write cut short,
@@ -223,36 +247,34 @@ func (l *Log) Redo(seq int64, note string) (Decision, error) {
 
 func (l *Log) step(act string, seq int64, note string) (Decision, error) {
 	l.mu.Lock()
-	all, err := l.read()
-	l.mu.Unlock()
-	if err != nil {
+	defer l.mu.Unlock()
+	if err := l.load(); err != nil {
 		return Decision{}, err
 	}
-	for _, d := range all {
-		if d.Seq == seq {
-			// The line names what the line it is about was about, so
-			// whoever reads the acts on one brief, one story or one
-			// source finds its undo among them.
-			return l.Append(Decision{Act: act, Undoes: seq, Note: note, Brief: d.Brief, Story: d.Story, Source: d.Source})
-		}
+	// The lines are numbered in the order they were written, so the line
+	// is found by halves, the first of that number as before.
+	i, ok := slices.BinarySearchFunc(l.lines, seq, func(d Decision, seq int64) int { return cmp.Compare(d.Seq, seq) })
+	if !ok {
+		return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
 	}
-	return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
+	d := l.lines[i]
+	// The line names what the line it is about was about, so whoever
+	// reads the acts on one brief, one story or one source finds its
+	// undo among them.
+	return l.append(Decision{Act: act, Undoes: seq, Note: note, Brief: d.Brief, Story: d.Story, Source: d.Source})
 }
 
-// count reads the number of the last line, under the lock, the first
-// time and again after a write that failed.
-func (l *Log) count() error {
-	if l.counted {
+// load reads the lines of the log, under the lock, the first time and
+// again after a write that failed.
+func (l *Log) load() error {
+	if l.loaded {
 		return nil
 	}
 	all, err := l.read()
 	if err != nil {
 		return err
 	}
-	if n := len(all); n > 0 {
-		l.last = all[n-1].Seq
-	}
-	l.counted = true
+	l.lines, l.loaded = all, true
 	return nil
 }
 
@@ -272,11 +294,17 @@ func (l *Log) Named(brief string) (map[string]bool, error) {
 	return out, nil
 }
 
-// All reads every line of the log, oldest first.
+// All is every line of the log, oldest first. The lines are the log's
+// own, shared with every reader and never changed, so they are only
+// read: a line is never written to, and an append to what All gave
+// starts a copy of its own.
 func (l *Log) All() ([]Decision, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.read()
+	if err := l.load(); err != nil {
+		return nil, err
+	}
+	return l.lines[:len(l.lines):len(l.lines)], nil
 }
 
 // read reads the log. A last line cut short by a crash in the middle of

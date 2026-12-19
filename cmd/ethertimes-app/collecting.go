@@ -103,6 +103,23 @@ type collecting struct {
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
 	again bool
+	// reading is closed once the collection running has written what it
+	// read, nil when none runs, under mu, see written.
+	reading chan struct{}
+}
+
+// written waits until the collection running, if one does, has written
+// what it read into the brief, which it does soon after a stop: the
+// collection writes its items once a round of sources is read, so the
+// app quitting in the middle of the reading would lose them, issue 230.
+// The work after it, grouping and judging, is not waited for.
+func (c *collecting) written() {
+	c.mu.Lock()
+	reading := c.reading
+	c.mu.Unlock()
+	if reading != nil {
+		<-reading
+	}
 }
 
 func (c Collecting) running() bool { return c.Running }
@@ -169,15 +186,25 @@ func (c *collecting) begin(collect bool) Collecting {
 	if !collect {
 		st.Stage = stories.StageGroup
 	}
-	return c.launch(st, func(ctx context.Context, cancel context.CancelFunc) { c.run(ctx, cancel, collect) })
+	var reading chan struct{}
+	if collect {
+		reading = make(chan struct{})
+		c.reading = reading
+	}
+	return c.launch(st, func(ctx context.Context, cancel context.CancelFunc) { c.run(ctx, cancel, collect, reading) })
 }
 
 // run is one collection, behind a recover: a collection that panics ends
 // with its reason, and the app carries on.
-func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool) {
+func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool, reading chan struct{}) {
 	var end CollectionEnd
 	// Done last, after the run it may start again as it ends.
 	defer c.runs.Done()
+	// What was read is written by the time the collection returns, or
+	// panicked, and Quit waits for no more.
+	if reading != nil {
+		defer c.read(reading)
+	}
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "collect").Str("stack", string(debug.Stack())).Msgf("the collection stopped unexpectedly: %v", v)
@@ -218,6 +245,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		}
 		var brief string
 		end, brief = c.collect(ctx, ahead)
+		c.read(reading)
 		laps.Count(stepRead, end.Sources)
 		c.keepAhead(ahead, brief, &laps, !end.Stopped && end.Error == "")
 		if end.Stopped || end.Error != "" {
@@ -232,6 +260,21 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		c.age()
 	}
 	c.edit(ctx, &end, &laps)
+}
+
+// read says the collection that reading stands for has written what it
+// read, once: whoever waits in written goes on.
+func (c *collecting) read(reading chan struct{}) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reading == reading {
+		c.reading = nil
+	}
+	select {
+	case <-reading:
+	default:
+		close(reading)
+	}
 }
 
 // keepAhead waits for the embedding model to answer the last of the

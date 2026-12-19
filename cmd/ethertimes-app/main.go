@@ -334,6 +334,10 @@ type EtherTimes struct {
 	redrafts redrafts
 	// researchTurn lets one research run at a time, see Research.
 	researchTurn turn
+	// earlierPoints keeps what the embedding model said of the stories
+	// of earlier briefs, which research compares each story to, so the
+	// next research asks it only about its own story, see stories.Memo.
+	earlierPoints stories.Memo
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was

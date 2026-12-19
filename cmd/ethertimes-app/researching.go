@@ -137,7 +137,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	var best []float64
-	run.Earlier, best = research.Related(ctx, e.Embed, story, items, earlier)
+	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
 	built := time.Now()
 	run.Archive, err = s.archive()
 	if err != nil {
