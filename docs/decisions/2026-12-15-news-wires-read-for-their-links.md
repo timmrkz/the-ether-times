@@ -272,7 +272,9 @@ wire pages above: the trail starts at the wire item's own page.
 
 - It starts at each wire item, of the stories the user kept first,
   then the newest, with the story's headline or the item's title as
-  the news it looks for.
+  the news it looks for. Only an item of a story the judge read as
+  news of Ethereum, added on 19 December 2026, when a run suggested
+  the accounts on X behind news of Solana and Bitcoin.
 - Each page is read with its links, each with what the page says
   around it: the words before it and the link's own words, in
   brackets, `page.Reader.Cites`. Of those, the links off the page's
@@ -290,7 +292,10 @@ wire pages above: the trail starts at the wire item's own page.
 - The wire's own page, and a page of a site that retells news,
   `sources.Retellers` and what the user leaves out, is never where
   news started, only a page to follow on from. Other news ends the
-  branch. A link of a site a kind knows, a repository, is where the
+  branch. So does a page whose news the model says is of another
+  chain, the judge's own question of a story, when the page names that
+  chain too, the wire's own page included, added on 19 December 2026.
+  A link of a site a kind knows, a repository, is where the
   news started without reading it. A site the app reads already ends
   the branch.
 - Every site on the trail is suggested, as the user asked on 16

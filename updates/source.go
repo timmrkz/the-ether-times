@@ -72,6 +72,13 @@ type Source struct {
 	// Pieced is told how a build was put together from its parts, or why
 	// it could not be and was downloaded whole.
 	Pieced func(Pieced)
+	// Here says the build running was made on this Mac, by Build on this
+	// Mac on Updates. It carries the version GitHub's build of the same
+	// commit carries, so with Here GitHub's build of the version running
+	// is offered all the same: it is signed with the Developer ID, so
+	// macOS keeps the app's permissions, which a build made here does
+	// not, as Tim asked on 19 December 2026. Nil is a build from GitHub.
+	Here func() bool
 
 	// had is the build of each channel the last look read from its entry,
 	// see fetchEntries.
@@ -229,7 +236,7 @@ func (s *Source) Check(ctx context.Context, req updater.CheckRequest) (*updater.
 		picked = s.Picked()
 	}
 	b, ok := list.Follow(picked, s.Own)
-	if !ok || b.Version == req.CurrentVersion {
+	if !ok || (b.Version == req.CurrentVersion && (s.Here == nil || !s.Here())) {
 		return nil, nil
 	}
 	// A build with a stored zip is installed as that zip, so that is

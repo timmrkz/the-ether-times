@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -138,24 +139,63 @@ func TestATrailPageNamesTheLinksItCites(t *testing.T) {
 		want   []int
 		fits   bool
 	}{
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1]}`, []int{0}, true},
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[]}`, nil, true},
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[3]}`, nil, false},
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[0]}`, nil, false},
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,1]}`, nil, false},
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,2,1,2]}`, nil, false},
-		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says"}`, nil, false},
-		{`{"verdict":"retelling","by":"a news site","sentence":"Not on the page at all, really","cites":[1]}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1]}`, []int{0}, true},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[]}`, nil, true},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[3]}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[0]}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,1]}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,2,1,2]}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says"}`, nil, false},
+		{`{"chain":"","verdict":"retelling","by":"a news site","sentence":"Not on the page at all, really","cites":[1]}`, nil, false},
 	} {
 		got, err := ParseTrail(c.answer, page, len(cites))
 		if (err == nil) != c.fits || !slices.Equal(got.Cites, c.want) {
 			t.Errorf("%s: got %+v, %v", c.answer, got, err)
 		}
 	}
-	m, asked := answers(`{"verdict":"retelling","by":"x","sentence":"USD1 is fully backed, the regulator says","cites":[2]}`)
+	m, asked := answers(`{"chain":"","verdict":"retelling","by":"x","sentence":"USD1 is fully backed, the regulator says","cites":[2]}`)
 	got, err := JudgeTrail(context.Background(), m, "USD1", page, cites)
 	if err != nil || got.Verdict != Retelling || !slices.Equal(got.Cites, []int{1}) || *asked != 1 {
 		t.Errorf("got %+v, %v after %d asks", got, err, *asked)
+	}
+}
+
+// A page on a trail is asked the other chain its news is about, as the
+// judge asks of a story, and its news is of another chain only when the
+// page names the chain too, so a trail never goes on from news of
+// Solana, as Tim found on 19 December 2026, and the model's guess alone
+// never ends one about Ethereum.
+func TestATrailPageSaysTheOtherChainItsNewsIsAbout(t *testing.T) {
+	solana := Page{Link: "https://wire.example/toly", Title: "Yakovenko says Solana's Q1 goal is reachable", Text: "Solana's co-founder set a date for post-quantum finality."}
+	ask := TrailAsk("Circle sets a deadline", solana, nil)
+	if !strings.Contains(ask.System, `"chain"`) || !strings.Contains(ask.System, chainEmpty+"the page names no other chain.") || !strings.Contains(ask.Schema, `"required":["chain",`) {
+		t.Errorf("the question does not ask for the other chain: %q, %q", ask.System, ask.Schema)
+	}
+	for _, c := range []struct {
+		name, chain string
+		page        Page
+		elsewhere   bool
+	}{
+		{"a page of Solana's news", "Solana", solana, true},
+		{"the chain's name in other letters", "SOLANA ", solana, true},
+		{"Ethereum", "Ethereum", solana, false},
+		{"a layer 2", "Base", solana, false},
+		{"no chain", "", solana, false},
+		{"a chain the page never names", "Cosmos", solana, false},
+		// A name with no letter would match inside "post-quantum".
+		{"no letter", "-", solana, false},
+		{"a dot", ".", solana, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			answer := fmt.Sprintf(`{"chain":%q,"verdict":"retelling","by":"a wire","sentence":"Solana's co-founder set a date","cites":[]}`, c.chain)
+			got, err := ParseTrail(answer, c.page, 0)
+			if err != nil || got.Elsewhere != c.elsewhere {
+				t.Errorf("got %+v, %v, want elsewhere %v", got, err, c.elsewhere)
+			}
+		})
+	}
+	if _, err := ParseTrail(`{"chain":"`+strings.Repeat("a", chainMost+1)+`","verdict":"retelling","by":"a wire","sentence":"Solana's co-founder set a date","cites":[]}`, solana, 0); err == nil {
+		t.Error("a chain longer than the schema allows was taken")
 	}
 }
 
@@ -237,8 +277,8 @@ func FuzzParseOrigin(f *testing.F) {
 
 func FuzzParseTrail(f *testing.F) {
 	page := Page{Title: "USD1 is fully backed", Text: "The regulator said USD1 is fully backed."}
-	f.Add(`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed","cites":[1,2]}`, 3)
-	f.Add(`{"verdict":"origin","by":"","sentence":"usd1 is fully backed","cites":[]}`, 0)
+	f.Add(`{"chain":"","verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed","cites":[1,2]}`, 3)
+	f.Add(`{"chain":"Solana","verdict":"origin","by":"","sentence":"usd1 is fully backed","cites":[]}`, 0)
 	f.Fuzz(func(t *testing.T, s string, n int) {
 		j, err := ParseTrail(s, page, n)
 		if err != nil {

@@ -38,10 +38,12 @@ type modelStandIn struct {
 	// noCrypto reads every site as not about crypto.
 	noCrypto bool
 	// picks are the words of the links each page cites, by its address,
-	// for the trail question.
-	picks map[string][]string
-	err   error
-	asked []string
+	// for the trail question, and chains the other chain each page's
+	// news is about.
+	picks  map[string][]string
+	chains map[string]string
+	err    error
+	asked  []string
 }
 
 func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -83,7 +85,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 				}
 			}
 		}
-		return answer(map[string]any{"verdict": string(v), "by": "a news site", "sentence": line(a.User, "Title: "), "cites": cites})
+		return answer(map[string]any{"chain": m.chains[link], "verdict": string(v), "by": "a news site", "sentence": line(a.User, "Title: "), "cites": cites})
 	case strings.Contains(a.Schema, `"verdict"`):
 		link := line(a.User, "Address: ")
 		m.asked = append(m.asked, "page "+link)

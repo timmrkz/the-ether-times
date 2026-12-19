@@ -982,8 +982,11 @@ channel's newest commit by itself, holds it ready and offers
   user's caches, `~/Library/Caches/The Ether Times/source`, one commit
   fetched at a time. `make app` is stamped as `builds.yml` stamps it,
   with `BUILD_HERE=1` beside, so the build has GitHub's version of that
-  commit. When GitHub's build of it comes, the app already runs it and
-  downloads nothing. And in the mode from GitHub, a build made here is
+  commit. While the app builds here, it does not look at GitHub's
+  builds at all. In the mode from GitHub, a build made
+  here is replaced by GitHub's build of the same commit, signed with the
+  Developer ID, so macOS keeps the app's permissions, as the user asked
+  on 19 December 2026, `updates.Source.Here`. Of another commit it is
   replaced only by GitHub's build of the channel's newest commit, as git
   names it, since every build an entry names before that is older. The
   first build takes a few minutes, llama-server included. After it make

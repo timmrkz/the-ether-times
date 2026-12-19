@@ -62,10 +62,20 @@ func trailSite(t *testing.T, pages map[string]trailPage) (*httptest.Server, func
 	}
 }
 
-// trailFinder is a finder whose briefs hold item of the wire, and an
-// item of a source that is no wire, and whose model reads each page by
-// its address.
+// trailFinder is a finder whose briefs hold items of the wire, in one
+// story the judge read as news of Ethereum, and an item of a source that
+// is no wire, and whose model reads each page by its address.
 func trailFinder(t *testing.T, srv *httptest.Server, items []store.Item, m *modelStandIn) (*Finder, []store.Brief, []store.Source) {
+	t.Helper()
+	story := store.Story{ID: "wired", Judged: "judged", Score: 3}
+	for _, it := range items {
+		story.Items = append(story.Items, it.ID)
+	}
+	return trailFinderOf(t, srv, items, []store.Story{story}, m)
+}
+
+// trailFinderOf is trailFinder with the brief's stories as given.
+func trailFinderOf(t *testing.T, srv *httptest.Server, items []store.Item, grouped []store.Story, m *modelStandIn) (*Finder, []store.Brief, []store.Source) {
 	t.Helper()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -77,6 +87,7 @@ func trailFinder(t *testing.T, srv *httptest.Server, items []store.Item, m *mode
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = append(items, store.Item{ID: "own", Source: 2, At: now.Add(-time.Hour), URL: "https://team.example.com/post", Title: "Not a wire's"})
+		b.Stories = append(grouped, store.Story{ID: "own", Items: []string{"own"}, Judged: "judged", Score: 3})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -178,6 +189,79 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	again2 := f.trails(context.Background(), &model, briefs, have, nil, probed, map[string]time.Time{}, now, &Result{}, nil)
 	if len(asked()) != before || len(again2.Sites) != 0 {
 		t.Fatalf("followed the trail again within the month: %v", asked()[before:])
+	}
+}
+
+// Find sources follows only Ethereum's news, as Tim asked on 19 December
+// 2026, when a run suggested x.com/toly, x.com/BitGo and x.com/WrappedBTC
+// from wire pages about Solana and wrapped Bitcoin. An item of a story the
+// judge held to be news of another chain, of one set aside as not about
+// crypto, or of one the judge has not read is not followed. A page whose
+// news the model says is of another chain, the wire's own page too, ends
+// its branch: the account on X it cites is not suggested, as an account
+// on X is suggested unread.
+func TestOnlyEthereumsNewsIsFollowed(t *testing.T) {
+	t.Parallel()
+	const (
+		solana  = "https://wire.example.com/solana-q1-goal"
+		chainOf = "https://wire.example.com/other-chain"
+		aside   = "https://wire.example.com/football"
+		unread  = "https://wire.example.com/not-judged"
+		eth     = "https://wire.example.com/fusaka"
+		team    = "https://team.example.com/fusaka-date"
+	)
+	srv, asked := trailSite(t, map[string]trailPage{
+		solana: {"Yakovenko says Solana's Q1 goal is reachable", []trailLink{{"https://x.com/toly/status/1", "the co-founder posted"}}},
+		eth:    {"The fork has a date", []trailLink{{team, "the team said"}}},
+		team:   {"Fusaka's date", nil},
+	})
+	at := now.Add(-time.Hour)
+	items := []store.Item{
+		{ID: "solana", Source: 1, At: at, URL: solana, Title: "Solana's Q1 goal"},
+		{ID: "chain", Source: 1, At: at, URL: chainOf, Title: "A lender on Solana"},
+		{ID: "aside", Source: 1, At: at, URL: aside, Title: "The cup final"},
+		{ID: "unread", Source: 1, At: at, URL: unread, Title: "Not judged yet"},
+		{ID: "eth", Source: 1, At: at, URL: eth, Title: "The fork has a date"},
+	}
+	m := &modelStandIn{
+		verdicts: map[string]stories.Verdict{team: stories.Origin},
+		picks:    map[string][]string{solana: {"posted"}, eth: {"team"}},
+		chains:   map[string]string{solana: "Solana"},
+	}
+	f, briefs, have := trailFinderOf(t, srv, items, []store.Story{
+		// Grouping put the Solana item with Ethereum's news, as it put
+		// Tim's under a story of Circle's deadline.
+		{ID: "news", Items: []string{"solana", "eth"}, Judged: "judged", Score: 4},
+		// Queued, so it is one of the stories kept, as Tim's was.
+		{ID: "chain", Items: []string{"chain"}, Judged: "judged", Elsewhere: true, State: store.StateQueued},
+		// Judged, so only its mark keeps it out.
+		{ID: "aside", Items: []string{"aside"}, Judged: "judged", Aside: true},
+		{ID: "unread", Items: []string{"unread"}},
+	}, m)
+	model := f.model()
+	var res Result
+	got := f.trails(context.Background(), &model, briefs, have, nil, nil, map[string]time.Time{}, now, &res, nil)
+	read := asked()
+	slices.Sort(read)
+	if want := []string{team, eth, solana}; !slices.Equal(read, want) {
+		t.Fatalf("read %v, want only the pages of the story about Ethereum, %v", read, want)
+	}
+	for _, s := range got.Sources {
+		if strings.Contains(s.Source.Address, "toly") {
+			t.Fatalf("suggested %s, cited by news of Solana", s.Source.Address)
+		}
+	}
+	var sites []string
+	for _, s := range got.Sites {
+		sites = append(sites, s.Site)
+	}
+	if !slices.Equal(sites, []string{"team.example.com"}) {
+		t.Fatalf("suggested %v, want the team where Ethereum's news started", sites)
+	}
+	for _, p := range res.Trail {
+		if p.Elsewhere != (p.Link == solana) {
+			t.Fatalf("kept %+v, want only Solana's page as news of another chain", p)
+		}
 	}
 }
 
