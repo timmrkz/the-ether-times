@@ -336,6 +336,15 @@ class TodayState {
     }
   }
 
+  // noted keeps the note of story id as it was saved in the story the
+  // pane shows. A Today told after a note says nothing new of the story,
+  // see storyKey, so the story is not read again for it, and the note
+  // the pane was given would otherwise stay as before it was typed, and
+  // Z bringing that note back would change nothing there.
+  noted(id: string, text: string) {
+    if (this.story?.id === id) this.story.note = text;
+  }
+
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
