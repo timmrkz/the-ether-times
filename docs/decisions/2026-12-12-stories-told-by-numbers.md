@@ -713,14 +713,20 @@ The user then asked for the next step, the venues beside Derive.
 ## Later: drafted from every finding
 
 - Since 19 December 2026 a data story is drafted and fact checked from
-  all its findings, each with the day it was read, those of the place
-  its headline names first and each the newest first, see
-  `stories.numbersText`, and no longer from its newest finding alone.
+  all its findings, each with the day of its numbers, those of the place
+  its headline names first and each the one that stands out most first,
+  see `stories.numbersText`, and no longer from its newest finding alone.
   The user said a data story lives about 5 days, ranks by its most
   noteworthy change, and whether a newer number is told "has to be
   figured out on a case-by-case basis" by research and drafting. So
-  `numbersRule` asks the model to choose the change that tells the
-  story best and say it with that finding's numbers and day, and the
-  research file gives no core, which named one finding. Research still
-  starts from the newest finding of the headline's place, which says
-  what the story is about.
+  `numbersRule` asks the model to choose, among the findings about the
+  thing the story is about, the change that tells it best and say it
+  with that finding's numbers and day, and the research file gives no
+  core, which named one finding.
+- Beside research at its caps the findings share `numbersMost` letters,
+  and all but the first give way last of all, after the pages and the
+  blurbs, so the largest ask still fits the context the model is kept
+  loaded with.
+- Research itself is unchanged: its core is the title of the newest
+  finding of the headline's place, and it reads one finding for each
+  dashboard page a story's findings link to, the last of them.

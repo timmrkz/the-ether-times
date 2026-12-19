@@ -68,13 +68,19 @@ func backedTokens(n int) int { return n*(claimsMost*(claimMost/3+4)+10) + 20 }
 // thinks first, for at most backedThink tokens.
 func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) Ask {
 	var user strings.Builder
+	// A researched story's findings but the first give way last, see
+	// numbersText.
+	var numbersRead yield
 	if s.Own() {
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n"))
 	} else {
-		user.WriteString(sourcesText(s, items, names))
+		text, rest := sourcesText(s, items, names)
+		numbersRead = rest
+		user.WriteString(text)
 	}
 	// The pages the note links to give way when the ask is too big for
-	// the model as it is loaded, see fit. Never the sources, the note or
+	// the model as it is loaded, see fit, and then a researched story's
+	// findings but the first. Never the rest of the sources, the note or
 	// the drafts.
 	var pagesRead yield
 	if len(pages) > 0 {
@@ -97,7 +103,7 @@ func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item,
 	for i, d := range drafts {
 		fmt.Fprintf(&user, "%d. %s: %s\n", i+1, cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 	}
-	return Ask{System: backedSystem, User: user.String(), Schema: backedSchema(len(drafts)), MaxTokens: backedTokens(len(drafts)), Think: backedThink, yields: []yield{pagesRead}}
+	return Ask{System: backedSystem, User: user.String(), Schema: backedSchema(len(drafts)), MaxTokens: backedTokens(len(drafts)), Think: backedThink, yields: []yield{pagesRead, numbersRead}}
 }
 
 // ParseBacked reads the fact check's answer of a round of n drafts: the

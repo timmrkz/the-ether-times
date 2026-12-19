@@ -58,33 +58,33 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 }
 
 // A data story is drafted and checked from all its findings, each with
-// the day it was read, those of the place its headline names first and
-// the newest first, and from no core research wrote. Which change tells
-// the story is the model's to choose, as Tim asked on 19 December 2026.
-// Weighted Pool AMM's research had the whole chain's fall of 48 % as
-// its core, and 3 of its 4 drafts led with Uniswap, Frax or the chain,
-// report of 18 December 2026, issue 264. Its story held Hook-based
-// AMM's finding of the same day too.
+// the day of its numbers, those of the place its headline names first,
+// each the one that stands out most first, and from no core research
+// wrote. Which change tells the story is the model's to choose, as Tim
+// asked on 19 December 2026. Weighted Pool AMM's research had the whole
+// chain's fall of 48 % as its core, and 3 of its 4 drafts led with
+// Uniswap, Frax or the chain, report of 18 December 2026, issue 264. Its
+// story held Hook-based AMM's finding of the same day too.
 func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
 	const told = "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum"
 	const place = "dexs-kinds//Weighted Pool AMM"
 	items := map[string]store.Item{
-		"h":   {ID: "h", Kind: "finding", Place: "dexs-kinds//Hook-based AMM", URL: "https://defillama.com/dexs/chain/ethereum", At: day.Add(time.Hour), Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", Text: "Hook-based AMM: $2.9 billion over the last week, -53 %."},
-		"w":   {ID: "w", Kind: "finding", Place: place, URL: "https://defillama.com/dexs/chain/ethereum", At: day.AddDate(0, 0, -1), Title: told, Text: "Weighted Pool AMM: $9.18 million over the last week, +235 %."},
-		"new": {ID: "new", Kind: "finding", Place: place, URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: "Weighted Pool AMM up 40 % in a week in DEX volume on Ethereum", Text: "Weighted Pool AMM: $3.1 million over the last week, +40 %."},
+		"h":   {ID: "h", Kind: "finding", Place: "dexs-kinds//Hook-based AMM", Stands: 4, URL: "https://defillama.com/dexs/chain/ethereum", At: day.Add(time.Hour), Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", Text: "Hook-based AMM: $2.9 billion over the last week, -53 %."},
+		"w":   {ID: "w", Kind: "finding", Place: place, Stands: 3, URL: "https://defillama.com/dexs/chain/ethereum", At: day.AddDate(0, 0, -1), Title: told, Text: "Weighted Pool AMM: $9.18 million over the last week, +235 %."},
+		"new": {ID: "new", Kind: "finding", Place: place, Stands: 1, URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: "Weighted Pool AMM up 40 % in a week in DEX volume on Ethereum", Text: "Weighted Pool AMM: $3.1 million over the last week, +40 %."},
 	}
 	research := &store.Research{Core: "Ethereum's DEX volume dropped nearly 48 % in a week.", Facts: []store.Fact{
 		{ID: 6, Says: "Uniswap was a top loser with a 55.46 % decrease in 7d volume.", Page: "https://defillama.com/dexs/chain/ethereum", Kind: "dashboard"},
 	}}
-	s := store.Story{ID: "d", Items: []string{"h", "w", "new"}, Headline: told, Research: research}
+	s := store.Story{ID: "d", Items: []string{"new", "h", "w"}, Headline: told, Research: research}
 	inOrder := func(a Ask) bool {
 		at := -1
 		for _, want := range []string{
-			"1. Read on 18 December 2026, ", "+40 %",
-			"2. Read on 17 December 2026, ", "+235 %",
-			"3. Read on 18 December 2026, ", "-53 %",
+			"1. defillama.com, a finding of 17 December 2026: ", "+235 %",
+			"2. defillama.com, a finding of 18 December 2026: ", "+40 %",
+			"3. defillama.com, a finding of 18 December 2026: ", "-53 %",
 			"- Uniswap was a top loser",
 		} {
 			i := strings.Index(a.User, want)
@@ -96,7 +96,7 @@ func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 		return !strings.Contains(a.User, "Core:") && !strings.Contains(a.User, "48 %")
 	}
 	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 60, day, items, nil, "", nil); !inOrder(a) || !strings.Contains(a.User, numbersRule) {
-		t.Errorf("the drafting was not given every finding, the headline's place and the newest first, before the research and with no core:\n%s", a.User)
+		t.Errorf("the drafting was not given every finding, the headline's place and the one that stands out most first, before the research and with no core:\n%s", a.User)
 	}
 	if b := BackedAsk(s, nil, items, nil, "", nil); !inOrder(b) || strings.Contains(b.User, numbersRule) {
 		t.Errorf("the fact check was not given every finding in the drafting's order:\n%s", b.User)
@@ -180,7 +180,7 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	}
 
 	unresearched := store.Story{ID: "u", Items: []string{"f"}}
-	if a := DraftAsk(unresearched, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, "1. Read on 17 December 2026, ") || !strings.Contains(a.User, finding) || !strings.Contains(a.User, numbersRule) {
+	if a := DraftAsk(unresearched, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, "1. ethbeat.org, a finding of 17 December 2026: ") || !strings.Contains(a.User, finding) || !strings.Contains(a.User, numbersRule) {
 		t.Errorf("a data story with no research was not drafted from its finding and its day, told to say its numbers:\n%s", a.User)
 	}
 
@@ -195,20 +195,21 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	}
 }
 
-// A data story read for many days gives drafting its newest findings,
-// as many as a story's items, and counts the rest.
-func TestADataStoryCountsTheFindingsPastItsReach(t *testing.T) {
+// A data story read for many days gives drafting the findings that
+// stand out most, as many as the judge reads of a story's items, and
+// counts the rest.
+func TestADataStoryKeepsTheFindingsThatStandOutMost(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
 	items := map[string]store.Item{}
 	var s store.Story
 	for i := range judgeItems + 2 {
 		id := fmt.Sprintf("f%d", i)
-		items[id] = store.Item{ID: id, Kind: "finding", Place: "fees//Aave", At: day.AddDate(0, 0, i), Title: fmt.Sprintf("Aave finding %d", i)}
+		items[id] = store.Item{ID: id, Kind: "finding", Place: "fees//Aave", URL: "https://defillama.com/protocol/aave", Stands: float64(judgeItems + 2 - i), At: day.AddDate(0, 0, i), Title: fmt.Sprintf("Aave finding %d", i)}
 		s.Items = append(s.Items, id)
 	}
-	text := numbersText(s, items, nil)
-	if !strings.Contains(text, "Aave finding 9") || strings.Contains(text, "Aave finding 1.") || !strings.Contains(text, "and 2 more findings\n") {
-		t.Errorf("the findings past the reach were not counted, the newest kept:\n%s", text)
+	text, _ := numbersText(s, items, nil, true)
+	if !strings.Contains(text, "1. defillama.com, a finding of 18 December 2026: Aave finding 0.") || strings.Contains(text, "Aave finding 9.") || !strings.Contains(text, "and 2 more items\n") {
+		t.Errorf("the findings that stand out most were not kept first and the rest counted:\n%s", text)
 	}
 }

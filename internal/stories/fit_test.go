@@ -40,9 +40,11 @@ func distinctWords(mark string, n int) string {
 // It measured about 17,800 tokens on 13 December 2026, more than the
 // 16,384 the model is kept loaded with, so it loaded the model again
 // with twice the room, issue 72. Every ask of its round fits now, the
-// ask again with the drafts kept and the fact check too. The pages give
-// way first, and the note, the items, the research and the drafts
-// before never do.
+// ask again with the drafts kept and the fact check too, and so does a
+// data story's with eight long findings beside research at its caps.
+// The pages give way first, then the blurbs, then a researched story's
+// findings but the first, and the note, the items, the research and the
+// drafts before never do.
 func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	t.Parallel()
 	words := BlurbWords(1000)
@@ -68,6 +70,20 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}
 	for i := range 4 {
 		researched.Research.Sides = append(researched.Research.Sides, store.Side{Who: fmt.Sprint("side ", i), Says: letters(fmt.Sprint("side", i), 300)})
+	}
+	// A data story researched at the same caps, its items eight long
+	// findings, each linking to a long page. All but the first finding
+	// give way, after the pages and the blurbs.
+	data := researched
+	data.Items = nil
+	data.Headline = letters("titlef0", 200)
+	coreless := *researched.Research
+	coreless.Core = ""
+	for i := range judgeItems {
+		id := fmt.Sprint("f", i)
+		items[id] = store.Item{ID: id, URL: "https://a.example/" + id, Kind: "finding", Place: "fees//" + id, Title: letters("title"+id, 200), Text: letters("finding"+id, sources.MaxText),
+			Linked: []store.Linked{{URL: "https://b.example/" + id, Title: "A page", Text: letters("flink"+id, sources.MaxLinked), Followed: true}}}
+		data.Items = append(data.Items, id)
 	}
 	var briefs []store.Brief
 	for i := range ExampleBlurbs {
@@ -101,6 +117,7 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	}{
 		{"from its items", base, []string{items["i0"].Text[:drafted(judgeItems).item-1], items["i7"].Text[:drafted(judgeItems).item-1]}},
 		{"from its research", researched, []string{ResearchFile(researched.Research)}},
+		{"from its findings and research", data, []string{ResearchFile(&coreless), items["f0"].Text[:numbersMost/judgeItems-1]}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
