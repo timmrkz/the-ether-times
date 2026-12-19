@@ -1356,6 +1356,33 @@ try {
   await page.keyboard.press("Home");
   await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
 
+  say("Closed over the list in a narrow window, by Escape or its cross, the story leaves its row marked, so the place in the list stays, and J and K go on from it, as Tim asked on 19 December 2026, issue 314");
+  {
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.setViewportSize({ width: 900, height: roomy.height });
+    await settled();
+    const marked = () => page.evaluate(() => [...document.querySelectorAll(".today .rows .row.open .headline")].map((h) => h.textContent));
+    const closedOn = await open();
+    const listed = await shownRows();
+    const at = listed.indexOf(closedOn);
+    expect(at >= 0 && listed.length >= 2, `the story open, ${closedOn}, is not one of ${listed}`);
+    await press("Escape");
+    await until(() => !document.querySelector(".pane .headline"));
+    let rowsMarked = await marked();
+    expect(rowsMarked.length === 1 && rowsMarked[0] === closedOn, `closed by Escape, the rows marked are ${JSON.stringify(rowsMarked)}, not ${closedOn}`);
+    await press("j");
+    const below = listed[(at + 1) % listed.length];
+    await openIs(below);
+    await page.locator(".pane .close").click();
+    await until(() => !document.querySelector(".pane .headline"));
+    rowsMarked = await marked();
+    expect(rowsMarked.length === 1 && rowsMarked[0] === below, `closed by its cross, the rows marked are ${JSON.stringify(rowsMarked)}, not ${below}`);
+    await press("k");
+    await openIs(closedOn);
+  }
+  await page.setViewportSize(roomy);
+  await settled();
+
   say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, Shift Enter breaks a line of the blurb, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");

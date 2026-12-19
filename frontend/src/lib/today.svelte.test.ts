@@ -112,3 +112,45 @@ describe("take", () => {
     expect(shown()?.made).toBe(6);
   });
 });
+
+// Issue 314: closing a story over the list in a narrow window left no
+// row marked, so Tim lost his place in the list.
+describe("the place a story closed leaves", () => {
+  beforeEach(() => {
+    today.close();
+    today.last = null;
+    today.now = brief({ in_brief: [row("a", "brief"), row("b", "brief")] });
+  });
+
+  test("a story closed stays the place, until another opens", () => {
+    today.show("a");
+    today.close();
+    expect(today.open).toBeNull();
+    expect(today.last).toBe("a");
+    today.show("b");
+    expect(today.last).toBeNull();
+    today.close();
+    expect(today.last).toBe("b");
+  });
+
+  test("closing again with nothing open keeps the place", () => {
+    today.show("a");
+    today.close();
+    today.close();
+    expect(today.last).toBe("a");
+  });
+
+  test("another brief on Today takes the place away", () => {
+    today.show("a");
+    today.close();
+    today.take(brief({ brief: "c", in_brief: [row("a", "brief")] }));
+    expect(today.last).toBeNull();
+  });
+
+  test("a story closed because it left the list leaves no place", () => {
+    today.show("a");
+    today.take(brief({ in_brief: [], queued: [], left_out: [] }));
+    expect(today.open).toBeNull();
+    expect(today.last).toBeNull();
+  });
+});

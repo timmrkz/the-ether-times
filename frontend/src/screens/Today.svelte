@@ -214,7 +214,9 @@
     switch (k) {
       case "next":
       case "previous": {
-        const to = stepTo(shown, id, k === "next" ? 1 : -1, today.stood?.id === id ? today.stood.rows : []);
+        // From the story open, or with none the one closed last.
+        const from = id ?? today.last;
+        const to = stepTo(shown, from, k === "next" ? 1 : -1, today.stood?.id === from ? today.stood.rows : []);
         if (to) show(to);
         break;
       }
@@ -535,7 +537,7 @@
             <button
               id="story-{row.id}"
               class="item row"
-              class:open={today.open === row.id}
+              class:open={(today.open ?? today.last) === row.id}
               class:held={drag?.moved && drag.id === row.id}
               data-id={row.id}
               data-drafted={row.drafted}
@@ -904,7 +906,8 @@
   /* The app's own grey steps, Tim's pick A, 13 December 2026: under the
      pointer a row takes --lift, a shade darker in light and lighter in
      dark, and the story open the grey of the page chosen in the sidebar,
-     --rail-on. The lines over and under the open row give way to it, so
+     --rail-on, as does the story closed last while none is open, so
+     the list keeps the place, issue 314. The lines over and under the open row give way to it, so
      its fill never meets a line of another grey, on Brief see .piece
      below. The open row is named
      open, not on: button.on in app.css is a pressed toggle, whose edge
