@@ -153,8 +153,11 @@ func draftShare(asks int) float64 {
 // drafting after any act would write it a second time meanwhile, and
 // Tim's Draft would wait behind it at the model. The first drafts leave
 // such a story to the Draft, see stories.Editor.Drafting. Each piece of
-// work holds a context Stop ends, see StopStory, and the research of a
-// story taken in ends too when the story leaves the brief, see left.
+// work holds a context Stop ends, see StopStory. Moving the story,
+// into the brief, to Queued or to Rejected, ends nothing, as Tim asked
+// on 18 December 2026. Besides Stop, only Remove or a merge ends it, see
+// gone, and Undo of the act that took a story in ends the research that
+// act started, see left.
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
@@ -172,9 +175,14 @@ type work struct {
 // errStopped is why work Tim stopped by hand ended.
 var errStopped = errors.New("stopped by hand")
 
-// errLeft is why the research of a story taken in ended: the story left
-// the brief, by Undo, Reject, Queue or Remove, so nobody asks for it.
-var errLeft = errors.New("the story left the brief")
+// errGone is why work on a story ended when the story was removed, by
+// Remove or a merge into another, so there is nothing left to write it
+// to.
+var errGone = errors.New("the story was removed")
+
+// errUndone is why the research of a story taken in ended: Undo took
+// back the act that took the story in, and the work it started with it.
+var errUndone = errors.New("the taking in was undone")
 
 // begin says Draft or Research writes story id of brief, until the func
 // it gives is called, and gives the context the work runs in, which
@@ -202,7 +210,7 @@ func (r *redrafts) begin(brief, id string, taken bool) (context.Context, func())
 
 // has says whether Draft or Research writes story id of brief now. Work
 // that was ended and is on its way out writes nothing more, so a story
-// taken in again as it goes is researched again.
+// taken in as it goes is researched again.
 func (r *redrafts) has(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -219,23 +227,38 @@ func (r *redrafts) stop(brief, id string) bool {
 	return len(r.now[brief+"/"+id]) > 0
 }
 
-// left ends the research of every story of brief taken in that is no
-// longer in it, waiting its turn or running, and gives their IDs. It
-// went on for minutes on the one model, every other research waiting
-// behind it, and drafted a story Tim had thrown out. What Tim pressed
-// himself runs on until he stops it.
+// gone ends the work on every story of brief that is on none of
+// Today's lists any more, waiting its turn or running, and gives their
+// IDs: Remove removed it, or a merge into another. A story that only
+// moved, into the brief, to Queued or to Rejected, keeps its work going
+// until Tim stops it, as he asked on 18 December 2026, after a research
+// nearly done ended as he queued its story.
+func (r *redrafts) gone(brief string, on func(id string) bool) []string {
+	return r.end(brief, on, errGone, func(*work) bool { return true })
+}
+
+// left ends the research of every story taken into brief that Undo took
+// out of it again, waiting its turn or running, and gives their IDs. Z
+// after A takes back the taking in, and the minutes of research it
+// started with it. What Tim pressed himself runs on until he stops it.
 func (r *redrafts) left(brief string, in func(id string) bool) []string {
+	return r.end(brief, in, errUndone, func(w *work) bool { return w.taken })
+}
+
+// end ends, for why, the work of each story of brief that keep does not
+// keep, when of is the kind to end, and gives their IDs.
+func (r *redrafts) end(brief string, keep func(id string) bool, why error, of func(*work) bool) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var ids []string
 	for key, all := range r.now {
 		b, id, _ := strings.Cut(key, "/")
-		if b != brief || in(id) {
+		if b != brief || keep(id) {
 			continue
 		}
 		for _, w := range all {
-			if w.taken && w.ctx.Err() == nil {
-				w.cancel(errLeft)
+			if of(w) && w.ctx.Err() == nil {
+				w.cancel(why)
 				ids = append(ids, id)
 			}
 		}
@@ -243,11 +266,12 @@ func (r *redrafts) left(brief string, in func(id string) bool) []string {
 	return ids
 }
 
-// stopped says whether the work of ctx was stopped, by hand or because
-// its story left the brief: it ends quietly, keeping what it found.
+// stopped says whether the work of ctx was stopped, by hand, by Undo of
+// its taking in, or because its story was removed: it ends quietly,
+// keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errLeft)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone)
 }
 
 // StopStory stops the Research or the Draft running on story id, at
@@ -290,15 +314,12 @@ func (s *EtherTimes) Retitle(title string) error {
 // Research works on now is left to it. The work shows on the story, not
 // on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
-	// A story taken in and out again is not researched on, and taking
-	// it in once more researches it then.
-	in := map[string]bool{}
-	for _, row := range t.InBrief {
-		in[row.ID] = true
-	}
-	for _, id := range s.redrafts.left(t.Brief, func(id string) bool { return in[id] }) {
+	// Work on a story removed ends, and a story Undo brings back is
+	// researched again once it is in the brief. A story that only moved
+	// keeps its work, see redrafts.gone.
+	for _, id := range s.redrafts.gone(t.Brief, func(id string) bool { return onToday(t, id) }) {
 		s.researchAsked.forget(t.Brief + "/" + id)
-		theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story taken in ended, as the story left the brief")
+		theLog.line(zerolog.InfoLevel, "research").Msg("the work on a story ended, as the story was removed")
 	}
 	var todo []string
 	for _, row := range t.InBrief {
