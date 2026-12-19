@@ -1206,3 +1206,27 @@ func TestADoneStoryIsWrittenAsEveryBuildReadsIt(t *testing.T) {
 		}
 	}
 }
+
+// A story with no items, like one Tim adds by hand, is written with an
+// empty list, never null, so the brief file reads the same for every
+// story, issue 244.
+func TestAStoryWithNoItemsIsWrittenWithAnEmptyList(t *testing.T) {
+	s, files, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories = append(b.Stories, Story{ID: "own-1", State: StateBrief})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := afero.ReadFile(files, filepath.Join("/app", BriefsDir, b.ID, BriefFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"items": null`) {
+		t.Errorf("a story with no items was written with null:\n%s", raw)
+	}
+}
