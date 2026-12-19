@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,13 +39,18 @@ func (quietHost) OnEvent(string, func(any)) func()                      { return
 func (quietHost) OpenWindow(updater.WindowOptions) updater.WindowHandle { return nil }
 func (quietHost) Quit()                                                 {}
 
-// A channel list and two builds on a server of their own. slow holds each
-// download until it is let go.
+// The builds and their entries on a server of their own, and the open
+// pull requests GitHub's API names, one for each pull request published.
+// slow holds each download until it is let go.
 type channelServer struct {
-	srv  *httptest.Server
-	key  ed25519.PrivateKey
-	mu   sync.Mutex
-	list []byte
+	srv *httptest.Server
+	key ed25519.PrivateKey
+	mu  sync.Mutex
+	// entries are each channel's own entry, by channel.
+	entries map[string][]byte
+	// open are the pull requests published, by number, the order they
+	// were published in.
+	open []github.Pull
 	zips map[string][]byte
 	slow chan struct{}
 	// slowOnly holds back only the builds whose path has this in it.
@@ -52,22 +58,14 @@ type channelServer struct {
 	// asked is told the path of each build held back, as it is asked for,
 	// when it is set.
 	asked chan string
-	hits  atomic.Int32
+	// hits counts the reads of main's entry.
+	hits atomic.Int32
 	// fetched counts the downloads of each build, by its path.
 	fetched map[string]int
-	// newest is a channel's commit still to be built, as the list says it.
-	newest map[string]string
-	// failed is a channel's newest commit whose build ended without one.
-	failed map[string]string
 	// made is when a build was made, by its version, signed with it as
 	// its order. A build not in it has no order, as before orders.
 	made map[string]time.Time
-	// conflict is a pull request the list says no longer merges into main.
-	conflict map[string]bool
-	// merged and closed are the pull requests the list says are not open
-	// any more.
-	merged, closed []string
-	// status is what the list answers with instead of itself, when set.
+	// status is what every entry answers with instead of itself, when set.
 	status int
 	// client is what the app reaches the server with, when it is not the
 	// server's own, which trusts its certificate.
@@ -83,7 +81,10 @@ func newChannelServer(t *testing.T) *channelServer {
 	cs := &channelServer{key: key, zips: map[string][]byte{}, fetched: map[string]int{}}
 	cs.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cs.mu.Lock()
-		list, data, ok, status := cs.list, cs.zips[r.URL.Path], false, cs.status
+		channel, isEntry := strings.CutPrefix(r.URL.Path, "/channel-")
+		channel = strings.TrimSuffix(channel, ".json")
+		entry, listed := cs.entries[channel]
+		data, ok, status := cs.zips[r.URL.Path], false, cs.status
 		_, ok = cs.zips[r.URL.Path]
 		if ok {
 			cs.fetched[r.URL.Path]++
@@ -94,13 +95,18 @@ func newChannelServer(t *testing.T) *channelServer {
 		}
 		cs.mu.Unlock()
 		switch {
-		case r.URL.Path == "/channels.json":
-			cs.hits.Add(1)
-			if status != 0 {
-				http.Error(w, http.StatusText(status), status)
-				return
+		case isEntry:
+			if channel == "main" {
+				cs.hits.Add(1)
 			}
-			_, _ = w.Write(list)
+			switch {
+			case status != 0:
+				http.Error(w, http.StatusText(status), status)
+			case !listed:
+				http.NotFound(w, r)
+			default:
+				_, _ = w.Write(entry)
+			}
 		case ok:
 			if slow != nil {
 				if asked != nil {
@@ -117,9 +123,12 @@ func newChannelServer(t *testing.T) *channelServer {
 	return cs
 }
 
+// publish puts up a build of each channel, in place of those there were,
+// and the pull requests among them are the ones open.
 func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 	t.Helper()
-	var l updates.List
+	entries := map[string][]byte{}
+	var open []github.Pull
 	for _, b := range builds {
 		channel, version, says := b[0], b[1], b[2]
 		data := zipOf(t, says)
@@ -132,22 +141,28 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 			Channel: channel, Name: "#" + channel, Version: version, Commit: "abc1234",
 			URL: cs.srv.URL + path, Size: size, SHA256: hex.EncodeToString(digest),
 			Signature: updates.Sign(cs.key, digest), Published: time.Now(),
-			Newest: cs.newest[channel], Failed: cs.failed[channel], Conflict: cs.conflict[channel],
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
 		if at, ok := cs.made[version]; ok {
 			entry.Made = at
 			entry.Order = updates.SignOrder(cs.key, entry)
 		}
-		l.Channels = append(l.Channels, entry)
+		entries[channel], _ = json.Marshal(entry)
+		if n, ok := strings.CutPrefix(channel, "pr-"); ok {
+			number, _ := strconv.Atoi(n)
+			open = append(open, github.Pull{Number: number, Title: "#" + channel, Head: "abc1234" + strings.Repeat("0", 33), Ours: true})
+		}
 	}
 	cs.mu.Lock()
-	l.Merged, l.Closed = cs.merged, cs.closed
+	cs.entries, cs.open = entries, open
 	cs.mu.Unlock()
-	data, _ := json.Marshal(l)
+}
+
+// Open is the pull requests published, as GitHub's API names them.
+func (cs *channelServer) Open(context.Context) ([]github.Pull, error) {
 	cs.mu.Lock()
-	cs.list = data
-	cs.mu.Unlock()
+	defer cs.mu.Unlock()
+	return slices.Clone(cs.open), nil
 }
 
 func zipOf(t *testing.T, says string) []byte {
@@ -234,7 +249,8 @@ func testUpdatingVersion(t *testing.T, cs *channelServer, busy bool, own, stored
 	if cs.client != nil {
 		client = cs.client
 	}
-	src := &updates.Source{URL: cs.srv.URL + "/channels.json", Client: client}
+	c.github = &fakeGitHub{pulls: cs}
+	src := &updates.Source{Entries: cs.srv.URL + "/", Client: client, Channels: c.entryChannels}
 	c.setUp(updater.New(quietHost{}), cs.publicKey(), src, inApp, "darwin")
 	if c.state.Off != "" {
 		t.Fatalf("off: %s", c.state.Off)
@@ -366,16 +382,16 @@ func TestPickingAChannelFetchesItsBuild(t *testing.T) {
 // A pull request that was merged leaves the list, and a build that followed
 // it downloads nothing: not main, not anything, until another channel is
 // picked. Tim followed pull request 25, it was merged, and the app went on
-// to download main by itself. It says it was merged, as the list has it,
+// to download main by itself. It says it was merged, as GitHub has it,
 // and not closed.
 func TestAMergedPullRequestDownloadsNothing(t *testing.T) {
 	cs := newChannelServer(t)
-	cs.merged = []string{"pr-18"}
 	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
 	c, _ := newTestUpdating(t, cs, false)
+	c.github = &fakeGitHub{pulls: cs, states: map[int]github.State{18: {Merged: true}}}
 	cleanStaged(t, c)
 	_ = c.Follow("pr-18")
-	s := waitFor(t, c, "gone", func(s UpdateState) bool { return s.Phase == "gone" })
+	s := waitFor(t, c, "gone", func(s UpdateState) bool { return s.Phase == "gone" && s.Ended != "" })
 	if s.Gone != "pr-18" || s.Ended != "merged" || s.Follows != "" || s.Next != "" || c.staged() != "" {
 		t.Errorf("%+v, staged %q", s, c.staged())
 	}
@@ -384,58 +400,6 @@ func TestAMergedPullRequestDownloadsNothing(t *testing.T) {
 	s = waitFor(t, c, "ready with main", func(s UpdateState) bool { return s.Phase == "ready" })
 	if s.Follows != "main" || s.Gone != "" || s.Ended != "" || s.Next != "0.3.0-main.5" {
 		t.Errorf("%+v", s)
-	}
-}
-
-// A push whose build has not come yet is said beside the channel
-// followed, and only that channel's. The build there is still downloads:
-// it is the newest there is.
-func TestACommitStillToBeBuiltIsSaid(t *testing.T) {
-	cs := newChannelServer(t)
-	cs.newest = map[string]string{"pr-20": "def5678abcde", "main": "0123456789ab"}
-	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
-	c, _ := newTestUpdating(t, cs, false)
-	cleanStaged(t, c)
-	// Nothing looks again by itself while the test runs.
-	c.after = never
-	_ = c.Follow("pr-20")
-	// The check below is the test's own only once the pick's has ended.
-	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
-	if s.Building != "def5678abcde" || s.Next != "0.3.0-pr20.9" {
-		t.Errorf("%+v", s)
-	}
-	// Once it is built the list says nothing more, and neither does the
-	// page.
-	cs.newest = nil
-	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
-	c.check()
-	if s := c.State(); s.Building != "" {
-		t.Errorf("still says %q is being built", s.Building)
-	}
-}
-
-// A newest commit whose build failed is said beside the channel
-// followed, so the page does not call the build before it up to date.
-// Updates said Up to date on Tim's Mac while the newest commit of PR 24
-// had no build. Once a build of the channel comes, the list says nothing
-// more, and neither does the page.
-func TestACommitWhoseBuildFailedIsSaid(t *testing.T) {
-	cs := newChannelServer(t)
-	cs.failed = map[string]string{"pr-20": "def5678abcde", "main": "0123456789ab"}
-	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
-	c, _ := newTestUpdating(t, cs, false)
-	cleanStaged(t, c)
-	c.after = never
-	_ = c.Follow("pr-20")
-	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
-	if s.Failed != "def5678abcde" || s.Building != "" || s.Next != "0.3.0-pr20.9" {
-		t.Errorf("%+v", s)
-	}
-	cs.failed = nil
-	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
-	c.check()
-	if s := c.State(); s.Failed != "" {
-		t.Errorf("still says the build of %q failed", s.Failed)
 	}
 }
 
@@ -505,8 +469,9 @@ func (f *fakeGitHub) Coming(context.Context, string) (github.Coming, error) {
 // channel's newest commit is being built, or its build failed, so the
 // page says so from the moment GitHub starts the build, whatever the list
 // says. publish.yml wrote it into the list at every start of a build,
-// and on 18 December 2026 those runs used up the workflows' calls. What
-// GitHub cannot say, with no token, the list says as before.
+// and on 18 December 2026 those runs used up the workflows' calls. The
+// build there still downloads: it is the newest there is. With no token
+// nothing is said.
 func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 	const newer = "def5678abcdef0123456789abcdef0123456789a"
 	cs := newChannelServer(t)
@@ -514,7 +479,7 @@ func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 	c, _ := newTestUpdating(t, cs, false)
 	cleanStaged(t, c)
 	c.after = never
-	gh := &fakeGitHub{}
+	gh := &fakeGitHub{pulls: cs}
 	gh.says(newer, github.Building, nil)
 	c.github = gh
 	_ = c.Follow("pr-20")
@@ -538,12 +503,13 @@ func TestGitHubSaysWhetherANewerCommitIsBeingBuilt(t *testing.T) {
 		t.Errorf("the build of the commit the list has was asked about %d times", gh.coming-asked)
 	}
 	gh.mu.Unlock()
-	// GitHub cannot be asked: the list says it.
-	cs.newest = map[string]string{"pr-20": "0123456789ab"}
-	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	// GitHub cannot be asked: nothing is said.
+	gh.says(newer, github.Building, nil)
+	c.check()
+	waitFor(t, c, "being built again", func(s UpdateState) bool { return s.Building == newer })
 	gh.says("", github.Nothing, github.ErrNoKey)
 	c.check()
-	waitFor(t, c, "the list's", func(s UpdateState) bool { return s.Building == "0123456789ab" })
+	waitFor(t, c, "nothing", func(s UpdateState) bool { return s.Building == "" && s.Failed == "" })
 }
 
 // What GitHub said of one channel says nothing of another: once main is
@@ -574,13 +540,15 @@ func TestGitHubsAnswerIsOfItsChannel(t *testing.T) {
 // and its build still downloads: it is the branch as it is.
 func TestAPullRequestInConflictIsListedAndSaysSo(t *testing.T) {
 	cs := newChannelServer(t)
-	cs.conflict = map[string]bool{"pr-20": true}
 	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
 	c, _ := newTestUpdating(t, cs, false)
+	c.github = &fakeGitHub{pulls: cs, states: map[int]github.State{20: {Open: true, Conflict: true}}}
 	cleanStaged(t, c)
 	c.after = never
 	_ = c.Follow("pr-20")
-	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	s := waitDone(t, c, "ready and in conflict", func(s UpdateState) bool {
+		return s.Phase == "ready" && slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.Conflict })
+	})
 	if s.Next != "0.3.0-pr20.9" {
 		t.Errorf("the build of a pull request in conflict did not download: %+v", s)
 	}
@@ -595,8 +563,7 @@ func TestAPullRequestInConflictIsListedAndSaysSo(t *testing.T) {
 
 // With the GitHub token, the app asks GitHub itself which pull requests
 // conflict with main and what became of the one followed, so the page
-// says it whatever the list, written once a build ends, says yet. What
-// GitHub does not say, with no token, the list says as before.
+// says it at once, though its entry is still there.
 func TestGitHubSaysWhichPullRequestsConflictOrEnded(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
@@ -604,15 +571,15 @@ func TestGitHubSaysWhichPullRequestsConflictOrEnded(t *testing.T) {
 	c, _ := newTestUpdating(t, cs, false)
 	cleanStaged(t, c)
 	c.after = never
-	gh := &fakeGitHub{states: map[int]github.State{20: {Open: true, Conflict: true}, 18: {Merged: true}}}
+	gh := &fakeGitHub{pulls: cs, states: map[int]github.State{20: {Open: true, Conflict: true}, 18: {Merged: true}}}
 	c.github = gh
 	_ = c.Follow("pr-18")
 	s := waitFor(t, c, "merged and in conflict", func(s UpdateState) bool {
 		return s.Gone == "pr-18" && s.Ended == "merged" &&
 			slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.Conflict })
 	})
-	// The list still names 18's build, and the look after GitHub said it
-	// was merged downloads nothing of it.
+	// 18's entry is still there, and the look after GitHub said it was
+	// merged downloads nothing of it.
 	c.check()
 	waitDone(t, c, "looked again", func(UpdateState) bool { return true })
 	if c.staged() != "" {
@@ -625,14 +592,6 @@ func TestGitHubSaysWhichPullRequestsConflictOrEnded(t *testing.T) {
 	if _, listed := said["pr-18"]; listed || !said["pr-20"] || said["pr-17"] || said["main"] {
 		t.Errorf("the channels say %v, want pr-20 in conflict, pr-18 gone, the rest listed and not", said)
 	}
-	// GitHub says nothing of 17: the list says it conflicts.
-	cs.conflict = map[string]bool{"pr-17": true}
-	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
-		[3]string{"pr-17", "0.3.0-pr17.1", "seventeen"})
-	_ = c.Follow("pr-17")
-	waitFor(t, c, "the list's", func(s UpdateState) bool {
-		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-17" && ch.Conflict })
-	})
 }
 
 // What GitHub said last of a pull request stands while it cannot be
@@ -795,10 +754,11 @@ func TestALookByItselfThatFindsNothingShowsNothing(t *testing.T) {
 	}
 }
 
-// A channel list nobody can reach is a problem said in words, and the app
+// An entry that is no build is a problem said in words, and the app
 // carries on as it was.
 func TestAFailedCheckSaysWhy(t *testing.T) {
 	cs := newChannelServer(t)
+	cs.entries = map[string][]byte{"main": []byte("<html>Sign in to the Wi-Fi</html>")}
 	c, _ := newTestUpdating(t, cs, false)
 	c.mu.Lock()
 	c.state.Picked = "main"
@@ -808,7 +768,7 @@ func TestAFailedCheckSaysWhy(t *testing.T) {
 	if s.Phase != "failed" || s.Problem != "The list of builds could not be read. Try again later." || s.Checked.IsZero() {
 		t.Errorf("%+v", s)
 	}
-	if !strings.HasPrefix(s.Detail, "The channel list is not readable") || strings.Contains(s.Detail, "updater:") {
+	if !strings.HasPrefix(s.Detail, "The entry of main is not readable") || strings.Contains(s.Detail, "updater:") {
 		t.Errorf("what the system said reads %q", s.Detail)
 	}
 }
@@ -844,11 +804,10 @@ func TestAFailedCheckSaysInWordsWhatTheServerDid(t *testing.T) {
 		set  func(*channelServer)
 		says string
 	}{
-		{"not found", func(cs *channelServer) { cs.status = http.StatusNotFound }, "The list of builds was not found. Try again in a few minutes."},
 		{"busy", func(cs *channelServer) { cs.status = http.StatusServiceUnavailable }, "GitHub is busy. Try again in a few minutes."},
 		{"too many", func(cs *channelServer) { cs.status = http.StatusTooManyRequests }, "GitHub is busy. Try again in a few minutes."},
 		{"refused", func(cs *channelServer) { cs.status = http.StatusForbidden }, "GitHub turned the request down. Try again later."},
-		{"not a list", func(cs *channelServer) { cs.list = []byte("<html>Sign in to the Wi-Fi</html>") }, "The list of builds could not be read. Try again later."},
+		{"not a build", func(cs *channelServer) { cs.entries["main"] = []byte("<html>Sign in to the Wi-Fi</html>") }, "The list of builds could not be read. Try again later."},
 		{"untrusted", func(cs *channelServer) { cs.client = &http.Client{Transport: &http.Transport{}} }, "Could not reach GitHub. Check your internet connection."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1623,4 +1582,33 @@ func (c *updating) staged() string {
 		return ""
 	}
 	return c.held.DownloadedPath()
+}
+
+// From GitHub, the page lists main and the open pull requests GitHub's
+// API names that have a build, by their titles now, each read from its
+// own entry. One with no build yet is not listed, and one closed leaves
+// at the next look, its entry there or not.
+func TestTheChannelsAreTheOpenPullRequestsWithABuild(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	cs.mu.Lock()
+	cs.open[0].Title = "Twenty, renamed"
+	cs.open = append(cs.open, github.Pull{Number: 21, Title: "No build yet", Head: "abc1234" + strings.Repeat("0", 33), Ours: true})
+	cs.mu.Unlock()
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	_ = c.Follow("main")
+	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	if got := channelIDs(s); got != "main pr-20" {
+		t.Errorf("listed %s, want main and pr-20", got)
+	}
+	if s.Channels[1].Name != "Twenty, renamed" {
+		t.Errorf("pr-20 is named %q, not its title now", s.Channels[1].Name)
+	}
+	cs.mu.Lock()
+	cs.open = nil
+	cs.mu.Unlock()
+	c.check()
+	waitFor(t, c, "pr-20 gone", func(s UpdateState) bool { return channelIDs(s) == "main" })
 }

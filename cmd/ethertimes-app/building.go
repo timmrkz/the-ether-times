@@ -177,8 +177,15 @@ func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool
 		return false
 	}
 	if b == nil {
-		// No git to ask on this Mac any more: a build of the commit GitHub
-		// is still building is the one thing known to be older.
+		// No git to ask on this Mac any more: GitHub's API names the
+		// channel's newest commit instead. With no answer from it, a build
+		// of the commit GitHub is still building is the one thing known
+		// to be older.
+		if c.github != nil {
+			if newest, err := c.github.Head(ctx, updates.Followed(c.picked(), c.own)); err == nil {
+				return sameCommit(newest, commit)
+			}
+		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		return !(c.state.Building != "" && sameCommit(c.state.Building, running))

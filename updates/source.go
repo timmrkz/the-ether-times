@@ -62,6 +62,13 @@ type Source struct {
 	// channel-<channel>.json, read for the channel followed, see fresher.
 	// Empty reads the list alone.
 	Entries string
+	// Channels, when set, names the channels whose entries are read in
+	// place of the channel list, and whether they are every channel there
+	// is, see fetchEntries. The app names main and the open pull requests
+	// GitHub's API says are of this repository, so the list the workflow
+	// writes is not read at all, see
+	// docs/decisions/2026-12-18-the-app-asks-github.md.
+	Channels func() (channels []string, all bool)
 	// Newer is told when the followed channel's own entry is of a newer
 	// build than the list's, and is offered in its place.
 	Newer func(listed, entry Build)
@@ -115,6 +122,9 @@ func (s *Source) Fetch(ctx context.Context) (List, error) {
 	// The entry of the channel followed is read beside the list, not
 	// after it, so it adds no time to a check. Its read ends with Fetch,
 	// so a list that failed takes no entry read on with it.
+	if s.Channels != nil {
+		return s.fetchEntries(ctx)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	entry := s.readEntry(ctx)
@@ -131,6 +141,83 @@ func (s *Source) Fetch(ctx context.Context) (List, error) {
 		s.Seen(list)
 	}
 	return list, nil
+}
+
+// fetchEntries is the list of the builds there are, read from each
+// channel's own entry, the channels the app names and the one followed:
+// each a file of the release, read through github.com's downloads, which
+// take no token and count against no limit of GitHub's API. A channel
+// whose entry is not there has no build yet and is left out. The entry
+// of the channel followed has to be read, or the look fails, since what
+// is installed is decided by it. Another that could not be read is left
+// out of this look, and what the cache keeps is left as it is, since the
+// list does not name every build there is. See prune.
+func (s *Source) fetchEntries(ctx context.Context) (List, error) {
+	chans, all := s.Channels()
+	picked := ""
+	if s.Picked != nil {
+		picked = s.Picked()
+	}
+	wanted := Followed(picked, s.Own)
+	if ValidChannel(wanted) && !slices.Contains(chans, wanted) {
+		chans = append(slices.Clone(chans), wanted)
+	}
+	builds := make([]Build, len(chans))
+	errs := make([]error, len(chans))
+	var wg sync.WaitGroup
+	for i, ch := range chans {
+		if !ValidChannel(ch) {
+			errs[i] = fmt.Errorf("%q is not a channel", ch)
+			continue
+		}
+		wg.Go(func() { builds[i], errs[i] = s.entry(ctx, ch) })
+	}
+	wg.Wait()
+	var list List
+	for i, ch := range chans {
+		var status *statusError
+		switch {
+		case errs[i] == nil:
+			list.Channels = append(list.Channels, builds[i])
+		case errors.As(errs[i], &status) && status.code == http.StatusNotFound:
+			// No build of it yet.
+		case ch == wanted:
+			return List{}, errs[i]
+		default:
+			all = false
+		}
+	}
+	if all {
+		s.prune(list)
+	}
+	if s.Seen != nil {
+		s.Seen(list)
+	}
+	return list, nil
+}
+
+// entry reads the entry of channel, and checks it is a build of it. It
+// is as untrusted as the list was, and its claim is checked before it is
+// installed, see Check.
+func (s *Source) entry(ctx context.Context, channel string) (Build, error) {
+	data, err := s.read(ctx, s.Entries+"channel-"+channel+".json")
+	if err != nil {
+		return Build{}, err
+	}
+	if len(data) > MaxList {
+		return Build{}, errors.New("the entry is too large")
+	}
+	var b Build
+	if err := json.Unmarshal(data, &b); err != nil {
+		return Build{}, fmt.Errorf("the entry of %s is not readable: %w", channel, err)
+	}
+	if err := b.Check(); err != nil {
+		return Build{}, err
+	}
+	if b.Channel != channel {
+		return Build{}, fmt.Errorf("the entry of %s is of the channel %q", channel, b.Channel)
+	}
+	return b, nil
 }
 
 // ownEntry is the followed channel's own entry as it was read, see
