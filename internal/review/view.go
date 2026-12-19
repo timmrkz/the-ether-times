@@ -611,8 +611,10 @@ type Preview struct {
 	// them, see store.PublishKit.
 	Places Places `json:"places"`
 	// Threads is how the brief's thread on each social network stands,
-	// once the email went out, see publish.Share.
+	// once it went out, see publish.Share, and NoEmail says it went out
+	// on them alone, with no email, see publish.PostOnly.
 	Threads []PreviewThread `json:"threads"`
+	NoEmail bool            `json:"no_email"`
 	// Made counts the previews the app made for Preview to read or be
 	// told, in order, so the window keeps the newest, as Today's Made.
 	// The app sets it, and 0 is a preview another act answered with.
@@ -678,8 +680,9 @@ func (r *Review) EmailLink(brief, link string) (string, error) {
 type Places struct {
 	Kit      bool `json:"kit"`
 	Substack bool `json:"substack"`
-	// X and Farcaster are posted to as well, once the email went out.
-	// Review knows the switch alone, and the app whether each is set up.
+	// X and Farcaster are posted to as well, once the email went out,
+	// or alone when Kit and Substack are both off. Review knows the
+	// switch alone, and the app whether each is set up.
 	X         bool `json:"x"`
 	Farcaster bool `json:"farcaster"`
 }
@@ -704,7 +707,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now())}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -723,7 +726,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now())}, nil
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

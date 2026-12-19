@@ -30,7 +30,8 @@
   // Tim chose on 18 December 2026: Kit by its API, and Substack, which
   // lets no app post, by the copy buttons on the subject and the email,
   // see BriefPreview.svelte. With Kit off it is Mark sent, done once the
-  // brief went out on Substack. Its box says only where the brief goes
+  // brief went out on Substack. With neither on, it posts the brief on
+  // the social networks alone, now, as Tim chose on 19 December 2026. Its box says only where the brief goes
   // and what needs Tim, which he found too noisy before, the same day.
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
@@ -54,12 +55,18 @@
   const gone = $derived(out(step, link));
   const busy = $derived(preview.publishing || preview.marking || reading);
   const places = $derived(preview.now?.places ?? { kit: true, substack: false, x: false, farcaster: false });
-  // The social networks the brief is posted on once its email went out.
+  // The social networks the brief is posted on once its email went out,
+  // or alone with no email.
   const social = $derived(socialWords(places));
   // With Kit off and Substack on, Publish marks the brief sent, even an
   // earlier one whose day went by after its email was copied.
   const markOnly = $derived(!places.kit && places.substack);
-  const noPlace = $derived(!places.kit && !places.substack);
+  // With no email place switched on, Publish posts the brief on the
+  // social networks alone, now, as Tim chose on 19 December 2026: each
+  // place switched on gets it by its own rules, email or not.
+  const noEmail = $derived(!places.kit && !places.substack);
+  const socialOnly = $derived(noEmail && !!social);
+  const noPlace = $derived(noEmail && !social);
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
   // The brief's thread on X once the email went out, while a post of it
   // is not out, so Publish offers Post again in its place, and says
@@ -177,7 +184,7 @@
       face="icon"
       icon="more"
       split
-      disabled={!t?.brief || (t?.earlier && !gone) || noPlace}
+      disabled={!t?.brief || (t?.earlier && !gone) || noEmail}
     />
     <Rule
       on={thread ? thread.posting : testing ? preview.testing : busy}
@@ -212,7 +219,7 @@
 
 {#if asking}
   {@const at = asking.send_at}
-  {@const scheduled = !markOnly && later(at, now())}
+  {@const scheduled = !markOnly && !socialOnly && later(at, now())}
   <Confirm title={markOnly ? "Sent on Substack?" : "Publish the brief?"} oncancel={() => (asking = null)}>
     <!-- Where it goes and that it cannot be taken back, and nothing more
          unless it needs Tim: a check that fails, or two places that both
@@ -256,7 +263,7 @@
         {#if scheduled}
           <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
         {/if}
-        <button class="danger" onclick={() => send("")}>Send now</button>
+        <button class="danger" onclick={() => send("")}>{socialOnly ? "Post now" : "Send now"}</button>
       {/if}
     {/snippet}
   </Confirm>

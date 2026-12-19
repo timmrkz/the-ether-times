@@ -245,7 +245,8 @@ func (s *EtherTimes) xPosting() *x.X {
 }
 
 // networks are the social networks the app is signed in to now, where
-// Publish tells the brief as a thread once its email went out: X once
+// Publish tells the brief as a thread once its email went out, or with
+// no email when no place that emails is on: X once
 // it is connected, and Farcaster once its key and signer are saved,
 // each switched on under Publish to in Settings.
 func (s *EtherTimes) networks() []publish.Network {
@@ -271,7 +272,7 @@ func (s *EtherTimes) xOn() bool {
 }
 
 // shareAfter posts the threads of the brief b, which Publish just sent,
-// once its email went out, see publish.Share. Only a brief sent now is
+// once its email went out or at once with no email, see publish.Share. Only a brief sent now is
 // posted by itself: one scheduled keeps its thread for Post again, by
 // hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
 func (s *EtherTimes) shareAfter(b istore.Brief) {
