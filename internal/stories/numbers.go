@@ -2,6 +2,7 @@ package stories
 
 import (
 	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -34,23 +35,28 @@ func DataStory(s store.Story, items map[string]store.Item) bool {
 	return len(s.Items) > 0 && !slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Kind != "finding" })
 }
 
-// Finding is the finding s is told from: the one whose title is its
-// headline, as Tim sees it on Today, or else the newest. Zero for a
-// story with none. One story may hold findings of two places on one
-// board, Weighted Pool AMM's rise of 235 % and Hook-based AMM's fall of
-// 53 %, all of one day, report of 18 December 2026, and its headline
-// says which one it tells.
+// Finding is the finding s is told from: the newest of the place its
+// headline names, as Tim sees it on Today, or else the newest of all.
+// Zero for a story with none. One story may hold findings of two places
+// on one board, Weighted Pool AMM's rise of 235 % and Hook-based AMM's
+// fall of 53 %, all of one day, report of 18 December 2026, and its
+// headline says which it tells. The headline stays on the first finding
+// of its place, while a newer one holds the others' days, see
+// newestSeries: Goliath AMM's headline said 3rd when the newer finding
+// said 4th. A tie keeps the one the headline names.
 func Finding(s store.Story, items map[string]store.Item) store.Item {
-	var newest store.Item
+	var named, newest store.Item
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" && named.ID == "" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
+			named = it
+		}
+	}
 	for _, id := range s.Items {
 		it, ok := items[id]
-		if !ok || it.Kind != "finding" {
+		if !ok || it.Kind != "finding" || named.ID != "" && it.Place != named.Place {
 			continue
 		}
-		if it.Title != "" && it.Title == s.Headline {
-			return it
-		}
-		if newest.ID == "" || it.At.After(newest.At) {
+		if newest.ID == "" || it.At.After(newest.At) || it.ID == named.ID && !it.At.Before(newest.At) {
 			newest = it
 		}
 	}

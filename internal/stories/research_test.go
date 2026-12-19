@@ -57,8 +57,7 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 }
 
 // A data story is drafted from the finding its headline names, as its
-// core, whatever research wrote, and its drafts are told to head with
-// the finding's change and to name any other number after it. Weighted
+// core, whatever research wrote. Weighted
 // Pool AMM's research had the whole chain's fall of 48 % as its core,
 // and 3 of its 4 drafts led with Uniswap, Frax or the chain, report of
 // 18 December 2026, issue 264. Its story held Hook-based AMM's finding
@@ -82,16 +81,45 @@ func TestADataStoryIsDraftedFromTheFindingItsHeadlineNames(t *testing.T) {
 	if !strings.Contains(a.User, "+235 %") || strings.Contains(a.User, "-53 %") {
 		t.Errorf("the drafting was not given the numbers of the finding the headline names alone:\n%s", a.User)
 	}
-	for _, want := range []string{"Its headline and its first sentence say the change the finding states", "never in the finding's place or in the headline"} {
-		if !strings.Contains(a.User, want) {
-			t.Errorf("the drafting was not told %q:\n%s", want, a.User)
-		}
-	}
 	if research.Core != "Ethereum's DEX volume dropped nearly 48 % in a week." {
 		t.Errorf("the story's research was changed: core %q", research.Core)
 	}
 	if b := BackedAsk(s, nil, items, nil, "", nil); !strings.Contains(b.User, "Core: "+told+"\n") {
 		t.Errorf("the fact check was not given the finding as the core:\n%s", b.User)
+	}
+}
+
+// The finding a data story is told from is the newest of the place
+// its headline names: the headline stays on the first finding of its
+// place, Goliath AMM's "3rd" of 17 December, while the newer one said
+// 4th, report of 18 December 2026. A tie keeps the one the headline
+// names, a title is named as the headline made from it, trimmed, and a
+// story whose headline names none is told from its newest.
+func TestADataStoryIsToldFromTheNewestFindingOfItsHeadlinesPlace(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	const place = "dexs-kinds/Prop AMM/Goliath AMM"
+	items := map[string]store.Item{
+		"third":  {ID: "third", Kind: "finding", Place: place, At: day.AddDate(0, 0, -1), Title: "Goliath AMM climbs to 3rd in Prop AMM volume on Ethereum, from 7th"},
+		"fourth": {ID: "fourth", Kind: "finding", Place: place, At: day, Title: "Goliath AMM climbs to 4th in Prop AMM volume on Ethereum, from 7th"},
+		"other":  {ID: "other", Kind: "finding", Place: "dexs-kinds//Hook-based AMM", At: day.AddDate(0, 0, 1), Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum"},
+		"same":   {ID: "same", Kind: "finding", Place: place, At: day, Title: "Goliath AMM climbs to 4th in Prop AMM volume on Ethereum, from 7th "},
+	}
+	for _, c := range []struct {
+		name     string
+		ids      []string
+		headline string
+		want     string
+	}{
+		{"the newest of the headline's place", []string{"third", "other", "fourth"}, items["third"].Title, "fourth"},
+		{"a tie keeps the first the headline names", []string{"fourth", "same"}, items["fourth"].Title, "fourth"},
+		{"a title is named as its headline, trimmed", []string{"same", "fourth"}, items["fourth"].Title, "same"},
+		{"the newest when the headline names none", []string{"third", "other", "fourth"}, "Goliath AMM", "other"},
+	} {
+		s := store.Story{Items: c.ids, Headline: c.headline}
+		if got := Finding(s, items); got.ID != c.want {
+			t.Errorf("%s: told from %q, want %q", c.name, got.ID, c.want)
+		}
 	}
 }
 

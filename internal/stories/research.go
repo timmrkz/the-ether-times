@@ -60,8 +60,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // sourcesText is what a draft is written from and checked against: the
 // story's research file once research found a fact, which holds what
 // its items say and the pages behind them, or else its items. The
-// newest finding, the numbers a dashboard shows, is read beside the
-// research too, see numbersText.
+// finding the story is told from, the numbers a dashboard shows, is
+// read beside the research too, see Finding and numbersText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	found := s.Found()
 	if found != nil && DataStory(s, items) {
@@ -89,12 +89,13 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 // day, for the finding's 83 % in a week. Told only to say the change
 // first, 3 of Weighted Pool AMM's 4 drafts headed with Uniswap, Frax or
 // the whole chain from its research, report of 18 December 2026, issue
-// 264, so a number about something else comes after it, named. A story
+// 264, so a number about something else comes after it, named. Each
+// draft still opens on what its angle puts first, see draftFormat. A story
 // of news with a finding grouped into it is told nothing, so the news
 // leads. Only the drafting reads it: the fact check says nothing of what
 // a draft leaves out.
-const numbersRule = "\nThis is a data story, told from its finding, the core. Every draft is about what the finding is about. " +
-	"Its headline and its first sentence say the change the finding states, with the finding's own numbers. " +
+const numbersRule = "\nThis is a data story, told from its finding, the core. Every draft is about what the finding is about, " +
+	"and says the change the finding states, with the finding's own numbers, before any other number, in words of its own. " +
 	"A number of the research about something else, another protocol or the whole chain, comes only after that, named for what it counts, never in the finding's place or in the headline.\n"
 
 // numbersText is the finding s is told from, see Finding, the numbers a
