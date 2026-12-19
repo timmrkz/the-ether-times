@@ -10,6 +10,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // StepRead is the step after the searches and the sites: it reads each
@@ -31,28 +32,30 @@ const Read = 90 * 24 * time.Hour
 const ahead = 24 * time.Hour
 
 // newest reads src once, through its kind's reader, from Read back, and
-// gives its newest item, and whether it is worth suggesting: it gave an
+// gives its newest item, the titles of its items, those of the last
+// Accepted, to tell a copy of a source the app reads, see copied, and
+// whether it is worth suggesting: it gave an
 // item dated no later than ahead from now, or it cannot be read here, a kind without its key, which the
 // person adding it then gives, or a kind that costs money to read, an
 // account on X, which is suggested unread, held to its budget, see room.
-func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, bool) {
+func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, []store.Item, bool) {
 	table := f.Reading
 	if table == nil {
 		table = collect.Readers(f.Client)
 	}
 	k := table[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
-		return nil, nil, true
+		return nil, nil, nil, true
 	}
 	now := f.Store.Now()
 	req := sources.Request{Source: src, Since: now.Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
-			return nil, nil, true
+			return nil, nil, nil, true
 		}
 		key, err := f.Keys.Get(k.Key)
 		if err != nil {
-			return nil, nil, true
+			return nil, nil, nil, true
 		}
 		req.Key = key
 	}
@@ -60,17 +63,21 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	defer cancel()
 	res, err := read(rctx, k.Reader, req)
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	items := slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.At.After(now.Add(ahead)) })
 	if len(items) == 0 {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
 	var titles []string
+	var recent []store.Item
 	for _, it := range items {
 		if t := strings.TrimSpace(it.Title); t != "" {
 			titles = append(titles, t)
+		}
+		if it.At.After(now.Add(-Accepted)) {
+			recent = append(recent, it)
 		}
 	}
 	last := items[0]
@@ -81,7 +88,7 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	}
 	// Only its title, never a post's text, which is a person's words
 	// kept as long as the source.
-	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, true
+	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, recent, true
 }
 
 // read asks a reader behind a recover, so a reader's fault leaves its
@@ -110,4 +117,48 @@ func forget(looked map[string]time.Time, now time.Time) {
 			delete(looked, k)
 		}
 	}
+}
+
+// readPosts are the posts the briefs hold, each by its page,
+// stories.PageKey, and by its title, see titleKey: what the sources the
+// app reads gave in the last Accepted.
+func readPosts(briefs []store.Brief) map[string]bool {
+	out := map[string]bool{}
+	for _, b := range briefs {
+		for _, it := range b.Items {
+			if k := stories.PageKey(it.URL); k != "" {
+				out[k] = true
+			}
+			if k := titleKey(it.Title); k != "" {
+				out[k] = true
+			}
+		}
+	}
+	return out
+}
+
+// titleKey is a post's title as two copies of it are compared, "" for
+// none: a copy that leads to its own pages keeps the original's titles.
+func titleKey(title string) string {
+	t := strings.Join(strings.Fields(strings.ToLower(title)), " ")
+	if t == "" {
+		return ""
+	}
+	return "title:" + t
+}
+
+// copied says a source found is a copy of one the app reads: most of
+// its posts of the last Accepted are posts the briefs hold already,
+// seen, by their page or their title, like a feed of the Ethereum
+// Foundation's blog at another address, issue 313. Comparing addresses
+// missed it. A source that carries a few of them among its own posts
+// is no copy.
+func copied(recent []store.Item, seen map[string]bool) bool {
+	n := 0
+	for _, it := range recent {
+		if k := stories.PageKey(it.URL); (k != "" && seen[k]) || seen[titleKey(it.Title)] {
+			n++
+		}
+	}
+	return n > 0 && 2*n > len(recent)
 }
