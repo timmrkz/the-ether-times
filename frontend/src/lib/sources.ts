@@ -1,7 +1,7 @@
 // How Sources says its numbers, and which rows it shows, see the spec's
 // Sources and Sources.svelte.
 
-import type { SourcePlaces, SourceRow, SourcesPage } from "./api";
+import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
@@ -370,4 +370,14 @@ export function placesSaid(p: SourcePlaces): string {
 export function cannotRead(p: SourcePlaces | null): string[] {
   if (!p) return [];
   return p.failed.map((f) => `${f.name}: ${f.why}`);
+}
+
+// When Sources reads its list again: as a collection reads each source
+// and as it starts or ends, so the rows say what happened while it
+// happens, and as Find sources starts or ends, since it writes what it
+// found only then. The Go side tells a running job about once a second
+// and once for each story judged, each time a new object, so Sources
+// reads on a change of this and not of the job, see #228.
+export function readsWhen(c: Collecting | null, f: SourceFinding | null): string {
+  return `${c?.done ?? 0} ${!!c?.running} ${!!f?.running}`;
 }

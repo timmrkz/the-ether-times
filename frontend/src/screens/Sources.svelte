@@ -47,7 +47,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, readsWhen, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -101,11 +101,10 @@
 
   // Read again as a collection reads each source and as it ends, so the
   // rows say what happened while it happens, and as Find sources ends,
-  // since it writes what it found only then.
+  // since it writes what it found only then, see readsWhen.
+  const reads = $derived(readsWhen(collecting.now, finding.now));
   $effect(() => {
-    void collecting.now?.done;
-    void collecting.now?.running;
-    void finding.now?.running;
+    void reads;
     load();
   });
 

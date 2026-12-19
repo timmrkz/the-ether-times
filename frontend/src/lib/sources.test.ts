@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import type { SourceRow, SourcesPage } from "./api";
+import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -359,5 +359,26 @@ describe("a site's map", () => {
     expect(columnsOf("wires")).toEqual(columnsOf("sources"));
     const wire = row({ state: "wire", life: "A wire since 15 December, its links followed to where its news started" });
     expect(standing(wire).more).toContain("A wire since 15 December");
+  });
+});
+
+describe("readsWhen", () => {
+  const told = (c: Partial<Collecting>): Collecting => ({ running: true, stopping: false, done: 3, total: 9, found: 4, stage: "", stage_done: 0, stage_total: 0, last: null, ...c });
+  const finding = (running: boolean) => ({ running }) as SourceFinding;
+
+  // Issue 228: Sources read its whole list on every event of a run, about
+  // once a second and once for each story judged.
+  test("a run told again with only its stories moved on reads nothing", () => {
+    const judging = told({ done: 9, stage: "judge", stage_done: 1, stage_total: 40, working: ["a", "b"] });
+    expect(readsWhen(told({ done: 9, stage: "judge", stage_done: 2, stage_total: 40, working: ["b"] }), null)).toBe(readsWhen(judging, null));
+    expect(readsWhen(told({ done: 9, stage: "draft", units: { read: 9, judge: 40 } }), null)).toBe(readsWhen(judging, null));
+  });
+
+  test("a source read, a run started or ended and Find sources started or ended each read the list", () => {
+    const at = readsWhen(told({}), finding(false));
+    expect(readsWhen(told({ done: 4 }), finding(false))).not.toBe(at);
+    expect(readsWhen(told({ running: false }), finding(false))).not.toBe(at);
+    expect(readsWhen(told({}), finding(true))).not.toBe(at);
+    expect(readsWhen(null, null)).not.toBe(at);
   });
 });
