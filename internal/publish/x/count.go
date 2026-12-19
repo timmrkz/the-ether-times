@@ -7,8 +7,14 @@ import (
 	"unicode/utf8"
 )
 
-// Most is the most a post may weigh, as X counts.
-const Most = 280
+// Most is the most a post may weigh, as X counts, for every account,
+// and Long for an account that pays for long posts, X Premium's, as the
+// guides read on 19 December 2026 give it, since docs.x.com could not be
+// read from where this was written.
+const (
+	Most = 280
+	Long = 25_000
+)
 
 // linkWeight is what X counts a link as, whatever its length.
 const linkWeight = 23
@@ -57,12 +63,12 @@ func weigh(text string) int {
 // ellipsis ends a post that was cut.
 const ellipsis = "…"
 
-// Fit is text as one post: whole when it fits, or else cut at the last
-// whole word that fits and ended in three dots, as the user chose on 17
-// December 2026, the email keeping the story whole. A word too long to
-// fit alone is cut where it runs over.
-func Fit(text string) string {
-	if Count(text) <= Most {
+// Fit is text as one post of at most most: whole when it fits, or else
+// cut at the last whole word that fits and ended in three dots, as the
+// user chose on 17 December 2026, the email keeping the story whole. A
+// word too long to fit alone is cut where it runs over.
+func Fit(text string, most int) string {
+	if Count(text) <= most {
 		return text
 	}
 	for end := len(text); end > 0; {
@@ -72,14 +78,14 @@ func Fit(text string) string {
 		}
 		end = cut
 		head := strings.TrimRightFunc(text[:end], func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(",;:.-–—", r) })
-		if head != "" && Count(head+ellipsis) <= Most {
+		if head != "" && Count(head+ellipsis) <= most {
 			return head + ellipsis
 		}
 	}
 	// No whole word fits: as many letters as do.
 	end := 0
 	for i, r := range text {
-		if Count(text[:i+utf8.RuneLen(r)]+ellipsis) > Most {
+		if Count(text[:i+utf8.RuneLen(r)]+ellipsis) > most {
 			break
 		}
 		end = i + utf8.RuneLen(r)

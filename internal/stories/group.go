@@ -56,9 +56,15 @@ func keys(it store.Item) []string {
 	}
 	// A finding is about one place of its site, whose page many places
 	// share: a chart of every chain, a list and its chart. It joins only
-	// the findings of its place.
+	// the findings of its place, and a price's those of the same asset on
+	// every exchange, which names its product alike, ETH-USD, so a move
+	// two exchanges show is one story, see
+	// docs/decisions/2026-12-18-prices-read-from-exchanges.md.
 	if it.Kind == "finding" && it.Place != "" {
 		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
+		if store.PlaceKind(it.Place) == "price" {
+			add("price:" + store.PlaceAbout(it.Place))
+		}
 		return out
 	}
 	// An event links to its list's page or to what it happened to, a

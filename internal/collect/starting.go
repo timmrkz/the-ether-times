@@ -35,13 +35,23 @@ var Starting = []store.Source{
 // removes a source whose kind's reader no longer knows its address,
 // Kind.Knows, which an older build added. It writes an address an
 // older build kept in a site's own way as the link it stands for, see
-// asLink, and removes a source that is then a second
-// one at the address of another, which an older build adds when the
-// account is typed there or suggested again.
+// asLink, makes a forum an older build kept as its feed the forum, see
+// forum.Recognise, and removes a source that is then a second one at the
+// address of another, which an older build adds when the account is
+// typed there or suggested again.
 func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			d.Readdress(s, asLink(kinds[s.Kind], s.Address))
+			d.Readdress(s, s.Kind, asLink(kinds[s.Kind], s.Address))
+			// A forum an older build kept as its feed is read as the
+			// forum, see forum.Recognise.
+			if s.Kind == store.KindFeed {
+				if f := kinds[store.KindForum]; f.Recognise != nil {
+					if address, _ := f.Recognise(s.Address); address != "" {
+						d.Readdress(s, store.KindForum, address)
+					}
+				}
+			}
 		}
 		if !d.Started {
 			d.Started = true

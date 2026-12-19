@@ -23,8 +23,9 @@ import (
 // when it is started for them, and then gives nothing else, so the same
 // model cannot chat and embed in one server. It is small, about 0.6 GB,
 // and runs in a llama-server of its own for as long as one call of
-// Embed takes, beside the language model, the one exception to one model at a
-// time, see modelHost.
+// Embed takes, or while a Collect reads its sources, see Embedding,
+// beside the language model, the one exception to one model at a time,
+// see modelHost.
 
 // EmbeddingModel is the model grouping asks what items mean.
 func EmbeddingModel() LanguageModel {
@@ -91,6 +92,29 @@ func Embedder() string {
 // see stories.Meant. It starts the embedding model's server, asks it,
 // and stops it.
 func (e *Engine) Embed(ctx context.Context, server string, texts []string) ([][]float32, error) {
+	m, err := e.StartEmbedding(ctx, server)
+	if err != nil {
+		return nil, err
+	}
+	defer m.Stop()
+	return m.Embed(ctx, texts)
+}
+
+// Embedding is the embedding model's server, started once and asked
+// as often as its holder wants until Stop: a Collect asks it about each
+// source's new items while the others are still read, see
+// stories.Ahead, and a start, about 0.7 s on the Mac, is paid once
+// rather than for every source.
+type Embedding struct {
+	e    *Engine
+	url  string
+	stop func()
+}
+
+// StartEmbedding starts the embedding model's server, which runs until
+// Stop is called: ctx bounds only the start, so whoever starts it stops
+// it.
+func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding, error) {
 	model := EmbeddingModel()
 	path := filepath.Join(EmbeddingDir(), model.Name)
 	if !model.Installed(EmbeddingDir()) {
@@ -103,11 +127,16 @@ func (e *Engine) Embed(ctx context.Context, server string, texts []string) ([][]
 	if err != nil {
 		return nil, err
 	}
-	defer stop()
+	return &Embedding{e: e, url: url, stop: stop}, nil
+}
+
+// Embed gives each text its point, as Engine.Embed does, from the
+// server m started.
+func (m *Embedding) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += embedBatch {
 		batch := texts[start:min(start+embedBatch, len(texts))]
-		points, err := e.embedAt(ctx, url, batch)
+		points, err := m.e.embedAt(ctx, m.url, batch)
 		if err != nil {
 			return nil, err
 		}
@@ -115,6 +144,9 @@ func (e *Engine) Embed(ctx context.Context, server string, texts []string) ([][]
 	}
 	return out, nil
 }
+
+// Stop stops the server.
+func (m *Embedding) Stop() { m.stop() }
 
 // ErrNoEmbeddingModel is an embedding model that is not on this Mac.
 var ErrNoEmbeddingModel = fmt.Errorf("the embedding model is not on this computer: %w", os.ErrNotExist)

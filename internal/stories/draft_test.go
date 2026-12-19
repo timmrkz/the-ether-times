@@ -908,3 +908,34 @@ func TestFootnoteNumbersAreTakenOffADraft(t *testing.T) {
 		}
 	}
 }
+
+// The kinds the model reads beside each fact, the kind of page a fact
+// of research came from above all, and the links beside them, are cited
+// like footnotes too and taken off, reports of 14 and 18 December 2026:
+// all 8 drafts of the Izar upgrade ran "XMSS signatures [news]" and
+// "follows Heze [repository]", and two of 14 December ended "fresh
+// funds. [Source](https://www.growthepie.com)". A word in brackets that
+// is no such label, or a label with other words, is the story's own and
+// stays.
+func TestKindsCitedAreTakenOffADraft(t *testing.T) {
+	t.Parallel()
+	answer := `{"drafts":[` +
+		`{"headline":"Izar replaces signatures [news]","blurb":"` + blurbOf(30) + ` with XMSS signatures [news]. It follows Heze [repository]. It readies a move [Background] (news, repository) [earlier brief]."},` +
+		`{"headline":"Izar upgrade","blurb":"` + blurbOf(30) + ` that [the protocol] runs (news site) [link] [ news / forum ]."},` +
+		`{"headline":"Blobs fill up","blurb":"` + blurbOf(30) + ` with fresh funds. [Source](https://www.growthepie.com)"},` +
+		`{"headline":"Blobs fill up","blurb":"` + blurbOf(30) + ` fees rose (news, https://example.org/a?b=1) (https://example.org/c). Prysm v6 (release) is out, Ethereum (core) devs met, and [the docs](https://example.org/d) say so."}]}`
+	got, err := ParseDrafts(answer, 40)
+	if err != nil || len(got) != 4 {
+		t.Fatalf("%d drafts, err %v, want 4", len(got), err)
+	}
+	for i, want := range []store.Draft{
+		{Headline: "Izar replaces signatures", Blurb: blurbOf(30) + " with XMSS signatures. It follows Heze. It readies a move."},
+		{Headline: "Izar upgrade", Blurb: blurbOf(30) + " that [the protocol] runs (news site)."},
+		{Headline: "Blobs fill up", Blurb: blurbOf(30) + " with fresh funds."},
+		{Headline: "Blobs fill up", Blurb: blurbOf(30) + " fees rose. Prysm v6 (release) is out, Ethereum (core) devs met, and [the docs](https://example.org/d) say so."},
+	} {
+		if got[i].Headline != want.Headline || got[i].Blurb != want.Blurb {
+			t.Errorf("draft %d is %q: %q, want %q: %q", i+1, got[i].Headline, got[i].Blurb, want.Headline, want.Blurb)
+		}
+	}
+}

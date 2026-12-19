@@ -85,6 +85,10 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   a queue he leaves alone never blocks a bigger move for good. Z brings
   it back, and then it stays, since a line of his names it. A story he
   acted on in any way, a note included, stays where he put it.
+  Changed on 18 December 2026, when the user asked that every story in
+  Queued goes back to Rejected once it waited five days without going
+  out, his own and the app's alike, but a story he wrote himself, see
+  `review.QueuedDays` and `store.Story.QueuedOn`. Z still keeps it.
 
 It is logged as `auto_queue`, `review.QueueByNumbers`, later `review.AutoQueue`, the app's act,
 and the week's end as `auto_unqueue`, the app's too,

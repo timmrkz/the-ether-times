@@ -452,6 +452,11 @@ type fakeGitHub struct {
 	}
 	// coming counts the asks about a build.
 	coming int
+	// states is what it says of pull requests by number, nothing of one
+	// it does not hold, as with no token, and failing those it cannot be
+	// asked about.
+	states  map[int]github.State
+	failing map[int]bool
 }
 
 func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
@@ -474,6 +479,19 @@ func (f *fakeGitHub) Head(context.Context, string) (string, error) {
 		return "", github.ErrNoKey
 	}
 	return f.newest, f.err
+}
+
+func (f *fakeGitHub) State(_ context.Context, number int) (github.State, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failing[number] {
+		return github.State{}, errors.New("GitHub answered 502 Bad Gateway")
+	}
+	st, ok := f.states[number]
+	if !ok {
+		return github.State{}, github.ErrNoKey
+	}
+	return st, nil
 }
 
 func (f *fakeGitHub) Coming(context.Context, string) (github.Coming, error) {
@@ -572,6 +590,84 @@ func TestAPullRequestInConflictIsListedAndSaysSo(t *testing.T) {
 	}
 	if !said["pr-20"] || said["main"] {
 		t.Errorf("the channels say %v, want pr-20 in conflict and main not", said)
+	}
+}
+
+// With the GitHub token, the app asks GitHub itself which pull requests
+// conflict with main and what became of the one followed, so the page
+// says it whatever the list, written once a build ends, says yet. What
+// GitHub does not say, with no token, the list says as before.
+func TestGitHubSaysWhichPullRequestsConflictOrEnded(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
+		[3]string{"pr-18", "0.3.0-pr18.2", "eighteen"}, [3]string{"pr-17", "0.3.0-pr17.1", "seventeen"})
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	gh := &fakeGitHub{states: map[int]github.State{20: {Open: true, Conflict: true}, 18: {Merged: true}}}
+	c.github = gh
+	_ = c.Follow("pr-18")
+	s := waitFor(t, c, "merged and in conflict", func(s UpdateState) bool {
+		return s.Gone == "pr-18" && s.Ended == "merged" &&
+			slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.Conflict })
+	})
+	// The list still names 18's build, and the look after GitHub said it
+	// was merged downloads nothing of it.
+	c.check()
+	waitDone(t, c, "looked again", func(UpdateState) bool { return true })
+	if c.staged() != "" {
+		t.Errorf("the build of a merged pull request was downloaded: %s", c.staged())
+	}
+	said := map[string]bool{}
+	for _, ch := range s.Channels {
+		said[ch.ID] = ch.Conflict
+	}
+	if _, listed := said["pr-18"]; listed || !said["pr-20"] || said["pr-17"] || said["main"] {
+		t.Errorf("the channels say %v, want pr-20 in conflict, pr-18 gone, the rest listed and not", said)
+	}
+	// GitHub says nothing of 17: the list says it conflicts.
+	cs.conflict = map[string]bool{"pr-17": true}
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
+		[3]string{"pr-17", "0.3.0-pr17.1", "seventeen"})
+	_ = c.Follow("pr-17")
+	waitFor(t, c, "the list's", func(s UpdateState) bool {
+		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-17" && ch.Conflict })
+	})
+}
+
+// What GitHub said last of a pull request stands while it cannot be
+// asked, and whether one conflicts stands while GitHub works it out again
+// after a push, which it does on every merge into main. One GitHub never
+// answered for the list says.
+func TestWhatGitHubSaidOfAPullRequestStands(t *testing.T) {
+	gh := &fakeGitHub{}
+	c := &updating{github: gh}
+	c.states = map[string]github.State{"pr-20": {Open: true, Conflict: true}}
+	ask := func(states map[int]github.State, failing map[int]bool) map[string]github.State {
+		gh.mu.Lock()
+		gh.states, gh.failing = states, failing
+		gh.mu.Unlock()
+		c.askingStates = true
+		c.askStates(context.Background(), []string{"pr-20", "pr-21"})
+		if c.askingStates {
+			t.Error("the ask did not end")
+		}
+		return c.states
+	}
+	got := ask(map[int]github.State{20: {Open: true, Unknown: true}, 21: {Open: true, Unknown: true}}, nil)
+	if st, ok := got["pr-20"]; !ok || !st.Conflict || st.Unknown {
+		t.Errorf("20 while GitHub works it out: %+v, %v", st, ok)
+	}
+	if _, ok := got["pr-21"]; ok {
+		t.Error("21, never answered, is not the list's to say")
+	}
+	got = ask(nil, map[int]bool{20: true, 21: true})
+	if st := got["pr-20"]; !st.Conflict {
+		t.Errorf("20 when GitHub fails: %+v", st)
+	}
+	got = ask(map[int]github.State{20: {Open: true}}, nil)
+	if st := got["pr-20"]; st.Conflict {
+		t.Errorf("20 once it merges again: %+v", st)
 	}
 }
 

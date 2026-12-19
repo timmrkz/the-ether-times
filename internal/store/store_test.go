@@ -763,6 +763,57 @@ func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 	}
 }
 
+// A story keeps the day it went into Queued as Queued carries it into
+// the next brief, so the app can tell how long it waited, see
+// review.AutoQueue. A story taken in from a brief that did not go out
+// went in on the next brief's day, and one that left Queued has no day.
+func TestAQueuedStoryKeepsTheDayItWentIn(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "q", State: StateQueued}, {ID: "in", State: StateBrief}, {ID: "out", State: StateReject, QueuedOn: "2026-12-01"}}
+		b.Order = []string{"in"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	day := first.Day().Format(time.DateOnly)
+	next, err := s.OpenBrief(c.now().Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == first.ID {
+		t.Fatal("no new brief")
+	}
+	read, err := s.Brief(next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextDay := next.Day().Format(time.DateOnly)
+	want := map[string]string{"q": day, "in": nextDay}
+	for _, st := range read.Stories {
+		if st.QueuedOn != want[st.ID] {
+			t.Errorf("%s went into Queued on %q, want %q", st.ID, st.QueuedOn, want[st.ID])
+		}
+	}
+	gone, err := s.Brief(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := gone.Stories[2]; out.QueuedOn != "" {
+		t.Errorf("a rejected story keeps the day %q", out.QueuedOn)
+	}
+	if err := s.UpdateBrief(next.ID, func(b *Brief) error { b.Stories[0].State = StateReject; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if read, err = s.Brief(next.ID); err != nil || read.Stories[0].QueuedOn != "" {
+		t.Errorf("rejected, q keeps the day %q, %v", read.Stories[0].QueuedOn, err)
+	}
+}
+
 // A story put in Undecided by hand, by a build from before Queued, is
 // queued, and so is its order.
 func TestUndecidedByHandIsQueued(t *testing.T) {

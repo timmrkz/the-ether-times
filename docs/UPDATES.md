@@ -736,6 +736,13 @@ GitHub's API whether a newer commit is being built, see below:
   says which became of it. Without them the page called a merged pull
   request closed. One the list names in neither, because it ended long
   ago or GitHub could not be read, is said to be not open any more.
+  With the GitHub token in Settings, the app asks GitHub itself on every
+  look what became of each pull request the page lists and of the one
+  followed, `State` in `updates/github`, so a merged or closed one leaves
+  the page and says which at once, and a pull request in conflict says
+  so, whatever the list, written once a build ends, says yet. What
+  GitHub cannot say the list says. See
+  [the decision record](decisions/2026-12-18-the-app-asks-github.md).
 - **The channel followed is read from its own entry too.** A build and
   its entry, `channel-<channel>.json`, are uploaded one after the other,
   and the list is written from the entries only after that, in a job
@@ -766,7 +773,10 @@ GitHub's API whether a newer commit is being built, see below:
   merges every time it writes the list, which is on every build, main's
   included, so a pull request main moved away from is marked once main's
   build is published. While GitHub has not worked it out yet, nothing is
-  marked until the next writing. Like `newest`, it is not signed.
+  marked until the next writing. Like `newest`, it is not signed. With
+  the GitHub token in Settings the app asks GitHub itself on every look,
+  see above, and while GitHub works it out again after a push it keeps
+  what GitHub said last.
 - **Nothing in it is trusted.** Anybody on the way could change the file.
   What makes a build safe is two signatures, made with the development key
   and checked against the public half built into the app. The
@@ -1008,10 +1018,11 @@ channel's newest commit by itself, holds it ready and offers
   token from Settings, whose calls are its own and not the workflows'.
   An answer of no change costs no call. With no token GitHub allows an
   address 60 calls an hour, so the answer is used again for two minutes.
-  A token GitHub refuses is left out and the API asked with none. The
-  channel list is read beside it only to say whether a pull request that
-  has gone was merged or closed, and whether one conflicts. Update from
-  GitHub lists the channel list as it always did.
+  A token GitHub refuses is left out and the API asked with none. Whether
+  each pull request conflicts, and whether one that has gone was merged
+  or closed, GitHub says too, see above, and the channel list, read
+  beside it, says it only where GitHub has not. Update from GitHub lists
+  the channel list as it always did.
 - **It builds only this repository's own commits.** A pull request from
   a fork has a `refs/pull/N/head` too, so a pull request is built only
   when GitHub's API says its branch is in this repository, see

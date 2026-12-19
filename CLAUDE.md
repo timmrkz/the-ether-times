@@ -714,14 +714,20 @@ messages, pull request text, code comments and chat replies.
   it waits its turn leaves the line at once.
   Research or Draft pressed again while it runs, or S and R, asks in
   the box, and Stop ends the work at once, keeping what research found
-  in its finished rounds, as the user asked on 16 December 2026. The
+  in its finished rounds, as the user asked on 16 December 2026. A story
+  moved to Brief, Queued or Rejected keeps its research and drafting
+  going, waiting or running, as the user asked on 18 December 2026.
+  Besides Stop, only Remove, a merge, or Z taking back the taking in
+  that started a research ends that work. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. After each Collect the app queues the data story
   that stands out most by itself, and the best stories that can wait a
-  day, up to five, and takes one nobody touched back to Rejected a week
-  later, as the user chose on 16 December 2026. A story the brief did not send is still queued, or
+  day, up to five, as the user chose on 16 December 2026. A story,
+  any but one of the user's own, that waited five days in Queued
+  without going out goes back to Rejected after a Collect, and Z
+  brings it back for good, as the user asked on 18 December 2026. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, with

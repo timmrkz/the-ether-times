@@ -32,7 +32,7 @@ import (
 func Readers(client *http.Client) Kinds {
 	return Kinds{
 		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Page: feed.Page, Suggest: 2},
-		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Page: forum.Page, Suggest: 1},
+		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Recognise: forum.Recognise, Probe: forum.Probe, Page: forum.Page, Suggest: 1},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
@@ -218,6 +218,12 @@ func (k Kinds) Probe(ctx context.Context, client *http.Client, link string) (sto
 		}
 		address, err := k[kind].Probe(ctx, client, link)
 		if address != "" {
+			// What a kind found may be what another kind knows as its
+			// own: a forum's page names its feed of topics, which the
+			// forum is read through, see forum.Recognise.
+			if own, err := k.Recognise(address); err == nil && own.Kind != "" {
+				return own, nil
+			}
 			return store.Source{Kind: kind, Address: address}, nil
 		}
 		if err != nil && failed == nil {

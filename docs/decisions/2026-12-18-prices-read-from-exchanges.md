@@ -110,8 +110,8 @@ side, and the asset list read once a venue and once for Venues.
   by the days it lacks, in four of five. A file of its own is kept for
   the hourly closes, if they outgrow the map, when the hours come.
 - One story for one move on several venues is one key in
-  `stories.keys`, by the asset, the span and the day, not the source.
-  It comes with the second venue.
+  `stories.keys`, by the asset, not the source. It comes with the second
+  venue, see Later: Kraken.
 - The gap between venues is found by a site of its own, Venues, from
   each venue's one-call answer of every last price at the same moment,
   its history on its own map (5). No reader reads another's map.
@@ -168,3 +168,46 @@ side, and the asset list read once a venue and once for Venues.
   days at a time, if the map grows past a few MB, or if price stories
   crowd Today: about one in two days was measured on 20 assets at a
   score of 2.5.
+
+## Later: Kraken
+
+Built after Coinbase merged, on 18 December 2026.
+
+- Kraken is a second venue, `kraken.go`, with no change to the design.
+  It lists 53 of the assets. It gives an asset's newest 720 daily
+  candles and nothing older, so its history starts two years back.
+- Its ticker says, for many pairs in one call, the price each opened at
+  today, the first trade after midnight UTC, which is yesterday's close
+  to within a trade: ETH's opened at $1,435.43 on 18 December after
+  closing at $1,435.42. Only ETH was checked so. A Collect a day after
+  the last takes the day it lacks from that one call, `venue.opens`,
+  and asks for no candles. An asset that lacks more days, or a ticker
+  that fails, asks for its candles as on Coinbase, a second apart, since
+  Kraken names no limit and its own guide waits a second between calls.
+- Kraken refuses the whole ticker call for one pair it no longer knows,
+  `EQuery:Unknown asset pair`, checked on 18 December 2026. The assets
+  then ask for their candles that once, and the map is read again at
+  the next Collect, which leaves the pair out, so a pair gone from
+  Kraken slows one Collect, not every Collect until the next remap.
+- A product is named the same way on every venue, ETH-USD, Kraken's
+  ETH/USD read and asked under it, so an asset is one subject
+  everywhere, `store.PlaceAbout`.
+- A price's finding joins the same asset's on every exchange, by that
+  subject, `"price:" + store.PlaceAbout`, a key of `stories.keys`: a
+  fall Coinbase and Kraken both show is one story with both findings.
+  Not by the span and the day: a venue tells at most one finding of an
+  asset a Collect, and a place's findings already join across days by
+  the place's own key.
+- Measured from the cloud on 18 December 2026, Kraken alone, the calls
+  to Kraken counted, one run each but where said:
+
+  | read of Kraken, 53 assets | calls | time (s) |
+  | --- | ---: | ---: |
+  | first, the whole history | 55 | 53.6 |
+  | the same day again | 0 | 0.0 |
+  | a day after the last, three runs | 1 | 0.15, 0.03, 0.03 |
+  | two days after the last | 53 | 52.1 |
+
+  An earlier first read took 64.5 s. A Collect after a day with none
+  waits about a second for every asset Kraken lists, since only the
+  newest day comes in one call.

@@ -44,6 +44,11 @@
 
   let asking = $state<Preview | null>(null);
   let reading = $state(false);
+  // The account on X the brief is posted as when it is sent now, "" while
+  // X is not connected in Settings, read as the box opens, so the box
+  // names every place the brief goes, see publish.Share. A brief sent
+  // later is posted by Post again, as Tim chose on 18 December 2026.
+  let xAccount = $state("");
 
   const t = $derived(today.now);
   const step = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.step : (t?.step ?? ""));
@@ -69,8 +74,9 @@
       return;
     }
     reading = true;
-    const p = await preview.load();
+    const [p, keys] = await Promise.all([preview.load(), api.keys().catch(() => [])]);
     reading = false;
+    xAccount = keys.find((k) => k.kind === "x-posting" && k.saved)?.account ?? "";
     if (p) asking = p;
   }
 
@@ -167,6 +173,9 @@
       <p>The app can't send on Substack or see the post go out. Once you've sent it there, Mark sent closes the brief and links it to the post.</p>
     {:else}
       <p>To {placeWords(places)}. It can't be taken back.</p>
+    {/if}
+    {#if xAccount && asking.stories > 0}
+      <p>Sent now, it is posted on X too, as @{xAccount}, a thread of {asking.stories + 1} posts.</p>
     {/if}
     {#if checks.failed.length > 0}
       <ul class="failed" data-private>
