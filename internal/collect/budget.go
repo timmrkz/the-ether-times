@@ -42,11 +42,15 @@ type budget struct {
 	api   string
 	mu    sync.Mutex
 	held  int64
+	// paced is the part of held that a collection's reads hold, which
+	// the day's share counts, see store.Data.Share.
+	paced int64
 	// unsaved is money paid that ethertimes.json could not be written
-	// with, once the part of it paid once. It is counted against the
-	// month while the app runs and written with the next spend, so a
-	// write that failed never lets a call cross the budget, issue 218.
-	unsaved, unsavedOnce int64
+	// with, once the part of it paid once and day the part a collection
+	// paid. It is counted against the month while the app runs and
+	// written with the next spend, so a write that failed never lets a
+	// call cross the budget, issue 218.
+	unsaved, unsavedOnce, unsavedDay int64
 }
 
 // hold sets aside up to most, as much as the month has room for, and
@@ -63,42 +67,57 @@ func (b *budget) hold(most int64, paced bool) (take int64, byDay bool) {
 	b.store.Read(func(d *store.Data) {
 		now := b.store.Now()
 		room = d.BudgetOf(b.api) - d.SpentIn(b.api, now) - b.held - b.unsaved
-		day = d.Share(b.api, now) - b.held - b.unsaved
+		day = d.Share(b.api, now) - b.paced - b.unsavedDay
 	})
 	take = min(most, max(room, 0))
 	if paced && day < take {
 		take, byDay = max(day, 0), true
 	}
 	b.held += take
+	if paced {
+		b.paced += take
+	}
 	return take, byDay
 }
 
 // spend counts spent against the month and gives back what was held,
-// as paid once when once is true. It is counted whatever the budget
+// as paid once when once is true, and against the day's share when a
+// collection's read held it, paced. It is counted whatever the budget
 // says now, since it is paid: Tim may have lowered the budget while
 // the call ran. When ethertimes.json cannot be written, the money waits
 // in unsaved for the next spend, and the error, which the source's own
 // write meets too, fails the collection.
-func (b *budget) spend(held, spent int64, once bool) error {
+func (b *budget) spend(held, spent int64, once, paced bool) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.held -= held
+	if paced {
+		b.paced -= held
+	}
 	spent = min(max(spent, 0), held)
-	micros, onceMicros := b.unsaved+spent, b.unsavedOnce
+	micros, onceMicros, dayMicros := b.unsaved+spent, b.unsavedOnce, b.unsavedDay
 	if once {
 		onceMicros += spent
+	}
+	if paced {
+		dayMicros += spent
 	}
 	if micros == 0 {
 		return nil
 	}
 	err := b.store.Update(func(d *store.Data) error {
-		return d.Paid(b.api, micros, onceMicros, b.store.Now())
+		now := b.store.Now()
+		if err := d.Paid(b.api, micros, onceMicros, now); err != nil {
+			return err
+		}
+		d.Collecting(b.api, dayMicros, now)
+		return nil
 	})
 	if err != nil {
-		b.unsaved, b.unsavedOnce = micros, onceMicros
+		b.unsaved, b.unsavedOnce, b.unsavedDay = micros, onceMicros, dayMicros
 		return err
 	}
-	b.unsaved, b.unsavedOnce = 0, 0
+	b.unsaved, b.unsavedOnce, b.unsavedDay = 0, 0, 0
 	return nil
 }
 
@@ -143,7 +162,7 @@ func (s *spending) release() {
 	s.out = 0
 	s.mu.Unlock()
 	if out > 0 {
-		_ = s.budget.spend(out, 0, false)
+		_ = s.budget.spend(out, 0, false, s.paced)
 	}
 }
 
@@ -157,7 +176,7 @@ func (s *spending) Once(held, spent int64) { s.count(held, spent, true) }
 
 func (s *spending) count(held, spent int64, once bool) {
 	spent = min(max(spent, 0), held)
-	_ = s.budget.spend(held, spent, once)
+	_ = s.budget.spend(held, spent, once, s.paced)
 	s.mu.Lock()
 	s.out -= held
 	s.cost += spent

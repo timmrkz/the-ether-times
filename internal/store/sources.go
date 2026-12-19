@@ -139,6 +139,11 @@ type Collection struct {
 	// what the source usually gives, see collect's cut-off.
 	Cut  int  `json:"cut,omitempty"`
 	More bool `json:"more,omitempty"`
+	// Kept is when the oldest item kept of a cut read is from. What the
+	// source gives again from before it, in the same brief, stays left
+	// out, so a feed that gives its whole window on every read lets no
+	// more of a burst in on the next Collect.
+	Kept time.Time `json:"kept,omitzero"`
 }
 
 // Collected keeps what a collection at made of the source: c in its
@@ -225,7 +230,7 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	case last.Cut > 0:
 		return HealthGood, "Cut", fmt.Sprintf("Gave far more than usual: kept the newest %d, left out %d", last.Found, last.Cut)
 	case last.More:
-		return HealthGood, "Cut", fmt.Sprintf("Had far more than usual: read the newest %d and left the rest unread", last.Found)
+		return HealthGood, "Cut", fmt.Sprintf("Had far more than usual: read %d and left the rest unread", last.Found)
 	}
 	since := s.Found
 	if since.IsZero() {

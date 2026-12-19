@@ -43,12 +43,15 @@ type budget struct {
 	mu                sync.Mutex
 	room, spent, once int64
 	holds             int
+	// largest is the most one Hold asked for.
+	largest int64
 }
 
 func (b *budget) Hold(most int64) int64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.holds++
+	b.largest = max(b.largest, most)
 	take := min(most, b.room)
 	b.room -= take
 	return take
@@ -711,8 +714,8 @@ func TestABurstIsReadOnlyToItsCutOff(t *testing.T) {
 	if got := numbers(burst.Items); !slices.Equal(got, span(1094, 1100)) {
 		t.Fatalf("the burst gave %v, want the seven newest", got)
 	}
-	if !burst.More || tl.asked != 1 || b.spent != 7*PostCost {
-		t.Errorf("more %v, %d asks, paid for %d posts: want more, one ask and seven posts", burst.More, tl.asked, b.spent/PostCost)
+	if !burst.More || tl.asked != 1 || b.spent != 7*PostCost || b.largest != 7*PostCost {
+		t.Errorf("more %v, %d asks, paid for %d posts, held up to %d: want more, one ask, and seven posts paid and held", burst.More, tl.asked, b.spent/PostCost, b.largest/PostCost)
 	}
 	if c := parseCursor(burst.Cursor); c.Since != "1100" || c.Upto != "" || c.Newest != "" {
 		t.Errorf("cursor %s: want the newest post and no gap, so the rest is never read", burst.Cursor)

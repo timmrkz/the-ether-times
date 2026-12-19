@@ -412,12 +412,17 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				if !ok {
 					return
 				}
-				most := cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), c.Kinds[src.Kind].Fewest)
+				// A kind that keeps its few strongest items, Most, has its
+				// cut-off in them, and the newest are not its strongest.
+				most := 0
+				if kind := c.Kinds[src.Kind]; kind.Most == 0 {
+					most = cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), kind.Fewest, p.w.total)
+				}
 				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most)
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
-				r.cut = trim(&r.res, most, p.w.isSeen)
+				r.cut, r.kept = trim(&r.res, most, cutBelow(src, p.from), p.w.isSeen)
 				if c.again(ctx, p, src, r, try) {
 					p.mu.Lock()
 					later = append(later, src)
@@ -569,8 +574,10 @@ type read struct {
 	cost    int64
 	once    int64
 	at      time.Time
-	// cut is how many new items it gave past its cut-off, left out.
-	cut int
+	// cut is how many new items it gave past its cut-off, left out, and
+	// kept the time of the oldest item kept when it left any out.
+	cut  int
+	kept time.Time
 }
 
 // read asks one source, behind a recover, so a reader's fault fails its
@@ -706,7 +713,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	}
 	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Once: r.once, Skipped: r.skipped}
 	if r.err == nil && r.skipped == "" {
-		health.Cut, health.More = r.cut, r.res.More
+		health.Cut, health.More, health.Kept = r.cut, r.res.More, r.kept
 	}
 	if r.err != nil {
 		health.Error = r.err.Error()

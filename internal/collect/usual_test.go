@@ -16,6 +16,7 @@ import (
 // once in a thousand, worked out apart from the code, from the Poisson
 // and negative binomial sums.
 func TestQuantile(t *testing.T) {
+	const thousand = 1.0 / 1000
 	for _, c := range []struct {
 		mean, spread float64
 		want         int
@@ -32,9 +33,13 @@ func TestQuantile(t *testing.T) {
 		// times its root.
 		{1000, 1, 1098},
 	} {
-		if got := quantile(c.mean, c.spread); got != c.want {
+		if got := quantile(c.mean, c.spread, thousand); got != c.want {
 			t.Errorf("quantile(%v, %v) = %d, want %d", c.mean, c.spread, got, c.want)
 		}
+	}
+	// Once in a thousand Collects of 150 sources.
+	if got := quantile(1, 1, thousand/150); got != 8 {
+		t.Errorf("quantile(1, 1) for 150 sources = %d, want 8", got)
 	}
 }
 
@@ -64,24 +69,32 @@ func TestTheCutOffComesFromWhatASourceUsuallyGives(t *testing.T) {
 	cut.Health = append(slices.Clone(steady.Health[1:]), store.Collection{At: now.Add(-day / 2), Found: 20, Cut: 30})
 	quiet := store.Source{Health: daily(now.Add(-3*day), ones(10)...)}
 	two := store.Source{Health: daily(now.Add(-day), 2, 2, 2, 2, 2, 2)}
+	// A busy and a quiet source, each steady: the kind gives 15.5 a day
+	// and varies no more than chance, though its sources differ.
+	busy := store.Source{Health: daily(now.Add(-day), 30, 30, 30, 30, 30, 30, 30, 30, 30, 30)}
+	mixed := historyOf(busy)
+	mixed.join(historyOf(steady))
 	for _, c := range []struct {
 		name   string
 		s      store.Source
 		kind   history
 		from   time.Time
 		fewest int
+		due    int
 		want   int
 	}{
-		{"a source that gives one a day, a day later", steady, historyOf(steady), now.Add(-day), 0, 5},
-		{"three days later, in a window of three", quiet, historyOf(quiet), now.Add(-3 * day), 0, 10},
-		{"three days later, in a window of one", quiet, historyOf(quiet), now.Add(-day), 0, 5},
+		{"a source that gives one a day, a day later", steady, historyOf(steady), now.Add(-day), 0, 1, 5},
+		{"one of 150 sources", steady, historyOf(steady), now.Add(-day), 0, 150, 8},
+		{"three days later, in a window of three", quiet, historyOf(quiet), now.Add(-3 * day), 0, 1, 10},
+		{"three days later, in a window of one", quiet, historyOf(quiet), now.Add(-day), 0, 1, 5},
 		// Read half a day ago, so a mean of a half: 4, not the 20 it gave.
-		{"a read that was cut is no usual", cut, historyOf(cut), now.Add(-day), 0, 4},
-		{"a new source is held to its kind", store.Source{}, historyOf(two), now.Add(-day), 0, 8},
-		{"never below what the API sells", steady, historyOf(steady), now.Add(-day), 12, 12},
-		{"a kind with no history has none", store.Source{}, history{}, now.Add(-day), 0, 0},
+		{"a read that was cut is no usual", cut, historyOf(cut), now.Add(-day), 0, 1, 4},
+		{"a new source is held to its kind", store.Source{}, historyOf(two), now.Add(-day), 0, 1, 8},
+		{"a kind's spread is its sources' own", store.Source{}, mixed, now.Add(-day), 0, 1, 29},
+		{"never below what the API sells", steady, historyOf(steady), now.Add(-day), 12, 1, 12},
+		{"a kind with no history has none", store.Source{}, history{}, now.Add(-day), 0, 1, 0},
 	} {
-		if got := cutoff(c.s, c.kind, c.from, now, c.fewest); got != c.want {
+		if got := cutoff(c.s, c.kind, c.from, now, c.fewest, c.due); got != c.want {
 			t.Errorf("%s: cut-off %d, want %d", c.name, got, c.want)
 		}
 	}
@@ -92,16 +105,25 @@ func TestTheCutOffComesFromWhatASourceUsuallyGives(t *testing.T) {
 func TestTrimKeepsTheNewest(t *testing.T) {
 	at := func(m int) time.Time { return start.Add(time.Duration(m) * time.Minute) }
 	res := sources.Result{Items: []store.Item{item("a", at(1)), item("b", at(2)), item("c", at(3)), item("d", at(4)), item("e", at(5))}}
-	cut := trim(&res, 2, func(id string) bool { return id == "d" })
-	var got []string
-	for _, it := range res.Items {
-		got = append(got, it.ID)
+	ids := func() []string {
+		var out []string
+		for _, it := range res.Items {
+			out = append(out, it.ID)
+		}
+		return out
 	}
-	if cut != 2 || !slices.Equal(got, []string{"c", "d", "e"}) {
-		t.Errorf("left out %d, kept %v: want 2 left out, c and e new and d had", cut, got)
+	cut, kept := trim(&res, 2, time.Time{}, func(id string) bool { return id == "d" })
+	if got := ids(); cut != 2 || !kept.Equal(at(3)) || !slices.Equal(got, []string{"c", "d", "e"}) {
+		t.Errorf("left out %d, the oldest kept from %v, kept %v: want 2 left out, from c, c and e new and d had", cut, kept, got)
 	}
-	if trim(&res, 0, func(string) bool { return false }) != 0 || len(res.Items) != 3 {
+	if cut, _ := trim(&res, 0, time.Time{}, func(string) bool { return false }); cut != 0 || len(res.Items) != 3 {
 		t.Errorf("no cut-off left something out")
+	}
+	// What an earlier cut left out, given again, stays out and is not
+	// counted again.
+	res.Items = append(res.Items, item("b", at(2)), item("f", at(6)))
+	if cut, _ := trim(&res, 5, at(3), func(string) bool { return false }); cut != 0 || !slices.Equal(ids(), []string{"d", "e", "f"}) {
+		t.Errorf("left out %d, kept %v: want b and c left out again, uncounted, and d, e and f", cut, ids())
 	}
 }
 
@@ -117,11 +139,12 @@ func TestABurstIsCutToTheNewest(t *testing.T) {
 		return nil
 	})
 	var told int
+	at := c.now()
 	burst := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
 		told = req.Most
 		var out []store.Item
 		for i := range 40 {
-			out = append(out, item(fmt.Sprintf("p%02d", i), c.now().Add(time.Duration(i-40)*time.Minute)))
+			out = append(out, item(fmt.Sprintf("p%02d", i), at.Add(time.Duration(i-40)*time.Minute)))
 		}
 		return sources.Result{Items: out}, nil
 	})
@@ -141,6 +164,57 @@ func TestABurstIsCutToTheNewest(t *testing.T) {
 	last := s.Health[len(s.Health)-1]
 	if _, words, why := s.HealthAt(c.now()); last.Cut != 35 || last.Found != 5 || words != "Cut" || why == "" {
 		t.Errorf("health %+v says %q, %q: want 5 found, 35 cut, and Cut with why", last, words, why)
+	}
+	// An hour later the feed gives its window again and one new item:
+	// only the new one comes in, and nothing is cut again.
+	c.move(time.Hour)
+	again := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		res, _ := burst.Read(context.Background(), req)
+		res.Items = append(res.Items, item("new", c.now().Add(-time.Minute)))
+		return res, nil
+	})
+	col.Kinds = Kinds{store.KindFeed: {Reader: again}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	for _, it := range items(t, st, res.Brief) {
+		got = append(got, it.ID)
+	}
+	s = source(st, id)
+	last = s.Health[len(s.Health)-1]
+	if !slices.Equal(got, []string{"p35", "p36", "p37", "p38", "p39", "new"}) || last.Found != 1 || last.Cut != 0 {
+		t.Errorf("the brief has %v, the read %+v: want only the new item in, nothing cut", got, last)
+	}
+}
+
+// A kind that keeps its few strongest items keeps them: the cut-off is
+// not laid over Most, whose items come strongest first, not newest.
+func TestAKindThatKeepsItsStrongestIsNotCut(t *testing.T) {
+	st, c := open(t)
+	add(t, st, store.KindData, "https://example.org/dashboard")
+	_ = st.Update(func(d *store.Data) error {
+		d.Sources[0].Health = daily(c.now().Add(-24*time.Hour), ones(10)...)
+		return nil
+	})
+	strongest := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		var out []store.Item
+		for i := range 8 {
+			out = append(out, item(fmt.Sprintf("s%d", i+1), c.now().Add(time.Duration(i-8)*time.Minute)))
+		}
+		return sources.Result{Items: out}, nil
+	})
+	col := &Collector{Store: st, Keys: keyring{}, Kinds: Kinds{store.KindData: {Reader: strongest, Most: 3}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range items(t, st, res.Brief) {
+		got = append(got, it.ID)
+	}
+	if !slices.Equal(got, []string{"s1", "s2", "s3"}) {
+		t.Errorf("the brief has %v, want the three strongest, s1 to s3", got)
 	}
 }
 
@@ -195,7 +269,7 @@ func BenchmarkCutOffs(b *testing.B) {
 	for b.Loop() {
 		usual := usuals(all)
 		for _, s := range all {
-			cutoff(*s, usual[s.Kind], start.Add(-24*time.Hour), start, 0)
+			cutoff(*s, usual[s.Kind], start.Add(-24*time.Hour), start, 0, len(all))
 		}
 	}
 }

@@ -1257,34 +1257,47 @@ func TestADoneStoryIsWrittenAsEveryBuildReadsIt(t *testing.T) {
 	}
 }
 
-// A collection's share of a day is what the month had left when the day
-// began, over the days left with it, less what the day spent, and the
-// day starts at midnight in Berlin. A month of $31 that spent $10 on 19
-// December has $21 for the 12 days from 20 December, $1.75 a day, and
-// $1.25 once $0.50 of it is spent, in two calls. On 21 December, $20.50 over 11 days.
+// A collection's share of a day is what the month has left but for what
+// the collections spent that day, over the days left with it, less what
+// they spent, and the day starts at midnight in Berlin. A month of $31
+// whose collections spent $10 on 19 December has $21 for the 12 days
+// from 20 December, $1.75 a day. Find sources spending $1 on 20 December
+// takes it off the days to come, $20 over 12, and the collections'
+// $0.50 that day, in two calls, off the day: $1.17 left of it. On 21
+// December, $19.50 over 11 days.
 func TestADaysShareSpreadsTheMonthLeft(t *testing.T) {
 	s, _, c := open(t)
 	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, Berlin) }
+	collect := func(d *Data, micros int64, when time.Time) error {
+		if err := d.Paid(PaidX, micros, 0, when); err != nil {
+			return err
+		}
+		d.Collecting(PaidX, micros, when)
+		return nil
+	}
 	err := s.Update(func(d *Data) error {
 		if err := d.SetSetting(XBudget, json.RawMessage(`31`), c.now()); err != nil {
 			return err
 		}
-		if err := d.Paid(PaidX, 10*Micros, 0, at(19, 10, 0)); err != nil {
+		if err := collect(d, 10*Micros, at(19, 10, 0)); err != nil {
 			return err
 		}
 		if got := d.Share(PaidX, at(20, 0, 5)); got != 1_750_000 {
 			t.Errorf("the share of 20 December is %d, want 1750000", got)
 		}
+		if err := d.Paid(PaidX, Micros, 0, at(20, 9, 0)); err != nil {
+			return err
+		}
 		for _, minute := range []int{20, 30} {
-			if err := d.Paid(PaidX, Micros/4, 0, at(20, 23, minute)); err != nil {
+			if err := collect(d, Micros/4, at(20, 23, minute)); err != nil {
 				return err
 			}
 		}
-		if got := d.Share(PaidX, at(20, 23, 45)); got != 1_250_000 {
-			t.Errorf("the share left of 20 December is %d, want 1250000", got)
+		if got := d.Share(PaidX, at(20, 23, 45)); got != 1_166_666 {
+			t.Errorf("the share left of 20 December is %d, want 1166666", got)
 		}
-		if got := d.Share(PaidX, at(21, 0, 15)); got != 1_863_636 {
-			t.Errorf("the share of 21 December is %d, want 1863636", got)
+		if got := d.Share(PaidX, at(21, 0, 15)); got != 1_772_727 {
+			t.Errorf("the share of 21 December is %d, want 1772727", got)
 		}
 		return nil
 	})

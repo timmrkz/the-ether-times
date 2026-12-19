@@ -258,11 +258,15 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	left := int64(req.Most)
 	more := false
 	for {
-		held := req.Budget.Hold(MaxPosts * PostCost)
-		most := min(held/PostCost, MaxPosts)
+		// Only what this ask may cost is held, so a cut-off of a few
+		// posts holds a few, and other accounts read at the same time
+		// find the day's share there, see collect's daily pace.
+		want := int64(MaxPosts)
 		if req.Most > 0 {
-			most = min(most, max(left, MinPosts))
+			want = min(want, max(left, MinPosts))
 		}
+		held := req.Budget.Hold(want * PostCost)
+		most := min(held/PostCost, want)
 		if most < MinPosts {
 			req.Budget.Spend(held, 0)
 			err = store.ErrOverBudget

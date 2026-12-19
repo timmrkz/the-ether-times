@@ -29,8 +29,9 @@ type Spend struct {
 	// Once is the part of Micros paid once and not again, like looking
 	// an X account up. It is no rate, so the month's end leaves it be.
 	Once int64 `json:"once,omitempty"`
-	// Day is the day in Berlin, like 2026-12-19, and DayMicros what was
-	// spent that day, which a collection's daily pace counts, see Share.
+	// Day is the day in Berlin, like 2026-12-19, and DayMicros what the
+	// collections spent that day, which their daily pace counts, see
+	// Share and Collecting.
 	Day       string `json:"day,omitempty"`
 	DayMicros int64  `json:"day_micros,omitempty"`
 }
@@ -119,12 +120,22 @@ func (d *Data) Paid(api string, micros, once int64, at time.Time) error {
 	if micros < 0 || once < 0 || once > micros {
 		return fmt.Errorf("a cost of %d, %d of it once, cannot be counted", micros, once)
 	}
-	d.Spent[api] = Spend{Month: MonthOf(at), Micros: d.SpentIn(api, at) + micros, Once: d.OnceIn(api, at) + once,
-		Day: DayOf(at), DayMicros: d.SpentOn(api, at) + micros}
+	s := d.Spent[api]
+	s.Month, s.Micros, s.Once = MonthOf(at), d.SpentIn(api, at)+micros, d.OnceIn(api, at)+once
+	d.Spent[api] = s
 	return nil
 }
 
-// SpentOn is what api spent on the day of at, in Berlin.
+// Collecting counts micros of what api was paid at, counted with Paid
+// too, as spent by a collection, against its day's share.
+func (d *Data) Collecting(api string, micros int64, at time.Time) {
+	s := d.Spent[api]
+	s.Day, s.DayMicros = DayOf(at), d.SpentOn(api, at)+max(micros, 0)
+	d.Spent[api] = s
+}
+
+// SpentOn is what the collections spent of api on the day of at, in
+// Berlin.
 func (d *Data) SpentOn(api string, at time.Time) int64 {
 	s, ok := d.Spent[api]
 	if !ok || s.Day != DayOf(at) {
@@ -134,11 +145,13 @@ func (d *Data) SpentOn(api string, at time.Time) int64 {
 }
 
 // Share is what a collection may still spend of api on the day of at,
-// the daily pace Tim chose on 19 December 2026: what the month had left
-// when the day began, spread evenly over the days left of it, this one
-// too, less what the day spent. So the month lasts to its end however
-// many sources are added at once. Find sources and Publish are not held
-// to it, since Tim starts them for one thing at a time.
+// the daily pace Tim chose on 19 December 2026: what the month has left
+// but for what the collections spent that day, spread evenly over the
+// days left of it, this one too, less what they spent that day. So the
+// month lasts to its end however many sources are added at once. Find
+// sources and Publish are not held to it, since Tim starts them for one
+// thing at a time, and what they spend comes off the days to come, not
+// off the day's Collect.
 func (d *Data) Share(api string, at time.Time) int64 {
 	today := d.SpentOn(api, at)
 	left := d.BudgetOf(api) - (d.SpentIn(api, at) - today)
