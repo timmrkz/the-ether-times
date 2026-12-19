@@ -54,6 +54,33 @@ var ErrDuplicate = errors.New("the network already has a post that says the same
 // post, one that does not pay for long posts.
 var ErrTooLong = errors.New("the post is longer than the account may post")
 
+// ErrNotDue is a thread asked to post before its email is out: never
+// before the newsletter service took the send, and never before the
+// time it goes.
+var ErrNotDue = errors.New("the brief's thread is posted once its email went out")
+
+// Shareable says why the threads of the brief id may not be posted now,
+// nil when they may: its email out, or sent now and on its way, see
+// store.Brief.Due, and taken by the newsletter service. Share, and the
+// app before it starts one, ask it, so the rule is one.
+func (p *Publisher) Shareable(id string) error {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	if !b.Due(p.Store.Now()) {
+		return ErrNotDue
+	}
+	took, err := p.published(id)
+	if err != nil {
+		return err
+	}
+	if !took {
+		return fmt.Errorf("%w, and the newsletter service has not taken the email yet", ErrNotDue)
+	}
+	return nil
+}
+
 // spent is a thread n's budget for the month has no room for.
 func spent(n Network) error {
 	return fmt.Errorf("this month's budget for %s is spent, so the rest of the thread was not posted. Raise it in Settings", n.Title())
@@ -98,14 +125,15 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 	p.sharing.Lock()
 	defer p.sharing.Unlock()
-	b, err := p.Store.Brief(id)
-	if err != nil {
+	if err := p.Shareable(id); err != nil {
+		b, _ := p.Store.Brief(id)
+		if errors.Is(err, ErrNotDue) {
+			return b, nil
+		}
 		return b, err
 	}
-	if b.Step != store.StepSent && b.Step != store.StepSending {
-		return b, nil
-	}
-	if took, err := p.published(id); err != nil || !took {
+	b, err := p.Store.Brief(id)
+	if err != nil {
 		return b, err
 	}
 	var errs []error
@@ -117,7 +145,7 @@ func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 		if n == nil {
 			// Signed out since Publish: said on the thread, kept for
 			// when it is signed in again.
-			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in where the thread %s goes. Connect it again in Settings", t.Network)))
+			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s. Connect it again in Settings, then press Post again", store.NetworkTitle(t.Network))))
 			continue
 		}
 		if err := p.thread(ctx, id, i, n); err != nil {

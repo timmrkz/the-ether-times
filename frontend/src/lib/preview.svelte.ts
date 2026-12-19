@@ -5,7 +5,7 @@
 // check that asks the model or the web comes back.
 
 import { api, errorText, onPreview, onToday, type Preview } from "./api";
-import { threadState } from "./brief";
+import { threadState, type ThreadState } from "./brief";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -32,6 +32,22 @@ class PreviewState {
   // Post again from the moment it is pressed until the Go side's answer
   // says it is posting, so the click shows in its frame.
   reposting = $state(false);
+  // The brief Post again was pressed on, until its thread is out or
+  // stopped again: only then is its posting counted on screen, since X
+  // shows nowhere while all went, as Tim chose on 17 December 2026.
+  private again = $state("");
+
+  // How the brief's thread on X stands as the preview's head and Publish
+  // show it, see lib/brief's threadState: nothing while the thread of a
+  // brief just sent posts as it should, and the count while Post again
+  // posts.
+  get thread(): ThreadState | null {
+    const p = this.now;
+    if (!p || p.brief !== today.now?.brief) return null;
+    const t = threadState(p.threads, this.reposting);
+    if (t?.posting && this.again !== p.brief && !this.reposting) return null;
+    return t;
+  }
   // The brief the last test was of, kept with its time, so another
   // brief chosen by the arrows never says it.
   private test_ = $state<{ brief: string; at: Date } | null>(null);
@@ -68,6 +84,7 @@ class PreviewState {
       this.asked++;
       this.stopped(this.now, p);
       this.now = p;
+      if (!this.reposting && !threadState(p.threads)?.posting) this.again = "";
     });
     onToday(() => {
       if (today.previewing) this.load();
@@ -143,11 +160,13 @@ class PreviewState {
   async postAgain() {
     if (this.reposting || threadState(this.now?.threads)?.posting) return;
     this.reposting = true;
+    this.again = this.now?.brief ?? "";
     const ticket = ++this.asked;
     try {
       const p = await api.postAgain();
       if (ticket === this.asked) this.now = p;
     } catch (e) {
+      this.again = "";
       toasts.say("today", errorText(e), { report: true });
       void this.load();
     } finally {

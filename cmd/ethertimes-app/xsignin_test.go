@@ -434,3 +434,34 @@ func TestPostAgainPostsWhatIsLeftOfAThreadThatStopped(t *testing.T) {
 		t.Error("Post again on a thread posted whole went through")
 	}
 }
+
+// Post again pressed from many places at once, while the window reads
+// the preview and is told it, posts each post once, on goroutines of
+// their own as in the app, and leaves the brief not posting.
+func TestPostAgainAtOnceWithThePreviewPostsEachPostOnce(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	posts.stopAt = 1
+	p, err := s.Publish("", seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shares sync.WaitGroup
+	s.xSign.background = func(fn func()) { shares.Go(fn) }
+	var presses sync.WaitGroup
+	for range 16 {
+		presses.Go(func() {
+			// Refused once every post is out, which is fine.
+			_, _ = s.PostAgain()
+			if _, err := s.Preview(); err != nil {
+				t.Error(err)
+			}
+			s.previewChanged(p.Brief)
+		})
+	}
+	presses.Wait()
+	shares.Wait()
+	b, _ := s.store.data.Brief(p.Brief)
+	if !b.Threads[0].Posted() || len(posts.said()) != len(b.Threads[0].Posts) || s.xSign.posting.on(p.Brief) {
+		t.Errorf("the brief keeps %+v, X took %d, posting %v", b.Threads, len(posts.said()), s.xSign.posting.on(p.Brief))
+	}
+}

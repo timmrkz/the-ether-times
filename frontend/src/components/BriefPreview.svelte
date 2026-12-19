@@ -28,7 +28,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText } from "../lib/api";
-  import { out, stepWords, threadState, wentWords } from "../lib/brief";
+  import { out, stepWords, wentWords } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
@@ -231,7 +231,7 @@
   // that hangs a panel of its posts over the email, the way a list hangs
   // from its button, the email under it not moving. Publish says Post
   // again meanwhile, see Publish.svelte.
-  const thread = $derived(p && out(p.step, p.link) ? threadState(p.threads, preview.reposting) : null);
+  const thread = $derived(p && out(p.step, p.link) ? preview.thread : null);
   let open = $state(false);
   $effect(() => {
     if (!thread || thread.posting) open = false;
@@ -270,7 +270,7 @@
   <Publish />
   <ReadingTime />
   {#if thread && !thread.posting}
-    <span class="status">
+    <span class="status told-in">
       <Popover.Root bind:open>
         <Popover.Trigger>
           {#snippet child({ props })}
@@ -408,6 +408,13 @@
      stands, the wash under the pointer and while its panel is open, as
      the date in the head of Today has, and the arrow after them saying
      it opens. */
+  /* The status reaches out to the left by the button's padding, so the
+     words stand where the status's words stood, and the wash under the
+     pointer is not cut off by the status's own edge. */
+  .told-in {
+    margin-left: calc(-1 * var(--control-pad));
+  }
+
   .told {
     box-sizing: border-box;
     max-width: 100%;
@@ -415,8 +422,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 0 8px;
-    margin-left: -8px;
+    padding: 0 var(--control-pad);
     font-size: var(--size-s);
     color: var(--muted);
   }

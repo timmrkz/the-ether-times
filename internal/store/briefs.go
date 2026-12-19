@@ -420,6 +420,29 @@ type ThreadPost struct {
 	ID    string `json:"id,omitempty"`
 }
 
+// Due says whether the brief's email is out at now, or on its way and
+// sent now, so its threads may be posted: never a brief whose time to
+// go is still ahead, whatever step it was last read at. A send for now
+// on its way keeps the time Publish was pressed, or none. See
+// publish.Shareable, which also asks that the service took the send.
+func (b Brief) Due(now time.Time) bool {
+	switch b.Step {
+	case StepSent:
+		return true
+	case StepSending:
+		return !b.SendAt.After(now.Add(time.Minute))
+	}
+	return false
+}
+
+// NetworkTitle is a network of Brief.Threads as people name it.
+func NetworkTitle(name string) string {
+	if name == PaidX {
+		return "X"
+	}
+	return name
+}
+
 // Posted says whether every post of t has its ID.
 func (t Thread) Posted() bool {
 	for _, p := range t.Posts {

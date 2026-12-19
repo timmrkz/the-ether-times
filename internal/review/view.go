@@ -628,18 +628,15 @@ type PreviewPost struct {
 	Posted bool   `json:"posted"`
 }
 
-// networkTitles are the networks as people name them.
-var networkTitles = map[string]string{store.PaidX: "X"}
-
-// threadsOf is how the threads of b stand, once the email is on its way
-// or out, when publish.Share posts them.
-func threadsOf(b *store.Brief) []PreviewThread {
+// threadsOf is how the threads of b stand at now, once its email is
+// due, when publish.Share may post them.
+func threadsOf(b *store.Brief, now time.Time) []PreviewThread {
 	threads := []PreviewThread{}
-	if b.Step != store.StepSent && b.Step != store.StepSending {
+	if !b.Due(now) {
 		return threads
 	}
 	for _, t := range b.Threads {
-		pt := PreviewThread{Network: cmp.Or(networkTitles[t.Network], t.Network), Failed: t.Failed, Posts: []PreviewPost{}}
+		pt := PreviewThread{Network: store.NetworkTitle(t.Network), Failed: t.Failed, Posts: []PreviewPost{}}
 		for _, p := range t.Posts {
 			line, _, _ := strings.Cut(p.Text, "\n")
 			pt.Posts = append(pt.Posts, PreviewPost{Line: line, Posted: p.ID != ""})
@@ -695,7 +692,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b)}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now())}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -714,7 +711,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b)}, nil
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now())}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

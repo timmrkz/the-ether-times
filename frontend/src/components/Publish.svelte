@@ -36,7 +36,7 @@
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, later, out, placeWords, publishWords, sendWords, threadState } from "../lib/brief";
+  import { failedStories, failing, later, out, placeWords, publishWords, sendWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -65,7 +65,21 @@
   // is not out, so Publish offers Post again in its place, and says
   // Posting with its rule filling post by post, as the mockup "When X
   // stops" draws it.
-  const thread = $derived(gone && preview.now?.brief === t?.brief ? threadState(preview.now?.threads, preview.reposting) : null);
+  const thread = $derived(gone ? preview.thread : null);
+  // A thread none of whose posts is out yet, a brief sent at a set time,
+  // was never named in the box Publish asked in, so Post again asks
+  // first, as everything that goes out in Tim's name does.
+  let askingPost = $state(false);
+  async function postAgain() {
+    if (!thread || thread.posting) return;
+    if (thread.posted > 0) {
+      void preview.postAgain();
+      return;
+    }
+    const keys = await api.keys().catch(() => []);
+    xAccount = keys.find((k) => k.kind === "x-posting" && k.saved)?.account ?? "";
+    askingPost = true;
+  }
 
   // The box shows the brief as it is now, its checks with it, so it is
   // read before the box opens.
@@ -114,7 +128,7 @@
   {:else if thread}
     <!-- What is left of the brief's thread on X, posted where it stopped,
          or the thread of a brief scheduled, never posted by itself. -->
-    <button disabled={thread.posting} onclick={() => preview.postAgain()}
+    <button disabled={thread.posting} onclick={postAgain}
       >{thread.posting ? "Posting" : "Post again"}<Rule on={thread.posting} fraction={thread.posting ? thread.posted / thread.total : -1} /></button
     >
   {:else if gone && t?.brief}
@@ -135,7 +149,7 @@
            stopped, or the thread of a brief scheduled, never posted by
            itself. It stands whatever the arrow picked, so a stopped
            thread is never hidden behind Send a test. -->
-      <button disabled={thread.posting} onclick={() => preview.postAgain()}>{thread.posting ? "Posting" : "Post again"}</button>
+      <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post again"}</button>
     {:else if testing}
       <button
         disabled={preview.testing || !t?.brief}
@@ -176,6 +190,24 @@
   <button
     onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
   >
+{/if}
+
+{#if askingPost && thread}
+  <Confirm title="Post the brief on {thread.network}?" oncancel={() => (askingPost = false)}>
+    <p>
+      The brief goes on {thread.network}{xAccount ? ` as @${xAccount}` : ""}, a thread of {thread.total} posts. It cannot be taken back.
+    </p>
+    {#snippet actions()}
+      <button onclick={() => (askingPost = false)}>Cancel</button>
+      <button
+        class="danger"
+        onclick={() => {
+          askingPost = false;
+          void preview.postAgain();
+        }}>Post</button
+      >
+    {/snippet}
+  </Confirm>
 {/if}
 
 {#if asking}

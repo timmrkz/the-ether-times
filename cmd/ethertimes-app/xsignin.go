@@ -49,9 +49,43 @@ type xSigning struct {
 	poster *x.X
 	// background stands in for a goroutine in a test, see shareAfter.
 	background func(func())
-	// posting is the briefs whose threads are being posted now, see
-	// share.
-	posting map[string]bool
+	// posting is the briefs whose threads are being posted now.
+	posting posting
+}
+
+// posting is the briefs whose threads are being posted now, each by one
+// Share at a time, see startPosting, apart from the sign-in's lock.
+type posting struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+// start marks the brief id as posting, and says false when it was.
+func (p *posting) start(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.ids[id] {
+		return false
+	}
+	if p.ids == nil {
+		p.ids = map[string]bool{}
+	}
+	p.ids[id] = true
+	return true
+}
+
+// end takes the mark off the brief id.
+func (p *posting) end(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.ids, id)
+}
+
+// on says whether the brief id is posting.
+func (p *posting) on(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ids[id]
 }
 
 // waiting says whether a sign-in waits for X, and why the last failed.
@@ -225,7 +259,7 @@ func (s *EtherTimes) networks() []publish.Network {
 // posted by itself: one scheduled keeps its thread for Post again, by
 // hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
 func (s *EtherTimes) shareAfter(b istore.Brief) {
-	if b.Step == istore.StepScheduled || !unposted(b) {
+	if !unposted(b) || s.publisher().Shareable(b.ID) != nil {
 		return
 	}
 	s.startPosting(b.ID)
@@ -246,12 +280,12 @@ func (s *EtherTimes) PostAgain() (review.Preview, error) {
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
+	if err := s.publisher().Shareable(id); err != nil {
+		return review.Preview{}, err
+	}
 	b, err := s.store.data.Brief(id)
 	if err != nil {
 		return review.Preview{}, err
-	}
-	if b.Step != istore.StepSent && b.Step != istore.StepSending {
-		return review.Preview{}, errors.New("the brief's thread is posted once its email went out")
 	}
 	if !unposted(b) {
 		return review.Preview{}, errors.New("every post of the brief's thread is out")
@@ -263,34 +297,25 @@ func (s *EtherTimes) PostAgain() (review.Preview, error) {
 // startPosting marks the brief id as posting and posts its threads in the
 // background, unless they are posting already.
 func (s *EtherTimes) startPosting(id string) {
-	s.xSign.mu.Lock()
-	if s.xSign.posting[id] {
-		s.xSign.mu.Unlock()
-		return
+	if s.xSign.posting.start(id) {
+		s.background(func() { s.share(id) })
 	}
-	if s.xSign.posting == nil {
-		s.xSign.posting = map[string]bool{}
-	}
-	s.xSign.posting[id] = true
-	s.xSign.mu.Unlock()
-	s.background(func() { s.share(id) })
-}
-
-// posting says whether the threads of the brief id are being posted.
-func (s *EtherTimes) posting(id string) bool {
-	s.xSign.mu.Lock()
-	defer s.xSign.mu.Unlock()
-	return s.xSign.posting[id]
 }
 
 // previewOf is the preview of the brief id, its threads saying whether
-// they are posting now.
+// they are posting now. A thread left to post shows only once it may be
+// posted, see publish.Shareable, which reads the log, so only then.
 func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
 	p, err := s.review.Preview(id)
 	if err != nil {
 		return p, err
 	}
-	if s.posting(id) {
+	if slices.ContainsFunc(p.Threads, func(t review.PreviewThread) bool {
+		return slices.ContainsFunc(t.Posts, func(post review.PreviewPost) bool { return !post.Posted })
+	}) && s.publisher().Shareable(id) != nil {
+		p.Threads = []review.PreviewThread{}
+	}
+	if s.xSign.posting.on(id) {
 		for i := range p.Threads {
 			p.Threads[i].Posting = slices.ContainsFunc(p.Threads[i].Posts, func(post review.PreviewPost) bool { return !post.Posted })
 		}
@@ -314,9 +339,7 @@ func (s *EtherTimes) share(id string) {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("posting the brief's thread stopped unexpectedly: %v", v)
 		}
-		s.xSign.mu.Lock()
-		delete(s.xSign.posting, id)
-		s.xSign.mu.Unlock()
+		s.xSign.posting.end(id)
 		s.previewChanged(id)
 	}()
 	b, err := s.publisher().Share(context.Background(), id)
