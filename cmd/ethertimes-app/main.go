@@ -32,6 +32,7 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
+	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
@@ -136,10 +137,10 @@ func main() {
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
-	// A finding is carried through collect.Carried briefs, a week, so the
+	// A finding is carried through istore.Carried briefs, so the
 	// app looks that far back for an act on it before it queues one.
 	svc.collecting.queue = func(brief string) (review.Queued, error) {
-		return svc.review.AutoQueue(brief, collect.Carried)
+		return svc.review.AutoQueue(brief, istore.Carried)
 	}
 	svc.collecting.changed = svc.storiesChanged
 	svc.collecting.handed = svc.sentFromSubstack
