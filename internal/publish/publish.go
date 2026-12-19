@@ -89,7 +89,10 @@ type Publisher struct {
 	// Share, and Budgets each one's month, by its name. nil for none.
 	Networks func() []Network
 	Budgets  func(api string) Budget
-	mu       sync.Mutex
+	// Posted hears that a post of the brief id's thread got its ID, so
+	// the window counts the posts as they go. nil for no one.
+	Posted func(id string)
+	mu     sync.Mutex
 	// sharing makes one Share at a time, apart from mu, so a thread
 	// posting never holds a send or a look at Kit.
 	sharing sync.Mutex
