@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -104,15 +105,9 @@ func answer(address string) (string, bool) {
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?granularity=3600"):
-		// ETH's hours, recorded at gapsAt for every product, in the three
-		// calls of 300 hours that reach back gapHours.
-		switch {
-		case strings.Contains(address, "&start=2026-11-24T"):
-			return "coinbase-hours-1.json", true
-		case strings.Contains(address, "&start=2026-11-19T"):
-			return "coinbase-hours-2.json", true
-		}
-		return "coinbase-hours-0.json", true
+		// ETH's hours of the year to 19 December 2026 12:00 UTC, given
+		// for every product and cut to the hours asked, see hoursAsked.
+		return coinbaseHoursFile, true
 	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?") && strings.HasSuffix(address, "&interval=60"):
 		return "kraken-hours.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
@@ -174,6 +169,10 @@ func serve(t testing.TB) *apis {
 		name, ok := answer(address)
 		if !ok {
 			http.NotFound(w, r)
+			return
+		}
+		if name == coinbaseHoursFile {
+			_, _ = w.Write(hoursAsked(t, address))
 			return
 		}
 		b, err := testdata.ReadFile("testdata/" + name)
@@ -843,4 +842,54 @@ func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 	if len(fresh) != 0 {
 		t.Errorf("the second walk brought %+v, a move that is no news", fresh)
 	}
+}
+
+// coinbaseHoursFile is ETH's hourly candles on Coinbase of the year to 19
+// December 2026 12:00 UTC, newest first, as Coinbase gave them at 14:10
+// UTC in 30 calls of 300 hours, joined.
+const coinbaseHoursFile = "coinbase-hours.json"
+
+// yearOfHours is the recorded hours, read once for every test.
+var yearOfHours = sync.OnceValues(func() ([][]float64, error) {
+	b, err := testdata.ReadFile("testdata/" + coinbaseHoursFile)
+	if err != nil {
+		return nil, err
+	}
+	var rows [][]float64
+	return rows, json.Unmarshal(b, &rows)
+})
+
+// hoursAsked is the hours of doc an address asks for, from its start to
+// its end, both counted, as Coinbase answers them, or its newest 300
+// when it names none.
+func hoursAsked(t testing.TB, address string) []byte {
+	t.Helper()
+	all, err := yearOfHours()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	rows := all[:300]
+	if q.Get("start") != "" {
+		from, err1 := time.Parse(time.RFC3339, q.Get("start"))
+		to, err2 := time.Parse(time.RFC3339, q.Get("end"))
+		if err1 != nil || err2 != nil {
+			t.Fatalf("asked %s", address)
+		}
+		rows = nil
+		for _, r := range all {
+			if at := time.Unix(int64(r[0]), 0); !at.Before(from) && !at.After(to) {
+				rows = append(rows, r)
+			}
+		}
+	}
+	b, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

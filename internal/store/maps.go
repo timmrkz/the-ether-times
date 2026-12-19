@@ -42,7 +42,9 @@ type Map struct {
 	Kept map[string]Kept `json:"kept,omitempty"`
 	// Series is what a site of prices keeps of each place, by its key:
 	// an asset's daily closes since it was listed, grown by the days it
-	// lacks at each collection. See the decision record
+	// lacks at each collection, and by "hours:" and its key its hourly
+	// closes of the last year, where the exchange gives them. See the
+	// decision record
 	// 2026-12-18-prices-read-from-exchanges.md.
 	Series map[string]Series `json:"series,omitempty"`
 }

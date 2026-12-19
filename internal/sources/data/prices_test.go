@@ -77,9 +77,12 @@ func candleCalls(asked []string) int {
 
 // Coinbase is read for every asset DefiLlama counts as Ethereum's that it
 // lists: the first time each asset's whole history, a call for every 300
-// days, then only the days a collection lacks, and none on a day already
-// read. Its calls keep apart under Coinbase's limit, and ETH's fall to its
-// lowest on 4 December is told, linked to its page on Coinbase.
+// days, and its hours of the last year, a call for every 300 hours, then
+// only the hours a collection lacks, which hold the day it lacks, and
+// none on a day already read. Its calls keep apart under Coinbase's
+// limit, and ETH's fall to its lowest on 4 December is told, and its
+// fall of 9 % in the 4 hours to 01:00 UTC on 5 December, both linked to
+// its page on Coinbase.
 func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
@@ -93,39 +96,56 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 		t.Fatalf("ETH is not mapped: %+v", m.Places)
 	}
 	last := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	lastHour := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	for _, p := range m.Places {
-		s := m.Series[p.Key()]
+		s, h := m.Series[p.Key()], m.Series[hoursKey(p)]
 		if !p.Visited || p.Failed != "" || len(s.Values) != 730 || !s.Day(len(s.Values)-1).Equal(last) {
 			t.Errorf("%s: %+v, %d days to %s", p.Name, p, len(s.Values), s.Day(len(s.Values)-1))
 		}
+		// The recorded year begins on 9 December 2025, inside the year
+		// asked for.
+		if h.Step != time.Hour || len(h.Values) < 8000 || len(h.Values) > hoursKept || !h.Day(len(h.Values)-1).Equal(lastHour) {
+			t.Errorf("%s: %d hours to %s", p.Name, len(h.Values), h.Day(len(h.Values)-1))
+		}
 	}
 	// Two years of days are three calls of 300 days at most, the last
-	// giving fewer than half, so none goes further back.
+	// giving fewer than half, so none goes further back, and a year and
+	// a day of hours 30 calls of 300.
 	calls := candleCalls(asked)
-	if calls != 3*len(m.Places) {
-		t.Errorf("%d calls for candles, want %d", calls, 3*len(m.Places))
+	if calls != 33*len(m.Places) {
+		t.Errorf("%d calls for candles, want %d", calls, 33*len(m.Places))
 	}
 	// Each asset is asked for its own product, the recorded answer
 	// being ETH's whatever is asked.
 	for _, p := range m.Places {
-		if n := candleCalls(slices.DeleteFunc(slices.Clone(asked), func(a string) bool { return !strings.Contains(a, "/products/"+p.Subject+"/") })); n != 3 {
+		if n := candleCalls(slices.DeleteFunc(slices.Clone(asked), func(a string) bool { return !strings.Contains(a, "/products/"+p.Subject+"/") })); n != 33 {
 			t.Errorf("%s asked for its candles %d times", p.Subject, n)
 		}
 	}
 	if len(waits) != calls-1 || slices.Max(waits) != time.Duration(calls-1)*coinbase.venue.every {
 		t.Errorf("%d waits up to %s for %d calls", len(waits), slices.Max(waits), calls)
 	}
-	var told *store.Item
+	var low, hour *store.Item
 	for i, it := range res.Items {
 		if it.Kind != "finding" || it.Section != "defi" || it.Stands < priceBar || !strings.HasPrefix(it.URL, "https://www.coinbase.com/price/") {
 			t.Errorf("item %+v", it)
 		}
-		if it.Place == eth {
-			told = &res.Items[i]
+		if it.Place == eth && strings.Contains(it.Title, "hours") {
+			hour = &res.Items[i]
+		} else if it.Place == eth {
+			low = &res.Items[i]
 		}
 	}
-	if told == nil || told.URL != "https://www.coinbase.com/price/eth" || !strings.Contains(told.Title, "ETH") || !strings.Contains(told.Text, "4 December 2026") {
-		t.Fatalf("ETH's low is not told: %+v", told)
+	if low == nil || low.URL != "https://www.coinbase.com/price/eth" || !strings.Contains(low.Title, "ETH") || !strings.Contains(low.Text, "4 December 2026") {
+		t.Fatalf("ETH's low is not told: %+v", low)
+	}
+	if hour == nil || hour.URL != "https://www.coinbase.com/price/eth" || hour.Title != "ETH down 9 % in 4 hours" ||
+		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before." ||
+		!hour.At.Equal(time.Date(2026, 12, 5, 1, 0, 0, 0, time.UTC)) || hour.Series == nil || !hour.Series.Day(len(hour.Series.Values)-1).Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("ETH's fall in 4 hours is not told: %+v", hour)
+	}
+	if want := math.Log10(353) + 1 - 1392.50/1535.56; math.Abs(hour.Stands-want) > 0.001 {
+		t.Errorf("the fall in 4 hours stands %.3f, want %.3f", hour.Stands, want)
 	}
 
 	// Later the same day every day is read already: nothing is asked.
@@ -133,19 +153,24 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 	if len(asked) != 0 {
 		t.Errorf("asked %v with every day read", asked)
 	}
-	// The next day each asset is asked for the day it lacks, and
-	// DefiLlama for nothing, since the map is not due.
+	// The next day each asset is asked for the hours it lacks, whose
+	// last of 18 December closes the day, and DefiLlama for nothing,
+	// since the map is not due.
 	res, asked, _ = readCoinbase(t, a, pricesAt.AddDate(0, 0, 1), res.Map)
 	if len(asked) != len(m.Places) || candleCalls(asked) != len(asked) {
 		t.Errorf("asked %d addresses the next day: %v", len(asked), asked)
 	}
 	for _, address := range asked {
-		if !strings.Contains(address, "&start=2026-12-18T00:00:00Z&end=2026-12-18T00:00:00Z") {
-			t.Errorf("asked %s, want only 18 December", address)
+		if !strings.Contains(address, "granularity=3600&start=2026-12-18T13:00:00Z&end=2026-12-19T12:59:59Z") {
+			t.Errorf("asked %s, want only the hours since", address)
 		}
 	}
-	if len(res.Map.Series[eth].Values) != 730 {
-		t.Errorf("ETH has %d days", len(res.Map.Series[eth].Values))
+	s, h := res.Map.Series[eth], res.Map.Series[hoursKey(store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"})]
+	if i := int(time.Date(2026, 12, 18, 23, 0, 0, 0, time.UTC).Sub(h.First) / time.Hour); len(s.Values) != 731 || s.Values[730] != h.Values[i] {
+		t.Errorf("ETH has %d days, the last %v, its hour to midnight %v", len(s.Values), s.Values[len(s.Values)-1], h.Values[i])
+	}
+	if !h.Day(len(h.Values) - 1).Equal(lastHour.AddDate(0, 0, 1)) {
+		t.Errorf("ETH's hours end at %s", h.Day(len(h.Values)-1))
 	}
 }
 
