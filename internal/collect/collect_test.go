@@ -522,8 +522,16 @@ func TestAStoppedCollectionKeepsWhatItRead(t *testing.T) {
 	if !res.Stopped || res.Found != 1 || res.Failed != 0 {
 		t.Errorf("%+v: want stopped with the first source's item", res)
 	}
-	if cut := source(st, ids[1]); len(cut.Health) != 0 || cut.Errors != 0 {
+	if cut := source(st, ids[1]); len(cut.Health) != 0 || cut.Errors != 0 || cut.Cursor != "" {
 		t.Errorf("the source cut short %+v: want nothing kept of it", cut)
+	}
+	// What the first source gave is in the brief, and its cursor goes
+	// on from it, though the brief is written once the reading ends.
+	if got := items(t, st, res.Brief); len(got) != 1 || got[0].ID != "first" {
+		t.Errorf("the brief holds %+v, want the first source's item", got)
+	}
+	if first := source(st, ids[0]); first.Cursor != "c1" {
+		t.Errorf("the first source kept cursor %q, want c1", first.Cursor)
 	}
 }
 

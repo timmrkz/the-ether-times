@@ -19,10 +19,10 @@ type mergeMark struct {
 	Gone string `json:"gone"`
 	In   bool   `json:"in,omitempty"`
 	// Story is the story that went as it was, at its index in the
-	// brief's stories, Index. Its headline is left out when its first
-	// item's title gave it, and what research found always, since that
-	// quotes pages, so the log keeps no words of a post, see issue 111.
-	// Undo gives the headline back from that item. What research found
+	// brief's stories, Index. Its headline is left out when its items
+	// gave it, see stories.Head, and what research found always, since
+	// that quotes pages, so the log keeps no words of a post, see issue
+	// 111. Undo gives the headline back from those items. What research found
 	// goes to the story that kept the items when it had none, Took, and
 	// back with Undo. Otherwise it is lost, and Research finds it again.
 	Story *store.Story `json:"story,omitempty"`
@@ -124,7 +124,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		was := b.Stories[i]
 		was.Items = slices.Clone(was.Items)
-		if len(was.Items) > 0 && was.Headline == headOf(b, was.Items[0]) {
+		if len(was.Items) > 0 && was.Headline == headOf(b, was) {
 			was.Headline = ""
 		}
 		was.Research = nil
@@ -233,7 +233,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 		g.Research, k.Research = k.Research, nil
 	}
 	if g.Headline == "" && len(g.Items) > 0 {
-		g.Headline = headOf(b, g.Items[0])
+		g.Headline = headOf(b, g)
 	}
 	b.Stories = slices.Insert(b.Stories, min(max(m.Index, 0), len(b.Stories)), g)
 	b.Order = slices.Clone(m.Order)

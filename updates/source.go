@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,21 +20,20 @@ import (
 )
 
 // Source is what Wails' updater reads releases from. It reads each
-// channel's own entry, or the channel list a build before it read, and
+// channel's own entry, and
 // offers the build of the channel being followed whenever that
 // build is not the one running, newer or not. Moving from one pull request
 // to another is a step sideways rather than up, and a channel's version
 // only ever says which build it is, not whether it is better.
 type Source struct {
-	// URL is the channel list's address.
-	URL    string
 	Client *http.Client
 	// Own is the channel the running build came from, empty for a build
 	// made by make.
 	Own string
 	// Picked says which channel was picked in the app, if any.
 	Picked func() string
-	// Seen is told every list read, so the app can show the channels.
+	// Seen is told the builds every look read, so the app can show the
+	// channels.
 	Seen func(List)
 	// Progress is told how far a download has come.
 	Progress func(written, total int64)
@@ -51,39 +49,21 @@ type Source struct {
 	// a channel picked again has its build at once. Empty keeps nothing.
 	// See cache.go.
 	Cache string
-	// Wait is how a wait between two tries of a missing channel list
-	// passes, see listRetries. Empty, it is time.After. A test hands in
-	// one that is up at once and keeps what it was asked to wait, so the
-	// waits are checked and no test spends them.
-	Wait func(time.Duration) <-chan time.Time
-	// Copies are the addresses of the two copies of the list, read before
-	// URL, see ListCopies. Empty reads URL alone.
-	Copies []string
 	// Entries is the folder each channel's own entry is in, as
-	// channel-<channel>.json, read for the channel followed, see fresher.
-	// Empty reads the list alone.
+	// channel-<channel>.json, see fetchEntries.
 	Entries string
-	// Channels, when set, names the channels whose entries are read in
-	// place of the channel list, and whether they are every channel there
-	// is, see fetchEntries. The app names main and the open pull requests
-	// GitHub's API says are of this repository, so the list the workflow
-	// writes is not read at all, see
-	// docs/decisions/2026-12-18-the-app-asks-github.md.
+	// Channels names the channels whose entries are read, and whether
+	// they are every channel there is, see fetchEntries. The app names
+	// main and the open pull requests GitHub's API says are of this
+	// repository, see docs/decisions/2026-12-18-the-app-asks-github.md.
+	// Nil reads only the channel followed.
 	Channels func() (channels []string, all bool)
-	// Newer is told when the followed channel's own entry is of a newer
-	// build than the list's, and is offered in its place.
-	Newer func(listed, entry Build)
-	// Refused is told when the followed channel's own entry could not be
-	// read or was not taken, and why. An entry of the build the list has
-	// already, the usual case, is not refused.
-	Refused func(channel string, why error)
-	// Behind is told when the list names a build of the running build's
-	// own channel made before the newest this app took of it. The publish
-	// writes the list minutes after a build's own entry, and GitHub may
-	// serve an older copy of either for a while after that, so Tim, who
-	// took a build from its entry and relaunched, saw the next check fail
-	// on 15 December. Check offers nothing then, the way it does when the
-	// list names the build running.
+	// Behind is told when the entry of the running build's own channel
+	// names a build made before the newest this app took of it. GitHub
+	// may serve an older copy of a file of the release for a while after
+	// it is replaced, so Tim, who took a build and relaunched, saw the
+	// next check fail on 15 December. Check offers nothing then, the way
+	// it does when the entry names the build running.
 	Behind func(listed Build, newest time.Time)
 	// App is the folder of the running app, The Ether Times.app, whose files
 	// a build put together from its parts takes when they are the same,
@@ -104,14 +84,7 @@ type Source struct {
 	fetches map[string]*fetching
 }
 
-// listRetries are the waits between tries while the channel list answers
-// 404, seven seconds in all. The publish workflow puts a new list in the
-// place of the old one, and GitHub cannot replace a release file in one
-// step, so for a moment there is none. A check that lands in that moment
-// waits it out rather than showing an error.
-var listRetries = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
-
-// statusError is a channel list that answered anything but 200.
+// statusError is a file of the release that answered anything but 200.
 type statusError struct {
 	code   int
 	status string
@@ -122,31 +95,10 @@ func (e *statusError) Error() string { return "GitHub answered " + e.status }
 // Name implements updater.Provider.
 func (s *Source) Name() string { return "channels" }
 
-// Fetch reads the channel list: the newer of its two copies, or with
-// neither to be had the list itself, tried again while it answers 404.
+// Fetch reads the builds there are, each from its channel's entry, see
+// fetchEntries.
 func (s *Source) Fetch(ctx context.Context) (List, error) {
-	// The entry of the channel followed is read beside the list, not
-	// after it, so it adds no time to a check. Its read ends with Fetch,
-	// so a list that failed takes no entry read on with it.
-	if s.Channels != nil {
-		return s.fetchEntries(ctx)
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	entry := s.readEntry(ctx)
-	list, err := s.fetchCopies(ctx)
-	if err != nil {
-		list, err = s.fetchRetrying(ctx)
-	}
-	if err != nil {
-		return List{}, err
-	}
-	list = s.fresher(list, <-entry)
-	s.prune(list)
-	if s.Seen != nil {
-		s.Seen(list)
-	}
-	return list, nil
+	return s.fetchEntries(ctx)
 }
 
 // fetchEntries is the list of the builds there are, read from each
@@ -157,13 +109,23 @@ func (s *Source) Fetch(ctx context.Context) (List, error) {
 // look before read a build of it: the publish workflow deletes an entry
 // before it uploads the new one, as GitHub cannot replace a file in one
 // step, and a look in that moment keeps the build it had. So does one
-// whose entry could not be read. The entry of the channel followed with
+// whose entry could not be read. A channel followed that the app's
+// channels, read whole, no longer name has ended: its entry missing is
+// gone for good, and its build is not kept. The entry of the channel followed with
 // no build kept has to be read, or the look fails, since what is
 // installed is decided by it. A look that kept a build, or read no entry
 // of a channel, leaves the cache as it is, since its list does not say
 // every build there is. See prune.
 func (s *Source) fetchEntries(ctx context.Context) (List, error) {
-	chans, all := s.Channels()
+	var chans []string
+	all := false
+	if s.Channels != nil {
+		chans, all = s.Channels()
+	}
+	// Whether the app knows every channel there is, and which they are,
+	// before the one followed is added: a followed pull request that is
+	// not among them has ended, and its entry is gone for good.
+	known, named := all, slices.Clone(chans)
 	picked := ""
 	if s.Picked != nil {
 		picked = s.Picked()
@@ -187,15 +149,20 @@ func (s *Source) fetchEntries(ctx context.Context) (List, error) {
 	var list List
 	for i, ch := range chans {
 		var status *statusError
+		missing := errors.As(errs[i], &status) && status.code == http.StatusNotFound
 		had, ok := s.had[ch]
+		// An entry missing of a channel that ended is gone for good, not
+		// being replaced, so its build is not kept and the cache can let
+		// it go.
+		ended := missing && known && !slices.Contains(named, ch)
 		switch {
 		case errs[i] == nil:
 			list.Channels = append(list.Channels, builds[i])
-		case ok:
+		case ok && !ended:
 			list.Channels = append(list.Channels, had)
 			all = false
-		case errors.As(errs[i], &status) && status.code == http.StatusNotFound:
-			// No build of it yet.
+		case missing:
+			// No build of it yet, or none any more.
 		case ch == wanted:
 			s.hadMu.Unlock()
 			return List{}, errs[i]
@@ -226,152 +193,8 @@ func (s *Source) entry(ctx context.Context, channel string) (Build, error) {
 	return ParseEntry(data, channel)
 }
 
-// ownEntry is the followed channel's own entry as it was read, see
-// readEntry. An empty channel is no entry to read.
-type ownEntry struct {
-	channel string
-	data    []byte
-	err     error
-}
-
-// readEntry starts reading the followed channel's own entry, and hands it
-// over on the channel it returns once it is read.
-func (s *Source) readEntry(ctx context.Context) <-chan ownEntry {
-	out := make(chan ownEntry, 1)
-	picked := ""
-	if s.Picked != nil {
-		picked = s.Picked()
-	}
-	wanted := Followed(picked, s.Own)
-	if s.Entries == "" || !ValidChannel(wanted) {
-		out <- ownEntry{}
-		return out
-	}
-	go func() {
-		data, err := s.read(ctx, s.Entries+"channel-"+wanted+".json")
-		out <- ownEntry{wanted, data, err}
-	}()
-	return out
-}
-
-// fresher is the list with the followed channel's own entry in the place
-// of the list's, when the entry is of a newer build. The publish workflow
-// uploads a build and then its entry, and writes the list from every
-// entry only after that, in a job of its own once every build of the run
-// is up. On 20 October the list took two minutes to follow a build of a
-// pull request, and Tim picked it in between: the list still named the
-// build before, which was kept in the cache, so the app came back as that
-// at once. The entry is as untrusted as the list and is
-// checked the same way, its claim among it before it is installed. An
-// entry that cannot be read, or is of the build the list has or an older
-// one, leaves the list as it is.
-func (s *Source) fresher(list List, entry ownEntry) List {
-	if entry.channel == "" {
-		return list
-	}
-	wanted := entry.channel
-	at := slices.IndexFunc(list.Channels, func(b Build) bool { return b.Channel == wanted })
-	if at < 0 {
-		return list
-	}
-	refuse := func(why error) List {
-		if s.Refused != nil {
-			s.Refused(wanted, why)
-		}
-		return list
-	}
-	if entry.err != nil {
-		return refuse(entry.err)
-	}
-	var b Build
-	if err := json.Unmarshal(entry.data, &b); err != nil {
-		return refuse(fmt.Errorf("the entry is not a build: %w", err))
-	}
-	if err := b.Check(); err != nil {
-		return refuse(err)
-	}
-	if b.Channel != wanted {
-		return refuse(fmt.Errorf("the entry is of the channel %q", b.Channel))
-	}
-	listed := list.Channels[at]
-	if !b.Published.After(listed.Published) {
-		return list
-	}
-	// What only the list knows stays: the pull request's title now, the
-	// newer commit still to be built or whose build failed, unless it is
-	// this build's, and whether it merges.
-	b.Name, b.Newest, b.Failed, b.Conflict = listed.Name, listed.Newest, listed.Failed, listed.Conflict
-	b.Newest, b.Failed = b.Behind(), b.FailedCommit()
-	if s.Newer != nil {
-		s.Newer(listed, b)
-	}
-	list.Channels = slices.Clone(list.Channels)
-	list.Channels[at] = b
-	return list
-}
-
-// fetchCopies reads both copies of the list at once and keeps the one
-// written last. The workflow replaces only the older copy each time it
-// writes the list, so the other is there the whole time, however long
-// GitHub takes to serve the new one: a list replaced at one address was
-// missing for a moment each time, and an app that checked then said the
-// check did not get through, retries and all. An error only when neither
-// copy could be read.
-func (s *Source) fetchCopies(ctx context.Context) (List, error) {
-	if len(s.Copies) == 0 {
-		return List{}, errors.New("the channel list has no copies")
-	}
-	lists := make([]List, len(s.Copies))
-	errs := make([]error, len(s.Copies))
-	var wg sync.WaitGroup
-	for i, addr := range s.Copies {
-		wg.Go(func() { lists[i], errs[i] = s.fetch(ctx, addr) })
-	}
-	wg.Wait()
-	best := -1
-	for i := range lists {
-		if errs[i] == nil && (best < 0 || lists[i].Written.After(lists[best].Written)) {
-			best = i
-		}
-	}
-	if best < 0 {
-		return List{}, errors.Join(errs...)
-	}
-	return lists[best], nil
-}
-
-// fetchRetrying reads the list at URL, and tries again while it answers
-// 404. It is what a release written before the copies has, and what is
-// read while neither copy can be.
-func (s *Source) fetchRetrying(ctx context.Context) (List, error) {
-	wait := s.Wait
-	if wait == nil {
-		wait = time.After
-	}
-	for try := 0; ; try++ {
-		list, err := s.fetch(ctx, s.URL)
-		var status *statusError
-		if !errors.As(err, &status) || status.code != http.StatusNotFound || try == len(listRetries) {
-			return list, err
-		}
-		select {
-		case <-ctx.Done():
-			return List{}, err
-		case <-wait(listRetries[try]):
-		}
-	}
-}
-
-func (s *Source) fetch(ctx context.Context, addr string) (List, error) {
-	data, err := s.read(ctx, addr)
-	if err != nil {
-		return List{}, err
-	}
-	return Parse(data)
-}
-
-// read reads a file of the release, a copy of the list or an entry, no
-// more than MaxList of it, so Parse can tell one that is too large.
+// read reads a file of the release, an entry or a parts file, no more
+// than MaxRead of it, so a reader can tell one that is too large.
 func (s *Source) read(ctx context.Context, addr string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -388,7 +211,7 @@ func (s *Source) read(ctx context.Context, addr string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, &statusError{code: resp.StatusCode, status: resp.Status}
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxList+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxRead+1))
 	if err != nil {
 		return nil, fmt.Errorf("the list of builds could not be read: %w", err)
 	}
@@ -419,7 +242,7 @@ func (s *Source) Check(ctx context.Context, req updater.CheckRequest) (*updater.
 		// Never a build of a channel made before one already taken.
 		if s.Order != nil {
 			if err := s.Order.Take(s.Key, b); err != nil {
-				// A list of the running build's own channel that names
+				// An entry of the running build's own channel that names
 				// an older build has not caught up with one this app
 				// took: nothing newer is there, and the check did get
 				// through. The older build is still not installed.

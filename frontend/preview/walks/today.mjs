@@ -242,6 +242,33 @@ try {
   const heads = await page.evaluate(() => [".today .list .bar", ".pane .head"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom)));
   expect(heads[0] === heads[1], `the head of the list ends at ${heads[0]} px and the story's at ${heads[1]} px`);
 
+  say("The tabs are buttons like Collect, as tall as it and the source pills, level with the pills, with Collect's words");
+  // In a padded well they were 22 px high with smaller words, and Tim
+  // found them small beside the buttons. He picked three buttons, issue 95.
+  const sizes = await page.evaluate(() => {
+    const box = (e) => e.getBoundingClientRect();
+    const collect = document.querySelector(".today .acts button");
+    const pill = document.querySelector(".pane .pill");
+    return {
+      tabs: [...document.querySelectorAll(".today .switch button")].map((b) => ({
+        top: box(b).top,
+        height: box(b).height,
+        size: getComputedStyle(b).fontSize,
+        // The face of a tab at rest, not the chosen one or one under the
+        // pointer.
+        face: b.classList.contains("on") || b.matches(":hover") ? null : getComputedStyle(b).backgroundColor,
+      })),
+      collect: { height: box(collect).height, size: getComputedStyle(collect).fontSize, face: getComputedStyle(collect).backgroundColor },
+      pill: { top: box(pill).top, height: box(pill).height },
+    };
+  });
+  expect(
+    sizes.tabs.length === 3 && sizes.tabs.every((t) => t.height === sizes.collect.height && t.height === sizes.pill.height && t.top === sizes.pill.top && t.size === sizes.collect.size) &&
+      sizes.tabs.some((t) => t.face !== null) &&
+      sizes.tabs.every((t) => t.face === null || t.face === sizes.collect.face),
+    `the tabs are ${JSON.stringify(sizes.tabs)}, Collect ${JSON.stringify(sizes.collect)} and a pill ${JSON.stringify(sizes.pill)}`,
+  );
+
   say("J and K change the pane from one story whole to the next in one frame, never its title alone with nothing under it");
   // Every frame from a key on, what the pane draws: its cards, its line
   // of sources, a headline of its own, which only a story drawn from its

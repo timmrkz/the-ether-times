@@ -12,8 +12,8 @@ import (
 // A file that changed between two builds changes by a few bytes, not as a
 // whole: a change to the code moves every address after it, and the rest
 // of the program stays. So beside a file's piece a build publishes patches
-// of it, each against the same file of a build the channel list held when
-// it was published, and the parts name each patch by the SHA-256 of the
+// of it, each against the same file of a build an entry named when it
+// was published, and the parts name each patch by the SHA-256 of the
 // file it starts from. An app that runs one of those builds downloads the
 // patch, tens or hundreds of kilobytes, where the piece is megabytes.
 //
@@ -33,7 +33,7 @@ type Patch struct {
 }
 
 // MaxPatches is the most patches a file may have, one for each build the
-// channel list held, with room to spare.
+// entries named, with room to spare.
 const MaxPatches = 32
 
 // PatchName is the name the patch from the file with the SHA-256 from to

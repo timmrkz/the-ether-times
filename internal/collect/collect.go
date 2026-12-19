@@ -6,9 +6,16 @@
 // write nothing.
 //
 // A collection reads a few sources at a time, each on a goroutine of its
-// own behind a recover, and writes what each gave as soon as it is read,
-// so a collection that is stopped, or a source that panics, loses none of
-// what the others gave. A source that failed in a way that may pass, a
+// own behind a recover, keeps each source's health as soon as it is
+// read, and writes what all of them gave into the brief in one write
+// once a round of them is read, then the maps of the sites walked and
+// the cursors, see writer.flush. A collection that is stopped, or a
+// source that panics, loses none of what the others gave: the stop
+// writes what was read before the collection ends, and Quit waits for
+// it. Only a Mac that stops in the middle of a round loses that
+// round's items, with their cursors and maps, so the next collection
+// reads them again, and a paid source, X or Exa, is paid for them
+// twice. A source that failed in a way that may pass, a
 // site down for a moment or a connection that broke, see sources.Passing,
 // is asked again once the others are read, after 3 seconds and then 10,
 // see Waits,
@@ -206,7 +213,7 @@ type Progress struct {
 	// for the app's log. Its Source is 0 in the first, before any read.
 	Last Outcome `json:"-"`
 	// New is the items the source read in this step brought that the
-	// brief did not have, as they were written into it, so the
+	// brief did not have, as they will be written into it, so the
 	// embedding model is asked about them while the other sources are
 	// read, see stories.Ahead.
 	New []store.Item `json:"-"`
@@ -345,6 +352,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			break
 		}
 		round = c.readAll(ctx, p, round, try, parallel, perHost)
+		w.flush()
 	}
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
@@ -398,7 +406,7 @@ type pass struct {
 }
 
 // readAll reads round, parallel sources at a time, and keeps what each
-// gave as soon as it is read, try being how many times each was asked
+// gave for the round's flush, try being how many times each was asked
 // before. It gives the sources to ask again: those that failed in a way
 // that may pass, while waits are left and MostRetried allows, see again.
 func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
@@ -635,7 +643,8 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	return r
 }
 
-// writer writes what each source gave, one source at a time.
+// writer keeps what each source gave, one source at a time, and writes
+// it into the brief once a round is read, see flush.
 type writer struct {
 	c     *Collector
 	brief string
@@ -652,10 +661,102 @@ type writer struct {
 	done   int
 	result Result
 	err    error
+	// pending is the new items of the sources read since the last
+	// flush, moves the findings whose page moved, by ID, maps the maps
+	// of the sites walked and cursors where each source read is to carry
+	// on from, both by the source's ID, all written by flush.
+	pending []store.Item
+	moves   map[string]movedTo
+	maps    map[int64]store.Map
+	cursors map[int64]string
 }
 
-// write keeps what src gave on its tries-th ask: its new items in the
-// brief, and its cursor and health in ethertimes.json. A read the
+// movedTo is the page a source now gives for one of its findings.
+type movedTo struct {
+	source int64
+	url    string
+}
+
+// flush writes what the sources read since the last flush gave into
+// the brief, in one write, then the maps of the sites walked, then the
+// cursors, issue 230: the brief, 2.4 MB on 18 December 2026, was read
+// and written whole for every source with something new, work that grew
+// with the square of the brief, and a key on Today waited behind each
+// write. The collection flushes after each round, before it waits to
+// ask the sources that failed again, and at its end, a stop too. A map
+// or a cursor is kept only once the items before it are in the brief,
+// so a place walked is not taken for visited, and a source does not
+// carry on past items that were not kept. A brief that cannot be
+// written keeps everything for the next flush, and the next collection
+// reads it all again from the same cursors when none could.
+func (w *writer) flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.pending) > 0 || len(w.moves) > 0 {
+		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
+			if b.Out() {
+				return store.ErrOut
+			}
+			for i, it := range b.Items {
+				// A link Tim fixed by hand stays as he gave it, one
+				// fixed while this collection ran too, see linked.
+				if to, ok := w.moves[it.ID]; ok && it.Source == to.source && !it.Fixed {
+					b.Items[i].URL = to.url
+					w.linked[it.ID] = to.url
+				}
+			}
+			b.Items = append(b.Items, w.pending...)
+			if w.at.After(b.Window.To) {
+				b.Window.To = w.at
+			}
+			return nil
+		})
+		if errors.Is(err, store.ErrOut) {
+			// The brief went out while the sources were read, Publish
+			// pressed during a Collect, and nothing groups a brief that
+			// went out. What was read is not kept, cursors and maps
+			// neither, so the next collection reads it again into the
+			// next brief.
+			w.pending, w.moves, w.maps, w.cursors = nil, nil, nil, nil
+			return
+		}
+		if err != nil {
+			w.failed(err)
+			return
+		}
+		w.pending, w.moves = nil, nil
+	}
+	// A walk's map keeps the places it visited, the ones that failed
+	// too, so the next walk goes elsewhere and Sources says why. One that
+	// cannot be written keeps its source's cursor where it was.
+	for id, m := range w.maps {
+		if err := w.c.Store.WriteMap(id, m); err != nil {
+			w.failed(err)
+			delete(w.cursors, id)
+		}
+	}
+	w.maps = nil
+	if len(w.cursors) == 0 {
+		return
+	}
+	cursors := w.cursors
+	w.cursors = nil
+	err := w.c.Store.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			if cursor, ok := cursors[s.ID]; ok {
+				s.Cursor = cursor
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		w.failed(err)
+	}
+}
+
+// write keeps what src gave on its tries-th ask: its health in
+// ethertimes.json at once, so Sources says how it went, and its new
+// items and its cursor for flush. A read the
 // collection's stop cut short with an error is not the source's
 // failure and is not kept at all, so the next collection asks it again
 // from the same cursor. A reader that gives what it read before the
@@ -679,37 +780,23 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 			}
 		}
 	}
-	// A walk's map keeps the places it visited, the ones that failed
-	// too, so the next walk goes elsewhere and Sources says why.
 	if r.res.Map != nil && w.c.Kinds[src.Kind].Walks {
-		if err := w.c.Store.WriteMap(src.ID, *r.res.Map); err != nil {
-			w.failed(err)
-			return
+		if w.maps == nil {
+			w.maps = map[int64]store.Map{}
 		}
+		w.maps[src.ID] = *r.res.Map
 	}
-	if len(fresh) > 0 || len(moved) > 0 {
-		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
-			for i, it := range b.Items {
-				// A link Tim fixed by hand stays as he gave it, one
-				// fixed while this collection ran too, see linked.
-				if url, ok := moved[it.ID]; ok && it.Source == src.ID && !it.Fixed {
-					b.Items[i].URL = url
-					w.linked[it.ID] = url
-				}
-			}
-			b.Items = append(b.Items, fresh...)
-			if w.at.After(b.Window.To) {
-				b.Window.To = w.at
-			}
-			return nil
-		})
-		if err != nil {
-			w.failed(err)
-			return
+	// What src gave waits for the end of the reading, see flush, and
+	// counts as seen at once, so no later source gives it again.
+	w.pending = append(w.pending, fresh...)
+	for id, url := range moved {
+		if w.moves == nil {
+			w.moves = map[string]movedTo{}
 		}
-		for _, it := range fresh {
-			w.seen[it.ID] = true
-		}
+		w.moves[id] = movedTo{source: src.ID, url: url}
+	}
+	for _, it := range fresh {
+		w.seen[it.ID] = true
 	}
 	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Once: r.once, Skipped: r.skipped}
 	if r.err == nil && r.skipped == "" {
@@ -718,13 +805,19 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	if r.err != nil {
 		health.Error = r.err.Error()
 	}
+	// The cursor is kept only once what came before it is in the brief,
+	// see flush, so a Mac that stops in between reads it again rather
+	// than lose it.
+	if (r.err == nil && r.skipped == "") || r.res.Cursor != "" {
+		if w.cursors == nil {
+			w.cursors = map[int64]string{}
+		}
+		w.cursors[src.ID] = r.res.Cursor
+	}
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
 			if s.ID != src.ID {
 				continue
-			}
-			if (r.err == nil && r.skipped == "") || r.res.Cursor != "" {
-				s.Cursor = r.res.Cursor
 			}
 			s.Collected(health)
 			if w.c.Kinds[src.Kind].Quiet && r.err == nil && r.skipped == "" {

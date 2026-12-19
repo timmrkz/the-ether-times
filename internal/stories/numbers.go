@@ -19,8 +19,9 @@ import (
 // highest first: a move seen once in a hundred weeks, a doubling seen
 // once in ten, or a new leader is one of the day's stories, a newcomer
 // to a top ten or a move seen once in twenty weeks that breaks out of
-// its month is worth a line, and a large move a series often makes a
-// filler. No number alone is the story of the day.
+// its month is worth a line, and a large move a series often makes is
+// news that changes little, as scoreScale has a 2. No number alone is
+// the story of the day.
 var standsFor = []struct {
 	stands float64
 	score  int
@@ -40,17 +41,15 @@ func DataStory(s store.Story, items map[string]store.Item) bool {
 // Zero for a story with none. One story may hold findings of two places
 // on one board, Weighted Pool AMM's rise of 235 % and Hook-based AMM's
 // fall of 53 %, all of one day, report of 18 December 2026, and its
-// headline says which it tells. The headline stays on the first finding
-// of its place, while a newer one holds the others' days, see
-// newestSeries: Goliath AMM's headline said 3rd when the newer finding
-// said 4th. A tie keeps the one the headline names.
+// headline says which it tells. A tie keeps the one the headline names.
 func Finding(s store.Story, items map[string]store.Item) store.Item {
-	var named, newest store.Item
-	for _, id := range s.Items {
-		if it, ok := items[id]; ok && it.Kind == "finding" && named.ID == "" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
-			named = it
-		}
-	}
+	return newestOf(s, items, namedFinding(s, items))
+}
+
+// newestOf is the newest finding of s of the place of named, or of any
+// place when named is zero, and named on a tie.
+func newestOf(s store.Story, items map[string]store.Item, named store.Item) store.Item {
+	var newest store.Item
 	for _, id := range s.Items {
 		it, ok := items[id]
 		if !ok || it.Kind != "finding" || named.ID != "" && it.Place != named.Place {
@@ -61,6 +60,62 @@ func Finding(s store.Story, items map[string]store.Item) store.Item {
 		}
 	}
 	return newest
+}
+
+// namedFinding is the first finding of s whose title is its headline,
+// zero when the headline names none.
+func namedFinding(s store.Story, items map[string]store.Item) store.Item {
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
+			return it
+		}
+	}
+	return store.Item{}
+}
+
+// followFinding heads s with the newest finding of the place its
+// headline names, once a newer one is in it. A headline was set once,
+// from the item that opened the story, so Goliath AMM's row said 3rd
+// from the finding of 17 December when the one of 18 December in the
+// same story said 4th, issue 287. A headline that names no finding stays
+// as it is.
+func followFinding(s *store.Story, items map[string]store.Item) {
+	named := namedFinding(*s, items)
+	if named.ID == "" {
+		return
+	}
+	if f := newestOf(*s, items, named); f.ID != named.ID {
+		s.Headline = Headline(f)
+	}
+}
+
+// Head is the headline the items of s give it, as grouping heads a
+// story: its first item's, see Headline, or when that is a finding, the
+// newest finding of its place in s, see followFinding. Split and merge
+// read it to tell a headline the items gave from one given since.
+func Head(s store.Story, items map[string]store.Item) string {
+	if len(s.Items) == 0 {
+		return ""
+	}
+	first, ok := items[s.Items[0]]
+	if !ok {
+		return ""
+	}
+	if first.Kind == "finding" {
+		return Headline(newestOf(s, items, first))
+	}
+	return Headline(first)
+}
+
+// ItemsOf is the items of b that s holds, by ID.
+func ItemsOf(b *store.Brief, s store.Story) map[string]store.Item {
+	items := make(map[string]store.Item, len(s.Items))
+	for _, it := range b.Items {
+		if slices.Contains(s.Items, it.ID) {
+			items[it.ID] = it
+		}
+	}
+	return items
 }
 
 // dataScore is the section and score of a data story: the score of the

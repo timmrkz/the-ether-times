@@ -103,6 +103,11 @@ type Source struct {
 	// Search is the key of the search that found it, see Search, empty
 	// for one no search found.
 	Search string `json:"search,omitempty"`
+	// Unknown says the app removed it as it opened, since its kind's
+	// reader did not know its address, as a build older than the one
+	// that added it does. A build that knows it again brings it back,
+	// see collect.AddStarting, issue 241. One Tim removed has none.
+	Unknown bool `json:"unknown,omitempty"`
 }
 
 // Newest is a source's newest item as Suggested shows it: its title,
@@ -353,7 +358,7 @@ func (d *Data) PutBackSource(id int64) (Source, error) {
 	if src == nil || src.State != Removed {
 		return Source{}, fmt.Errorf("there is no source %d to put back", id)
 	}
-	src.State, src.Was = src.Was, ""
+	src.State, src.Was, src.Unknown = src.Was, "", false
 	if src.State == "" {
 		src.State = Active
 	}

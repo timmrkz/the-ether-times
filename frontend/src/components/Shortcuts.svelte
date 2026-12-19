@@ -238,9 +238,14 @@
     color: var(--muted);
   }
 
+  /* Three tiles to a row in the page at its widest, and fewer as the
+     window narrows, so a key never runs over the next tile. 20em is the
+     widest floor that still keeps three to a row at the page's 880px, so
+     a long name may still lose its last letters near where a row drops a
+     tile, as a tile always allowed. */
   .tiles {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20em), 1fr));
     gap: var(--gap);
   }
 

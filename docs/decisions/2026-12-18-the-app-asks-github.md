@@ -123,7 +123,7 @@ which pull requests are open, the list says only which channels have a
 signed build, and each build's signed entry is already a file of its
 own on the release, `channel-<channel>.json`, uploaded with its build.
 The app reads the entry of the channel it follows from that file today,
-see `Source.fresher`, by an address it can work out, through
+see `Source.fresher` as it was then, by an address it can work out, through
 github.com's downloads, which take no token and count against no limit
 of the API. So the list is a copy of the entries plus the facts, and
 both have a source of their own now. It goes, and with it the `list` job,
@@ -164,8 +164,8 @@ the followed channel's entry every minute, and says nothing of a build
 being built.
 
 `publish.yml`: `types: [completed]`, no `list`, and `tidy` in its place.
-`updates.List`, `ListCopies`, `ListURL` and the release tool's `channels`
-command go.
+`ListCopies`, `ListURL` and the release tool's `channels` command go,
+and `updates.List` holds only the builds read from entries.
 
 ## What follows
 
@@ -193,7 +193,10 @@ command go.
   written stays on the release, since a build of a pull request whose
   branch is older than the fifth step reads only the list and the entry
   of the channel it follows, and so still finds main. The app's own
-  reader of the list goes in a pull request after.
+  reader of the list went in a pull request after, with `ListURL`,
+  `ListCopies`, `fetchCopies`, `fresher` and `Parse`, so the app reads
+  entries alone. The list's files on the release go once no open pull
+  request has a branch older than the fifth step.
 - A queue for the runs of `publish.yml`, one plan at a time with a run
   waiting replaced by a newer one, was the second step for a while. It
   cut calls only where plans overlapped, and made a publish in a burst

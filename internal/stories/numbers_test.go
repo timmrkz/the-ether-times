@@ -32,7 +32,8 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 		finding("newcomer", "projects/layer2/X Layer", "X Layer enters the top 10 of value secured by layer 2s", 1.5, "layer2"),
 		finding("drift", "project-activity/mantle", "Weekly operations on Mantle up 6 % in a week", 0.11, "layer2"),
 		// Two findings of one place are one story: the one that stands
-		// out most scores it, the newest names its section.
+		// out most scores it, the newest names its section and heads
+		// it, see followFinding.
 		finding("base-old", "fees/base", "Weekly fees paid by users of Base up 117 % in a week", 1.82, "defi"),
 		at(finding("base", "fees/base", "Weekly fees paid by users of Base up 20 % in a week", 0.4, "layer2"), day.Add(time.Hour)),
 		// A finding of an older build stands at nothing and names no
@@ -62,7 +63,7 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 		"0x02 passes 0x01 to lead ETH staked":                    {"protocol", 4},
 		"X Layer enters the top 10 of value secured by layer 2s": {"layer2", 3},
 		"Weekly operations on Mantle up 6 % in a week":           {"layer2", 1},
-		"Weekly fees paid by users of Base up 117 % in a week":   {"layer2", 3},
+		"Weekly fees paid by users of Base up 20 % in a week":    {"layer2", 3},
 		"Stablecoins on Arbitrum One down 2 % in a week":         {"defi", 1},
 		"Fork date set": {"governance", 5},
 	}

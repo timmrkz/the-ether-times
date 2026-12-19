@@ -3,7 +3,6 @@ package stories
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"slices"
@@ -105,17 +104,18 @@ type meanings struct {
 // point for what it is about, with the examples it is held against, see
 // aside.go.
 func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embed, embedder string) (meanings, error) {
-	type asked struct {
+	// Each text asked is told where its point goes, the item's ID in
+	// into, or nil for an example.
+	type place struct {
 		into map[string][]float32
 		id   string
-		sum  [32]byte
 	}
 	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{}}
-	var all []asked
+	var all []place
 	var texts []string
 	add := func(into map[string][]float32, id, text string) {
 		texts = append(texts, text)
-		all = append(all, asked{into, id, sha256.Sum256([]byte(text))})
+		all = append(all, place{into, id})
 	}
 	unworded := false
 	for _, it := range b.Items {
@@ -144,54 +144,28 @@ func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embe
 		// Another embedder's points mean nothing to this one.
 		kept = store.Points{Model: embedder, Of: map[[32]byte][]float32{}}
 	}
-	var ask []string
-	var askOf [][32]byte
-	needs := map[[32]byte]bool{}
-	for i, a := range all {
-		if needs[a.sum] {
-			continue
-		}
-		needs[a.sum] = true
-		if _, ok := kept.Of[a.sum]; ok {
-			m.kept++
-			continue
-		}
-		ask, askOf = append(ask, texts[i]), append(askOf, a.sum)
+	points, keep, held, err := known(ctx, embed, texts, kept.Of)
+	if err != nil {
+		return meanings{}, err
 	}
-	if len(ask) > 0 {
-		got, err := embed(ctx, ask)
-		if err != nil {
-			return meanings{}, err
-		}
-		if len(got) != len(ask) {
-			return meanings{}, fmt.Errorf("the embedding model gave %d points for %d texts", len(got), len(ask))
-		}
-		for i, sum := range askOf {
-			kept.Of[sum] = got[i]
-		}
-	}
-	gone := 0
-	for sum := range kept.Of {
-		if !needs[sum] {
-			delete(kept.Of, sum)
-			gone++
-		}
-	}
+	m.kept = held
+	asked := len(keep) - held
+	gone := len(kept.Of) - held
 	var examples [][]float32
-	for _, a := range all {
-		p := kept.Of[a.sum]
+	for i, a := range all {
 		if a.into == nil {
-			examples = append(examples, p)
+			examples = append(examples, points[i])
 			continue
 		}
-		a.into[a.id] = p
+		a.into[a.id] = points[i]
 	}
 	if unworded {
 		m.centres = topicExamples.poles(examples)
 	}
-	if len(ask) > 0 || gone > 0 {
+	if asked > 0 || gone > 0 {
 		// A brief that went out meanwhile is grouped no more, and keeps
 		// no points.
+		kept.Of = keep
 		err := st.WritePoints(b.ID, kept)
 		if err != nil && !errors.Is(err, store.ErrOut) && !errors.Is(err, store.ErrEarlier) {
 			m.unkept = "the points could not be kept: " + err.Error()
