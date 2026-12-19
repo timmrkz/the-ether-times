@@ -243,8 +243,9 @@ func StoryID(it store.Item) string {
 // named by, until a draft names it.
 const headlineWords = 14
 
-// Headline is what a story is called until it is drafted: its first
-// item's title, or the start of what it says.
+// Headline is what an item calls the story it heads until it is
+// drafted: its title, or the start of what it says. Which item heads a
+// story is Head's to say.
 func Headline(it store.Item) string {
 	if t := strings.TrimSpace(it.Title); t != "" {
 		return t

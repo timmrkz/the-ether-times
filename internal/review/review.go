@@ -743,7 +743,7 @@ func split(b *store.Brief, id string, m splitMark) error {
 		if m.Titled {
 			was = stories.Headline(b.Items[at])
 		}
-		if was != "" && len(from.Items) > 0 && from.Headline == headOf(b, from.Items[0]) {
+		if was != "" && len(from.Items) > 0 && from.Headline == headOf(b, *from) {
 			from.Headline = was
 		}
 		if !slices.Contains(from.Items, m.Item) {
@@ -769,9 +769,11 @@ func split(b *store.Brief, id string, m splitMark) error {
 		from.Main = ""
 	}
 	// A headline that was the split source's own title goes with it, and
-	// the story is headed by the title of its first item left.
+	// the story is headed as its items left head it, see stories.Head:
+	// split from the newest finding of a place, it is headed by the
+	// newest left, never back by the first, issue 287.
 	if len(from.Items) > 0 && from.Headline == stories.Headline(b.Items[at]) {
-		from.Headline = headOf(b, from.Items[0])
+		from.Headline = headOf(b, *from)
 	}
 	if !slices.Contains(from.Apart, id) {
 		from.Apart = append(from.Apart, id)
@@ -790,12 +792,10 @@ func split(b *store.Brief, id string, m splitMark) error {
 	return nil
 }
 
-// headOf is the headline the item id of b gives a story, "" for none.
-func headOf(b *store.Brief, id string) string {
-	if at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == id }); at >= 0 {
-		return stories.Headline(b.Items[at])
-	}
-	return ""
+// headOf is the headline the items of s in b give it, see
+// stories.Head, "" for none.
+func headOf(b *store.Brief, s store.Story) string {
+	return stories.Head(s, stories.ItemsOf(b, s))
 }
 
 // SetMain chooses the item the story's headline links to, one of its

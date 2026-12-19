@@ -73,11 +73,11 @@ func namedFinding(s store.Story, items map[string]store.Item) store.Item {
 }
 
 // followFinding heads s with the newest finding of the place its
-// headline names, once grouping has put a newer one in it. A headline
-// is set once, from the item that opens the story, so Goliath AMM's row
-// said 3rd from the finding of 17 December when the one of 18 December
-// in the same story said 4th, issue 287. A headline that names no
-// finding stays as it is.
+// headline names, once a newer one is in it. A headline was set once,
+// from the item that opened the story, so Goliath AMM's row said 3rd
+// from the finding of 17 December when the one of 18 December in the
+// same story said 4th, issue 287. A headline that names no finding stays
+// as it is.
 func followFinding(s *store.Story, items map[string]store.Item) {
 	named := namedFinding(*s, items)
 	if named.ID == "" {
@@ -86,6 +86,35 @@ func followFinding(s *store.Story, items map[string]store.Item) {
 	if f := newestOf(*s, items, named); f.ID != named.ID {
 		s.Headline = Headline(f)
 	}
+}
+
+// Head is the headline the items of s give it, as grouping heads a
+// story: its first item's, see Headline, or when that is a finding, the
+// newest finding of its place in s, see followFinding. Split and merge
+// read it to tell a headline the items gave from one given since.
+func Head(s store.Story, items map[string]store.Item) string {
+	if len(s.Items) == 0 {
+		return ""
+	}
+	first, ok := items[s.Items[0]]
+	if !ok {
+		return ""
+	}
+	if first.Kind == "finding" {
+		return Headline(newestOf(s, items, first))
+	}
+	return Headline(first)
+}
+
+// ItemsOf is the items of b that s holds, by ID.
+func ItemsOf(b *store.Brief, s store.Story) map[string]store.Item {
+	items := make(map[string]store.Item, len(s.Items))
+	for _, it := range b.Items {
+		if slices.Contains(s.Items, it.ID) {
+			items[it.ID] = it
+		}
+	}
+	return items
 }
 
 // dataScore is the section and score of a data story: the score of the

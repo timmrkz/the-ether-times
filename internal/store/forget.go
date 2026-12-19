@@ -14,7 +14,7 @@ import (
 // that went out ran: an item's title, text, author, link, the links in
 // it and what they lead to, and the numbers of a finding, and the
 // headline of a story it did not run, which grouping took from its
-// first item's words, see stories.Headline, and what research found for
+// items' words, see stories.Head, and what research found for
 // a story it did not run, which quotes the pages it read. A story of
 // Tim's own keeps
 // its headline, and every story keeps its note and drafts. What is left

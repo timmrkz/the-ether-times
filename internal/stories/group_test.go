@@ -267,14 +267,10 @@ func TestADataStoryIsHeadedByItsNewestFinding(t *testing.T) {
 
 	b = &store.Brief{Items: []store.Item{third, fourth, news}}
 	Apply(b, []Joining{{Item: "third", Story: "k", New: true}, {Item: "fourth", Story: "gone", New: true}, {Item: "news", Story: "n", New: true}})
-	joined := Join(b, "k", "gone", nil)
-	followJoined(b, []Joined{{Story: "gone", Into: "k"}})
-	if !joined || b.Stories[0].Headline != fourth.Title {
+	if !Join(b, "k", "gone", nil) || b.Stories[0].Headline != fourth.Title {
 		t.Errorf("headed %q after a story with a newer finding of its place joined it, want %q", b.Stories[0].Headline, fourth.Title)
 	}
-	joined = Join(b, "n", "k", nil)
-	followJoined(b, []Joined{{Story: "k", Into: "n"}})
-	if !joined || b.Stories[0].Headline != news.Title {
+	if !Join(b, "n", "k", nil) || b.Stories[0].Headline != news.Title {
 		t.Errorf("a story headed by news is headed %q after findings joined it, want %q", b.Stories[0].Headline, news.Title)
 	}
 }
