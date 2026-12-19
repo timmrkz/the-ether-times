@@ -43,7 +43,7 @@ func packCommand(args []string) error {
 	fs := flag.NewFlagSet("pack", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the zip the build left")
 	out := fs.String("out", "", "the folder the packed build goes in")
-	names := fs.String("bases", "", "the parts files of the builds to patch against, by name, the first first, see planBases")
+	names := fs.String("bases", "", "the parts files of the builds to patch against, by name, the first first, see basesFor")
 	room := fs.Int("room", 0, "how many patches the build may have at most")
 	from := fs.String("from", updates.EntriesURL, "the folder of the release the bases are read from")
 	_ = fs.Parse(args)

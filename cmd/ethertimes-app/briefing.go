@@ -340,7 +340,7 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
-	p, err := s.review.Preview(id)
+	p, err := s.previewOf(id)
 	if err != nil {
 		return p, err
 	}
@@ -424,7 +424,7 @@ func (s *EtherTimes) check(id string) {
 
 // previewChanged tells the window the preview of the brief id as it is.
 func (s *EtherTimes) previewChanged(id string) {
-	if p, err := s.review.Preview(id); err == nil {
+	if p, err := s.previewOf(id); err == nil {
 		previewEvent.to(s.tell, p)
 	}
 }
@@ -440,7 +440,7 @@ func (s *EtherTimes) publisher() *publish.Publisher {
 					return tag
 				}}
 		}
-		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks}
+		s.publishing = &publish.Publisher{Store: s.store.data, Service: s.service, Networks: s.networks, Posted: s.previewChanged}
 		if s.budgets != nil {
 			s.publishing.Budgets = func(api string) publish.Budget { return s.budgets.Of(api) }
 		}
@@ -464,7 +464,7 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 		return review.Preview{}, err
 	}
 	s.storiesChanged()
-	return s.review.Preview(id)
+	return s.previewOf(id)
 }
 
 // TestEmail sends the brief as it is now to the test tag in Kit only,
@@ -693,11 +693,17 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 	feed := s.substackFinder()
 	var missing string
 	p, err := s.sent(id, "mark sent", func(ctx context.Context) error {
-		_, err := s.publisher().MarkSent(ctx, id, feed, anyway)
+		b, err := s.publisher().MarkSent(ctx, id, feed, anyway)
 		if errors.Is(err, publish.ErrNotFound) || errors.Is(err, publish.ErrUnread) {
 			// Either way Tim is asked whether it went.
 			missing = err.Error()
 			return nil
+		}
+		if err == nil {
+			// Marked sent by hand, it went out now, so its thread is
+			// posted as one sent now is. One found sent before a
+			// collection keeps its thread for Post again.
+			s.shareAfter(b)
 		}
 		return err
 	})

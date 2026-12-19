@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -122,9 +121,9 @@ func TestAPublishUploadsOnlyThePiecesTheReleaseLacks(t *testing.T) {
 }
 
 // What no entry reaches goes after an hour: the zip and packed zip of a
-// build that is no longer listed, the parts of one that is no base any
-// more, every piece no kept parts name and every patch no listed build
-// names. The newest builds that left the list are bases, so their parts
+// build no entry points at, the parts of one that is no base any more,
+// every piece no kept parts name and every patch no entry's build names.
+// The newest builds that have no entry any more are bases, so their parts
 // and pieces stay for the next build to be patched against. A piece
 // still named, or uploaded within the hour, stays.
 //
@@ -151,7 +150,7 @@ func TestPiecesNoBuildNamesGo(t *testing.T) {
 	gh.put("app-pr-9-1.zip", []byte("zip"), old)
 	gh.put("app-pr-9-1.zip.zst", []byte("zst"), old)
 	gh.put("app-pr-9-1.parts.json", leftData, old)
-	// Three more that left the list, the oldest of them one too many.
+	// Three more that have no entry any more, the oldest of them one too many.
 	for i, n := range []string{"8", "7", "6"} {
 		gh.put("app-pr-"+n+"-1.parts.json", []byte("{}"), old.Add(-time.Duration(i+1)*time.Hour))
 	}
@@ -166,14 +165,14 @@ func TestPiecesNoBuildNamesGo(t *testing.T) {
 	gh.put(stray, []byte("piece"), old)
 	fresh := updates.PieceName(strings.Repeat("f", 64))
 	gh.put(fresh, []byte("piece"), now.Add(-10*time.Minute))
-	l := updates.List{Channels: []updates.Build{{Channel: "main", URL: "https://example.com/dev/app-main-1.zip"}}}
+	builds := []updates.Build{{Channel: "main", URL: "https://example.com/dev/app-main-1.zip"}}
 
-	if err := removeUnreachable(gh, l, now, io.Discard); err != nil {
+	if err := removeUnreachable(gh, builds, now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"app-pr-9-1.zip", "app-pr-9-1.zip.zst", "app-pr-6-1.parts.json", stray, unnamed} {
 		if _, ok := gh.release[name]; ok {
-			t.Errorf("%s, which no listed build or base reaches, is still there", name)
+			t.Errorf("%s, which no entry or base reaches, is still there", name)
 		}
 	}
 	for _, name := range []string{"app-main-1.zip", "app-main-1.zip.zst", "app-main-1.parts.json", pieceOf(t, p, appFile), pieceOf(t, p, ffmpegFile),
@@ -194,8 +193,8 @@ func TestUnreadablePartsKeepEveryPiece(t *testing.T) {
 	gh.put("app-main-1.parts.json", []byte("{"), old)
 	piece := updates.PieceName(strings.Repeat("a", 64))
 	gh.put(piece, []byte("piece"), old)
-	l := updates.List{Channels: []updates.Build{{Channel: "main", URL: "https://example.com/dev/app-main-1.zip"}}}
-	if err := removeUnreachable(gh, l, now, io.Discard); err != nil {
+	builds := []updates.Build{{Channel: "main", URL: "https://example.com/dev/app-main-1.zip"}}
+	if err := removeUnreachable(gh, builds, now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := gh.release[piece]; !ok {
@@ -297,57 +296,6 @@ func TestABuildIsSignedWithWhenItWasMade(t *testing.T) {
 	}
 	if err := sign(args("yesterday")); err == nil {
 		t.Error("a build was signed with a made time that is no time")
-	}
-}
-
-// The list leaves out an entry whose own zip is signed right but whose
-// stored zip is not, since an app that knows parts installs the stored
-// zip.
-//
-// On the real disk: the release tool reads the packed build and writes the entry as files.
-func TestTheListLeavesOutABadStoredZip(t *testing.T) {
-	private := release(t)
-	public := private.Public().(ed25519.PublicKey)
-	dir := packed(t, theApp("main"))
-	out := filepath.Join(t.TempDir(), "entry.json")
-	if err := signBuild(built(dir), "main", "main", "0.1.0-main.abc1234", "abc1234def56",
-		"https://example.com/dev/app-main-1.zip", filepath.Join(dir, partsFile), out, time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-	good := readBuild(t, out)
-	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	entries := map[string][]byte{"channel-main.json": mustMarshal(t, good)}
-	for name, spoil := range map[string]func(b *updates.Build){
-		// Signed with another key.
-		"pr-1": func(b *updates.Build) {
-			digest, _ := hex.DecodeString(b.Stored.SHA256)
-			b.Stored.Signature = updates.Sign(other, digest)
-		},
-		// Claimed as another build: the stored claim of pr-2's own.
-		"pr-2": func(b *updates.Build) {
-			st, _ := b.AsStored()
-			st.Version = "0.1.0-main.0000000"
-			b.Stored.Claim = updates.SignClaim(private, st)
-		},
-	} {
-		b := readBuild(t, out)
-		b.Channel, b.Name = name, name
-		b.Claim = updates.SignClaim(private, b)
-		st, _ := b.AsStored()
-		b.Stored.Claim = updates.SignClaim(private, st)
-		spoil(&b)
-		entries["channel-"+name+".json"] = mustMarshal(t, b)
-	}
-	l, err := makeList(entries, nil, nil, nil, nil, public, time.Now(), io.Discard) //nolint:forbidigo // when the list says it was written, waits on nothing
-	if err != nil {
-		t.Fatal(err)
-	}
-	var channels []string
-	for _, b := range l.Channels {
-		channels = append(channels, b.Channel)
-	}
-	if strings.Join(channels, " ") != "main" {
-		t.Errorf("the list holds %v, want main alone", channels)
 	}
 }
 

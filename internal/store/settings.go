@@ -59,9 +59,12 @@ const (
 	// December 2026. Kit takes the brief by its API. Substack has no way
 	// for an app to post, so the brief is handed to it by the clipboard,
 	// see internal/publish. SubstackAddress is the address of the
-	// publication on Substack, its host alone.
+	// publication on Substack, its host alone. PublishX posts the brief
+	// on X as a thread once its email went out, through Kit or Substack,
+	// while X is connected in Settings, as Tim asked on 19 December 2026.
 	PublishKit      = "publish_kit"
 	PublishSubstack = "publish_substack"
+	PublishX        = "publish_x"
 	SubstackAddress = "substack_address"
 	// KitTestTag is the tag in Kit a test email goes to.
 	KitTestTag = "kit_test_tag"
@@ -121,8 +124,8 @@ const (
 
 // Defaults are every setting there is, in the order Settings shows them.
 var Defaults = []Default{
-	{XBudget, "40", "Dollars X may cost a month. Collections stop asking X once it is spent", GroupBudgets},
-	{ExaBudget, "10", "Dollars Exa may cost a month. Collections stop asking Exa once it is spent", GroupBudgets},
+	{XBudget, "40", "Dollars X may cost a month. A Collect spends at most an even share of what is left each day", GroupBudgets},
+	{ExaBudget, "10", "Dollars Exa may cost a month. A Collect spends at most an even share of what is left each day", GroupBudgets},
 	{SendTime, `"13:00"`, "When the brief goes out, Berlin time, like 13:00", GroupBrief},
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
@@ -131,6 +134,7 @@ var Defaults = []Default{
 	{PublishKit, "true", "Publish emails every subscriber through Kit", GroupPublish},
 	{KitTestTag, `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupPublish},
 	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
+	{PublishX, "true", "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", GroupPublish},
 	{SubstackAddress, `""`, "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", GroupPublish},
 	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
