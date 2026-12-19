@@ -696,7 +696,10 @@ messages, pull request text, code comments and chat replies.
   done unless it was done already. Done, Research and Draft never move
   a story to another list, and in every list Done puts it under the
   lowest story done, or on top, and Research or Draft under the lowest
-  done or worked on, as the user chose on 19 December 2026. Research on the
+  done or worked on, as the user chose on 19 December 2026. When the
+  drafts of that Research or Draft land, the story goes under the
+  lowest story done or finished, over those still worked on, so what
+  finishes first stands first, as the user asked the same day. Research on the
   pane, or S, reads further than the story's items, the note its first
   question, keeps what it found on the story and drafts it from that.
   A story taken into the brief with no drafts

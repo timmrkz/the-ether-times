@@ -148,9 +148,12 @@ type mark struct {
 	Done *bool `json:"done,omitempty"`
 	// Worked is Research or Draft pressed on the story, see
 	// store.Story.Worked.
-	Worked *bool   `json:"worked,omitempty"`
-	At     *int    `json:"at,omitempty"`
-	Note   *string `json:"note,omitempty"`
+	Worked *bool `json:"worked,omitempty"`
+	// Finished is the drafts of a press landing, see
+	// store.Story.Finished.
+	Finished *bool   `json:"finished,omitempty"`
+	At       *int    `json:"at,omitempty"`
+	Note     *string `json:"note,omitempty"`
 	// The drafts: the round shown, the draft picked, whether Tim's own
 	// wording goes in instead, and his wording.
 	Round  *int      `json:"round,omitempty"`
@@ -309,6 +312,9 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Worked != nil {
 		s.Worked = *m.Worked
+	}
+	if m.Finished != nil {
+		s.Finished = *m.Finished
 	}
 	if m.Note != nil {
 		s.Note = *m.Note
@@ -1254,11 +1260,32 @@ func arrived(b *store.Brief, id, from string, hands map[string][]string, before,
 	return before, after
 }
 
-// done says Tim marked the story done, and worked that he marked it done
-// or pressed Research or Draft on it: what Done and Work put a story
-// under, see under.
-func done(s store.Story) bool   { return s.Done }
-func worked(s store.Story) bool { return s.Done || s.Worked }
+// done says Tim marked the story done, finished that he did or that the
+// drafts of a Research or Draft he pressed landed, and worked that he
+// did either or pressed Research or Draft on it: what Done, the drafts
+// landing and Work put a story under, see under.
+func done(s store.Story) bool     { return s.Done }
+func finished(s store.Story) bool { return s.Done || s.Finished }
+func worked(s store.Story) bool   { return s.Done || s.Worked || s.Finished }
+
+// landed puts a story Tim pressed Research or Draft on under the lowest
+// story done or finished in its list, once the drafts of that press
+// land, as he asked on 19 December 2026: work runs side by side, so what
+// finishes first stands first, over the stories still worked on. It
+// keeps that in the marks of the act that shows the drafts, so Z takes
+// the place back with them. A story done, or finished before, keeps its
+// place, and so does one he never pressed, taken in and drafted by
+// itself.
+func landed(b *store.Brief, s *store.Story, before, after *mark) {
+	if !s.Worked || s.Done || s.Finished {
+		return
+	}
+	before.At = ptr(place(b, s.ID))
+	before.Into, after.Into = under(b, s, finished)
+	s.Finished = true
+	after.At = ptr(place(b, s.ID))
+	before.Finished, after.Finished = ptr(false), ptr(true)
+}
 
 // under puts the story s under the lowest story of its list that over
 // says, or on top of the list when none does, as Done, Research and

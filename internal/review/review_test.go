@@ -2041,6 +2041,83 @@ func TestDoneAndWorkOrderEveryList(t *testing.T) {
 	}
 }
 
+// Research and Draft run side by side, so a story whose drafts land
+// first stands first: the drafts landing put it under the lowest story
+// done or finished in its list, over those still worked on, whatever
+// order they were pressed in, as Tim asked on 19 December 2026. Z takes
+// the place back with the drafts, and a story never pressed keeps its
+// place when its drafts land.
+func TestDraftsLandingOrderEveryList(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		state string
+		group string
+	}{
+		{"Brief", store.StateBrief, GroupBrief},
+		{"Queued", store.StateQueued, GroupQueued},
+		{"Rejected", "", GroupLeftOut},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var ss []store.Story
+			for _, id := range []string{"d", "w", "x", "y", "z"} {
+				s := drafted(id)
+				s.State, s.Score = c.state, 0
+				ss = append(ss, s)
+			}
+			r, brief := briefOf(t, ss...)
+			list := func() []string {
+				td := today(t, r, brief)
+				return ids(map[string][]Row{GroupBrief: td.InBrief, GroupQueued: td.Queued, GroupLeftOut: td.LeftOut}[c.group])
+			}
+			work := func(id string) error { _, err := r.Work(brief, id); return err }
+			step := func(name string, err error, want ...string) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if got := list(); !slices.Equal(got, want) {
+					t.Fatalf("%s: the list is %v, want %v", name, got, want)
+				}
+			}
+			step("Done on d", r.Accept(brief, "d"), "d", "w", "x", "y", "z")
+			step("Research on y", work("y"), "d", "y", "w", "x", "z")
+			step("Draft on z", work("z"), "d", "y", "z", "w", "x")
+			step("z's drafts land first, over y still at work", r.Redrafted(brief, "z", 1, ""), "d", "z", "y", "w", "x")
+			step("y's land next, under z", r.ResearchDrafted(brief, "y", 1), "d", "z", "y", "w", "x")
+			step("x's drafts, never pressed, leave it", r.Redrafted(brief, "x", 1, ""), "d", "z", "y", "w", "x")
+			step("Draft again on z leaves it", work("z"), "d", "z", "y", "w", "x")
+			step("Research on w goes under y, finished", work("w"), "d", "z", "y", "w", "x")
+			step("w's drafts land under y", r.Redrafted(brief, "w", 1, ""), "d", "z", "y", "w", "x")
+			_, err := r.Undo(brief)
+			step("Z takes back w's drafts", err, "d", "z", "y", "w", "x")
+			_, err = r.Undo(brief)
+			step("Z takes back w's Research, where it stood", err, "d", "z", "y", "w", "x")
+			_, err = r.Undo(brief)
+			step("Z takes back x's drafts", err, "d", "z", "y", "w", "x")
+			_, err = r.Undo(brief)
+			step("Z takes back y's drafts and place", err, "d", "z", "y", "w", "x")
+			b, err := r.Store.Brief(brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range b.Stories {
+				if want := s.ID == "z"; s.Finished != want {
+					t.Errorf("%s finished %v, want %v", s.ID, s.Finished, want)
+				}
+				if s.ID == "y" && !s.Worked {
+					t.Error("Z on y's drafts took its press back too")
+				}
+			}
+			_, err = r.Undo(brief)
+			step("Z takes back z's drafts, back under y", err, "d", "y", "z", "w", "x")
+			_, err = r.Redo(brief)
+			step("Shift Z brings z's back over y", err, "d", "z", "y", "w", "x")
+		})
+	}
+}
+
 // In Rejected, Done looks for the lowest story done among those Tim
 // moved or pressed there, its hand order, alone: a story done that
 // stands there by its score, as the app put it back from Queued after

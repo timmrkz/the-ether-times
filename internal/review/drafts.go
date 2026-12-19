@@ -83,12 +83,17 @@ func (r *Review) Next(brief, id string) error {
 // it, picked if it was, with its switch to the Original.
 //
 // Draft pressed puts the story among those worked on in its list, an
-// act of its own, see Work.
+// act of its own, see Work, and the drafts landing put it among those
+// finished, see landed, which Z takes back with the drafts.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
-	return r.act(brief, id, ptr(store.ActRedraft), func(_ *store.Brief, s *store.Story) (mark, mark, error) {
-		return shown(s, round)
+	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before, after, err := shown(s, round)
+		if err == nil {
+			landed(b, s, &before, &after)
+		}
+		return before, after, err
 	}, strings.TrimSpace(asked))
 }
 
@@ -140,10 +145,14 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 // found, as Redrafted does, Tim's act. Undo takes the drafts back and
 // sets the research aside with them, as he asked on 15 December 2026, so
 // a research that went the wrong way steers no later Draft. Redo brings
-// both back.
+// both back. The drafts landing put the story among those finished in
+// its list, see landed.
 func (r *Review) ResearchDrafted(brief, id string, round int) error {
-	return r.act(brief, id, ptr(store.ActRedraft), func(_ *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before, after, err := shown(s, round)
+		if err == nil {
+			landed(b, s, &before, &after)
+		}
 		before.Aside, after.Aside = ptr(true), ptr(false)
 		return before, after, err
 	})

@@ -360,11 +360,22 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 					acts = append(acts, d.Act)
 				}
 			}
-			if !slices.Equal(acts, []string{istore.ActWork}) {
-				t.Errorf("logged %v, want one work", acts)
+			// Drafts that land put the story among those finished, an act
+			// Z takes back before the press, see review.Redrafted.
+			want := []string{istore.ActWork}
+			if !c.fails {
+				want = append(want, istore.ActRedraft)
+			}
+			if !slices.Equal(acts, want) {
+				t.Errorf("logged %v, want %v", acts, want)
 			}
 			if st, err := s.Story(out); err != nil || (len(st.Cards) > 0) != !c.fails {
 				t.Errorf("after the Draft the story has %d cards, %v", len(st.Cards), err)
+			}
+			if !c.fails {
+				if undone, err := s.UndoAct(); err != nil || !inRejected(undone) || !worked() {
+					t.Errorf("the landing taken back, the story is not in Rejected or not worked on: %+v, %v", undone, err)
+				}
 			}
 			undone, err := s.UndoAct()
 			if err != nil || !inRejected(undone) || worked() {

@@ -176,6 +176,11 @@ type Story struct {
 	// done, as he asked on 19 December 2026, see review.Work. Like Done
 	// it stays with the story wherever it goes.
 	Worked bool `json:"worked,omitempty"`
+	// Finished says the drafts of a Research or Draft Tim pressed landed,
+	// so the story stands under the stories done and over those still
+	// worked on, in the order their work finished, as he asked on 19
+	// December 2026, see review.Redrafted. It stays with the story too.
+	Finished bool `json:"finished,omitempty"`
 	// Apart is the stories Tim split this one from, or split from it,
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
@@ -272,7 +277,7 @@ func (b *Brief) Touched(id string) bool {
 	for i := range b.Stories {
 		s := &b.Stories[i]
 		if s.ID == id {
-			return s.State != "" || s.Worked || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
+			return s.State != "" || s.Worked || s.Finished || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
 				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}
