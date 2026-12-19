@@ -729,6 +729,45 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 // was sent stays as it was sent.
 var ErrOut = errors.New("this brief went out already, and stays as it went out")
 
+// ErrSending is an act on a brief Publish is sending: what goes out is
+// the brief as Publish read it, so nothing in it may change until the
+// newsletter service answers. It is an ErrOut too, so work running in
+// the background lets it pass quietly as it does a brief that went
+// out, and only Tim's act says it, in its own words.
+var ErrSending error = sendingError{}
+
+type sendingError struct{}
+
+func (sendingError) Error() string {
+	return "this brief is being sent, and takes no change until the newsletter service answers"
+}
+
+func (sendingError) Is(target error) bool { return target == ErrOut }
+
+// Hold closes the brief id to every act, UpdateOpen and UpdateUnsent,
+// until release is called, so the email Publish sends is the brief as
+// it stands and stays: an act during the send changed the brief and not
+// the email, and a story that went out could then go out again in the
+// next brief. Publish holds the brief before it reads it, and releases
+// it once the brief says how the send went, a step that went out or one
+// that is open again. One hold at a time: a second is refused.
+func (s *Store) Hold(id string) (release func(), err error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	if s.held[id] {
+		return nil, ErrSending
+	}
+	if s.held == nil {
+		s.held = map[string]bool{}
+	}
+	s.held[id] = true
+	return func() {
+		s.briefs.Lock()
+		defer s.briefs.Unlock()
+		delete(s.held, id)
+	}, nil
+}
+
 // ErrEarlier is a change to a brief that is not the newest: an earlier
 // brief is only read, as Today shows it when it is chosen in the title
 // bar.
@@ -738,13 +777,17 @@ var ErrEarlier = errors.New("an earlier brief is only read, only the newest take
 // Tim's, refused with ErrOut once the brief went out, and with
 // ErrEarlier when it is not the newest. Work still running when the
 // brief is sent, a drafting or a redraft, then writes nothing into it,
-// and no act on it reaches the decision log. Publishing writes a brief
+// and no act on it reaches the decision log. While Publish sends it,
+// see Hold, it is refused with ErrSending. Publishing writes a brief
 // that is out, through UpdateBrief, and Queue and Reject reach a story
 // it did not send, through UpdateUnsent.
 func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 	return s.UpdateBrief(id, func(b *Brief) error {
 		if b.Out() {
 			return ErrOut
+		}
+		if s.held[id] {
+			return ErrSending
 		}
 		if err := s.newest(id); err != nil {
 			return err
@@ -764,6 +807,9 @@ func (s *Store) UpdateUnsent(id string, fn func(b *Brief) error) error {
 	return s.UpdateBrief(id, func(b *Brief) error {
 		if err := s.newest(id); err != nil {
 			return err
+		}
+		if s.held[id] {
+			return ErrSending
 		}
 		if !b.Out() {
 			return fn(b)

@@ -1203,3 +1203,73 @@ func TestThePagesOfTheRunGoingOpen(t *testing.T) {
 		t.Error("a page of a run that ended opens from the run, not the story")
 	}
 }
+
+// Research on a story of Tim's own whose note says nothing yet says so
+// at once, at the press, and leaves the story where it was: it waited
+// 26 minutes in line on Tim's Mac before it failed, issue 192. The turn
+// is held, so a Research that waited for it would never answer.
+func TestResearchOfAnEmptyStoryOfYourOwnSaysSoAtOnce(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	id, err := s.AddStory(review.GroupQueued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	give, err := s.researchTurn.take(context.Background(), func(int) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer give()
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(id); done <- err }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, stories.ErrNothingToResearch) {
+			t.Fatalf("Research of an empty story of Tim's own answered %v, want ErrNothingToResearch", err)
+		}
+	case <-waits:
+		t.Fatal("Research of an empty story of Tim's own waited its turn")
+	}
+	if !slices.ContainsFunc(mustToday(t, s).Queued, func(r review.Row) bool { return r.ID == id }) {
+		t.Error("the story left Queued for a Research that was refused")
+	}
+}
+
+// A note emptied while its Research waited its turn is read again once
+// the turn comes, and the run reads no page and drafts nothing.
+func TestResearchWhoseNoteWasEmptiedInLineEndsAtItsTurn(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	id, err := s.AddStory(review.GroupQueued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := mustToday(t, s).Brief
+	if err := s.Note(brief, id, "Lido votes on the dual governance timelock today."); err != nil {
+		t.Fatal(err)
+	}
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		t.Error("a research with nothing to go on read a page")
+		return istore.Linked{}, errors.New("not read")
+	}
+	give, err := s.researchTurn.take(context.Background(), func(int) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(id); done <- err }()
+	<-waits
+	if err := s.Note(brief, id, ""); err != nil {
+		t.Fatal(err)
+	}
+	give()
+	if err := <-done; !errors.Is(err, stories.ErrNothingToResearch) {
+		t.Fatalf("Research whose note was emptied in line answered %v, want ErrNothingToResearch", err)
+	}
+}

@@ -826,6 +826,17 @@ func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, 
 // nothing yet: there is nothing to draft it from.
 var ErrNothingYet = errors.New("write what the story is in its note first, then press Draft")
 
+// ErrNothingToResearch is Research on a story of Tim's own whose note
+// says nothing yet: the drafts research ends with would have nothing to
+// be written from, so it is said at the button, before the run waits
+// its turn, issue 192.
+var ErrNothingToResearch = errors.New("write what the story is in its note first, then press Research")
+
+// Empty says the story is one of Tim's own whose note says nothing yet,
+// so nothing can draft it until he writes what it is. Redraft refuses
+// it when nothing is asked either, and Research before its run.
+func Empty(s store.Story) bool { return s.Own() && strings.TrimSpace(s.Note) == "" }
+
 // ErrNoModel is a drafting with no language model to ask.
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
@@ -866,7 +877,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	}
 	// Research drafts with nothing asked, from the note, so a story of
 	// Tim's own needs words in the one or the other.
-	if s.Own() && strings.TrimSpace(asked) == "" && strings.TrimSpace(s.Note) == "" {
+	if Empty(*s) && strings.TrimSpace(asked) == "" {
 		return 0, nil, Result{}, ErrNothingYet
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)

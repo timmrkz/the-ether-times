@@ -116,7 +116,8 @@ type Log struct {
 	path  string
 	now   func() time.Time
 	// mu keeps one writer at a time, and last is the number of the last
-	// line, read from the file the first time it is needed.
+	// line, read from the file the first time it is needed and again
+	// after a write that failed.
 	mu      sync.Mutex
 	last    int64
 	counted bool
@@ -162,6 +163,11 @@ func (l *Log) Append(d Decision) (Decision, error) {
 		err = closeErr
 	}
 	if err != nil {
+		// The line may be on the disk though its flush failed, and the
+		// act it logs is in the brief already, as Review writes the brief
+		// first, so it stays. Its number is read from the file again
+		// before the next line, which never takes it twice, issue 233.
+		l.counted = false
 		return Decision{}, err
 	}
 	l.last = d.Seq
@@ -233,7 +239,8 @@ func (l *Log) step(act string, seq int64, note string) (Decision, error) {
 	return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
 }
 
-// count reads the number of the last line, once, under the lock.
+// count reads the number of the last line, under the lock, the first
+// time and again after a write that failed.
 func (l *Log) count() error {
 	if l.counted {
 		return nil

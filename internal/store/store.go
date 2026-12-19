@@ -254,6 +254,10 @@ type Store struct {
 	// is read or written so a brief is parsed once while the app runs.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
+	// held is the briefs Publish is sending, which take no act, see
+	// Hold. It is kept only in memory: a send cut off by a quit is no
+	// send in hand when the app starts again.
+	held map[string]bool
 	// log is the decision log, see decisions.go.
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.

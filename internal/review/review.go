@@ -422,9 +422,15 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 	if err != nil {
 		return err
 	}
-	if d, err = r.Store.Decisions().Append(d); err != nil {
+	logged, err := r.Store.Decisions().Append(d)
+	if err != nil {
+		// The line may be in the log though its flush failed, and the
+		// act is in the brief: the book is read from the log again, so
+		// Z takes back the act Tim saw, not the one before it, issue 233.
+		delete(r.books, d.Brief)
 		return err
 	}
+	d = logged
 	bk.done = append(bk.done, d)
 	if forgetsUndone(d.Act) {
 		bk.undone = nil
@@ -1080,6 +1086,7 @@ func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
+		delete(r.books, brief) // read again, see log
 		return Step{}, err
 	}
 	bk.undone = bk.undone[:len(bk.undone)-1]
@@ -1100,6 +1107,7 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
+		delete(r.books, brief) // read again, see log
 		return Step{}, err
 	}
 	bk.done = slices.Delete(bk.done, i, i+1)
