@@ -117,9 +117,9 @@ export interface Budget {
   budget_micros: number;
 }
 
-// The keys, see internal/keys: the five of the spec and the sign-in that
-// posts on X.
-export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit" | "x-posting";
+// The keys, see internal/keys: the five of the spec, the sign-in that
+// posts on X and the signer that casts on Farcaster.
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit" | "x-posting" | "farcaster-signer";
 
 // One of the keys, never with the key itself: only whether it is there,
 // in its file or the environment, see internal/keys. A key the app makes
@@ -1164,9 +1164,9 @@ export interface Preview {
   step: Step;
   link: string;
   // The places Publish sends it to, as Settings switches them.
-  // X is posted to as well, once the email went out, while it is
-  // switched on and connected.
-  places: { kit: boolean; substack: boolean; x: boolean };
+  // X and Farcaster are posted to as well, once the email went out,
+  // while each is switched on and set up.
+  places: { kit: boolean; substack: boolean; x: boolean; farcaster: boolean };
   // How the brief's thread on each social network stands, once the
   // email is on its way or out.
   threads: PreviewThread[];

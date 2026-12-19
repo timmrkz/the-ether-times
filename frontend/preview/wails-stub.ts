@@ -146,6 +146,7 @@ const keyList = [
     where: "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only",
   },
   { kind: "kit", title: "Kit API key", where: "app.kit.com, Settings, Developer, a V4 API key" },
+  { kind: "farcaster-signer", title: "Farcaster signer", where: "dev.neynar.com, your app, Agents and bots, the signer UUID of the account the brief is cast from" },
   {
     kind: "x-posting",
     title: "X posting",
@@ -182,6 +183,8 @@ const editorSettings = [
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
   { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", kind: "switch", group: "publish" },
+  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, Post again casts it", kind: "switch", group: "publish" },
+  { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
@@ -658,7 +661,7 @@ function stubPreview() {
     step: stubBrief.step,
     link: stubBrief.link,
     // The places Publish sends to, as Settings' tiles switch them.
-    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting") },
+    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting"), farcaster: stubOn("publish_farcaster") && keysSaved.has("neynar") && keysSaved.has("farcaster-signer") },
     threads: stubThreads(
       title,
       rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
@@ -1000,13 +1003,7 @@ const Answers = {
           (window as any).__redrafted = [args[0], args[1]];
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
-          // A story drafted from Queued or Rejected goes into the
-          // brief, not done, as EtherTimes.Redraft takes it in.
-          const group = stubGroup(st);
-          if (group === "queued" || group === "left out") {
-            st.state = "brief";
-            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
-          }
+          // A story drafted stays in its list, as review.Work leaves it.
         });
       case "Research":
         return stubWorked(() => {
@@ -1014,11 +1011,6 @@ const Answers = {
           (window as any).__researched = args[0];
           st.drafts = stubDraftsOf(st.headline, "what research found");
           if (!st.mine) st.picked = 0;
-          const group = stubGroup(st);
-          if (group === "queued" || group === "left out") {
-            st.state = "brief";
-            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
-          }
         });
       case "Retitle":
         stubBrief.title = String(args[0]);
@@ -1081,11 +1073,10 @@ const Answers = {
         return null;
       case "Accept":
         return stubAct(() => {
+          // Done leaves the story in its list, as review.Accept does.
           const st = stubById(String(args[0]));
-          st.state = "accept";
           st.done = true;
-          if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
-          if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
+          if (stubGroup(st) === "brief") st.state = "accept";
         });
       case "TakeIn":
         return stubAct(() => {

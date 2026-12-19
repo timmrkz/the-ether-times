@@ -36,7 +36,7 @@
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, later, out, placeWords, publishWords, sendWords } from "../lib/brief";
+  import { failedStories, failing, later, out, placeWords, postWords, publishWords, sendWords, socialWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -53,7 +53,9 @@
   const link = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.link : (t?.link ?? ""));
   const gone = $derived(out(step, link));
   const busy = $derived(preview.publishing || preview.marking || reading);
-  const places = $derived(preview.now?.places ?? { kit: true, substack: false, x: false });
+  const places = $derived(preview.now?.places ?? { kit: true, substack: false, x: false, farcaster: false });
+  // The social networks the brief is posted on once its email went out.
+  const social = $derived(socialWords(places));
   // With Kit off and Substack on, Publish marks the brief sent, even an
   // earlier one whose day went by after its email was copied.
   const markOnly = $derived(!places.kit && places.substack);
@@ -66,11 +68,13 @@
   const thread = $derived(gone ? preview.thread : null);
   // A thread none of whose posts is out yet, a brief sent at a set time,
   // was never named in the box Publish asked in, so Post again asks
-  // first, as everything that goes out in Tim's name does.
+  // first, as everything that goes out in Tim's name does. Post again
+  // posts every thread left, so the box names them all.
   let askingPost = $state(false);
+  const left = $derived((preview.now?.threads ?? []).filter((t) => t.posts.some((p) => !p.posted)));
   async function postAgain() {
     if (!thread || thread.posting) return;
-    if (thread.posted > 0) {
+    if (left.every((t) => t.posts.some((p) => p.posted))) {
       void preview.postAgain();
       return;
     }
@@ -190,10 +194,9 @@
 {/if}
 
 {#if askingPost && thread}
-  <Confirm title="Post the brief on {thread.network}?" oncancel={() => (askingPost = false)}>
-    <p>
-      The brief goes on {thread.network}{xAccount ? ` as @${xAccount}` : ""}, a thread of {thread.total} posts. It cannot be taken back.
-    </p>
+  {@const words = postWords(left, xAccount)}
+  <Confirm title={words.title} oncancel={() => (askingPost = false)}>
+    <p>{words.text}</p>
     {#snippet actions()}
       <button onclick={() => (askingPost = false)}>Cancel</button>
       <button
@@ -221,14 +224,14 @@
            December 2026. -->
       <p>
         The app can't send on Substack or see the post go out. Once you've sent it there, Mark sent closes the brief and links it to the
-        post{places.x ? ", and posts it on X" : ""}.
+        post{social ? `, and posts it on ${social}` : ""}.
       </p>
     {:else}
       <p>To {placeWords(places)}. It can't be taken back.</p>
-      {#if places.x && scheduled}
+      {#if social && scheduled}
         <!-- Only Send now posts by itself, as Tim chose on 18 December
              2026: nothing runs on a timer. -->
-        <p>Sent at a set time, X waits for Post again.</p>
+        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} for Post again.</p>
       {/if}
     {/if}
     {#if checks.failed.length > 0}

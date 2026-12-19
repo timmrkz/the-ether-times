@@ -83,7 +83,7 @@ describe("Today", () => {
     expect(stepTo(walked(t, "queued"), "c", 1)).toBe("c");
   });
 
-  test("J and K go on from where a story drafted into the brief stood in its list", () => {
+  test("J and K go on from where a story an act took out of its list stood", () => {
     const rows = walked(today([], ["a", "c", "d"], []), "queued");
     const stood = ["a", "b", "c", "d"];
     expect(stepTo(rows, "b", 1, stood)).toBe("c");
@@ -93,6 +93,22 @@ describe("Today", () => {
     expect(stepTo(rows, "z", -1, ["z", ...stood])).toBe("a");
     // One that was never in the list starts at an end, as before.
     expect(stepTo(rows, "b", 1)).toBe("a");
+  });
+
+  test("J and K go on from where a story Done, Research or Draft moved up its list stood", () => {
+    // d moved over b and c, under a, the story done.
+    const rows = walked(today([], ["a", "d", "b", "c"], []), "queued");
+    const stood = ["a", "b", "c", "d"];
+    expect(stepTo(rows, "d", -1, stood)).toBe("c");
+    expect(stepTo(rows, "c", 1, stood)).toBe("d");
+    // J from the foot of the list as it stood goes on to the nearest the
+    // other way, not round to the top.
+    expect(stepTo(rows, "d", 1, stood)).toBe("c");
+    // With no list as it stood, J goes by the list as it is.
+    expect(stepTo(rows, "d", 1)).toBe("b");
+    // A story the press left where it was, at the foot, goes round to
+    // the top, as J always does there.
+    expect(stepTo(walked(today([], ["a", "b", "c"], []), "queued"), "c", 1, ["a", "b", "c"])).toBe("a");
   });
 
   // The search looks in everything a story says, a word typed at a time

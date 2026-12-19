@@ -121,6 +121,12 @@ try {
   const xTile = page.locator(".place", { has: page.getByRole("switch", { name: "Publish to X", exact: true }) });
   expect((await xTile.getByRole("switch").getAttribute("aria-checked")) === "true", "X's tile is not switched on");
   expect((await xTile.textContent()).includes("Needs connecting, under Keys"), "X's tile does not say it needs connecting");
+  // Farcaster is a tile of its own, switched off until Tim has the
+  // account, as he asked on 19 December 2026, with its channel on it.
+  const fcTile = page.locator(".place", { has: page.getByRole("switch", { name: "Publish to Farcaster", exact: true }) });
+  expect((await fcTile.getByRole("switch").getAttribute("aria-checked")) === "false", "Farcaster's tile is switched on at first");
+  expect((await fcTile.textContent()).includes("Needs the Neynar key and its signer, under Keys"), "Farcaster's tile does not say what it needs");
+  expect((await fcTile.getByRole("textbox", { name: "Channel on Farcaster" }).inputValue()) === "ethereum", "Farcaster's channel is not /ethereum at first");
   await kit.click();
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_kit" && c.args?.[1] === "false" && !c.failed));
   await substack.click();

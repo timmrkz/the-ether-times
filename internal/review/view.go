@@ -678,9 +678,10 @@ func (r *Review) EmailLink(brief, link string) (string, error) {
 type Places struct {
 	Kit      bool `json:"kit"`
 	Substack bool `json:"substack"`
-	// X is posted to as well, once the email went out. Review knows the
-	// switch alone, and the app whether X is connected.
-	X bool `json:"x"`
+	// X and Farcaster are posted to as well, once the email went out.
+	// Review knows the switch alone, and the app whether each is set up.
+	X         bool `json:"x"`
+	Farcaster bool `json:"farcaster"`
 }
 
 // Preview says how Preview shows brief.
@@ -695,7 +696,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	}
 	var places Places
 	r.Store.Read(func(d *store.Data) {
-		places = Places{Kit: d.On(store.PublishKit), Substack: d.On(store.PublishSubstack), X: d.On(store.PublishX)}
+		places = Places{Kit: d.On(store.PublishKit), Substack: d.On(store.PublishSubstack), X: d.On(store.PublishX), Farcaster: d.On(store.PublishFarcaster)}
 	})
 	if b.Out() && b.Sent != nil {
 		// What went out, as it went: no checks, and no other version.

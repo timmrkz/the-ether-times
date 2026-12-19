@@ -10,7 +10,7 @@
 // shows what Go sends and decides nothing of its own.
 //
 // The acts are adding and removing a story of the user's own, accept,
-// reject, move, place and note a story, pick a draft, word it by hand,
+// reject, move, place and note a story, Research or Draft pressed, Work, pick a draft, word it by hand,
 // ask for a redraft and retitle the brief, each logged with what the
 // model proposed, and the app's own acts after a Collect, a data story
 // and a story that can wait queued and one taken out of Queued a week
@@ -22,7 +22,8 @@
 // of its note, and it is taken back when it is left empty, Leave. The
 // rule of the order is stories.Order, only adding on top and taking
 // out, and a story moved into Queued or Rejected goes on top of it,
-// arrived. See
+// arrived. Done, Research and Draft put a story under the stories done
+// or worked on in its list, under. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
@@ -148,9 +149,15 @@ type mark struct {
 	// Done is the story's mark of Tim's own, see store.Story.Done, kept
 	// beside every State. A line written before it had none: there
 	// StateAccept alone was done.
-	Done *bool   `json:"done,omitempty"`
-	At   *int    `json:"at,omitempty"`
-	Note *string `json:"note,omitempty"`
+	Done *bool `json:"done,omitempty"`
+	// Worked is Research or Draft pressed on the story, see
+	// store.Story.Worked.
+	Worked *bool `json:"worked,omitempty"`
+	// Finished is the drafts of a press landing, see
+	// store.Story.Finished.
+	Finished *bool   `json:"finished,omitempty"`
+	At       *int    `json:"at,omitempty"`
+	Note     *string `json:"note,omitempty"`
 	// The drafts: the round shown, the draft picked, whether Tim's own
 	// wording goes in instead, and his wording.
 	Round  *int      `json:"round,omitempty"`
@@ -168,7 +175,8 @@ type mark struct {
 	// left it.
 	Hand *handMark `json:"hand,omitempty"`
 	// Into is the order of the list outside the brief an act moved the
-	// story into, which puts it on top, see arrived. A line written
+	// story into, which puts it on top, see arrived, or placed it in,
+	// under the stories done or worked on, see under. A line written
 	// before 17 December 2026 has none.
 	Into *handMark `json:"into,omitempty"`
 	// Split is an item taken out of a story into the story the act
@@ -305,6 +313,12 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Done != nil {
 		s.Done = *m.Done
+	}
+	if m.Worked != nil {
+		s.Worked = *m.Worked
+	}
+	if m.Finished != nil {
+		s.Finished = *m.Finished
 	}
 	if m.Note != nil {
 		s.Note = *m.Note
@@ -450,19 +464,26 @@ func forgetsUndone(act string) bool { return !appAct(act) }
 // appAct says the act is the app's own, not Tim's.
 func appAct(act string) bool { return act == store.ActAutoQueue || act == store.ActAutoUnqueue }
 
-// Accept marks the story done, in the brief, where its rank puts it. A
-// story the judge did not propose or Tim rejected is logged as a pull
-// in, since the source behind a missed story counts double, see missed.
+// Accept marks the story done and leaves it in its list, Brief, Queued
+// or Rejected, since Done is Tim's own mark and says nothing of where a
+// story goes, as he chose on 19 December 2026. It puts the story under
+// the lowest story marked done in its list, or on top of the list when
+// none is, so the stories done stand first in the order he marked them,
+// see under. A story done before keeps its place.
 func (r *Review) Accept(brief, id string) error {
-	act := store.ActAccept
-	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		if missed(*s) {
-			act = store.ActPullIn
-		}
+	return r.act(brief, id, ptr(store.ActAccept), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := stand(b, s)
-		s.Done, s.State = true, store.StateAccept
-		stories.Order(b)
-		return before, stand(b, s), nil
+		var was, now *handMark
+		if !s.Done {
+			was, now = under(b, s, done)
+		}
+		s.Done = true
+		if stories.InBrief(*s) {
+			s.State = store.StateAccept
+		}
+		after := stand(b, s)
+		before.Into, after.Into = was, now
+		return before, after, nil
 	})
 }
 
@@ -487,9 +508,9 @@ func (r *Review) TakeIn(brief, id string) error {
 	})
 }
 
-// takeIn puts the story into the brief, keeping its Done, the one way A, a drop
-// on Brief's tab and a Draft on a story outside the brief take one in,
-// and says whether it was missed, a pull in.
+// takeIn puts the story into the brief, keeping its Done, as A and a
+// drop on Brief's tab take one in, and says whether it was missed, a
+// pull in.
 func takeIn(b *store.Brief, s *store.Story) (pulled bool) {
 	pulled = missed(*s)
 	s.State = store.StateBrief
@@ -504,26 +525,34 @@ func missed(s store.Story) bool {
 	return s.State == store.StateReject || s.State == "" && !stories.Proposed(s)
 }
 
-// DraftTakesIn takes a story in Queued or Rejected into the brief, as
-// TakeIn does, when Tim presses Draft on it, since a story he
-// drafts is one he means to run, as he asked on 15 December 2026, and
-// says whether it moved. Its drafts fill in there, see Redrafted. A story
-// in the brief stays where it stands, and nothing is logged for it.
-func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
-	act := store.ActTakeIn
-	moved := false
-	err := r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+// Work is Research or Draft pressed on a story, and says whether it
+// changed anything. It marks the story worked on and leaves it in its
+// list, Brief, Queued or Rejected, as Tim chose on 19 December 2026,
+// when a press there stopped taking a story into the brief. It puts the
+// story under the lowest story done, finished or worked on in its list,
+// or on top of the list when none is, so what he worked on stands under
+// what he marked done, in the order he pressed, see under. Every press
+// does, a story finished before too, which is worked on again until its
+// new drafts land, see landed, as he asked the same day: work runs side
+// by side, so what finishes first must stand first. A story done keeps
+// its place.
+func (r *Review) Work(brief, id string) (bool, error) {
+	changed := false
+	err := r.act(brief, id, ptr(store.ActWork), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := stand(b, s)
-		if g := Group(*s); g != GroupQueued && g != GroupLeftOut {
+		if s.Done {
 			return before, before, nil
 		}
-		if takeIn(b, s) {
-			act = store.ActPullIn
-		}
-		moved = true
-		return before, stand(b, s), nil
+		before.Worked, before.Finished = ptr(s.Worked), ptr(s.Finished)
+		was, now := under(b, s, worked)
+		s.Worked, s.Finished = true, false
+		after := stand(b, s)
+		after.Worked, after.Finished = ptr(true), ptr(false)
+		before.Into, after.Into = was, now
+		changed = true
+		return before, after, nil
 	})
-	return moved, err
+	return changed, err
 }
 
 // Queue puts the story in Queued, out of the brief, as Q, the Queue
@@ -995,7 +1024,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue:
+		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActWork:
 		return true
 	}
 	return false
@@ -1244,6 +1273,76 @@ func arrived(b *store.Brief, id, from string, hands map[string][]string, before,
 	before.Into = &handMark{Group: g, Order: hands[g]}
 	after.Into = &handMark{Group: g, Order: order}
 	return before, after
+}
+
+// done says Tim marked the story done, finished that he did or that the
+// drafts of a Research or Draft he pressed landed, and worked that he
+// did either or pressed Research or Draft on it: what Done, the drafts
+// landing and Work put a story under, see under.
+func done(s store.Story) bool     { return s.Done }
+func finished(s store.Story) bool { return s.Done || s.Finished }
+func worked(s store.Story) bool   { return s.Done || s.Worked || s.Finished }
+
+// landed puts a story Tim pressed Research or Draft on under the lowest
+// story done or finished in its list, once the drafts of that press
+// land, as he asked on 19 December 2026: work runs side by side, so what
+// finishes first stands first, over the stories still worked on. It
+// keeps that in the marks of the act that shows the drafts, so Z takes
+// the place back with them. A story done keeps its place, and so does
+// one he never pressed, taken in and drafted by itself, and one whose
+// drafts landed already, since the press that started them.
+func landed(b *store.Brief, s *store.Story, before, after *mark) {
+	if !s.Worked || s.Done || s.Finished {
+		return
+	}
+	before.At = ptr(place(b, s.ID))
+	before.Into, after.Into = under(b, s, finished)
+	s.Finished = true
+	after.At = ptr(place(b, s.ID))
+	before.Finished, after.Finished = ptr(false), ptr(true)
+}
+
+// under puts the story s under the lowest story of its list that over
+// says, or on top of the list when none does, as Done, Research and
+// Draft put a story, so the stories Tim marked done stand first and the
+// ones he worked on under them, each in the order he pressed, in every
+// list alike, as he asked on 19 December 2026. Only the press moves a
+// story: a drag after it stands. In the brief it moves in the brief's
+// order, which the act's At marks. In Queued and Rejected it moves in
+// the list's hand order, which it gives back as it was and as it is, for
+// the act's Into: Queued keeps its whole order, see listed. Rejected
+// keeps only the stories Tim moved or pressed there, over the rest in
+// the judge's order, so it looks for the lowest among those alone: a
+// story done that the app put back there by its score stays where its
+// score puts it, and pins no story over it into the hand order.
+func under(b *store.Brief, s *store.Story, over func(store.Story) bool) (was, now *handMark) {
+	g := Group(*s)
+	var list []string
+	switch g {
+	case GroupBrief:
+		list = slices.Clone(b.Order)
+	case GroupQueued:
+		list = listIDs(listed(b, g))
+	case GroupLeftOut:
+		list = slices.Clone(b.Hand[g])
+	default:
+		return nil, nil
+	}
+	list = slices.DeleteFunc(list, func(id string) bool { return id == s.ID })
+	at := 0
+	for i, id := range list {
+		if o, err := story(b, id); err == nil && over(*o) {
+			at = i + 1
+		}
+	}
+	list = slices.Insert(list, at, s.ID)
+	if g == GroupBrief {
+		b.Order = list
+		return nil, nil
+	}
+	was = &handMark{Group: g, Order: slices.Clone(b.Hand[g])}
+	setHand(b, g, list)
+	return was, &handMark{Group: g, Order: list}
 }
 
 // cloneHands is a copy of hands that changes to b leave as it is.

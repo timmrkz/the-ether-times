@@ -168,16 +168,19 @@ type Angle struct{ Key, Says, Numbers string }
 // for what the items can say: asked why it happens now, the model made
 // causes up, "Complexity drives Convex adoption", report of 17 December
 // 2026, and asked how a dashboard's number works, it explained the
-// product and left the number out.
+// product and left the number out. An angle names no span of its own,
+// a week, 30 days or a year: a finding tells one, and drafts asked for
+// another told a fall and a rise of the same thing, report of 18
+// December 2026.
 var Angles = []Angle{
 	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what"},
 	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is"},
 	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record"},
-	{"fact", "the one fact or number of the items that tells it best, and the facts around it", "how rare a move this large is, or else the number against 30 days before, as the finding states"},
+	{"fact", "the one fact or number of the items that tells it best, and the facts around it", "how rare a move this large is, or else the number against the one span before it the finding states"},
 	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do"},
-	{"before", "how it differs from what there was before", "the number against a year before, or its rank a week before, as the finding states"},
+	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states"},
 	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it"},
-	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against a year before"},
+	{"next", "what comes next and when, only as far as the items say", "where it stands on the board the finding names, or else against its record"},
 }
 
 // forNumbers is angles as a data story is told from them: each says
@@ -343,9 +346,11 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	var user strings.Builder
 	// What gives way when the ask is too big for the model as it is
 	// loaded, see fit: the pages the note links to first, then Tim's
-	// blurbs, the oldest first. Never the note, the story's items or
-	// research, or the drafts before.
+	// blurbs, the oldest first, and last what numbersText lets give way
+	// of a researched story's findings. Never the note, the story's items
+	// or research, or the drafts before.
 	var pagesRead, blurbsRead yield
+	var numbersRead []yield
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
 		blurbsRead = yield{text: blurbs, lines: true}
@@ -359,7 +364,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		// the pages it links to and what research found are its sources.
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n"))
 	} else {
-		user.WriteString(sourcesText(s, items, names))
+		text, rest := sourcesText(s, items, names)
+		numbersRead = rest
+		user.WriteString(text)
 		if DataStory(s, items) {
 			user.WriteString(numbersRule)
 			angles = forNumbers(angles)
@@ -367,7 +374,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{blurbsRead}}
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...)}
 	}
 	if len(pages) > 0 {
 		var read strings.Builder
@@ -407,7 +414,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}, last: last}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
