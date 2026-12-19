@@ -559,16 +559,30 @@ func (s *Store) Briefs() ([]string, error) {
 	return s.briefIDs()
 }
 
+// briefIDs lists the folders that hold a brief's file. A folder without
+// one is no brief: the app quit between making it and writing into it,
+// and the next brief of its day is written into it, issue 232.
 func (s *Store) briefIDs() ([]string, error) {
-	entries, err := afero.ReadDir(s.files, filepath.Join(s.dir, BriefsDir))
+	dir := filepath.Join(s.dir, BriefsDir)
+	entries, err := afero.ReadDir(s.files, dir)
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
 	for _, e := range entries {
-		if e.IsDir() && briefID.MatchString(e.Name()) {
-			ids = append(ids, e.Name())
+		if !e.IsDir() || !briefID.MatchString(e.Name()) {
+			continue
 		}
+		if _, ok := s.index[e.Name()]; !ok {
+			has, err := afero.Exists(s.files, filepath.Join(dir, e.Name(), BriefFile))
+			if err != nil {
+				return nil, err
+			}
+			if !has {
+				continue
+			}
+		}
+		ids = append(ids, e.Name())
 	}
 	// A date sorts by its text. A second brief of a day, -2, after the
 	// first, which has no number.
@@ -828,6 +842,9 @@ type briefIndex struct {
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
+	// briefed are the items of each story in the brief, Brief.Order,
+	// whether it went out or not.
+	briefed [][]string
 	// judged are the stories the judge scored or grouping set aside, in
 	// any brief.
 	judged []judgedRef
@@ -848,23 +865,29 @@ type itemRef struct {
 	id     string
 	source int64
 	at     time.Time
-	// kind is the kind of place of a finding, see Item.Place.
-	kind string
+	// kind is the kind of place of a finding, see Item.Place, and place
+	// the place itself.
+	kind, place string
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place})
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere || st.Aside {
 			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
 		}
 	}
-	for _, st := range b.Ran() {
-		x.sent = append(x.sent, slices.Clone(st.Items))
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			x.briefed = append(x.briefed, slices.Clone(st.Items))
+		}
+	}
+	if b.Out() {
+		x.sent = x.briefed
 	}
 	if s.index == nil {
 		s.index = map[string]*briefIndex{}
@@ -923,8 +946,7 @@ const FirstWindow = 24 * time.Hour
 // it has not started going out and its day is not over, see Brief.Over,
 // or else a new one, whose window starts where the last one's ended, or
 // FirstWindow before now for the first. A new brief starts with the
-// stories queued in the one before, and those it took in when it never
-// went out, see carryQueued.
+// stories queued in the one before, see carryQueued.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 	b, _, err := s.BriefToCollect(now)
 	return b, err
@@ -958,33 +980,19 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 
 // carryQueued starts next with the stories queued in last, whole: the
 // items they have, the note, the drafts, the draft picked and Tim's own
-// wording, each still queued, in Queued's order. When last never went
-// out, its day over, the stories it took in were sent to nobody, so
-// they come too, queued on top of Queued in the brief's order, done
-// where they were done: Tim takes in again what still counts, and
-// nothing reaches the new brief without his hand, see Brief.Over. A
-// brief whose email was copied for Substack may have gone out there
-// before the app heard of it, so its stories stay with it, never sent
-// twice: Mark sent, or the next Collect's look at the feed, settles it
-// on its own day. The same news keeps one story ID
-// across briefs, so grouping joins the new items of a queued story's
-// news to it. Only the store writes it, as it starts next: nothing above
-// it knows a story came from the brief before, as Tim asked on 14
-// December 2026, see
+// wording, each still queued, in Queued's order. The stories last took
+// in stay in it, whether it went out or not: what was in the brief on
+// its day is what counts, as Tim chose on 19 December 2026 after Kit
+// refused the brief of the 17th and its stories came back the next day.
+// The same news keeps one story ID across briefs, so grouping joins the
+// new items of a queued story's news to it. Only the store writes it,
+// as it starts next: nothing above it knows a story came from the brief
+// before, as Tim asked on 14 December 2026, see
 // docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
 func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
-	var unsent []string
-	if !last.Out() && last.Step != StepEmailCopied {
-		unsent = last.Order
-	}
 	for _, st := range last.Stories {
-		if slices.Contains(unsent, st.ID) {
-			// Done stays: a story done in the brief is StateAccept,
-			// which fill made Done as the brief was read, see keepDone.
-			st.State = StateQueued
-		}
 		if st.State != StateQueued {
 			continue
 		}
@@ -1010,13 +1018,7 @@ func carryQueued(last, next *Brief) {
 		}
 	}
 	next.Stories = append(next.Stories, queued...)
-	hand := slices.Clone(unsent)
-	for _, id := range last.Hand[StateQueued] {
-		if !slices.Contains(unsent, id) {
-			hand = append(hand, id)
-		}
-	}
-	if len(hand) > 0 {
+	if hand := slices.Clone(last.Hand[StateQueued]); len(hand) > 0 {
 		if next.Hand == nil {
 			next.Hand = map[string][]string{}
 		}
@@ -1049,6 +1051,62 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 		fn(x)
 	}
 	return nil
+}
+
+// Carried is how many briefs a finding of a dashboard is news in: one
+// no brief ran is offered again in the briefs after its own, in Carried
+// briefs at most, the one it came in counted, see collect's carry, and
+// a new number of a place a brief ran is no news in the Carried briefs
+// after it, see RanPlaces. Tim asked for 5 briefs rather than 7 on 19
+// December 2026: a number goes stale, and one in a brief is reported.
+const Carried = 5
+
+// RanPlaces is the places, Item.Place, of the findings in the stories
+// of the back briefs before the brief id, Brief.Order, or of the last
+// back briefs when there is no brief id. A brief that did not go out
+// counts as one that did: what was in the brief on its day is what
+// matters, not whether a mail service sent it, as Tim said on 19
+// December 2026 of the brief of the 17th that Kit refused. From their
+// index, so it costs one read of each brief the first time and none
+// after.
+func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return nil, err
+	}
+	at := slices.Index(ids, id)
+	if at < 0 {
+		at = len(ids)
+	}
+	ran := map[string]bool{}
+	for _, other := range ids[max(0, at-back):at] {
+		x, ok := s.index[other]
+		if !ok {
+			if _, err := s.readBrief(other); err != nil {
+				return nil, err
+			}
+			x = s.index[other]
+		}
+		if len(x.briefed) == 0 {
+			continue
+		}
+		places := make(map[string]string, len(x.items))
+		for _, it := range x.items {
+			if it.place != "" {
+				places[it.id] = it.place
+			}
+		}
+		for _, story := range x.briefed {
+			for _, item := range story {
+				if place := places[item]; place != "" {
+					ran[place] = true
+				}
+			}
+		}
+	}
+	return ran, nil
 }
 
 // OutBefore counts the briefs before the brief id that went out, from

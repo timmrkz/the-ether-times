@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -91,7 +94,7 @@ func TestAListThatStaysMissingGivesUp(t *testing.T) {
 	var w waits
 	src := &Source{URL: srv.URL, Client: srv.Client(), Wait: w.wait}
 	_, err := src.Fetch(context.Background())
-	if err == nil || err.Error() != "the channel list answered 404 Not Found" {
+	if err == nil || err.Error() != "GitHub answered 404 Not Found" {
 		t.Errorf("got %v", err)
 	}
 	if n := asked.Load(); n != 4 {
@@ -128,7 +131,7 @@ func TestACheckCalledOffStopsWaiting(t *testing.T) {
 	missing := &missingThenOff{cancel: cancel}
 	src := &Source{URL: "https://example.com/channels.json", Client: &http.Client{Transport: missing}, Wait: never}
 	_, err := src.Fetch(ctx)
-	if err == nil || err.Error() != "the channel list answered 404 Not Found" {
+	if err == nil || err.Error() != "GitHub answered 404 Not Found" {
 		t.Errorf("got %v, not the list's 404 from the wait", err)
 	}
 	if n := missing.asked.Load(); n != 1 {
@@ -347,7 +350,7 @@ func TestWithNoCopiesTheListIsRead(t *testing.T) {
 		t.Errorf("got %+v", got.Channels)
 	}
 	r.set("/channels.json", nil)
-	if _, err := copiesOf(srv).Fetch(context.Background()); err == nil || err.Error() != "the channel list answered 404 Not Found" {
+	if _, err := copiesOf(srv).Fetch(context.Background()); err == nil || err.Error() != "GitHub answered 404 Not Found" {
 		t.Errorf("with nothing there, got %v", err)
 	}
 	if n := r.asks("/channels.json"); n != 1+4 {
@@ -584,4 +587,192 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// With the channels named by the app, each build is read from its own
+// entry and the channel list is never asked. A channel with no entry yet
+// is left out, one whose entry cannot be read is left out of this look,
+// and the followed channel's has to be read, since what is installed is
+// decided by it.
+func TestTheBuildsAreReadFromTheirEntries(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	for _, b := range []Build{
+		build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main")),
+		build(t, key, "pr-20", "0.3.0-pr20.1", "https://example.com/20.zip", appZip(t, "20")),
+	} {
+		r.set("/channel-"+b.Channel+".json", mustJSON(t, b))
+	}
+	r.set("/channel-pr-22.json", []byte("{not json"))
+	all := true
+	var seen []string
+	src := &Source{
+		Entries:  srv.URL + "/",
+		Client:   srv.Client(),
+		Key:      key.Public().(ed25519.PublicKey),
+		Channels: func() ([]string, bool) { return []string{"main", "pr-20", "pr-21", "pr-22"}, all },
+		Picked:   func() string { return "pr-20" },
+		Seen: func(l List) {
+			seen = nil
+			for _, b := range l.Channels {
+				seen = append(seen, b.Channel)
+			}
+		},
+	}
+	rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel == nil || rel.Version != "0.3.0-pr20.1" {
+		t.Fatalf("offered %+v, not the followed channel's entry", rel)
+	}
+	if !slices.Equal(seen, []string{"main", "pr-20"}) {
+		t.Errorf("listed %v, want main and pr-20: pr-21 has no build, pr-22's entry is no build", seen)
+	}
+	if n := r.asks("/channels.json") + r.asks("/channels-a.json") + r.asks("/channels-b.json"); n != 0 {
+		t.Errorf("the channel list was read %d times", n)
+	}
+
+	// A followed channel with no build yet offers nothing.
+	src.Picked = func() string { return "pr-21" }
+	if rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"}); err != nil || rel != nil {
+		t.Errorf("a channel with no build offered %+v, %v", rel, err)
+	}
+	// One whose entry cannot be read fails the look.
+	src.Picked = func() string { return "pr-22" }
+	if _, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"}); err == nil {
+		t.Error("a followed channel whose entry is no build was taken as none")
+	}
+	// The followed channel is read though the app did not name it.
+	src.Picked = func() string { return "pr-30" }
+	src.Channels = func() ([]string, bool) { return []string{"main"}, all }
+	_, _ = src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"})
+	if r.asks("/channel-pr-30.json") != 1 {
+		t.Error("the followed channel's entry was not read")
+	}
+}
+
+// The cache keeps only the builds of the channels there are, and only
+// once every entry was read: a look that missed one does not know whether
+// a kept build is still wanted.
+//
+// On the real disk: the cache is a folder among the user's caches, which
+// the source reads and writes with os, see cache.go.
+func TestTheCacheIsPrunedOnlyWhenEveryEntryWasRead(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	main := build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main"))
+	r.set("/channel-main.json", mustJSON(t, main))
+	r.set("/channel-pr-22.json", []byte("{not json"))
+	cache := t.TempDir()
+	gone := strings.Repeat("a", 64) + ".zip"
+	if err := os.WriteFile(filepath.Join(cache, gone), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chans := []string{"main", "pr-22"}
+	src := &Source{
+		Entries: srv.URL + "/", Client: srv.Client(), Cache: cache,
+		Channels: func() ([]string, bool) { return chans, true },
+	}
+	if _, err := src.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, gone)); err != nil {
+		t.Errorf("a look that could not read pr-22's entry pruned the cache: %v", err)
+	}
+	chans = []string{"main"}
+	if _, err := src.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, gone)); !os.IsNotExist(err) {
+		t.Errorf("the build of a channel that has gone was kept: %v", err)
+	}
+}
+
+// The publish workflow deletes an entry before it uploads the new one, so
+// a look in that moment finds none. The build the look before read stays,
+// on the page and to install, and the cache is left as it is. One whose
+// entry cannot be read stays the same way.
+//
+// On the real disk: the cache is a folder among the user's caches, which
+// the source reads and writes with os, see cache.go.
+func TestAnEntryBeingReplacedKeepsItsBuild(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	pr := build(t, key, "pr-20", "0.3.0-pr20.1", "https://example.com/20.zip", appZip(t, "20"))
+	main := build(t, key, "main", "0.3.0-main.1", "https://example.com/main.zip", appZip(t, "main"))
+	r.set("/channel-pr-20.json", mustJSON(t, pr))
+	r.set("/channel-main.json", mustJSON(t, main))
+	cache := t.TempDir()
+	kept := filepath.Join(cache, pr.SHA256+".zip")
+	if err := os.WriteFile(kept, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := &Source{
+		Entries: srv.URL + "/", Client: srv.Client(), Cache: cache,
+		Key:      key.Public().(ed25519.PublicKey),
+		Channels: func() ([]string, bool) { return []string{"main", "pr-20"}, true },
+		Picked:   func() string { return "pr-20" },
+	}
+	if _, err := src.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.set("/channel-pr-20.json", nil)
+	r.set("/channel-main.json", []byte("{not json"))
+	if err := os.Remove(kept); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(cache, strings.Repeat("c", 64)+".zip")
+	if err := os.WriteFile(gone, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr19.1"})
+	if err != nil || rel == nil || rel.Version != pr.Version {
+		t.Fatalf("while its entry is replaced, offered %+v, %v, not the build read before", rel, err)
+	}
+	list, _ := src.Fetch(context.Background())
+	if _, ok := list.Find("main"); !ok {
+		t.Error("main, whose entry could not be read, left the list")
+	}
+	if _, err := os.Stat(gone); err != nil {
+		t.Errorf("a look that kept a build pruned the cache: %v", err)
+	}
+}
+
+// An entry is a build of its own channel, no larger than a list, or it is
+// no build.
+func TestAnEntryIsABuildOfItsChannel(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	b := build(t, key, "pr-20", "0.3.0-pr20.1", "https://example.com/20.zip", appZip(t, "20"))
+	data := mustJSON(t, b)
+	if _, err := ParseEntry(data, "pr-20"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseEntry(data, "pr-21"); err == nil {
+		t.Error("the entry of pr-20 was taken as pr-21's")
+	}
+	if _, err := ParseEntry(append(data, make([]byte, MaxList)...), "pr-20"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("an entry larger than a list was read: %v", err)
+	}
+}
+
+func FuzzParseEntry(f *testing.F) {
+	f.Add([]byte(`{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+strings.Repeat("A", 86)+`=="}`), "main")
+	f.Add([]byte(`{"channel":"pr-3"}`), "pr-3")
+	f.Add([]byte(`{}`), "main")
+	f.Fuzz(func(t *testing.T, data []byte, channel string) {
+		b, err := ParseEntry(data, channel)
+		if err != nil {
+			return
+		}
+		// Whatever was taken is a build of the channel asked for, which
+		// a build that passes its own check names.
+		if b.Channel != channel || b.Check() != nil {
+			t.Fatalf("took %+v as the entry of %q", b, channel)
+		}
+	})
 }

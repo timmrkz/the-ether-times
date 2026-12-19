@@ -708,6 +708,8 @@ export interface UpdateChannel {
   // A pull request that no longer merges into main. Its build can still
   // be installed.
   conflict: boolean;
+  // From GitHub, a channel with no build published yet.
+  noBuild?: boolean;
 }
 
 export interface UpdateState {

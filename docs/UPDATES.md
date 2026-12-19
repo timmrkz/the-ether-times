@@ -643,6 +643,28 @@ does, see [PACKAGING.md](PACKAGING.md).
 
 ### How the app knows the pull requests
 
+The app no longer reads the channel list. It asks GitHub's API which
+pull requests are open, as Build on this Mac does, see below, and reads
+the build of main and of each open pull request of this repository's own
+branches from that build's own entry, `channel-<channel>.json`, a file of
+the release called `dev`, through github.com's downloads, which take no
+token and count against no limit of the API. A pull request whose entry
+is not there has no build yet, and its name in the list says so, **PR
+#N, no build yet**. Followed, the page never calls it up to date: it
+says No build yet, or with the GitHub token that its first build is
+being built, or failed, and its first build comes in by itself. The
+publish workflow deletes an entry before it uploads the new one, since
+GitHub cannot replace a file in one step, so a look that finds no entry
+of a channel it read a build of the look before keeps that build, and so
+does one whose entry could not be read. The entry of the channel
+followed with no build kept has to be read, or the look fails, since
+what is installed is decided by it. The cache keeps the builds of the
+channels there are, and is pruned only after a look that read every
+entry, see `fetchEntries` in `updates/source.go` and
+[the decision record](decisions/2026-12-18-the-app-asks-github.md). The
+workflow still writes the list below for the builds made before, until
+the user has a build that reads the entries.
+
 The channel list is one small public file, a file of the release called
 `dev` in this repository, kept at two fixed web addresses as two copies:
 
@@ -743,13 +765,13 @@ GitHub's API whether a newer commit is being built, see below:
   says which became of it. Without them the page called a merged pull
   request closed. One the list names in neither, because it ended long
   ago or GitHub could not be read, is said to be not open any more.
-  With the GitHub token in Settings, the app asks GitHub itself on every
-  look what became of each pull request the page lists and of the one
-  followed, `State` in `updates/github`, so a merged or closed one leaves
-  the page and says which at once, and a pull request in conflict says
-  so, whatever the list, written once a build ends, says yet. What
-  GitHub cannot say the list says. See
-  [the decision record](decisions/2026-12-18-the-app-asks-github.md).
+  The app reads the list no more. With the GitHub token in Settings, it
+  asks GitHub itself on every look what became of each pull request the
+  page lists and of the one followed, `State` in `updates/github`, so a
+  merged or closed one leaves the page and says which at once, and a
+  pull request in conflict says so. With no token, no pull request says
+  it conflicts, and one that has gone is said to be not open any more.
+  See [the decision record](decisions/2026-12-18-the-app-asks-github.md).
 - **The channel followed is read from its own entry too.** A build and
   its entry, `channel-<channel>.json`, are uploaded one after the other,
   and the list is written from the entries only after that, in a job
@@ -842,7 +864,7 @@ GitHub's API whether a newer commit is being built, see below:
    from the terminal.
 3. **The user picks a pull request** in the list on the Updates page. Updates is the last row of
    the sidebar, and it names the pull request or branch of the build running. The app reads the
-   channel list, downloads its build with the rule filling along the foot of the Check button,
+   build's entry, downloads its build with the rule filling along the foot of the Check button,
    checks it against the key, and says it is ready. Updates on the rail
    wears the pulse while it works, as the page's line does, and a dot in the accent once the build is ready. The user clicks **Relaunch**, and the app comes back as that pull
    request. The sidebar says `PR #N`, and the page gives the whole
@@ -850,14 +872,14 @@ GitHub's API whether a newer commit is being built, see below:
 4. **Claude pushes to that pull request.** Once GitHub starts its build,
    the app hears it from GitHub with the token in Settings, and the page
    says a newer commit is being built, naming it, the next time it looks. A few minutes later the workflow
-   has built `0.3.0-prN.e4f5a6b`, signed it, and put it in the channel list.
+   has built `0.3.0-prN.e4f5a6b`, signed it, and put up its entry.
    The app looks by itself the moment it starts and every minute after,
    and every twenty seconds while a commit is being built, so the build
    is found soon after it lands. It looked every ten minutes, and heard
    of a push only at that look, so a build could wait up to ten minutes
    on GitHub before the app saw it. It downloads it quietly and puts
    the dot on Updates. One click,
-   one restart. **Check** looks at once, and reads the channel list again
+   one restart. **Check** looks at once, and reads the entries again
    first, whatever else is going on, so a pull request whose first build
    has just been published is on the list the moment Check is clicked. It
    used to wait for a check already running, a download among them.
@@ -890,18 +912,19 @@ GitHub's API whether a newer commit is being built, see below:
    A build is never downloaded twice at once. A kept build is used only
    while it still hashes to what the list says, and the updater checks it
    again, checksum and signature, as it checks a download.
-6. **The pull request is merged.** Its channel goes from the list, and an app still on
-   it downloads nothing. The page says **PR #N is merged** after the
+6. **The pull request is merged.** GitHub's API no longer names it open,
+   and an app still on it downloads nothing. The page says **PR #N is merged** after the
    warning triangle, the list names it, merged, in the colour of a warning, and nothing
    downloads until another channel is picked. One closed without a merge
-   says **PR #N is closed** in red, and one the list says neither of
-   says **PR #N is not open**, in the colour of a warning. The build kept for it is
-   removed the next time the list is read, and so is any build a newer
-   push has replaced: nothing is kept that the list does not name. It
+   says **PR #N is closed** in red, and one GitHub was not asked about,
+   with no token, says **PR #N is not open**, in the colour of a warning.
+   The build kept for it is removed after the next look that read every
+   entry, and so is any build a newer push has replaced: nothing is kept
+   that no entry names. It
    used to follow main by itself, and the user, meaning to pick another pull
    request, watched main download without having asked for it.
-   The page says so whenever the list does, whatever the last check
-   said: the channel being gone and the line under the build are one
+   The page says so whenever the channels read do, whatever the last
+   check said: the channel being gone and the line under the build are one
    thing in the state, see `settle` in `cmd/ethertimes-app/updates.go`.
    Reading the list for the page, without checking, once marked the pull
    request closed in the list while the line under it still said Not
@@ -1028,9 +1051,8 @@ channel's newest commit by itself, holds it ready and offers
   address 60 calls an hour, so the answer is used again for two minutes.
   A token GitHub refuses is left out and the API asked with none. Whether
   each pull request conflicts, and whether one that has gone was merged
-  or closed, GitHub says too, see above, and the channel list, read
-  beside it, says it only where GitHub has not. Update from GitHub lists
-  the channel list as it always did.
+  or closed, GitHub says too, see above. Update from GitHub lists the
+  same pull requests, those with a build published.
 - **It builds only this repository's own commits.** A pull request from
   a fork has a `refs/pull/N/head` too, so a pull request is built only
   when GitHub's API says its branch is in this repository, see
@@ -1079,8 +1101,9 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
 
 ## What is built
 
-- **The channel list and the source**, `updates/`: reads and checks the
-  list, picks the channel followed, and hands Wails' updater the build,
+- **The entries and the source**, `updates/`: reads and checks the
+  entries of the channels the app names, or the list a build before
+  them read, picks the channel followed, and hands Wails' updater the build,
   its checksum and its signature. A build with parts is put together
   from the running app's own files, the patches of a file it holds an
   older copy of, `patch.go`, and the pieces it lacks, `assemble.go`, and
@@ -1090,8 +1113,9 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   A channel that has gone is followed by nothing, never by main by
   itself. Every build downloads into the app's caches first and goes on
   to the end whoever still waits for it, so a channel picked again has
-  its build at once or on its way, and whatever the list stops naming is
-  removed each time it is read, unless it is still arriving.
+  its build at once or on its way, and whatever no entry names any more
+  is removed after a look that read every entry, unless it is still
+  arriving.
 - **The download and the swap**, Wails' `pkg/updater`,
   `cmd/ethertimes-app/install.go` and `trial.go`: Wails' updater
   downloads, checks the checksum and the signature and unpacks the

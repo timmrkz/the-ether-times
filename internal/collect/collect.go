@@ -630,9 +630,11 @@ type writer struct {
 
 // write keeps what src gave on its tries-th ask: its new items in the
 // brief, and its cursor and health in ethertimes.json. A read the
-// collection's stop cut short is not the source's failure and is not
-// kept at all, so the next collection asks it again from the same
-// cursor.
+// collection's stop cut short with an error is not the source's
+// failure and is not kept at all, so the next collection asks it again
+// from the same cursor. A reader that gives what it read before the
+// stop, with no error, as X gives the pages it paid for and its cursor
+// the posts it did not reach, is kept like any read.
 func (w *writer) write(ctx context.Context, src store.Source, r read, tries int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

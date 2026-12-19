@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { added, groupOf, madeSaid, offers, searchLine, sections, shownSearches, siteTyped, summary } from "./searches";
+import { actLabel, added, groupOf, madeSaid, offers, ownedByStory, searchLine, sections, shownSearches, siteTyped, summary } from "./searches";
+
+// The Searches screen as it is written, to hold how it labels its rows.
+const screen = (import.meta.glob("../screens/Searches.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[
+  "../screens/Searches.svelte"
+];
 
 const row = (r: Partial<SearchRow>): SearchRow => ({
   key: "s1",
@@ -129,5 +134,21 @@ describe("Searches", () => {
     expect(siteTyped("me@x.com")).toBe("");
     expect(siteTyped("https://user:pw@x.com")).toBe("");
     expect(siteTyped("a_b.com")).toBe("");
+  });
+
+  // The log names a pressed button by its label, so a label that held a
+  // story's search's words wrote the story's words into the log, issue
+  // 226. A story's search is named without them, and the screen labels
+  // every button of a row through actLabel and marks the words private
+  // through ownedByStory, never by hand.
+  test("a story's search is labelled and marked without its words, by the one rule", () => {
+    expect(actLabel("Pause", row({}))).toBe("Pause this search");
+    expect(actLabel("Remove", row({ way: "yours", words: "blob fees" }))).toBe("Remove blob fees");
+    expect(ownedByStory(row({}))).toBe(true);
+    expect(["like", "yours", "built", "home"].some((way) => ownedByStory(row({ way: way as SearchRow["way"] })))).toBe(false);
+    const labels = [...screen.matchAll(/aria-label=("[^"]*"|\{[^}]*\})/g)].map((m) => m[1]);
+    expect(labels.filter((l) => l.includes("r.words"))).toEqual([]);
+    expect(labels.filter((l) => l.includes("actLabel("))).toHaveLength(2);
+    expect(screen).not.toContain('r.way === "story"');
   });
 });

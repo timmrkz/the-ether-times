@@ -128,7 +128,7 @@ func TestTheFilesAreWrittenAndReadFromSeveralGoroutines(t *testing.T) {
 			for i := range each {
 				if err := s.Update(func(d *Data) error {
 					d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: fmt.Sprintf("@a%d_%d", g, i)})
-					return d.Spend(PaidX, 5000, c.now())
+					return d.Paid(PaidX, 5000, 0, c.now())
 				}); err != nil {
 					t.Error(err)
 				}
@@ -415,25 +415,30 @@ func TestABriefThatCannotBeReadIsStillGivenAsItIs(t *testing.T) {
 	}
 }
 
-func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
+// Money paid is counted whatever the budget says: a budget lowered
+// under what the month spent, then a call paid, shows every dollar,
+// issue 218. A new month starts from nothing.
+func TestMoneyPaidIsCountedPastTheBudget(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SetSetting(XBudget, json.RawMessage(`1`), c.now()); err != nil {
+		if err := d.Paid(PaidX, 30*Micros, 0, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 990_000, c.now()); err != nil {
+		if err := d.SetSetting(XBudget, json.RawMessage(`20`), c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 20_000, c.now()); !errors.Is(err, ErrOverBudget) {
-			t.Errorf("a call past the budget gave %v", err)
+		if err := d.Paid(PaidX, 5*Micros, 0, c.now()); err != nil {
+			t.Errorf("money paid past the budget was refused: %v", err)
 		}
-		if got := d.SpentIn(PaidX, c.now()); got != 990_000 {
-			t.Errorf("a refused call was counted: %d", got)
+		if got := d.SpentIn(PaidX, c.now()); got != 35*Micros {
+			t.Errorf("the month spent %d, want 35000000, every dollar paid", got)
 		}
-		// A new month starts from nothing.
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 20_000, next); err != nil {
-			t.Errorf("the next month refused a call: %v", err)
+		if err := d.Paid(PaidX, 20_000, 0, next); err != nil {
+			return err
+		}
+		if got := d.SpentIn(PaidX, next); got != 20_000 {
+			t.Errorf("the next month spent %d, want 20000", got)
 		}
 		return nil
 	})
@@ -447,17 +452,17 @@ func TestTheBudgetStopsWhatDoesNotFit(t *testing.T) {
 func TestWhatIsPaidOnceIsCountedApart(t *testing.T) {
 	s, _, c := open(t)
 	err := s.Update(func(d *Data) error {
-		if err := d.SpendOnce(PaidX, 10_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 10_000, 10_000, c.now()); err != nil {
 			return err
 		}
-		if err := d.Spend(PaidX, 5_000, c.now()); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, c.now()); err != nil {
 			return err
 		}
 		if spent, once := d.SpentIn(PaidX, c.now()), d.OnceIn(PaidX, c.now()); spent != 15_000 || once != 10_000 {
 			t.Errorf("spent %d, %d once, want 15000 and 10000", spent, once)
 		}
 		next := c.now().AddDate(0, 1, 0)
-		if err := d.Spend(PaidX, 5_000, next); err != nil {
+		if err := d.Paid(PaidX, 5_000, 0, next); err != nil {
 			return err
 		}
 		if once := d.OnceIn(PaidX, next); once != 0 {
@@ -572,13 +577,58 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 	}
 }
 
+// A brief folder left without its file, the app quit between making the
+// folder and writing into it, is no brief: Collect still opens the day's
+// brief, that day and days later, issue 232.
+func TestAFolderWithoutItsBriefIsNoBrief(t *testing.T) {
+	s, files, c := open(t)
+	// 17:00 UTC is 18:00 in Berlin, 9 December.
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.MkdirAll("/app/briefs/2026-12-10", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{first.ID}) {
+		t.Fatalf("the briefs are %v, want only %s, not the empty folder", ids, first.ID)
+	}
+	for _, at := range []struct {
+		now  time.Time
+		want string
+	}{
+		// The day of the empty folder, then two days later.
+		{time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC), "2026-12-10"},
+		{time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), "2026-12-12"},
+	} {
+		next, opened, err := s.BriefToCollect(at.now)
+		if err != nil {
+			t.Fatalf("Collect on %s failed: %v", at.want, err)
+		}
+		if !opened || next.ID != at.want {
+			t.Fatalf("Collect on %s gave %s, opened %v: want a new brief %s", at.want, next.ID, opened, at.want)
+		}
+		if _, err := s.Brief(next.ID); err != nil {
+			t.Fatalf("the brief %s Collect opened cannot be read: %v", next.ID, err)
+		}
+		// The next day's Collect starts a new brief from this one.
+		if err := s.UpdateBrief(next.ID, func(b *Brief) error { b.Link = "https://example.com/" + b.ID; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A brief that never went out, because Kit refused the send or Tim did
 // not press Publish, stays on its day: a Collect up to midnight in
 // Berlin still adds to it, and the first after starts the next brief
 // from where it ended, instead of moving it to the new day, report of
-// 18 December 2026. The stories it took in come along queued, on top of
-// Queued, done where they were done, and the brief left behind keeps
-// everything it had.
+// 18 December 2026. Only the stories it queued come along: the ones it
+// took in stay on its day, as Tim chose on 19 December 2026, and the
+// brief left behind keeps everything it had.
 func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	s, _, c := open(t)
 	// 17:00 UTC is 18:00 in Berlin, 9 December.
@@ -636,22 +686,13 @@ func TestABriefNotSentStaysOnItsDay(t *testing.T) {
 	for _, it := range read.Items {
 		items = append(items, it.ID)
 	}
-	if !slices.Equal(ids, []string{"in", "done", "waits"}) || !slices.Equal(items, []string{"a", "b", "c"}) || len(read.Order) != 0 {
-		t.Fatalf("the next brief has stories %v, items %v, order %v: want what the last took in and queued, nothing in its brief", ids, items, read.Order)
+	// What the brief took in stays on its day: only what was queued
+	// comes, as Tim chose on 19 December 2026.
+	if !slices.Equal(ids, []string{"waits"}) || !slices.Equal(items, []string{"c"}) || len(read.Order) != 0 {
+		t.Fatalf("the next brief has stories %v, items %v, order %v: want only what the last queued", ids, items, read.Order)
 	}
-	for _, st := range read.Stories {
-		if st.State != StateQueued {
-			t.Errorf("%s came as %q, want queued", st.ID, st.State)
-		}
-	}
-	if in := read.Stories[0]; in.Done || in.Note != "Lead with the date" || len(in.Drafts) != 1 {
-		t.Errorf("the story taken in came as %+v, want it whole and not done", in)
-	}
-	if !read.Stories[1].Done {
-		t.Error("the story done in the brief left behind came not done")
-	}
-	if !slices.Equal(read.Hand[StateQueued], []string{"done", "in", "waits"}) {
-		t.Errorf("Queued's order %v, want the brief's stories on top in its order", read.Hand[StateQueued])
+	if read.Stories[0].State != StateQueued || !slices.Equal(read.Hand[StateQueued], []string{"waits"}) {
+		t.Errorf("the queued story came as %q, Queued's order %v", read.Stories[0].State, read.Hand[StateQueued])
 	}
 	now, err := s.BriefBytes(first.ID)
 	if err != nil {

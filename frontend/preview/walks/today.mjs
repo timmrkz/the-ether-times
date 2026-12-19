@@ -63,26 +63,33 @@ const menu = async (what) => {
 // done, which lies along the button's foot from its left edge, rather
 // than strokes waiting. A run starts with its share known, so strokes
 // there waited for nothing and never left, found by Tim on 14 December
-// 2026. And which pages pulse in the sidebar in that frame.
-const pressRun = (name) =>
-  page.evaluate(async (name) => {
+// 2026. And which pages pulse in the sidebar in that frame. Pressed
+// twice, it is double-clicked: the second click of the pair comes as the
+// browser sends it, with its detail 2, and must not stop the run the
+// first started, issue 227.
+const pressRun = (name, twice = false) =>
+  page.evaluate(async ([name, twice]) => {
     const button = [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === name);
     button.click();
+    if (twice) {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+      button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
+    }
     await new Promise((done) => queueMicrotask(done));
     const frame = button.querySelector(".rule-frame");
     const pulse = (page) => !!document.querySelector(`aside [aria-label="${page}"] .dot.busy`);
     return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), today: pulse("Today") };
-  }, name);
+  }, [name, twice]);
 
 // Collect is in the head of Today's list, as Tim chose on 16 December
-// 2026: the walk goes there through the sidebar and presses it, with what
-// the press showed.
+// 2026: the walk goes there through the sidebar and double-clicks it, as
+// a hand may, with what the press showed.
 async function collect() {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.mouse.move(700, 300);
   await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).waitFor();
-  return pressRun("Collect");
+  return pressRun("Collect", true);
 }
 
 function expect(ok, what) {
@@ -168,7 +175,7 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Today, says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Today, double-clicked, starts the run and the second click does not stop it, issue 227. It says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   // The model held, so the run waits in the work on the stories, where
   // Today still pulses alone.
   await fetch(new URL("/model/hold-all", url), { method: "POST" });

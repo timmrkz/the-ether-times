@@ -196,7 +196,8 @@ func TestAPullRequestFromAForkIsNotBuilt(t *testing.T) {
 // whether a build of them was published or not, and builds one: on 18
 // December 2026 the workflows had used up their calls to GitHub, no build
 // of pull request 209 was published, and Tim could not pick it. From
-// GitHub, the page lists the channel list as it did.
+// GitHub, the page lists those with a build published, and the one
+// followed while it is open.
 func TestAPullRequestWithNoBuildPublishedIsBuiltHere(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
@@ -221,42 +222,28 @@ func TestAPullRequestWithNoBuildPublishedIsBuiltHere(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = waitDone(t, c, "from GitHub", func(s UpdateState) bool { return s.Mode == "" && s.Phase != "checking" })
-	if got := channelIDs(s); got != "main" || s.Gone != "pr-209" {
+	if got := channelIDs(s); got != "main pr-209" || s.Gone != "" || s.Follows != "pr-209" {
 		t.Errorf("from GitHub, the page lists %s and has gone %q", got, s.Gone)
 	}
 }
 
 // A pull request GitHub's API no longer names as open has been merged or
-// closed, and nothing is built of it.
+// closed, and nothing is built of it. GitHub says which.
 func TestAPullRequestNoLongerOpenIsNotBuilt(t *testing.T) {
 	cs := newChannelServer(t)
-	cs.merged = []string{"pr-20"}
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
 	f := &fakeBuilder{newest: pushed, pulls: []github.Pull{}}
 	c := buildingAs(t, cs, f, "pr-20")
+	c.github = &fakeGitHub{pulls: f, states: map[int]github.State{20: {Merged: true}}}
 	c.checkNow()
-	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || s.Ended != "merged" || len(f.builds()) != 0 {
+	if s := c.State(); s.Phase != "gone" || s.Gone != "pr-20" || len(f.builds()) != 0 {
 		t.Errorf("%+v, built %v", s, f.builds())
 	}
-}
-
-// Whether a pull request conflicts with main only the channel list says,
-// and built here the page says so too.
-func TestAPullRequestThatConflictsSaysSoBuiltHere(t *testing.T) {
-	cs := newChannelServer(t)
-	cs.conflict = map[string]bool{"pr-20": true}
-	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
-	f := &fakeBuilder{newest: pushed}
-	c := buildingAs(t, cs, f, "main")
-	c.checkNow()
-	s := c.State()
-	if len(s.Channels) != 2 || s.Channels[1].ID != "pr-20" || !s.Channels[1].Conflict {
-		t.Errorf("listed %+v", s.Channels)
-	}
+	waitFor(t, c, "merged", func(s UpdateState) bool { return s.Ended == "merged" })
 }
 
 // With the GitHub token, built here, GitHub says which of our pull
-// requests conflicts, though the list says none does.
+// requests conflicts.
 func TestGitHubSaysWhichConflictsBuiltHere(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
@@ -366,20 +353,36 @@ func TestQuittingEndsTheBuildInHand(t *testing.T) {
 	}
 }
 
-// In the mode from GitHub, a build made here of the commit GitHub is
-// still building is newer than the build the list names, which is not
-// taken in its place.
+// In the mode from GitHub, on a Mac with no git to ask any more, a build
+// made here is replaced only by GitHub's build of the channel's newest
+// commit, as GitHub's API names it. With no answer, as with no token, the
+// build made here stays.
 func TestABuildMadeHereIsNotReplacedByAnOlderDownload(t *testing.T) {
-	cs := newChannelServer(t)
-	cs.newest = map[string]string{"main": running}
-	cs.publish(t, [3]string{"main", "0.4.0-main.0000000", "main before"})
-	c, _ := testUpdating(t, cs, false, "main", "")
-	c.after = never
-	c.state.Commit, c.state.Here = running, true
-	cleanStaged(t, c)
-	c.checkNow()
-	if s := c.State(); s.Phase != "current" || c.staged() != "" {
-		t.Errorf("%+v, staged %q", s, c.staged())
+	for _, c := range []struct {
+		name, newest string
+		taken        bool
+	}{
+		{"GitHub names the commit made here", running, false},
+		{"GitHub names the commit of its build", "abc1234" + pushed[7:], true},
+		{"GitHub cannot be asked", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.4.0-main.abc1234", "main"})
+			u, _ := testUpdating(t, cs, false, "main", "")
+			u.github = &fakeGitHub{pulls: cs, newest: c.newest}
+			u.after = never
+			u.state.Commit, u.state.Here = running, true
+			cleanStaged(t, u)
+			u.checkNow()
+			s := u.State()
+			if c.taken && (s.Phase != "ready" || s.Next != "0.4.0-main.abc1234") {
+				t.Errorf("GitHub's build of the newest commit was not taken: %+v", s)
+			}
+			if !c.taken && (s.Phase != "current" || u.staged() != "") {
+				t.Errorf("%+v, staged %q", s, u.staged())
+			}
+		})
 	}
 }
 

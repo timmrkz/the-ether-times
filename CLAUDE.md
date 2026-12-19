@@ -730,9 +730,10 @@ messages, pull request text, code comments and chat replies.
   brings it back for good, as the user asked on 18 December 2026. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
-  first Collect of a later day in Berlin starts the next brief, with
-  the stories the one left behind took in queued on top, as the user
-  asked on 18 December 2026 when Kit refused a send. A story moved to Brief, Queued or Rejected, by a key,
+  first Collect of a later day in Berlin starts the next brief, as the
+  user asked on 18 December 2026 when Kit refused a send, and the
+  stories it took in stay on its day, since what was in the brief on
+  its day is what counts, as the user chose on 19 December 2026. A story moved to Brief, Queued or Rejected, by a key,
   a button or a drop on a tab, goes on top of it, whatever its score,
   as the user asked on 17 December 2026, and New story adds at the
   end. Rejected holds under the stories moved there the rest in the

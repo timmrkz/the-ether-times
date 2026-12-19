@@ -134,17 +134,32 @@
   // and to no network but its pictures, so a slip in how Go escapes the
   // email would still run nothing.
   //
+  // A click in the frame gives it the keyboard, and the keys pressed in
+  // it never reach the app's, so J, K, P, Z and Escape did nothing until
+  // a click outside it, issue 229. So the script says each click, and
+  // the app takes the keyboard back, the way a pressed button lets go of
+  // it, see letButtonGo in App.svelte. A click that leaves words selected
+  // leaves the keyboard in the frame, so Cmd+C copies them.
+  //
   // The same script says when the pointer comes onto the email and leaves
   // it, for the copy button in its corner: the pointer on a frame was no
   // :hover of what holds it in Chromium, found by the walk on 18 December
   // 2026.
   let frame = $state<HTMLIFrameElement>();
   const OPEN = "ethertimes-open";
+  const CLICKED = "ethertimes-clicked";
   const POINTER = "ethertimes-pointer";
   let onMail = $state(false);
   function heard(e: MessageEvent) {
     if (!frame || e.source !== frame.contentWindow) return;
     const d = e.data as { kind?: unknown; link?: unknown; on?: unknown } | null;
+    if (d?.kind === CLICKED) {
+      // blur lets go of the frame by the standard. Should an engine keep
+      // the keyboard there all the same, the app's window takes it.
+      if (document.activeElement === frame) frame.blur();
+      if (document.activeElement === frame) window.focus();
+      return;
+    }
     if (d?.kind === POINTER && typeof d.on === "boolean") {
       onMail = d.on;
       return;
@@ -156,7 +171,7 @@
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
-  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
+  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a){e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")}var s=getSelection();if(!s||s.isCollapsed)parent.postMessage({kind:"${CLICKED}"},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
   // The email as a page of the pane, not a box in it, as Tim asked, 12
   // December 2026: no frame round it, the pane's own colour under it, no
   // room of its own round it, and its column the width of the pane, so

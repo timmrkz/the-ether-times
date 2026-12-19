@@ -32,6 +32,7 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
 });
 
 const inConflict = [{ id: "main" }, { id: "pr-400", conflict: true }] as UpdateState["channels"];
+const noBuild = [{ id: "main" }, { id: "pr-400", noBuild: true }] as UpdateState["channels"];
 
 // Tim's sidebar showed 0.3.0-pr174.6648c23 beside Updates, and Updates
 // lost its last letters to it.
@@ -176,6 +177,11 @@ describe("the line under the build", () => {
     ["ready on this Mac, a newer commit did not build", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456", problem: "abcdef0 did not build. Check builds it again." }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit. abcdef0 did not build. Check builds it again."],
     ["failed on this Mac", { mode: "build", phase: "failed", problem: "0123456 did not build. Retry builds it again.", checked: justNow }, {}, "Nothing was built", "0123456 did not build. Retry builds it again. Checked just now."],
     ["up to date on this Mac", { mode: "build", building: "abcdef0123", failed: "0123456789", checked: justNow }, {}, "Up to date", "This is the newest commit of PR #400. Checked just now."],
+    // From GitHub, a pull request with no build published yet is never
+    // called up to date.
+    ["no build yet", { channels: noBuild, checked: justNow }, {}, "No build yet", "PR #400 has no build published yet. Its first build comes in once GitHub has made it. Checked just now."],
+    ["its first build being built", { channels: noBuild, building: "abcdef0123", checked: justNow }, {}, "Its first build is being built", "abcdef0. PR #400 has no build yet. Checked just now."],
+    ["its first build failed", { channels: noBuild, failed: "0123456789", checked: justNow }, {}, "The build of 0123456 failed", "PR #400 has no build yet. Checked just now."],
   ];
   for (const [name, u, how, head, more] of cases) {
     test(`${name}: ${head}`, () => {

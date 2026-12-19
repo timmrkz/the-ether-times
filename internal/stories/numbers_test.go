@@ -2,9 +2,12 @@ package stories
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/store"
 )
@@ -80,6 +83,66 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 	}
 	if again.Numbered != 0 || m.asked["judge"] != 1 {
 		t.Errorf("a second run scored %d and asked the model %d times, want none and still 1", again.Numbered, m.asked["judge"])
+	}
+}
+
+// A new number of a place a brief held lately is no news: it is scored
+// the least, so it waits at the foot and is never queued by itself, as
+// Tim asked on 19 December 2026 when Aligned came back the day after it
+// ran. A brief that did not go out counts as one that did, since what
+// was in the brief on its day is what matters, and a place in a brief
+// further back than store.Carried briefs is news again.
+func TestANumberOfAPlaceABriefRanIsScoredTheLeast(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := func(it store.Item, out bool) {
+		t.Helper()
+		b, err := st.OpenBrief(now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+			*b = sentBrief(b.ID, it)
+			b.Window.To = now
+			if !out {
+				b.Link = ""
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(24 * time.Hour)
+	}
+	brief(finding("long-ago", "fees/zora", "Weekly fees on Zora up 300 % in a week", 3, "layer2"), true)
+	for range store.Carried - 2 {
+		brief(item("filler", "https://blog.example/"+now.Format("0102"), "Something else", ""), true)
+	}
+	brief(finding("aligned", "provers-week//Aligned", "Aligned proves 437 % more blocks in a week", 2.5, "protocol"), true)
+	brief(finding("bob", "fees/bob", "Weekly fees on BOB down 83 % in a week", 2.5, "layer2"), false)
+	id := withItems(t, st, now,
+		finding("aligned-2", "provers-week//Aligned", "Aligned proves 40 % more blocks in a week", 2.5, "protocol"),
+		finding("bob-2", "fees/bob", "Weekly fees on BOB down 80 % in a week", 2.5, "layer2"),
+		finding("zora-2", "fees/zora", "Weekly fees on Zora up 200 % in a week", 2.5, "layer2"))
+	e := &Editor{Store: st, Model: (&model{}).ask}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	// BOB was in the brief left behind, so its new number is no news.
+	b, _ := st.Brief(id)
+	want := map[string]int{"aligned-2": 1, "bob-2": 1, "zora-2": 4}
+	if len(b.Stories) != len(want) {
+		t.Fatalf("%d stories, want %d", len(b.Stories), len(want))
+	}
+	for _, s := range b.Stories {
+		for item, score := range want {
+			if slices.Contains(s.Items, item) && s.Score != score {
+				t.Errorf("the story of %s scored %d, want %d", item, s.Score, score)
+			}
+		}
 	}
 }
 
