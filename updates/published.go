@@ -2,7 +2,6 @@ package updates
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -20,22 +19,15 @@ func (s *Source) PublishedParts(ctx context.Context, channel string) (Build, Par
 	if s.Entries == "" || !ValidChannel(channel) {
 		return Build{}, Parts{}, fmt.Errorf("%q is no channel", channel)
 	}
-	data, err := s.read(ctx, s.Entries+"channel-"+channel+".json")
+	b, err := s.entry(ctx, channel)
 	if err != nil {
-		return Build{}, Parts{}, err
-	}
-	var b Build
-	if err := json.Unmarshal(data, &b); err != nil {
-		return Build{}, Parts{}, fmt.Errorf("the entry is not JSON: %w", err)
-	}
-	if err := b.Check(); err != nil {
 		return Build{}, Parts{}, err
 	}
 	st, ok := b.AsStored()
 	if !ok {
 		return Build{}, Parts{}, errors.New("its build was published without parts")
 	}
-	data, err = s.read(ctx, PartsURL(b.URL))
+	data, err := s.read(ctx, PartsURL(b.URL))
 	if err != nil {
 		return Build{}, Parts{}, err
 	}

@@ -117,16 +117,21 @@
   const channelOptions = $derived.by(() => {
     // A pull request that no longer merges into main says so in its name,
     // the way a merged or closed one does. Its build is of the branch as it is, so
-    // it is still there to try.
+    // it is still there to try. One with no build published yet says so
+    // too, and can be followed, so its first build comes in by itself.
     const listed = (update?.channels ?? []).map((c) => ({
       value: c.id,
-      label: c.conflict ? `${channelName(c.id)}, conflicts` : channelName(c.id),
+      label: c.noBuild
+        ? `${channelName(c.id)}, no build yet`
+        : c.conflict
+        ? `${channelName(c.id)}, conflicts`
+        : channelName(c.id),
     }));
     // A pull request that was followed and has since gone stays in the
     // list for as long as it is followed, so the trigger never names
     // nothing and says what became of it: merged, closed or not open, only
-    // when a list that was read says it has gone. The Go side sets gone
-    // from the list alone. With no list read yet, because the check did not
+    // when the channels that were read say it has gone. The Go side sets
+    // gone from them alone. With none read yet, because the check did not
     // get through, the channel is missing from an empty list, and an open
     // pull request was called closed.
     const kept = following;

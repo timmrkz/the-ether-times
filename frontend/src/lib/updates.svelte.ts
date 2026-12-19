@@ -58,6 +58,13 @@ export const conflicted = (u: UpdateState | null) => {
   return !!u?.channels?.some((c) => c.id === f && c.conflict);
 };
 
+// The channel followed has no build published yet, from GitHub. Its
+// first build is still to come, so the page never calls it up to date.
+export const unbuilt = (u: UpdateState | null) => {
+  const f = following(u);
+  return !!u?.channels?.some((c) => c.id === f && c.noBuild);
+};
+
 function when(checked: string | undefined, now: number): string {
   if (!checked) return "";
   const at = Date.parse(checked);
@@ -152,6 +159,24 @@ export function standing(
     // The newest build is here, and a newer commit is on its way. Work
     // running somewhere else.
     case "current":
+      if (unbuilt(u) && building)
+        return {
+          mark: "look",
+          head: "Its first build is being built",
+          more: `${building}. ${followingName} has no build yet. ${when(u.checked, now)}`.trim(),
+        };
+      if (unbuilt(u) && u.failed)
+        return {
+          mark: "err",
+          head: `The build of ${short(u.failed)} failed`,
+          more: `${followingName} has no build yet. ${when(u.checked, now)}`.trim(),
+        };
+      if (unbuilt(u))
+        return {
+          mark: "idle",
+          head: "No build yet",
+          more: `${followingName} has no build published yet. Its first build comes in once GitHub has made it. ${when(u.checked, now)}`.trim(),
+        };
       if (building)
         return {
           mark: "look",

@@ -300,6 +300,27 @@ func (b Build) another(n string) string {
 	return n
 }
 
+// ParseEntry reads a channel's own entry, channel-<channel>.json, the
+// build the channel has, and checks it is a build of that channel. It is
+// as untrusted as the list was, and its claim is checked before it is
+// installed, see Source.Check.
+func ParseEntry(data []byte, channel string) (Build, error) {
+	if len(data) > MaxList {
+		return Build{}, fmt.Errorf("the entry of %s is too large", channel)
+	}
+	var b Build
+	if err := json.Unmarshal(data, &b); err != nil {
+		return Build{}, fmt.Errorf("the entry of %s is not readable: %w", channel, err)
+	}
+	if err := b.Check(); err != nil {
+		return Build{}, err
+	}
+	if b.Channel != channel {
+		return Build{}, fmt.Errorf("the entry of %s is of the channel %q", channel, b.Channel)
+	}
+	return b, nil
+}
+
 // Parse reads a channel list. A build the list describes badly is left
 // out, so one bad entry does not take every other channel with it. Two
 // entries for one channel keep the newer.

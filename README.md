@@ -74,7 +74,7 @@ internal/store/       the app's files, no database
 internal/keys/        the API keys and the sign-in to X, one file each
 engine/               the models, and the small libraries under it
 asr/                  the speech recogniser, the only native code
-updates/              the channel list the app updates itself from
+updates/              the builds the app updates itself to, and their entries
 notices/              the licences of what the app is made of
 frontend/             the app's interface, Svelte and TypeScript
 bin/                  the built programs, made by make
