@@ -420,3 +420,87 @@ func TestALongPostRefusedGoesShortForTheRestOfTheThread(t *testing.T) {
 		}
 	}
 }
+
+// A brief scheduled for later whose look at Kit after the send failed
+// stays Sending, its time still ahead: its thread is not posted, and
+// Shareable says why, until the time it goes. A send Kit never took is
+// not posted either.
+func TestAScheduledBriefLeftSendingWaitsForItsTime(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	p.Service = &shakyKit{readFails: 1}
+	b, _ := p.Store.Brief(id)
+	post, _, _ := PostAt(p.Store, &b, p.Store.Now())
+	later := p.Store.Now().Add(3 * time.Hour)
+	b, err := p.Send(context.Background(), id, later, Version(post))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Step != store.StepSending || !b.SendAt.Equal(later) {
+		t.Fatalf("a send whose look at Kit failed is %s at %v", b.Step, b.SendAt)
+	}
+	if err := p.Shareable(id); !errors.Is(err, ErrNotDue) {
+		t.Errorf("a brief three hours ahead is shareable: %v", err)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 0 {
+		t.Errorf("Share gave %v and posted %d hours before the email", err, len(n.said()))
+	}
+
+	p2, _, id2 := threeStories(t, n, m)
+	if err := p2.step(id2, func(b *store.Brief) {
+		b.Step = store.StepSent
+		b.Threads = []store.Thread{{Network: store.PaidX, Posts: []store.ThreadPost{{Text: "not taken"}}}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p2.Shareable(id2); !errors.Is(err, ErrNotDue) || !strings.Contains(err.Error(), "has not taken the email") {
+		t.Errorf("a send Kit never took is shareable: %v", err)
+	}
+}
+
+// Signed out since Publish, the thread says so by the network's name.
+func TestASignedOutThreadNamesItsNetwork(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	send(t, p, id)
+	p.Networks = func() []Network { return nil }
+	b, _ := p.Share(context.Background(), id)
+	if !strings.Contains(b.Threads[0].Failed, "not signed in to X.") {
+		t.Errorf("the thread says %q", b.Threads[0].Failed)
+	}
+}
+
+// A brief sent through Substack keeps its thread as the email was
+// copied, as one sent through Kit keeps it as Publish was pressed, and
+// Share posts it once the brief is marked sent, never before.
+func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	p.Service = nil
+	if _, _, err := p.CopyEmail(id); err != nil {
+		t.Fatal(err)
+	}
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Threads) != 1 || len(b.Threads[0].Posts) != 4 {
+		t.Fatalf("the email copied keeps the threads %+v, want one of 4 posts", b.Threads)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 0 {
+		t.Fatalf("Share before the brief was marked sent gave %v and posted %d", err, len(n.said()))
+	}
+	b, err = p.MarkSent(context.Background(), id, &feedOf{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = p.Share(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.said()) != 4 || !b.Threads[0].Posted() {
+		t.Errorf("marked sent, X took %d posts and the thread stands %+v", len(n.said()), b.Threads)
+	}
+}

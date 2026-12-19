@@ -5,6 +5,7 @@
 // check that asks the model or the web comes back.
 
 import { api, errorText, onPreview, onToday, type Preview, type Today } from "./api";
+import { threadState, type ThreadState } from "./brief";
 import { briefKey } from "./today";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
@@ -29,6 +30,25 @@ class PreviewState {
   // test went, so the pane says it where it was asked for.
   testing = $state(false);
   publishing = $state(false);
+  // Post again from the moment it is pressed until the Go side's answer
+  // says it is posting, so the click shows in its frame.
+  reposting = $state(false);
+  // The brief Post again was pressed on, until its thread is out or
+  // stopped again: only then is its posting counted on screen, since X
+  // shows nowhere while all went, as Tim chose on 17 December 2026.
+  private again = $state("");
+
+  // How the brief's thread on X stands as the preview's head and Publish
+  // show it, see lib/brief's threadState: nothing while the thread of a
+  // brief just sent posts as it should, and the count while Post again
+  // posts.
+  get thread(): ThreadState | null {
+    const p = this.now;
+    if (!p || p.brief !== today.now?.brief) return null;
+    const t = threadState(p.threads, this.reposting);
+    if (t?.posting && this.again !== p.brief && !this.reposting) return null;
+    return t;
+  }
   // The brief the last test was of, kept with its time, so another
   // brief chosen by the arrows never says it.
   private test_ = $state<{ brief: string; at: Date } | null>(null);
@@ -65,7 +85,9 @@ class PreviewState {
     onPreview((p) => {
       if (p.brief !== today.now?.brief) return;
       this.asked++;
+      this.stopped(this.now, p);
       this.now = p;
+      if (!this.reposting && !threadState(p.threads)?.posting) this.again = "";
     });
     onToday((t) => this.heard(t));
   }
@@ -129,6 +151,41 @@ class PreviewState {
       });
   }
 
+  // stopped says in a toast, once, that a thread posting stopped, from
+  // was to now, why with it, so the head of the preview is not the only
+  // place it shows, as the mockup "When X stops" asks. The head keeps
+  // saying it until the thread is out.
+  // Publish and Post again count as posting until their answer, which
+  // may come after the thread stopped.
+  private stopped(was: Preview | null, now: Preview) {
+    if (was?.brief !== now.brief) return;
+    const posting = this.publishing || this.reposting || threadState(was.threads)?.posting;
+    const after = threadState(now.threads);
+    if (!posting || !after?.stopped) return;
+    const why = after.thread.failed ? ` ${after.thread.failed}` : "";
+    toasts.say("today", `${after.words}.${why}`, { report: true });
+  }
+
+  // postAgain posts what is left of the brief's threads, once its email
+  // went out, see Publish.svelte. The window is told each post as it
+  // goes, so an answer older than one of those is dropped.
+  async postAgain() {
+    if (this.reposting || threadState(this.now?.threads)?.posting) return;
+    this.reposting = true;
+    this.again = this.now?.brief ?? "";
+    const ticket = ++this.asked;
+    try {
+      const p = await api.postAgain();
+      if (ticket === this.asked) this.now = p;
+    } catch (e) {
+      this.again = "";
+      toasts.say("today", errorText(e), { report: true });
+      void this.load();
+    } finally {
+      this.reposting = false;
+    }
+  }
+
   // test sends the brief as it is to the test tag in Kit only.
   async test() {
     if (this.testing) return;
@@ -150,8 +207,12 @@ class PreviewState {
   async publish(at: string, version: string) {
     if (this.publishing) return;
     this.publishing = true;
+    const ticket = ++this.asked;
     try {
-      this.now = await api.publish(at, version);
+      const p = await api.publish(at, version);
+      // The thread posting after the send tells the window its posts,
+      // which may come before this answer.
+      if (ticket === this.asked) this.now = p;
       today.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
