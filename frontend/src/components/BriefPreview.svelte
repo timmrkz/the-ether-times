@@ -283,6 +283,17 @@
   $effect(() => {
     if (!opens) open = false;
   });
+  // The arrow keys walk the rows of the pages, as they walk a list's,
+  // and stop at either end, while the keyboard is on one of them.
+  function step(e: KeyboardEvent) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>(".pages button.page")];
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    const next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    e.preventDefault();
+    next?.focus();
+  }
   function visit(place: Place) {
     open = false;
     if (!p) return;
@@ -327,7 +338,10 @@
                        reaches Today behind it, where X would reject the
                        story open. Escape and Tab go on, to close it and
                        leave it, as in the calendar of the date. -->
-                  <div {...props} class="panel thread" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+                  <div {...props} class="panel thread" data-private onkeydown={(e) => {
+                      step(e);
+                      if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+                    }}>
                     {#if pages.length > 0}
                       <!-- Where the brief is out, a row each, from edge to
                            edge as a menu's rows run, opening in the browser. -->
@@ -536,8 +550,8 @@
 
   /* Lit under the pointer and under the keyboard as a list's row is,
      see Pick.svelte, the panel's corners clipping it. */
-  .page:hover,
-  .page:focus-visible {
+  .pages button.page:hover,
+  .pages button.page:focus-visible {
     outline: none;
     background: var(--row-lit);
   }

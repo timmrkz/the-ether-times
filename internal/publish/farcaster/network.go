@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"ethertimes/internal/publish"
+	source "ethertimes/internal/sources/farcaster"
 	"ethertimes/internal/store"
 )
 
@@ -25,6 +26,16 @@ var _ publish.Network = (*Farcaster)(nil)
 // Name is Farcaster as Brief.Threads names it, and Title as people do.
 func (f *Farcaster) Name() string  { return store.NetworkFarcaster }
 func (f *Farcaster) Title() string { return "Farcaster" }
+
+// Link is the page of the cast id, on Neynar's explorer by its whole
+// hash, as the app links a cast it reads, "" for an ID Post would not
+// give, see hashOf.
+func Link(id string) string {
+	if hash, ok := hashOf(id); !ok || hash != id {
+		return ""
+	}
+	return source.Explorer + id
+}
 
 // Fits says whether text is one cast as it is, a long cast or not.
 func (f *Farcaster) Fits(text string, long bool) bool { return len(text) <= most(long) }

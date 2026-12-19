@@ -625,8 +625,9 @@ type Preview struct {
 // post by its first line, the title of the brief or a story's
 // headline, and whether it is posted, why posting stopped, and whether
 // it is posting now, which the app fills in. Link is the page of its
-// first post once that is out, see store.Thread.Link, which the head of
-// the preview lists with the brief's own page.
+// first post once that is out, which the app fills in too, as each
+// network makes it, and the head of the preview lists with the brief's
+// own page.
 type PreviewThread struct {
 	Network string        `json:"network"`
 	Posts   []PreviewPost `json:"posts"`
@@ -649,7 +650,7 @@ func threadsOf(b *store.Brief, now time.Time) []PreviewThread {
 		return threads
 	}
 	for _, t := range b.Threads {
-		pt := PreviewThread{Network: store.NetworkTitle(t.Network), Failed: t.Failed, Posts: []PreviewPost{}, Link: t.Link()}
+		pt := PreviewThread{Network: store.NetworkTitle(t.Network), Failed: t.Failed, Posts: []PreviewPost{}}
 		for _, p := range t.Posts {
 			line, _, _ := strings.Cut(p.Text, "\n")
 			pt.Posts = append(pt.Posts, PreviewPost{Line: line, Posted: p.ID != ""})

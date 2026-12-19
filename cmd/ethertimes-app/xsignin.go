@@ -15,6 +15,7 @@ import (
 
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
+	"ethertimes/internal/publish/farcaster"
 	"ethertimes/internal/publish/x"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -339,7 +340,30 @@ func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
 			p.Threads[i].Posting = slices.ContainsFunc(p.Threads[i].Posts, func(post review.PreviewPost) bool { return !post.Posted })
 		}
 	}
+	// The page of each thread's first post, which the review names in
+	// the brief's order of threads, every one or none.
+	if b, err := s.store.data.Brief(id); err == nil && len(b.Threads) == len(p.Threads) {
+		for i, t := range b.Threads {
+			p.Threads[i].Link = threadLink(t)
+		}
+	}
 	return p, nil
+}
+
+// threadLink is the page of the first post of t, where its thread
+// starts, as its network makes it, x.Link or farcaster.Link, "" until
+// it is out, whether or not the network is switched on now.
+func threadLink(t istore.Thread) string {
+	if len(t.Posts) == 0 {
+		return ""
+	}
+	switch t.Network {
+	case istore.PaidX:
+		return x.Link(t.Posts[0].ID)
+	case istore.NetworkFarcaster:
+		return farcaster.Link(t.Posts[0].ID)
+	}
+	return ""
 }
 
 // background runs fn on a goroutine of its own, or as a test hands it.

@@ -198,10 +198,9 @@ try {
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Kit");
   expect((await page.locator(".pane .copy").count()) === 0, "the copy buttons stay on a brief that went out");
-  expect(
-    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].every((b) => b.textContent.trim() !== "On the web")),
-    "On the web is offered for a brief marked sent without its page",
-  );
+  // Without its page found on the feed, and on no network, the brief is
+  // out nowhere a click could open: the time it went out opens nothing.
+  expect((await page.locator(".pane .head .status button").count()) === 0, "the time a brief went out with no page opens a panel");
 
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

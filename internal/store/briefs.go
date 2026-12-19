@@ -475,37 +475,6 @@ func NetworkTitle(name string) string {
 	return name
 }
 
-// postIDs are the IDs each network gives its posts: X numbers them,
-// and Farcaster names a cast by its hash. An ID of another shape was
-// never given by the network, and has no page.
-var postIDs = map[string]*regexp.Regexp{
-	PaidX:            regexp.MustCompile(`^[0-9]{1,19}$`),
-	NetworkFarcaster: regexp.MustCompile(`^0x[0-9a-f]{40}$`),
-}
-
-// PostLink is the page of the post id on network: a post on X under
-// x.com/i/status, which X opens under its account, and a cast on
-// Neynar's explorer, by its whole hash, as the app links a cast it
-// reads. "" for an ID the network would not give.
-func PostLink(network, id string) string {
-	if re, ok := postIDs[network]; !ok || !re.MatchString(id) {
-		return ""
-	}
-	if network == PaidX {
-		return "https://x.com/i/status/" + id
-	}
-	return "https://explorer.neynar.com/" + id
-}
-
-// Link is the page of t's first post, where its thread starts, once it
-// is out, "" before.
-func (t Thread) Link() string {
-	if len(t.Posts) == 0 {
-		return ""
-	}
-	return PostLink(t.Network, t.Posts[0].ID)
-}
-
 // Posted says whether every post of t has its ID.
 func (t Thread) Posted() bool {
 	for _, p := range t.Posts {

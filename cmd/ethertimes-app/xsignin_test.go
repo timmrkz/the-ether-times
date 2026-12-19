@@ -403,7 +403,7 @@ func TestThePreviewLinksTheThreadOnceOut(t *testing.T) {
 	}
 	// The window this test has opens nothing: the link got as far as
 	// opening, past every check of the brief.
-	if err := s.OpenThread(p.Brief, "X"); err == nil || strings.Contains(err.Error(), "not out yet") {
+	if err := s.OpenThread(p.Brief, "X"); err == nil || err.Error() != "there is no app to open it from" {
 		t.Errorf("the thread on X did not open: %v", err)
 	}
 }

@@ -454,3 +454,18 @@ func TestXIsANetworkThatSaysWhatAPostCosts(t *testing.T) {
 		t.Errorf("a long post for an account that pays for long posts fits %v, cut %q", x.Fits(long, true), x.Fit(long, true))
 	}
 }
+
+// A post's page is made only from an ID of the shape X gives, so an ID
+// read back from a brief file never makes a link to anywhere else.
+func TestLinkOnlyForAnIDXGives(t *testing.T) {
+	for id, want := range map[string]string{
+		"1869912345678901234":   "https://x.com/i/status/1869912345678901234",
+		"":                      "",
+		"12/../../evil":         "",
+		"123456789012345678901": "",
+	} {
+		if got := Link(id); got != want {
+			t.Errorf("Link(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

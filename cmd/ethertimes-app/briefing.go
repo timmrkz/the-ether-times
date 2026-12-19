@@ -731,7 +731,7 @@ func (s *EtherTimes) OpenBriefLink(id string) error {
 
 // OpenThread opens the first post of the brief's thread on network, as
 // people name it, X or Farcaster, read from the brief, never taken from
-// the window, see store.Thread.Link.
+// the window, see threadLink.
 func (s *EtherTimes) OpenThread(id, network string) error {
 	b, err := s.store.data.Brief(id)
 	if err != nil {
@@ -741,7 +741,7 @@ func (s *EtherTimes) OpenThread(id, network string) error {
 		if istore.NetworkTitle(t.Network) != network {
 			continue
 		}
-		if link := t.Link(); link != "" {
+		if link := threadLink(t); link != "" {
 			return s.openWeb(link)
 		}
 	}
