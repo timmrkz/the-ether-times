@@ -685,9 +685,6 @@
      longer than the room that is left cannot push the list off the side
      of the app. That is the one case a name is still cut short. */
   .pick-list {
-    /* The row under the hand, a step darker than the raised list in light
-       and lighter in dark, so it shows on the list in both. */
-    --pick-lit: color-mix(in srgb, var(--text) 8%, var(--raised));
     width: max-content;
     min-width: var(--bits-floating-anchor-width);
     max-width: calc(var(--bits-floating-available-width, 100vw) - 8px);
@@ -733,13 +730,13 @@
      hover of its own would light a second row the moment the hand moved
      while the arrow keys were walking the list. */
   .pick-row[data-highlighted] {
-    background: var(--pick-lit);
+    background: var(--row-lit);
   }
 
   /* The list to search calls the same row selected, the word command bars
      use for the one the keyboard is on. */
   .searching .pick-row[data-selected] {
-    background: var(--pick-lit);
+    background: var(--row-lit);
   }
 
   /* What is chosen is in ink with its tick, the way a pop-up menu on

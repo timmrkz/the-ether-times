@@ -591,6 +591,7 @@ function stubThreads(title: string, lines: string[]) {
       posts: all.map((line, i) => ({ line, posted: i < stubThread.posted })),
       failed: stubThread.failed,
       posting: stubThread.posting,
+      link: stubThread.posted > 0 ? "https://x.com/i/status/1869912345678901234" : "",
     },
   ];
 }
@@ -1071,6 +1072,9 @@ const Answers = {
       }
       case "OpenBriefLink":
         (window as any).__openedBrief = args[0];
+        return null;
+      case "OpenThread":
+        (window as any).__openedThread = args[1];
         return null;
       case "Accept":
         return stubAct(() => {

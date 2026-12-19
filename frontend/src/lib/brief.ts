@@ -107,6 +107,32 @@ export function out(step: Step, link: string): boolean {
   return step === "sending" || step === "scheduled" || step === "sent" || link !== "";
 }
 
+// A place the brief went out to with a page on the web, as the panel
+// under the time it went out lists them, to open in the browser, as Tim
+// asked on 19 December 2026: its own page, Kit's or Substack's, then the
+// first post of each thread that is out. network names the thread, ""
+// for the brief's own page, and site is where the page is.
+export type Place = { words: string; site: string; network: string };
+
+export function places(p: Preview | null): Place[] {
+  if (!p || !out(p.step, p.link)) return [];
+  const list: Place[] = [];
+  if (p.link) list.push({ words: "The brief on the web", site: siteOf(p.link), network: "" });
+  for (const t of p.threads ?? []) {
+    if (t.link) list.push({ words: `Its thread on ${t.network}`, site: siteOf(t.link), network: t.network });
+  }
+  return list;
+}
+
+// siteOf is the site of a link, without www., as the panel names it.
+function siteOf(link: string): string {
+  try {
+    return new URL(link).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 // What Publish says: Publish while the brief can go out, then how far it
 // went.
 export function publishWords(step: Step, link: string, busy: boolean): string {

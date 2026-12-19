@@ -73,14 +73,15 @@ function reads(selector: string, property: string): string {
 const grounds = ["--ink-0", "--ink-1", "--ink-2", "--ink-3", "--btn", "--raised"];
 const words = ["--text", "--muted", "--faint", "--ok", "--warn", "--err"];
 // The words of a button on its own face, as the rules of app.css paint
-// them: at rest, under the pointer, pressed and when it cannot be pressed.
+// them: at rest, under the pointer and pressed, and a quiet one that
+// cannot be pressed, in ink 3. One with a face that cannot be pressed
+// lies flat and faded, see below.
 const buttons: [string, string][] = [
   ["button.primary", "button.primary"],
   ["button.primary", "button.primary:hover:not(:disabled)"],
   ["button.danger", "button"],
   ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
   ["button:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))", "button"],
-  ["button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))", "button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))"],
   [
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
@@ -90,6 +91,18 @@ const pairs = buttons.map(([w, g]) => [
   reads(w, "color"),
   reads(g, "background"),
 ]);
+
+// A button that cannot be pressed lies flat on its ground, faded, its
+// words in ink 3, a primary or a danger one too, as Tim asked on 19
+// December 2026.
+test.each([
+  "button:not(.quiet, .link, .item, .mark):disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))",
+  "button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))",
+])("%s has no face", (selector) => {
+  expect(rules.get(selector)?.get("background")).toBe("transparent");
+  expect(reads(selector, "border-color")).toBe("--line");
+  expect(reads(selector, "opacity")).toBe("--disabled");
+});
 
 describe.each([
   ["light", light],

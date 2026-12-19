@@ -624,12 +624,16 @@ type Preview struct {
 // PreviewThread is how the brief's thread on one network stands: each
 // post by its first line, the title of the brief or a story's
 // headline, and whether it is posted, why posting stopped, and whether
-// it is posting now, which the app fills in.
+// it is posting now, which the app fills in. Link is the page of its
+// first post once that is out, which the app fills in too, as each
+// network makes it, and the head of the preview lists with the brief's
+// own page.
 type PreviewThread struct {
 	Network string        `json:"network"`
 	Posts   []PreviewPost `json:"posts"`
 	Failed  string        `json:"failed"`
 	Posting bool          `json:"posting"`
+	Link    string        `json:"link"`
 }
 
 // PreviewPost is one post of a thread as the preview names it.

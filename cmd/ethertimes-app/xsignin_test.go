@@ -384,6 +384,30 @@ func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 	}
 }
 
+// Once the thread is out, the preview links its first post, which the
+// head of the preview lists with the brief's own page, and OpenThread
+// opens it from the brief, as Tim asked on 19 December 2026. A network
+// the brief has no thread on has nothing to open.
+func TestThePreviewLinksTheThreadOnceOut(t *testing.T) {
+	s, _, _ := connectedToX(t)
+	p, err := s.Publish("", seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	if len(p.Threads) != 1 || p.Threads[0].Link != "https://x.com/i/status/"+b.Threads[0].Posts[0].ID {
+		t.Fatalf("the preview says %+v, the brief keeps %+v", p.Threads, b.Threads)
+	}
+	if err := s.OpenThread(p.Brief, "Farcaster"); err == nil || !strings.Contains(err.Error(), "not out yet") {
+		t.Errorf("a thread the brief has not opened with %v", err)
+	}
+	// The window this test has opens nothing: the link got as far as
+	// opening, past every check of the brief.
+	if err := s.OpenThread(p.Brief, "X"); err == nil || err.Error() != "there is no app to open it from" {
+		t.Errorf("the thread on X did not open: %v", err)
+	}
+}
+
 // A brief scheduled for later keeps its thread and posts nothing by
 // itself, as Tim chose: Post again posts it.
 func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {

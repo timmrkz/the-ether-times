@@ -729,6 +729,25 @@ func (s *EtherTimes) OpenBriefLink(id string) error {
 	return s.openWeb(b.Link)
 }
 
+// OpenThread opens the first post of the brief's thread on network, as
+// people name it, X or Farcaster, read from the brief, never taken from
+// the window, see threadLink.
+func (s *EtherTimes) OpenThread(id, network string) error {
+	b, err := s.store.data.Brief(id)
+	if err != nil {
+		return err
+	}
+	for _, t := range b.Threads {
+		if istore.NetworkTitle(t.Network) != network {
+			continue
+		}
+		if link := threadLink(t); link != "" {
+			return s.openWeb(link)
+		}
+	}
+	return fmt.Errorf("the brief's thread on %s is not out yet", network)
+}
+
 // Substack has no way for an app to post, so with Substack in Settings
 // Publish hands the brief to it by the clipboard: the subject, as a new
 // post opens in the browser, then the email, which Tim pastes and sends
