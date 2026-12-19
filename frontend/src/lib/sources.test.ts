@@ -266,18 +266,23 @@ describe("Sources", () => {
 
   // Every column has its share of the width, out of 100, given once, and
   // never more whatever it holds, so a long name cannot push the buttons,
-  // which are last and as wide as they need, out of the table.
-  test("gives every column its share and the buttons their room", () => {
+  // which are last and as wide as they need, out of the table, and a
+  // floor it never goes under.
+  test("gives every column its share, its floor and the buttons their room", () => {
     for (const tab of ["sources", "suggested", "failing", "wires", "retired"] as const) {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
     }
-    expect(tracks(columnsOf("suggested"))).toBe("minmax(0, 30fr) minmax(0, 40fr) minmax(0, 30fr) max-content");
-    // Times, counts and sums have a floor, each at most 9 % of the
-    // table, so with the buttons they never take the whole of it.
-    expect(columnsOf("sources").filter((c) => c.least && !c.whole).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
-    expect(tracks(columnsOf("sources"))).toContain("minmax(min(64px, 9%), 11fr)");
-    // Health keeps room for its one word whole, never its first letter.
-    expect(tracks(columnsOf("sources"))).toContain("minmax(128px, 15fr)");
+    expect(tracks(columnsOf("suggested"))).toBe("minmax(12em, 30fr) minmax(14em, 40fr) minmax(10em, 30fr) max-content");
+    // A kind, a health, a time, a count and a sum are never cut short:
+    // their column is never narrower than what it holds, and a window
+    // narrower than that scrolls the table sideways, as Tim chose on 19
+    // December 2026.
+    expect(columnsOf("sources").filter((c) => c.fit).map((c) => c.key)).toEqual(["kind", "health", "checked", "items", "in_briefs", "cost"]);
+    expect(tracks(columnsOf("sources"))).toContain("minmax(max-content, 11fr)");
+    // Every column of words keeps room for its first words.
+    for (const tab of ["sources", "suggested", "failing", "wires", "retired"] as const) {
+      expect(columnsOf(tab).every((c) => c.fit || (c.least ?? 0) > 0)).toBe(true);
+    }
   });
 
   // Under a suggestion's name, its kind and who found it, and under its

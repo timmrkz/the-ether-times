@@ -258,24 +258,29 @@
     <span class="tabs">
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
     </span>
-    <span class="field" class:wrong={!!problem}>
-      <SearchField
-        framed
-        bind:value={typed}
-        bind:field={search}
-        aria-label="Search sources"
-        placeholder="Search, or add a link or search: words"
-        readonly={adding}
-        oninput={() => (problem = "")}
-        onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
-      >
-        {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
-      </SearchField>
+    <!-- The search and Find sources stay together, beside the tabs while
+         the search has room for its words and on a row of their own under
+         them on a narrower window, as Tim chose on 19 December 2026. -->
+    <span class="tools">
+      <span class="field" class:wrong={!!problem}>
+        <SearchField
+          framed
+          bind:value={typed}
+          bind:field={search}
+          aria-label="Search sources"
+          placeholder="Search, or add a link or search: words"
+          readonly={adding}
+          oninput={() => (problem = "")}
+          onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
+        >
+          {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
+        </SearchField>
+      </span>
+      <!-- Find sources is on every tab, as Tim asked on 16 December 2026,
+           once Collect had gone to Today. What it finds lands on
+           Suggested. -->
+      <Find />
     </span>
-    <!-- Find sources is on every tab, as Tim asked on 16 December 2026,
-         once Collect had gone to Today. What it finds lands on
-         Suggested. -->
-    <Find />
   </div>
 
   <!-- How the run in the bar goes or how it ended, under its button, as
@@ -302,184 +307,186 @@
              rather than in every head, while the pointer is on the table,
              as Tim asked on 14 December 2026. Suggested has no numbers. -->
         {#if !suggesting}<span class="ask corner"><Info label="About the numbers" side="left">{numbersSaid}</Info></span>{/if}
-        <table class:tall={suggesting} style:--cols={tracks(columns)}>
-          <thead>
-            <tr>
-              {#each columns as c (c.key)}
-                <th class:n={c.n} aria-sort={shownSort.key === c.key ? (shownSort.down ? "descending" : "ascending") : undefined}
-                  ><button class="sort" class:on={shownSort.key === c.key} onclick={() => sortBy(c.key)}
-                    ><span class="words">{c.label}</span><span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
-                  ></th
-                >
-              {/each}
-              <th class="act"><span class="hidden">Remove</span></th>
-            </tr>
-            <!-- The buttons every source on the page offers, none of them
-                 shown, so their column keeps its width whichever rows are
-                 shown, and picking a kind moves no column. -->
-            <tr class="room" aria-hidden="true" inert>
-              <td class="act">
-                <div class="acts">
-                  {#if room.places}<button class="word" tabindex="-1">Places</button>{/if}
-                  {#if room.word}<button class="word" tabindex="-1">{room.word}</button>{:else if room.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
-                  {#if room.wire}<button class="quiet bin" tabindex="-1"><Icon name="wire" /></button>{/if}
-                  <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
-                </div>
-              </td>
-            </tr>
-          </thead>
-          <tbody>
-            {#each visible as r (r.id)}
-              {@const left = gone.find((g) => g.row.id === r.id)}
-              {#if left}
-                <tr>
-                  <td class="gone" colspan={columns.length + 1}>
-                    {#if left.act}
-                      <Removed
-                        plain={left.act !== "keep"}
-                        what={actSaid(left.act, page.probation)}
-                        drain={newsShows}
-                        onputback={() => undoLife(r.id)}
-                        onend={() => (gone = gone.filter((g) => g.row.id !== r.id))}
-                      />
-                    {:else}
-                      <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
-                    {/if}
-                  </td>
-                </tr>
-              {:else}
-                {@const stands = standing(r)}
-                {@const life = lifeAct(r, suggesting)}
-                {@const asked = r.costly && suggesting}
-                <tr class:asks={!!stands.more && !suggesting}>
-                  <td class="name">
-                    <span class="line"
-                      >{#if r.page}<button class="link" onclick={() => openSource(r)}>{r.name}</button
-                        >{:else}<span class="selectable">{r.name}</span>{/if}</span
-                    >
-                    {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
-                  </td>
-                  {#if suggesting}
-                    <!-- Why it is suggested, said whole over two lines, and
-                         the post it last wrote, which opens to be read. -->
-                    <td class="why"><span class="lines">{r.life}</span></td>
-                    <td class="newest" data-private>
-                      {#if r.newest}
-                        <span class="line"
-                          >{#if r.newest.url}<button class="link" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
-                            >{:else}{r.newest.title || "Untitled"}{/if}</span
-                        >
-                        <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
-                      {:else}<span class="muted">—</span>{/if}
-                    </td>
-                  {:else if sourcesShow.tab === "retired"}
-                    <!-- Why it retired, said whole, and when, with Bring
-                         back at the row's end. -->
-                    <td class="why"><span class="lines">{r.life}</span></td>
-                    <td class="muted num">{r.moved ? agoSaid(r.moved, now) : "—"}</td>
-                  {:else}
-                    <td class="muted"
-                      ><button class="quiet kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
-                        >{r.kind}</button
-                      ></td
-                    >
-                    <!-- Where the source is in its life and why it failed,
-                         behind an info mark that shows while the pointer
-                         is on the row, never on hover of the words, see
-                         No hover text in CLAUDE.md. -->
-                    <td class="health {stands.tone}"
-                      ><span class="says"
-                        ><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span>{#if stands.more}<span class="ask"
-                            ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
-                          >{/if}</span
-                      ></td
-                    >
-                    <td class="muted num">{lastCollected(r.checked, now)}</td>
-                    <td class="n num">{r.items}</td>
-                    <td class="n num">{r.in_briefs}</td>
-                    <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
-                  {/if}
-                  <td class="act">
-                    <div class="acts">
-                    {#if r.places}
-                      <button
-                        class="word"
-                        class:on={mapped === r.id}
-                        class:shown={mapped === r.id || cannotRead(r.places).length > 0}
-                        aria-expanded={mapped === r.id}
-                        onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
-                      >
-                    {/if}
-                    {#if life && (life.act === "pause" || life.act === "resume")}
-                      <!-- Pause and Resume are the marks of a player, as
-                           Tim asked on 14 December 2026, with their words
-                           for the keyboard and VoiceOver. -->
-                      <button
-                        class="quiet bin"
-                        class:shown={life.act === "resume"}
-                        aria-label="{life.label} {r.name}"
-                        onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
-                      >
-                    {:else if life && r.state === "wire"}
-                      <!-- A wire is a source again by the other half of
-                           Wire, the link crossed out, shown while the
-                           pointer is on the row as Pause is. -->
-                      <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
-                    {:else if life}
-                      <button
-                        class="word shown"
-                        aria-label="{life.label} {r.name}"
-                        onclick={() => live(r, life.act)}>{life.label}</button
-                      >
-                    {/if}
-                    {#if wires(r, suggesting)}
-                      <!-- Follow its links as a wire's, the hand's way to
-                           what the app does with a source of weak stories. -->
-                      <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
-                    {/if}
-                    {#if asked}
-                      <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
-                        >Remove</button
-                      >
-                    {/if}
-                    <button
-                      class="quiet danger bin"
-                      class:shown={r.state === "suggested" || asked}
-                      aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
-                      onclick={() => (asked ? live(r, "keep") : remove(r))}
-                    >
-                      <Icon name="trash" />
-                    </button>
-                    </div>
-                  </td>
-                </tr>
-                {#if mapped === r.id && r.places}
-                  <tr class="under mapped">
-                    <td colspan={columns.length + 1}>
-                      <p>{placesSaid(r.places)}</p>
-                      {#if r.places.failed.length > 0}
-                        <p class="head">Could not be read on the last visit</p>
-                        <ul>
-                          {#each r.places.failed as f (f.name)}
-                            <li><span class="selectable">{f.name}</span> <span class="muted selectable">{f.why}</span></li>
-                          {/each}
-                        </ul>
-                      {/if}
-                      {#if r.places.unread.length > 0}
-                        <p class="head">On the site, but the app cannot read these yet</p>
-                        <ul>
-                          {#each r.places.unread as u (u)}
-                            <li class="selectable">{u}</li>
-                          {/each}
-                        </ul>
+        <div class="across">
+          <table class:tall={suggesting} style:--cols={tracks(columns)}>
+            <thead>
+              <tr>
+                {#each columns as c (c.key)}
+                  <th class:n={c.n} aria-sort={shownSort.key === c.key ? (shownSort.down ? "descending" : "ascending") : undefined}
+                    ><button class="sort" class:on={shownSort.key === c.key} onclick={() => sortBy(c.key)}
+                      ><span class="words">{c.label}</span><span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
+                    ></th
+                  >
+                {/each}
+                <th class="act"><span class="hidden">Remove</span></th>
+              </tr>
+              <!-- The buttons every source on the page offers, none of them
+                   shown, so their column keeps its width whichever rows are
+                   shown, and picking a kind moves no column. -->
+              <tr class="room" aria-hidden="true" inert>
+                <td class="act">
+                  <div class="acts">
+                    {#if room.places}<button class="word" tabindex="-1">Places</button>{/if}
+                    {#if room.word}<button class="word" tabindex="-1">{room.word}</button>{:else if room.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
+                    {#if room.wire}<button class="quiet bin" tabindex="-1"><Icon name="wire" /></button>{/if}
+                    <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
+                  </div>
+                </td>
+              </tr>
+            </thead>
+            <tbody>
+              {#each visible as r (r.id)}
+                {@const left = gone.find((g) => g.row.id === r.id)}
+                {#if left}
+                  <tr>
+                    <td class="gone" colspan={columns.length + 1}>
+                      {#if left.act}
+                        <Removed
+                          plain={left.act !== "keep"}
+                          what={actSaid(left.act, page.probation)}
+                          drain={newsShows}
+                          onputback={() => undoLife(r.id)}
+                          onend={() => (gone = gone.filter((g) => g.row.id !== r.id))}
+                        />
+                      {:else}
+                        <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
                       {/if}
                     </td>
                   </tr>
+                {:else}
+                  {@const stands = standing(r)}
+                  {@const life = lifeAct(r, suggesting)}
+                  {@const asked = r.costly && suggesting}
+                  <tr class:asks={!!stands.more && !suggesting}>
+                    <td class="name">
+                      <span class="line"
+                        >{#if r.page}<button class="link" onclick={() => openSource(r)}>{r.name}</button
+                          >{:else}<span class="selectable">{r.name}</span>{/if}</span
+                      >
+                      {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
+                    </td>
+                    {#if suggesting}
+                      <!-- Why it is suggested, said whole over two lines, and
+                           the post it last wrote, which opens to be read. -->
+                      <td class="why"><span class="lines">{r.life}</span></td>
+                      <td class="newest" data-private>
+                        {#if r.newest}
+                          <span class="line"
+                            >{#if r.newest.url}<button class="link" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
+                              >{:else}{r.newest.title || "Untitled"}{/if}</span
+                          >
+                          <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
+                        {:else}<span class="muted">—</span>{/if}
+                      </td>
+                    {:else if sourcesShow.tab === "retired"}
+                      <!-- Why it retired, said whole, and when, with Bring
+                           back at the row's end. -->
+                      <td class="why"><span class="lines">{r.life}</span></td>
+                      <td class="muted num">{r.moved ? agoSaid(r.moved, now) : "—"}</td>
+                    {:else}
+                      <td class="muted"
+                        ><button class="quiet kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
+                          >{r.kind}</button
+                        ></td
+                      >
+                      <!-- Where the source is in its life and why it failed,
+                           behind an info mark that shows while the pointer
+                           is on the row, never on hover of the words, see
+                           No hover text in CLAUDE.md. -->
+                      <td class="health {stands.tone}"
+                        ><span class="says"
+                          ><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span>{#if stands.more}<span class="ask"
+                              ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
+                            >{/if}</span
+                        ></td
+                      >
+                      <td class="muted num">{lastCollected(r.checked, now)}</td>
+                      <td class="n num">{r.items}</td>
+                      <td class="n num">{r.in_briefs}</td>
+                      <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+                    {/if}
+                    <td class="act">
+                      <div class="acts">
+                      {#if r.places}
+                        <button
+                          class="word"
+                          class:on={mapped === r.id}
+                          class:shown={mapped === r.id || cannotRead(r.places).length > 0}
+                          aria-expanded={mapped === r.id}
+                          onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
+                        >
+                      {/if}
+                      {#if life && (life.act === "pause" || life.act === "resume")}
+                        <!-- Pause and Resume are the marks of a player, as
+                             Tim asked on 14 December 2026, with their words
+                             for the keyboard and VoiceOver. -->
+                        <button
+                          class="quiet bin"
+                          class:shown={life.act === "resume"}
+                          aria-label="{life.label} {r.name}"
+                          onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
+                        >
+                      {:else if life && r.state === "wire"}
+                        <!-- A wire is a source again by the other half of
+                             Wire, the link crossed out, shown while the
+                             pointer is on the row as Pause is. -->
+                        <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
+                      {:else if life}
+                        <button
+                          class="word shown"
+                          aria-label="{life.label} {r.name}"
+                          onclick={() => live(r, life.act)}>{life.label}</button
+                        >
+                      {/if}
+                      {#if wires(r, suggesting)}
+                        <!-- Follow its links as a wire's, the hand's way to
+                             what the app does with a source of weak stories. -->
+                        <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
+                      {/if}
+                      {#if asked}
+                        <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
+                          >Remove</button
+                        >
+                      {/if}
+                      <button
+                        class="quiet danger bin"
+                        class:shown={r.state === "suggested" || asked}
+                        aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
+                        onclick={() => (asked ? live(r, "keep") : remove(r))}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {#if mapped === r.id && r.places}
+                    <tr class="under mapped">
+                      <td colspan={columns.length + 1}>
+                        <p>{placesSaid(r.places)}</p>
+                        {#if r.places.failed.length > 0}
+                          <p class="head">Could not be read on the last visit</p>
+                          <ul>
+                            {#each r.places.failed as f (f.name)}
+                              <li><span class="selectable">{f.name}</span> <span class="muted selectable">{f.why}</span></li>
+                            {/each}
+                          </ul>
+                        {/if}
+                        {#if r.places.unread.length > 0}
+                          <p class="head">On the site, but the app cannot read these yet</p>
+                          <ul>
+                            {#each r.places.unread as u (u)}
+                              <li class="selectable">{u}</li>
+                            {/each}
+                          </ul>
+                        {/if}
+                      </td>
+                    </tr>
+                  {/if}
                 {/if}
-              {/if}
-            {/each}
-          </tbody>
-        </table>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   {/if}
@@ -498,14 +505,16 @@
      at its foot since 11 December 2026: Tim found it one too many. The
      same bar as Today's, --edge from the app's edge on both sides, so the
      switch lines up with the cards' left edge and the field or Find
-     sources with their right. */
+     sources with their right. It is --head-h high on one row, the
+     controls centred in it, and a row taller for each row it wraps
+     onto. */
   .bar {
     flex: none;
-    height: var(--head-h);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap);
-    padding: 0 var(--edge);
+    padding: calc((var(--head-h) - var(--control-h)) / 2) var(--edge);
   }
 
   /* The tabs, one of them on: a button each, see Tabs.svelte. They are
@@ -514,15 +523,33 @@
      the fifth, Wires, ran into the search, as Tim found on 16 December
      2026. The search gives up the room. */
   .tabs {
-    flex: none;
+    flex: 0 1 max-content;
+    min-width: 0;
     display: flex;
-    width: max-content;
+  }
+
+  /* A window narrower than the tabs wraps them, the way the bar wraps
+     the search under them, rather than cut the last one off. */
+  .tabs :global(.switch) {
+    flex-wrap: wrap;
+  }
+
+  /* The search and Find sources, which leave the tabs' row once the
+     search would be narrower than its words, 18em, and then take the
+     whole row under them. */
+  .tools {
+    flex: 1 1 max-content;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
   }
 
   /* The search takes all the room between the tabs and the buttons, as
      Tim asked on 12 December 2026. */
   .field {
-    flex: 1;
+    flex: 1 1 auto;
+    width: 18em;
     min-width: 0;
     display: flex;
   }
@@ -620,6 +647,40 @@
     right: 11px;
   }
 
+  /* A window too narrow for every column's floor scrolls the table
+     sideways, as Tim chose on 19 December 2026, rather than cut a column
+     to nothing, and the source's name stays where it is, see .name
+     below. The scroll is inside the card, so its corners and the mark
+     about the numbers stay put, and what the keyboard reaches is
+     scrolled out from under the name, 12em wide at its narrowest. */
+  .across {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-padding-left: 12em;
+  }
+
+  /* The room round the words in a cell, 16 px on a wide table, 8 px on
+     a narrower one and 4 px on a narrow one, so every column holds what
+     it says whole on as narrow a table as can before it scrolls. In
+     steps, not in proportion to the width: room that changes with every
+     pixel of a drag lays every cell out again each frame, and resizing
+     took twice as long. */
+  .across {
+    --pad: 16px;
+  }
+
+  @container (width < 920px) {
+    .across {
+      --pad: 8px;
+    }
+  }
+
+  @container (width < 810px) {
+    .across {
+      --pad: 4px;
+    }
+  }
+
   /* The table is a grid whose rows share its columns, --cols, each
      column its share of the width the buttons leave, see tracks. A table
      laid out by the browser's own rules gives a column what its longest
@@ -630,6 +691,7 @@
     display: grid;
     grid-template-columns: var(--cols);
     width: 100%;
+    min-width: min-content;
   }
 
   thead,
@@ -707,7 +769,7 @@
 
   th {
     text-align: left;
-    padding: 10px 16px;
+    padding: 10px var(--pad);
     font-size: var(--size-s);
     line-height: 16px;
     font-weight: 500;
@@ -723,7 +785,7 @@
   td {
     height: 43px;
     box-sizing: border-box;
-    padding: calc(var(--line-w) + 11px) 16px 0;
+    padding: calc(var(--line-w) + 11px) var(--pad) 0;
     line-height: 20px;
     box-shadow: inset 0 var(--line-w) var(--line);
   }
@@ -734,6 +796,54 @@
 
   .name {
     font-weight: 500;
+  }
+
+  /* The source's name, and its column's head, stay at the left while the
+     rest scrolls under them, on the card's own colour, so a row is
+     always read by its name. */
+  th:first-child,
+  td.name {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ink-2);
+  }
+
+  /* Once the rest has scrolled under it, a line along the name's right
+     edge says where it ends, drawn by the scroll itself rather than by
+     a script that watches it. */
+  @supports (animation-timeline: scroll()) {
+    .across {
+      scroll-timeline: --across x;
+    }
+
+    th:first-child,
+    td.name {
+      animation: under linear both;
+      animation-timeline: --across;
+      animation-range: 0 var(--gap);
+    }
+
+    th:first-child {
+      --row-line: 0 0 transparent;
+    }
+  }
+
+  @keyframes under {
+    from {
+      box-shadow: var(--row-line, inset 0 var(--line-w) var(--line)), inset 0 0 transparent;
+    }
+    to {
+      box-shadow: var(--row-line, inset 0 var(--line-w) var(--line)), inset calc(-1 * var(--line-w)) 0 var(--line);
+    }
+  }
+
+  /* A removed source and a site's map run across the table, as wide as
+     the card shows, and stay where they are while it scrolls. */
+  td[colspan] {
+    position: sticky;
+    left: 0;
+    max-width: 100cqi;
   }
 
   /* Suggested is two lines a row: a source's name over its kind and who
@@ -830,14 +940,15 @@
   /* A source's kind is a button that shows that kind alone: a pill
      round its words, faint under the hand and filled with the selected
      row's --ink-3 while it is the kind shown, as Tim asked on 14
-     December 2026. The pill stands in the cell's padding, so its words
-     stay where the column's words start, and it is as tall as the line
-     and a pixel over and under it, so the row keeps its height. */
+     December 2026. The pill stands in the cell's padding, no wider than
+     it, so its words stay where the column's words start, and it is as
+     tall as the line and a pixel over and under it, so the row keeps its
+     height. */
   button.quiet.kind {
     display: inline-block;
     height: auto;
-    padding: 1px 8px;
-    margin: -1px -8px;
+    padding: 1px min(8px, var(--pad));
+    margin: -1px calc(-1 * min(8px, var(--pad)));
     border: 0;
     border-radius: 11px;
     line-height: 20px;
@@ -893,7 +1004,7 @@
      between them, so the two read as one. */
   .under td {
     height: auto;
-    padding: 0 16px 12px;
+    padding: 0 var(--pad) 12px;
     white-space: normal;
     box-shadow: none;
   }
@@ -916,19 +1027,4 @@
     --card-h: 42px;
   }
 
-  /* On a narrow window 16 px on either side of every column leaves too
-     little for a time or a sum, and at the narrowest a cell would spill
-     into the next, so the room round the words shrinks there. Last in
-     the sheet, so it wins over the room th and td give. */
-  @container (width < 800px) {
-    th,
-    td {
-      padding-inline: 4px;
-    }
-
-    button.quiet.kind {
-      padding-inline: 4px;
-      margin-inline: -4px;
-    }
-  }
 </style>
