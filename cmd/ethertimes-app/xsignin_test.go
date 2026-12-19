@@ -388,7 +388,17 @@ func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 // itself, as Tim chose: Post again posts it.
 func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	s, _, posts := connectedToX(t)
-	at := time.Now().Add(3 * time.Hour).Truncate(time.Second) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
+	// A set time on the same day in Berlin, as the window offers one: an
+	// email is dated the day it goes out, so a time past midnight would
+	// carry another date than the version seen, and Publish would refuse
+	// it, which it did on every run after 21:00 in Berlin.
+	now := time.Now().In(istore.Berlin) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
+	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, istore.Berlin)
+	at := now.Add(3 * time.Hour)
+	if !at.Before(midnight) {
+		at = midnight.Add(-time.Second)
+	}
+	at = at.Truncate(time.Second)
 	p, err := s.Publish(at.Format(time.RFC3339), seen(t, s))
 	if err != nil {
 		t.Fatal(err)
