@@ -148,12 +148,27 @@ func TestTheReleaseToolIsCheckedAgainstMainsSignature(t *testing.T) {
 	}
 	readYAML(t, filepath.Join("..", "..", filepath.FromSlash(strings.TrimPrefix(releaseToolAction, "./")), "action.yml"), &action)
 	var fetch *cacheStep
-	verify := ""
+	verify, handed := "", ""
 	ran := 0
 	for _, s := range action.Runs.Steps {
 		if strings.Contains(s.Run, "gh attestation verify") {
 			fetch = &s.cacheStep
 			verify = s.ID
+		}
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+			handed = s.ID
+		}
+		// The tool an earlier job of the run checked, taken only when it
+		// is the very file that job put on its path.
+		if _, ok := s.Env["HANDED"]; ok {
+			if want := "steps." + handed + ".outcome == 'success'"; handed == "" || s.If != want {
+				t.Errorf("%s runs the tool handed on if %q, and should only if %q", releaseToolAction, s.If, want)
+			}
+			check := strings.Index(s.Run, `shasum -a 256 --check`)
+			if check < 0 || check > strings.Index(s.Run, "fits") || !strings.Contains(s.Run, `"$HANDED  $TOOL"`) {
+				t.Errorf("%s runs the tool handed on before it checks that it is the one an earlier job checked: %q", releaseToolAction, s.Run)
+			}
+			continue
 		}
 		if regexp.MustCompile(`\bfits\b`).MatchString(s.Run) {
 			ran++
@@ -481,5 +496,109 @@ func TestEveryGoSetUpIsTheGoTheCIImagePins(t *testing.T) {
 	}
 	if setUp < 2 {
 		t.Errorf("found %d setup-go steps, want the release tool's and prepare's at least", setUp)
+	}
+}
+
+// Fetching and checking the release tool costs calls to GitHub's API
+// that every workflow of the repository shares, and a burst of builds on
+// 19 December 2026 ran out of them. publish.yml fetches and checks it
+// once a run, in plan, and the jobs after it take that very file from
+// the run's artifacts, which the API is not asked for.
+//
+// On the real disk: what is read is the repository's own workflow.
+func TestPublishChecksTheReleaseToolOnceARun(t *testing.T) {
+	t.Parallel()
+	type step struct {
+		cacheStep       `yaml:",inline"`
+		ID              string `yaml:"id"`
+		If              string `yaml:"if"`
+		ContinueOnError any    `yaml:"continue-on-error"`
+	}
+	var action struct {
+		Runs struct {
+			Steps []step `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	readYAML(t, filepath.Join("..", "..", filepath.FromSlash(strings.TrimPrefix(releaseToolAction, "./")), "action.yml"), &action)
+	// The action takes the artifact of this run alone, by a name nothing
+	// else gives one, and once the handed tool fits, it neither fetches
+	// nor builds another, which is the whole saving.
+	taken, handedFits := "", ""
+	for _, s := range action.Runs.Steps {
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+			taken = fmt.Sprint(s.With["name"])
+			if _, ok := s.With["run-id"]; ok {
+				t.Errorf("%s takes the handed tool from another run: only this run's plan checked it", releaseToolAction)
+			}
+		}
+		if _, ok := s.Env["HANDED"]; ok {
+			handedFits = s.ID
+		}
+	}
+	if taken == "" || taken == "ethertimes-release" {
+		t.Errorf("%s takes the handed tool as %q: a name of its own, not the one release-tool.yml gives a branch's build", releaseToolAction, taken)
+	}
+	fetched := 0
+	for _, s := range action.Runs.Steps {
+		if s.ID == "download" || strings.HasPrefix(s.Uses, "actions/setup-go@") || strings.Contains(s.Run, "ethertimes-release self ") {
+			fetched++
+			if want := "steps." + handedFits + ".outputs.fits != 'true'"; handedFits == "" || !strings.Contains(s.If, want) {
+				t.Errorf("%s fetches or builds the tool if %q, also when the handed one fits: want %q in it", releaseToolAction, s.If, want)
+			}
+		}
+	}
+	if fetched != 3 {
+		t.Errorf("%s has %d steps that fetch or build the tool, want the download, setup-go and the build", releaseToolAction, fetched)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Needs   any               `yaml:"needs"`
+			Outputs map[string]string `yaml:"outputs"`
+			Steps   []step            `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join("..", "..", ".github", "workflows", "publish.yml"), &wf)
+	plan := wf.Jobs["plan"]
+	tool := ""
+	saved := false
+	for _, s := range plan.Steps {
+		if s.Uses == releaseToolAction {
+			tool = s.ID
+		}
+		if strings.HasPrefix(s.Uses, "actions/upload-artifact@") {
+			saved = true
+			if got := fmt.Sprint(s.With["name"]); got != taken {
+				t.Errorf("publish.yml: plan saves the tool as %q, and %s takes %q", got, releaseToolAction, taken)
+			}
+			// The jobs after fetch and check it themselves when it is not
+			// there, so a failed save must not stop the publish.
+			if s.ContinueOnError != true {
+				t.Error("publish.yml: a failed save of the tool fails plan, and nothing is published: give it continue-on-error: true")
+			}
+			if want := "${{ steps." + tool + ".outputs.path }}"; tool == "" || fmt.Sprint(s.With["path"]) != want {
+				t.Errorf("publish.yml: plan saves %v, want the tool %s put on the path, %s", s.With["path"], releaseToolAction, want)
+			}
+			// Most runs publish nothing, and save nothing.
+			if s.If != "steps.waiting.outputs.channels != '[]'" {
+				t.Errorf("publish.yml: plan saves the tool if %q, want only when a channel waits", s.If)
+			}
+		}
+	}
+	if !saved {
+		t.Fatal("publish.yml: plan hands no release tool on, so this test checks nothing")
+	}
+	if want := "${{ steps." + tool + ".outputs.sha256 }}"; plan.Outputs["tool"] != want {
+		t.Errorf("publish.yml: plan says the tool is %q, want %q", plan.Outputs["tool"], want)
+	}
+	for _, name := range []string{"publish", "tidy"} {
+		took := false
+		for _, s := range wf.Jobs[name].Steps {
+			if s.Uses == releaseToolAction {
+				took = fmt.Sprint(s.With["handed"]) == "${{ needs.plan.outputs.tool }}"
+			}
+		}
+		if !took {
+			t.Errorf("publish.yml: %s fetches and checks the release tool again: give %s handed: ${{ needs.plan.outputs.tool }}", name, releaseToolAction)
+		}
 	}
 }

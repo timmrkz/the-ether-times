@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ type fakeGitHub struct {
 	compares map[string]string   // base...head to GitHub's word
 	bases    map[string]string   // a commit to main's commit it branched from
 	done     map[string]buildRun // a branch's newest build that ended well and left one
+	up       map[string]string   // a branch to the commit finished was told is up
 	readies  map[string]string   // a commit's Ready to update to
 	open     []pull
 	zips     map[string]int // a run of builds.yml to the builds it left
@@ -69,7 +71,13 @@ func (f *fakeGitHub) mergeBase(head string) (string, error) {
 	return "", errNotFound
 }
 
-func (f *fakeGitHub) finished(branch string) (buildRun, bool, error) {
+func (f *fakeGitHub) finished(branch, published string) (buildRun, bool, error) {
+	f.mu.Lock()
+	if f.up == nil {
+		f.up = map[string]string{}
+	}
+	f.up[branch] = published
+	f.mu.Unlock()
 	r, ok := f.done[branch]
 	return r, ok, f.failing()
 }
@@ -338,8 +346,20 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	// Only a run of a push or an opening, of this repository, that left
 	// a build. A run of a schedule, or of a fork, says nothing of a
 	// channel.
-	r, ok, err := gh.finished("b")
+	r, ok, err := gh.finished("b", "")
 	check("a branch's newest finished build", fmt.Sprint(r.id, " ", r.commit, " ", r.created.Format(time.RFC3339), " ", ok), "5 c 2026-11-14T10:00:00Z true", err)
+	// A run of the commit that is up already is taken as it is: what it
+	// left is not asked for.
+	mu.Lock()
+	heard = nil
+	mu.Unlock()
+	r, ok, err = gh.finished("b", "c")
+	check("a branch's newest build, the one that is up", fmt.Sprint(r.id, " ", r.commit, " ", ok), "5 c true", err)
+	mu.Lock()
+	if want := []string{"GET /repos/o/r/actions/workflows/builds.yml/runs?branch=b&per_page=10&status=success"}; !slices.Equal(heard, want) {
+		t.Errorf("for the build that is up GitHub heard %q, want %q", heard, want)
+	}
+	mu.Unlock()
 	ps, err := gh.pulls()
 	check("the open pull requests of this repository", ps, []pull{{number: 7, title: "T", head: "h", branch: "b", base: "main", created: time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)}}, err)
 	said, err := gh.comments(7)
@@ -391,9 +411,9 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	}
 	want := []string{
 		`POST /repos/o/r/statuses/c application/json {"context":"Ready to update to","description":"On the Updates page as pr-7","state":"success"}`,
-		`GET /repos/o/r/releases/tags/dev`,
-		// The file of the same name goes first, as gh release upload
-		// --clobber did.
+		// The release was read for its files above, and an upload goes
+		// by that read. The file of the same name goes first, as gh
+		// release upload --clobber did.
 		`DELETE /repos/o/r/releases/assets/3`,
 		`POST /uploads/1/assets?name=channel-main.json application/json new`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
@@ -453,13 +473,150 @@ func TestAPieceUploadedBesideIsNoFailure(t *testing.T) {
 	}
 	want := []string{
 		"GET /repos/o/r/releases/tags/dev", "POST /uploads/1/assets?name=piece-raced.zst", "GET /repos/o/r/releases/tags/dev",
-		// Held already: neither taken away nor uploaded again.
-		"GET /repos/o/r/releases/tags/dev",
-		"GET /repos/o/r/releases/tags/dev", "POST /uploads/1/assets?name=piece-refused.zst", "GET /repos/o/r/releases/tags/dev",
+		// Held already, as the read after the refusal said: neither
+		// taken away nor uploaded again, and nothing asked.
+		"POST /uploads/1/assets?name=piece-refused.zst", "GET /repos/o/r/releases/tags/dev",
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	if !slices.Equal(heard, want) {
 		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+// A publish uploads ten files or so, and each upload read the release
+// before it, so a burst of publishes spent its rate limit on reading one
+// release again and again. The release is read once and kept up by the
+// uploads and removals themselves. Another job's upload of a name is not
+// in what is kept: GitHub refuses the upload, and the release is read
+// again for it.
+func TestTheReleaseIsReadOncePerJob(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var heard []string
+	listed := `{"id":3,"name":"channel-main.json"}`
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		name := r.URL.Query().Get("name")
+		heard = append(heard, strings.TrimSpace(r.Method+" "+r.URL.Path+" "+name))
+		w.Header().Set("X-RateLimit-Limit", "1000")
+		w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(1000-len(heard)))
+		w.Header().Set("X-RateLimit-Resource", "core")
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Date(2026, 12, 19, 14, 32, 0, 0, time.UTC).Unix(), 10))
+		switch {
+		case r.URL.Path == "/repos/o/r/releases/tags/dev":
+			_, _ = w.Write([]byte(`{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[` + listed + `]}`))
+		case r.Method == http.MethodPost && name == "channel-pr-7.json" && !strings.Contains(listed, `"id":8`):
+			// Another publish of pr-7 put its entry up after the read.
+			listed += `,{"id":8,"name":"channel-pr-7.json"}`
+			http.Error(w, `{"errors":[{"code":"already_exists"}]}`, http.StatusUnprocessableEntity)
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprintf(w, `{"id":%d,"name":%q}`, 10+len(heard), name)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds}
+
+	for _, err := range []error{
+		gh.uploadNew("piece-a.zst", []byte("a")),
+		gh.uploadNew("patch-a.zst", []byte("p")),
+		gh.upload("b.zip", []byte("z")),
+		// Uploaded by this job a moment ago, so it is taken away by the
+		// id GitHub gave it.
+		gh.upload("b.zip", []byte("z2")),
+		gh.upload("channel-main.json", []byte("e")),
+		gh.upload("channel-pr-7.json", []byte("e7")),
+	} {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	want := []string{
+		"GET /repos/o/r/releases/tags/dev",
+		"POST /uploads/1/assets piece-a.zst",
+		"POST /uploads/1/assets patch-a.zst",
+		"POST /uploads/1/assets b.zip",
+		"DELETE /repos/o/r/releases/assets/14",
+		"POST /uploads/1/assets b.zip",
+		"DELETE /repos/o/r/releases/assets/3",
+		"POST /uploads/1/assets channel-main.json",
+		"POST /uploads/1/assets channel-pr-7.json",
+		"GET /repos/o/r/releases/tags/dev",
+		"DELETE /repos/o/r/releases/assets/8",
+		"POST /uploads/1/assets channel-pr-7.json",
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(heard, want) {
+		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
+	}
+	// The job's log ends on what it asked, so a burst can be measured.
+	if got, want := gh.spent(), "Asked GitHub 12 times. 988 of 1000 left of the core rate limit until 14:32 UTC."; got != want {
+		t.Errorf("the tool ended on %q, want %q", got, want)
+	}
+}
+
+// publish-next reads the release for its bases in a goroutine of its
+// own, beside its other calls, so the release cached is reached from
+// several goroutines at once: reads, uploads and removals together, each
+// with the race detector watching, and every upload still lands.
+func TestTheReleaseCachedIsSharedSafely(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var up []string
+	next := int64(10)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/repos/o/r/releases/tags/dev":
+			_, _ = w.Write([]byte(`{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channel-main.json"}]}`))
+		case r.Method == http.MethodPost:
+			next++
+			up = append(up, r.URL.Query().Get("name"))
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprintf(w, `{"id":%d,"name":%q}`, next, r.URL.Query().Get("name"))
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds}
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if _, err := gh.assets(); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := gh.uploadNew(fmt.Sprintf("piece-%d.zst", i), []byte("p")); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := gh.upload(fmt.Sprintf("app-%d.zip", i), []byte("z")); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if err := gh.remove(asset{id: int64(100 + i), name: fmt.Sprintf("old-%d.zip", i)}); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() { _ = gh.spent() })
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(up) != 16 {
+		t.Errorf("GitHub was given %d files, want the 16 uploaded: %v", len(up), up)
 	}
 }

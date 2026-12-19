@@ -1107,7 +1107,12 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   commit, `not-published` marks a commit whose publishing failed and
   says why, and `tidy` takes away the entries of pull requests that
   are not open any more and what no entry reaches. What they
-  ask GitHub is in `github.go`, behind an interface the tests replace. A
+  ask GitHub is in `github.go`, behind an interface the tests replace.
+  Every workflow of the repository shares one budget of calls to
+  GitHub's API, so a command reads the release once and each upload
+  is one call, a channel whose build is up is not asked what its run
+  left, and the command's last line says how many calls it made and
+  what is left of the budget. A
   decision about a build goes here, never into a script, see [the
   decision record](decisions/2026-11-14-update-decisions-in-go.md).
 - **The build**, `.github/workflows/builds.yml`: builds main, every push
@@ -1133,7 +1138,10 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   entry to the `dev` release, takes away the zips, packed zips, parts,
   pieces and patches no entry reaches, keeping the parts and pieces of
   the builds a new build is patched against, and marks a pull request's commit Ready to update to the moment its
-  entry is up.
+  entry is up. The job `plan` fetches and checks the release tool, and
+  hands it to the jobs after it as an artifact of the run, which they
+  take only when it is the very file `plan` checked, see [the decision
+  record](decisions/2026-11-24-the-release-tool-built-once.md#later-one-check-a-run).
 - **The make targets**, `make install`, `make update-key`: the app into
   `/Applications`, and the key.
 
