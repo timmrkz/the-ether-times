@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"ethertimes/internal/store"
 )
@@ -223,9 +225,11 @@ const (
 	trailPicks = 3
 )
 
-// trailSchema is the answer to TrailAsk: OriginAsk's, with the links the
-// page cites.
-const trailSchema = `{"type":"object","additionalProperties":false,"required":["verdict","by","sentence","cites"],"properties":{` +
+// trailSchema is the answer to TrailAsk: the other chain the page's
+// news is about, first, as the judge answers it, then OriginAsk's
+// answer, with the links the page cites.
+var trailSchema = `{"type":"object","additionalProperties":false,"required":["chain","verdict","by","sentence","cites"],"properties":{` +
+	`"chain":{"type":"string","maxLength":` + strconv.Itoa(chainMost) + `},` +
 	`"verdict":{"enum":["origin","retelling","unrelated"]},` +
 	`"by":{"type":"string","maxLength":120},` +
 	`"sentence":{"type":"string","maxLength":300},` +
@@ -236,6 +240,8 @@ const trailSchema = `{"type":"object","additionalProperties":false,"required":["
 // person following a story from page to page picks the link a sentence
 // gives as its source.
 const trailSystem = originQuestion +
+	`"chain": the one other chain the page's news is about alone, as the page names it, like Solana, Bitcoin, Cosmos or Hyperliquid. The brief is only about Ethereum. ` +
+	chainEmpty + `the page names no other chain. ` +
 	`The page's links are numbered, each with the words before it and the link's own words in brackets. ` +
 	`"cites": the numbers of at most three links the page gives as where its news came from, the statement, filing, hearing, post, release, repository or report it quotes or reports on, the closest to the news first. ` +
 	`Never a link to other news, a related story, a tag, an advertisement, a share button, a newsletter sign-up or the site's own pages. ` +
@@ -255,21 +261,28 @@ func TrailAsk(headline string, page Page, cites []string) Ask {
 			fmt.Fprintf(&user, "%d. %s\n", i+1, cut(oneLine(c), 300))
 		}
 	}
-	return Ask{System: trailSystem, User: user.String(), Schema: trailSchema, MaxTokens: 240}
+	return Ask{System: trailSystem, User: user.String(), Schema: trailSchema, MaxTokens: 240 + chainMost/4}
 }
 
 // TrailJudged is the model's verdict on a page on a trail, and the
 // links it cites, by their place in the links it was asked with, from 0.
+// Elsewhere says its news is of another chain than Ethereum: the model
+// named the chain and the page names it too, as Elsewhere holds a
+// story, so a trail never goes on from news of Solana or Bitcoin, as
+// Tim found on 19 December 2026.
 type TrailJudged struct {
 	PageJudged
-	Cites []int
+	Cites     []int
+	Elsewhere bool
 }
 
 // ParseTrail reads the model's answer to TrailAsk of page and its n
 // links. The sentence must be the page's own, as ParseOrigin has it,
-// and every link named one of the n, each once.
+// and every link named one of the n, each once. The chain is untrusted
+// text and only ever says Elsewhere.
 func ParseTrail(answer string, page Page, n int) (TrailJudged, error) {
 	var v struct {
+		Chain    *string `json:"chain"`
 		Verdict  *string `json:"verdict"`
 		By       *string `json:"by"`
 		Sentence *string `json:"sentence"`
@@ -281,11 +294,17 @@ func ParseTrail(answer string, page Page, n int) (TrailJudged, error) {
 	if v.Cites == nil {
 		return TrailJudged{}, errors.New("it left out the links the page cites")
 	}
+	if v.Chain == nil || utf8.RuneCountInString(*v.Chain) > chainMost {
+		return TrailJudged{}, errors.New("it left out the chain, or gave one longer than the schema allows")
+	}
 	j, err := verdictOf(v.Verdict, v.By, v.Sentence, page)
 	if err != nil {
 		return TrailJudged{}, err
 	}
 	out := TrailJudged{PageJudged: j}
+	if word := otherChain(*v.Chain); word != nil {
+		out.Elsewhere = word.MatchString(page.Title) || word.MatchString(cut(page.Text, pageMost))
+	}
 	if len(*v.Cites) > trailPicks {
 		return TrailJudged{}, errors.New("it named more links than it may")
 	}

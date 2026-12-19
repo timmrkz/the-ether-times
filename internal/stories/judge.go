@@ -89,7 +89,7 @@ var judgeFormat = func() string {
 	var b strings.Builder
 	b.WriteString("You judge one story for today's brief: the items several sources posted about one piece of news. Answer:\n\n")
 	b.WriteString("chain: the one other chain the story is about alone, as its items name it, like Solana, Bitcoin, Cosmos or Hyperliquid. The brief is only about Ethereum. " +
-		"Empty when the news is on Ethereum, one of its test networks or one of its layer 2s, or about a protocol, app, token, company or person working on them, when it is news of several chains with Ethereum among them, and when the items name no other chain.\n")
+		chainEmpty + "the items name no other chain.\n")
 	b.WriteString("section: the part of the brief it belongs in, one of ")
 	for i, s := range Sections {
 		if i > 0 {
@@ -158,6 +158,11 @@ func ParseJudgement(answer string) (Judgement, error) {
 // chainMost is the most letters the name of a chain may have.
 const chainMost = 40
 
+// chainEmpty says when the question of the other chain has no answer,
+// the same for a story the judge reads and a page a trail reads, ended
+// by what names the chain: "the items " or "the page ".
+const chainEmpty = "Empty when the news is on Ethereum, one of its test networks or one of its layer 2s, or about a protocol, app, token, company or person working on them, when it is news of several chains with Ethereum among them, and when "
+
 // notChains are answers to chain that name no other chain: Ethereum's
 // own names, its test networks, its largest layer 2s and the words a
 // model puts for nothing. The format tells the model all of them are
@@ -175,12 +180,8 @@ var notChains = []string{
 // change to Ethereum that never says Ethereum is never out, and a
 // lender on Solana whose post says Solana is.
 func Elsewhere(chain string, s store.Story, items map[string]store.Item) bool {
-	c := strings.ToLower(strings.TrimSpace(chain))
-	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") {
-		return false
-	}
-	word, err := regexp.Compile(`(?i)\b` + regexp.QuoteMeta(c) + `\b`)
-	if err != nil {
+	word := otherChain(chain)
+	if word == nil {
 		return false
 	}
 	for _, id := range s.Items {
@@ -198,6 +199,21 @@ func Elsewhere(chain string, s store.Story, items map[string]store.Item) bool {
 		}
 	}
 	return false
+}
+
+// otherChain is the word that names chain, when the model's answer
+// names a chain other than Ethereum, see notChains, and nil when it
+// names none.
+func otherChain(chain string) *regexp.Regexp {
+	c := strings.ToLower(strings.TrimSpace(chain))
+	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") {
+		return nil
+	}
+	word, err := regexp.Compile(`(?i)\b` + regexp.QuoteMeta(c) + `\b`)
+	if err != nil {
+		return nil
+	}
+	return word
 }
 
 // judgeVersion is how the judge is asked. A change to judgeFormat or to

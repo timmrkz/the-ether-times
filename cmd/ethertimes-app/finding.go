@@ -108,6 +108,9 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 	// suggested is logged, never what a page says.
 	for _, t := range res.Trail {
 		line := theLog.line(zerolog.InfoLevel, "sources").Str("page", t.Link).Int("step", t.Step).Int("offered", t.Offered).Strs("cited", t.Cited).Str("verdict", string(t.Verdict))
+		if t.Elsewhere {
+			line = line.Bool("elsewhere", true)
+		}
 		if t.Failed != "" {
 			line = line.Str("failed", t.Failed)
 		}
