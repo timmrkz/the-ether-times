@@ -18,8 +18,9 @@ import (
 // highest first: a move seen once in a hundred weeks, a doubling seen
 // once in ten, or a new leader is one of the day's stories, a newcomer
 // to a top ten or a move seen once in twenty weeks that breaks out of
-// its month is worth a line, and a large move a series often makes a
-// filler. No number alone is the story of the day.
+// its month is worth a line, and a large move a series often makes is
+// news that changes little, as scoreScale has a 2. No number alone is
+// the story of the day.
 var standsFor = []struct {
 	stands float64
 	score  int

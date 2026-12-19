@@ -106,16 +106,20 @@ var judgeFormat = func() string {
 // in 16, across his briefs of 10 to 18 December 2026, and what he passed
 // over at the top was mostly no news at all: a video, a forum thread of
 // replies, a delegates' thread, an advert. Said what news is and what is
-// none, Gemma 4 E4B put 10 of the 38 stories he took in from 16 to 18
-// December in its top 8 rows, where the scale of one line put 7. That
-// was the small model, in the cloud, since the 26B does not fit there,
-// so how the 26B does is read from Tim's next briefs.
+// none, Gemma 4 E4B put 10 of the 37 stories he took in from 16 to 18
+// December in the top 8 rows of Rejected, where the scale of one line
+// put 8, and the 26B with it 9. That was the small model, in the cloud,
+// since the 26B does not fit there, so how the 26B does is read from
+// Tim's next briefs. A change to code is not named among what is no
+// news: the judge reads only those Tim took up, see takenUp. The
+// subjects the editorial brief follows closely are named among the 4s,
+// since most of their news is of no large protocol or sum.
 const scoreScale = "score: from 1 to 5, how much the readers the brief is for need to know it today. " +
 	"News is something that happened or was decided: a launch, an upgrade or the date of one, a hack or a flaw found, a vote passed, a ruling or a rule, a company coming or going, a sum or a number that moved far or set a record. " +
-	"1 is no news at all: an opinion, a discussion, a question or a call for help, a reply in a thread, a podcast, a video or an interview, an advert or a call to sign up, a welcome or a regular update, a change to code. " +
+	"1 is no news at all: an opinion, a discussion, a question or a call for help, a reply in a thread, a podcast, a video or an interview, an advert or a call to sign up, a welcome or a regular update. " +
 	"2 is news that changes little outside its own team: a small release, a draft, a minor partnership, an event. " +
 	"3 is worth a line: real news of a known project, but small or expected. " +
-	"4 is one of the day's stories: news of a large protocol, company, regulator or sum, or a first. " +
+	"4 is one of the day's stories: news of a large protocol, company, regulator or sum, a first, or real news of a subject the brief follows closely. " +
 	"5 is the story of the day, news that changes something for most people who hold, use or build on Ethereum."
 
 // Judgement is the judge's verdict on one story.
