@@ -44,7 +44,7 @@ func install(t *testing.T, src *Source, key ed25519.PrivateKey) string {
 // On the real disk: the updater keeps its builds in a folder on the disk.
 func cachedSource(t *testing.T, srv string) *Source {
 	t.Helper()
-	return &Source{URL: srv + "/dev/channels.json", Own: "main", Cache: filepath.Join(t.TempDir(), "builds")}
+	return &Source{Entries: srv + "/dev/", Own: "main", Cache: filepath.Join(t.TempDir(), "builds")}
 }
 
 // Going back to a channel whose build was downloaded before takes it from
@@ -167,12 +167,12 @@ func TestAChangedKeptBuildIsDownloadedAgain(t *testing.T) {
 	}
 }
 
-// Whatever the list no longer names goes the next time it is read: a pull
-// request closed, or a build a newer push replaced. What it still names
-// stays.
+// Whatever no entry names any more goes the next time every entry is
+// read: a pull request closed, or a build a newer push replaced. What an
+// entry still names stays.
 //
 // On the real disk: the updater keeps its builds in a folder on the disk.
-func TestKeptBuildsGoWhenTheListDropsThem(t *testing.T) {
+func TestKeptBuildsGoWhenNoEntryNamesThem(t *testing.T) {
 	t.Parallel()
 	key := testKey(t)
 	s := &served{zip: appZip(t, "pr 30")}
@@ -182,7 +182,9 @@ func TestKeptBuildsGoWhenTheListDropsThem(t *testing.T) {
 	s.list = listJSON(t, main, pr30)
 	src := cachedSource(t, srv.URL)
 	src.Client = srv.Client()
-	src.Picked = func() string { return "pr-30" }
+	picked := "pr-30"
+	src.Picked = func() string { return picked }
+	src.Channels = channelsIn(func() []byte { return s.list })
 	install(t, src, key)
 	// A download cut off earlier, and something that is no build at all.
 	for _, name := range []string{main.SHA256 + ".part", "stray.zip"} {
@@ -203,13 +205,16 @@ func TestKeptBuildsGoWhenTheListDropsThem(t *testing.T) {
 		t.Errorf("while both are listed, kept %v", names)
 	}
 
-	// Pull request 30 is merged, and main has a newer build.
+	// Pull request 30 is merged, main has a newer build, and main is
+	// followed again. A pull request still followed keeps its build, see
+	// TestAnEntryBeingReplacedKeepsItsBuild.
 	s.list = listJSON(t, build(t, key, "main", "0.3.0-main.0a1b2c3", srv.URL+"/dev/main.zip", appZip(t, "newer main")))
+	picked = "main"
 	if _, err := src.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if left, _ := os.ReadDir(src.Cache); len(left) != 0 {
-		t.Errorf("kept %v after the list dropped them", left)
+		t.Errorf("kept %v after no entry named them", left)
 	}
 }
 
@@ -296,7 +301,7 @@ func TestWithoutACacheAWaitLetGoOfStopsTheDownload(t *testing.T) {
 	s := &served{zip: appZip(t, string(noise))}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "pr-30", "0.3.0-pr30.abc1234", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Own: "main", Client: srv.Client()}
+	src := &Source{Entries: srv.URL + "/dev/", Own: "main", Client: srv.Client()}
 	src.Picked = func() string { return "pr-30" }
 	ctx, cancel := context.WithCancel(context.Background())
 	src.Progress = func(int64, int64) { cancel() }

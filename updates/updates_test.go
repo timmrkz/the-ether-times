@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -74,6 +73,8 @@ func build(t *testing.T, key ed25519.PrivateKey, channel, version, url string, d
 	return b
 }
 
+// listJSON is the builds a test release holds, each served as its
+// channel's entry, see entryIn.
 func listJSON(t *testing.T, builds ...Build) []byte {
 	t.Helper()
 	data, err := json.Marshal(List{Channels: builds})
@@ -83,108 +84,39 @@ func listJSON(t *testing.T, builds ...Build) []byte {
 	return data
 }
 
-func TestParseKeepsGoodBuildsAndSortsThem(t *testing.T) {
-	t.Parallel()
-	key := testKey(t)
-	zipped := appZip(t, "x")
-	good := func(ch string) Build {
-		return build(t, key, ch, "0.3.0-"+ch+".1", "https://example.com/"+ch+".zip", zipped)
-	}
-	older := good("pr-18")
-	older.Published = older.Published.Add(-time.Hour)
-	older.Version = "0.3.0-pr18.0"
-	bad := good("pr-7")
-	bad.URL = "http://example.com/pr-7.zip"
-	odd := good("pr-9")
-	odd.Channel = "../pr-9"
-	list, err := Parse(listJSON(t, good("pr-5"), older, good("main"), bad, good("pr-18"), odd, good("pr-20")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, b := range list.Channels {
-		got = append(got, b.Channel+" "+b.Version)
-	}
-	want := []string{"main 0.3.0-main.1", "pr-20 0.3.0-pr-20.1", "pr-18 0.3.0-pr-18.1", "pr-5 0.3.0-pr-5.1"}
-	if strings.Join(got, ", ") != strings.Join(want, ", ") {
-		t.Errorf("got %v, want %v", got, want)
+// channelsIn names every channel of the builds listJSON wrote that list
+// gives now, as every channel there is, the way the app names main and
+// the open pull requests.
+func channelsIn(list func() []byte) func() ([]string, bool) {
+	return func() ([]string, bool) {
+		var l List
+		_ = json.Unmarshal(list(), &l)
+		var names []string
+		for _, b := range l.Channels {
+			names = append(names, b.Channel)
+		}
+		return names, true
 	}
 }
 
-// A push whose build has not come yet is named beside the build there is.
-// What is not a newer commit is dropped, and the build stays either way,
-// because it can still be installed.
-func TestParseKeepsANewerCommitOnlyWhenItIsOne(t *testing.T) {
-	t.Parallel()
-	key := testKey(t)
-	zipped := appZip(t, "x")
-	for newest, want := range map[string]string{
-		"":                "",
-		"def5678":         "def5678",
-		"def5678abcd":     "def5678abcd",
-		"abc1234":         "",
-		"abc1234ef":       "",
-		"abc12":           "",
-		"DEF5678":         "",
-		"def5678\nsay hi": "",
-		"../../evil":      "",
-	} {
-		b := build(t, key, "pr-3", "0.3.0-pr3.abc1234", "https://example.com/a.zip", zipped)
-		b.Newest = newest
-		list, err := Parse(listJSON(t, b))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(list.Channels) != 1 {
-			t.Fatalf("%q: the build went with it", newest)
-		}
-		if got := list.Channels[0].Newest; got != want {
-			t.Errorf("%q: kept %q, want %q", newest, got, want)
-		}
+// entryIn is the entry at path, /dev/channel-<channel>.json, of the
+// builds listJSON wrote, and false when it holds none of that channel.
+func entryIn(list []byte, path string) ([]byte, bool) {
+	channel, ok := strings.CutPrefix(path, "/dev/channel-")
+	if !ok {
+		return nil, false
 	}
-}
-
-// A newest commit whose build failed is named beside the build there is,
-// by the same rules, and only while no newer commit is being built: a
-// build on its way is the newer news. The build stays either way.
-func TestParseKeepsAFailedCommitOnlyWhenItIsOne(t *testing.T) {
-	t.Parallel()
-	key := testKey(t)
-	zipped := appZip(t, "x")
-	for _, c := range []struct{ newest, failed, want string }{
-		{"", "", ""},
-		{"", "def5678abcd", "def5678abcd"},
-		{"", "abc1234", ""},
-		{"", "def5678\nsay hi", ""},
-		{"", "../../evil", ""},
-		{"0123456789ab", "def5678abcd", ""},
-		{"abc1234", "def5678abcd", "def5678abcd"},
-	} {
-		b := build(t, key, "pr-3", "0.3.0-pr3.abc1234", "https://example.com/a.zip", zipped)
-		b.Newest, b.Failed = c.newest, c.failed
-		list, err := Parse(listJSON(t, b))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(list.Channels) != 1 {
-			t.Fatalf("%q: the build went with it", c.failed)
-		}
-		if got := list.Channels[0].Failed; got != c.want {
-			t.Errorf("newest %q, failed %q: kept %q, want %q", c.newest, c.failed, got, c.want)
-		}
+	channel, ok = strings.CutSuffix(channel, ".json")
+	var l List
+	if !ok || json.Unmarshal(list, &l) != nil {
+		return nil, false
 	}
-}
-
-func TestParseRefusesWhatIsNotAList(t *testing.T) {
-	t.Parallel()
-	for _, data := range []string{"", "[]", "{", `{"channels": 3}`} {
-		if _, err := Parse([]byte(data)); err == nil {
-			t.Errorf("%q was read as a list", data)
-		}
+	b, ok := l.Find(channel)
+	if !ok {
+		return nil, false
 	}
-	if _, err := Parse(bytes.Repeat([]byte(" "), MaxList+1)); err == nil {
-		t.Error("a list over the limit was read")
-	}
+	data, err := json.Marshal(b)
+	return data, err == nil
 }
 
 // A pull request that was merged goes from the list, and a build that
@@ -281,8 +213,6 @@ func serve(t *testing.T, s *served) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/dev/channels.json":
-			_, _ = w.Write(s.list)
 		case "/dev/app.zip":
 			s.zips.Add(1)
 			rest := s.zip
@@ -297,6 +227,10 @@ func serve(t *testing.T, s *served) *httptest.Server {
 				_, _ = w.Write(make([]byte, s.extra))
 			}
 		default:
+			if entry, ok := entryIn(s.list, r.URL.Path); ok {
+				_, _ = w.Write(entry)
+				return
+			}
 			http.NotFound(w, r)
 		}
 	}))
@@ -335,7 +269,8 @@ func TestAnUpdateArrivesUnpacked(t *testing.T) {
 	var seen List
 	var progressed int64
 	src := &Source{
-		URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main",
+		Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main",
+		Channels: channelsIn(func() []byte { return s.list }),
 		Picked:   func() string { return "pr-20" },
 		Seen:     func(l List) { seen = l },
 		Progress: func(w, _ int64) { progressed = w },
@@ -377,7 +312,7 @@ func TestTheSameBuildIsNoUpdate(t *testing.T) {
 	s := &served{zip: appZip(t, "main")}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "main", "0.3.0-main.4", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main"}
 	rel, err := newUpdater(t, src, "0.3.0-main.4", key).Check(context.Background())
 	if err != nil || rel != nil {
 		t.Errorf("offered %v, %v", rel, err)
@@ -392,7 +327,7 @@ func TestAnOlderNumberIsStillOffered(t *testing.T) {
 	s := &served{zip: appZip(t, "pr 5")}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "pr-5", "0.3.0-pr5.1", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Picked: func() string { return "pr-5" }}
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Picked: func() string { return "pr-5" }}
 	rel, err := newUpdater(t, src, "0.3.0-pr20.9", key).Check(context.Background())
 	if err != nil || rel == nil || rel.Version != "0.3.0-pr5.1" {
 		t.Errorf("offered %v, %v", rel, err)
@@ -406,7 +341,7 @@ func TestABuildSignedByAnybodyElseIsRefused(t *testing.T) {
 	s := &served{zip: appZip(t, "not ours")}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, theirs, "main", "9.9.9", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main"}
 	u := newUpdater(t, src, "0.3.0-main.4", ours)
 	if rel, err := u.Check(context.Background()); err != nil || rel == nil {
 		t.Fatalf("check: %v, %v", rel, err)
@@ -428,7 +363,7 @@ func TestASwappedZipIsRefused(t *testing.T) {
 	signed := appZip(t, "signed")
 	s.list = listJSON(t, build(t, key, "main", "9.9.9", srv.URL+"/dev/app.zip", signed))
 	s.zip = appZip(t, "swapped")
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main"}
 	u := newUpdater(t, src, "0.3.0-main.4", key)
 	if _, err := u.Check(context.Background()); err != nil {
 		t.Fatal(err)
@@ -445,7 +380,7 @@ func TestADownloadLargerThanPromisedStops(t *testing.T) {
 	s := &served{zip: appZip(t, "x"), extra: 1 << 20}
 	srv := serve(t, s)
 	s.list = listJSON(t, build(t, key, "main", "9.9.9", srv.URL+"/dev/app.zip", s.zip))
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main"}
 	u := newUpdater(t, src, "0.3.0-main.4", key)
 	if _, err := u.Check(context.Background()); err != nil {
 		t.Fatal(err)
@@ -455,67 +390,25 @@ func TestADownloadLargerThanPromisedStops(t *testing.T) {
 	}
 }
 
-// A list that is missing, for example while the first build is still
-// being made, is an error to show, not a crash.
-func TestAMissingListIsAnError(t *testing.T) {
+// A channel followed with no entry yet, while its first build is still
+// being made, offers nothing and is no error. One whose entry cannot be
+// read is an error to show, not a crash.
+func TestAFollowedChannelWithNoEntry(t *testing.T) {
 	t.Parallel()
 	key := testKey(t)
 	srv := serve(t, &served{})
-	src := &Source{URL: srv.URL + "/nowhere.json", Client: srv.Client(), Wait: upAtOnce}
-	if _, err := newUpdater(t, src, "1", key).Check(context.Background()); err == nil {
-		t.Error("no error")
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main"}
+	if rel, err := newUpdater(t, src, "1", key).Check(context.Background()); err != nil || rel != nil {
+		t.Errorf("a channel with no build yet offered %v, %v, want nothing and no error", rel, err)
 	}
-}
-
-// The channel list comes off the network, so nothing in it may crash the
-// app, and whatever is kept passes Check.
-func FuzzParse(f *testing.F) {
-	f.Add([]byte(`{"channels":[{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"` + strings.Repeat("a", 64) + `","signature":"` + b64(make([]byte, 64)) + `"}]}`))
-	f.Add([]byte(`{"channels":[{"channel":"pr-0"},{"channel":"pr-1","published":"x"}]}`))
-	f.Add([]byte(`{}`))
-	f.Add([]byte(`{"channels":[{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","stored":{"size":12,"sha256":"` + strings.Repeat("b", 64) + `","signature":"` + b64(make([]byte, 64)) + `","claim":"` + b64(make([]byte, 64)) + `","packedSize":4},"size":10,"sha256":"` + strings.Repeat("a", 64) + `","signature":"` + b64(make([]byte, 64)) + `"}]}`))
-	f.Add([]byte(`{"channels":[{"channel":"pr-3","name":"#3","version":"0.3.0-pr3.abc1234","commit":"abc1234","newest":"def5678","url":"https://example.com/a.zip","size":10,"sha256":"` + strings.Repeat("a", 64) + `","signature":"` + b64(make([]byte, 64)) + `"}]}`))
-	f.Add([]byte(`{"channels":[{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","stored":{"size":12,"sha256":"` + strings.Repeat("b", 64) + `","signature":"!!","claim":"","packedSize":4},"size":10,"sha256":"` + strings.Repeat("a", 64) + `","signature":"` + b64(make([]byte, 64)) + `"}]}`))
-	f.Add([]byte(`{"channels":[],"merged":["pr-46","main","pr-46","../pr-9"],"closed":["pr-12","pr-0","pr-12"]}`))
-	f.Fuzz(func(t *testing.T, data []byte) {
-		list, err := Parse(data)
-		if err != nil {
-			return
-		}
-		// What a list says of the pull requests that ended is only ever
-		// shown, so it holds nothing but pull requests, each once.
-		for _, ended := range [][]string{list.Merged, list.Closed} {
-			if len(ended) > maxEnded {
-				t.Fatalf("kept %d pull requests that ended, more than %d", len(ended), maxEnded)
-			}
-			once := map[string]bool{}
-			for _, ch := range ended {
-				if !ValidChannel(ch) || ch == "main" || once[ch] {
-					t.Fatalf("kept %q among the pull requests that ended", ch)
-				}
-				once[ch] = true
-			}
-		}
-		seen := map[string]bool{}
-		for _, b := range list.Channels {
-			if err := b.Check(); err != nil {
-				t.Fatalf("kept a build that fails its check: %v", err)
-			}
-			if seen[b.Channel] {
-				t.Fatalf("channel %s twice", b.Channel)
-			}
-			seen[b.Channel] = true
-			if b.Newest != "" && (!commitPattern.MatchString(b.Newest) || strings.HasPrefix(b.Newest, b.Commit)) {
-				t.Fatalf("kept %q as a newer commit than %q", b.Newest, b.Commit)
-			}
-			if st := b.Stored; st != nil && (st.PackedSize <= 0 || st.PackedSize > packedBound(st.Size) || st.Size <= 0 || st.Size > MaxBuild) {
-				t.Fatalf("kept a stored zip of %d bytes, %d packed", st.Size, st.PackedSize)
-			}
-			if _, err := Release(b); err != nil {
-				t.Fatal(err)
-			}
-		}
-	})
+	broken := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+	src = &Source{Entries: broken.URL + "/dev/", Client: broken.Client(), Own: "main"}
+	if _, err := newUpdater(t, src, "1", key).Check(context.Background()); err == nil {
+		t.Error("an entry GitHub would not give read as no error")
+	}
 }
 
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
@@ -581,12 +474,12 @@ func TestABuildOfferedAsAnotherIsRefused(t *testing.T) {
 	s.list = listJSON(t, b)
 
 	// An app from before claims takes it, which is the hole.
-	before := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main"}
+	before := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main"}
 	if rel, err := newUpdater(t, before, "0.3.0-main.4", key).Check(context.Background()); err != nil || rel == nil {
 		t.Fatalf("without the claim checked it was not even offered, so this proves nothing: %v, %v", rel, err)
 	}
 
-	src := &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: "main",
+	src := &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: "main",
 		Key: key.Public().(ed25519.PublicKey)}
 	u := newUpdater(t, src, "0.3.0-main.4", key)
 	rel, err := u.Check(context.Background())
@@ -598,41 +491,5 @@ func TestABuildOfferedAsAnotherIsRefused(t *testing.T) {
 	}
 	if s.zips.Load() != 0 {
 		t.Error("the build was downloaded before it was refused")
-	}
-}
-
-// A pull request that is not open any more is said to be merged or closed,
-// as the list has it. The page called a merged pull request closed,
-// because the list only ever said that it had gone. What is not a pull
-// request is left out, and one the list says nothing about is not open.
-func TestTheListSaysWhichPullRequestsWereMerged(t *testing.T) {
-	t.Parallel()
-	list, err := Parse([]byte(`{"channels": [], "merged": ["pr-46", "main", "../pr-9", "pr-46"], "closed": ["pr-12", "pr-x"]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(list.Merged, " "); got != "pr-46" {
-		t.Errorf("merged %q, want pr-46 alone", got)
-	}
-	if got := strings.Join(list.Closed, " "); got != "pr-12" {
-		t.Errorf("closed %q, want pr-12 alone", got)
-	}
-	for channel, want := range map[string]string{"pr-46": "merged", "pr-12": "closed", "pr-7": "", "main": ""} {
-		if got := list.Ended(channel); got != want {
-			t.Errorf("%s ended %q, want %q", channel, got, want)
-		}
-	}
-	// The list is untrusted and may be a megabyte: what it names is kept
-	// up to maxEnded.
-	var many []string
-	for i := range 40000 {
-		many = append(many, fmt.Sprintf("pr-%d", i%30000+1))
-	}
-	data, _ := json.Marshal(map[string]any{"channels": []any{}, "merged": many})
-	if list, err = Parse(data); err != nil {
-		t.Fatal(err)
-	}
-	if len(list.Merged) != maxEnded {
-		t.Errorf("kept %d merged, want %d", len(list.Merged), maxEnded)
 	}
 }

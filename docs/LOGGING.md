@@ -89,7 +89,7 @@ Each line is one JSON object, so it can be filtered by any field rather
 than read with the eye:
 
 ```json
-{"level":"info","time":"2026-12-09T13:00:07.512+01:00","run":"9f3a01","from":"updates","act":"a41","build":"0.1.0-main.cf0e18e","msg":"the channel's own entry is newer than the list, so its build is offered"}
+{"level":"info","time":"2026-12-09T13:00:07.512+01:00","run":"9f3a01","from":"updates","act":"a41","build":"0.1.0-main.cf0e18e","msg":"channel picked, its newest build is looked for"}
 ```
 
 | Field | What it is |

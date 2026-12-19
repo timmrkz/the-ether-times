@@ -193,7 +193,10 @@ command go.
   written stays on the release, since a build of a pull request whose
   branch is older than the fifth step reads only the list and the entry
   of the channel it follows, and so still finds main. The app's own
-  reader of the list goes in a pull request after.
+  reader of the list went in a pull request after, with `ListURL`,
+  `ListCopies`, `fetchCopies`, `fresher` and `Parse`, so the app reads
+  entries alone. The list's files on the release go once no open pull
+  request has a branch older than the fifth step.
 - A queue for the runs of `publish.yml`, one plan at a time with a run
   waiting replaced by a newer one, was the second step for a while. It
   cut calls only where plans overlapped, and made a publish in a burst

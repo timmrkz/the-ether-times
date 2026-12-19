@@ -335,7 +335,7 @@ func TestUpdatesSayWhyTheyAreOff(t *testing.T) {
 		{cs.publicKey(), "/Users/tim/ethertimes/bin/ethertimes-app", "darwin", "not The Ether Times.app"},
 	} {
 		u := &updating{load: func() string { return "" }}
-		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{URL: cs.srv.URL}, c.exe, c.goos)
+		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{Entries: cs.srv.URL + "/"}, c.exe, c.goos)
 		if !strings.Contains(u.state.Off, c.says) || u.u != nil {
 			t.Errorf("%s on %s with %q: off says %q", c.exe, c.goos, c.key, u.state.Off)
 		}

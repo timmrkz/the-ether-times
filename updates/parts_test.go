@@ -127,8 +127,8 @@ func serveParts(t *testing.T, list func() []byte, b published) *releaseOf {
 		r.files["/dev/"+PieceName(sum)] = piece
 	}
 	r.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/dev/channels.json" {
-			_, _ = w.Write(list())
+		if entry, ok := entryIn(list(), req.URL.Path); ok {
+			_, _ = w.Write(entry)
 			return
 		}
 		r.mu.Lock()
@@ -188,7 +188,7 @@ func partsSource(t *testing.T, r *releaseOf, app fstest.MapFS) (*Source, *[]Piec
 	var mu sync.Mutex
 	told := &[]Pieced{}
 	src := &Source{
-		URL: r.server.URL + "/dev/channels.json", Own: "main", Client: r.server.Client(),
+		Entries: r.server.URL + "/dev/", Own: "main", Client: r.server.Client(),
 		Cache: filepath.Join(t.TempDir(), "builds"), Picked: func() string { return "pr-30" },
 		Pieced: func(p Pieced) { mu.Lock(); *told = append(*told, p); mu.Unlock() },
 	}

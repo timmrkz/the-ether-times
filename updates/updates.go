@@ -18,7 +18,6 @@
 package updates
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -29,8 +28,6 @@ import (
 	"io"
 	"net/url"
 	"regexp"
-	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -38,26 +35,9 @@ import (
 // Repository is where the app's code and its builds live.
 const Repository = "https://github.com/timmrkz/the-ether-times"
 
-// ListURL is where every development build looks for the channel list: a
-// file of the release called dev in this repository, which the build
-// workflow writes again whenever a channel gets a new build.
-const ListURL = Repository + "/releases/download/dev/channels.json"
-
-// ListCopies are the two copies of the channel list. GitHub cannot replace
-// a release file in one step, so a list replaced at one address is missing
-// for a moment, and for as long again as GitHub takes to serve the new
-// one. The workflow writes the list to the older copy each time and
-// leaves the newer alone, so one is always there. ListURL stays for the
-// builds made before the copies.
-var ListCopies = []string{
-	Repository + "/releases/download/dev/channels-a.json",
-	Repository + "/releases/download/dev/channels-b.json",
-}
-
 // EntriesURL is the folder of the release called dev, where each channel
 // has its own entry, channel-<channel>.json, uploaded with its build. The
-// list is written from the entries after that, so an entry can be newer
-// than the list for a while, see Source.fresher.
+// app reads every build there is from these, see Source.fetchEntries.
 const EntriesURL = Repository + "/releases/download/dev/"
 
 // CommitURL is the page of a commit of this repository, or empty when
@@ -69,15 +49,15 @@ func CommitURL(commit string) string {
 	return Repository + "/commit/" + commit
 }
 
-// MaxList is the most a channel list may weigh. A few hundred bytes a
-// channel, so this is room for thousands.
+// MaxList is the most an entry or a parts file read whole may weigh. An
+// entry is a few hundred bytes, so this is room to spare.
 const MaxList = 1 << 20
 
 // MaxBuild is the most a build may weigh. The app with ffmpeg, llama-server
 // and the speech libraries in it is a few hundred megabytes.
 const MaxBuild = 2 << 30
 
-// Build is one channel's newest build, as the channel list has it.
+// Build is one channel's newest build, as its entry has it.
 type Build struct {
 	// Channel is main or pr- and the number of the pull request.
 	Channel string `json:"channel"`
@@ -121,25 +101,6 @@ type Build struct {
 	// before it reads only the fields above, and downloads the zip at URL
 	// as it always did. Nil for a build published without parts.
 	Stored *Stored `json:"stored,omitempty"`
-	// Newest is the channel's newest commit when that is not the one this
-	// build was made from: a push whose build has not come yet. The build
-	// is still the newest there is and can be installed, but it is not
-	// what the channel holds now, so the app says so rather than offering
-	// it as current. Empty when the build is the newest. It is not signed,
-	// like everything else in the entry but the zip.
-	Newest string `json:"newest,omitempty"`
-	// Failed is the channel's newest commit when its build ended without
-	// one: it failed, was cancelled or was not published. The build here
-	// is still the newest there is, but the app says the newest commit's
-	// build failed rather than that it is up to date. Empty when there is
-	// none, and when Newest is set. Not signed either.
-	Failed string `json:"failed,omitempty"`
-	// Conflict is true when the channel is a pull request that no longer
-	// merges into main. Its build is of the branch as it is, so it can
-	// still be installed and tried, and the app says so beside its name.
-	// GitHub runs no CI on such a pull request, so a build that works is
-	// not yet one that was tested. Not signed either.
-	Conflict bool `json:"conflict,omitempty"`
 }
 
 // Stored is a build as the zip that stores its files. Its parts are at
@@ -168,57 +129,10 @@ func (b Build) AsStored() (Build, bool) {
 	return s, true
 }
 
-// List is the channel list.
+// List is the builds there are, the newest of each channel, read from
+// their entries, see Source.Fetch.
 type List struct {
 	Channels []Build `json:"channels"`
-	// Written is when the workflow wrote the list, so the app can tell the
-	// newer of its two copies, see ListCopies. Like everything in the
-	// list it is untrusted: a copy that claims to be newer can only offer
-	// builds that are signed, as any list can.
-	Written time.Time `json:"written,omitzero"`
-	// Merged and Closed are the pull requests that are not open any more,
-	// by their channels, the ones merged and the ones closed without a
-	// merge. A pull request leaves Channels when it stops being open, and
-	// the app says which of the two became of the one it followed. A pull
-	// request on neither, one that ended long ago or a list from before
-	// they were written, is said to be not open any more. Untrusted like
-	// the rest, and only ever shown.
-	Merged []string `json:"merged,omitempty"`
-	Closed []string `json:"closed,omitempty"`
-}
-
-// Ended says what became of a pull request that is not open any more:
-// merged, closed, or empty when the list does not say.
-func (l List) Ended(channel string) string {
-	switch {
-	case slices.Contains(l.Merged, channel):
-		return "merged"
-	case slices.Contains(l.Closed, channel):
-		return "closed"
-	}
-	return ""
-}
-
-// maxEnded is the most pull requests a list names as merged or closed.
-// The workflow writes a few hundred at most, and an app reading a list
-// does not look through more than this for the one it followed.
-const maxEnded = 1000
-
-// pullRequests is the channels of pull requests among names, each once,
-// in order, at most maxEnded. Anything else a list says there is left out.
-func pullRequests(names []string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, n := range names {
-		if len(out) == maxEnded {
-			break
-		}
-		if ValidChannel(n) && n != "main" && !seen[n] {
-			seen[n] = true
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 var (
@@ -276,34 +190,10 @@ func isSignature(text string) bool {
 	return err == nil && len(sig) == ed25519.SignatureSize
 }
 
-// Behind is the channel's newest commit when the build is not made from
-// it, or empty. A newest commit that is not a commit is no news, and so is
-// one that is the build's own commit, written longer or shorter: the build
-// is what the list says, and only what is said about it is dropped.
-func (b Build) Behind() string { return b.another(b.Newest) }
-
-// FailedCommit is the channel's newest commit whose build ended without
-// one, by the same rules as Behind, and empty while a newer commit is
-// still being built, which is the newer news.
-func (b Build) FailedCommit() string {
-	if b.Failed == "" || b.Behind() != "" {
-		return ""
-	}
-	return b.another(b.Failed)
-}
-
-// another is n when it is a commit and not the build's own.
-func (b Build) another(n string) string {
-	if n == "" || !commitPattern.MatchString(n) || strings.HasPrefix(n, b.Commit) || strings.HasPrefix(b.Commit, n) {
-		return ""
-	}
-	return n
-}
-
 // ParseEntry reads a channel's own entry, channel-<channel>.json, the
 // build the channel has, and checks it is a build of that channel. It is
-// as untrusted as the list was, and its claim is checked before it is
-// installed, see Source.Check.
+// untrusted, and its claim is checked before it is installed, see
+// Source.Check.
 func ParseEntry(data []byte, channel string) (Build, error) {
 	if len(data) > MaxList {
 		return Build{}, fmt.Errorf("the entry of %s is too large", channel)
@@ -321,58 +211,7 @@ func ParseEntry(data []byte, channel string) (Build, error) {
 	return b, nil
 }
 
-// Parse reads a channel list. A build the list describes badly is left
-// out, so one bad entry does not take every other channel with it. Two
-// entries for one channel keep the newer.
-func Parse(data []byte) (List, error) {
-	if len(data) > MaxList {
-		return List{}, errors.New("the channel list is too large")
-	}
-	var raw List
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(&raw); err != nil {
-		return List{}, fmt.Errorf("the channel list is not readable: %w", err)
-	}
-	seen := map[string]int{}
-	out := List{Written: raw.Written, Merged: pullRequests(raw.Merged), Closed: pullRequests(raw.Closed)}
-	for _, b := range raw.Channels {
-		if b.Check() != nil {
-			continue
-		}
-		b.Newest, b.Failed = b.Behind(), b.FailedCommit()
-		if i, ok := seen[b.Channel]; ok {
-			if b.Published.After(out.Channels[i].Published) {
-				out.Channels[i] = b
-			}
-			continue
-		}
-		seen[b.Channel] = len(out.Channels)
-		out.Channels = append(out.Channels, b)
-	}
-	out.Sort()
-	return out, nil
-}
-
-// Sort puts main first and the pull requests after it, newest first.
-func (l *List) Sort() {
-	sort.SliceStable(l.Channels, func(i, j int) bool {
-		a, b := l.Channels[i].Channel, l.Channels[j].Channel
-		if a == "main" || b == "main" {
-			return a == "main" && b != "main"
-		}
-		return prNumber(a) > prNumber(b)
-	})
-}
-
-func prNumber(channel string) int {
-	n := 0
-	for _, c := range strings.TrimPrefix(channel, "pr-") {
-		n = n*10 + int(c-'0')
-	}
-	return n
-}
-
-// Find returns the build of a channel, if the list has it.
+// Find returns the build of a channel, if there is one.
 func (l List) Find(channel string) (Build, bool) {
 	for _, b := range l.Channels {
 		if b.Channel == channel {

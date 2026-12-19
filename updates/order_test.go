@@ -140,7 +140,7 @@ func TestTheSourceOffersNoBuildOlderThanOneTaken(t *testing.T) {
 	order := &Order{}
 	var behind []string
 	src := func(own string) *Source {
-		return &Source{URL: srv.URL + "/dev/channels.json", Client: srv.Client(), Own: own,
+		return &Source{Entries: srv.URL + "/dev/", Client: srv.Client(), Own: own,
 			Key: key.Public().(ed25519.PublicKey), Order: order, Picked: func() string { return "main" },
 			Behind: func(listed Build, newest time.Time) {
 				behind = append(behind, listed.Version+" "+newest.Format(time.RFC3339))
