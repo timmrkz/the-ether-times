@@ -60,10 +60,22 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // sourcesText is what a draft is written from and checked against: the
 // story's research file once research found a fact, which holds what
 // its items say and the pages behind them, or else its items. The
-// newest finding, the numbers a dashboard shows, is read beside the
-// research too, see numbersText.
+// finding the story is told from, the numbers a dashboard shows, is
+// read beside the research too, see Finding and numbersText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
-	if file := ResearchFile(s.Found()); file != "" {
+	found := s.Found()
+	if found != nil && DataStory(s, items) {
+		// A data story's core is its finding, whatever research
+		// wrote: the core research wrote for Weighted Pool AMM's rise
+		// of 235 % was the whole chain's fall of 48 %, and 3 of its 4
+		// drafts told other numbers, report of 18 December 2026, issue
+		// 264. Research keeps it so since, see internal/research, and
+		// this holds a story researched before.
+		told := *found
+		told.Core = Finding(s, items).Title
+		found = &told
+	}
+	if file := ResearchFile(found); file != "" {
 		return numbersText(s, items, names) + "The story's research, each fact with the kind of page that states it and its link. Write only what it states, and never the kind or the link. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file
 	}
@@ -74,28 +86,31 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 // finding, is told: its drafts say the change the finding states, with
 // the finding's numbers. Told to say the dashboard's numbers, the drafts
 // could take another number of the same page, BOB's fall of 7.47 % in a
-// day, for the finding's 83 % in a week. A story of news with a finding
-// grouped into it is told nothing, so the news leads. Only the drafting
-// reads it: the fact check says nothing of what a draft leaves out.
-const numbersRule = "\nThis is a data story. Every draft says early on the change the finding states, with the finding's own numbers, before any other number of the same dashboard.\n"
+// day, for the finding's 83 % in a week. Told only to say the change
+// first, 3 of Weighted Pool AMM's 4 drafts headed with Uniswap, Frax or
+// the whole chain from its research, report of 18 December 2026, issue
+// 264, so a number about something else comes after it, named. Each
+// draft still opens on what its angle puts first, see draftFormat. A story
+// of news with a finding grouped into it is told nothing, so the news
+// leads. Only the drafting reads it: the fact check says nothing of what
+// a draft leaves out.
+const numbersRule = "\nThis is a data story, told from its finding, the core. Every draft is about what the finding is about, " +
+	"and says the change the finding states, with the finding's own numbers, before any other number, in words of its own. " +
+	"A number of the research about something else, another protocol or the whole chain, comes only after that, named for what it counts, never in the finding's place or in the headline.\n"
 
-// numbersText is the newest finding of s, the numbers a dashboard shows,
-// as a researched story is drafted and checked from it beside its
-// research file. Empty for a story with none. The newest finding of a
-// place holds the others' days, see newestSeries, so one is read.
+// numbersText is the finding s is told from, see Finding, the numbers a
+// dashboard shows, as a researched story is drafted and checked from
+// it beside its research file. Empty for a story with none. The newest
+// finding of a place holds the others' days, see newestSeries, so one
+// is read.
 // Research once read the dashboard only as it stood that day, so from
 // the research file alone none of BOB's 8 drafts had its 83 % fall in
 // a week and none of Convex's 12 its 48 % rise, report of 17 December
 // 2026.
 func numbersText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
-	var newest store.Item
-	for _, id := range s.Items {
-		if it, ok := items[id]; ok && it.Kind == "finding" && (newest.ID == "" || it.At.After(newest.At)) {
-			newest = it
-		}
-	}
-	if newest.ID == "" {
+	finding := Finding(s, items)
+	if finding.ID == "" {
 		return ""
 	}
-	return "The story's numbers, the finding of a dashboard:\n\n" + storyText(store.Story{Items: []string{newest.ID}}, items, names, drafted(1)) + "\n"
+	return "The story's numbers, the finding of a dashboard:\n\n" + storyText(store.Story{Items: []string{finding.ID}}, items, names, drafted(1)) + "\n"
 }

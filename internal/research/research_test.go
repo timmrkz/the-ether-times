@@ -837,6 +837,47 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	}
 }
 
+// A data story's core is its finding, as its headline names it, all
+// through a run, whatever a sorting writes. Left to write it, research
+// made Weighted Pool AMM's rise of 235 % the whole chain's fall of 48 %,
+// and 3 of its 4 drafts told other numbers, report of 18 December 2026,
+// issue 264. Another story keeps the core the sorting wrote.
+func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
+	t.Parallel()
+	const told = "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum"
+	items := []store.Item{
+		{ID: "w", Kind: "finding", URL: "https://defillama.com/dexs/chain/ethereum", Title: told, At: day, Text: "Weighted Pool AMM: $9.18 million over the last week, +235 %."},
+		{ID: "h", Kind: "finding", URL: "https://defillama.com/dexs/chain/ethereum", Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", At: day, Text: "Hook-based AMM: $2.9 billion over the last week, -53 %."},
+	}
+	s := store.Story{ID: "d", Items: []string{"h", "w"}, Headline: told}
+	var cores []string
+	m := &model{plan: noPlan, narrow: func(user string) string {
+		core, _, _ := strings.Cut(strings.TrimPrefix(user, "Core: "), "\n")
+		cores = append(cores, core)
+		return `{"core":"Ethereum DEX volume fell 48 % in a week","background":"","drop":[],"same":[],"sides":[],"maker":""}`
+	}, note: func(user string) string {
+		return `{"facts":[{"says":"DEX volume on Ethereum fell 48 % in a week","quote":"Weekly Change -48.26%","answers":[1]}],"links":[],"note":"a dashboard"}`
+	}}
+	board := pages{"https://defillama.com/dexs/chain/ethereum": {Link: "https://defillama.com/dexs/chain/ethereum", Text: "DEX volume. Weekly Change -48.26%"}}
+	run := Run{Model: m.ask, Read: board.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Core != told || len(cores) == 0 || cores[0] != told {
+		t.Errorf("core %q, the sorting was shown %q, want the finding the headline names, %q", res.Core, cores, told)
+	}
+
+	news, newsItems := story()
+	m = &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
+	}}
+	run.Model, run.Read = m.ask, pages{}.read
+	if res, _, err := run.Research(context.Background(), news, newsItems); err != nil || res.Core != "A devnet started" {
+		t.Errorf("a story of news has the core %q, %v, want the sorting's", res.Core, err)
+	}
+}
+
 // Sorting new facts into the file answers only what changes, issue 188:
 // the facts that leave and the new ones that repeat another, old or new.
 // The facts that stay keep the words of their page's note, a repeat adds
