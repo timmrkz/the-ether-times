@@ -72,7 +72,8 @@ export function placeWords(places: Places): string {
 }
 
 // socialWords names the social networks switched on, which the brief is
-// posted on once its email went out: "X", "X and Farcaster", "" for none.
+// posted on once its email went out, or alone with no email: "X", "X
+// and Farcaster", "" for none.
 export function socialWords(places: Places): string {
   return listed([places.x && "X", places.farcaster && "Farcaster"]);
 }

@@ -10,8 +10,10 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -30,8 +32,9 @@ type gitHub interface {
 	// finished is the newest run of builds.yml of a branch of this
 	// repository that ended well and left a build, by a push or by the
 	// opening of a pull request, and false when none of its newest runs
-	// did.
-	finished(branch string) (buildRun, bool, error)
+	// did. A run of published, the commit the channel's entry names, is
+	// taken as it is, without asking what it left: its build is up.
+	finished(branch, published string) (buildRun, bool, error)
 	// ready is the state of the commit's Ready to update to, empty when
 	// it has none.
 	ready(commit string) (string, error)
@@ -124,6 +127,62 @@ type restGitHub struct {
 	api, repo, token string
 	client           *http.Client
 	release          releaseInfo
+
+	// mu holds read, the release as this program last read it and as its
+	// own uploads and removals changed it since, and what was asked. A command runs in one
+	// job, and an upload reads the release from here, so a publish of
+	// ten files reads it once and not ten times. What another job did
+	// meanwhile is not in it: an upload GitHub refuses reads the release
+	// again, see put.
+	mu   sync.Mutex
+	read *devRelease
+	// changed counts the uploads and removals, so a read that was on its
+	// way while one happened is not kept in place of what it changed.
+	changed int
+	used    spend
+}
+
+// spend is what the program asked of GitHub, for the line a command ends
+// on: how many requests it sent, and what GitHub last said was left of
+// the rate limit they count against. The workflows share that limit, so
+// the line in each job's log is how a burst is measured.
+type spend struct {
+	asked             int
+	limit, left, kind string
+	reset             time.Time
+}
+
+// note counts a request and keeps what its answer said of the limit. An
+// answer from where a file is stored says nothing of it.
+func (g *restGitHub) note(resp *http.Response) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.used.asked++
+	if resp == nil || resp.Header.Get("X-RateLimit-Remaining") == "" {
+		return
+	}
+	g.used.limit = resp.Header.Get("X-RateLimit-Limit")
+	g.used.left = resp.Header.Get("X-RateLimit-Remaining")
+	g.used.kind = resp.Header.Get("X-RateLimit-Resource")
+	if at, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+		g.used.reset = time.Unix(at, 0).UTC()
+	}
+}
+
+// spent says what the program asked of GitHub, or nothing when it asked
+// nothing.
+func (g *restGitHub) spent() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	u := g.used
+	if u.asked == 0 {
+		return ""
+	}
+	line := fmt.Sprintf("Asked GitHub %d times.", u.asked)
+	if u.left != "" {
+		line += fmt.Sprintf(" %s of %s left of the %s rate limit until %s.", u.left, u.limit, u.kind, u.reset.Format("15:04 UTC"))
+	}
+	return line
 }
 
 // releaseInfo is a release the tool keeps files in, and how it is made
@@ -172,6 +231,10 @@ func toolReleaseFromEnv() *restGitHub {
 // not there yet.
 var errNotFound = errors.New("not found")
 
+// errRefused is GitHub's 422, which for an upload means the release holds
+// a file of that name already.
+var errRefused = errors.New("refused")
+
 // call sends one request to the repository's part of the API, or to a
 // whole address when where starts with https, and reads the answer into
 // v when v is not nil.
@@ -194,6 +257,7 @@ func (g *restGitHub) call(method, where string, body io.Reader, kind string, v a
 		req.Header.Set("Authorization", "Bearer "+g.token)
 	}
 	resp, err := g.client.Do(req)
+	g.note(resp)
 	if err != nil {
 		return err
 	}
@@ -203,7 +267,11 @@ func (g *restGitHub) call(method, where string, body io.Reader, kind string, v a
 	}
 	if resp.StatusCode/100 != 2 {
 		said, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("GitHub answered %s to %s %s: %s", resp.Status, method, where, bytes.TrimSpace(said))
+		err := fmt.Errorf("GitHub answered %s to %s %s: %s", resp.Status, method, where, bytes.TrimSpace(said))
+		if resp.StatusCode == http.StatusUnprocessableEntity {
+			err = fmt.Errorf("%w (%w)", err, errRefused)
+		}
+		return err
 	}
 	if v == nil {
 		return nil
@@ -282,7 +350,7 @@ func (g *restGitHub) ours(event string, repo *struct {
 	return (event == "push" || event == "pull_request") && repo != nil && repo.FullName == g.repo
 }
 
-func (g *restGitHub) finished(branch string) (buildRun, bool, error) {
+func (g *restGitHub) finished(branch, published string) (buildRun, bool, error) {
 	var runs runsOf
 	// The newest few: a commit that needed no build ends well and leaves
 	// none, and the build before it is the branch's newest.
@@ -295,12 +363,18 @@ func (g *restGitHub) finished(branch string) (buildRun, bool, error) {
 			continue
 		}
 		id := strconv.FormatInt(r.ID, 10)
+		run := buildRun{id: id, commit: r.HeadSHA, status: r.Status, conclusion: "success", created: r.Created}
+		// What the run left is one request more, for every channel on
+		// every publish run, and most of them find the build that is up.
+		if published != "" && strings.HasPrefix(r.HeadSHA, published) {
+			return run, true, nil
+		}
 		n, err := g.builds(id)
 		if err != nil {
 			return buildRun{}, false, err
 		}
 		if n > 0 {
-			return buildRun{id: id, commit: r.HeadSHA, status: r.Status, conclusion: "success", created: r.Created}, true, nil
+			return run, true, nil
 		}
 	}
 	return buildRun{}, false, nil
@@ -400,20 +474,72 @@ func (g *restGitHub) fileAt(name, commit string) ([]byte, error) {
 
 // a release as GitHub gives it.
 type devRelease struct {
-	ID        int64  `json:"id"`
-	UploadURL string `json:"upload_url"`
-	Assets    []struct {
-		ID      int64     `json:"id"`
-		Name    string    `json:"name"`
-		Created time.Time `json:"created_at"`
-		Updated time.Time `json:"updated_at"`
-	} `json:"assets"`
+	ID        int64      `json:"id"`
+	UploadURL string     `json:"upload_url"`
+	Assets    []devAsset `json:"assets"`
 }
 
+// devAsset is a file of a release as GitHub gives it.
+type devAsset struct {
+	ID      int64     `json:"id"`
+	Name    string    `json:"name"`
+	Created time.Time `json:"created_at"`
+	Updated time.Time `json:"updated_at"`
+}
+
+// current reads the release from GitHub, every time, and keeps it for
+// the uploads after it.
 func (g *restGitHub) current() (devRelease, error) {
+	g.mu.Lock()
+	before := g.changed
+	g.mu.Unlock()
 	var r devRelease
 	err := g.get("releases/tags/"+url.PathEscape(g.release.tag), &r)
-	return r, err
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	// A read on its way while this program uploaded or removed a file
+	// may or may not hold the change, so it is not kept, and the next
+	// upload reads again.
+	if err != nil || g.changed != before {
+		g.read = nil
+		return r, err
+	}
+	g.read = &devRelease{ID: r.ID, UploadURL: r.UploadURL, Assets: slices.Clone(r.Assets)}
+	return r, nil
+}
+
+// cached is the release as it was last read and changed since, read from
+// GitHub only when it was not read yet.
+func (g *restGitHub) cached() (devRelease, error) {
+	g.mu.Lock()
+	if g.read != nil {
+		r := devRelease{ID: g.read.ID, UploadURL: g.read.UploadURL, Assets: slices.Clone(g.read.Assets)}
+		g.mu.Unlock()
+		return r, nil
+	}
+	g.mu.Unlock()
+	return g.current()
+}
+
+// track changes the release cached: the file named goes, and up, after
+// an upload, comes in its place. An upload whose answer did not name the
+// file leaves nothing to go by, so the next upload reads again.
+func (g *restGitHub) track(name string, up *devAsset) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.changed++
+	if g.read == nil {
+		return
+	}
+	g.read.Assets = slices.DeleteFunc(g.read.Assets, func(a devAsset) bool { return a.Name == name })
+	if up == nil {
+		return
+	}
+	if up.ID == 0 || up.Name != name {
+		g.read = nil
+		return
+	}
+	g.read.Assets = append(g.read.Assets, *up)
 }
 
 func (g *restGitHub) assets() ([]asset, error) {
@@ -443,6 +569,7 @@ func (g *restGitHub) download(a asset) ([]byte, error) {
 	// GitHub answers with a redirect to where the file is stored, and Go
 	// leaves the token behind when it follows one to another host.
 	resp, err := g.client.Do(req)
+	g.note(resp)
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +580,18 @@ func (g *restGitHub) download(a asset) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
+// upload puts a file in the release in place of the one of the same
+// name. The release cached may be behind another job's upload of that
+// name, and GitHub then refuses the upload, so a refused upload reads
+// the release again and tries once more.
 func (g *restGitHub) upload(name string, data []byte) error {
+	err := g.put(name, data, true)
+	if !errors.Is(err, errRefused) {
+		return err
+	}
+	if _, rerr := g.current(); rerr != nil {
+		return err
+	}
 	return g.put(name, data, true)
 }
 
@@ -478,9 +616,11 @@ func (g *restGitHub) uploadNew(name string, data []byte) error {
 }
 
 // put uploads a file to the release, made first when there is none, and
-// with replace takes away the file of the same name before it.
+// with replace takes away the file of the same name before it. It goes
+// by the release cached, so an upload is one request, two with a file to
+// take away.
 func (g *restGitHub) put(name string, data []byte, replace bool) error {
-	r, err := g.current()
+	r, err := g.cached()
 	if errors.Is(err, errNotFound) {
 		body, _ := json.Marshal(map[string]any{
 			"tag_name": g.release.tag, "target_commitish": "main", "name": g.release.title,
@@ -516,13 +656,25 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	case ".zip":
 		kind = "application/zip"
 	}
-	return g.call(http.MethodPost, at+"?name="+url.QueryEscape(name), bytes.NewReader(data), kind, nil)
+	var said []byte
+	if err := g.call(http.MethodPost, at+"?name="+url.QueryEscape(name), bytes.NewReader(data), kind, &said); err != nil {
+		return err
+	}
+	var up devAsset
+	if json.Unmarshal(said, &up) != nil || up.ID == 0 {
+		up = devAsset{}
+	}
+	g.track(name, &up)
+	return nil
 }
 
 func (g *restGitHub) remove(a asset) error {
 	err := g.call(http.MethodDelete, "releases/assets/"+strconv.FormatInt(a.id, 10), nil, "", nil)
 	if errors.Is(err, errNotFound) {
-		return nil
+		err = nil
+	}
+	if err == nil {
+		g.track(a.name, nil)
 	}
 	return err
 }

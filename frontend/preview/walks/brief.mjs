@@ -539,6 +539,23 @@ try {
 
   // X connected in Settings, the post after the first refused once.
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "1" }));
+  say("With Kit and Substack off, Publish asks to post the brief on X alone, now, with no time to send at, as Tim chose on 19 December 2026");
+  const kitSwitch = (on) =>
+    page.evaluate((on) => fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.SetEditorSetting", args: ["publish_kit", String(on)] }) }), on);
+  await kitSwitch(false);
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await page.locator(".pane .head button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  const alone = await page.evaluate(() => ({
+    says: document.querySelector("dialog p")?.textContent.trim(),
+    buttons: [...document.querySelectorAll("dialog button")].map((b) => b.textContent.trim()),
+  }));
+  expect(alone.says === "To X. It can't be taken back." && alone.buttons.join("|") === "Cancel|Post now", `with no email the box said ${JSON.stringify(alone)}`);
+  await page.locator("dialog button", { hasText: "Cancel" }).click();
+  await until(() => !document.querySelector("dialog")?.open);
+  await kitSwitch(true);
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Publish");
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   expect(

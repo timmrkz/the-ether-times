@@ -154,7 +154,7 @@ func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waiting
 	}
 	var waiting []waitingBuild
 	for _, c := range channels {
-		r, ok, err := gh.finished(c.branch)
+		r, ok, err := gh.finished(c.branch, built[c.name])
 		if err != nil {
 			return nil, fmt.Errorf("the builds of %s cannot be read: %w", c.branch, err)
 		}

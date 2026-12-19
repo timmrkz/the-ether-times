@@ -399,8 +399,16 @@ func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := r.Preview(brief)
-	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 {
-		t.Errorf("the sent brief's preview %q, %q, %d findings, err %v", p.Title, p.HTML, len(p.Findings), err)
+	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 || p.NoEmail {
+		t.Errorf("the sent brief's preview %q, %q, %d findings, no email %v, err %v", p.Title, p.HTML, len(p.Findings), p.NoEmail, err)
+	}
+	// One that went out on the social networks alone says so, whatever
+	// Settings switches on since.
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Sent.NoEmail = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := r.Preview(brief); err != nil || !p.NoEmail || !p.Places.Kit {
+		t.Errorf("a brief posted alone previews with no email %v, Kit on %v, err %v", p.NoEmail, p.Places.Kit, err)
 	}
 }
 

@@ -1,12 +1,15 @@
 package review
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // numbersOf is a review of a brief whose first stories are data stories,
@@ -24,6 +27,23 @@ func numbersOf(t *testing.T, stands []float64, ss ...store.Story) (*Review, stri
 		t.Fatal(err)
 	}
 	return r, brief
+}
+
+// noneTakenIn sets Settings' least stories to 0, so AutoQueue takes no
+// story into the brief and a test of Queued sees only what it queued.
+func noneTakenIn(t *testing.T, r *Review) {
+	t.Helper()
+	least(t, r, 0)
+}
+
+// least sets Settings' least stories of a brief to n.
+func least(t *testing.T, r *Review, n int) {
+	t.Helper()
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting(stories.StoryCountMin, json.RawMessage(strconv.Itoa(n)), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // numbersQueued is what AutoQueue did with the data stories of brief:
@@ -53,6 +73,7 @@ func groupOf(t *testing.T, r *Review, brief, id string) string {
 func TestADataStoryQueuedByItselfIsTakenBackWithZ(t *testing.T) {
 	t.Parallel()
 	r, brief := numbersOf(t, []float64{2.5, 1.8}, store.Story{ID: "pancake", Score: 4}, store.Story{ID: "base", Score: 3}, store.Story{ID: "news", Score: 5})
+	noneTakenIn(t, r)
 	id, _, err := numbersQueued(r, brief, 7)
 	if err != nil || id != "pancake" || groupOf(t, r, brief, "pancake") != GroupQueued {
 		t.Fatalf("queued %q, %v, want pancake in Queued", id, err)
@@ -249,6 +270,7 @@ func TestStoriesThatCanWaitAreQueuedBesideADataStory(t *testing.T) {
 		return store.Story{ID: id, Score: score, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}}
 	}
 	r, brief := numbersOf(t, []float64{2.5}, store.Story{ID: "pancake", Score: 4}, later("roadmap", 4), later("plan", 3), store.Story{ID: "hack", Score: 5})
+	noneTakenIn(t, r)
 	q, err := r.AutoQueue(brief, 7)
 	if err != nil || q.Numbers != "pancake" || !slices.Equal(q.Waits, []string{"roadmap", "plan"}) || groupOf(t, r, brief, "plan") != GroupQueued {
 		t.Fatalf("queued %+v, %v, want pancake, roadmap and plan in Queued", q, err)
@@ -273,6 +295,7 @@ func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 		ss[i] = store.Story{ID: fmt.Sprintf("w%d", i), Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}}
 	}
 	r, brief := briefOf(t, ss...)
+	noneTakenIn(t, r)
 	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Waits, []string{"w0", "w1", "w2", "w3", "w4"}) {
 		t.Fatalf("queued %+v, %v, want w0 to w4", q, err)
 	}
@@ -358,5 +381,95 @@ func BenchmarkAutoQueue(b *testing.B) {
 		if id, _, err := numbersQueued(r, brief, 7); err != nil || id != "" {
 			b.Fatal(id, err)
 		}
+	}
+}
+
+// After a Collect the app takes the judge's best news into the brief,
+// the best on top, until the brief holds Settings' least with what Tim
+// took in, each the app's act, the best first and each next under it, so
+// Z takes back the lowest pick first. Its acts leave Tim's Redo alone. A
+// pick taken back is never taken in by itself again: the next best is.
+// A brief at or over its least takes none.
+func TestTheBestNewsIsTakenIntoTheBriefUpToTheLeast(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "kept", Score: 3}, store.Story{ID: "vote", Score: 4}, store.Story{ID: "hack", Score: 5},
+		store.Story{ID: "ruling", Score: 4}, store.Story{ID: "fork", Score: 4}, store.Story{ID: "line", Score: 3})
+	// ruling has two items, so of the three scored 4 it is the best, and
+	// vote stands before fork in the brief.
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "more", URL: "https://b.example/ruling", Title: "ruling", At: now})
+		b.Stories[3].Items = append(b.Stories[3].Items, "more")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	least(t, r, 3)
+	// Tim took kept in, and took line in and back, so Redo has line.
+	for _, id := range []string{"kept", "line"} {
+		if err := r.TakeIn(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() {
+		t.Fatalf("Z took nothing back, %v", err)
+	}
+	q, err := r.AutoQueue(brief, 7)
+	if err != nil || !slices.Equal(q.Brief, []string{"hack", "ruling"}) {
+		t.Fatalf("took in %+v, %v, want hack and ruling, with kept the least of 3", q, err)
+	}
+	if got := today(t, r, brief); !slices.Equal(ids(got.InBrief), []string{"hack", "ruling", "kept"}) {
+		t.Errorf("Brief holds %v, want hack, ruling, then kept", ids(got.InBrief))
+	}
+	if all := acts(t, r); len(all) < 2 || all[len(all)-2].Act != store.ActAutoTakeIn || all[len(all)-2].Story != "hack" || all[len(all)-1].Act != store.ActAutoTakeIn || all[len(all)-1].Story != "ruling" {
+		t.Errorf("the log %+v, want it to end with the app taking in hack, then ruling", all)
+	}
+	if redone, err := r.Redo(brief); err != nil || !redone.Did() || groupOf(t, r, brief, "line") != GroupBrief {
+		t.Fatalf("Redo after the app's picks did %v, %v, want line in the brief again", redone, err)
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "line") != GroupLeftOut {
+		t.Fatalf("Z took back %v, %v, want line out again", undone, err)
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "ruling") != GroupLeftOut || groupOf(t, r, brief, "hack") != GroupBrief {
+		t.Fatalf("Z took back %v, %v, want ruling back in Rejected and hack still in the brief", undone, err)
+	}
+	if q, err = r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Brief, []string{"vote"}) {
+		t.Errorf("after Z the app took in %+v, %v, want vote and never ruling again", q, err)
+	}
+	if q, err = r.AutoQueue(brief, 7); err != nil || len(q.Brief) != 0 {
+		t.Errorf("with the brief at its least the app took in %+v, %v, want none", q, err)
+	}
+	least(t, r, 1)
+	if q, err = r.AutoQueue(brief, 7); err != nil || len(q.Brief) != 0 {
+		t.Errorf("with the brief over its least the app took in %+v, %v, want none", q, err)
+	}
+}
+
+// Only news the judge proposed and nobody touched is taken in: never a
+// story worth a line alone, one not judged yet, one about another chain,
+// one set aside, one of changes to code, one Tim rejected, a data story
+// whether queued or not, or one that can wait, queued or past the five
+// Queued keeps.
+func TestOnlyProposedNewsNobodyTouchedIsTakenIn(t *testing.T) {
+	t.Parallel()
+	ss := []store.Story{{ID: "pancake", Score: 4}, {ID: "base", Score: 5}, {ID: "line", Score: 3}, {ID: "unjudged", Score: 5},
+		{ID: "solana", Score: 5, Elsewhere: true}, {ID: "spam", Score: 5, Aside: true}, {ID: "merged", Score: 5}, {ID: "rejected", Score: 5}}
+	for i := range 6 {
+		ss = append(ss, store.Story{ID: fmt.Sprintf("w%d", i), Score: 5, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}})
+	}
+	ss = append(ss, store.Story{ID: "news", Score: 4})
+	r, brief := numbersOf(t, []float64{2.5, 1.8}, ss...)
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Items[6].Code = true
+		b.Stories[3].Judged = ""
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reject(brief, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	q, err := r.AutoQueue(brief, 7)
+	if err != nil || q.Numbers != "pancake" || len(q.Waits) != 5 || !slices.Equal(q.Brief, []string{"news"}) {
+		t.Fatalf("queued %q and %v and took in %v, %v, want pancake and five that can wait queued and news alone taken in", q.Numbers, q.Waits, q.Brief, err)
 	}
 }

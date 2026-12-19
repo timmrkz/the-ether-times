@@ -133,13 +133,26 @@ func main() {
 	if len(os.Args) < 2 {
 		usage()
 	}
+	// Every GitHub a command was handed says, as the command ends, what
+	// it asked of it.
+	var asked []*restGitHub
+	github := func() *restGitHub {
+		g := gitHubFromEnv()
+		asked = append(asked, g)
+		return g
+	}
+	toolRelease := func() *restGitHub {
+		g := toolReleaseFromEnv()
+		asked = append(asked, g)
+		return g
+	}
 	var err error
 	args := os.Args[2:]
 	switch os.Args[1] {
 	case "key":
 		err = makeKey()
 	case "build-plan", "publish-waiting", "publish-next":
-		err = planCommand(os.Args[1], args, gitHubFromEnv())
+		err = planCommand(os.Args[1], args, github())
 	case "pack":
 		err = packCommand(args)
 	case "check":
@@ -153,33 +166,38 @@ func main() {
 	case "sign":
 		err = sign(args)
 	case "publish":
-		err = publishCommand(args, gitHubFromEnv())
+		err = publishCommand(args, github())
 	case "not-published":
-		err = notPublishedCommand(args, gitHubFromEnv())
+		err = notPublishedCommand(args, github())
 	case "tidy":
-		err = tidyRelease(gitHubFromEnv(), time.Now(), os.Stdout)
+		err = tidyRelease(github(), time.Now(), os.Stdout)
 	case "failed":
-		err = failedCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
+		err = failedCommand(args, github(), time.Now(), os.Stdout)
 	case "again":
-		err = againCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
+		err = againCommand(args, github(), time.Now(), os.Stdout)
 	case "behind":
-		err = behindCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
+		err = behindCommand(args, github(), time.Now(), os.Stdout)
 	case "walks":
-		err = walksPlan(gitTrees{gitHubFromEnv()}, "HEAD^1", "HEAD").write(os.Stdout, os.Getenv("GITHUB_OUTPUT"))
+		err = walksPlan(gitTrees{github()}, "HEAD^1", "HEAD").write(os.Stdout, os.Getenv("GITHUB_OUTPUT"))
 	case "fits":
 		err = fitsCommand(os.Stdout)
 	case "self":
 		err = selfCommand(args, os.Stdout)
 	case "keep":
-		err = keepCommand(args, toolReleaseFromEnv(), os.Stdout)
+		err = keepCommand(args, toolRelease(), os.Stdout)
 	case "conflicts":
-		err = conflictsCommand(args, gitHubFromEnv(), os.Stdout)
+		err = conflictsCommand(args, github(), os.Stdout)
 	default:
 		step, ok := appbuild.Steps[os.Args[1]]
 		if !ok {
 			usage()
 		}
 		err = step(args, runtime.GOOS, buildArch(), os.Stdout)
+	}
+	for _, g := range asked {
+		if line := g.spent(); line != "" {
+			fmt.Fprintln(os.Stderr, line)
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ethertimes-release:", err)

@@ -275,7 +275,9 @@
       return { e, lead, why: e.thread.failed, out: posts.slice(0, at), stop: posts[at], first: at === 0, left: posts.length - at - 1 };
     });
   });
-  const email = $derived(p?.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
+  // A brief posted on the social networks alone had no email to tell of,
+  // whatever Settings says now.
+  const email = $derived(!p || p.no_email ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
 </script>
 
 <svelte:window onmessage={heard} />
@@ -311,7 +313,7 @@
                        leave it, as in the calendar of the date. -->
                   <div {...props} class="panel thread" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
                     {#each groups as g, gi (g.e.network)}
-                      <p class="lead">{gi === 0 ? `${email} ${g.lead}` : g.lead}</p>
+                      <p class="lead">{gi === 0 && email ? `${email} ${g.lead}` : g.lead}</p>
                       <ul>
                         {#each g.out as post, i (i)}
                           <li class="row"><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{post.line}{i === 0 ? ", the first post" : ""}</span></li>

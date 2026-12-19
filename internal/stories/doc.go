@@ -16,9 +16,11 @@
 // alone waits unjudged under the news in Rejected until Tim takes it up,
 // see docs/decisions/2026-12-17-code-changes-kept-apart.md. A story
 // about what a sent brief already had is marked covered, with how that
-// was found, or an update. Nothing is in the brief until Tim takes it
-// in: the simulations and their votes were removed on 15 December 2026,
-// see docs/decisions/2026-12-15-stories-grouped-by-ties.md. Then the
+// was found, or an update. The simulations and their votes were removed
+// on 15 December 2026, see
+// docs/decisions/2026-12-15-stories-grouped-by-ties.md, and after a
+// Collect the judge's best news is taken into the brief up to Settings'
+// least, see ToTakeIn. Then the
 // drafts of each story in the brief, added in rounds. A story of the
 // user's own is never judged, and is drafted only by Draft, from its note.
 // Last, each story judged worth a brief is marked with whether it could

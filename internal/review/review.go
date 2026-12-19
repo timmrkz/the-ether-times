@@ -461,7 +461,9 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 func forgetsUndone(act string) bool { return !appAct(act) }
 
 // appAct says the act is the app's own, not Tim's.
-func appAct(act string) bool { return act == store.ActAutoQueue || act == store.ActAutoUnqueue }
+func appAct(act string) bool {
+	return act == store.ActAutoQueue || act == store.ActAutoUnqueue || act == store.ActAutoTakeIn
+}
 
 // Accept marks the story done and leaves it in its list, Brief, Queued
 // or Rejected, since Done is Tim's own mark and says nothing of where a
@@ -1097,7 +1099,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActWork:
+		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActWork:
 		return true
 	}
 	return false

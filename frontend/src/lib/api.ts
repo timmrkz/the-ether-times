@@ -1170,6 +1170,8 @@ export interface Preview {
   // How the brief's thread on each social network stands, once the
   // email is on its way or out.
   threads: PreviewThread[];
+  // It went out on the social networks alone, with no email.
+  no_email: boolean;
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;

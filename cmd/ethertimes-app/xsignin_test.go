@@ -336,6 +336,30 @@ func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
 	return s, kit, posts
 }
 
+// With Kit and Substack both off, Publish posts the brief on X alone,
+// now, as the user chose on 19 December 2026, with no email: Kit is
+// never called, the brief is out, and a time to send at is refused.
+func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
+	s, kit, posts := connectedToX(t)
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(istore.PublishKit, json.RawMessage("false"), time.Now()) //nolint:forbidigo // when the setting changed, which the test does not read
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Publish("2099-01-01T13:00:00Z", seen(t, s)); err == nil {
+		t.Error("a brief on X alone was taken for a set time")
+	}
+	p, err := s.Publish("", seen(t, s))
+	if err != nil || kit.sends != 0 {
+		t.Fatalf("Publish gave %v with %d sends through Kit", err, kit.sends)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	said := posts.said()
+	if !b.Out() || len(b.Threads) != 1 || !b.Threads[0].Posted() || len(said) != len(b.Threads[0].Posts) {
+		t.Fatalf("the brief is at %s with %+v, X took %q", b.Step, b.Threads, said)
+	}
+}
+
 // Publish with X connected posts the brief on X as a thread once Kit took
 // the send: a first post, then a reply for each story, each to the one
 // before.
@@ -364,7 +388,17 @@ func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 // itself, as Tim chose: Post again posts it.
 func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	s, _, posts := connectedToX(t)
-	at := time.Now().Add(3 * time.Hour).Truncate(time.Second) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
+	// A set time on the same day in Berlin, as the window offers one: an
+	// email is dated the day it goes out, so a time past midnight would
+	// carry another date than the version seen, and Publish would refuse
+	// it, which it did on every run after 21:00 in Berlin.
+	now := time.Now().In(istore.Berlin) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
+	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, istore.Berlin)
+	at := now.Add(3 * time.Hour)
+	if !at.Before(midnight) {
+		at = midnight.Add(-time.Second)
+	}
+	at = at.Truncate(time.Second)
 	p, err := s.Publish(at.Format(time.RFC3339), seen(t, s))
 	if err != nil {
 		t.Fatal(err)
