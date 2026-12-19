@@ -15,7 +15,7 @@ vi.mock("./api", () => ({
 
 import type { SearchRow } from "./api";
 import { controlOf, pressed, type LogElement } from "./said";
-import { actLabel, ownedByStory } from "./searches";
+import { actLabel } from "./searches";
 
 // An element as the page has it, inside the one given, and inside the
 // page's body at the top.
@@ -90,21 +90,22 @@ describe("what a press is an act on", () => {
 
   // Pause on a search Find sources made from a story was labelled with
   // the search's words, the story's own, and the log wrote them, issue
-  // 226. Each button of a search's row, built as Searches.svelte builds
-  // it, is pressed here and the act read for the words.
+  // 226. Each button of a search's row, labelled by actLabel as
+  // Searches.svelte labels it, is pressed here and the act read for the
+  // words. The row itself is not private, only the spans of its words,
+  // so the label alone keeps the words out. That the screen labels its
+  // buttons through actLabel is held in searches.test.ts.
   test("a press on a search made from a story never writes its words", () => {
     const words = "Lido's dual governance went live";
-    const search = (way: SearchRow["way"]) => ({ way, words }) as SearchRow;
     for (const way of ["story", "like", "yours", "built", "home"] as const) {
-      const r = search(way);
-      const row = el("tr", card, ownedByStory(r) ? { "data-private": "" } : {});
+      const r = { way, words } as SearchRow;
+      const row = el("tr", card);
       for (const act of ["Pause", "Resume", "Remove"]) {
         const what = pressed(el("svg", el("button", row, { class: "quiet bin", "aria-label": actLabel(act, r) })));
         expect(what?.startsWith(`pressed button.quiet "${act} `), `${act} on a search made ${way}`).toBe(true);
-        expect(what?.includes(words), `${act} on a search made ${way} wrote ${what}`).toBe(!ownedByStory(r));
+        expect(what?.includes(words), `${act} on a search made ${way} wrote ${what}`).toBe(way !== "story");
       }
     }
-    expect(ownedByStory(search("story"))).toBe(true);
   });
 
   test("the classes Svelte adds say nothing and are left out", () => {

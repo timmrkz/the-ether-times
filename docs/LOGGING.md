@@ -115,7 +115,10 @@ dragged out of a story to split it, is no press, so the Go side writes
 the merge and the split, and what Undo and Redo took, as a `today` line
 with the ids of the stories and no words. Whatever shows what a story, an item or a note says is marked
 `data-private`, and a control inside it is named by its label alone,
-never by its words, so the log holds none of them. A report
+never by its words, so the log holds none of them. The label is
+written wherever the control is, so a label never holds what a story,
+an item or a note says, a search made from a story included, see
+`actLabel` in `frontend/src/lib/searches.ts`. A report
 carries them beside the log, in its briefs, see What a person
 does above. Only a press on a control is an act. A
 click on the background, on a line of text or between two cards does

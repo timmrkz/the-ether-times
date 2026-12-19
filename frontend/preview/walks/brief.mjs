@@ -311,6 +311,20 @@ try {
   await press("p");
   await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
 
+  say("A double-click that selects a word in the email leaves the keyboard there, so Cmd+C copies it");
+  // The two clicks as a hand makes them, the first heard by the app
+  // before the second comes. Playwright's dblclick sends both at once.
+  const words = frame.locator("p").first();
+  const at = await words.boundingBox();
+  await page.mouse.click(at.x + 4, at.y + 4);
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await settled();
+  const kept = await page.evaluate(() => document.activeElement?.tagName);
+  const chosen = await words.evaluate(() => getSelection().toString());
+  expect(kept === "IFRAME" && chosen.trim() !== "", `after the double-click the keyboard is on ${kept} with "${chosen}" selected`);
+
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
     page.evaluate(() => {
