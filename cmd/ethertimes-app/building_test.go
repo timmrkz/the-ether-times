@@ -250,6 +250,20 @@ func TestAPullRequestThatConflictsSaysSoBuiltHere(t *testing.T) {
 	}
 }
 
+// With the GitHub token, built here, GitHub says which of our pull
+// requests conflicts, though the list says none does.
+func TestGitHubSaysWhichConflictsBuiltHere(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "main")
+	c.github = &fakeGitHub{pulls: f, states: map[int]github.State{20: {Open: true, Conflict: true}}}
+	c.checkNow()
+	waitFor(t, c, "pr-20 in conflict", func(s UpdateState) bool {
+		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-20" && ch.Conflict })
+	})
+}
+
 func channelIDs(s UpdateState) string {
 	var ids []string
 	for _, ch := range s.Channels {
