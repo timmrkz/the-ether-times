@@ -1311,6 +1311,26 @@ try {
   await settled();
   shared = await sharing();
   expect(shared.listRight <= shared.paneLeft && shared.grip > 0, `back on a wide window the story does not stand beside the list: ${JSON.stringify(shared)}`);
+  // At its narrowest share the story leaves the list its room down to a
+  // narrower window: still beside it at 800 px, over it at 780 px, where
+  // the edge is gone from the keyboard too.
+  await edge.focus();
+  await page.keyboard.press("End");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "30");
+  await page.setViewportSize({ width: 800, height: roomy.height });
+  await settled();
+  shared = await sharing();
+  expect(shared.listRight <= shared.paneLeft && shared.grip > 0, `at 30 % and 800 px the story does not stand beside the list: ${JSON.stringify(shared)}`);
+  await page.setViewportSize({ width: 780, height: roomy.height });
+  await settled();
+  shared = await sharing();
+  expect(shared.list === shared.room && shared.paneLeft < shared.listRight, `at 30 % and 780 px the story does not lie over the list: ${JSON.stringify(shared)}`);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector(".pane .edge")).display === "none"), "over the list the story's edge still takes the keyboard");
+  await page.setViewportSize(roomy);
+  await settled();
+  await edge.focus();
+  await page.keyboard.press("Home");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
 
   say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
