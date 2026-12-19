@@ -303,6 +303,14 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
+  say("After a click in the email, Today's keys work at once: P closes the preview and P opens it again, issue 229");
+  await frame.locator("body").click({ position: { x: 2, y: 2 } });
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await press("p");
+  await until(() => !document.querySelector(".pane iframe.email"));
+  await press("p");
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
     page.evaluate(() => {
