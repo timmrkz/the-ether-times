@@ -69,6 +69,39 @@ class PreviewState {
     });
   }
 
+  // copy puts the subject or the email of the brief on the clipboard,
+  // for a new post on Substack, and says whether it did. The email is
+  // kept as it was copied, see internal/publish's handoff.go.
+  async copy(what: "subject" | "email"): Promise<boolean> {
+    try {
+      this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
+      return true;
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+      return false;
+    }
+  }
+
+  // marking is Mark sent while it runs: with Kit off, Publish marks the
+  // brief sent on Substack once Tim said yes in the box, and keeps the
+  // post's page when the feed shows it.
+  marking = $state(false);
+
+  async mark() {
+    if (this.marking) return;
+    this.marking = true;
+    try {
+      const m = await api.markSent(true);
+      this.now = m.preview;
+      today.load();
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+      void this.load();
+    } finally {
+      this.marking = false;
+    }
+  }
+
   // load reads the preview, which starts the checks on what changed.
   load(): Promise<Preview | null> {
     const ticket = ++this.asked;

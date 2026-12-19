@@ -151,10 +151,13 @@ With a token from Settings, each look of the app, once a minute:
 - the open pull requests, mostly an answer of no change, counted against no limit,
 - the followed channel's entry, a download that is no call of the API,
 - when the channel's newest commit is not the entry's: the build of that commit,
-- for a pull request followed: whether it conflicts, or was merged or closed, with an ETag.
+- for each pull request listed: whether it conflicts, or was merged or closed, with an ETag.
 
-About 2 counted calls a minute while something is being built, of the
-token's 5,000 an hour. With no token, GitHub allows 60 an hour, so the
+The answers of no change count against no limit, and they are most of
+them: an answer changes only when a pull request, its checks or main
+change. About 2 counted calls a minute while something is being built,
+and one more for each pull request a push or a merge into main moved,
+of the token's 5,000 an hour. With no token, GitHub allows 60 an hour, so the
 app reads the open pull requests every two minutes, as Build on this Mac does, and
 the followed channel's entry every minute, and says nothing of a build
 being built.
@@ -164,17 +167,19 @@ being built.
 
 ## What follows
 
-- Cost: four pull requests. First `updates/github`, the client the app
+- Cost: five pull requests. First `updates/github`, the client the app
   owns, with the reader of the open pull requests moved into it, used by
   Build on this Mac as before. Then the app asks GitHub itself whether
   the followed channel's newest commit is being built, with `Coming`
   beside the reader, and goes by the list only when GitHub cannot be
-  asked. Then publish runs only at a build's end. Last, the app takes
-  its channels and facts from GitHub and its entries by their address,
-  in both modes, publish stops writing the list, and `becameOf` goes
-  with it, so the rule of a build's state lives in one place. In that
-  order, since every app built before the second reads Building only
-  from the list, and every app before the last reads only the list.
+  asked. Then publish runs only at a build's end. Then the app asks
+  GitHub what became of each pull request, with `State`, whether it
+  conflicts and whether it was merged or closed. Last, the app takes its
+  channels from GitHub and its entries by their address, in both modes,
+  publish stops writing the list, and `becameOf` goes with it, so the
+  rule of a build's state lives in one place. In that order, since every
+  app built before the second reads Building only from the list, and
+  every app before the last reads only the list.
 - A queue for the runs of `publish.yml`, one plan at a time with a run
   waiting replaced by a newer one, was the second step for a while. It
   cut calls only where plans overlapped, and made a publish in a burst

@@ -60,7 +60,13 @@ type X struct {
 // ErrDuplicate is a post X refused as saying the same as one the
 // account made a moment ago: most likely this very post, made by a call
 // whose answer was lost. Find gives its ID.
-var ErrDuplicate = errors.New("X already has a post that says the same")
+var ErrDuplicate = publish.ErrDuplicate
+
+// ErrTooLong is a post X refused as longer than the account may post.
+var ErrTooLong = publish.ErrTooLong
+
+// tooLong are the words X refuses a post's length in.
+var tooLong = regexp.MustCompile(`(?i)too long|shorter|length|characters`)
 
 // Post posts text, as a reply to the post replyTo when it is not empty,
 // and gives the new post's ID. It cannot be taken back.
@@ -248,6 +254,8 @@ func parse(status int, raw []byte, into any) error {
 			return errors.New("X asks to wait before the next post")
 		case status == http.StatusForbidden && strings.Contains(strings.ToLower(says), "duplicate"):
 			return ErrDuplicate
+		case (status == http.StatusBadRequest || status == http.StatusForbidden) && tooLong.MatchString(says):
+			return fmt.Errorf("X says: %s: %w", publish.OneLine(says), ErrTooLong)
 		case says != "":
 			return fmt.Errorf("X says: %s", publish.OneLine(says))
 		}

@@ -226,6 +226,13 @@ type Story struct {
 	// judged so. After a Collect the app queues the best story that
 	// could, see stories.WaitsToQueue. Nothing shows it.
 	Wait *Wait `json:"wait,omitempty"`
+	// QueuedOn is the day in Berlin the story went into Queued,
+	// 2006-01-02, the day of the brief it was queued in, see
+	// Brief.markQueued. It goes with the story into the next brief, and
+	// is empty while it is anywhere else. After a Collect the app takes a
+	// story that waited QueuedDays in Queued back to Rejected, see
+	// review.AutoQueue.
+	QueuedOn string `json:"queued_on,omitempty"`
 }
 
 // Wait is what the app found of whether a story could wait a day.
@@ -283,9 +290,9 @@ const (
 	StateAccept = "accept"
 	StateReject = "reject"
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
-	// drop on Queued's tab, or a data story the app queued by itself
-	// after a Collect, ActAutoQueue, until a week later, ActAutoUnqueue:
-	// it waits in
+	// drop on Queued's tab, or one the app queued by itself after a
+	// Collect, ActAutoQueue, until it has waited five days, Story.QueuedOn
+	// and ActAutoUnqueue: it waits in
 	// Queued, and when the brief goes out or its day is over the next
 	// brief starts with it, see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
@@ -366,6 +373,11 @@ type Brief struct {
 	// brief that went out shows the subject and the email its readers
 	// got, whatever Settings says since.
 	Sent *Email `json:"sent,omitempty"`
+	// Threads are the brief told post by post on a social network, one
+	// for each network the app was signed in to when Publish was
+	// pressed, posted once the email went out, see internal/publish's
+	// Share.
+	Threads []Thread `json:"threads,omitempty"`
 	// Checks is what the checks before publishing found, see brief.Check.
 	Checks []Check `json:"checks,omitempty"`
 	Note   string  `json:"note,omitempty"`
@@ -379,6 +391,43 @@ type Email struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
 	Cap     int    `json:"cap,omitempty"`
+	// Markdown is the email's text as it was copied for Substack, what
+	// the decision log keeps once it is marked sent, empty for a brief
+	// sent through Kit, whose log line is written at the send.
+	Markdown string `json:"markdown,omitempty"`
+}
+
+// Thread is the brief as a thread of posts on one network, as the
+// texts were when Publish was pressed. Failed is why posting stopped,
+// empty while it has not.
+type Thread struct {
+	Network string       `json:"network"`
+	Posts   []ThreadPost `json:"posts"`
+	Failed  string       `json:"failed,omitempty"`
+}
+
+// ThreadPost is one post of a thread. Asked is written before the call
+// that posts it and ID after, so a post asked for with no ID is looked
+// for before it is posted again, and nothing is posted twice. Text is
+// as long as an account that pays for long posts may post, and Short
+// the post as every account may, empty when Text is that already: the
+// thread takes Short in place of Text once the network refuses a post
+// as too long.
+type ThreadPost struct {
+	Text  string `json:"text"`
+	Short string `json:"short,omitempty"`
+	Asked bool   `json:"asked,omitempty"`
+	ID    string `json:"id,omitempty"`
+}
+
+// Posted says whether every post of t has its ID.
+func (t Thread) Posted() bool {
+	for _, p := range t.Posts {
+		if p.ID == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // How far publishing a brief got, Brief.Step. Each is written before the
@@ -397,6 +446,11 @@ const (
 	// that went out.
 	StepScheduled = "scheduled"
 	StepSent      = "sent"
+	// StepEmailCopied is a brief whose email was copied for a service
+	// with no way for an app to post, Substack, which Sent keeps as it
+	// was copied. It is not out, since only the service knows whether
+	// it went, see Publisher.MarkSent in internal/publish.
+	StepEmailCopied = "email copied"
 )
 
 // Check is one check before publishing and what it found, see the spec's
@@ -440,19 +494,41 @@ func (b *Brief) fill() {
 	// a brief that has not gone out. In one that went out it stays
 	// behind, read as Rejected: Tim never queued it, and the next brief
 	// must not start with it.
-	if b.Out() {
+	if !b.Out() {
+		for i := range b.Stories {
+			if b.Stories[i].State == stateUndecided {
+				b.Stories[i].State = StateQueued
+			}
+		}
+		if old, ok := b.Hand[stateUndecided]; ok {
+			if _, has := b.Hand[StateQueued]; !has {
+				b.Hand[StateQueued] = old
+			}
+			delete(b.Hand, stateUndecided)
+		}
+	}
+	b.markQueued()
+}
+
+// markQueued gives each story in Queued that has no day yet the day of
+// b, and takes it off every story that is not in Queued. So whatever put
+// a story in Queued, an act of Tim's, the app's, an undo or the carry
+// into the next brief, its day is the day it went in, and a story that
+// leaves Queued and comes back starts again. A story queued before
+// there were days gets the day of the brief it is first read in.
+func (b *Brief) markQueued() {
+	if b.Window.To.IsZero() {
 		return
 	}
+	day := b.Day().Format(time.DateOnly)
 	for i := range b.Stories {
-		if b.Stories[i].State == stateUndecided {
-			b.Stories[i].State = StateQueued
+		st := &b.Stories[i]
+		switch {
+		case st.State != StateQueued:
+			st.QueuedOn = ""
+		case st.QueuedOn == "":
+			st.QueuedOn = day
 		}
-	}
-	if old, ok := b.Hand[stateUndecided]; ok {
-		if _, has := b.Hand[StateQueued]; !has {
-			b.Hand[StateQueued] = old
-		}
-		delete(b.Hand, stateUndecided)
 	}
 }
 
@@ -480,16 +556,30 @@ func (s *Store) Briefs() ([]string, error) {
 	return s.briefIDs()
 }
 
+// briefIDs lists the folders that hold a brief's file. A folder without
+// one is no brief: the app quit between making it and writing into it,
+// and the next brief of its day is written into it, issue 232.
 func (s *Store) briefIDs() ([]string, error) {
-	entries, err := afero.ReadDir(s.files, filepath.Join(s.dir, BriefsDir))
+	dir := filepath.Join(s.dir, BriefsDir)
+	entries, err := afero.ReadDir(s.files, dir)
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
 	for _, e := range entries {
-		if e.IsDir() && briefID.MatchString(e.Name()) {
-			ids = append(ids, e.Name())
+		if !e.IsDir() || !briefID.MatchString(e.Name()) {
+			continue
 		}
+		if _, ok := s.index[e.Name()]; !ok {
+			has, err := afero.Exists(s.files, filepath.Join(dir, e.Name(), BriefFile))
+			if err != nil {
+				return nil, err
+			}
+			if !has {
+				continue
+			}
+		}
+		ids = append(ids, e.Name())
 	}
 	// A date sorts by its text. A second brief of a day, -2, after the
 	// first, which has no number.
@@ -592,6 +682,7 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		// In its first and only write, so a brief never stands on the
 		// disk without the stories queued for it.
 		carryQueued(last, &b)
+		b.markQueued()
 	}
 	// The briefs before are never grouped again, so their points go,
 	// before anything is written, see PointsFile. Every brief's, not only
@@ -882,7 +973,11 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // out, its day over, the stories it took in were sent to nobody, so
 // they come too, queued on top of Queued in the brief's order, done
 // where they were done: Tim takes in again what still counts, and
-// nothing reaches the new brief without his hand, see Brief.Over. The same news keeps one story ID
+// nothing reaches the new brief without his hand, see Brief.Over. A
+// brief whose email was copied for Substack may have gone out there
+// before the app heard of it, so its stories stay with it, never sent
+// twice: Mark sent, or the next Collect's look at the feed, settles it
+// on its own day. The same news keeps one story ID
 // across briefs, so grouping joins the new items of a queued story's
 // news to it. Only the store writes it, as it starts next: nothing above
 // it knows a story came from the brief before, as Tim asked on 14
@@ -892,7 +987,7 @@ func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
 	var unsent []string
-	if !last.Out() {
+	if !last.Out() && last.Step != StepEmailCopied {
 		unsent = last.Order
 	}
 	for _, st := range last.Stories {

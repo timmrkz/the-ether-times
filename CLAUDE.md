@@ -684,7 +684,11 @@ messages, pull request text, code comments and chat replies.
   out shows none, since Settings now is not what it went out under.
   Publish, one split button whose arrow picks Send a test or
   Publish, kept, is first in the head of the preview of the email and
-  nowhere else, as the user asked on 15 December 2026. The space bar marks the story open done, and pressed again
+  nowhere else, as the user asked on 15 December 2026. It goes to every
+  place switched on under Publish to in Settings, a tile each, as the
+  user chose on 18 December 2026. Substack lets no app post, so with it
+  on a copy button shows on the subject and the email while the pointer
+  is on them, and with Kit off Publish marks the brief sent. The space bar marks the story open done, and pressed again
   takes the mark off and leaves the story where it is. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
@@ -710,14 +714,20 @@ messages, pull request text, code comments and chat replies.
   it waits its turn leaves the line at once.
   Research or Draft pressed again while it runs, or S and R, asks in
   the box, and Stop ends the work at once, keeping what research found
-  in its finished rounds, as the user asked on 16 December 2026. The
+  in its finished rounds, as the user asked on 16 December 2026. A story
+  moved to Brief, Queued or Rejected keeps its research and drafting
+  going, waiting or running, as the user asked on 18 December 2026.
+  Besides Stop, only Remove, a merge, or Z taking back the taking in
+  that started a research ends that work. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. After each Collect the app queues the data story
   that stands out most by itself, and the best stories that can wait a
-  day, up to five, and takes one nobody touched back to Rejected a week
-  later, as the user chose on 16 December 2026. A story the brief did not send is still queued, or
+  day, up to five, as the user chose on 16 December 2026. A story,
+  any but one of the user's own, that waited five days in Queued
+  without going out goes back to Rejected after a Collect, and Z
+  brings it back for good, as the user asked on 18 December 2026. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, with
@@ -739,7 +749,7 @@ messages, pull request text, code comments and chat replies.
   of Brief and of Queued, or C, adds a story of the user's own: its
   note is what Draft writes it from, its links are its sources, and
   Remove on its pane, or X, takes it away rather than rejecting it. M held dictates into its note, and
-  the slash puts the keyboard in the search, on Sources too. Those are
+  the slash puts the keyboard in the search, on Sources and Settings too. Those are
   the keys they came with: Settings lists every shortcut on a tile of
   its own, and each one there takes the key the user gives it. Done and
   its check are green, the one colour of what is settled, and blue on

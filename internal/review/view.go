@@ -603,6 +603,9 @@ type Preview struct {
 	SendAt time.Time `json:"send_at"`
 	Step   string    `json:"step"`
 	Link   string    `json:"link"`
+	// Places are the places the brief goes out to, as Settings switches
+	// them, see store.PublishKit.
+	Places Places `json:"places"`
 }
 
 // EmailLink gives link back when it is a link of the brief's email as
@@ -624,6 +627,13 @@ func (r *Review) EmailLink(brief, link string) (string, error) {
 	return link, nil
 }
 
+// Places are the places Publish sends the brief to, each switched on
+// or off in Settings: Kit by its API, Substack by copy and paste.
+type Places struct {
+	Kit      bool `json:"kit"`
+	Substack bool `json:"substack"`
+}
+
 // Preview says how Preview shows brief.
 func (r *Review) Preview(brief string) (Preview, error) {
 	b, err := r.Store.Brief(brief)
@@ -634,13 +644,17 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
+	var places Places
+	r.Store.Read(func(d *store.Data) {
+		places = Places{Kit: d.On(store.PublishKit), Substack: d.On(store.PublishSubstack)}
+	})
 	if b.Out() && b.Sent != nil {
 		// What went out, as it went: no checks, and no other version.
 		v := thebrief.Version(b.Sent.Subject, b.Sent.HTML)
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -659,7 +673,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

@@ -93,7 +93,8 @@ func (l *leaving) closing() {
 }
 
 // closeDown is the one way the app stops everything it started, on the
-// way out: the models, the downloads, and a build that is ready goes in
+// way out: the models, the downloads, the looks for a newer build and a
+// build in hand on this Mac, and then a build that is ready goes in
 // place. main runs it as the shutdown hook and as what Cmd+Q stops, and
 // the walks' bridge runs it on the app it closes. A part that is to stop
 // on the way out stops here, so the bridge stops it too. It says whether
@@ -103,6 +104,6 @@ func (s *EtherTimes) closeDown() bool {
 	s.store.machine.CloseModels()
 	s.downloads.cancel(kindSpeech)
 	s.downloads.cancel(kindLanguage)
-	s.updates.installOnQuit()
+	s.updates.quitting()
 	return true
 }

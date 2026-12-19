@@ -43,6 +43,15 @@ const (
 type Reader struct {
 	Client *http.Client
 	API    string
+	// Now is the time of a read, time.Now when nil.
+	Now func() time.Time
+}
+
+func (r Reader) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
 }
 
 var handle = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
@@ -134,13 +143,29 @@ func onX(text string) bool {
 }
 
 // cursor is where the next read of an account carries on: its user ID,
-// looked up once, and the newest post read.
+// looked up once, and the newest post read, every post before it read
+// too. A read the budget or a failure cut short leaves a gap, since X
+// gives the newest posts first: Upto is the oldest post it read and
+// Newest the newest, and the posts after Since and before Upto are
+// still to read. The next read reads the gap first, then Since moves to
+// Newest, so no post is skipped and none is paid for twice, issue 216.
+// Gone is the account a paid lookup found X has none of, in the month
+// GoneIn, in Berlin: it is looked up again only in another month or by
+// another name, so a suspended or renamed account does not cost a cent
+// every Collect, issue 218.
 type cursor struct {
-	User  string `json:"user,omitempty"`
-	Since string `json:"since,omitempty"`
+	User   string `json:"user,omitempty"`
+	Since  string `json:"since,omitempty"`
+	Upto   string `json:"upto,omitempty"`
+	Newest string `json:"newest,omitempty"`
+	Gone   string `json:"gone,omitempty"`
+	GoneIn string `json:"gone_in,omitempty"`
 }
 
-var number = regexp.MustCompile(`^[0-9]{1,20}$`)
+var (
+	number    = regexp.MustCompile(`^[0-9]{1,20}$`)
+	monthName = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
+)
 
 func parseCursor(s string) cursor {
 	var c cursor
@@ -153,6 +178,13 @@ func parseCursor(s string) cursor {
 	if !number.MatchString(c.Since) {
 		c.Since = ""
 	}
+	// A gap is both its ends, or none, and so is an account gone.
+	if !number.MatchString(c.Upto) || !number.MatchString(c.Newest) {
+		c.Upto, c.Newest = "", ""
+	}
+	if !handle.MatchString(c.Gone) || !monthName.MatchString(c.GoneIn) {
+		c.Gone, c.GoneIn = "", ""
+	}
 	return c
 }
 
@@ -164,9 +196,11 @@ func (c cursor) String() string {
 	return string(b)
 }
 
-// Read asks the account for its posts since the cursor, as many as the
-// budget has room for. Without room for the fewest X returns, it asks
-// nothing and says the budget is spent.
+// Read asks the account for its posts since the cursor, page by page
+// while the budget has room, a gap an earlier read left first. Without
+// room for the fewest X returns, it asks nothing and says the budget is
+// spent. A read cut short after a page gives what it read, its cursor
+// marking the gap.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	name, err := Handle(req.Source.Address)
 	if err != nil {
@@ -182,6 +216,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	header := http.Header{"Authorization": {"Bearer " + req.Key}}
 	cur := parseCursor(req.Source.Cursor)
 	if cur.User == "" {
+		month := store.MonthOf(r.now())
+		if cur.Gone == name && cur.GoneIn == month {
+			return sources.Result{Cursor: cur.String()}, fmt.Errorf("%w, as it answered this month. It is asked again next month", ErrNoAccount)
+		}
 		held := req.Budget.Hold(LookupCost)
 		if held < LookupCost {
 			req.Budget.Spend(held, 0)
@@ -196,54 +234,137 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		// Paid once: the user ID is kept in the cursor.
 		req.Budget.Once(held, LookupCost)
 		id, err := ParseUser(ans.Body)
+		if errors.Is(err, ErrNoAccount) {
+			cur.Gone, cur.GoneIn = name, month
+			return sources.Result{Cursor: cur.String()}, err
+		}
 		if err != nil {
 			return sources.Result{}, err
 		}
-		cur.User = id
+		cur.User, cur.Gone, cur.GoneIn = id, "", ""
 	}
 
-	held := req.Budget.Hold(MaxPosts * PostCost)
-	most := min(held/PostCost, MaxPosts)
-	if most < MinPosts {
-		req.Budget.Spend(held, 0)
-		// The lookup is kept, so it is never paid for twice.
-		return sources.Result{Cursor: cur.String()}, store.ErrOverBudget
+	var items []store.Item
+	// read says a page was read, so what it gave is kept.
+	read := false
+	// One ask, the gap or the posts since, is read page by page: token
+	// is the page after the last, newest the newest post the ask gave,
+	// and oldest the oldest so far.
+	var token, newest, oldest string
+	for {
+		held := req.Budget.Hold(MaxPosts * PostCost)
+		most := min(held/PostCost, MaxPosts)
+		if most < MinPosts {
+			req.Budget.Spend(held, 0)
+			err = store.ErrOverBudget
+			break
+		}
+		q := url.Values{
+			"max_results": {strconv.FormatInt(most, 10)},
+			"exclude":     {"replies,retweets"},
+			// The author and the post a reply answers are fields of the
+			// posts X returns, and X charges by the post, not by its
+			// fields. No expansion is asked, since it would return the
+			// posts answered.
+			"tweet.fields": {"created_at,entities,note_tweet,author_id,in_reply_to_user_id,referenced_tweets"},
+		}
+		if cur.Since != "" {
+			q.Set("since_id", cur.Since)
+		} else if !req.Since.IsZero() {
+			q.Set("start_time", req.Since.UTC().Format(time.RFC3339))
+		}
+		if cur.Upto != "" {
+			q.Set("until_id", cur.Upto)
+		}
+		if token != "" {
+			q.Set("pagination_token", token)
+		}
+		var ans sources.Answer
+		ans, err = sources.Fetch(ctx, r.Client, sources.Call{Address: api + "/2/users/" + cur.User + "/tweets?" + q.Encode(), Header: header})
+		if err != nil {
+			req.Budget.Spend(held, 0)
+			if cur.Upto != "" && sources.Refused(err) {
+				// X will not read the gap: it is given up, so the account
+				// is read on and not refused on every Collect.
+				cur.Since, cur.Upto, cur.Newest = cur.Newest, "", ""
+				token, newest, oldest, err = "", "", "", nil
+				continue
+			}
+			break
+		}
+		var page Posts
+		page, err = ParsePosts(ans.Body, name, int(most))
+		// X charges for every post it returned, kept or not.
+		req.Budget.Spend(held, min(int64(page.Returned)*PostCost, held))
+		if err != nil {
+			break
+		}
+		read = true
+		items = append(items, page.Items...)
+		if newest == "" {
+			newest = page.Newest
+		}
+		// A page goes on only from posts older than the last page's, so
+		// an answer that pages on with nothing new ends the ask, and
+		// every page that goes on costs money the budget holds.
+		older := page.Oldest != "" && (oldest == "" || below(page.Oldest, oldest))
+		if older {
+			oldest = page.Oldest
+		}
+		// The brief's window is as far back as an ask pages: posts
+		// before it are no news, so a backlog after a month without
+		// budget costs a page, not every post since.
+		back := !req.Since.IsZero() && len(page.Items) > 0 && page.Items[0].At.Before(req.Since)
+		if page.Next != "" && older && !back {
+			token = page.Next
+			continue
+		}
+		// The ask is read whole, or as far back as it goes.
+		if cur.Upto != "" {
+			// The gap is closed: the posts since its newest are next.
+			cur.Since, cur.Upto, cur.Newest = cur.Newest, "", ""
+			token, newest, oldest = "", "", ""
+			continue
+		}
+		if newest != "" {
+			cur.Since = newest
+		}
+		newest, oldest = "", ""
+		break
 	}
-	q := url.Values{
-		"max_results": {strconv.FormatInt(most, 10)},
-		"exclude":     {"replies,retweets"},
-		// The author and the post a reply answers are fields of the posts
-		// X returns, and X charges by the post, not by its fields. No
-		// expansion is asked, since it would return the posts answered.
-		"tweet.fields": {"created_at,entities,note_tweet,author_id,in_reply_to_user_id,referenced_tweets"},
+	// An ask cut short leaves a gap from the oldest post it read. Posts
+	// it never reached are read the next time, never skipped.
+	if oldest != "" {
+		if cur.Upto == "" {
+			cur.Newest = newest
+		}
+		cur.Upto = oldest
 	}
-	if cur.Since != "" {
-		q.Set("since_id", cur.Since)
-	} else if !req.Since.IsZero() {
-		q.Set("start_time", req.Since.UTC().Format(time.RFC3339))
-	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: api + "/2/users/" + cur.User + "/tweets?" + q.Encode(), Header: header})
-	if err != nil {
-		req.Budget.Spend(held, 0)
-		return sources.Result{Cursor: cur.String()}, err
-	}
-	items, newest, returned, err := ParsePosts(ans.Body, name, int(most))
-	// X charges for every post it returned, kept or not.
-	req.Budget.Spend(held, min(int64(returned)*PostCost, held))
-	if err != nil {
+	if err != nil && !read {
 		return sources.Result{Cursor: cur.String()}, err
 	}
 	for i := range items {
 		items[i].Source = req.Source.ID
 	}
-	if newest != "" {
-		cur.Since = newest
-	}
+	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return sources.Result{Items: items, Cursor: cur.String()}, nil
+}
+
+// below says the post a is older than the post b, by their IDs, which
+// X gives in the order they were posted.
+func below(a, b string) bool {
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
 }
 
 // ErrNotX is an answer that is not X's.
 var ErrNotX = errors.New("X did not answer as its API does")
+
+// ErrNoAccount is an account X says it has none of: suspended, renamed
+// or never there.
+var ErrNoAccount = errors.New("X has no such account")
 
 // ParseUser reads X's answer to a lookup by username and gives the
 // account's user ID.
@@ -261,18 +382,30 @@ func ParseUser(doc []byte) (string, error) {
 	}
 	if u.Data == nil || !number.MatchString(u.Data.ID) {
 		if len(u.Errors) > 0 {
-			return "", fmt.Errorf("X has no such account: %s", sources.Plain(u.Errors[0].Detail, 200))
+			return "", fmt.Errorf("%w: %s", ErrNoAccount, sources.Plain(u.Errors[0].Detail, 200))
 		}
 		return "", ErrNotX
 	}
 	return u.Data.ID, nil
 }
 
+// Posts is one page of X's answer of an account's posts: the posts,
+// oldest first, the IDs of the newest and the oldest X returned, the
+// token of the next page when there are more, and how many posts X
+// returned, which is what it charges for, given with an error too.
+type Posts struct {
+	Items          []store.Item
+	Newest, Oldest string
+	Next           string
+	Returned       int
+}
+
+// pageToken is the token of a page as X gives it.
+var pageToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
+
 // ParsePosts reads X's answer of an account's posts, of the account
-// name, and gives them oldest first, at most most of them, with the ID
-// of the newest, which the next read starts after, and how many posts X
-// returned, which is what it charges for.
-func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest string, returned int, err error) {
+// name, at most most of them.
+func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 	var p struct {
 		Data []struct {
 			ID        string    `json:"id"`
@@ -294,19 +427,33 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 			} `json:"entities"`
 		} `json:"data"`
 		Meta *struct {
-			NewestID string `json:"newest_id"`
+			NewestID  string `json:"newest_id"`
+			OldestID  string `json:"oldest_id"`
+			NextToken string `json:"next_token"`
 		} `json:"meta"`
 	}
+	// X charges for every post it returned, also for an answer this
+	// build cannot read whole, so those are counted first, issue 218.
+	var raw struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(doc, &raw) == nil {
+		page.Returned = len(raw.Data)
+	}
 	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
-		return nil, "", 0, ErrNotX
+		return Posts{Returned: page.Returned}, ErrNotX
 	}
 	if !handle.MatchString(name) {
-		return nil, "", 0, fmt.Errorf("%q is not an X account", name)
+		return Posts{}, fmt.Errorf("%q is not an X account", name)
 	}
-	returned = len(p.Data)
-	if number.MatchString(p.Meta.NewestID) {
-		newest = p.Meta.NewestID
+	page.Returned = len(p.Data)
+	if number.MatchString(p.Meta.NewestID) && number.MatchString(p.Meta.OldestID) {
+		page.Newest, page.Oldest = p.Meta.NewestID, p.Meta.OldestID
 	}
+	if pageToken.MatchString(p.Meta.NextToken) {
+		page.Next = p.Meta.NextToken
+	}
+	items := page.Items
 	for _, d := range p.Data {
 		if len(items) == most {
 			break
@@ -354,7 +501,8 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return items, newest, returned, nil
+	page.Items = items
+	return page, nil
 }
 
 // ref is a post a post refers to, as X names it: the post it answers,

@@ -303,6 +303,28 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
+  say("After a click in the email, Today's keys work at once: P closes the preview and P opens it again, issue 229");
+  await frame.locator("body").click({ position: { x: 2, y: 2 } });
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await press("p");
+  await until(() => !document.querySelector(".pane iframe.email"));
+  await press("p");
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+
+  say("A double-click that selects a word in the email leaves the keyboard there, so Cmd+C copies it");
+  // The two clicks as a hand makes them, the first heard by the app
+  // before the second comes. Playwright's dblclick sends both at once.
+  const words = frame.locator("p").first();
+  const at = await words.boundingBox();
+  await page.mouse.click(at.x + 4, at.y + 4);
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await settled();
+  const kept = await page.evaluate(() => document.activeElement?.tagName);
+  const chosen = await words.evaluate(() => getSelection().toString());
+  expect(kept === "IFRAME" && chosen.trim() !== "", `after the double-click the keyboard is on ${kept} with "${chosen}" selected`);
+
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
     page.evaluate(() => {
@@ -421,7 +443,7 @@ try {
     "the box does not start on Cancel",
   );
   expect(
-    await page.evaluate(() => /A check fails:|Checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
+    await page.evaluate(() => document.querySelectorAll("dialog .failed li").length > 0),
     "the box does not name the checks that fail",
   );
   say("Every button of the box stands inside it, clear of its edge");

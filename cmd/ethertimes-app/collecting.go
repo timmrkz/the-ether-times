@@ -90,12 +90,16 @@ type collecting struct {
 	}
 	// queue puts the data story that stands out most and the best
 	// stories that can wait in Queued after a Collect, takes back to
-	// Rejected those it queued a week ago, and says which, see
+	// Rejected those that waited five days in Queued, and says which, see
 	// review.AutoQueue. Nil queues none.
 	queue func(brief string) (review.Queued, error)
 	// changed is told when that work changed the stories, and when a
 	// collection opened a new brief.
 	changed func()
+	// handed marks the brief sent before a collection when Tim sent it
+	// from Substack and never pressed Mark sent, so the stories it sent
+	// are not added to again and sent twice. Nil marks none.
+	handed func(ctx context.Context)
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
 	again bool
@@ -200,9 +204,22 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	var laps istore.Laps
 	defer func() { c.keepEnd(&end, laps.End(time.Now()), laps.Units()) }()
 	if collecting {
+		if c.handed != nil {
+			c.handed(ctx)
+		}
 		laps.At(stepRead, time.Now())
-		end = c.collect(ctx)
+		// The embedding model is asked about each source's new items
+		// while the others are read, see stories.Ahead. The work after
+		// the reading makes its own editor, so a model chosen in Settings
+		// meanwhile judges.
+		var ahead *stories.Ahead
+		if c.editor != nil {
+			ahead = c.editor().Ahead(ctx)
+		}
+		var brief string
+		end, brief = c.collect(ctx, ahead)
 		laps.Count(stepRead, end.Sources)
+		c.keepAhead(ahead, brief, &laps, !end.Stopped && end.Error == "")
 		if end.Stopped || end.Error != "" {
 			return
 		}
@@ -215,6 +232,37 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		c.age()
 	}
 	c.edit(ctx, &end, &laps)
+}
+
+// keepAhead waits for the embedding model to answer the last of the
+// texts the collection asked it ahead, and has the points of the brief
+// kept, where grouping finds them, see stories.Ahead. The wait is
+// grouping's, so Collect says Grouping through it. A collection that
+// stopped or failed goes on to no grouping, so the asking stops at once
+// and keeps nothing.
+func (c *collecting) keepAhead(ahead *stories.Ahead, brief string, laps *istore.Laps, grouping bool) {
+	if ahead == nil {
+		return
+	}
+	if !grouping {
+		ahead.Drop()
+		return
+	}
+	started := time.Now()
+	laps.At(stories.StageGroup, started)
+	c.mu.Lock()
+	c.state.Stage = stories.StageGroup
+	c.state.Units = laps.Units()
+	c.unlockTell()
+	made := ahead.Keep(brief)
+	if made.Asked == 0 && made.Failed == "" {
+		return
+	}
+	ev := theLog.line(zerolog.InfoLevel, "stories").Int("asked", made.Asked).Int("after", made.After).Int64("ms", time.Since(started).Milliseconds())
+	if made.Failed != "" {
+		ev = ev.Str("error", made.Failed)
+	}
+	ev.Msg("the embedding model's points of the new items were made while the sources were read")
 }
 
 // stepRead is how Took names the reading of the sources, the step before
@@ -286,7 +334,7 @@ func (c *collecting) age() {
 }
 
 // collect is one collection, and how it ended.
-func (c *collecting) collect(ctx context.Context) CollectionEnd {
+func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (CollectionEnd, string) {
 	started := time.Now()
 	theLog.line(zerolog.InfoLevel, "collect").Msg("a collection starts")
 	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
@@ -303,6 +351,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 			return
 		}
 		logRead(p.Last)
+		ahead.Add(p.New)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
 		c.unlockTell()
@@ -319,7 +368,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		Int("carried", res.Carried).Int("forgot", res.Forgot).Int("failed", res.Failed).Int("followed", res.Followed.Read).
 		Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
-	return end
+	return end, res.Brief
 }
 
 // edit is the work after a collection: the stories grouped and judged,
@@ -396,7 +445,7 @@ func (c *collecting) autoQueue(brief string) {
 	}
 	q, err := c.queue(brief)
 	for _, o := range q.Out {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story queued a week ago went back to Rejected by itself")
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story that waited five days in Queued went back to Rejected by itself")
 	}
 	if q.Numbers != "" {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Numbers).Msg("a data story was queued by itself")

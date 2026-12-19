@@ -240,3 +240,24 @@ func FuzzParseTopic(f *testing.F) {
 		}
 	})
 }
+
+// A forum is known by the address of one of its own feeds, as the forum
+// or the category it is of, and nothing else is taken for one.
+func TestRecognise(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://research.lido.fi/posts.rss":      "https://research.lido.fi",
+		"https://gov.uniswap.org/latest.rss":      "https://gov.uniswap.org",
+		"https://Forum.Morpho.org/c/morpho/5.rss": "https://forum.morpho.org/c/morpho/5",
+		"https://blog.lido.fi/rss/":               "",
+		"https://example.org/feed.rss":            "",
+		"https://example.org/c/.rss":              "",
+		"http://research.lido.fi/posts.rss":       "",
+		"https://user@research.lido.fi/posts.rss": "",
+		"research.lido.fi/posts.rss":              "",
+	} {
+		if got, err := Recognise(in); err != nil || got != want {
+			t.Errorf("Recognise(%q) = %q, %v, want %q", in, got, err, want)
+		}
+	}
+}
