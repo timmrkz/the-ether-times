@@ -145,7 +145,9 @@ const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 // Never by what a story, an item or a note says, since the log never
 // holds those, only a report's briefs do. Whatever shows their
 // words is marked data-private, on itself or round it, and a control in
-// it is named by its aria-label alone, which the app writes.
+// it is named by its aria-label alone, which the app writes. The label is
+// written inside data-private too, so a label never holds those words,
+// issue 226.
 export function controlOf(target: LogElement | null): string | null {
   let el = target;
   for (; el && el.tagName.toLowerCase() !== "body"; el = el.parentElement) {

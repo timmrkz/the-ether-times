@@ -22,6 +22,21 @@ export function madeSaid(r: SearchRow): string {
   }
 }
 
+// Whether a search's words are a story's: Find sources made it from the
+// words a story started with. The row marks them data-private, so the
+// log never holds them, see lib/said.ts.
+export function ownedByStory(r: SearchRow): boolean {
+  return r.way === "story";
+}
+
+// The name of a button on a search's row, Pause, Resume or Remove, which
+// the log writes when it is pressed, see controlOf in lib/said.ts. A
+// story's search is named without its words, or Pause wrote the story's
+// words into the log, issue 226.
+export function actLabel(act: string, r: SearchRow): string {
+  return ownedByStory(r) ? `${act} this search` : `${act} ${r.words}`;
+}
+
 // The line under a search's words: what made it, then when it was last
 // asked, the pages Exa gave and the sources it found. That the next run
 // asks it, or that it is paused, is the list it stands in, so the line
