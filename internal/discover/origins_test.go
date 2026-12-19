@@ -45,6 +45,9 @@ type exaStandIn struct {
 	asked      []string
 	windows    [][2]time.Time
 	left       []string
+	// paid, when set, is called as Exa is paid for an answer, before the
+	// answer reaches the run.
+	paid func(words string)
 }
 
 func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error) {
@@ -69,6 +72,9 @@ func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, 
 		return nil, err
 	}
 	b.Spend(held, held)
+	if e.paid != nil {
+		e.paid(words)
+	}
 	if e.unreadable[words] {
 		return nil, exa.ErrNotExa
 	}
@@ -525,6 +531,37 @@ func TestAStopBeforeExasSiteIsAskedAsksTheStoryAgain(t *testing.T) {
 	s, ok := suggested(st)["feed "+strings.ToLower(other.URL)+"/feed.xml"]
 	if !ok || s.By != ByExa {
 		t.Errorf("the site Exa named is %+v, suggested %v", s, keys(suggested(st)))
+	}
+}
+
+// A stop by hand that lands after Exa answered, before the run follows
+// the pages it gave, leaves the search asked, as a quit does: asked
+// again, Exa would be paid twice for the same answer. Its pages go
+// unread, and the next run asks Exa nothing for the story.
+func TestAStopAsExaAnswersLeavesTheSearchAsked(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	other, _ := site(t)
+	e.answers["Blob streaming"] = []sources.Origin{{Link: other.URL + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)}}
+	ctx, stop := context.WithCancel(context.Background())
+	e.paid = func(words string) {
+		if words == "Blob streaming" {
+			stop()
+		}
+	}
+	if _, err := f.Find(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.paid = nil
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(e.asked, "|"), "Blob streaming"); n != 1 {
+		t.Errorf("asked %q, want the story asked once", e.asked)
+	}
+	if s, ok := suggested(st)["feed "+strings.ToLower(other.URL)+"/feed.xml"]; ok {
+		t.Errorf("the site of a page never followed is suggested: %+v", s)
 	}
 }
 

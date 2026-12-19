@@ -292,3 +292,9 @@ read was asked again by every run, paid each time.
   back what Looked held of that search before the run. A quit never
   reaches that end, so the search stays asked and the site it named is
   not asked, which costs a site rather than a search.
+- A stop by hand that lands after Exa answered and before the run
+  follows the pages it gave leaves the search asked too, and its pages
+  unread, see `TestAStopAsExaAnswersLeavesTheSearchAsked`. Taken back,
+  the next run would pay Exa a second time for the same answer, and the
+  stop has a window of microseconds there. So it costs what the pages
+  would have named, as a quit does.
