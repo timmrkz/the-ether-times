@@ -532,6 +532,8 @@ var filledWhereBuilt = map[string]bool{
 	"review.ResearchLine.runs":   true,
 	"review.ResearchRun.pages":   true,
 	"review.Preview.findings":    true,
+	"review.Preview.threads":     true,
+	"review.PreviewThread.posts": true,
 }
 
 // canBeNull says whether encoding/json can write a value of g as null: a
