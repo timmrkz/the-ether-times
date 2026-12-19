@@ -60,11 +60,12 @@ export function stepWords(step: Step): string {
   return "Not sent";
 }
 
-// placeWords names the places switched on, as the box Publish asks in
-// says them: "Kit", "Kit and Substack".
-export function placeWords(places: { kit: boolean; substack: boolean }): string {
-  const on = [places.kit && "Kit", places.substack && "Substack"].filter(Boolean);
-  return on.join(" and ");
+// placeWords names the places switched on, in the order of their tiles
+// in Settings, as the box Publish asks in says them: "Kit", "Kit and
+// X", "Kit, Substack and X".
+export function placeWords(places: { kit: boolean; substack: boolean; x?: boolean }): string {
+  const on = [places.kit && "Kit", places.substack && "Substack", places.x && "X"].filter((p): p is string => !!p);
+  return on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : (on[0] ?? "");
 }
 
 // out says the brief went out or is on its way, so it is never sent

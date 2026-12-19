@@ -68,6 +68,8 @@ describe("the brief", () => {
     expect(placeWords({ kit: true, substack: false })).toBe("Kit");
     expect(placeWords({ kit: true, substack: true })).toBe("Kit and Substack");
     expect(placeWords({ kit: false, substack: true })).toBe("Substack");
+    expect(placeWords({ kit: true, substack: false, x: true })).toBe("Kit and X");
+    expect(placeWords({ kit: true, substack: true, x: true })).toBe("Kit, Substack and X");
     expect(stepWords("email copied")).toBe("Email copied");
     expect(out("email copied", "")).toBe(false);
     expect(publishWords("sent", "https://theethertimes.substack.com/p/one", false)).toBe("Sent");

@@ -1156,7 +1156,9 @@ export interface Preview {
   step: Step;
   link: string;
   // The places Publish sends it to, as Settings switches them.
-  places: { kit: boolean; substack: boolean };
+  // X is posted to as well, once the email went out, while it is
+  // switched on and connected.
+  places: { kit: boolean; substack: boolean; x: boolean };
   // How the brief's thread on each social network stands, once the
   // email is on its way or out.
   threads: PreviewThread[];

@@ -494,8 +494,8 @@ try {
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   expect(
-    await page.evaluate(() => document.querySelector("dialog")?.textContent.includes("posted on X too, as @ethertimes")),
-    "the box does not say the brief goes on X too",
+    await page.evaluate(() => document.querySelector("dialog p")?.textContent.trim() === "To Kit and X. It can't be taken back."),
+    "the box does not name X among the places the brief goes",
   );
   await page.locator("dialog button", { hasText: "Send now" }).click();
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);

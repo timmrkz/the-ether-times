@@ -693,11 +693,17 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 	feed := s.substackFinder()
 	var missing string
 	p, err := s.sent(id, "mark sent", func(ctx context.Context) error {
-		_, err := s.publisher().MarkSent(ctx, id, feed, anyway)
+		b, err := s.publisher().MarkSent(ctx, id, feed, anyway)
 		if errors.Is(err, publish.ErrNotFound) || errors.Is(err, publish.ErrUnread) {
 			// Either way Tim is asked whether it went.
 			missing = err.Error()
 			return nil
+		}
+		if err == nil {
+			// Marked sent by hand, it went out now, so its thread is
+			// posted as one sent now is. One found sent before a
+			// collection keeps its thread for Post again.
+			s.shareAfter(b)
 		}
 		return err
 	})

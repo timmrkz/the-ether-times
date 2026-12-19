@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -463,5 +464,57 @@ func TestPostAgainAtOnceWithThePreviewPostsEachPostOnce(t *testing.T) {
 	b, _ := s.store.data.Brief(p.Brief)
 	if !b.Threads[0].Posted() || len(posts.said()) != len(b.Threads[0].Posts) || s.xSign.posting.on(p.Brief) {
 		t.Errorf("the brief keeps %+v, X took %d, posting %v", b.Threads, len(posts.said()), s.xSign.posting.on(p.Brief))
+	}
+}
+
+// X switched off under Publish to posts nothing, connected or not, and
+// the preview says X is no place the brief goes. Switched on, a brief
+// sent through Substack alone is posted on X once Mark sent is pressed,
+// as one sent now through Kit is, and the preview names X while it is
+// connected.
+func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	setX := func(on bool) {
+		t.Helper()
+		if err := s.store.data.Update(func(d *istore.Data) error {
+			return d.SetSetting(istore.PublishX, json.RawMessage(strconv.FormatBool(on)), time.Now()) //nolint:forbidigo // when the setting changed, which the test does not read
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setX(false)
+	if n := s.networks(); len(n) != 0 {
+		t.Fatalf("with X switched off the brief is posted on %v", n)
+	}
+	setX(true)
+	if err := s.store.data.Update(substackOnly); err != nil {
+		t.Fatal(err)
+	}
+	s.clipboard = func(string) bool { return true }
+	s.richClipboard = func(string, string) bool { return true }
+	feed := &substackFeed{}
+	s.substackFeed = feed
+	p, err := s.CopyEmail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Places.X || len(posts.said()) != 0 {
+		t.Fatalf("copied, the preview names X %v and X took %q", p.Places.X, posts.said())
+	}
+	feed.mu.Lock()
+	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now() //nolint:forbidigo // the feed's post is dated by the real clock the store reads
+	feed.mu.Unlock()
+	m, err := s.MarkSent(false)
+	if err != nil || m.Missing != "" {
+		t.Fatalf("Mark sent gave %v, %q", err, m.Missing)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	said := posts.said()
+	if len(b.Threads) != 1 || !b.Threads[0].Posted() || len(said) != len(b.Threads[0].Posts) {
+		t.Fatalf("marked sent, the brief keeps %+v, X took %q", b.Threads, said)
+	}
+	setX(false)
+	if p, err := s.Preview(); err != nil || p.Places.X {
+		t.Errorf("switched off, the preview names X %v (%v)", p.Places.X, err)
 	}
 }

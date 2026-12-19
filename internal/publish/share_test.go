@@ -471,3 +471,36 @@ func TestASignedOutThreadNamesItsNetwork(t *testing.T) {
 		t.Errorf("the thread says %q", b.Threads[0].Failed)
 	}
 }
+
+// A brief sent through Substack keeps its thread as the email was
+// copied, as one sent through Kit keeps it as Publish was pressed, and
+// Share posts it once the brief is marked sent, never before.
+func TestABriefSentOnSubstackIsPostedOnceMarkedSent(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	p.Service = nil
+	if _, _, err := p.CopyEmail(id); err != nil {
+		t.Fatal(err)
+	}
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Threads) != 1 || len(b.Threads[0].Posts) != 4 {
+		t.Fatalf("the email copied keeps the threads %+v, want one of 4 posts", b.Threads)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || len(n.said()) != 0 {
+		t.Fatalf("Share before the brief was marked sent gave %v and posted %d", err, len(n.said()))
+	}
+	b, err = p.MarkSent(context.Background(), id, &feedOf{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = p.Share(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.said()) != 4 || !b.Threads[0].Posted() {
+		t.Errorf("marked sent, X took %d posts and the thread stands %+v", len(n.said()), b.Threads)
+	}
+}

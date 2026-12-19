@@ -141,6 +141,7 @@
   // on 18 December 2026: its switch, what it sends, whether it is ready,
   // and the one setting it needs, right on the tile. Publish goes to
   // every place switched on.
+  const xKey = $derived(keys.find((k) => k.kind === "x-posting"));
   const places = $derived([
     {
       name: "Kit",
@@ -159,6 +160,15 @@
       readyText: "Ready",
       needs: "Needs its address",
       field: settingOf("substack_address"),
+    },
+    {
+      name: "X",
+      on: settingOf("publish_x"),
+      what: "Posts the brief as a thread, a post for each story",
+      ready: !!xKey?.saved,
+      readyText: xKey ? keyLine(xKey) : "",
+      needs: "Needs connecting, under Keys",
+      field: undefined,
     },
   ]);
 

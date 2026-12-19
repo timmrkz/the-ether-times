@@ -246,12 +246,23 @@ func (s *EtherTimes) xPosting() *x.X {
 
 // networks are the social networks the app is signed in to now, where
 // Publish tells the brief as a thread once its email went out: X once
-// it is connected in Settings.
+// it is connected and switched on under Publish to in Settings.
 func (s *EtherTimes) networks() []publish.Network {
-	if _, err := s.xSaved(); err != nil {
+	if !s.xOn() {
 		return nil
 	}
 	return []publish.Network{s.xPosting()}
+}
+
+// xOn says X is switched on under Publish to and connected.
+func (s *EtherTimes) xOn() bool {
+	var on bool
+	s.store.data.Read(func(d *istore.Data) { on = d.On(istore.PublishX) })
+	if !on {
+		return false
+	}
+	_, err := s.xSaved()
+	return err == nil
 }
 
 // shareAfter posts the threads of the brief b, which Publish just sent,
@@ -310,6 +321,7 @@ func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
 	if err != nil {
 		return p, err
 	}
+	p.Places.X = p.Places.X && s.xOn()
 	if slices.ContainsFunc(p.Threads, func(t review.PreviewThread) bool {
 		return slices.ContainsFunc(t.Posts, func(post review.PreviewPost) bool { return !post.Posted })
 	}) && s.publisher().Shareable(id) != nil {

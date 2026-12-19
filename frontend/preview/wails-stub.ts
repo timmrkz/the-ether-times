@@ -181,6 +181,7 @@ const editorSettings = [
   { key: "publish_kit", value: !location.search.includes("substack"), description: "Publish emails every subscriber through Kit", kind: "switch", group: "publish" },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
+  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", kind: "switch", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
@@ -650,7 +651,7 @@ function stubPreview() {
     step: stubBrief.step,
     link: stubBrief.link,
     // The places Publish sends to, as Settings' tiles switch them.
-    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack") },
+    places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting") },
     threads: stubThreads(
       title,
       rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),

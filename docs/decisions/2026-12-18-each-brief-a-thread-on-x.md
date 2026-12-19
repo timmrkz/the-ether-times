@@ -200,6 +200,15 @@ It is built in four pull requests, each one self-contained:
    the posts. Publish says Post again whatever its arrow picked, so a
    stopped thread is never behind Send a test, `PostAgain` posts what
    is left, and a toast says once that it stopped.
+5. X is a tile under Publish to in Settings, beside Kit and Substack,
+   as the user asked on 19 December 2026 once the tiles came with
+   Substack, so its switch, `publish_x`, now turns posting on and off,
+   which step 3 left to the sign-in. It is on by default, so a Mac
+   connected before posts as it did. A brief sent through Substack keeps
+   its thread as its email is copied, as one sent through Kit keeps it
+   as Publish is pressed, and Mark sent posts it at once. One a
+   collection finds sent keeps it for Post again. Publish's box names X
+   among the places, and no longer the account or the posts.
 
 ## What follows
 
