@@ -298,8 +298,12 @@ const (
 )
 
 // reach is how much of a story the model reads: the most letters of
-// each item, and of the first page an item links to.
-type reach struct{ item, linked int }
+// each item, and of the first page an item links to. Dated gives each
+// item its day, as a data story's findings are read, see numbersText.
+type reach struct {
+	item, linked int
+	dated        bool
+}
 
 // judged is what the judge reads of a story, a glance at each item.
 var judged = reach{item: judgeItemWords, linked: linkedWords}
@@ -369,6 +373,9 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 			from = u.Host
 		}
 		fmt.Fprintf(&b, "%d. %s, a %s", i+1, cut(from, 80), it.Kind)
+		if r.dated {
+			b.WriteString(" of " + it.At.UTC().Format("2 January 2006"))
+		}
 		if it.Author != "" {
 			fmt.Fprintf(&b, " by %s", cut(it.Author, 80))
 		}
