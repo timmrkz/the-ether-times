@@ -109,8 +109,8 @@ const (
 
 // Defaults are every setting there is, in the order Settings shows them.
 var Defaults = []Default{
-	{XBudget, "40", "Dollars X may cost a month. Collections stop asking X once it is spent", GroupBudgets},
-	{ExaBudget, "10", "Dollars Exa may cost a month. Collections stop asking Exa once it is spent", GroupBudgets},
+	{XBudget, "40", "Dollars X may cost a month. A Collect spends at most an even share of what is left each day", GroupBudgets},
+	{ExaBudget, "10", "Dollars Exa may cost a month. A Collect spends at most an even share of what is left each day", GroupBudgets},
 	{SendTime, `"13:00"`, "When the brief goes out, Berlin time, like 13:00", GroupBrief},
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},

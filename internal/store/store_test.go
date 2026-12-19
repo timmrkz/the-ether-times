@@ -1261,7 +1261,7 @@ func TestADoneStoryIsWrittenAsEveryBuildReadsIt(t *testing.T) {
 // began, over the days left with it, less what the day spent, and the
 // day starts at midnight in Berlin. A month of $31 that spent $10 on 19
 // December has $21 for the 12 days from 20 December, $1.75 a day, and
-// $1.25 once $0.50 of it is spent. On 21 December, $20.50 over 11 days.
+// $1.25 once $0.50 of it is spent, in two calls. On 21 December, $20.50 over 11 days.
 func TestADaysShareSpreadsTheMonthLeft(t *testing.T) {
 	s, _, c := open(t)
 	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, Berlin) }
@@ -1275,8 +1275,10 @@ func TestADaysShareSpreadsTheMonthLeft(t *testing.T) {
 		if got := d.Share(PaidX, at(20, 0, 5)); got != 1_750_000 {
 			t.Errorf("the share of 20 December is %d, want 1750000", got)
 		}
-		if err := d.Paid(PaidX, Micros/2, 0, at(20, 23, 30)); err != nil {
-			return err
+		for _, minute := range []int{20, 30} {
+			if err := d.Paid(PaidX, Micros/4, 0, at(20, 23, minute)); err != nil {
+				return err
+			}
 		}
 		if got := d.Share(PaidX, at(20, 23, 45)); got != 1_250_000 {
 			t.Errorf("the share left of 20 December is %d, want 1250000", got)
