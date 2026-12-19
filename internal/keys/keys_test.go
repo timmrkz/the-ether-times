@@ -36,8 +36,8 @@ func TestEveryKeyHasAFileOfItsOwn(t *testing.T) {
 		}
 		seen[a.File], seen[a.Env] = true, true
 	}
-	if len(All) != 6 {
-		t.Errorf("%d keys, want the five of the spec and the sign-in to X", len(All))
+	if len(All) != 7 {
+		t.Errorf("%d keys, want the five of the spec, the sign-in to X and the signer of Farcaster", len(All))
 	}
 }
 

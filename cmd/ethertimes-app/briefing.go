@@ -69,21 +69,14 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
-	// A story in Queued or Rejected goes into the brief the moment Draft
-	// is pressed, see review.DraftTakesIn. It used to wait for its
-	// drafts, a minute in Rejected. The window is told at once, without
-	// afterAct, and the drafting after an act leaves the story to this
-	// Draft while it runs, see redrafts, from before the move, so a
-	// drafting that starts as the story comes in leaves it too.
+	// The story takes its place among those worked on the moment Draft
+	// is pressed, in the list it is in, see review.Work. The window is
+	// told at once, without afterAct, and the drafting after an act
+	// leaves the story to this Draft while it runs, see redrafts.
 	ctx, done := s.redrafts.begin(brief, id, false)
 	defer done()
-	moved, err := s.review.DraftTakesIn(brief, id)
-	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
+	if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
-	}
-	if moved {
-		s.storiesChanged()
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	// Draft's rule fills as the model answers, see draftShare.

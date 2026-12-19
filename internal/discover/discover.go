@@ -249,6 +249,9 @@ type Result struct {
 	// searches are the searches it asked Exa, with what each gave, which
 	// it keeps for Searches, see store.Data.Asked.
 	searches []store.Search
+	// written is the notes of Data.Looked written to the store as each
+	// search was answered, see Finder.answered.
+	written []string
 }
 
 // fail notes that asking by the way in by failed with err, once for each
@@ -405,6 +408,18 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	err = f.Store.Update(func(d *store.Data) error {
 		if len(probed) > 0 && d.Looked == nil {
 			d.Looked = map[string]time.Time{}
+		}
+		// A search written as it was answered whose note the run took
+		// back has the note it had before the run, or none.
+		for _, k := range res.written {
+			if _, ok := probed[k]; ok {
+				continue
+			}
+			if at, ok := looked[k]; ok {
+				d.Looked[k] = at
+			} else {
+				delete(d.Looked, k)
+			}
 		}
 		for k, at := range probed {
 			d.Looked[k] = at

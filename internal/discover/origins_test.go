@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"ethertimes/internal/collect"
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/exa"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -31,16 +33,21 @@ func (k keyring) Get(kind ikeys.Kind) (string, error) {
 }
 
 // exaStandIn is Exa as a run asks it where a story started: an answer
-// for each story's words, or an error, each search costing 0.7 cents,
-// and the words and windows it was asked, and the sites it was told to
-// leave out last.
+// for each story's words, an error before Exa answers, which costs
+// nothing, or an answer that cannot be read, each search Exa answers
+// costing 0.7 cents, and the words and windows it was asked, and the
+// sites it was told to leave out last.
 type exaStandIn struct {
-	mu      sync.Mutex
-	answers map[string][]sources.Origin
-	fails   map[string]error
-	asked   []string
-	windows [][2]time.Time
-	left    []string
+	mu         sync.Mutex
+	answers    map[string][]sources.Origin
+	fails      map[string]error
+	unreadable map[string]bool
+	asked      []string
+	windows    [][2]time.Time
+	left       []string
+	// paid, when set, is called as Exa is paid for an answer, before the
+	// answer reaches the run.
+	paid func(words string)
 }
 
 func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error) {
@@ -55,14 +62,21 @@ func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, 
 		b.Spend(held, 0)
 		return nil, store.ErrOverBudget
 	}
-	b.Spend(held, held)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.asked = append(e.asked, words)
 	e.windows = append(e.windows, [2]time.Time{from, to})
 	e.left = leave
 	if err := e.fails[words]; err != nil {
+		b.Spend(held, 0)
 		return nil, err
+	}
+	b.Spend(held, held)
+	if e.paid != nil {
+		e.paid(words)
+	}
+	if e.unreadable[words] {
+		return nil, exa.ErrNotExa
 	}
 	// A page with no title is given one, so the model has a sentence to
 	// quote when it reads it, see fitting.
@@ -520,6 +534,37 @@ func TestAStopBeforeExasSiteIsAskedAsksTheStoryAgain(t *testing.T) {
 	}
 }
 
+// A stop by hand that lands after Exa answered, before the run follows
+// the pages it gave, leaves the search asked, as a quit does: asked
+// again, Exa would be paid twice for the same answer. Its pages go
+// unread, and the next run asks Exa nothing for the story.
+func TestAStopAsExaAnswersLeavesTheSearchAsked(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	other, _ := site(t)
+	e.answers["Blob streaming"] = []sources.Origin{{Link: other.URL + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)}}
+	ctx, stop := context.WithCancel(context.Background())
+	e.paid = func(words string) {
+		if words == "Blob streaming" {
+			stop()
+		}
+	}
+	if _, err := f.Find(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.paid = nil
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(e.asked, "|"), "Blob streaming"); n != 1 {
+		t.Errorf("asked %q, want the story asked once", e.asked)
+	}
+	if s, ok := suggested(st)["feed "+strings.ToLower(other.URL)+"/feed.xml"]; ok {
+		t.Errorf("the site of a page never followed is suggested: %+v", s)
+	}
+}
+
 // What a run notes that no longer counts goes when a run writes: a
 // story asked where it started once its brief is past the month the
 // briefs are read for, and what an older version noted of a source asked
@@ -781,5 +826,53 @@ func TestAQuietSourceIsLeftOutAsQuiet(t *testing.T) {
 	keep, _ := f.readFound(context.Background(), &m, found, map[string]time.Time{}, res, nil)
 	if len(keep) != 0 || len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{Quiet}) {
 		t.Errorf("kept %v, left out %+v, want it left out as quiet", keep, res.LeftOut)
+	}
+}
+
+// A search Exa answered is written as asked the moment it is answered,
+// with what it gave for Searches, so a run the app quits in, which never
+// reaches its end, pays for none of its searches again. One whose answer
+// could not be read is asked too, since Exa was paid for it, and
+// Searches says why it failed. Issue 219.
+func TestASearchExaAnsweredIsNeverPaidForAgain(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}, unreadable: map[string]bool{"New client": true}}
+	f, st, _ := started(t, e, "40")
+	// What the store holds once the first search is answered and before
+	// the second is asked, which is what a quit then leaves.
+	var looked map[string]time.Time
+	var kept map[string]store.Search
+	_, err := f.Find(context.Background(), func(p Progress) {
+		if p.Step == StepExa && p.Done == 1 {
+			st.Read(func(d *store.Data) { looked = maps.Clone(d.Looked) })
+			kept = keptSearches(st)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(e.asked, "|") != "Blob streaming|New client" {
+		t.Fatalf("asked %q, want both stories", e.asked)
+	}
+	if _, ok := looked[originKey("sy0")]; !ok {
+		t.Errorf("a quit after the first search left it unasked: %v", looked)
+	}
+	if s, ok := kept["sy0"]; !ok || s.Failed != "" {
+		t.Errorf("a quit after the first search left Searches with %+v", kept)
+	}
+	if s := keptSearches(st)["sy1"]; s.Failed != exa.ErrNotExa.Error() || s.Pages != 0 {
+		t.Errorf("the unreadable search is kept as %+v, want why it failed", s)
+	}
+	e.asked = nil
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != 0 {
+		t.Errorf("the next run asked %q again, which Exa was paid for", e.asked)
+	}
+	var spent int64
+	st.Read(func(d *store.Data) { spent = d.SpentIn(store.PaidExa, now) })
+	if spent != 14_000 {
+		t.Errorf("the month spent %d, want two searches of 0.7 cents", spent)
 	}
 }

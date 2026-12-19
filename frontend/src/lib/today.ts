@@ -116,15 +116,17 @@ export function rowOf(t: Today | null, id: string | null): StoryRow | undefined 
 
 // The story J or K goes to from id: the next or the one before in the
 // rows walked, the first or the last from nothing, and from the last on
-// round to the first and back, as Tim asked on 14 December 2026. A story open that left the list, drafted into the brief
-// from Queued, goes on from where it stood, by stood, the list it
+// round to the first and back, as Tim asked on 14 December 2026. A
+// story open that Done, Research or Draft moved up its list, or an act
+// took out of it, goes on from where it stood, by stood, the list it
 // was in: J to the story that took its place and K to the one above,
 // or else the nearest still there the other way, as an act goes on.
 export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: string[] = []): string | null {
   if (rows.length === 0) return null;
   const at = rows.findIndex((r) => r.id === id);
-  if (at < 0) {
-    const was = id ? stood.indexOf(id) : -1;
+  const was = id ? stood.indexOf(id) : -1;
+  // A story that kept its place goes by the list as it is.
+  if (at < 0 || (was >= 0 && was !== at)) {
     if (was >= 0) {
       const here = new Set(rows.map((r) => r.id));
       const below = stood.slice(was + 1);

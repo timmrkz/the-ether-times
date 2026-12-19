@@ -171,6 +171,16 @@ type Story struct {
 	// he asked on 16 December 2026. In the brief a done story is
 	// StateAccept, the word every build reads as done, see keepDone.
 	Done bool `json:"done,omitempty"`
+	// Worked says Tim pressed Research or Draft on the story, so it
+	// stands with the others he worked on, under the stories he marked
+	// done, as he asked on 19 December 2026, see review.Work. Like Done
+	// it stays with the story wherever it goes.
+	Worked bool `json:"worked,omitempty"`
+	// Finished says the drafts of a Research or Draft Tim pressed landed,
+	// so the story stands under the stories done and over those still
+	// worked on, in the order their work finished, as he asked on 19
+	// December 2026, see review.Redrafted. It stays with the story too.
+	Finished bool `json:"finished,omitempty"`
 	// Apart is the stories Tim split this one from, or split from it,
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
@@ -253,7 +263,8 @@ type Wait struct {
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, a story split or merged, research asked for,
+// list ordered by hand, a story split or merged, Research or Draft
+// pressed, research asked for,
 // or a story Tim added. Every act
 // is also a line of the decision log, see Log.Named, which says the same
 // once the line is written. A story nobody touched is the model's alone.
@@ -266,7 +277,7 @@ func (b *Brief) Touched(id string) bool {
 	for i := range b.Stories {
 		s := &b.Stories[i]
 		if s.ID == id {
-			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
+			return s.State != "" || s.Worked || s.Finished || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
 				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}
@@ -435,10 +446,17 @@ func (b Brief) Due(now time.Time) bool {
 	return false
 }
 
+// NetworkFarcaster is Farcaster as Brief.Threads names it. X is named
+// PaidX, as its budget is.
+const NetworkFarcaster = "farcaster"
+
 // NetworkTitle is a network of Brief.Threads as people name it.
 func NetworkTitle(name string) string {
-	if name == PaidX {
+	switch name {
+	case PaidX:
 		return "X"
+	case NetworkFarcaster:
+		return "Farcaster"
 	}
 	return name
 }

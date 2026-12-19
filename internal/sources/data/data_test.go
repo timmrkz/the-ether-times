@@ -822,7 +822,7 @@ func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 	brought := map[string]bool{}
 	for _, it := range first.Items {
 		brought[it.ID] = true
-		if strings.Contains(it.Title, "in a week in") && !strings.Contains(it.Title, "while") {
+		if strings.Contains(it.Title, "in a week in") && !strings.Contains(it.Title, "far from the rest") {
 			t.Fatalf("the first walk had news and still brought a move: %q", it.Title)
 		}
 	}

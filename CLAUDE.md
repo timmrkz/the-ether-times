@@ -693,16 +693,25 @@ messages, pull request text, code comments and chat replies.
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not
-  done unless it was done already, and so is one drafted
-  from Queued or Rejected, the moment Draft is pressed. Research on the
+  done unless it was done already. Done, Research and Draft never move
+  a story to another list, and in every list Done puts it under the
+  lowest story done, or on top, and Research or Draft under the lowest
+  done or worked on, as the user chose on 19 December 2026. When the
+  drafts of that Research or Draft land, the story goes under the
+  lowest story done or finished, over those still worked on, so what
+  finishes first stands first, as the user asked the same day. Every
+  press does this again, on a story finished before too, and only a
+  story done keeps its place. Research on the
   pane, or S, reads further than the story's items, the note its first
-  question, keeps what it found on the story and drafts it from that,
-  taking it in the same way. A story taken into the brief with no drafts
+  question, keeps what it found on the story and drafts it from that.
+  A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
-  and sets what research found aside, and Redo brings both back.
+  and sets what research found aside, and Redo brings both back. The
+  press itself is an act too, so the next Undo takes back the story's
+  place among those worked on.
   Research says Researching to the end of its turn, its drafts too, on
   one rule, and its place while it waits its turn. A line at the foot
   of the pane, under the note, on every story and every brief, says
