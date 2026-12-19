@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"ethertimes/updates/github"
 )
 
 // gitHub is everything the release tool asks of GitHub, as the workflows
@@ -29,10 +27,6 @@ type gitHub interface {
 	compare(base, head string) (string, error)
 	// mergeBase is the commit of main a commit branched from.
 	mergeBase(head string) (string, error)
-	// buildRun is the newest run of builds.yml of the commit, by its push
-	// or by the opening of its pull request, with an empty status when it
-	// has none.
-	buildRun(commit string) (buildRun, error)
 	// finished is the newest run of builds.yml of a branch of this
 	// repository that ended well and left a build, by a push or by the
 	// opening of a pull request, and false when none of its newest runs
@@ -47,12 +41,6 @@ type gitHub interface {
 	// branches. A fork's are left out: a fork can have a branch of the
 	// same name.
 	pulls() ([]pull, error)
-	// conflicts says whether an open pull request no longer merges into
-	// main. GitHub works it out after a push, and says nothing until then.
-	conflicts(number int) (bool, error)
-	// endedPulls are the newest pull requests that are not open any more,
-	// and whether each was merged.
-	endedPulls() ([]endedPull, error)
 	// builds is how many builds a run of builds.yml left, as artifacts
 	// called build that have not expired.
 	builds(run string) (int, error)
@@ -71,8 +59,6 @@ type gitHub interface {
 	uploadNew(name string, data []byte) error
 	// remove takes a file away from the release.
 	remove(a asset) error
-	// rename gives a file of the release another name.
-	rename(a asset, name string) error
 	// failedJobs are the jobs of a run that failed or ran out of time,
 	// and those GitHub never gave a runner, marked unrun.
 	failedJobs(run int64) ([]job, error)
@@ -113,11 +99,6 @@ type pull struct {
 	base string
 	// created is when it was opened.
 	created time.Time
-}
-
-type endedPull struct {
-	number int
-	merged bool
 }
 
 type asset struct {
@@ -291,22 +272,6 @@ type runsOf struct {
 	} `json:"workflow_runs"`
 }
 
-func (g *restGitHub) buildRun(commit string) (buildRun, error) {
-	// Read by the app's own reader, so the two take the same run: the
-	// newest of a push or a pull request of a branch of this repository,
-	// at that commit.
-	var raw json.RawMessage
-	q := url.Values{"head_sha": {commit}, "per_page": {"10"}}
-	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &raw); err != nil {
-		return buildRun{}, err
-	}
-	r, err := github.ParseRuns(raw, g.repo, commit)
-	if err != nil || r.ID == 0 {
-		return buildRun{}, err
-	}
-	return buildRun{id: strconv.FormatInt(r.ID, 10), commit: commit, status: r.Status, conclusion: r.Conclusion}, nil
-}
-
 // ours says whether a run of builds.yml is a build of a push or of the
 // opening of a pull request, of a branch of this repository. A fork's
 // pull request, or a workflow started some other way, can run builds.yml
@@ -398,38 +363,6 @@ func (g *restGitHub) pulls() ([]pull, error) {
 			return all, nil
 		}
 	}
-}
-
-func (g *restGitHub) conflicts(number int) (bool, error) {
-	var p struct {
-		State string `json:"mergeable_state"`
-	}
-	err := g.get("pulls/"+strconv.Itoa(number), &p)
-	// dirty is GitHub's word for a pull request with a merge conflict.
-	return p.State == "dirty", err
-}
-
-// endedPulls reads the two hundred pull requests closed last, newest
-// first. One of them that is a fork's says nothing about a channel and is
-// read all the same: no fork's pull request has a channel of its own.
-func (g *restGitHub) endedPulls() ([]endedPull, error) {
-	var all []endedPull
-	for page := 1; page <= 2; page++ {
-		var got []struct {
-			Number int
-			Merged *time.Time `json:"merged_at"`
-		}
-		if err := g.get("pulls?state=closed&sort=updated&direction=desc&per_page=100&page="+strconv.Itoa(page), &got); err != nil {
-			return nil, err
-		}
-		for _, p := range got {
-			all = append(all, endedPull{number: p.Number, merged: p.Merged != nil})
-		}
-		if len(got) < 100 {
-			break
-		}
-	}
-	return all, nil
 }
 
 func (g *restGitHub) builds(run string) (int, error) {
@@ -592,11 +525,6 @@ func (g *restGitHub) remove(a asset) error {
 		return nil
 	}
 	return err
-}
-
-func (g *restGitHub) rename(a asset, name string) error {
-	body, _ := json.Marshal(map[string]string{"name": name})
-	return g.call(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.id, 10), bytes.NewReader(body), "application/json", nil)
 }
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {

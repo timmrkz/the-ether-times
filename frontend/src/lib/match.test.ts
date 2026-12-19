@@ -71,6 +71,12 @@ describe("marked", () => {
     expect(drawn("Chalkboard", "hlbr")).toBe("Chalkboard");
     expect(drawn("Theme", "")).toBe("Theme");
   });
+
+  it("answers no name whose letters do not come in the order typed", () => {
+    expect(matchedAt("Theme", "mt")).toBeNull();
+    expect(matchedAt("Rollup", "pr")).toBeNull();
+    expect(matchedAt("Rollup", "rlp")).toEqual([0, 2, 5]);
+  });
 });
 
 describe("heldAt", () => {

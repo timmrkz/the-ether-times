@@ -34,6 +34,9 @@ type state struct {
 	findings map[string]bool
 	// lastFact is the last fact ID given in this run.
 	lastFact int
+	// core is a data story's finding, see stories.Finding, which stays
+	// its core whatever a sorting writes, empty for any other story.
+	core string
 }
 
 // maxFrontier is the most links kept to read: past it the ones pick
@@ -78,6 +81,19 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		}
 	}
 	st.note(s.Note)
+	// A data story is about its finding: left to write the core from
+	// what it read, research made Weighted Pool AMM's rise of 235 % the
+	// whole chain's fall of 48 %, and none of the 8 data stories
+	// researched by 18 December 2026 kept its finding's change as its
+	// core, issue 264.
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if stories.DataStory(s, byID) {
+		st.core = stories.Finding(s, byID).Title
+		res.Core = st.core
+	}
 	for _, it := range items {
 		link := clean(it.URL)
 		if link == "" {

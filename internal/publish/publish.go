@@ -89,7 +89,10 @@ type Publisher struct {
 	// Share, and Budgets each one's month, by its name. nil for none.
 	Networks func() []Network
 	Budgets  func(api string) Budget
-	mu       sync.Mutex
+	// Posted hears that a post of the brief id's thread got its ID, so
+	// the window counts the posts as they go. nil for no one.
+	Posted func(id string)
+	mu     sync.Mutex
 	// sharing makes one Share at a time, apart from mu, so a thread
 	// posting never holds a send or a look at Kit.
 	sharing sync.Mutex
@@ -196,13 +199,22 @@ func Version(p Post) string { return brief.Version(p.Subject, p.HTML) }
 // or past, after it made its draft equal to the brief. want is the
 // Version of the brief the user agreed to send, "" for any: a brief that
 // changed since is not sent, and the draft and the send carry the very
-// post that was checked. Before the call the brief says it is sending,
+// post that was checked, as the brief takes no act while it is sent,
+// see store.Hold. Before the call the brief says it is sending,
 // and a brief that says so is first read from the service, so a send
 // that went through and whose answer was lost is never made again. The
 // act is a line of the decision log, with the Markdown that went out.
 func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want string) (store.Brief, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	// No act reaches the brief from here until the send is known to be
+	// out or open again, so the version checked below is what goes out,
+	// whatever the calls to the service cost in time. Issue 220.
+	release, err := p.Store.Hold(id)
+	if err != nil {
+		return store.Brief{}, err
+	}
+	defer release()
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return b, err

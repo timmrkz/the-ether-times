@@ -24,6 +24,12 @@ export function matchedAt(name: string, typed: string): number[] | null {
   const have = name.toLowerCase();
   const whole = have.indexOf(typed.trim().toLowerCase().replace(/\s+/g, " "));
   if (whole >= 0) return run(whole, typed.trim().replace(/\s+/g, " ").length);
+  // Letters typed that do not all come in the name in order answer it in
+  // no way, which one walk along it tells before anything is worked out.
+  // Most names a search passes are of that kind.
+  let next = 0;
+  for (let at = 0; at < have.length && next < want.length; at++) if (have[at] === want[next]) next++;
+  if (next < want.length) return null;
   const starts = [...name].map((c, i) => {
     if (i === 0) return true;
     const before = name[i - 1];

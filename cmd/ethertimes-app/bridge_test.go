@@ -45,6 +45,8 @@ import (
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/keys"
+	"ethertimes/internal/publish/x"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -365,6 +367,9 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s.clipboard = func(string) bool { return true }
 	s.richClipboard = func(string, string) bool { return true }
 	s.substackFeed = &substackFeed{}
+	// The months of the paid APIs, which a thread on X is paid from once
+	// a walk connects X, POST /x/connect.
+	s.budgets = &collect.Budgets{Store: s.store.data}
 	// A walk reads no page a note links to, so the pane says it did not.
 	s.pages = func(context.Context, string) (istore.Linked, error) {
 		return istore.Linked{}, errors.New("the walk reads no page")
@@ -566,6 +571,23 @@ func TestWalks(t *testing.T) {
 					return
 				}
 				s.storiesChanged()
+			})
+			// X connected in Settings, stood in for by a server that takes
+			// posts and refuses the one after the number of posts the walk
+			// sends, once, as X refuses one now and then.
+			mux.HandleFunc("POST /x/connect", func(w http.ResponseWriter, r *http.Request) {
+				var stop int
+				if err := json.NewDecoder(r.Body).Decode(&stop); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				posts := &xPosts{stopAt: stop}
+				srv := posts.server(t)
+				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+				if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+				}
 			})
 			// The checks landing on the newest brief, which tell the
 			// window its preview whatever brief Today shows.

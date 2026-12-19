@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -238,12 +239,47 @@ func TestTheBriefPostsOnXOnlyOnceConnected(t *testing.T) {
 type xPosts struct {
 	mu    sync.Mutex
 	posts []string
+	// stopAt answers the post after stopAt posts with an error of X's,
+	// once, 0 for never.
+	stopAt int
 }
 
 func (p *xPosts) server(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/2/tweets" || r.Header.Get("Authorization") != "Bearer good" {
+		if r.Header.Get("Authorization") != "Bearer good" {
+			http.NotFound(w, r)
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/2/users/me":
+			_, _ = w.Write([]byte(`{"data":{"id":"7","username":"ethertimes"}}`))
+			return
+		case r.Method == http.MethodGet && r.URL.Path == "/2/users/7/tweets":
+			// The account's posts, the newest first, as X lists them.
+			type ref struct {
+				Type string `json:"type"`
+				ID   string `json:"id"`
+			}
+			type post struct {
+				ID   string `json:"id"`
+				Text string `json:"text"`
+				Refs []ref  `json:"referenced_tweets,omitempty"`
+			}
+			var page struct {
+				Data []post `json:"data"`
+			}
+			for i, said := range slices.Backward(p.said()) {
+				to, text, _ := strings.Cut(said, ">")
+				pp := post{ID: fmt.Sprint(101 + i), Text: text}
+				if to != "" {
+					pp.Refs = []ref{{"replied_to", to}}
+				}
+				page.Data = append(page.Data, pp)
+			}
+			_ = json.NewEncoder(w).Encode(page)
+			return
+		case r.URL.Path != "/2/tweets":
 			http.NotFound(w, r)
 			return
 		}
@@ -256,6 +292,12 @@ func (p *xPosts) server(t *testing.T) *httptest.Server {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		p.mu.Lock()
 		defer p.mu.Unlock()
+		if p.stopAt > 0 && len(p.posts) == p.stopAt {
+			p.stopAt = 0
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"title":"Service Unavailable","detail":"X is over capacity."}`))
+			return
+		}
 		to := ""
 		if in.Reply != nil {
 			to = in.Reply.To
@@ -330,5 +372,149 @@ func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	b, _ := s.store.data.Brief(p.Brief)
 	if b.Step != istore.StepScheduled || len(b.Threads) != 1 || b.Threads[0].Posts[0].Asked || len(posts.said()) != 0 {
 		t.Errorf("a scheduled brief is %s, keeps %+v, and X took %d", b.Step, b.Threads, len(posts.said()))
+	}
+	if _, err := s.PostAgain(); err == nil || len(posts.said()) != 0 {
+		t.Errorf("Post again before the email went gave %v and X took %d", err, len(posts.said()))
+	}
+	// Kit sent it at its time, as a look at Kit reads it.
+	if err := s.store.data.UpdateBrief(p.Brief, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	p, err = s.Preview()
+	if err != nil || len(p.Threads) != 1 || p.Threads[0].Failed != "" || p.Threads[0].Posting || p.Threads[0].Posts[0].Posted {
+		t.Fatalf("sent at its time, the preview says %+v, %v", p.Threads, err)
+	}
+	p, err = s.PostAgain()
+	b, _ = s.store.data.Brief(p.Brief)
+	if err != nil || !b.Threads[0].Posted() || len(posts.said()) != len(b.Threads[0].Posts) {
+		t.Errorf("Post again gave %v, the brief keeps %+v, X took %d", err, b.Threads, len(posts.said()))
+	}
+}
+
+// A thread X stopped says so in the preview, where it stopped and why,
+// and Post again posts the rest: the preview says it is posting at
+// once, a second press while it posts starts nothing, the window is
+// told each post as it goes, and the preview after it says all went.
+func TestPostAgainPostsWhatIsLeftOfAThreadThatStopped(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	posts.stopAt = 1
+	p, err := s.Publish("", seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err = s.Preview()
+	if err != nil || len(p.Threads) != 1 || p.Threads[0].Network != "X" || p.Threads[0].Posting {
+		t.Fatalf("the preview says %+v, %v", p.Threads, err)
+	}
+	th := p.Threads[0]
+	if !strings.Contains(th.Failed, "over capacity") || !th.Posts[0].Posted || th.Posts[1].Posted || th.Posts[0].Line == "" {
+		t.Fatalf("a thread that stopped says %+v", th)
+	}
+	var later []func()
+	s.xSign.background = func(fn func()) { later = append(later, fn) }
+	told := 0
+	s.tell = emitterFunc(func(name string, _ ...any) bool {
+		if name == string(previewEvent) {
+			told++
+		}
+		return true
+	})
+	if p, err = s.PostAgain(); err != nil || !p.Threads[0].Posting {
+		t.Fatalf("Post again gave %+v, %v", p.Threads, err)
+	}
+	if _, err := s.PostAgain(); err != nil || len(later) != 1 {
+		t.Fatalf("Post again pressed twice gave %v and posts %d times", err, len(later))
+	}
+	later[0]()
+	p, err = s.Preview()
+	left := len(th.Posts) - 1
+	if err != nil || p.Threads[0].Posting || p.Threads[0].Failed != "" || len(posts.said()) != len(th.Posts) || told != left+1 {
+		t.Errorf("after Post again the preview says %+v, X took %d, the window was told %d times for %d posts", p.Threads, len(posts.said()), told, left)
+	}
+	if _, err := s.PostAgain(); err == nil {
+		t.Error("Post again on a thread posted whole went through")
+	}
+}
+
+// Post again pressed from many places at once, while the window reads
+// the preview and is told it, posts each post once, on goroutines of
+// their own as in the app, and leaves the brief not posting.
+func TestPostAgainAtOnceWithThePreviewPostsEachPostOnce(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	posts.stopAt = 1
+	p, err := s.Publish("", seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shares sync.WaitGroup
+	s.xSign.background = func(fn func()) { shares.Go(fn) }
+	var presses sync.WaitGroup
+	for range 16 {
+		presses.Go(func() {
+			// Refused once every post is out, which is fine.
+			_, _ = s.PostAgain()
+			if _, err := s.Preview(); err != nil {
+				t.Error(err)
+			}
+			s.previewChanged(p.Brief)
+		})
+	}
+	presses.Wait()
+	shares.Wait()
+	b, _ := s.store.data.Brief(p.Brief)
+	if !b.Threads[0].Posted() || len(posts.said()) != len(b.Threads[0].Posts) || s.xSign.posting.on(p.Brief) {
+		t.Errorf("the brief keeps %+v, X took %d, posting %v", b.Threads, len(posts.said()), s.xSign.posting.on(p.Brief))
+	}
+}
+
+// X switched off under Publish to posts nothing, connected or not, and
+// the preview says X is no place the brief goes. Switched on, a brief
+// sent through Substack alone is posted on X once Mark sent is pressed,
+// as one sent now through Kit is, and the preview names X while it is
+// connected.
+func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	setX := func(on bool) {
+		t.Helper()
+		if err := s.store.data.Update(func(d *istore.Data) error {
+			return d.SetSetting(istore.PublishX, json.RawMessage(strconv.FormatBool(on)), time.Now()) //nolint:forbidigo // when the setting changed, which the test does not read
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setX(false)
+	if n := s.networks(); len(n) != 0 {
+		t.Fatalf("with X switched off the brief is posted on %v", n)
+	}
+	setX(true)
+	if err := s.store.data.Update(substackOnly); err != nil {
+		t.Fatal(err)
+	}
+	s.clipboard = func(string) bool { return true }
+	s.richClipboard = func(string, string) bool { return true }
+	feed := &substackFeed{}
+	s.substackFeed = feed
+	p, err := s.CopyEmail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Places.X || len(posts.said()) != 0 {
+		t.Fatalf("copied, the preview names X %v and X took %q", p.Places.X, posts.said())
+	}
+	feed.mu.Lock()
+	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now() //nolint:forbidigo // the feed's post is dated by the real clock the store reads
+	feed.mu.Unlock()
+	m, err := s.MarkSent(false)
+	if err != nil || m.Missing != "" {
+		t.Fatalf("Mark sent gave %v, %q", err, m.Missing)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	said := posts.said()
+	if len(b.Threads) != 1 || !b.Threads[0].Posted() || len(said) != len(b.Threads[0].Posts) {
+		t.Fatalf("marked sent, the brief keeps %+v, X took %q", b.Threads, said)
+	}
+	setX(false)
+	if p, err := s.Preview(); err != nil || p.Places.X {
+		t.Errorf("switched off, the preview names X %v (%v)", p.Places.X, err)
 	}
 }

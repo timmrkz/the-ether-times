@@ -63,6 +63,11 @@ try {
   await kit.waitFor();
   const substack = page.getByRole("switch", { name: "Publish to Substack", exact: true });
   expect((await kit.getAttribute("aria-checked")) === "true" && (await substack.getAttribute("aria-checked")) === "false", "Kit is not the one place on at first");
+  // X is a tile of its own, as Tim asked on 19 December 2026, switched
+  // on and saying it needs connecting while it is not.
+  const xTile = page.locator(".place", { has: page.getByRole("switch", { name: "Publish to X", exact: true }) });
+  expect((await xTile.getByRole("switch").getAttribute("aria-checked")) === "true", "X's tile is not switched on");
+  expect((await xTile.textContent()).includes("Needs connecting, under Keys"), "X's tile does not say it needs connecting");
   await kit.click();
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "publish_kit" && c.args?.[1] === "false" && !c.failed));
   await substack.click();

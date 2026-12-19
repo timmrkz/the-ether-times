@@ -2,6 +2,7 @@ package stories
 
 import (
 	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -29,9 +30,37 @@ var standsFor = []struct {
 // build wrote, which name none.
 const numberSection = "defi"
 
-// dataStory says every item of s is a finding.
-func dataStory(s store.Story, items map[string]store.Item) bool {
+// DataStory says every item of s is a finding.
+func DataStory(s store.Story, items map[string]store.Item) bool {
 	return len(s.Items) > 0 && !slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Kind != "finding" })
+}
+
+// Finding is the finding s is told from: the newest of the place its
+// headline names, as Tim sees it on Today, or else the newest of all.
+// Zero for a story with none. One story may hold findings of two places
+// on one board, Weighted Pool AMM's rise of 235 % and Hook-based AMM's
+// fall of 53 %, all of one day, report of 18 December 2026, and its
+// headline says which it tells. The headline stays on the first finding
+// of its place, while a newer one holds the others' days, see
+// newestSeries: Goliath AMM's headline said 3rd when the newer finding
+// said 4th. A tie keeps the one the headline names.
+func Finding(s store.Story, items map[string]store.Item) store.Item {
+	var named, newest store.Item
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" && named.ID == "" && strings.TrimSpace(it.Title) != "" && Headline(it) == s.Headline {
+			named = it
+		}
+	}
+	for _, id := range s.Items {
+		it, ok := items[id]
+		if !ok || it.Kind != "finding" || named.ID != "" && it.Place != named.Place {
+			continue
+		}
+		if newest.ID == "" || it.At.After(newest.At) || it.ID == named.ID && !it.At.Before(newest.At) {
+			newest = it
+		}
+	}
+	return newest
 }
 
 // dataScore is the section and score of a data story: the score of the
@@ -81,7 +110,7 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 	rest := todo[:0:0]
 	var ran map[string]bool
 	for _, s := range todo {
-		if !dataStory(s, items) {
+		if !DataStory(s, items) {
 			rest = append(rest, s)
 			continue
 		}
@@ -145,7 +174,7 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 	}
 	queued, about := 0, map[string]bool{}
 	for _, s := range b.Stories {
-		if s.State == store.StateQueued && dataStory(s, items) {
+		if s.State == store.StateQueued && DataStory(s, items) {
 			if byApp[s.ID] {
 				queued++
 			}
@@ -159,7 +188,7 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 	}
 	best, most := "", 0.0
 	for _, s := range b.Stories {
-		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || b.Touched(s.ID) || !dataStory(s, items) {
+		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || b.Touched(s.ID) || !DataStory(s, items) {
 			continue
 		}
 		stands, skip := 0.0, false

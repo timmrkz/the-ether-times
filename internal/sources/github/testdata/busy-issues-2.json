@@ -1,0 +1,50 @@
+[
+ {
+  "id": 9151,
+  "number": 151,
+  "html_url": "https://github.com/example/busy/issues/151",
+  "title": "Issue 151",
+  "body": "",
+  "created_at": "2026-12-03T09:00:00Z",
+  "updated_at": "2026-12-03T09:00:00Z",
+  "user": {
+   "login": "alice"
+  }
+ },
+ {
+  "id": 9150,
+  "number": 150,
+  "html_url": "https://github.com/example/busy/issues/150",
+  "title": "Issue 150",
+  "body": "",
+  "created_at": "2026-12-03T06:00:00Z",
+  "updated_at": "2026-12-03T06:00:00Z",
+  "user": {
+   "login": "alice"
+  }
+ },
+ {
+  "id": 9149,
+  "number": 149,
+  "html_url": "https://github.com/example/busy/issues/149",
+  "title": "Issue 149",
+  "body": "",
+  "created_at": "2026-12-03T03:00:00Z",
+  "updated_at": "2026-12-03T03:00:00Z",
+  "user": {
+   "login": "alice"
+  }
+ },
+ {
+  "id": 9148,
+  "number": 148,
+  "html_url": "https://github.com/example/busy/issues/148",
+  "title": "Issue 148",
+  "body": "",
+  "created_at": "2026-12-03T00:00:00Z",
+  "updated_at": "2026-12-03T00:00:00Z",
+  "user": {
+   "login": "alice"
+  }
+ }
+]

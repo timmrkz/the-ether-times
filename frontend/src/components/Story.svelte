@@ -501,7 +501,7 @@
         : "Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"}
       tall={own}
       bind:blank
-      save={(text) => api.note(brief, id, text)}
+      save={(text) => api.note(brief, id, text).then(() => today.noted(id, text))}
       done={() => api.noteDone(brief, id)}
       {track}
     />

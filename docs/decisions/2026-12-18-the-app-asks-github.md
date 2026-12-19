@@ -128,8 +128,9 @@ github.com's downloads, which take no token and count against no limit
 of the API. So the list is a copy of the entries plus the facts, and
 both have a source of their own now. It goes, and with it the `list` job,
 the two copies `channels-a.json` and `channels-b.json` kept because
-GitHub cannot replace a file in one step, and the clean-up of old files
-moves into the publish job that just uploaded.
+GitHub cannot replace a file in one step. The clean-up of old files
+stays in a job of its own, `tidy`, after the publish jobs, see What
+follows.
 
 ## The decision
 
@@ -162,8 +163,9 @@ app reads the open pull requests every two minutes, as Build on this Mac does, a
 the followed channel's entry every minute, and says nothing of a build
 being built.
 
-`publish.yml`: `types: [completed]`, no `list`. `updates.List`, `ListCopies`,
-`ListURL` and the release tool's `channels` command go.
+`publish.yml`: `types: [completed]`, no `list`, and `tidy` in its place.
+`updates.List`, `ListCopies`, `ListURL` and the release tool's `channels`
+command go.
 
 ## What follows
 
@@ -181,6 +183,17 @@ being built.
   place. In that order, since every app built before the second reads
   Building only from the list, and every app before the fifth reads only
   the list.
+- The clean-up was to move into the publish job that just uploaded. It
+  stays a job of its own after them, `tidy`, run once a run and only
+  when a publish job ran: in a job a channel it would read the release
+  once for every channel of a burst, and a run that put nothing up has
+  nothing to take away but the entry of a pull request just closed,
+  which the next build's run takes, while the app lists only the open
+  ones. The patches' bases are read from the entries. The last list
+  written stays on the release, since a build of a pull request whose
+  branch is older than the fifth step reads only the list and the entry
+  of the channel it follows, and so still finds main. The app's own
+  reader of the list goes in a pull request after.
 - A queue for the runs of `publish.yml`, one plan at a time with a run
   waiting replaced by a newer one, was the second step for a while. It
   cut calls only where plans overlapped, and made a publish in a burst
@@ -189,7 +202,7 @@ being built.
   exactly those moments when many things happen at once where the builds
   should be faster."
 - Buys: about a third of the calls per build or fewer, far fewer in a
-  burst, and one job less per run. Building shows the moment GitHub
+  burst, and no job after the plan in a run that publishes nothing. Building shows the moment GitHub
   creates the run. One rule for a build's state, not two, and no copy to
   go stale, as the list did on 14 December.
 - Costs the user: Updates needs the GitHub token in Settings to say a

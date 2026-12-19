@@ -200,7 +200,10 @@ func (c cursor) String() string {
 // while the budget has room, a gap an earlier read left first. Without
 // room for the fewest X returns, it asks nothing and says the budget is
 // spent. A read cut short after a page gives what it read, its cursor
-// marking the gap.
+// marking the gap. A read that reaches req.Most, far more than the
+// account usually posts, asks for nothing more and leaves no gap: X
+// charges for every post it returns, so the rest of a burst is never
+// read or paid for, and the next read carries on from the newest post.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	name, err := Handle(req.Source.Address)
 	if err != nil {
@@ -251,9 +254,19 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// is the page after the last, newest the newest post the ask gave,
 	// and oldest the oldest so far.
 	var token, newest, oldest string
+	// left is how many more posts the read may pay for, see req.Most.
+	left := int64(req.Most)
+	more := false
 	for {
-		held := req.Budget.Hold(MaxPosts * PostCost)
-		most := min(held/PostCost, MaxPosts)
+		// Only what this ask may cost is held, so a cut-off of a few
+		// posts holds a few, and other accounts read at the same time
+		// find the day's share there, see collect's daily pace.
+		want := int64(MaxPosts)
+		if req.Most > 0 {
+			want = min(want, max(left, MinPosts))
+		}
+		held := req.Budget.Hold(want * PostCost)
+		most := min(held/PostCost, want)
 		if most < MinPosts {
 			req.Budget.Spend(held, 0)
 			err = store.ErrOverBudget
@@ -301,6 +314,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		read = true
 		items = append(items, page.Items...)
+		left -= int64(page.Returned)
 		if newest == "" {
 			newest = page.Newest
 		}
@@ -315,7 +329,22 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		// before it are no news, so a backlog after a month without
 		// budget costs a page, not every post since.
 		back := !req.Since.IsZero() && len(page.Items) > 0 && page.Items[0].At.Before(req.Since)
-		if page.Next != "" && older && !back {
+		on := page.Next != "" && older && !back
+		// The cut-off reached with more to read: the rest, and a gap
+		// not read yet, are skipped for good, and the next read asks
+		// for what came after the newest post known.
+		if req.Most > 0 && left <= 0 && (on || cur.Upto != "") {
+			if cur.Upto != "" {
+				newest = cur.Newest
+			}
+			if newest != "" {
+				cur.Since = newest
+			}
+			cur.Upto, cur.Newest = "", ""
+			newest, oldest, more = "", "", true
+			break
+		}
+		if on {
 			token = page.Next
 			continue
 		}
@@ -347,7 +376,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items[i].Source = req.Source.ID
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return sources.Result{Items: items, Cursor: cur.String()}, nil
+	return sources.Result{Items: items, Cursor: cur.String(), More: more}, nil
 }
 
 // below says the post a is older than the post b, by their IDs, which

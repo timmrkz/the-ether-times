@@ -44,10 +44,8 @@
 
   let asking = $state<Preview | null>(null);
   let reading = $state(false);
-  // The account on X the brief is posted as when it is sent now, "" while
-  // X is not connected in Settings, read as the box opens, so the box
-  // names every place the brief goes, see publish.Share. A brief sent
-  // later is posted by Post again, as Tim chose on 18 December 2026.
+  // The account on X a thread is posted as, read as Post again asks
+  // before a thread's first post, so its box names who posts it.
   let xAccount = $state("");
 
   const t = $derived(today.now);
@@ -55,12 +53,31 @@
   const link = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.link : (t?.link ?? ""));
   const gone = $derived(out(step, link));
   const busy = $derived(preview.publishing || preview.marking || reading);
-  const places = $derived(preview.now?.places ?? { kit: true, substack: false });
+  const places = $derived(preview.now?.places ?? { kit: true, substack: false, x: false });
   // With Kit off and Substack on, Publish marks the brief sent, even an
   // earlier one whose day went by after its email was copied.
   const markOnly = $derived(!places.kit && places.substack);
   const noPlace = $derived(!places.kit && !places.substack);
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
+  // The brief's thread on X once the email went out, while a post of it
+  // is not out, so Publish offers Post again in its place, and says
+  // Posting with its rule filling post by post, as the mockup "When X
+  // stops" draws it.
+  const thread = $derived(gone ? preview.thread : null);
+  // A thread none of whose posts is out yet, a brief sent at a set time,
+  // was never named in the box Publish asked in, so Post again asks
+  // first, as everything that goes out in Tim's name does.
+  let askingPost = $state(false);
+  async function postAgain() {
+    if (!thread || thread.posting) return;
+    if (thread.posted > 0) {
+      void preview.postAgain();
+      return;
+    }
+    const keys = await api.keys().catch(() => []);
+    xAccount = keys.find((k) => k.kind === "x-posting" && k.saved)?.account ?? "";
+    askingPost = true;
+  }
 
   // The box shows the brief as it is now, its checks with it, so it is
   // read before the box opens.
@@ -74,9 +91,8 @@
       return;
     }
     reading = true;
-    const [p, keys] = await Promise.all([preview.load(), api.keys().catch(() => [])]);
+    const p = await preview.load();
     reading = false;
-    xAccount = keys.find((k) => k.kind === "x-posting" && k.saved)?.account ?? "";
     if (p) asking = p;
   }
 
@@ -106,6 +122,12 @@
 {#if markOnly}
   {#if t?.earlier && !gone && !earlierCopied}
     <button disabled>Not sent</button>
+  {:else if thread}
+    <!-- What is left of the brief's thread on X, posted where it stopped,
+         or the thread of a brief scheduled, never posted by itself. -->
+    <button disabled={thread.posting} onclick={postAgain}
+      >{thread.posting ? "Posting" : "Post again"}<Rule on={thread.posting} fraction={thread.posting ? thread.posted / thread.total : -1} /></button
+    >
   {:else if gone && t?.brief}
     <button disabled>{publishWords(step, link, false)}</button>
   {:else}
@@ -119,6 +141,12 @@
       <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
            only the newest is published or tested, so the button says so. -->
       <button disabled>Not sent</button>
+    {:else if thread}
+      <!-- What is left of the brief's thread on X, posted where it
+           stopped, or the thread of a brief scheduled, never posted by
+           itself. It stands whatever the arrow picked, so a stopped
+           thread is never hidden behind Send a test. -->
+      <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post again"}</button>
     {:else if testing}
       <button
         disabled={preview.testing || !t?.brief}
@@ -147,7 +175,10 @@
       split
       disabled={!t?.brief || (t?.earlier && !gone) || noPlace}
     />
-    <Rule on={testing ? preview.testing : busy} />
+    <Rule
+      on={thread ? thread.posting : testing ? preview.testing : busy}
+      fraction={thread?.posting ? thread.posted / thread.total : -1}
+    />
   </span>
 {/if}
 {#if !testing && gone && link}
@@ -156,6 +187,24 @@
   <button
     onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
   >
+{/if}
+
+{#if askingPost && thread}
+  <Confirm title="Post the brief on {thread.network}?" oncancel={() => (askingPost = false)}>
+    <p>
+      The brief goes on {thread.network}{xAccount ? ` as @${xAccount}` : ""}, a thread of {thread.total} posts. It cannot be taken back.
+    </p>
+    {#snippet actions()}
+      <button onclick={() => (askingPost = false)}>Cancel</button>
+      <button
+        class="danger"
+        onclick={() => {
+          askingPost = false;
+          void preview.postAgain();
+        }}>Post</button
+      >
+    {/snippet}
+  </Confirm>
 {/if}
 
 {#if asking}
@@ -170,12 +219,17 @@
       <!-- The app cannot send on Substack nor see the post go, so Tim
            says it went, which he found unclear worded as an order on 18
            December 2026. -->
-      <p>The app can't send on Substack or see the post go out. Once you've sent it there, Mark sent closes the brief and links it to the post.</p>
+      <p>
+        The app can't send on Substack or see the post go out. Once you've sent it there, Mark sent closes the brief and links it to the
+        post{places.x ? ", and posts it on X" : ""}.
+      </p>
     {:else}
       <p>To {placeWords(places)}. It can't be taken back.</p>
-    {/if}
-    {#if xAccount && asking.stories > 0}
-      <p>Sent now, it is posted on X too, as @{xAccount}, a thread of {asking.stories + 1} posts.</p>
+      {#if places.x && scheduled}
+        <!-- Only Send now posts by itself, as Tim chose on 18 December
+             2026: nothing runs on a timer. -->
+        <p>Sent at a set time, X waits for Post again.</p>
+      {/if}
     {/if}
     {#if checks.failed.length > 0}
       <ul class="failed" data-private>

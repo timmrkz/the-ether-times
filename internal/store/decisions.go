@@ -119,11 +119,11 @@ type Log struct {
 	now   func() time.Time
 	// mu keeps one writer at a time and guards lines, every line of the
 	// log, oldest first, read from the file the first time it is needed
-	// and then added to by Append, so no Z, Collect or Undo on Sources
-	// reads the whole file again. A year of acts, about 100,000 lines,
-	// is about 31 MB held, where each read of it made 170 MB of garbage
-	// and took a third of a second, issue 231. loaded says lines was
-	// read.
+	// and again after a write that failed, and then added to by Append,
+	// so no Z, Collect or Undo on Sources reads the whole file again. A
+	// year of acts, about 100,000 lines, is about 31 MB held, where each
+	// read of it made 170 MB of garbage and took a third of a second,
+	// issue 231. loaded says lines was read.
 	mu     sync.Mutex
 	lines  []Decision
 	loaded bool
@@ -174,9 +174,11 @@ func (l *Log) append(d Decision) (Decision, error) {
 		err = closeErr
 	}
 	if err != nil {
-		// The line may be on the disk though its flush failed, so the
-		// lines are read from the file again before the next is
-		// numbered or read, and no number is taken twice, issue 233.
+		// The line may be on the disk though its flush failed, and the
+		// act it logs is in the brief already, as Review writes the brief
+		// first, so it stays. The lines are read from the file again
+		// before the next is numbered or read, which never takes its
+		// number twice, issue 233.
 		l.lines, l.loaded = nil, false
 		return Decision{}, err
 	}
@@ -262,7 +264,8 @@ func (l *Log) step(act string, seq int64, note string) (Decision, error) {
 	return l.append(Decision{Act: act, Undoes: seq, Note: note, Brief: d.Brief, Story: d.Story, Source: d.Source})
 }
 
-// load reads the lines of the log, once, under the lock.
+// load reads the lines of the log, under the lock, the first time and
+// again after a write that failed.
 func (l *Log) load() error {
 	if l.loaded {
 		return nil

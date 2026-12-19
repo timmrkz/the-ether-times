@@ -1,0 +1,79 @@
+{
+ "users": [
+  {
+   "id": 1,
+   "username": "alice",
+   "name": "Alice"
+  }
+ ],
+ "topic_list": {
+  "per_page": 30,
+  "more_topics_url": "/latest?order=created&page=1",
+  "topics": [
+   {
+    "id": 9,
+    "title": "Topic 9",
+    "slug": "topic-9",
+    "created_at": "2025-01-01T00:00:00.000Z",
+    "pinned": true,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   },
+   {
+    "id": 105,
+    "title": "Topic 105",
+    "slug": "topic-105",
+    "created_at": "2026-12-08T12:00:00.000Z",
+    "pinned": false,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   },
+   {
+    "id": 104,
+    "title": "Topic 104",
+    "slug": "topic-104",
+    "created_at": "2026-12-08T09:00:00.000Z",
+    "pinned": false,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   },
+   {
+    "id": 103,
+    "title": "Topic 103",
+    "slug": "topic-103",
+    "created_at": "2026-12-07T18:00:00.000Z",
+    "pinned": false,
+    "closed": false,
+    "visible": true,
+    "excerpt": "",
+    "posters": [
+     {
+      "user_id": 1,
+      "description": "Original Poster, Most Recent Poster"
+     }
+    ]
+   }
+  ]
+ }
+}
