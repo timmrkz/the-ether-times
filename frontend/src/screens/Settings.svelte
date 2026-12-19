@@ -1138,11 +1138,12 @@
     margin: 1px 1px 0 0;
   }
 
-  /* The places Publish sends to, a tile each, two to a row, like the
-     tiles of the shortcuts. A place switched off is drawn in outline. */
+  /* The places Publish sends to, a tile each, all three in one row, so
+     no tile stands alone beside a strip of nothing. A place switched off
+     is drawn in outline. */
   .places {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--gap);
   }
 
