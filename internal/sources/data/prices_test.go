@@ -42,11 +42,15 @@ func readVenue(t *testing.T, a *apis, st site, now time.Time, m *store.Map) (sou
 	return readSeen(t, a, st, now, m, nil)
 }
 
-// readSeen is readVenue with the items told already, seen.
+// readSeen is readVenue with the items told already, seen, with room
+// for every call, so a history is read whole at once.
 func readSeen(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen func(id string) bool) (sources.Result, []string, []time.Duration) {
 	t.Helper()
-	return readRoom(t, a, st, now, m, seen, 0)
+	return readRoom(t, a, st, now, m, seen, plenty)
 }
+
+// plenty is room for every call a venue's history takes.
+const plenty = time.Hour
 
 // readRoom is readSeen with the time the collection's slowest other
 // source takes, room.
@@ -518,11 +522,12 @@ func mustJSON(t *testing.T, v any) []byte {
 
 // Kraken is read for the assets it lists the same way, but for its
 // history: it gives only an asset's newest 720 days, so the first read
-// asks once an asset and starts there. A day later its ticker says what
-// every asset opened at today, yesterday's close, in one call, and no
-// asset asks for its days. When that call fails, each asks for its own.
-// Its hours, only its newest 720, are asked a few a collection, as many
-// as fit in the time the slowest other source takes, one at least.
+// with room for it asks once an asset and starts there. A day later its
+// ticker says what every asset opened at today, yesterday's close, in
+// one call, and no asset asks for its days. When that call fails, each
+// asks for its own. Its hours, only its newest 720, are asked a few a
+// collection, as many as fit in the time the slowest other source
+// takes, and calm ones only with room.
 func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
@@ -540,23 +545,24 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 		}
 	}
 	hours := hourCalls(asked)
-	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != 1 || len(asked) != days+hours+7 {
+	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != len(m.Places) || len(asked) != days+hours+7 {
 		t.Errorf("%d calls for days of %d assets, %d for hours, %d in all: %v", days, len(m.Places), hours, len(asked), asked)
 	}
 	aave := m.Places[0]
 	if h := m.Series[hoursKey(aave)]; aave.Name != "AAVE" || len(h.Values) < 600 || !h.Day(len(h.Values)).Equal(pricesAt.Truncate(time.Hour)) {
 		t.Errorf("%s's hours: %d to %s", aave.Name, len(h.Values), h.Day(len(h.Values)))
 	}
-	if slices.Max(waits) != time.Duration(len(m.Places)+1)*kraken.venue.every {
-		t.Errorf("waits up to %s for %d calls", slices.Max(waits), len(m.Places)+2)
+	if slices.Max(waits) != time.Duration(2*len(m.Places))*kraken.venue.every {
+		t.Errorf("waits up to %s for %d calls", slices.Max(waits), 2*len(m.Places)+2)
 	}
 	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && it.URL == "https://www.kraken.com/convert/eth/usd" }) {
 		t.Errorf("ETH's low is not told: %+v", res.Items)
 	}
 
 	next := pricesAt.AddDate(0, 0, 1)
-	day, asked, _ := readVenue(t, a, kraken, next, m)
-	if len(asked) != 2 || !strings.HasPrefix(asked[0], krakenTicker+"?pair=") || !strings.Contains(asked[1], "pair=AERO%2FUSD&interval=60&since=") {
+	// With no room, the ticker alone: every asset's hours are calm.
+	day, asked, _ := readRoom(t, a, kraken, next, m, nil, 0)
+	if len(asked) != 1 || !strings.HasPrefix(asked[0], krakenTicker+"?pair=") {
 		t.Fatalf("the next day asked %v", asked)
 	}
 	s := day.Map.Series[eth]
@@ -570,7 +576,7 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	if s := wide.Map.Series[eth]; s.Values[len(s.Values)-1] != 1435.43 || len(wide.Map.Series["hours:"+eth].Values) == 0 {
 		t.Errorf("with ETH's hours read, its 18 December is %v", s.Values[len(s.Values)-1])
 	}
-	// With room for 4 calls, the ticker and 3 assets with no hours kept.
+	// With room for 4 calls, the ticker and 3 assets' calm hours.
 	_, asked, _ = readRoom(t, a, kraken, next, day.Map, nil, 4*kraken.venue.every)
 	if hourCalls(asked) != 3 || len(asked) != 4 {
 		t.Errorf("with room for 4, the next day asked %v", asked)
@@ -579,9 +585,9 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	a.mu.Lock()
 	a.broken = map[string]int{asked[0]: http.StatusBadGateway}
 	a.mu.Unlock()
-	// The asset whose hours are asked takes its day from them.
-	_, asked, _ = readVenue(t, a, kraken, next, m)
-	if calls := candleCalls(asked) - hourCalls(asked); calls != len(m.Places)-1 || hourCalls(asked) != 1 {
+	// Each asset asks for its own day, before any hours are read.
+	_, asked, _ = readRoom(t, a, kraken, next, m, nil, 2*kraken.venue.every)
+	if calls := candleCalls(asked) - hourCalls(asked); calls != len(m.Places) || hourCalls(asked) != 1 {
 		t.Errorf("with the ticker down, %d calls for days of %d assets, %d for hours", calls, len(m.Places), hourCalls(asked))
 	}
 
@@ -591,8 +597,8 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	a.mu.Lock()
 	a.broken, a.refused = nil, map[string]string{asked[0]: `{"error":["EQuery:Unknown asset pair"]}`}
 	a.mu.Unlock()
-	refused, asked, _ := readVenue(t, a, kraken, next, m)
-	if calls := candleCalls(asked) - hourCalls(asked); calls != len(m.Places)-1 || refused.Map.Mapped != -1 {
+	refused, asked, _ := readRoom(t, a, kraken, next, m, nil, 2*kraken.venue.every)
+	if calls := candleCalls(asked) - hourCalls(asked); calls != len(m.Places) || refused.Map.Mapped != -1 {
 		t.Errorf("with a pair refused, %d calls for candles of %d assets, mapped at %d", calls, len(m.Places), refused.Map.Mapped)
 	}
 	_, asked, _ = readVenue(t, a, kraken, next, refused.Map)
@@ -791,5 +797,67 @@ func BenchmarkPriceFindings(b *testing.B) {
 				strongest(s, from, r.rules, none)
 			}
 		})
+	}
+}
+
+// A venue's history is read a little at each collection, the newest
+// first, as the user asked on 19 December 2026: with no room a collection
+// asks one call of it, with room as many calls as fit, an asset's days
+// read back to its listing before the next asset's, and its hours after
+// every asset's days. No asset is told from while its days are still
+// being read, since a history read in part could tell a record that is
+// none, and once all is read the collections tell what the whole read
+// tells.
+func TestHistoryIsReadALittleAtEachCollection(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	res, asked, _ := readRoom(t, a, coinbase, pricesAt, nil, nil, 0)
+	m := res.Map
+	if candleCalls(asked) != 1 || len(res.Items) != 0 {
+		t.Fatalf("with no room, %d calls for candles told %d items", candleCalls(asked), len(res.Items))
+	}
+	first := m.Places[0]
+	if s := m.Series[first.Key()]; len(m.Series) != 1 || !s.Partial || len(s.Values) != 299 {
+		t.Fatalf("after one call, %d series, %s has %d days, partial %v", len(m.Series), first.Name, len(s.Values), s.Partial)
+	}
+	room := 10 * time.Second
+	calls := int(room / coinbase.venue.every)
+	reads := 1
+	for whole := false; !whole; reads++ {
+		if reads > 100 {
+			t.Fatal("the history is not whole after 100 collections")
+		}
+		res, asked, _ = readRoom(t, a, coinbase, pricesAt, m, nil, room)
+		m = res.Map
+		if n := candleCalls(asked); n > calls {
+			t.Fatalf("collection %d asked %d calls with room for %d", reads, n, calls)
+		}
+		whole = true
+		for _, p := range m.Places {
+			s, h := m.Series[p.Key()], m.Series[hoursKey(p)]
+			if len(s.Values) == 0 || s.Partial || len(h.Values) == 0 || h.Partial {
+				whole = false
+			}
+			if len(h.Values) > 0 && slices.ContainsFunc(m.Places, func(q store.Place) bool { d := m.Series[q.Key()]; return len(d.Values) == 0 || d.Partial }) {
+				t.Fatalf("collection %d read %s's hours before every asset's days", reads, p.Name)
+			}
+		}
+		for _, it := range res.Items {
+			if s := m.Series[it.Place]; s.Partial {
+				t.Errorf("collection %d told %q from days still being read", reads, it.Title)
+			}
+		}
+	}
+	// 39 assets' 3 calls of days and 30 of hours, in calls of 80.
+	if want := (len(m.Places)*33 + calls - 1) / calls; reads < want || reads > want+2 {
+		t.Errorf("the history took %d collections, want about %d", reads, want)
+	}
+	eth := store.Place{Kind: "price", Subject: "ETH-USD", Name: "ETH"}.Key()
+	if s := m.Series[eth]; len(s.Values) != 730 {
+		t.Errorf("ETH has %d days", len(s.Values))
+	}
+	res, _, _ = readRoom(t, a, coinbase, pricesAt, m, nil, 0)
+	if !slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.Place == eth && strings.Contains(it.Text, "4 December 2026") }) {
+		t.Errorf("once whole, ETH's low is not told: %+v", res.Items)
 	}
 }

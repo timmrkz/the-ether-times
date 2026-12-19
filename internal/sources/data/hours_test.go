@@ -3,6 +3,7 @@ package data
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -117,51 +118,93 @@ func TestAYoungPriceStandsByItsMoveAlone(t *testing.T) {
 	}
 }
 
-// The hours kept are a year and a day back from the hour still open, an
-// hour with no trade takes the close before it, a series of days kept
-// by mistake is asked again whole, and a series dated after now is not
-// trusted.
-func TestHoursAreGrownAndHeldToAYear(t *testing.T) {
+// coinbaseHoursOf is Coinbase's answer of hourly candles of a product
+// listed at listed, every hour from the address's start to its end, both
+// ends counted, newest first, the close 100 at an even hour and 101 at
+// an odd one.
+func coinbaseHoursOf(t *testing.T, address string, listed time.Time) []byte {
+	t.Helper()
+	at := func(key string) time.Time {
+		_, v, ok := strings.Cut(address, key+"=")
+		if !ok {
+			t.Fatalf("no %s in %s", key, address)
+		}
+		v, _, _ = strings.Cut(v, "&")
+		x, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	var rows []string
+	for h := at("end").Truncate(time.Hour); !h.Before(at("start")) && !h.Before(listed); h = h.Add(-time.Hour) {
+		rows = append(rows, fmt.Sprintf("[%d,1,1,1,%d,1]", h.Unix(), 100+h.Hour()%2))
+	}
+	return []byte("[" + strings.Join(rows, ",") + "]")
+}
+
+// Coinbase's year of hours is read a little at each collection, the
+// newest first, as the user asked on 19 December 2026: with no call planned
+// nothing is asked, the first call brings the newest 300 hours, each
+// call after the 300 before the first kept, and once the year is read,
+// or the product was listed later, the hours are whole. The hours since
+// the last kept are asked whatever the plan, so the day's close is
+// never short.
+func TestCoinbasesHoursAreReadBackALittleAtATime(t *testing.T) {
 	now := time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
 	open := now.Truncate(time.Hour)
+	listed := open.Add(-1000 * time.Hour)
 	var asked []string
 	fetch := func(address string) ([]byte, error) {
 		asked = append(asked, address)
-		// One candle at 10:00 and one at 12:00 of the 19th, none at 11:00.
-		if strings.Contains(address, "start=2026-12-19T") || strings.Contains(address, "end=2026-12-19T12:59:59Z") {
-			return []byte(`[[1797681600,1,1,1,12,1],[1797674400,1,1,1,10,1]]`), nil
-		}
-		return []byte(`[]`), nil
+		return coinbaseHoursOf(t, address, listed), nil
 	}
 	k := coinbase.kinds["price"]
-	h, err := coinbase.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now)
-	if err != nil {
-		t.Fatal(err)
+	v := *coinbase.venue
+	h, err := v.growHours(fetch, k, "ETH-USD", store.Series{}, now, 0)
+	if err != nil || len(asked) != 0 || len(h.Values) != 0 {
+		t.Fatalf("with no call planned, asked %v for %+v, %v", asked, h, err)
 	}
-	if len(asked) != 30 || !strings.Contains(asked[0], "start=2025-12-18T13:00:00Z") {
-		t.Errorf("asked %d times, first %s", len(asked), asked[0])
+	if h, err = v.growHours(fetch, k, "ETH-USD", store.Series{}, now, 1); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "start=2026-12-07T01:00:00Z&end=2026-12-19T12:59:59Z") {
+		t.Fatalf("the first call asked %v, %v", asked, err)
 	}
-	if !h.First.Equal(time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)) || len(h.Values) != 3 || h.Values[1] != 10 || h.Values[2] != 12 {
-		t.Errorf("hours %+v", h)
+	if !h.Partial || !h.First.Equal(open.Add(-300*time.Hour)) || len(h.Values) != 300 || h.Values[299] != float64(100+open.Add(-time.Hour).Hour()%2) {
+		t.Errorf("after one call, hours from %s, %d of them, partial %v", h.First, len(h.Values), h.Partial)
 	}
-	// An hour later only the hour since is asked, and nothing more. The
-	// series ends at the last hour given, 12:00, not the hour still open.
 	asked = nil
-	if h, err = coinbase.venue.growHours(fetch, k, "ETH-USD", h, now.Add(time.Hour)); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "start=2026-12-19T13:00:00Z&end=2026-12-19T13:59:59Z") || len(h.Values) != 3 {
-		t.Errorf("an hour later asked %v for %+v, %v", asked, h, err)
+	if h, err = v.growHours(fetch, k, "ETH-USD", h, now, 2); err != nil || len(asked) != 2 || !strings.Contains(asked[0], "start=2026-11-24T13:00:00Z&end=2026-12-07T00:59:59Z") || !h.Partial || len(h.Values) != 900 {
+		t.Errorf("two calls back asked %v, gave %d hours from %s, %v", asked, len(h.Values), h.First, err)
 	}
-	// A year on, the old hours are left out.
-	if h, _ = coinbase.venue.growHours(fetch, k, "ETH-USD", h, now.AddDate(1, 0, 2)); len(h.Values) != 0 {
+	asked = nil
+	if h, err = v.growHours(fetch, k, "ETH-USD", h, now, v.hoursCalls()); err != nil || len(asked) != 2 || h.Partial || !h.First.Equal(listed) || len(h.Values) != 1000 {
+		t.Errorf("back to the listing asked %d times, gave %d hours from %s, partial %v, %v", len(asked), len(h.Values), h.First, h.Partial, err)
+	}
+	// An hour later only the hour since is asked, and nothing more.
+	asked = nil
+	if h, err = v.growHours(fetch, k, "ETH-USD", h, now.Add(time.Hour), 0); err != nil || len(asked) != 1 || !strings.Contains(asked[0], "start=2026-12-19T13:00:00Z&end=2026-12-19T13:59:59Z") || len(h.Values) != 1001 {
+		t.Errorf("an hour later asked %v for %d hours, %v", asked, len(h.Values), err)
+	}
+	// A product listed long ago is whole once a year and a day is read.
+	asked = nil
+	old := func(address string) ([]byte, error) {
+		asked = append(asked, address)
+		return coinbaseHoursOf(t, address, open.AddDate(-3, 0, 0)), nil
+	}
+	if h, _ = v.growHours(old, k, "ETH-USD", store.Series{}, now, 100); h.Partial || len(h.Values) != hoursKept || len(asked) != v.hoursCalls() {
+		t.Errorf("a year read in %d calls gave %d hours, partial %v", len(asked), len(h.Values), h.Partial)
+	}
+	// A year on, the old hours are left out, and days kept by mistake or
+	// hours dated after now are read again as none.
+	if h, _ = v.growHours(fetch, k, "ETH-USD", h, now.AddDate(1, 0, 2), 0); len(h.Values) != 0 {
 		t.Errorf("a year on, %d hours kept from %s", len(h.Values), h.First)
 	}
-	// Days are no hours, and hours dated after now are asked again.
 	for _, kept := range []store.Series{
 		{Unit: Price, First: open.AddDate(0, 0, -5), Values: []float64{1, 2, 3}},
 		{Unit: Price, First: open.Add(time.Hour), Step: time.Hour, Values: []float64{1, 2, 3}},
 	} {
 		asked = nil
-		if _, err := coinbase.venue.growHours(fetch, k, "ETH-USD", kept, now); err != nil || len(asked) != 30 {
-			t.Errorf("kept %+v: asked %d times, %v", kept, len(asked), err)
+		if h, err := v.growHours(fetch, k, "ETH-USD", kept, now, 1); err != nil || len(asked) != 1 || !h.First.Equal(open.Add(-300*time.Hour)) {
+			t.Errorf("kept %+v: asked %d times, hours from %s, %v", kept, len(asked), h.First, err)
 		}
 	}
 }
@@ -235,33 +278,32 @@ func TestHourMovesAreLookedAtFromWhereTheHoursEnded(t *testing.T) {
 	}
 }
 
-// A call for hours that fails gives the hours read before it, oldest
-// first and unbroken, and the next read goes on from their end.
+// A call for hours that fails gives the hours read before it, unbroken
+// to the newest, still partial, and the next read goes on back from
+// their first.
 func TestHoursReadBeforeAFailureAreKept(t *testing.T) {
 	now := time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
+	open := now.Truncate(time.Hour)
 	calls := 0
 	fetch := func(address string) ([]byte, error) {
 		calls++
 		if calls == 2 {
 			return nil, errors.New("down")
 		}
-		// The first window, from 18 December 2025 13:00, two candles.
-		return []byte(`[[1766066400,1,1,1,2,1],[1766062800,1,1,1,1,1]]`), nil
+		return coinbaseHoursOf(t, address, time.Time{}), nil
 	}
 	k := coinbase.kinds["price"]
-	h, err := coinbase.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now)
-	if err == nil || calls != 2 || len(h.Values) != 2 || !h.First.Equal(time.Date(2025, 12, 18, 13, 0, 0, 0, time.UTC)) {
-		t.Fatalf("after a failure, %d calls gave %+v, %v", calls, h, err)
+	h, err := coinbase.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now, 3)
+	if err == nil || calls != 2 || len(h.Values) != 300 || !h.Partial || !h.First.Equal(open.Add(-300*time.Hour)) {
+		t.Fatalf("after a failure, %d calls gave %d hours from %s, %v", calls, len(h.Values), h.First, err)
 	}
-	var asked string
+	var asked []string
 	_, _ = coinbase.venue.growHours(func(address string) ([]byte, error) {
-		if asked == "" {
-			asked = address
-		}
-		return []byte(`[]`), nil
-	}, k, "ETH-USD", h, now)
-	if !strings.Contains(asked, "start=2025-12-18T15:00:00Z") {
-		t.Errorf("the next read asked first %s", asked)
+		asked = append(asked, address)
+		return coinbaseHoursOf(t, address, time.Time{}), nil
+	}, k, "ETH-USD", h, now, 1)
+	if len(asked) != 1 || !strings.Contains(asked[0], "start=2026-11-24T13:00:00Z") {
+		t.Errorf("the next read asked %v", asked)
 	}
 }
 
@@ -302,7 +344,7 @@ func TestRecentHoursAreAskedOnceAndNeverBridged(t *testing.T) {
 		return krakenAnswerOf(t, address, open), nil
 	}
 	k := kraken.kinds["price"]
-	h, err := kraken.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now)
+	h, err := kraken.venue.growHours(fetch, k, "ETH-USD", store.Series{}, now, 1)
 	newest := open.Add(-720 * time.Hour)
 	if err != nil || len(asked) != 1 || !strings.HasSuffix(asked[0], "&since="+strconv.FormatInt(newest.Unix()-1, 10)) {
 		t.Fatalf("asked %v, %v", asked, err)
@@ -313,7 +355,7 @@ func TestRecentHoursAreAskedOnceAndNeverBridged(t *testing.T) {
 	// Hours kept that end 10 hours ago are kept and go on from there.
 	kept := store.Series{Unit: Price, First: open.Add(-50 * time.Hour), Step: time.Hour, Values: slices.Repeat([]float64{50}, 40)}
 	asked = nil
-	h, err = kraken.venue.growHours(fetch, k, "ETH-USD", kept, now)
+	h, err = kraken.venue.growHours(fetch, k, "ETH-USD", kept, now, 1)
 	if err != nil || len(asked) != 1 || !strings.HasSuffix(asked[0], "&since="+strconv.FormatInt(open.Add(-10*time.Hour).Unix()-1, 10)) {
 		t.Fatalf("asked %v, %v", asked, err)
 	}
@@ -322,7 +364,7 @@ func TestRecentHoursAreAskedOnceAndNeverBridged(t *testing.T) {
 	}
 	// Hours kept that end before Kraken's newest are left.
 	kept.First = open.Add(-800 * time.Hour)
-	if h, _ = kraken.venue.growHours(fetch, k, "ETH-USD", kept, now); !h.First.Equal(newest) || len(h.Values) != 720 || slices.Contains(h.Values, 50) {
+	if h, _ = kraken.venue.growHours(fetch, k, "ETH-USD", kept, now, 1); !h.First.Equal(newest) || len(h.Values) != 720 || slices.Contains(h.Values, 50) {
 		t.Errorf("after a gap, hours from %s, %d of them", h.First, len(h.Values))
 	}
 }
@@ -406,7 +448,7 @@ func TestKrakenHoursAreAskedWhereTheyCouldHoldNews(t *testing.T) {
 		{7 * v.every, []string{"EDGE", "UNKNOWN", "WIDER", "WIDE", "WEEK", "NONE"}},
 		{20 * v.every, names},
 	} {
-		due := v.hoursDue(places, kept, ranges, now, c.room)
+		due := dueHours(v, places, kept, ranges, now, c.room)
 		var got []string
 		for _, p := range places {
 			if due[p.Key()] {
@@ -420,9 +462,30 @@ func TestKrakenHoursAreAskedWhereTheyCouldHoldNews(t *testing.T) {
 		}
 	}
 	// With nothing at risk, no room asks for none.
-	if due := v.hoursDue(places[6:7], kept, ranges, now, 0); len(due) != 0 {
+	if due := dueHours(v, places[6:7], kept, ranges, now, 0); len(due) != 0 {
 		t.Errorf("with no room, calm hours asked: %v", due)
 	}
+}
+
+// dueHours is the places whose hours the plan of v asks for, each
+// place's daily closes kept whole to yesterday, so only the hours are
+// planned.
+func dueHours(v venue, places []store.Place, kept map[string]store.Series, ranges map[string]store.Range, now time.Time, room time.Duration) map[string]bool {
+	kept = maps.Clone(kept)
+	today := day(now)
+	for _, p := range places {
+		kept[p.Key()] = store.Series{Unit: Price, First: today.AddDate(0, 0, -400), Values: slices.Repeat([]float64{100}, 400)}
+	}
+	due := map[string]bool{}
+	for key, f := range v.plan(places, kept, ranges, now, v.room(places, kept, today, room), true) {
+		if f.days > 0 {
+			panic("days planned for " + key)
+		}
+		if f.hours > 0 {
+			due[key] = true
+		}
+	}
+	return due
 }
 
 // A fall in the hours after those kept is found by the range kept since
@@ -444,11 +507,11 @@ func TestAFallBeforeTheTickersDayIsStillAsked(t *testing.T) {
 		t.Fatalf("the range is %+v", r)
 	}
 	v := *kraken.venue
-	if due := v.hoursDue([]store.Place{p}, kept, map[string]store.Range{p.Key(): r}, next, 0); !due[p.Key()] {
+	if due := dueHours(v, []store.Place{p}, kept, map[string]store.Range{p.Key(): r}, next, 0); !due[p.Key()] {
 		t.Errorf("the fall is not asked for: %+v", r)
 	}
 	alone := ranged(store.Range{}, tick{low: 90, high: 90.9}, next)
-	if due := v.hoursDue([]store.Place{p}, kept, map[string]store.Range{p.Key(): alone}, next, 0); !due[p.Key()] || !math.IsInf(rangeMost(h, alone, end, day(next)), 1) {
+	if due := dueHours(v, []store.Place{p}, kept, map[string]store.Range{p.Key(): alone}, next, 0); !due[p.Key()] || !math.IsInf(rangeMost(h, alone, end, day(next)), 1) {
 		t.Errorf("with no ticker read since the hours end, the asset is not asked: %+v", alone)
 	}
 	// Once read, the range starts again at the hours' end.
@@ -456,5 +519,35 @@ func TestAFallBeforeTheTickersDayIsStillAsked(t *testing.T) {
 	read.Values = append(slices.Clone(h.Values), 90)
 	if got := rangeFrom(read, tick{low: 90, high: 90.9}, next); got.From != read.Day(len(read.Values)) || got.Low != 90 || got.High != 90.9 {
 		t.Errorf("after a read the range is %+v", got)
+	}
+}
+
+// Kraken's hours that would lose an hour if not asked now come before
+// an asset's first days, and those before hours none kept: with one call
+// the hours at risk, with two the days too, and with three the new
+// asset's hours.
+func TestHoursAtRiskComeBeforeHistory(t *testing.T) {
+	now := time.Date(2026, 12, 19, 13, 32, 0, 0, time.UTC)
+	open := now.Truncate(time.Hour)
+	edge, fresh := store.Place{Kind: "price", Subject: "EDGE-USD", Name: "EDGE"}, store.Place{Kind: "price", Subject: "NEW-USD", Name: "NEW"}
+	h := calmHours(30)
+	h.First = open.Add(-700*time.Hour - time.Duration(len(h.Values))*time.Hour)
+	kept := map[string]store.Series{
+		edge.Key():     {Unit: Price, First: day(now).AddDate(0, 0, -400), Values: slices.Repeat([]float64{100}, 400)},
+		hoursKey(edge): h,
+	}
+	v := *kraken.venue
+	for calls, want := range []map[string]fill{
+		{edge.Key(): {hours: 1}},
+		{edge.Key(): {hours: 1}},
+		{edge.Key(): {hours: 1}, fresh.Key(): {days: 1}},
+		{edge.Key(): {hours: 1}, fresh.Key(): {days: 1, hours: 1}},
+	} {
+		if got := v.plan([]store.Place{edge, fresh}, kept, nil, now, calls, true); !maps.Equal(got, want) {
+			t.Errorf("with %d calls, planned %v, want %v", calls, got, want)
+		}
+	}
+	if got := v.plan([]store.Place{edge, fresh}, kept, nil, now, 0, false); len(got) != 0 {
+		t.Errorf("a later round with no calls left planned %v", got)
 	}
 }

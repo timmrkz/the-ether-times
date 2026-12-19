@@ -1,7 +1,6 @@
 package data
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -22,7 +21,7 @@ import (
 // which gives a year of hours, the call that brings a day's new hours
 // also brings the day's close, so the hours cost no call a day the daily
 // closes did not. Kraken gives only its newest 30 days, so its hours are
-// kept as they come, a few a collection, see hoursDue. See the decision
+// kept as they come, a few a collection, see venue.plan. See the decision
 // record 2026-12-18-prices-read-from-exchanges.md, Later: the hours and
 // Later: Kraken's hours.
 
@@ -38,15 +37,17 @@ func hoursKey(p store.Place) string { return "hours:" + p.Key() }
 
 // growHours is the hourly closes of product kept, with the hours it
 // lacks up to the last one closed before now, asked of the venue
-// through fetch most hours a call: from the hour after its last, or
-// for none kept, hoursKept back. A venue that gives only its recent
-// hours is asked once, from its most hours back at the earliest, and
-// hours kept that end before those are left, as the hours between
-// would be a gap. An hour with no trade has the close of the one
-// before, and only the last hoursKept are kept. An exchange that has
-// no hours of the product gives a series of none. A call that fails
-// ends the asking, and the hours read till then come with its error.
-func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, now time.Time) (store.Series, error) {
+// through fetch most hours a call from the hour after its last, and up
+// to back calls further into the hoursKept before now: for none kept
+// back from now, or back from the first kept while kept is Partial. A
+// venue that gives only its recent hours is asked once, from its most
+// hours back at the earliest, and hours kept that end before those are
+// left, as the hours between would be a gap. An hour with no trade has
+// the close of the one before, and only the last hoursKept are kept. An
+// exchange that has no hours of the product gives a series of none. A
+// call that fails ends the asking, and the hours read till then come
+// with its error.
+func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, product string, kept store.Series, now time.Time, back int) (store.Series, error) {
 	open := now.UTC().Truncate(time.Hour)
 	first := open.Add(-hoursKept * time.Hour)
 	if kept.Step != time.Hour {
@@ -58,113 +59,87 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 			closes[t] = x
 		}
 	}
-	from := first
-	if n := len(kept.Values); n > 0 && kept.Day(n).After(first) && !kept.Day(n).After(open) {
-		from = kept.Day(n)
-	}
 	most := time.Duration(v.most) * time.Hour
-	if newest := open.Add(-most); v.recent && from.Before(newest) {
-		from = newest
-		clear(closes)
-	}
-	for t := from; t.Before(open); t = t.Add(most) {
-		to := t.Add(most)
-		if to.After(open) {
-			to = open
-		}
-		doc, err := fetch(v.hours(product, t, to.Add(-time.Second)))
-		if err == nil {
-			var got []point
-			if got, err = k.parse(doc); errors.Is(err, errNoSeries) {
-				err = nil
-			}
-			for _, p := range got {
-				if !p.At.Before(t) && p.At.Before(to) && p.At.Equal(p.At.Truncate(time.Hour)) {
-					closes[p.At] = p.Value
-				}
-			}
-		}
+	// ask reads the hours from one hour to another into closes.
+	ask := func(from, to time.Time) (int, error) {
+		doc, err := fetch(v.hours(product, from, to.Add(-time.Second)))
 		if err != nil {
-			// The hours are asked oldest first, so what was read runs
-			// unbroken from the first and the next read goes on from it.
-			s, _ := hourly(closes)
-			return s, err
+			return 0, err
+		}
+		got, err := k.parse(doc)
+		if errors.Is(err, errNoSeries) {
+			err = nil
+		}
+		n := 0
+		for _, p := range got {
+			if !p.At.Before(from) && p.At.Before(to) && p.At.Equal(p.At.Truncate(time.Hour)) {
+				closes[p.At] = p.Value
+				n++
+			}
+		}
+		return n, err
+	}
+	// done is the hours read, as a series, Partial when older hours are
+	// still to be read.
+	done := func(partial bool, err error) (store.Series, error) {
+		s, _ := hourly(closes)
+		s.Partial = partial && len(s.Values) > 0 && s.First.After(first)
+		return s, err
+	}
+	n := len(kept.Values)
+	partial := kept.Partial
+	if n == 0 || !kept.Day(n).After(first) || kept.Day(n).After(open) || v.recent && kept.Day(n).Before(open.Add(-most)) {
+		// None kept that can be gone on from: read back from now.
+		if back == 0 {
+			return store.Series{}, nil
+		}
+		clear(closes)
+		to := open
+		from := open.Add(-most)
+		if !v.recent && from.Before(first) {
+			from = first
+		}
+		if _, err := ask(from, to); err != nil {
+			return done(false, err)
+		}
+		if v.recent {
+			return done(false, nil)
+		}
+		back--
+		partial = true
+	} else {
+		// The hours are asked oldest first, so what was read runs
+		// unbroken from the first and the next read goes on from it.
+		for t := kept.Day(n); t.Before(open); t = t.Add(most) {
+			to := t.Add(most)
+			if to.After(open) {
+				to = open
+			}
+			if _, err := ask(t, to); err != nil {
+				return done(partial, err)
+			}
 		}
 	}
-	return hourly(closes)
-}
-
-// hoursDue is the places of a venue that gives only its recent hours
-// whose hours a collection asks for, see venue.recent, by what they
-// risk, in this order:
-//   - hours kept that would lose an hour if not asked now, the oldest
-//     first,
-//   - hours kept whose asset's range since they end, in ranges, with
-//     their last 4 closes, could hold a move that stands out, see
-//     mostHour, or whose range does not reach back to their end, the
-//     most first,
-//   - hours kept that would lose an hour within a week, the oldest
-//     first,
-//   - none kept, or hours kept that end before the venue's recent ones,
-//     the oldest first,
-//   - and, only with room left, hours kept that end before today, the
-//     oldest first, so calm assets are asked long before they run out.
-//
-// As many are asked as calls of the venue fit in room beside its call
-// for every product's range, one at least of the first four: the
-// collection then waits no longer for them, or a call longer when it
-// has no room, and the rest are asked at the collections after.
-func (v venue) hoursDue(places []store.Place, kept map[string]store.Series, ranges map[string]store.Range, now time.Time, room time.Duration) map[string]bool {
-	open := now.UTC().Truncate(time.Hour)
-	newest := open.Add(-time.Duration(v.most) * time.Hour)
-	today := day(open)
-	type ask struct {
-		key  string
-		rank int
-		by   float64
-	}
-	var asks []ask
-	for _, p := range places {
-		h := kept[hoursKey(p)]
-		var end time.Time
-		if n := len(h.Values); n > 0 && h.Step == time.Hour {
-			end = h.Day(n)
-		}
-		oldest := float64(end.Unix())
-		switch {
-		case end.IsZero() || end.Before(newest):
-			asks = append(asks, ask{key: p.Key(), rank: 3, by: oldest})
-			continue
-		case end.Before(newest.Add(24 * time.Hour)):
-			asks = append(asks, ask{key: p.Key(), rank: 0, by: oldest})
-			continue
-		}
-		if most := rangeMost(h, ranges[p.Key()], end, today); most >= priceBar {
-			asks = append(asks, ask{key: p.Key(), rank: 1, by: -most})
-			continue
-		}
-		switch {
-		case end.Before(newest.Add(7 * 24 * time.Hour)):
-			asks = append(asks, ask{key: p.Key(), rank: 2, by: oldest})
-		case end.Before(today):
-			asks = append(asks, ask{key: p.Key(), rank: 4, by: oldest})
-		}
-	}
-	slices.SortStableFunc(asks, func(a, b ask) int {
-		if a.rank != b.rank {
-			return a.rank - b.rank
-		}
-		return cmp.Compare(a.by, b.by)
-	})
-	calls := int(room/v.every) - 1
-	due := map[string]bool{}
-	for _, a := range asks {
-		if len(due) >= max(calls, 1) || a.rank == 4 && len(due) >= calls {
+	for ; partial && back > 0; back-- {
+		s, _ := hourly(closes)
+		to := s.First
+		if !to.After(first) {
 			break
 		}
-		due[a.key] = true
+		from := to.Add(-most)
+		if from.Before(first) {
+			from = first
+		}
+		got, err := ask(from, to)
+		if err != nil {
+			return done(true, err)
+		}
+		if got == 0 {
+			// The exchange has no older hours of the product.
+			partial = false
+		}
 	}
-	return due
+	return done(partial, nil)
 }
 
 // rangeMost is how strongly a move could stand out in the hours after
@@ -281,7 +256,7 @@ func hourly(closes map[time.Time]float64) (store.Series, error) {
 // Since's hour, or the end of the hours kept h if that is earlier, by a
 // day at most. On Coinbase the hours grow only at the first collection
 // of a day, so a move in the hours after it is told at the next day's,
-// and on Kraken when they are due, see hoursDue.
+// and on Kraken when they are due, see venue.plan.
 func hoursFrom(h store.Series, since time.Time) time.Time {
 	from := since.UTC().Truncate(time.Hour)
 	if n := len(h.Values); n > 0 && h.Step == time.Hour {
