@@ -331,7 +331,7 @@ func TestABuildMakesNoPatchOnceItsTimeForThemHasPassed(t *testing.T) {
 	}
 }
 
-// publish-plan reads the channel list and the release's files, gives a
+// publish-plan reads the entries and the release's files, gives a
 // build room for fewer patches once the release is nearly full, and
 // names the channel's own build first, though it is the oldest: the app
 // that follows the channel is the one that updates. pack, run with what

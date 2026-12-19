@@ -44,7 +44,7 @@
 //	    runtime, with rcodesign, before pack, see devid.go
 //	ethertimes-release sign -zip F -channel C -name N -version V -commit X -url U -out F [-parts F] [-made T] [-team-file F] [-refusal F]
 //	    sign a build that check passed with the private half, read from
-//	    ETHERTIMES_UPDATE_KEY, and write its entry for the channel list.
+//	    ETHERTIMES_UPDATE_KEY, and write its channel's entry.
 //	    Once build/team-id.txt names a team, it refuses a build not signed
 //	    by that team with the hardened runtime, see hardened.go
 //	ethertimes-release publish -zip F -as NAME -entry F -channel C -commit X [-packed D] [-again]
@@ -481,7 +481,7 @@ func publishCommand(args []string, gh gitHub) error {
 	fs := flag.NewFlagSet("publish", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the signed zip")
 	as := fs.String("as", "", "the name it is published under")
-	entry := fs.String("entry", "", "its entry for the channel list")
+	entry := fs.String("entry", "", "its channel's entry")
 	channel := fs.String("channel", "", "main, or pr- and the pull request's number")
 	commit := fs.String("commit", "", "the whole commit it was built from")
 	packed := fs.String("packed", "", "the folder pack wrote, whose parts and pieces go up too")

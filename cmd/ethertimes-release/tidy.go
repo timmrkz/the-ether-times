@@ -6,6 +6,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/updates"
@@ -55,7 +56,7 @@ func tidyRelease(gh gitHub, now time.Time, log io.Writer) error {
 		}
 		kept = append(kept, a)
 	}
-	builds, err := entriesOf(gh, kept, log)
+	builds, err := entriesOf(gh, kept, true, log)
 	if err != nil {
 		return err
 	}
@@ -77,22 +78,37 @@ func entryChannel(name string) string {
 }
 
 // entriesOf is the build of every channel's entry among the files all,
-// read the way the app reads one, see updates.ParseEntry. An entry that
-// does not read is left out and said in log, so its files go as no
-// app is offered them. One that cannot be downloaded fails it, since
-// what it keeps is then not known.
-func entriesOf(gh gitHub, all []asset, log io.Writer) ([]updates.Build, error) {
-	var builds []updates.Build
+// read the way the app reads one, see updates.ParseEntry, all of them
+// at the same time, as the app reads them. An entry that does not read
+// is left out and said in log, so its files go as no app is offered
+// them. One that cannot be downloaded fails it when strict, since what it
+// keeps is then not known. Not strict, it is left out too: the publish
+// deletes an entry before it uploads the next, see put, so a burst of
+// builds often finds one missing for a moment, and planBases loses only
+// the patches against that one build, not every patch.
+func entriesOf(gh gitHub, all []asset, strict bool, log io.Writer) ([]updates.Build, error) {
+	var named []asset
 	for _, a := range all {
-		channel := entryChannel(a.name)
-		if channel == "" {
+		if entryChannel(a.name) != "" {
+			named = append(named, a)
+		}
+	}
+	datas, errs := make([][]byte, len(named)), make([]error, len(named))
+	var wg sync.WaitGroup
+	for i, a := range named {
+		wg.Go(func() { datas[i], errs[i] = gh.download(a) })
+	}
+	wg.Wait()
+	var builds []updates.Build
+	for i, a := range named {
+		if errs[i] != nil {
+			if strict {
+				return nil, errs[i]
+			}
+			fmt.Fprintf(log, "left out %s, which cannot be downloaded: %v\n", a.name, errs[i])
 			continue
 		}
-		data, err := gh.download(a)
-		if err != nil {
-			return nil, err
-		}
-		b, err := updates.ParseEntry(data, channel)
+		b, err := updates.ParseEntry(datas[i], entryChannel(a.name))
 		if err != nil {
 			fmt.Fprintf(log, "left out %s: %v\n", a.name, err)
 			continue

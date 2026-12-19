@@ -35,9 +35,9 @@ code moves addresses in the app program, not its whole size. So each
 build also publishes a patch of each changed file, in bsdiff's format,
 made by the release tool's own bsdiff in `updates/diff.go` and packed
 by the system's bzip2, against the
-same file of the builds an app is likely to run: every build the
-channel list names, and the newest build of up to three channels that
-left it, a pull request just merged above all. The parts name
+same file of the builds an app is likely to run: every build a
+channel's entry names, and the newest build of up to three channels
+whose entry names it no more, a pull request just merged above all. The parts name
 each patch by the SHA-256 of the file it starts from. An app that holds
 that file downloads the patch, a few hundred kilobytes in place of a 7
 MB piece, and makes the file with code of its own, which is checked
@@ -696,12 +696,12 @@ GitHub's to decide.
 
 So the list is never replaced where an app reads it. There are two
 copies, and the workflow replaced only the older one each
-time, which leaves the newer one where it is the whole time. The app
+time, which left the newer one where it was the whole time. The app
 reads both at once and keeps the one written last, by the time the list
 says it was written, see `fetchCopies` in `updates/source.go`. The
-workflow writes the list once at a time and each writing takes half a
-minute, so the copy left alone is never one GitHub is still catching up
-on. `channels.json` is still written, the old way, for the builds made
+workflow wrote the list once at a time and each writing took half a
+minute, so the copy left alone was never one GitHub was still catching
+up on. `channels.json` was written too, the old way, for the builds made
 before the copies, and the app falls back on it, with the seven seconds
 of waiting, when neither copy can be read. Any other answer is said at
 once.
@@ -731,10 +731,10 @@ GitHub's API whether a newer commit is being built, see below:
 }
 ```
 
-- **The workflow keeps it true.** Every end of a build runs
-  `publish.yml`, which publishes the newest finished build of every
-  channel that is not up yet, each channel in a job of its own at the
-  same time, and then writes the list from what GitHub says at that
+- **The workflow kept it true.** Every end of a build ran
+  `publish.yml`, which published the newest finished build of every
+  channel that was not up yet, each channel in a job of its own at the
+  same time, and then wrote the list from what GitHub said at that
   moment. `newest` is there while a pull request, or main,
   has a newest commit whose build is queued, running, or finished and
   not up yet. It is `failed` instead when that build failed, was
@@ -757,8 +757,9 @@ GitHub's API whether a newer commit is being built, see below:
   commit is being built. Such a commit was once said to be coming until
   the next push,
   and later the page said Up to date. A pull request that is merged or closed has its
-  entry taken away, and its builds go an hour later. Every writing of the
-  list also takes away the entry of any pull request that is not open,
+  entry taken away, and its builds go an hour later. Every `tidy` of a
+  run that published a build takes away the entry of any pull request
+  that is not open,
   because GitHub runs nothing for a pull request that no longer merges
   into main: a pull request was closed in that state, the close was never seen, and
   the app went on offering it.
@@ -778,8 +779,8 @@ GitHub's API whether a newer commit is being built, see below:
   See [the decision record](decisions/2026-12-18-the-app-asks-github.md).
 - **The channel followed is read from its own entry too.** A build and
   its entry, `channel-<channel>.json`, are uploaded one after the other,
-  and the list is written from the entries only after that, in a job
-  of its own once every build of the run is up. On 20 October the list took two
+  and the list was written from the entries only after that, in a job
+  of its own once every build of the run was up. On 20 October the list took two
   minutes to follow a build of a pull request, and a pick in between came back at
   once as the build before, which was kept in the cache. So every
   read of the list also reads the entry of the channel followed, and
@@ -802,11 +803,11 @@ GitHub's API whether a newer commit is being built, see below:
   build was not tested. Followed, the list wears the colour of a warning,
   and the line under the build starts with the warning triangle and says
   CI has not tested it. While a build of it is looked for, downloads or
-  waits for Relaunch, the line keeps its dot, in the colour of a warning. The workflow asks GitHub whether each pull request
-  merges every time it writes the list, which is on every build, main's
-  included, so a pull request main moved away from is marked once main's
-  build is published. While GitHub has not worked it out yet, nothing is
-  marked until the next writing. Like `newest`, it is not signed. With
+  waits for Relaunch, the line keeps its dot, in the colour of a warning. The workflow asked GitHub whether each pull request
+  merged every time it wrote the list, which was on every build, main's
+  included, so a pull request main moved away from was marked once main's
+  build was published. While GitHub had not worked it out yet, nothing
+  was marked until the next writing. Like `newest`, it is not signed. With
   the GitHub token in Settings the app asks GitHub itself on every look,
   see above, and while GitHub works it out again after a push it keeps
   what GitHub said last.
@@ -841,7 +842,7 @@ GitHub's API whether a newer commit is being built, see below:
   installed. An entry from before orders were signed is taken only
   while nothing of its channel was taken with one. A list that names an
   older build of the running build's own channel is a list behind, not
-  a failed check: the list is written minutes after a build's entry, and
+  a failed check: the list was written minutes after a build's entry, and
   GitHub may serve an older copy for a while. The check then offers
   nothing, a build ready stays ready, and the log says so, see `Behind`
   in `updates/source.go`. The older build is still not installed.

@@ -37,8 +37,8 @@ import (
 // addresses, as an app does, in a step that holds no token. Whatever of
 // them cannot be had costs only its patches, never the publish.
 
-// leftBases is how many builds that left the channel list a new build is
-// patched against. A build leaves the list when its pull request is
+// leftBases is how many builds no entry points at any more a new build
+// is patched against. A build loses its entry when its pull request is
 // merged or a newer commit replaces it, and the app that runs it is then
 // the one most likely to update next, to main after a merge above all.
 // Each costs the publish a download and a bsdiff of a few seconds for each
@@ -167,29 +167,41 @@ func patchRoom(n int) int {
 // A release that cannot be read gives no patches and says why, and the
 // build is published all the same.
 func planBases(gh gitHub, p *plan, channel string) {
-	none := func(why error) {
-		p.set("bases", "")
-		p.set("room", "0")
-		p.notice = strings.TrimSpace(p.notice + " This build has no patches: " + why.Error())
-	}
+	basesFor(gh, channel)(p)
+}
+
+// basesFor starts reading what planBases sets, and gives what sets it in
+// a plan once it is read, so the reading runs beside whatever comes
+// between.
+func basesFor(gh gitHub, channel string) func(p *plan) {
+	read := make(chan func(p *plan), 1)
+	go func() { read <- basesOfRelease(gh, channel) }()
+	return func(p *plan) { (<-read)(p) }
+}
+
+// basesOfRelease reads the release for basesFor.
+func basesOfRelease(gh gitHub, channel string) func(p *plan) {
 	all, err := gh.assets()
 	if err != nil {
-		none(err)
-		return
+		return func(p *plan) {
+			p.set("bases", "")
+			p.set("room", "0")
+			p.notice = strings.TrimSpace(p.notice + " This build has no patches: " + err.Error())
+		}
 	}
-	builds, err := entriesOf(gh, all, io.Discard)
-	if err != nil {
-		none(err)
-		return
-	}
+	// An entry missing for a moment costs only the patches against its
+	// build, see entriesOf.
+	builds, _ := entriesOf(gh, all, false, io.Discard)
 	bases := basesOf(builds, all, channel, "main")
 	room := 0
 	// A release with no build yet has nothing to patch against.
 	if len(bases) > 0 {
 		room = patchRoom(len(all))
 	}
-	p.set("bases", strings.Join(bases, ","))
-	p.set("room", strconv.Itoa(room))
+	return func(p *plan) {
+		p.set("bases", strings.Join(bases, ","))
+		p.set("room", strconv.Itoa(room))
+	}
 }
 
 // bases is what pack patches against: the parts of builds the release

@@ -311,6 +311,9 @@ jobs:
   # queue, so two never take the same files away at once, and the one
   # that waits reads the release only once it runs.
   tidy:
+    # Nothing waits on it: a build is in the app once its Publish job
+    # is done.
+    name: Clean up, after publishing
     needs: [plan, publish]
     if: always() && needs.plan.result == 'success' && needs.publish.result != 'skipped'
     runs-on: ubuntu-24.04

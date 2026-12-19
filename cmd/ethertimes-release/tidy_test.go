@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,31 +13,36 @@ import (
 	"ethertimes/updates"
 )
 
+// entryOf is a channel's entry for the build zip, as the release holds
+// it.
+func entryOf(t *testing.T, channel, zip string) []byte {
+	t.Helper()
+	return mustMarshal(t, updates.Build{Channel: channel, Name: channel, Version: "0.3.0-main.aaaaaaa", Commit: "aaaaaaaaaaaa",
+		URL: updates.EntriesURL + zip, Size: 1, SHA256: strings.Repeat("a", 64), Signature: base64.StdEncoding.EncodeToString(make([]byte, 64))})
+}
+
 // Once a build is up, tidy takes away the entry of a pull request that
 // is not open any more and every file of a build no entry points at, an
 // hour after it was uploaded, the way publish.yml runs it after its
-// publish jobs. It writes no channel list, and leaves the last one
+// publish jobs. What an entry points at stays, its zip, packed zip and
+// parts, and so do the parts of a build just left, which the next build
+// is patched against. It writes no channel list, and leaves the last one
 // written where it is, for the builds made before the app read entries.
-//
-// On the real disk: the release tool reads the zips and the entries it signs as files.
 func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
-	release(t)
-	entry := func(channel, name string) []byte {
-		data, err := os.ReadFile(signed(t, channel, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
+	t.Parallel()
 	gh := &fakeGitHub{open: []pull{{number: 7, title: "T", head: "7", branch: "b"}}}
 	old := now.Add(-2 * time.Hour)
-	gh.put("channel-main.json", entry("main", "main"), old)
-	gh.put("channel-pr-7.json", entry("pr-7", "#7 T"), old)
-	gh.put("channel-pr-9.json", entry("pr-9", "#9 Closed"), old)
-	gh.put("main.zip", []byte("zip"), old)
-	gh.put("pr-7.zip", []byte("zip"), old)
-	gh.put("app-pr-9-old.zip", []byte("zip"), old)
-	gh.put("app-pr-7-new.zip", []byte("zip"), now.Add(-10*time.Minute))
+	gh.put("channel-main.json", entryOf(t, "main", "app-main-1.zip"), old)
+	gh.put("channel-pr-7.json", entryOf(t, "pr-7", "app-pr-7-1.zip"), old)
+	gh.put("channel-pr-9.json", entryOf(t, "pr-9", "app-pr-9-1.zip"), old)
+	for _, build := range []string{"app-main-1", "app-pr-7-1", "app-pr-9-1"} {
+		gh.put(build+".zip", []byte("zip"), old)
+		gh.put(build+".zip.zst", []byte("zst"), old)
+		gh.put(build+".parts.json", []byte("{}"), old)
+	}
+	// pr-7's build before, and its next build, uploaded beside this.
+	gh.put("app-pr-7-0.zip", []byte("zip"), old)
+	gh.put("app-pr-7-2.zip", []byte("zip"), now.Add(-10*time.Minute))
 	gh.put("channels.json", []byte("{}"), old)
 	gh.put("channels-a.json", []byte("{}"), old)
 
@@ -44,14 +50,16 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, ok := gh.release["channel-pr-9.json"]; ok {
-		t.Error("the entry of pr-9, which is not open, is still there")
+	for _, gone := range []string{"channel-pr-9.json", "app-pr-9-1.zip", "app-pr-9-1.zip.zst", "app-pr-7-0.zip"} {
+		if _, ok := gh.release[gone]; ok {
+			t.Errorf("%s, which no entry reaches, two hours old, is still there", gone)
+		}
 	}
-	// A zip no entry points at goes after an hour, not before.
-	if _, ok := gh.release["app-pr-9-old.zip"]; ok {
-		t.Error("a zip nobody can reach, two hours old, is still there")
-	}
-	for _, kept := range []string{"channel-main.json", "channel-pr-7.json", "app-pr-7-new.zip", "main.zip", "pr-7.zip", "channels.json", "channels-a.json"} {
+	for _, kept := range []string{
+		"channel-main.json", "app-main-1.zip", "app-main-1.zip.zst", "app-main-1.parts.json",
+		"channel-pr-7.json", "app-pr-7-1.zip", "app-pr-7-1.zip.zst", "app-pr-7-1.parts.json",
+		"app-pr-9-1.parts.json", "app-pr-7-2.zip", "channels.json", "channels-a.json",
+	} {
 		if _, ok := gh.release[kept]; !ok {
 			t.Errorf("%s was taken away", kept)
 		}
@@ -65,16 +73,10 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 
 // When the open pull requests cannot be read, every entry stays: a
 // failure to read them would otherwise take every pull request away.
-//
-// On the real disk: the release tool reads the zips and the entries it signs as files.
 func TestTidyKeepsEveryEntryWhenThePullRequestsCannotBeRead(t *testing.T) {
-	release(t)
-	data, err := os.ReadFile(signed(t, "pr-7", "#7 T"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Parallel()
 	gh := &pullsDown{fakeGitHub: &fakeGitHub{}}
-	gh.put("channel-pr-7.json", data, now)
+	gh.put("channel-pr-7.json", entryOf(t, "pr-7", "app-pr-7-1.zip"), now)
 	if err := tidyRelease(gh, now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
@@ -83,49 +85,48 @@ func TestTidyKeepsEveryEntryWhenThePullRequestsCannotBeRead(t *testing.T) {
 	}
 }
 
-// An entry that does not read as its channel's build keeps no file: no
-// app is offered it, so its zip goes like any other no entry points at.
-// One of the wrong channel, or that is no build at all, is left out.
-func TestAnEntryThatDoesNotReadKeepsNothing(t *testing.T) {
+// An entry that cannot be downloaded leaves tidy not knowing what it
+// keeps, so tidy takes nothing away. The plan of a build leaves only
+// that one out: publish deletes an entry before it uploads the next, so
+// in a burst one is often missing for a moment, and the build is still
+// patched against every other.
+func TestAnEntryMissingForAMoment(t *testing.T) {
 	t.Parallel()
-	gh := &fakeGitHub{open: []pull{{number: 7}}}
+	gh := &downloadFails{fakeGitHub: &fakeGitHub{open: []pull{{number: 7}}}, name: "channel-pr-7.json"}
 	old := now.Add(-2 * time.Hour)
-	gh.put("channel-main.json", []byte("{"), old)
-	gh.put("channel-pr-7.json", mustMarshal(t, updates.Build{Channel: "pr-8", URL: updates.EntriesURL + "app-pr-7-1.zip"}), old)
-	gh.put("app-main-1.zip", []byte("zip"), old)
+	gh.put("channel-main.json", entryOf(t, "main", "app-main-1.zip"), old)
+	gh.put("channel-pr-7.json", entryOf(t, "pr-7", "app-pr-7-1.zip"), old)
+	gh.put("app-main-1.parts.json", []byte("{}"), old)
 	gh.put("app-pr-7-1.zip", []byte("zip"), old)
-	var log strings.Builder
-	if err := tidyRelease(gh, now, &log); err != nil {
-		t.Fatal(err)
+	gh.put("app-pr-7-1.parts.json", []byte("{}"), old)
+	if err := tidyRelease(gh, now, io.Discard); err == nil {
+		t.Error("tidy went on without pr-7's entry")
 	}
-	for _, gone := range []string{"app-main-1.zip", "app-pr-7-1.zip"} {
-		if _, ok := gh.release[gone]; ok {
-			t.Errorf("%s is still there, though no entry that reads points at it", gone)
-		}
+	if _, ok := gh.release["app-pr-7-1.zip"]; !ok {
+		t.Error("pr-7's zip was taken away while its entry could not be read")
 	}
-	if !strings.Contains(log.String(), "left out channel-main.json") || !strings.Contains(log.String(), "left out channel-pr-7.json") {
-		t.Errorf("the log does not say which entries were left out:\n%s", log.String())
+	// Three newer builds that have no entry any more, so main's build is
+	// a base only by its entry.
+	for i, n := range []string{"4", "5", "6"} {
+		gh.put("app-pr-"+n+"-1.parts.json", []byte("{}"), now.Add(-time.Duration(i+1)*time.Minute))
+	}
+	var p plan
+	planBases(gh, &p, "main")
+	if got := outputs(p); !strings.HasPrefix(got["bases"], "app-main-1.parts.json,") || got["room"] == "0" {
+		t.Errorf("with pr-7's entry missing, the plan says bases %q and room %q, want main's build first and patches", got["bases"], got["room"])
 	}
 }
 
-// Only a file named channel-<channel>.json, of a channel an app can
-// follow, is an entry.
-func TestTheChannelOfAnEntry(t *testing.T) {
-	t.Parallel()
-	for name, want := range map[string]string{
-		"channel-main.json": "main",
-		"channel-pr-7.json": "pr-7",
-		"channels.json":     "",
-		"channels-a.json":   "",
-		"channel-pr-7.zip":  "",
-		"channel-../x.json": "",
-		"app-main-1.zip":    "",
-		"channel-.json":     "",
-	} {
-		if got := entryChannel(name); got != want {
-			t.Errorf("%s is the entry of %q, want %q", name, got, want)
-		}
+type downloadFails struct {
+	*fakeGitHub
+	name string
+}
+
+func (d downloadFails) download(a asset) ([]byte, error) {
+	if a.name == d.name {
+		return nil, errNotFound
 	}
+	return d.fakeGitHub.download(a)
 }
 
 type pullsDown struct{ *fakeGitHub }

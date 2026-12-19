@@ -146,7 +146,7 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 	}
 	opening := r.event == "pull_request" && (r.action == "opened" || r.action == "reopened")
 	if r.event != "push" && !opening {
-		return no("Only a push or the opening of a pull request builds. A pull request that closes only has the channel list written again.")
+		return no("Only a push or the opening of a pull request builds. A pull request that closes builds nothing.")
 	}
 	if !hasKey() {
 		return no("No update key yet, so nothing is built to update to. See docs/UPDATES.md, The keys.")
@@ -271,6 +271,9 @@ func publishPlan(gh gitHub, run, branch, commit string) (plan, error) {
 		title, _, _ := strings.Cut(pr.title, "\n")
 		name = fmt.Sprintf("#%d %s", pr.number, strings.TrimSpace(title))
 	}
+	// Read beside the checks below, so the entries cost the publish no
+	// time of its own.
+	bases := basesFor(gh, channel)
 	if err := held(gh, channel, commit, head); err != nil {
 		return p, err
 	}
@@ -296,7 +299,7 @@ func publishPlan(gh gitHub, run, branch, commit string) (plan, error) {
 	p.set("version", version)
 	p.set("commit", commit[:min(len(commit), 12)])
 	p.set("zip", "app-"+channel+"-"+version+".zip")
-	planBases(gh, &p, channel)
+	bases(&p)
 	return p, nil
 }
 

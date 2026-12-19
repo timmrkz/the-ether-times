@@ -202,7 +202,7 @@ command go.
   exactly those moments when many things happen at once where the builds
   should be faster."
 - Buys: about a third of the calls per build or fewer, far fewer in a
-  burst, and one job less per run. Building shows the moment GitHub
+  burst, and no job after the plan in a run that publishes nothing. Building shows the moment GitHub
   creates the run. One rule for a build's state, not two, and no copy to
   go stale, as the list did on 14 December.
 - Costs the user: Updates needs the GitHub token in Settings to say a
