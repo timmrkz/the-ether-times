@@ -13,7 +13,9 @@ vi.mock("./api", () => ({
   tellTo: () => {},
 }));
 
+import type { SearchRow } from "./api";
 import { controlOf, pressed, type LogElement } from "./said";
+import { actLabel, ownedByStory } from "./searches";
 
 // An element as the page has it, inside the one given, and inside the
 // page's body at the top.
@@ -84,6 +86,25 @@ describe("what a press is an act on", () => {
       'button.open "Open the story"',
     );
     expect(controlOf(el("button", card, { "data-private": "", class: "pick" }, headline))).toBe("button.pick");
+  });
+
+  // Pause on a search Find sources made from a story was labelled with
+  // the search's words, the story's own, and the log wrote them, issue
+  // 226. Each button of a search's row, built as Searches.svelte builds
+  // it, is pressed here and the act read for the words.
+  test("a press on a search made from a story never writes its words", () => {
+    const words = "Lido's dual governance went live";
+    const search = (way: SearchRow["way"]) => ({ way, words }) as SearchRow;
+    for (const way of ["story", "like", "yours", "built", "home"] as const) {
+      const r = search(way);
+      const row = el("tr", card, ownedByStory(r) ? { "data-private": "" } : {});
+      for (const act of ["Pause", "Resume", "Remove"]) {
+        const what = pressed(el("svg", el("button", row, { class: "quiet bin", "aria-label": actLabel(act, r) })));
+        expect(what?.startsWith(`pressed button.quiet "${act} `), `${act} on a search made ${way}`).toBe(true);
+        expect(what?.includes(words), `${act} on a search made ${way} wrote ${what}`).toBe(!ownedByStory(r));
+      }
+    }
+    expect(ownedByStory(search("story"))).toBe(true);
   });
 
   test("the classes Svelte adds say nothing and are left out", () => {
