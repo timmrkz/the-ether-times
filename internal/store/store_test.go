@@ -1256,3 +1256,37 @@ func TestADoneStoryIsWrittenAsEveryBuildReadsIt(t *testing.T) {
 		}
 	}
 }
+
+// A collection's share of a day is what the month had left when the day
+// began, over the days left with it, less what the day spent, and the
+// day starts at midnight in Berlin. A month of $31 that spent $10 on 19
+// December has $21 for the 12 days from 20 December, $1.75 a day, and
+// $1.25 once $0.50 of it is spent. On 21 December, $20.50 over 11 days.
+func TestADaysShareSpreadsTheMonthLeft(t *testing.T) {
+	s, _, c := open(t)
+	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, Berlin) }
+	err := s.Update(func(d *Data) error {
+		if err := d.SetSetting(XBudget, json.RawMessage(`31`), c.now()); err != nil {
+			return err
+		}
+		if err := d.Paid(PaidX, 10*Micros, 0, at(19, 10, 0)); err != nil {
+			return err
+		}
+		if got := d.Share(PaidX, at(20, 0, 5)); got != 1_750_000 {
+			t.Errorf("the share of 20 December is %d, want 1750000", got)
+		}
+		if err := d.Paid(PaidX, Micros/2, 0, at(20, 23, 30)); err != nil {
+			return err
+		}
+		if got := d.Share(PaidX, at(20, 23, 45)); got != 1_250_000 {
+			t.Errorf("the share left of 20 December is %d, want 1250000", got)
+		}
+		if got := d.Share(PaidX, at(21, 0, 15)); got != 1_863_636 {
+			t.Errorf("the share of 21 December is %d, want 1863636", got)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

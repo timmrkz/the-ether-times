@@ -382,10 +382,13 @@ var xLike = reader(func(_ context.Context, req sources.Request) (sources.Result,
 	return sources.Result{Items: []store.Item{item(req.Source.Address, start)}}, nil
 })
 
-// paid is a collector of n X accounts on a budget of one dollar.
+// paid is a collector of n X accounts on a budget of one dollar, on
+// the last day of the month, whose share of the month is all of it left,
+// so what is tested is the month, see TestACollectionKeepsToTheDaysShare.
 func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []int64) {
 	t.Helper()
 	st, c := open(t)
+	c.move(time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC).Sub(start))
 	_ = st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("1"), c.now()) })
 	var handles []string
 	for i := range n {
@@ -749,7 +752,7 @@ func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
 	if _, err := col.Collect(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := col.Budgets.of(store.PaidX).hold(store.Micros); got != store.Micros {
+	if got, _ := col.Budgets.of(store.PaidX).hold(store.Micros, false); got != store.Micros {
 		t.Errorf("the month holds %d, want the whole dollar back", got)
 	}
 }

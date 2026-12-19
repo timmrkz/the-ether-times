@@ -153,6 +153,11 @@ type Kind struct {
 	// the reader's first, 0 for no limit: a site walked gives the few
 	// that stand out most, not a page of numbers.
 	Most int
+	// Fewest is the fewest items one read of a source of this kind may
+	// keep, what its API sells at the least, so the cut-off never stops
+	// a read short of what was paid for anyway: X's smallest page, and a
+	// search's results. 0 for a kind that pays for none, see cutoff.
+	Fewest int
 	// Candidate is the source of this kind a link points into, the one
 	// the app suggests for it, "" for none. Nil for a kind whose
 	// Recognise says it.
@@ -253,6 +258,7 @@ type Result struct {
 const (
 	NoKey         = "No key in Settings"
 	BudgetSpent   = "This month's budget is spent"
+	PaceSpent     = "Today's share of this month's budget is spent"
 	errPanicPlain = "the reader stopped on a fault of its own"
 )
 
@@ -301,7 +307,9 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		return Result{}, err
 	}
 	var due []store.Source
+	var usual map[store.SourceKind]history
 	c.Store.Read(func(d *store.Data) {
+		usual = usuals(d.Sources)
 		for _, s := range d.Sources {
 			if _, ok := c.Kinds[s.Kind]; ok && s.Due() {
 				due = append(due, *s)
@@ -330,7 +338,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// Every due source is read once. One that failed in a way that may
 	// pass is asked again once the others are read, after a wait that
 	// grows each time, see Waits and MostRetried.
-	p := &pass{from: brief.Window.From, budgets: budgets, briefs: len(sent), ran: ran, w: w, fl: fl, left: MostRetried}
+	p := &pass{from: brief.Window.From, budgets: budgets, briefs: len(sent), ran: ran, w: w, fl: fl, left: MostRetried, usual: usual}
 	round := due
 	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
 		if try > 0 && c.Wait != nil && c.Wait(ctx, Waits[try-1]) != nil {
@@ -378,8 +386,10 @@ type pass struct {
 	budgets *Budgets
 	briefs  int
 	ran     map[int64]map[string]store.PlaceCount
-	w       *writer
-	fl      *follower
+	// usual is what each kind of source gives, see cutoff.
+	usual map[store.SourceKind]history
+	w     *writer
+	fl    *follower
 	// mu holds left, how many more sources may be asked again, and
 	// retried, the ones that were.
 	mu      sync.Mutex
@@ -402,8 +412,12 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				if !ok {
 					return
 				}
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen)
+				most := cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), c.Kinds[src.Kind].Fewest)
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most)
 				l.done(src)
+				// What goes past the cut-off is left out before its links
+				// are followed, so a burst of spam costs nothing more.
+				r.cut = trim(&r.res, most, p.w.isSeen)
 				if c.again(ctx, p, src, r, try) {
 					p.mu.Lock()
 					later = append(later, src)
@@ -555,11 +569,13 @@ type read struct {
 	cost    int64
 	once    int64
 	at      time.Time
+	// cut is how many new items it gave past its cut-off, left out.
+	cut int
 }
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool, most int) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -572,7 +588,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	// Every source is asked from the start of the brief's window, one
 	// added an hour ago too: the brief covers its window, and an account
 	// added today brings today's news to it.
-	req := sources.Request{Source: src, Since: from}
+	req := sources.Request{Source: src, Since: from, Most: most}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {
@@ -592,7 +608,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	}
 	var spent *spending
 	if kind.Paid != "" {
-		spent = &spending{budget: budgets.of(kind.Paid)}
+		spent = &spending{budget: budgets.of(kind.Paid), paced: true}
 		req.Budget = spent
 		defer spent.release()
 	}
@@ -603,6 +619,9 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	r.res = res
 	if errors.Is(err, store.ErrOverBudget) {
 		r.skipped = BudgetSpent
+		if spent != nil && spent.paceSpent() {
+			r.skipped = PaceSpent
+		}
 		return r
 	}
 	r.err = err
@@ -686,6 +705,9 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		}
 	}
 	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Once: r.once, Skipped: r.skipped}
+	if r.err == nil && r.skipped == "" {
+		health.Cut, health.More = r.cut, r.res.More
+	}
 	if r.err != nil {
 		health.Error = r.err.Error()
 	}
