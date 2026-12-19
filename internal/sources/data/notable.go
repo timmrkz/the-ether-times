@@ -660,7 +660,7 @@ func spanName(days int) string {
 
 // amount says x in its unit, in words a reader takes in at once:
 // $129.6 billion, 1.42 million, and a number in the hundreds of
-// thousands in whole thousands with a k, 334k, see num.InK.
+// thousands to the nearest thousand with a k, 335k, see num.InK.
 func amount(x float64, unit string) string {
 	if unit == Price {
 		return price(x)
@@ -674,7 +674,9 @@ func amount(x float64, unit string) string {
 		at   float64
 		name string
 	}{{1e12, "trillion"}, {1e9, "billion"}, {1e6, "million"}} {
-		if math.Abs(x) >= s.at {
+		// From where three figures round up to it, so 999,600 is 1
+		// million and never 1,000k or 999,600.
+		if math.Abs(x) >= s.at*0.9995 {
 			return sign + trim(x/s.at) + " " + s.name
 		}
 	}

@@ -985,7 +985,7 @@ func TestHundredsOfThousandsAreSaidInThousands(t *testing.T) {
 	t.Parallel()
 	answer := `{"drafts":[{"headline":"Fraxtal at 334,536 a week","blurb":"` + blurbOf(30) + ` rose from 149,057."}]}`
 	got, err := ParseDrafts(answer, 40)
-	if err != nil || len(got) != 1 || got[0].Headline != "Fraxtal at 334k a week" || got[0].Blurb != blurbOf(30)+" rose from 149k." {
+	if err != nil || len(got) != 1 || got[0].Headline != "Fraxtal at 335k a week" || got[0].Blurb != blurbOf(30)+" rose from 149k." {
 		t.Errorf("ParseDrafts: %+v, err %v", got, err)
 	}
 }

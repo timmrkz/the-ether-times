@@ -42,7 +42,7 @@ func TestValidatorQueueTellsWhatTheQueuesDo(t *testing.T) {
 	}
 	want := map[string]struct{ text, url string }{
 		"ETH waiting to exit staking at its highest in a year, 1.21 million": {"ETH waiting to exit staking was 1.21 million on 8 December 2026.", "https://www.validatorqueue.com/#validator-queue-eth"},
-		"ETH waiting to enter staking at its lowest in a year, 413k":         {"ETH waiting to enter staking was 413k on 10 December 2026.", "https://www.validatorqueue.com/#validator-queue-eth"},
+		"ETH waiting to enter staking at its lowest in a year, 414k":         {"ETH waiting to enter staking was 414k on 10 December 2026.", "https://www.validatorqueue.com/#validator-queue-eth"},
 		"0x02 passes 0x01 to lead ETH staked by withdrawal credential":       {"0x02: 22.5 million now, 1st of 3 kinds of credential on the board. A week before: 21.8 million, 2nd. A 0x00 credential", "https://www.validatorqueue.com/#credentials-pct"},
 	}
 	if len(res.Items) != len(want) {

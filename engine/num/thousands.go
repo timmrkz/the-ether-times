@@ -7,17 +7,17 @@ import (
 	"strings"
 )
 
-// InK says x, rounded to a whole number, in whole thousands with
-// a k when it is in the hundreds of thousands, 334,536 as 334k, as Tim
-// asked for every number on 19 December 2026, issue 316. The thousands
-// are cut, not rounded, as his own example has it, 234,923 as 234k. ok
-// is false for any other number.
+// InK says x in the hundreds of thousands rounded to the nearest
+// thousand, with a k, 334,536 as 335k and 234,499 as 234k, as Tim asked
+// for every number on 19 December 2026, issue 316, and asked rounded on
+// PR 329. ok is false for any other number, and for one that rounds to
+// a thousand thousands, 999,500, which is a million.
 func InK(x float64) (k string, ok bool) {
-	whole := math.Round(x)
-	if a := math.Abs(whole); a < 100_000 || a >= 1_000_000 {
+	thousands := math.Round(x / 1000)
+	if math.Abs(math.Round(x)) < 100_000 || math.Abs(thousands) >= 1000 {
 		return "", false
 	}
-	return strconv.FormatFloat(math.Trunc(whole/1000), 'f', 0, 64) + "k", true
+	return strconv.FormatFloat(thousands, 'f', 0, 64) + "k", true
 }
 
 // sixFigures is a number in the hundreds of thousands written with a
