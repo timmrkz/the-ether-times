@@ -25,13 +25,14 @@ import (
 const VariantsSetting = "draft_variants"
 
 // What a draft may be, as Tim set the rules on 10 December 2026: a
-// headline of a couple of words a reader understands, and a blurb that
+// headline of a few words a reader understands, that names who did
+// what, see headlineRule, and a blurb that
 // says what the thing is or how it works, with no fluff, see hype. Its
 // length is BlurbWordsSetting, a target the model is asked to land
 // within blurbBand of, and a blurb that misses it is kept, see
 // ParseDrafts.
 const (
-	draftHeadlineWords = 6
+	draftHeadlineWords = 8
 	headlineMost       = 80
 	blurbLeast         = 20
 	// blurbsShown is how long a blurb of an earlier brief may be where a
@@ -77,6 +78,21 @@ func blurbMost(words int) int {
 // same words in both, so the two never part on what it covers.
 const namedThings = "what a thing the story names is or does, a product, a vault, a token or an upgrade, and what it is for"
 
+// headlineRule is how a headline is written: who did what, by name,
+// in three to draftHeadlineWords words a reader can follow. Told to keep
+// to six words and a name only with a word for its kind, the drafts
+// left the names out, "Ether funds arrive on Italian market" for
+// Bitwise's products, and Tim's notes asked for Bitwise and its
+// product, the Aave borrower and Robinhood by name, report of 17
+// December 2026, issue 205. The 27 headlines he wrote himself by 18
+// December run 3 to 8 words, 6 most often. A person is named only in a
+// public role the items give them, since the brief goes out in Tim's
+// name and posts' authors are people.
+var headlineRule = fmt.Sprintf("three to %d words that say who did what, in words a reader can follow. "+
+	"Name who did it and what it is about, the company, project, protocol or product as the items name them, never a stand-in like a lender or a firm. "+
+	"A person only by the public role the items give them. "+
+	"A number only when the number is the news. No colon, no full stop.", draftHeadlineWords)
+
 // draftFormat is what a drafting answers and how, after the editorial
 // brief and the house style. It is not part of either, so a style Tim
 // writes cannot break it. It says who reads the brief, as Tim asked on
@@ -107,8 +123,7 @@ func draftFormat(words int) string {
 		"Where the items have too few facts for that, a draft tells one another draft has in its own words, never one made up.\n\n"+
 		"The reader is curious and sharp but does not follow Ethereum every day. The brief explains the world to them in plain words. "+
 		"After a blurb they can tell a friend what happened and why it matters.\n\n"+
-		"headline: two to six words that say what happened, in words the reader already knows. "+
-		"A name only with a word that says what kind of thing it is, an upgrade, a wallet, a company. Take that word from the items, or leave the name out. No colon, no full stop.\n"+
+		"headline: "+headlineRule+"\n"+
 		"blurb: %d words, never fewer than %d and never more than %d, in about %s. Count them. "+
 		"It answers its angle with what the items say, and names what happened in a few words where it fits, so it stands alone. Where the items say nothing an angle asks for, tell it with what they do say, never with a guess.\n"+
 		"Explain the one idea the story turns on that the reader would not know, in a few plain words. "+
@@ -437,7 +452,7 @@ const aimTokens = (aimMost + 2) / 3
 func wordsIn(s string) int { return len(strings.Fields(s)) }
 
 // ParseDrafts reads a drafting's answer. A draft that breaks the rules,
-// a headline of more than a few words, a blurb cut off or a word of
+// a headline of more than draftHeadlineWords words, a blurb cut off or a word of
 // hype, is left out, and an answer with none left does not fit. A blurb
 // is kept whatever its length, inside the Band of words, Settings' Blurb
 // words, or not, see offBand. Tim chose that
