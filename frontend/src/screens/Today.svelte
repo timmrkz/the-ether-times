@@ -681,6 +681,55 @@
     display: flex;
     min-height: 0;
     min-width: 0;
+    /* How the story's pane shares --room, the room beside the rail, with
+       the list. Beside the list it takes its --share, as long as the
+       list keeps --list-least, the room its head needs: the date with its
+       arrows, a search with room for a few words, Collect and Preview.
+       With less room than --at, where the list would get narrower than
+       that, the pane stops taking room from the list and lies over it,
+       as wide as it was there, as Speaker Trail's People does and as Tim
+       asked on 19 December 2026. Once the list would show less than
+       --list-glimpse beside it, --edge, its margin with no story in it,
+       the pane covers the whole room, held to the rail's edge and the
+       app's, as one with them, see .pane, as Tim asked the same evening.
+       --beside is 1 while it stands beside the list and 0 while it lies
+       over it, --cover is 1 while it covers the room. They are worked
+       out here once, see @property below, so every part reads the same
+       numbers. */
+    --room: calc(100dvw - var(--rail));
+    --list-least: 40em;
+    --list-glimpse: var(--edge);
+    --at: calc(var(--list-least) / (1 - var(--share)));
+    --beside: max(0, sign(var(--room) - var(--at)));
+    --over: min(var(--room), max(var(--room) * var(--share), var(--at) * var(--share)));
+    --cover: max(0, sign(var(--list-glimpse) - (var(--room) - var(--over))));
+    --pane-w: round(down, var(--over), 1px);
+  }
+
+  /* Typed, so each is worked out once on .today, its em from .today's
+     size, and passed down as a number and a length rather than as words
+     every part works out again from its own size. */
+  @property --beside {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1;
+  }
+
+  @property --cover {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @property --pane-w {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+
+  /* Beside the story the list keeps clear of it. */
+  .today.open .list {
+    margin-right: calc(var(--pane-w) * var(--beside));
   }
 
   .list {
@@ -1087,20 +1136,38 @@
     mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
   }
 
-  /* The story beside the list takes its share of the room beside the
-     rail, rounded down to a whole pixel, see CLAUDE.md. What is in it
-     reads the pane's width, not the window's, to lay itself out: its
-     acts and its drafts, see Story and Drafts. */
+  /* The story stands at the right, --pane-w wide, rounded down to a
+     whole pixel, see CLAUDE.md, beside the list or over it, see .today.
+     What is in it reads the pane's width, not the window's, to lay
+     itself out: its acts and its drafts, see Story and Drafts. Over the
+     list it is raised over the list's rows, a row held in a drag too,
+     and beside it, under them, as it was. */
   .pane {
     container: pane / inline-size;
-    position: relative;
-    flex: none;
-    width: round(down, calc((100dvw - var(--rail)) * var(--share)), 1px);
+    position: absolute;
+    z-index: calc(2 - 2 * var(--beside));
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--pane-w);
     display: flex;
     flex-direction: column;
     min-height: 0;
     background: var(--ink-0);
     box-shadow: inset 1px 0 var(--line);
+  }
+
+  /* Covering the room, it is held to both of its edges, the rail's and
+     the app's, rather than given a width worked out from the window, so
+     its left edge cannot fall a pixel off the rail's as the window is
+     dragged, and the rail's line is the one line between them, as Tim
+     asked on 19 December 2026. */
+  @container style(--cover: 1) {
+    .pane {
+      left: 0;
+      width: auto;
+      box-shadow: none;
+    }
   }
 
   /* While a row is over the pane, what it shows fades, its acts all the
@@ -1143,24 +1210,16 @@
     font-weight: 600;
   }
 
-  /* In a window too narrow for both, the story lies over the list,
-     the whole width, and the cross takes it away again. */
-  @media (max-width: 760px) {
-    .pane {
-      position: absolute;
-      inset: 0;
-      width: auto;
-      z-index: 2;
-    }
-
+  /* The edge to drag, as the mockup draws it: a grip in the middle of the
+     line, and while it is held the share it stands at. Over the list
+     there is no share to drag, so it is gone, from the keyboard too, as
+     in Speaker Trail. */
+  @container style(--beside: 0) {
     .edge {
       display: none;
     }
-
   }
 
-  /* The edge to drag, as the mockup draws it: a grip in the middle of the
-     line, and while it is held the share it stands at. */
   .edge {
     position: absolute;
     z-index: 3;
