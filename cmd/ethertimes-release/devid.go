@@ -322,8 +322,9 @@ func (d devID) signApp(app string) (err error) {
 // then, three builds in four days in December 2026, issue 198, and a
 // build whose signing failed is never published. The pause is as long
 // as the failed try took, so a server that answered slowly is given as
-// long again. Two misses in a row fail the build, with what rcodesign
-// said, since Apple's server is then down rather than missing one.
+// long again. Once, not a count of tries: every miss seen was one
+// request, never two in a row, so two misses in a row fail the build,
+// with what rcodesign said, since Apple's server is then down.
 func (d devID) signAgain(args ...string) error {
 	now, wait := d.now, d.wait
 	if now == nil {
@@ -338,7 +339,7 @@ func (d devID) signAgain(args ...string) error {
 		return err
 	}
 	took := now().Sub(start)
-	fmt.Printf("::warning::Apple's time-stamp server failed signing %s, so it is signed again in %.1f s: %v\n", filepath.Base(args[len(args)-1]), took.Seconds(), firstLine(err))
+	fmt.Printf("::warning::Apple's time-stamp server failed signing %s, so it is signed again in %.1f s: %v\n", filepath.Base(args[len(args)-1]), took.Seconds(), stampLine(err))
 	wait(took)
 	if _, again := d.sign(args...); again != nil {
 		return fmt.Errorf("signed twice, and Apple's time stamp failed the first time: %w", again)
@@ -353,10 +354,15 @@ func timestampMissed(err error) bool {
 	return strings.Contains(err.Error(), "Time-Stamp Protocol error")
 }
 
-// firstLine is the first line of what err says.
-func firstLine(err error) string {
-	line, _, _ := strings.Cut(err.Error(), "\n")
-	return line
+// stampLine is the line of err that says how the time stamp failed,
+// rcodesign's own reason, which comes after the line of its exit status.
+func stampLine(err error) string {
+	for line := range strings.Lines(err.Error()) {
+		if strings.Contains(line, "Time-Stamp Protocol error") {
+			return strings.TrimSpace(line)
+		}
+	}
+	return err.Error()
 }
 
 // signedByTeam says whether every architecture of code is signed by a

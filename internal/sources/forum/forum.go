@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,34 +44,36 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{}, err
 	}
 	cur := sources.ParseCursor(req.Source.Cursor)
-	from := cur.From(req.Since)
 	var topics []Topic
 	var validators sources.Validators
-	for page := 0; ; page++ {
-		call := sources.Call{Address: byCreation(list, page)}
-		if page == 0 {
+	unchanged := false
+	err = sources.Back(cur.From(req.Since), func(n int) (sources.Paged, error) {
+		call := sources.Call{Address: byCreation(list, n)}
+		if n == 0 {
 			call.Validators = cur.Validators
 		}
 		ans, err := sources.Fetch(ctx, r.Client, call)
 		if err != nil {
-			return sources.Result{}, err
+			return sources.Paged{}, err
 		}
-		if page == 0 {
+		if n == 0 {
 			if ans.Unchanged {
-				return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+				unchanged = true
+				return sources.Paged{}, nil
 			}
 			validators = ans.Validators
 		}
-		got, more, err := parseLatest(ans.Body, base, from)
-		if err != nil {
-			return sources.Result{}, err
-		}
+		got, page, err := parseLatest(ans.Body, base, cur.From(req.Since))
 		topics = append(topics, got...)
-		if !more || from.IsZero() {
-			break
-		}
+		return page, err
+	})
+	if err != nil {
+		return sources.Result{}, err
 	}
-	topics = oldestFirst(topics)
+	if unchanged {
+		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+	}
+	topics = sources.OnceOldestFirst(topics, Topic.item)
 	// Topics past MaxTopics wait for the next collection, which must
 	// then read the list again rather than hear that it is unchanged.
 	if len(topics) > MaxTopics {
@@ -110,22 +111,6 @@ func byCreation(list string, page int) string {
 		q.Set("page", strconv.Itoa(page))
 	}
 	return list + "?" + q.Encode()
-}
-
-// oldestFirst is topics, each once, in the order they started. A topic
-// started while the pages were read moves the rest down a place, so the
-// last of one page comes again at the top of the next.
-func oldestFirst(topics []Topic) []Topic {
-	seen := make(map[int64]bool, len(topics))
-	topics = slices.DeleteFunc(topics, func(t Topic) bool {
-		if seen[t.ID] {
-			return true
-		}
-		seen[t.ID] = true
-		return false
-	})
-	slices.SortStableFunc(topics, func(a, b Topic) int { return a.Item.At.Compare(b.Item.At) })
-	return topics
 }
 
 // Probe asks link whether it is a Discourse forum, or one of its
@@ -193,6 +178,8 @@ type Topic struct {
 	Item store.Item
 }
 
+func (t Topic) item() store.Item { return t.Item }
+
 type latest struct {
 	Users []struct {
 		ID       int64  `json:"id"`
@@ -228,7 +215,7 @@ func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 	if err != nil {
 		return nil, err
 	}
-	out = oldestFirst(out)
+	out = sources.OnceOldestFirst(out, Topic.item)
 	if len(out) > MaxTopics {
 		out = out[:MaxTopics]
 	}
@@ -236,13 +223,13 @@ func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 }
 
 // parseLatest reads one page of a forum's list as ParseLatest does, in
-// the page's order and every topic started after after, and says
-// whether the next page may hold more: the forum has one, and the page's
-// oldest topic that is not pinned started after after too.
-func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, more bool, err error) {
+// the page's order and every topic started after after, and what the
+// page says for sources.Back: every topic on it, when the oldest that is
+// not pinned started, and whether the forum has a next page.
+func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, page sources.Paged, err error) {
 	var l latest
 	if err := json.Unmarshal(doc, &l); err != nil || l.TopicList == nil {
-		return nil, false, ErrNotAForum
+		return nil, sources.Paged{}, ErrNotAForum
 	}
 	names := make(map[int64]string, len(l.Users))
 	for _, u := range l.Users {
@@ -252,14 +239,11 @@ func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, more 
 		}
 		names[u.ID] = name
 	}
-	more = l.TopicList.More != ""
-	listed := false
+	page.More = l.TopicList.More != ""
 	for _, t := range l.TopicList.Topics {
-		if !t.Pinned {
-			listed = true
-			if !t.CreatedAt.After(after) {
-				more = false
-			}
+		page.Keys = append(page.Keys, strconv.FormatInt(t.ID, 10))
+		if !t.Pinned && (page.Oldest.IsZero() || t.CreatedAt.Before(page.Oldest)) {
+			page.Oldest = t.CreatedAt
 		}
 		if t.ID <= 0 || t.Pinned || (t.Visible != nil && !*t.Visible) || !t.CreatedAt.After(after) {
 			continue
@@ -296,7 +280,7 @@ func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, more 
 			Kind:   "topic",
 		}})
 	}
-	return out, more && listed, nil
+	return out, page, nil
 }
 
 // First is a topic's first post.

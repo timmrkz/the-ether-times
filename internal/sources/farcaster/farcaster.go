@@ -193,35 +193,24 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// brief's window, so a busy channel loses none of its new casts,
 	// issue 217: one page of the newest moved the cursor past the rest.
 	var items []store.Item
-	for page := ""; ; {
+	next := ""
+	err = sources.Back(after, func(n int) (sources.Paged, error) {
 		address := list
-		if page != "" {
-			address += "&" + url.Values{"cursor": {page}}.Encode()
+		if n > 0 {
+			address += "&" + url.Values{"cursor": {next}}.Encode()
 		}
 		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address, Header: header})
 		if err != nil {
-			return sources.Result{Cursor: cur.String()}, err
+			return sources.Paged{}, err
 		}
-		got, err := ParseCasts(ans.Body, after)
-		if err != nil {
-			return sources.Result{Cursor: cur.String()}, err
-		}
-		items = append(items, got...)
-		if page = nextPage(ans.Body, after); page == "" || after.IsZero() {
-			break
-		}
-	}
-	// A cast made while the pages were read moves the rest down, so the
-	// last of one page comes again at the top of the next.
-	seen := make(map[string]bool, len(items))
-	items = slices.DeleteFunc(items, func(it store.Item) bool {
-		if seen[it.ID] {
-			return true
-		}
-		seen[it.ID] = true
-		return false
+		got, page, cursor, err := parseCasts(ans.Body, after)
+		items, next = append(items, got...), cursor
+		return page, err
 	})
-	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
+	if err != nil {
+		return sources.Result{Cursor: cur.String()}, err
+	}
+	items = sources.OnceOldestFirst(items, sources.Itself)
 	for i := range items {
 		items[i].Source = req.Source.ID
 		if items[i].At.After(cur.After) {
@@ -229,30 +218,6 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 	}
 	return sources.Result{Items: items, Cursor: cur.String()}, nil
-}
-
-// nextPage is Neynar's cursor for the page after doc, when that page
-// may hold casts after after: there is one, and every cast on doc was
-// cast after after, since the newest come first. "" when there is none
-// to ask.
-func nextPage(doc []byte, after time.Time) string {
-	var f struct {
-		Casts []struct {
-			Timestamp time.Time `json:"timestamp"`
-		} `json:"casts"`
-		Next struct {
-			Cursor string `json:"cursor"`
-		} `json:"next"`
-	}
-	if json.Unmarshal(doc, &f) != nil || len(f.Casts) == 0 {
-		return ""
-	}
-	for _, c := range f.Casts {
-		if !c.Timestamp.After(after) {
-			return ""
-		}
-	}
-	return f.Next.Cursor
 }
 
 // ErrNotNeynar is an answer that is not Neynar's.
@@ -275,7 +240,18 @@ func ParseUser(doc []byte) (int64, error) {
 // ParseCasts reads Neynar's answer of casts and gives those cast after
 // after, oldest first, each with its page on Neynar's explorer.
 func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
+	items, _, _, err := parseCasts(doc, after)
+	return items, err
+}
+
+// parseCasts is ParseCasts, and what the page says for sources.Back:
+// every cast on it by its hash, when the oldest was cast, and a next
+// page when Neynar gives its cursor, which it gives too.
+func parseCasts(doc []byte, after time.Time) ([]store.Item, sources.Paged, string, error) {
 	var f struct {
+		Next struct {
+			Cursor string `json:"cursor"`
+		} `json:"next"`
 		Casts *[]struct {
 			Hash      string    `json:"hash"`
 			Text      string    `json:"text"`
@@ -296,11 +272,18 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 		} `json:"casts"`
 	}
 	if err := json.Unmarshal(doc, &f); err != nil || f.Casts == nil {
-		return nil, ErrNotNeynar
+		return nil, sources.Paged{}, "", ErrNotNeynar
 	}
 	casts := *f.Casts
 	if len(casts) > Limit*2 {
 		casts = casts[:Limit*2]
+	}
+	page := sources.Paged{More: f.Next.Cursor != ""}
+	for _, c := range casts {
+		page.Keys = append(page.Keys, strings.ToLower(c.Hash))
+		if page.Oldest.IsZero() || c.Timestamp.Before(page.Oldest) {
+			page.Oldest = c.Timestamp
+		}
 	}
 	var items []store.Item
 	for _, c := range casts {
@@ -341,5 +324,5 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return items, nil
+	return items, page, f.Next.Cursor, nil
 }

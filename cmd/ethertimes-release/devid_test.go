@@ -892,6 +892,13 @@ func TestAPartIsSignedAgainWhenOnlyItsTimeStampFailed(t *testing.T) {
 // stamp to miss, so a failure that reads like one is not tried again.
 //
 // On the real disk: rcodesign's stand-in writes the files it signs.
+func TestTheWarningSaysWhyTheTimeStampFailed(t *testing.T) {
+	err := errors.New("rcodesign libonnxruntime.dylib: exit status 1\nerror: Time-Stamp Protocol error: HTTP error: error sending request")
+	if got := stampLine(err); got != "error: Time-Stamp Protocol error: HTTP error: error sending request" {
+		t.Errorf("warning says %q, want rcodesign's reason", got)
+	}
+}
+
 func TestASigningWithoutATimeStampIsNotTriedAgain(t *testing.T) {
 	m := fakeRcodesign{flags: flagRuntime, microphone: true, missOn: "libonnxruntime.dylib", misses: 1}
 	d := signerOf(&m)

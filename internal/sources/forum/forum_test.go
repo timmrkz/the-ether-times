@@ -43,7 +43,7 @@ type forum struct {
 	asked []string
 }
 
-func serve(t *testing.T) *forum {
+func serve(t testing.TB) *forum {
 	t.Helper()
 	f := &forum{}
 	f.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -338,5 +338,32 @@ func TestTopicsLeftForTheNextReadAreNotHiddenByThe304(t *testing.T) {
 	}
 	if c := sources.ParseCursor(res.Cursor); c.Validators != (sources.Validators{}) {
 		t.Errorf("cursor %q keeps the list's ETag, so the topic left over would wait on a 304", res.Cursor)
+	}
+}
+
+// A forum that answers every page with the first ends the read at its
+// second page, rather than keep Collect reading for ever.
+func TestAForumThatIgnoresThePageEndsTheRead(t *testing.T) {
+	f, lists := pages(t, "created-0.json", "created-0.json", "created-0.json")
+	src := f.source("")
+	src.Cursor = sources.Cursor{After: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}.String()
+	res, err := Reader{Client: f.client()}.Read(context.Background(), sources.Request{Source: src, Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 3 || len(*lists) != 2 {
+		t.Errorf("%d items from %d pages, want the 3 topics once, from 2 pages", len(res.Items), len(*lists))
+	}
+}
+
+// A read of a forum whose new topics fit on one page, the usual day,
+// which asks the list once and each new topic's first post.
+func BenchmarkReadForum(b *testing.B) {
+	f := serve(b)
+	r := Reader{Client: f.client()}
+	for b.Loop() {
+		if _, err := r.Read(context.Background(), sources.Request{Source: f.source(""), Since: since}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

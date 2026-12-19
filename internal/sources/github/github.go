@@ -180,12 +180,6 @@ func ParseAddress(address string) (Repo, error) {
 	return r, nil
 }
 
-// list is the address of the API's list of what r reads, its first
-// page.
-func (r Repo) list(api string) string {
-	return r.page(api, 1)
-}
-
 // page is the address of a page of the API's list of what r reads,
 // counted from 1, as GitHub counts them.
 func (r Repo) page(api string, n int) string {
@@ -307,71 +301,39 @@ func (r Reader) list(ctx context.Context, api string, header http.Header, repo R
 	from := cur.From(since)
 	var items []store.Item
 	var validators sources.Validators
-	for n := 1; ; n++ {
-		call := sources.Call{Address: repo.page(api, n), Header: header}
-		if n == 1 {
+	unchanged := false
+	err := sources.Back(from, func(n int) (sources.Paged, error) {
+		call := sources.Call{Address: repo.page(api, n+1), Header: header}
+		if n == 0 {
 			call.Validators = cur.Validators
 		}
 		ans, err := sources.Fetch(ctx, r.Client, call)
 		if err != nil {
-			return nil, cur, false, err
+			return sources.Paged{}, err
 		}
-		if n == 1 {
+		if n == 0 {
 			if ans.Unchanged {
-				return nil, cur, true, nil
+				unchanged = true
+				return sources.Paged{}, nil
 			}
 			validators = ans.Validators
 		}
-		got, err := Parse(ans.Body, repo, from)
-		if err != nil {
-			return nil, cur, false, err
-		}
+		got, page, err := parse(ans.Body, repo, from)
 		items = append(items, got...)
-		if from.IsZero() || !reachesPast(ans.Body, repo, from) {
-			break
-		}
-	}
-	// Something new while the pages were read moves the rest down, so
-	// the last of one page comes again at the top of the next.
-	seen := make(map[string]bool, len(items))
-	items = slices.DeleteFunc(items, func(it store.Item) bool {
-		if seen[it.ID] {
-			return true
-		}
-		seen[it.ID] = true
-		return false
+		return page, err
 	})
-	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
+	if err != nil {
+		return nil, cur, false, err
+	}
+	if unchanged {
+		return nil, cur, true, nil
+	}
+	items = sources.OnceOldestFirst(items, sources.Itself)
 	next := sources.Cursor{Validators: validators, After: cur.After}
 	for _, it := range items {
 		next.Past(it.At)
 	}
 	return items, next, false, nil
-}
-
-// reachesPast says whether the next page of the API's list may hold
-// something after after: the page is full, and everything on it was
-// made after after, by the order the list is in. Releases and issues
-// are listed by when they were made, and merged pull requests by when
-// they last changed, which is never before they were merged.
-func reachesPast(doc []byte, repo Repo, after time.Time) bool {
-	var list []struct {
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-	}
-	if json.Unmarshal(doc, &list) != nil || len(list) < PerPage {
-		return false
-	}
-	for _, t := range list {
-		at := t.CreatedAt
-		if repo.What == Merged {
-			at = t.UpdatedAt
-		}
-		if !at.After(after) {
-			return false
-		}
-	}
-	return true
 }
 
 // parseCursors reads the cursor of a repository's own address, one
@@ -430,6 +392,7 @@ type thing struct {
 	Body        string     `json:"body"`
 	Draft       bool       `json:"draft"`
 	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 	PublishedAt *time.Time `json:"published_at"`
 	MergedAt    *time.Time `json:"merged_at"`
 	PullRequest *struct{}  `json:"pull_request"`
@@ -447,12 +410,33 @@ type thing struct {
 // draft release, a pull request in the list of issues and a pull request
 // closed without a merge are left out.
 func Parse(doc []byte, repo Repo, after time.Time) ([]store.Item, error) {
+	items, _, err := parse(doc, repo, after)
+	return items, err
+}
+
+// parse is Parse, and what the page says for sources.Back: every entry
+// on it by its ID, when the oldest was made by the order the list is
+// in, and a next page when the page is full. Releases and issues are
+// listed by when they were made, and merged pull requests by when they
+// last changed, which is never before they were merged.
+func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged, error) {
 	var list []thing
 	if err := json.Unmarshal(doc, &list); err != nil {
-		return nil, ErrNotAList
+		return nil, sources.Paged{}, ErrNotAList
 	}
 	if len(list) > PerPage*2 {
 		list = list[:PerPage*2]
+	}
+	page := sources.Paged{More: len(list) >= PerPage}
+	for _, t := range list {
+		page.Keys = append(page.Keys, strconv.FormatInt(t.ID, 10))
+		at := t.CreatedAt
+		if repo.What == Merged {
+			at = t.UpdatedAt
+		}
+		if page.Oldest.IsZero() || at.Before(page.Oldest) {
+			page.Oldest = at
+		}
 	}
 	home := &url.URL{Scheme: "https", Host: "github.com"}
 	full := repo.Owner + "/" + repo.Name
@@ -512,5 +496,5 @@ func Parse(doc []byte, repo Repo, after time.Time) ([]store.Item, error) {
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return items, nil
+	return items, page, nil
 }
