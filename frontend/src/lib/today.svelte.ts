@@ -45,9 +45,9 @@ class TodayState {
   // The stories whose Research or Draft Tim stopped, until the work has
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
-  // The story open that a Draft took into the brief from the list shown,
-  // and that list as it stood, so J and K go on from its place, see
-  // stepTo.
+  // The story open that Done, Research or Draft moved up the list shown,
+  // and that list as it stood, so J and K go on from its place once,
+  // see stepTo.
   stood = $state<{ id: string; rows: string[] } | null>(null);
 
   // The note of the pane as it is saved and logged, which every act
@@ -236,6 +236,12 @@ class TodayState {
     const before = this.now;
     const row = rowOf(before, id);
     if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(row)))) return;
+    // Done moves the story open up its list, so J and K go on from
+    // where it stood, see stepTo.
+    if (what === "accept" && this.open === id) {
+      const rows = walked(before, this.tab, this.query).map((r) => r.id);
+      if (rows.includes(id)) this.stood = { id, rows };
+    }
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -372,11 +378,10 @@ class TodayState {
   }
 
   // redraft asks the model for new drafts of a story, as asked, which
-  // takes the model's time. Its Redraft says so meanwhile. A story in
-  // Queued or Rejected leaves the list the moment Draft is pressed, told
-  // by the Go side before the drafts land, so the list as it stood is
-  // kept from the press: J and K go on from its place, see stepTo, which
-  // reads it only once the story has left the rows shown.
+  // takes the model's time. Its Redraft says so meanwhile. The story
+  // moves up its list among those worked on the moment Draft is pressed,
+  // told by the Go side before the drafts land, so the list as it stood
+  // is kept from the press: J and K go on from its place, see stepTo.
   async redraft(id: string, asked: string) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
@@ -405,8 +410,8 @@ class TodayState {
 
   // research reads pages beyond a story's items and drafts it from what
   // it found, minutes of the model's time. Its Research says so
-  // meanwhile, and the story leaves Queued or Rejected at the press, as
-  // with redraft. The note is read while it runs, so it waits only for
+  // meanwhile, and the story moves up its list at the press, as with
+  // redraft. The note is read while it runs, so it waits only for
   // the note to be saved.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;

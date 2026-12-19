@@ -744,7 +744,7 @@ try {
 
   const title = () => page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
 
-  say("Work on the newest brief shows on it alone: the queued story drafted there turns its ring and Brief's, the brief before, which holds the same story in Queued, shows no ring on any tab or row, not for one frame, and back on the newest they turn again");
+  say("Work on the newest brief shows on it alone: the queued story drafted there, which stays in Queued, turns its ring and Queued's, the brief before, which holds the same story in Queued, shows no ring on any tab or row, not for one frame, and back on the newest they turn again");
   // Tim's report of 16 December 2026: the rings of the newest showed on
   // another day, and ran off there for a second or two.
   const queuedHere = await page.evaluate(() => Number(document.querySelector('.today [data-tab="queued"]')?.textContent.match(/\d+/)?.[0]));
@@ -753,7 +753,7 @@ try {
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await open("queued");
   await page.keyboard.press("r");
-  await until(() => !!document.querySelector('.today .tabs [data-tab="brief"] .mark.working'));
+  await until(() => !!document.querySelector('.today .tabs [data-tab="queued"] .mark.working'));
   // Every frame from here on: whether an earlier brief is shown, by the
   // arrow to the brief after it, since two briefs may share a date, and
   // how many marks run.
@@ -769,7 +769,7 @@ try {
   await until(() => window.__marks.filter((m) => m.earlier).length >= 3);
   await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((e) => e.textContent.trim() === h), carried);
   await page.getByRole("button", { name: "The brief after" }).click();
-  await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true && !!document.querySelector('.today .tabs [data-tab="brief"] .mark.working'));
+  await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true && !!document.querySelector('.today .tabs [data-tab="queued"] .mark.working'));
   const marks = await page.evaluate(() => {
     cancelAnimationFrame(window.__marking);
     return window.__marks;
@@ -779,9 +779,14 @@ try {
   expect(onEarlier.length >= 3 && ran.length === 0, `the brief before showed marks running in ${ran.length} of ${onEarlier.length} frames: ${JSON.stringify(ran[0])}`);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
-  // Z takes the drafted story back to Queued, as the walk found it.
+  // Z takes back the drafted story's place in Queued, as the walk found it.
   await press("z");
   await queuedIs(queuedHere);
+  // The pane stays on the story, which stayed in Queued, and is closed
+  // here, so its carried note is logged on this brief while it is the
+  // newest, not once the next brief opens.
+  await press("Escape");
+  await until(() => !document.querySelector(".pane .headline"));
   await tab("brief").click();
   await settled();
   // The briefs shown from here on, which the step of H and L counts.

@@ -20,8 +20,8 @@ import (
 
 // Research researches a story, as Tim asked on its pane, and then drafts
 // it from what research found, his act, which Z takes back like a
-// redraft. Like Draft, it takes a story from Queued or Rejected into the
-// brief the moment it is pressed, and its button says it works
+// redraft. Like Draft, it puts the story among those he worked on, in
+// the list it is in, the moment it is pressed, and its button says it works
 // meanwhile, minutes on his Mac. What it found stays on the story, so
 // Research again goes on from there. His note is read before every turn,
 // so a note he writes while it runs steers it, see research.Run.Note.
@@ -56,13 +56,13 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err := s.researchable(brief, id); err != nil {
 		return review.Today{}, err
 	}
-	moved, err := s.review.DraftTakesIn(brief, id)
-	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
-		return review.Today{}, err
-	}
-	if moved {
-		s.storiesChanged()
+	// Research pressed puts the story among those worked on, in the list
+	// it is in, see review.Work. Research of a story taken in is no
+	// press of Tim's and leaves it where it is.
+	if pressed {
+		if err := s.work(brief, id); err != nil {
+			return review.Today{}, err
+		}
 	}
 	// One research at a time: they share the one model, so two at once
 	// each wait behind the other's asks and both end late. A run waiting
@@ -567,4 +567,19 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 		return research.Page{}, err
 	}
 	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links}, nil
+}
+
+// work is Research or Draft pressed on the story id of brief, which puts
+// it among the stories Tim worked on, in the list it is in, see
+// review.Work, and tells the window at once when it changed.
+func (s *EtherTimes) work(brief, id string) error {
+	changed, err := s.review.Work(brief, id)
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
+		return err
+	}
+	if changed {
+		s.storiesChanged()
+	}
+	return nil
 }

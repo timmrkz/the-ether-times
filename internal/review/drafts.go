@@ -82,8 +82,8 @@ func (r *Review) Next(brief, id string) error {
 // into at its place, see stories.Redraft, and his wording moves onto
 // it, picked if it was, with its switch to the Original.
 //
-// A story drafted from Queued or Rejected is taken into the brief when
-// Draft is pressed, an act of its own, see DraftTakesIn.
+// Draft pressed puts the story among those worked on in its list, an
+// act of its own, see Work.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.

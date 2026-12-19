@@ -134,9 +134,9 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 		want string
 		look func(Today) bool
 	}{
-		{"accept", func() error { return r.Accept(brief, "open") }, store.ActAccept,
+		{"take in", func() error { return r.TakeIn(brief, "open") }, store.ActTakeIn,
 			func(td Today) bool { return slices.Contains(ids(td.InBrief), "open") }},
-		{"pull in", func() error { return r.Accept(brief, "out") }, store.ActPullIn,
+		{"pull in", func() error { return r.TakeIn(brief, "out") }, store.ActPullIn,
 			func(td Today) bool { return slices.Contains(ids(td.InBrief), "out") }},
 		{"move down", func() error { return r.Move(brief, "a", 1) }, store.ActMove,
 			func(td Today) bool { return slices.Index(ids(td.InBrief), "a") > slices.Index(ids(td.InBrief), "b") }},
@@ -155,6 +155,10 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 			s, _ := r.Story(brief, "c")
 			return s.Note == "Lead with the date"
 		}},
+		{"done", func() error { return r.Accept(brief, "c") }, store.ActAccept,
+			func(td Today) bool { return td.InBrief[0].ID == "c" && td.InBrief[0].Accepted }},
+		{"work", func() error { _, err := r.Work(brief, "b"); return err }, store.ActWork,
+			func(td Today) bool { return slices.Index(ids(td.InBrief), "b") == 1 }},
 	}
 	for _, s := range steps {
 		before := today(t, r, brief)
@@ -802,16 +806,16 @@ func TestAStoryMovedGoesOnTopOfItsList(t *testing.T) {
 	step("a story of the brief rejected", r.Reject(brief, "b2"), b("b1", "b3"), b("lo", "q1", "q2"), b("b2", "r1", "r2"))
 	step("and another", r.Reject(brief, "b1"), b("b3"), b("lo", "q1", "q2"), b("b1", "b2", "r1", "r2"))
 	step("a story taken into the brief", r.TakeIn(brief, "r2"), b("r2", "b3"), b("lo", "q1", "q2"), b("b1", "b2", "r1"))
-	step("a story marked done in Rejected", r.Accept(brief, "b2"), b("b2", "r2", "b3"), b("lo", "q1", "q2"), b("b1", "r1"))
-	step("Queue pressed again", r.Reopen(brief, "lo"), b("b2", "r2", "b3"), b("q1", "q2"), b("lo", "b1", "r1"))
-	step("Z", undo(), b("b2", "r2", "b3"), b("lo", "q1", "q2"), b("b1", "r1"))
-	step("Shift Z", redo(), b("b2", "r2", "b3"), b("q1", "q2"), b("lo", "b1", "r1"))
-	step("a story rejected in Rejected stays where it is", r.Reject(brief, "r1"), b("b2", "r2", "b3"), b("q1", "q2"), b("lo", "b1", "r1"))
-	step("a story dropped on Queued", r.Queue(brief, "b3"), b("b2", "r2"), b("b3", "q1", "q2"), b("lo", "b1", "r1"))
+	step("a story marked done in Rejected stays there, on top", r.Accept(brief, "b2"), b("r2", "b3"), b("lo", "q1", "q2"), b("b2", "b1", "r1"))
+	step("Queue pressed again", r.Reopen(brief, "lo"), b("r2", "b3"), b("q1", "q2"), b("lo", "b2", "b1", "r1"))
+	step("Z", undo(), b("r2", "b3"), b("lo", "q1", "q2"), b("b2", "b1", "r1"))
+	step("Shift Z", redo(), b("r2", "b3"), b("q1", "q2"), b("lo", "b2", "b1", "r1"))
+	step("a story rejected in Rejected stays where it is", r.Reject(brief, "r1"), b("r2", "b3"), b("q1", "q2"), b("lo", "b2", "b1", "r1"))
+	step("a story dropped on Queued", r.Queue(brief, "b3"), b("r2"), b("b3", "q1", "q2"), b("lo", "b2", "b1", "r1"))
 	id, err := r.Add(brief, GroupQueued)
-	step("a story of Tim's own added to Queued", err, b("b2", "r2"), b("b3", "q1", "q2", id), b("lo", "b1", "r1"))
+	step("a story of Tim's own added to Queued", err, b("r2"), b("b3", "q1", "q2", id), b("lo", "b2", "b1", "r1"))
 	own, err := r.Add(brief, GroupBrief)
-	step("and to the brief", err, b("b2", "r2", own), b("b3", "q1", "q2", id), b("lo", "b1", "r1"))
+	step("and to the brief", err, b("r2", own), b("b3", "q1", "q2", id), b("lo", "b2", "b1", "r1"))
 	for range 10 {
 		if err := undo(); err != nil {
 			t.Fatal(err)
@@ -886,6 +890,9 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 		store.Story{ID: "open", Section: "protocol", Score: 4},
 		store.Story{ID: "out", Section: "protocol"})
 	for _, id := range []string{"open", "out"} {
+		if err := r.TakeIn(brief, id); err != nil {
+			t.Fatal(err)
+		}
 		if err := r.Accept(brief, id); err != nil {
 			t.Fatal(err)
 		}
@@ -908,7 +915,8 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	if err := r.Accept(brief, "open"); err != nil {
 		t.Fatal(err)
 	}
-	if td := today(t, r, brief); !slices.Equal(ids(td.InBrief), before) || !td.InBrief[1].Accepted {
+	// Done again puts it on top, under no story done.
+	if td := today(t, r, brief); !slices.Equal(ids(td.InBrief), before) || td.InBrief[0].ID != "open" || !td.InBrief[0].Accepted {
 		t.Fatalf("Done a third time: %+v", td.InBrief)
 	}
 	if err := r.Reject(brief, "out"); err != nil {
@@ -1595,7 +1603,7 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if s.Group != GroupLeftOut {
 		t.Errorf("group %q, want Rejected", s.Group)
 	}
-	if err := r.Accept(b.ID, "s"); err != nil {
+	if err := r.TakeIn(b.ID, "s"); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := r.Story(b.ID, "s"); s.Group != GroupBrief {
@@ -1963,5 +1971,72 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 	}
 	if s, err := r.Story(id, "a"); err != nil || s.Research != nil {
 		t.Errorf("research set aside shows %+v, %v", s.Research, err)
+	}
+}
+
+// Done puts a story under the lowest story done in its list, and
+// Research or Draft, Work, under the lowest done or worked on, each in
+// the order pressed, in Brief, Queued and Rejected alike, and none of
+// them moves a story out of its list, as Tim asked on 19 December 2026.
+func TestDoneAndWorkOrderEveryList(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		state string
+		group string
+	}{
+		{"Brief", store.StateBrief, GroupBrief},
+		{"Queued", store.StateQueued, GroupQueued},
+		{"Rejected", "", GroupLeftOut},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var ss []store.Story
+			for _, id := range []string{"w", "x", "y", "z"} {
+				ss = append(ss, store.Story{ID: id, State: c.state})
+			}
+			r, brief := briefOf(t, ss...)
+			list := func() []string {
+				td := today(t, r, brief)
+				return ids(map[string][]Row{GroupBrief: td.InBrief, GroupQueued: td.Queued, GroupLeftOut: td.LeftOut}[c.group])
+			}
+			work := func(id string) error { _, err := r.Work(brief, id); return err }
+			step := func(name string, err error, want ...string) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if got := list(); !slices.Equal(got, want) {
+					t.Fatalf("%s: the list is %v, want %v", name, got, want)
+				}
+			}
+			step("as it came", nil, "w", "x", "y", "z")
+			step("Draft on z puts it on top, with nothing done or worked on", work("z"), "z", "w", "x", "y")
+			step("Done on y puts it over z, with nothing done", r.Accept(brief, "y"), "y", "z", "w", "x")
+			step("Research on x puts it under z", work("x"), "y", "z", "x", "w")
+			step("Done on x puts it under y", r.Accept(brief, "x"), "y", "x", "z", "w")
+			step("Research on a story done leaves it", work("y"), "y", "x", "z", "w")
+			step("Draft again on a story worked on leaves it", work("z"), "y", "x", "z", "w")
+			if all := acts(t, r); len(all) != 4 {
+				t.Errorf("logged %d acts, want 4, the presses that changed something", len(all))
+			}
+			_, err := r.Undo(brief)
+			step("Z takes back the last Done", err, "y", "z", "x", "w")
+			_, err = r.Undo(brief)
+			step("and Z the Research", err, "y", "z", "w", "x")
+			if s, _ := r.Story(brief, "x"); s.Group != c.group {
+				t.Errorf("x is in %q after Z, want %q", s.Group, c.group)
+			}
+			if st, err := r.Store.Brief(brief); err != nil || st.Stories[1].Worked || !st.Stories[3].Worked {
+				t.Errorf("Z left x worked on %v or took z's mark (%v)", st.Stories[1].Worked, err)
+			}
+			_, err = r.Redo(brief)
+			step("Shift Z does the Research again", err, "y", "z", "x", "w")
+			for _, id := range []string{"w", "x", "y", "z"} {
+				if s, _ := r.Story(brief, id); s.Group != c.group {
+					t.Errorf("%s is in %q, want it left in %q", id, s.Group, c.group)
+				}
+			}
+		})
 	}
 }
