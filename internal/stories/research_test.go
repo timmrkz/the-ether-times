@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -56,36 +57,52 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 	}
 }
 
-// A data story is drafted from the finding its headline names, as its
-// core, whatever research wrote. Weighted
-// Pool AMM's research had the whole chain's fall of 48 % as its core,
-// and 3 of its 4 drafts led with Uniswap, Frax or the chain, report of
-// 18 December 2026, issue 264. Its story held Hook-based AMM's finding
-// of the same day too.
-func TestADataStoryIsDraftedFromTheFindingItsHeadlineNames(t *testing.T) {
+// A data story is drafted and checked from all its findings, each with
+// the day it was read, those of the place its headline names first and
+// the newest first, and from no core research wrote. Which change tells
+// the story is the model's to choose, as Tim asked on 19 December 2026.
+// Weighted Pool AMM's research had the whole chain's fall of 48 % as
+// its core, and 3 of its 4 drafts led with Uniswap, Frax or the chain,
+// report of 18 December 2026, issue 264. Its story held Hook-based
+// AMM's finding of the same day too.
+func TestADataStoryIsDraftedFromAllItsFindings(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
 	const told = "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum"
+	const place = "dexs-kinds//Weighted Pool AMM"
 	items := map[string]store.Item{
-		"h": {ID: "h", Kind: "finding", URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", Text: "Hook-based AMM: $2.9 billion over the last week, -53 %."},
-		"w": {ID: "w", Kind: "finding", URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: told, Text: "Weighted Pool AMM: $9.18 million over the last week, +235 %."},
+		"h":   {ID: "h", Kind: "finding", Place: "dexs-kinds//Hook-based AMM", URL: "https://defillama.com/dexs/chain/ethereum", At: day.Add(time.Hour), Title: "Hook-based AMM passes CLMM to lead DEX volume on Ethereum", Text: "Hook-based AMM: $2.9 billion over the last week, -53 %."},
+		"w":   {ID: "w", Kind: "finding", Place: place, URL: "https://defillama.com/dexs/chain/ethereum", At: day.AddDate(0, 0, -1), Title: told, Text: "Weighted Pool AMM: $9.18 million over the last week, +235 %."},
+		"new": {ID: "new", Kind: "finding", Place: place, URL: "https://defillama.com/dexs/chain/ethereum", At: day, Title: "Weighted Pool AMM up 40 % in a week in DEX volume on Ethereum", Text: "Weighted Pool AMM: $3.1 million over the last week, +40 %."},
 	}
 	research := &store.Research{Core: "Ethereum's DEX volume dropped nearly 48 % in a week.", Facts: []store.Fact{
 		{ID: 6, Says: "Uniswap was a top loser with a 55.46 % decrease in 7d volume.", Page: "https://defillama.com/dexs/chain/ethereum", Kind: "dashboard"},
 	}}
-	s := store.Story{ID: "d", Items: []string{"h", "w"}, Headline: told, Research: research}
-	a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 60, day, items, nil, "", nil)
-	if !strings.Contains(a.User, "Core: "+told+"\n") || strings.Contains(a.User, "48 %") {
-		t.Errorf("the drafting was not told the finding as the core:\n%s", a.User)
+	s := store.Story{ID: "d", Items: []string{"h", "w", "new"}, Headline: told, Research: research}
+	inOrder := func(a Ask) bool {
+		at := -1
+		for _, want := range []string{
+			"1. Read on 18 December 2026, ", "+40 %",
+			"2. Read on 17 December 2026, ", "+235 %",
+			"3. Read on 18 December 2026, ", "-53 %",
+			"- Uniswap was a top loser",
+		} {
+			i := strings.Index(a.User, want)
+			if i <= at {
+				return false
+			}
+			at = i
+		}
+		return !strings.Contains(a.User, "Core:") && !strings.Contains(a.User, "48 %")
 	}
-	if !strings.Contains(a.User, "+235 %") || strings.Contains(a.User, "-53 %") {
-		t.Errorf("the drafting was not given the numbers of the finding the headline names alone:\n%s", a.User)
+	if a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 60, day, items, nil, "", nil); !inOrder(a) || !strings.Contains(a.User, numbersRule) {
+		t.Errorf("the drafting was not given every finding, the headline's place and the newest first, before the research and with no core:\n%s", a.User)
+	}
+	if b := BackedAsk(s, nil, items, nil, "", nil); !inOrder(b) || strings.Contains(b.User, numbersRule) {
+		t.Errorf("the fact check was not given every finding in the drafting's order:\n%s", b.User)
 	}
 	if research.Core != "Ethereum's DEX volume dropped nearly 48 % in a week." {
 		t.Errorf("the story's research was changed: core %q", research.Core)
-	}
-	if b := BackedAsk(s, nil, items, nil, "", nil); !strings.Contains(b.User, "Core: "+told+"\n") {
-		t.Errorf("the fact check was not given the finding as the core:\n%s", b.User)
 	}
 }
 
@@ -123,15 +140,16 @@ func TestADataStoryIsToldFromTheNewestFindingOfItsHeadlinesPlace(t *testing.T) {
 	}
 }
 
-// A researched story with a finding is drafted and checked from the
-// finding's numbers beside its research file, and its drafts are told
-// to say the change they show. Research reads the dashboard as it stands
-// and keeps no change of a week: from the research file alone, none of
-// BOB's 8 drafts had its 83 % fall, report of 17 December 2026. A
-// researched story of news alone still reads only its file.
+// A researched story with a finding is drafted and checked from its
+// findings beside its research file, and the drafting of a data story is
+// told to say the change one of them states. Research reads the
+// dashboard as it stands and keeps no change of a week: from the
+// research file alone, none of BOB's 8 drafts had its 83 % fall, report
+// of 17 December 2026. A data story with no research is drafted from its
+// findings alone, and a researched story of news alone still reads only
+// its file.
 func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 	t.Parallel()
-	const saysTheChange = "the change the finding states"
 	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	older := "Weekly operations on BOB was 21,040 on 12 December 2026. A week before: 79,300, -73 %."
 	finding := "Weekly operations on BOB was 13,656 on 13 December 2026. A week before: 78,599, -83 %."
@@ -141,31 +159,56 @@ func TestADataStoryIsDraftedFromItsNumbersBesideItsResearch(t *testing.T) {
 		"n": {ID: "n", URL: "https://news.example/bob", Kind: "article", Text: "A retelling of BOB's gateway."},
 	}
 	research := &store.Research{Facts: []store.Fact{{ID: 1, Says: "BOB is an OP Stack rollup.", Page: "https://l2beat.com/scaling/projects/bob", Kind: "dashboard"}}}
-	fromNumbersThenFile := func(a Ask) bool {
-		numbers, file := strings.Index(a.User, finding), strings.Index(a.User, "- BOB is an OP Stack rollup.")
-		return numbers >= 0 && file > numbers && !strings.Contains(a.User, older) && !strings.Contains(a.User, "A retelling")
+	numbersThenFile := func(a Ask, wants ...string) bool {
+		at := -1
+		for _, want := range append(wants, "- BOB is an OP Stack rollup.") {
+			i := strings.Index(a.User, want)
+			if i <= at {
+				return false
+			}
+			at = i
+		}
+		return !strings.Contains(a.User, "A retelling")
 	}
 
 	data := store.Story{ID: "d", Items: []string{"o", "f"}, Research: research}
-	if a := DraftAsk(data, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !fromNumbersThenFile(a) || !strings.Contains(a.User, saysTheChange) {
-		t.Errorf("a researched data story was not drafted from its newest finding, then its research file, told to say the change:\n%s", a.User)
+	if a := DraftAsk(data, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !numbersThenFile(a, finding, older) || !strings.Contains(a.User, numbersRule) {
+		t.Errorf("a researched data story was not drafted from its findings, the newest first, then its research file, told to say a change:\n%s", a.User)
 	}
-	if a := BackedAsk(data, nil, items, nil, "", nil); !fromNumbersThenFile(a) || strings.Contains(a.User, saysTheChange) {
-		t.Errorf("a researched data story was not checked against its newest finding and research file alone:\n%s", a.User)
+	if a := BackedAsk(data, nil, items, nil, "", nil); !numbersThenFile(a, finding, older) || strings.Contains(a.User, numbersRule) {
+		t.Errorf("a researched data story was not checked against its findings and research file alone:\n%s", a.User)
 	}
 
 	unresearched := store.Story{ID: "u", Items: []string{"f"}}
-	if a := DraftAsk(unresearched, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, finding) || !strings.Contains(a.User, saysTheChange) {
-		t.Errorf("a data story with no research was not told to say its numbers:\n%s", a.User)
+	if a := DraftAsk(unresearched, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !strings.Contains(a.User, "1. Read on 17 December 2026, ") || !strings.Contains(a.User, finding) || !strings.Contains(a.User, numbersRule) {
+		t.Errorf("a data story with no research was not drafted from its finding and its day, told to say its numbers:\n%s", a.User)
 	}
 
 	grouped := store.Story{ID: "g", Items: []string{"f", "n"}, Research: research}
-	if a := DraftAsk(grouped, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !fromNumbersThenFile(a) || strings.Contains(a.User, saysTheChange) {
+	if a := DraftAsk(grouped, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); !numbersThenFile(a, finding) || strings.Contains(a.User, numbersRule) {
 		t.Errorf("a researched story of news with a finding in it was not drafted from the finding beside its research, untold to lead with it:\n%s", a.User)
 	}
 
 	news := store.Story{ID: "n", Items: []string{"n"}, Research: research}
-	if a := DraftAsk(news, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); strings.Contains(a.User, saysTheChange) || strings.Contains(a.User, "A retelling") || strings.Contains(a.User, "The story's numbers") {
+	if a := DraftAsk(news, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil); strings.Contains(a.User, numbersRule) || strings.Contains(a.User, "A retelling") || strings.Contains(a.User, "The story's numbers") {
 		t.Errorf("a researched story of news alone read more than its research file:\n%s", a.User)
+	}
+}
+
+// A data story read for many days gives drafting its newest findings,
+// as many as a story's items, and counts the rest.
+func TestADataStoryCountsTheFindingsPastItsReach(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	items := map[string]store.Item{}
+	var s store.Story
+	for i := range judgeItems + 2 {
+		id := fmt.Sprintf("f%d", i)
+		items[id] = store.Item{ID: id, Kind: "finding", Place: "fees//Aave", At: day.AddDate(0, 0, i), Title: fmt.Sprintf("Aave finding %d", i)}
+		s.Items = append(s.Items, id)
+	}
+	text := numbersText(s, items, nil)
+	if !strings.Contains(text, "Aave finding 9") || strings.Contains(text, "Aave finding 1.") || !strings.Contains(text, "and 2 more findings\n") {
+		t.Errorf("the findings past the reach were not counted, the newest kept:\n%s", text)
 	}
 }
