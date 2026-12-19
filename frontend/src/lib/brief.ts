@@ -60,12 +60,43 @@ export function stepWords(step: Step): string {
   return "Not sent";
 }
 
+// Places are the places Publish sends the brief to, as Settings switches
+// them.
+type Places = { kit: boolean; substack: boolean; x?: boolean; farcaster?: boolean };
+
 // placeWords names the places switched on, in the order of their tiles
 // in Settings, as the box Publish asks in says them: "Kit", "Kit and
-// X", "Kit, Substack and X".
-export function placeWords(places: { kit: boolean; substack: boolean; x?: boolean }): string {
-  const on = [places.kit && "Kit", places.substack && "Substack", places.x && "X"].filter((p): p is string => !!p);
+// X", "Kit, Substack, X and Farcaster".
+export function placeWords(places: Places): string {
+  return listed([places.kit && "Kit", places.substack && "Substack", places.x && "X", places.farcaster && "Farcaster"]);
+}
+
+// socialWords names the social networks switched on, which the brief is
+// posted on once its email went out: "X", "X and Farcaster", "" for none.
+export function socialWords(places: Places): string {
+  return listed([places.x && "X", places.farcaster && "Farcaster"]);
+}
+
+// listed says the names given in a sentence, "a", "a and b", "a, b and c".
+function listed(names: (string | false | undefined)[]): string {
+  const on = names.filter((p): p is string => !!p);
   return on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : (on[0] ?? "");
+}
+
+// postWords is what the box Post again asks in says of the threads left
+// to post: each network, the account on X when it is known, and how many
+// posts, or casts on Farcaster, its thread has.
+export function postWords(threads: PreviewThread[], xAccount: string): { title: string; text: string } {
+  const left = threads.filter((t) => t.posts.some((p) => !p.posted));
+  const names = listed(left.map((t) => t.network));
+  const each = left.map((t) => {
+    const n = t.posts.length;
+    const what = t.network === "Farcaster" ? (n === 1 ? "cast" : "casts") : n === 1 ? "post" : "posts";
+    const as = t.network === "X" && xAccount ? ` as @${xAccount}` : "";
+    return `on ${t.network}${as}, a thread of ${n} ${what}`;
+  });
+  const goes = each.length > 1 ? `${each.slice(0, -1).join(", ")}, and ${each.at(-1)}` : (each[0] ?? "");
+  return { title: `Post the brief on ${names}?`, text: `The brief goes ${goes}. It cannot be taken back.` };
 }
 
 // out says the brief went out or is on its way, so it is never sent

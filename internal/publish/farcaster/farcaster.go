@@ -37,6 +37,7 @@ import (
 	"strings"
 
 	"ethertimes/internal/publish"
+	"ethertimes/internal/store"
 )
 
 // API is Neynar's address.
@@ -61,8 +62,8 @@ type Farcaster struct {
 	// when a call is made.
 	Key    func() (string, error)
 	Signer func() (string, error)
-	// Channel gives the channel a thread's first cast goes into, its ID
-	// as in /ethereum without the slash, "" for none.
+	// Channel gives the channel a thread's first cast goes into, as
+	// Settings keeps it, see store.ChannelID, "" for none.
 	Channel func() string
 }
 
@@ -83,8 +84,6 @@ var (
 	duplicate = regexp.MustCompile(`(?i)duplicate|idempoten`)
 	// castHash is a cast's hash as Neynar writes it.
 	castHash = regexp.MustCompile(`^(0x)?[0-9a-fA-F]{40}$`)
-	// channelID is a channel's ID, as Farcaster's channels are named.
-	channelID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 )
 
 // Post casts text, as a reply to the cast replyTo when it is not empty,
@@ -103,10 +102,11 @@ func (f *Farcaster) Post(ctx context.Context, text, replyTo string) (string, err
 		}
 		send["parent"] = hash
 	} else if f.Channel != nil {
-		if c := strings.TrimPrefix(strings.TrimSpace(f.Channel()), "/"); c != "" {
-			if !channelID.MatchString(c) {
-				return "", fmt.Errorf("/%s is no channel of Farcaster's. Check the channel in Settings", c)
-			}
+		c, err := store.ChannelID(f.Channel())
+		if err != nil {
+			return "", fmt.Errorf("%w. Check the channel under Publish to in Settings", err)
+		}
+		if c != "" {
 			send["channel_id"] = c
 		}
 	}

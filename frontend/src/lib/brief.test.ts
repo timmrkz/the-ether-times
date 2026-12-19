@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, placeWords, publishWords, sendWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -70,6 +70,10 @@ describe("the brief", () => {
     expect(placeWords({ kit: false, substack: true })).toBe("Substack");
     expect(placeWords({ kit: true, substack: false, x: true })).toBe("Kit and X");
     expect(placeWords({ kit: true, substack: true, x: true })).toBe("Kit, Substack and X");
+    expect(placeWords({ kit: true, substack: false, x: true, farcaster: true })).toBe("Kit, X and Farcaster");
+    expect(socialWords({ kit: true, substack: false, x: true, farcaster: true })).toBe("X and Farcaster");
+    expect(socialWords({ kit: true, substack: false, farcaster: true })).toBe("Farcaster");
+    expect(socialWords({ kit: true, substack: true })).toBe("");
     expect(stepWords("email copied")).toBe("Email copied");
     expect(out("email copied", "")).toBe(false);
     expect(publishWords("sent", "https://theethertimes.substack.com/p/one", false)).toBe("Sent");

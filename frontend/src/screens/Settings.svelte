@@ -170,6 +170,16 @@
       needs: "Needs connecting, under Keys",
       field: undefined,
     },
+    {
+      // Off until Tim has the account, as he asked on 19 December 2026.
+      name: "Farcaster",
+      on: settingOf("publish_farcaster"),
+      what: "Casts the brief as a thread, a cast for each story",
+      ready: keys.some((k) => k.kind === "neynar" && k.saved) && keys.some((k) => k.kind === "farcaster-signer" && k.saved),
+      readyText: "Ready",
+      needs: "Needs the Neynar key and its signer, under Keys",
+      field: settingOf("farcaster_channel"),
+    },
   ]);
 
   // A change goes once the hand rests, and a refusal is said at the field
@@ -206,6 +216,7 @@
     blurb_words: "Blurb words",
     substack_address: "Substack address",
     kit_test_tag: "Test tag in Kit",
+    farcaster_channel: "Channel on Farcaster",
     subject: "Subject",
     masthead: "Heading at the top",
     dateline: "Line under the heading",
@@ -496,7 +507,8 @@
     },
     // The places Publish sends to: a tile answers by its name, by what
     // it sends, by the words behind its mark, and by the name of its
-    // field, Test tag in Kit or Substack address, which the tile holds.
+    // field, Test tag in Kit, Substack address or Channel on Farcaster,
+    // which the tile holds.
     {
       id: "publish",
       head: "Publish to",
@@ -1139,12 +1151,13 @@
     margin: 1px 1px 0 0;
   }
 
-  /* The places Publish sends to, a tile each, all three in one row, so
-     no tile stands alone beside a strip of nothing. A place switched off
-     is drawn in outline. */
+  /* The places Publish sends to, a tile each, two to a row, so the four
+     fill two rows and no tile stands alone beside a strip of nothing,
+     and each keeps room for its field. A place switched off is drawn in
+     outline. */
   .places {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--gap);
   }
 

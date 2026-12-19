@@ -523,6 +523,35 @@ func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
 	}
 }
 
+// A Farcaster channel is kept as its ID, however it was typed, and one
+// that is no channel's name is refused at the field. Farcaster is off
+// until Tim switches it on, its channel /ethereum.
+func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
+	var d Data
+	d.fill()
+	if d.On(PublishFarcaster) || d.Text(FarcasterChannel) != "ethereum" {
+		t.Fatalf("Farcaster on %v, channel %q at first", d.On(PublishFarcaster), d.Text(FarcasterChannel))
+	}
+	for typed, want := range map[string]string{
+		"/Base": "base",
+		" https://farcaster.xyz/~/channel/ethereum ": "ethereum",
+		"defi-2": "defi-2",
+		"":       "",
+	} {
+		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(FarcasterChannel); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+	for _, bad := range []string{"eth news", "/-x", "ethereum?x=1", strings.Repeat("a", 33)} {
+		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(bad)), time.Now()); err == nil {
+			t.Errorf("%q was kept as a channel", bad)
+		}
+	}
+}
+
 // A place to publish to is a switch: typed on or off in Settings, it is
 // kept as true or false, and Kit is on and Substack off until Tim says.
 func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {

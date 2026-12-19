@@ -285,7 +285,7 @@ func TestAThreadStopsAtTheBudgetAndWithoutASignIn(t *testing.T) {
 		t.Error("a post the month had no room for was marked asked")
 	}
 	p.Networks = func() []Network { return nil }
-	if b, err := p.Share(context.Background(), id); err == nil || !strings.Contains(b.Threads[0].Failed, "Connect it again in Settings") {
+	if b, err := p.Share(context.Background(), id); err == nil || !strings.Contains(b.Threads[0].Failed, "Set it up under Publish to in Settings") {
 		t.Errorf("signed out, Share gave %v and the thread says %q", err, b.Threads[0].Failed)
 	}
 }
@@ -467,7 +467,7 @@ func TestASignedOutThreadNamesItsNetwork(t *testing.T) {
 	send(t, p, id)
 	p.Networks = func() []Network { return nil }
 	b, _ := p.Share(context.Background(), id)
-	if !strings.Contains(b.Threads[0].Failed, "not signed in to X.") {
+	if !strings.Contains(b.Threads[0].Failed, "not signed in to X,") {
 		t.Errorf("the thread says %q", b.Threads[0].Failed)
 	}
 }

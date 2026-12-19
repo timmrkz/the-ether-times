@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -62,10 +63,15 @@ const (
 	// publication on Substack, its host alone. PublishX posts the brief
 	// on X as a thread once its email went out, through Kit or Substack,
 	// while X is connected in Settings, as Tim asked on 19 December 2026.
-	PublishKit      = "publish_kit"
-	PublishSubstack = "publish_substack"
-	PublishX        = "publish_x"
-	SubstackAddress = "substack_address"
+	// PublishFarcaster casts it on Farcaster the same way, off until Tim
+	// has the account, as he asked on 19 December 2026, its first cast
+	// into the channel FarcasterChannel, see ChannelID.
+	PublishKit       = "publish_kit"
+	PublishSubstack  = "publish_substack"
+	PublishX         = "publish_x"
+	PublishFarcaster = "publish_farcaster"
+	SubstackAddress  = "substack_address"
+	FarcasterChannel = "farcaster_channel"
 	// KitTestTag is the tag in Kit a test email goes to.
 	KitTestTag = "kit_test_tag"
 )
@@ -135,6 +141,8 @@ var Defaults = []Default{
 	{KitTestTag, `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupPublish},
 	{PublishSubstack, "false", "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", GroupPublish},
 	{PublishX, "true", "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", GroupPublish},
+	{PublishFarcaster, "false", "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, Post again casts it", GroupPublish},
+	{FarcasterChannel, `"ethereum"`, "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", GroupPublish},
 	{SubstackAddress, `""`, "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", GroupPublish},
 	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
@@ -274,6 +282,16 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return err
 		}
 		value = json.RawMessage(mustJSON(host))
+	case FarcasterChannel:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		id, err := ChannelID(text)
+		if err != nil {
+			return err
+		}
+		value = json.RawMessage(mustJSON(id))
 	}
 	if kindOf(value) == "number" {
 		var n float64
@@ -321,6 +339,26 @@ func SubstackHost(text string) (string, error) {
 		}
 	}
 	return host, nil
+}
+
+// channelID is a channel's ID on Farcaster, as its channels are named.
+var channelID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// ChannelID is a Farcaster channel's ID as it was typed, ethereum, with
+// its slash, /ethereum, or its address, farcaster.xyz/~/channel/ethereum,
+// in lower case, "" for none.
+func ChannelID(text string) (string, error) {
+	id := strings.ToLower(strings.TrimSpace(text))
+	id = strings.TrimPrefix(id, "https://")
+	id = strings.TrimPrefix(id, "farcaster.xyz/~/channel/")
+	id = strings.TrimSuffix(strings.TrimPrefix(id, "/"), "/")
+	if id == "" {
+		return "", nil
+	}
+	if !channelID.MatchString(id) {
+		return "", fmt.Errorf("%q is no channel like ethereum", text)
+	}
+	return id, nil
 }
 
 func kindOf(raw json.RawMessage) string {

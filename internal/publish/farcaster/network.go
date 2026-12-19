@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"ethertimes/internal/publish"
+	"ethertimes/internal/store"
 )
 
 // Most is the most bytes a cast may hold, and Long a long cast, which
@@ -22,7 +23,7 @@ const (
 var _ publish.Network = (*Farcaster)(nil)
 
 // Name is Farcaster as Brief.Threads names it, and Title as people do.
-func (f *Farcaster) Name() string  { return "farcaster" }
+func (f *Farcaster) Name() string  { return store.NetworkFarcaster }
 func (f *Farcaster) Title() string { return "Farcaster" }
 
 // Fits says whether text is one cast as it is, a long cast or not.
