@@ -59,10 +59,10 @@ type Ran struct {
 }
 
 // Fact is one thing a page states, in the page's own words, Quote,
-// which the page holds, so no fact is made up. A fact noted before 20
-// December 2026 also says it in the model's words, Says: since then the
-// model writes only the quote, the half of a note it wrote twice, as
-// Tim chose on 19 December 2026. Read it through Words.
+// which the page holds, so no fact is made up. A fact noted by an
+// earlier build also says it in the model's words, Says. The model now
+// writes only the quote, the half of a note it wrote twice, as the user
+// chose on 19 December 2026. Read it through Words.
 type Fact struct {
 	// ID is the fact's number in the story's research, never given
 	// twice, so a turn's new facts can be counted.
@@ -79,7 +79,7 @@ type Fact struct {
 }
 
 // Words is what the fact states: the model's words for it when it has
-// them, from before 20 December 2026, and else the page's own.
+// them, from an earlier build, and else the page's own.
 func (f Fact) Words() string {
 	if f.Says != "" {
 		return f.Says

@@ -30,8 +30,8 @@ func ResearchFile(res *store.Research) string {
 	w.WriteString("Facts:\n")
 	// Each fact carries the page's own words that state it, so a draft
 	// and the fact check hold to what the page said, not to the model's
-	// retelling of it. A fact noted since 20 December 2026 is only those
-	// words.
+	// retelling of it. A fact noted since the user's choice of 19
+	// December 2026 is only those words.
 	for _, f := range res.Facts {
 		if f.Says == "" {
 			fmt.Fprintf(&w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)

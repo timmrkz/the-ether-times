@@ -55,7 +55,7 @@ type noted struct {
 
 const noteSystem = `You read one web page for the research of a news story about Ethereum. A page of The Ether Times is what an earlier brief told its readers.
 List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
-For each fact give the exact words of the page that state it as quote, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
+For each fact give as quote the shortest whole sentence or clause of the page that states it and names what it is about, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.
 Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.
 Note is one line on what the page is and what it gave.`
@@ -331,9 +331,9 @@ const maxShownLeads = 40
 func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	leads := st.pick(maxShownLeads, false)
 	var w strings.Builder
-	// The file is shown once, its facts by their ids below, without the
-	// quotes and pages a draft is shown, about 1,000 tokens fewer to
-	// read, issue 188.
+	// The file is shown once, its facts by their ids below, each in one
+	// wording, Fact.Words, and without the pages a draft is shown, about
+	// 1,000 tokens fewer to read, issue 188.
 	if st.res.Core != "" {
 		fmt.Fprintf(&w, "Core: %s\n", stories.Uncited(st.res.Core))
 	}

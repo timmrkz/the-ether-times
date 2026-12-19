@@ -982,8 +982,11 @@ func TestThePlanReadsEachFactOnce(t *testing.T) {
 func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	var plans []string
-	m := &model{narrow: keepAll, plan: func(user string) string {
+	var plans, narrows []string
+	m := &model{narrow: func(user string) string {
+		narrows = append(narrows, user)
+		return keepAll(user)
+	}, plan: func(user string) string {
 		plans = append(plans, user)
 		return noPlan(user)
 	}, note: func(user string) string {
@@ -1008,5 +1011,12 @@ func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 	}
 	if !seen {
 		t.Errorf("no plan was shown the link with the question it may answer: %q", plans)
+	}
+	// A fact with no retelling is sorted and planned by its quote, never
+	// as an empty line.
+	for name, users := range map[string][]string{"narrowing": narrows, "plan": plans} {
+		if len(users) == 0 || !strings.Contains(users[len(users)-1], ". devnet 3 runs the fork\n") {
+			t.Errorf("the %s was not shown the fact's quote: %q", name, users)
+		}
 	}
 }
