@@ -12,28 +12,21 @@ import (
 // ---------------------------------------------------------------------------
 // The local model, kept running between the asks that want it
 //
-// Loading the model takes llama-server 9 to 24 seconds on an M2 Max. A
-// search used to start it, ask it and stop it, so every search began with
-// those seconds, after the transcript had reached the end of the window.
-// The app now asks for the model while the transcript is still on its way,
-// and the search that follows finds it loaded.
+// Loading the model takes llama-server 9 to 24 seconds on an M2 Max. An
+// ask that started it, asked it and stopped it began with those seconds
+// every time, so the running server belongs to the program, not to one
+// ask: the app makes an engine per job, and a model loaded by one has to
+// be there for the next. One model runs at a time, because two of them
+// do not fit in the memory of the machines this is for. Whoever holds it
+// says how long it may stay when they are done.
 //
-// So the running server belongs to the program, not to one search: the app
-// makes an engine per job, and a model loaded by one has to be there for
-// the next. One model runs at a time, because two of them do not fit in
-// the memory of the machines this is for. Whoever holds it says how long
-// it may stay when they are done: a search lets go of it at once, and a
-// warm-up keeps it a few minutes for the search it was loaded for.
-//
-// The app keeps its model loaded for as long as it is open, see KeepModel,
-// so even the first search of a new video finds it loaded, and the
-// transcript is read into it while it is heard, see readahead.go. Loaded
-// ahead only when a video was added, it was still loading when a half hour
-// had been heard. A model kept idle costs less than its size: llama.cpp
-// maps the weights from the file and holds them wired for the graphics
-// chip only for three minutes after they were last used, so the system can
-// take the memory back for another program, and the model reads the
-// weights from the disk again when it is next asked.
+// The app keeps its model loaded for as long as it is open, see
+// KeepModel, so judging, research and drafting find it loaded. A model
+// kept idle costs less than its size: llama.cpp maps the weights from the
+// file and holds them wired for the graphics chip only for three minutes
+// after they were last used, so the system can take the memory back for
+// another program, and the model reads the weights from the disk again
+// when it is next asked.
 // ---------------------------------------------------------------------------
 
 // idleFor starts the wait a model nobody holds is kept for, which runs

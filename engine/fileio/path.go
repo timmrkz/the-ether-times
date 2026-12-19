@@ -1,15 +1,13 @@
 // Package fileio is how the engine and the app treat a path and a file of
-// a video's work folder, in whatever file system they are handed, the real
+// the app's folder, in whatever file system they are handed, the real
 // disk or memory: where a path really leads, whether a name stays inside
-// its folder, a file replaced in one step, one edit of a file at a time,
-// and a folder deleted without its own folder above it ever opened, and an
-// archive unpacked without a name leading out of its folder. It knows
-// nothing of plans, transcripts or videos.
+// its folder, a file replaced in one step, and an archive unpacked without
+// a name leading out of its folder. It knows nothing of briefs, stories
+// or sources.
 package fileio
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -58,16 +56,6 @@ func ResolveIn(fsys afero.Fs, path string) string {
 		return abs
 	}
 	return filepath.Clean(path)
-}
-
-// LstatIn is os.Lstat in fsys: a link is told as the link, not as what it
-// leads to. Memory holds no links, so there it is Stat.
-func LstatIn(fsys afero.Fs, path string) (os.FileInfo, error) {
-	if l, ok := fsys.(afero.Lstater); ok {
-		info, _, err := l.LstatIfPossible(path)
-		return info, err
-	}
-	return fsys.Stat(path)
 }
 
 // SafeChild joins a name onto a folder on the disk and checks that the
