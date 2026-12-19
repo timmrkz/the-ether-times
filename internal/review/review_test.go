@@ -2044,9 +2044,10 @@ func TestDoneAndWorkOrderEveryList(t *testing.T) {
 // Research and Draft run side by side, so a story whose drafts land
 // first stands first: the drafts landing put it under the lowest story
 // done or finished in its list, over those still worked on, whatever
-// order they were pressed in, as Tim asked on 19 December 2026. Z takes
-// the place back with the drafts, and a story never pressed keeps its
-// place when its drafts land.
+// order they were pressed in, as Tim asked on 19 December 2026. A story
+// finished before and pressed again is worked on until its new drafts
+// land. Z takes the place back with the drafts, and a story never
+// pressed keeps its place when its drafts land.
 func TestDraftsLandingOrderEveryList(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -2087,33 +2088,28 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 			step("z's drafts land first, over y still at work", r.Redrafted(brief, "z", 1, ""), "d", "z", "y", "w", "x")
 			step("y's land next, under z", r.ResearchDrafted(brief, "y", 1), "d", "z", "y", "w", "x")
 			step("x's drafts, never pressed, leave it", r.Redrafted(brief, "x", 1, ""), "d", "z", "y", "w", "x")
-			step("Draft again on z leaves it", work("z"), "d", "z", "y", "w", "x")
-			step("Research on w goes under y, finished", work("w"), "d", "z", "y", "w", "x")
-			step("w's drafts land under y", r.Redrafted(brief, "w", 1, ""), "d", "z", "y", "w", "x")
+			step("Research again on z, finished, takes it under y to work again", work("z"), "d", "y", "z", "w", "x")
+			step("Draft again on y goes under z", work("y"), "d", "z", "y", "w", "x")
+			step("y's drafts land first, over z still at work", r.Redrafted(brief, "y", 1, ""), "d", "y", "z", "w", "x")
+			step("z's land next, under y", r.ResearchDrafted(brief, "z", 1), "d", "y", "z", "w", "x")
+			step("Research on d, done, leaves it", work("d"), "d", "y", "z", "w", "x")
 			_, err := r.Undo(brief)
-			step("Z takes back w's drafts", err, "d", "z", "y", "w", "x")
-			_, err = r.Undo(brief)
-			step("Z takes back w's Research, where it stood", err, "d", "z", "y", "w", "x")
-			_, err = r.Undo(brief)
-			step("Z takes back x's drafts", err, "d", "z", "y", "w", "x")
+			step("Z takes back z's drafts", err, "d", "y", "z", "w", "x")
 			_, err = r.Undo(brief)
 			step("Z takes back y's drafts and place", err, "d", "z", "y", "w", "x")
+			_, err = r.Undo(brief)
+			step("Z takes back the Draft on y", err, "d", "y", "z", "w", "x")
 			b, err := r.Store.Brief(brief)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, s := range b.Stories {
-				if want := s.ID == "z"; s.Finished != want {
+				if want := s.ID == "y"; s.Finished != want {
 					t.Errorf("%s finished %v, want %v", s.ID, s.Finished, want)
 				}
-				if s.ID == "y" && !s.Worked {
-					t.Error("Z on y's drafts took its press back too")
-				}
 			}
-			_, err = r.Undo(brief)
-			step("Z takes back z's drafts, back under y", err, "d", "y", "z", "w", "x")
 			_, err = r.Redo(brief)
-			step("Shift Z brings z's back over y", err, "d", "z", "y", "w", "x")
+			step("Shift Z does the Draft on y again", err, "d", "z", "y", "w", "x")
 		})
 	}
 }

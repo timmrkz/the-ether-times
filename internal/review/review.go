@@ -525,21 +525,25 @@ func missed(s store.Story) bool {
 // changed anything. It marks the story worked on and leaves it in its
 // list, Brief, Queued or Rejected, as Tim chose on 19 December 2026,
 // when a press there stopped taking a story into the brief. It puts the
-// story under the lowest story done or worked on in its list, or on top
-// of the list when none is, so what he worked on stands under what he
-// marked done, in the order he pressed, see under. A story done or
-// worked on before keeps its place.
+// story under the lowest story done, finished or worked on in its list,
+// or on top of the list when none is, so what he worked on stands under
+// what he marked done, in the order he pressed, see under. Every press
+// does, a story finished before too, which is worked on again until its
+// new drafts land, see landed, as he asked the same day: work runs side
+// by side, so what finishes first must stand first. A story done keeps
+// its place.
 func (r *Review) Work(brief, id string) (bool, error) {
 	changed := false
 	err := r.act(brief, id, ptr(store.ActWork), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := stand(b, s)
-		if s.Done || s.Worked {
+		if s.Done {
 			return before, before, nil
 		}
+		before.Worked, before.Finished = ptr(s.Worked), ptr(s.Finished)
 		was, now := under(b, s, worked)
-		s.Worked = true
+		s.Worked, s.Finished = true, false
 		after := stand(b, s)
-		before.Worked, after.Worked = ptr(false), ptr(true)
+		after.Worked, after.Finished = ptr(true), ptr(false)
 		before.Into, after.Into = was, now
 		changed = true
 		return before, after, nil
@@ -1273,9 +1277,9 @@ func worked(s store.Story) bool   { return s.Done || s.Worked || s.Finished }
 // land, as he asked on 19 December 2026: work runs side by side, so what
 // finishes first stands first, over the stories still worked on. It
 // keeps that in the marks of the act that shows the drafts, so Z takes
-// the place back with them. A story done, or finished before, keeps its
-// place, and so does one he never pressed, taken in and drafted by
-// itself.
+// the place back with them. A story done keeps its place, and so does
+// one he never pressed, taken in and drafted by itself, and one whose
+// drafts landed already, since the press that started them.
 func landed(b *store.Brief, s *store.Story, before, after *mark) {
 	if !s.Worked || s.Done || s.Finished {
 		return

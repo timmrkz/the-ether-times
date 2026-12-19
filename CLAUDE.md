@@ -699,7 +699,9 @@ messages, pull request text, code comments and chat replies.
   done or worked on, as the user chose on 19 December 2026. When the
   drafts of that Research or Draft land, the story goes under the
   lowest story done or finished, over those still worked on, so what
-  finishes first stands first, as the user asked the same day. Research on the
+  finishes first stands first, as the user asked the same day. Every
+  press does this again, on a story finished before too, and only a
+  story done keeps its place. Research on the
   pane, or S, reads further than the story's items, the note its first
   question, keeps what it found on the story and drafts it from that.
   A story taken into the brief with no drafts
