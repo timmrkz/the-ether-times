@@ -1140,68 +1140,161 @@ func TestTurnTellsEachWaiterItsPlace(t *testing.T) {
 	}
 }
 
-// Many take, stop and give the turn at once: each that gets it holds it
-// alone, every place told is within the line, and the turn is free at
-// the end. Run under the race detector.
+// Many take, stop and give the turn at once: no more hold it at once
+// than its room, every place told is within the line, and the turn is
+// free at the end. Run under the race detector, with room for one and
+// for two.
 func TestTurnHoldsFromManyAtOnce(t *testing.T) {
-	var tr turn
-	var holding, most atomic.Int32
-	var wg sync.WaitGroup
-	for i := range 40 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if i%3 == 0 {
-				cancel()
-			}
-			g, err := tr.take(ctx, func(p int) {
-				if p < 1 || p > 40 {
-					t.Errorf("told place %d", p)
+	for _, room := range []int32{1, 2} {
+		tr := turn{room: func() int { return int(room) }}
+		var holding, most atomic.Int32
+		var wg sync.WaitGroup
+		for i := range 40 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				if i%3 == 0 {
+					cancel()
 				}
-			})
+				g, err := tr.take(ctx, func(p int) {
+					if p < 1 || p > 40 {
+						t.Errorf("told place %d", p)
+					}
+				})
+				if err != nil {
+					return
+				}
+				n := holding.Add(1)
+				for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+				}
+				holding.Add(-1)
+				g()
+			}()
+		}
+		wg.Wait()
+		if most.Load() > room {
+			t.Errorf("with room for %d, %d held the turn at once", room, most.Load())
+		}
+		var gs []func()
+		for range room {
+			g, err := tr.take(context.Background(), func(int) { t.Error("the turn was still taken at the end") })
 			if err != nil {
-				return
+				t.Fatal(err)
 			}
-			if n := holding.Add(1); n > most.Load() {
-				most.Store(n)
-			}
-			holding.Add(-1)
+			gs = append(gs, g)
+		}
+		for _, g := range gs {
 			g()
-		}()
+		}
 	}
-	wg.Wait()
-	if most.Load() != 1 {
-		t.Errorf("%d held the turn at once", most.Load())
-	}
-	g, err := tr.take(context.Background(), func(int) { t.Error("the turn was still taken at the end") })
-	if err != nil {
-		t.Fatal(err)
-	}
-	g()
 }
 
 // A page the run going kept opens before the run is kept on the story,
 // as Tim found he could not click one on 17 December 2026, but only on
-// that story of that brief, and only while the run goes.
+// that story of that brief, and only while the run goes. Two runs going
+// at once each keep their own pages.
 func TestThePagesOfTheRunGoingOpen(t *testing.T) {
 	t.Parallel()
 	var l liveReads
 	l.start("2026-12-17", "a")
-	l.kept("https://example.org/page")
+	l.start("2026-12-17", "c")
+	l.kept("2026-12-17", "a", "https://example.org/page")
+	l.kept("2026-12-17", "c", "https://example.org/beside")
 	if !l.read("2026-12-17", "a", "https://example.org/page") {
 		t.Error("a page the run kept does not open")
 	}
-	for _, c := range [][3]string{{"2026-12-17", "b", "https://example.org/page"}, {"2026-12-16", "a", "https://example.org/page"}, {"2026-12-17", "a", "https://example.org/other"}} {
+	if !l.read("2026-12-17", "c", "https://example.org/beside") {
+		t.Error("a page the run beside it kept does not open")
+	}
+	for _, c := range [][3]string{{"2026-12-17", "b", "https://example.org/page"}, {"2026-12-16", "a", "https://example.org/page"},
+		{"2026-12-17", "a", "https://example.org/other"}, {"2026-12-17", "c", "https://example.org/page"}} {
 		if l.read(c[0], c[1], c[2]) {
-			t.Errorf("%q opens, which the run going on a did not keep", c)
+			t.Errorf("%q opens, which the run going on it did not keep", c)
 		}
 	}
-	l.end()
+	l.end("2026-12-17", "a")
 	if l.read("2026-12-17", "a", "https://example.org/page") {
 		t.Error("a page of a run that ended opens from the run, not the story")
 	}
+	if !l.read("2026-12-17", "c", "https://example.org/beside") {
+		t.Error("the end of one run closed the pages of the run beside it")
+	}
+}
+
+// With room for two, the second piece of work runs beside the first, the
+// third waits as first in line, and takes its turn when either ends.
+func TestTurnLetsAsManyRunAsItHasRoomFor(t *testing.T) {
+	t.Parallel()
+	tr := turn{room: func() int { return 2 }}
+	none := func(int) { t.Error("work that had room was told a place") }
+	first, err := tr.take(context.Background(), none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := tr.take(context.Background(), none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	place := make(chan int, 4)
+	ran := make(chan func())
+	waits := make(chan struct{})
+	tr.waits = func() { close(waits) }
+	go func() {
+		g, err := tr.take(context.Background(), func(p int) { place <- p })
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		ran <- g
+	}()
+	<-waits
+	if p := <-place; p != 1 {
+		t.Errorf("the third was told place %d, want 1", p)
+	}
+	second()
+	third := <-ran
+	first()
+	third()
+	// Free again: two take it at once.
+	a, _ := tr.take(context.Background(), none)
+	b, _ := tr.take(context.Background(), none)
+	a()
+	b()
+}
+
+// A room that shrinks while two run hands the turn on only once one
+// runs, so a model started again with one slot is never asked by two.
+func TestTurnHandsOnOnlyWithinARoomThatShrank(t *testing.T) {
+	t.Parallel()
+	var room atomic.Int32
+	room.Store(2)
+	tr := turn{room: func() int { return int(room.Load()) }}
+	first, _ := tr.take(context.Background(), func(int) {})
+	second, _ := tr.take(context.Background(), func(int) {})
+	room.Store(1)
+	waits := make(chan struct{})
+	tr.waits = func() { close(waits) }
+	ran := make(chan func(), 1)
+	go func() {
+		g, err := tr.take(context.Background(), func(int) {})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		ran <- g
+	}()
+	<-waits
+	first()
+	tr.mu.Lock()
+	held := tr.held
+	tr.mu.Unlock()
+	if held != 1 || len(ran) != 0 {
+		t.Fatalf("with room for one, %d run and the third ran: %v", held, len(ran) != 0)
+	}
+	second()
+	(<-ran)()
 }
 
 // Each research compares its story to the stories of earlier briefs by

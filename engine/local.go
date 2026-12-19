@@ -241,11 +241,19 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		return "", nil, err
 	}
 	// A model that does not fit in the memory free now is not started:
-	// macOS would kill it while it loads, see freemem.go.
-	if err := e.roomForModel(m.Model, contextSize); err != nil {
+	// macOS would kill it while it loads, see freemem.go. One that fits
+	// only with one slot answers one ask at a time.
+	slots := 1
+	if !m.Embeddings {
+		slots = e.slots(m.Model, contextSize)
+		if slots > 1 && e.roomWith(m.Model, contextSize, slots) != nil {
+			slots = 1
+		}
+	}
+	if err := e.roomWith(m.Model, contextSize, slots); err != nil {
 		return "", nil, err
 	}
-	keep := e.promptCacheMiB(m.Model, contextSize)
+	keep := e.promptCacheWith(m.Model, contextSize, slots)
 	server, err := e.serverToRun(m.Server)
 	if err != nil {
 		return "", nil, err
@@ -255,14 +263,18 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		return "", nil, err
 	}
 	args := []string{"-m", m.Model, "--host", "127.0.0.1", "--port", itoa(port),
-		"-c", itoa(contextSize), "-ngl", "999",
-		// One ask at a time, with the whole context for it. It also keeps
-		// what one ask read for the next, so a search that follows a
-		// warm-up finds the start of its prompt already read. Left to
-		// itself the server makes four slots and a sliding window cache
-		// for each, which is memory nothing uses, and the memory a model
-		// is judged by assumes one. See windowSpare in language.go.
-		"-np", "1",
+		// A context of contextSize for each slot, in one cache they
+		// share, so one ask may still take the whole of it.
+		"-c", itoa(contextSize * slots), "-ngl", "999",
+		// As many asks at once as the machine has room for, see
+		// Machine.slots, two on Tim's Mac, so a second research or a Draft
+		// is answered beside a research rather than after each of its
+		// asks. Each slot keeps what its ask read for the next, so a
+		// search that follows a warm-up finds the start of its prompt
+		// already read. Left to itself the server makes four slots and a
+		// sliding window cache for each, which is memory nothing uses.
+		// See windowSpare in language.go.
+		"-np", itoa(slots), "--kv-unified",
 		// Level 4 is where llama.cpp says what it took from memory: the
 		// cache, the working buffers, and the checkpoints of the window it
 		// keeps in ordinary memory. Level 3, its own default, leaves all

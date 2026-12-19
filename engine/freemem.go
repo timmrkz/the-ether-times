@@ -47,9 +47,14 @@ func FreeMemory() int64 { return systemFreeMemory() }
 // modelNeeds is the memory a model takes started with a context of ctx
 // tokens: what the engine knows of it, or for a model it does not know
 // its file, which it takes at least.
-func modelNeeds(model string, ctx int) int64 {
+func modelNeeds(model string, ctx int) int64 { return modelNeedsWith(model, ctx, 1) }
+
+// modelNeedsWith is modelNeeds for a model that answers slots asks at
+// once, see Machine.slots. A model the engine does not know is started
+// with one.
+func modelNeedsWith(model string, ctx, slots int) int64 {
 	if m, ok := LanguageModelByName(filepath.Base(model)); ok {
-		return m.NeedsAt(ctx)
+		return m.needsWith(ctx, slots)
 	}
 	if info, err := os.Stat(model); err == nil {
 		return info.Size() + workingAllowance
@@ -60,10 +65,13 @@ func modelNeeds(model string, ctx int) int64 {
 // roomForModel says why a model cannot be started with a context of ctx
 // tokens in the memory that is free now, or nothing when it can, or when
 // the system does not say what is free.
-func (m *Machine) roomForModel(model string, ctx int) error {
+func (m *Machine) roomForModel(model string, ctx int) error { return m.roomWith(model, ctx, 1) }
+
+// roomWith is roomForModel for a model that answers slots asks at once.
+func (m *Machine) roomWith(model string, ctx, slots int) error {
 	// A model whose needs are not known is not checked, so the system is
 	// not asked what is free.
-	need := modelNeeds(model, ctx)
+	need := modelNeedsWith(model, ctx, slots)
 	if need <= 0 {
 		return nil
 	}
@@ -100,17 +108,61 @@ const promptCacheLeast = 2048
 // part of what a model is judged to need, see FitsIn, so the headroom
 // kept for the system and other programs is held here instead.
 func (m *Machine) promptCacheMiB(model string, ctx int) int {
+	return m.promptCacheWith(model, ctx, m.slots(model, ctx))
+}
+
+// promptCacheWith is promptCacheMiB for a model that answers slots asks
+// at once.
+func (m *Machine) promptCacheWith(model string, ctx, slots int) int {
 	known, ok := LanguageModelByName(filepath.Base(model))
 	total := m.machineMemory()
 	if !ok || total <= 0 {
 		return 0
 	}
-	spare := (total - known.NeedsAt(ctx) - memoryHeadroom) >> 20
+	spare := (total - known.needsWith(ctx, slots) - memoryHeadroom) >> 20
 	if spare < promptCacheLeast {
 		return 0
 	}
 	return int(min(spare, promptCacheMost))
 }
+
+// askSlots is the most asks the language model answers at once. Tim
+// chose two on 19 December 2026, after timing them on his M2 Max with
+// Gemma 4 26B A4B: two asks of research, each reading 3,000 tokens and
+// writing 700, took 24.2 s one after the other, in six runs, and 19.4 s
+// side by side, in four. Each slot wrote 52 tokens a second, 105
+// together, where one alone writes 58. Reading the prompt gained
+// nothing. So a line of stories waiting for research ends about a fifth
+// sooner, while the first of two ends later than it would alone. More
+// than two was not timed.
+const askSlots = 2
+
+// slots is how many asks the language model answers at once on this
+// machine, started with a context of ctx tokens for each: askSlots when
+// the machine has the memory for each slot's cache and checkpoints and
+// still keeps the least room for copies of earlier prompts, see
+// promptCacheLeast, since a prompt read again costs more than a second
+// slot gains, and one otherwise. A machine that does not say how much
+// memory it has, or a model the engine does not know, answers one at a
+// time, as both did before.
+func (m *Machine) slots(model string, ctx int) int {
+	known, ok := LanguageModelByName(filepath.Base(model))
+	total := m.machineMemory()
+	if !ok || total <= 0 {
+		return 1
+	}
+	for n := askSlots; n > 1; n-- {
+		if (total-known.needsWith(ctx, n)-memoryHeadroom)>>20 >= promptCacheLeast {
+			return n
+		}
+	}
+	return 1
+}
+
+// Slots is how many asks the language model in the file model answers
+// at once when it is loaded for the asks of every day, see warmContext,
+// so the app lets as many runs of research go at once, see Machine.slots.
+func (m *Machine) Slots(model string) int { return m.slots(model, warmContext) }
 
 // machineMemory is how much memory this machine has, in bytes, or zero
 // when it will not say, see Machine.total.

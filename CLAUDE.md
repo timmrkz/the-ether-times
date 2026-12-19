@@ -698,8 +698,9 @@ messages, pull request text, code comments and chat replies.
   pane, or S, reads further than the story's items, the note its first
   question, keeps what it found on the story and drafts it from that,
   taking it in the same way. A story taken into the brief with no drafts
-  is researched and drafted the same way by itself, one research at a
-  time, as the user asked on 15 December 2026, and Draft words it again
+  is researched and drafted the same way by itself, as the user asked on
+  15 December 2026, as many at once as the model answers asks, two on
+  the user's Mac, as they chose on 19 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back.
   Research says Researching to the end of its turn, its drafts too, on
