@@ -335,7 +335,7 @@ func TestUpdatesSayWhyTheyAreOff(t *testing.T) {
 		{cs.publicKey(), "/Users/tim/ethertimes/bin/ethertimes-app", "darwin", "not The Ether Times.app"},
 	} {
 		u := &updating{load: func() string { return "" }}
-		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{URL: cs.srv.URL}, c.exe, c.goos)
+		u.setUp(updater.New(quietHost{}), c.key, &updates.Source{Entries: cs.srv.URL + "/"}, c.exe, c.goos)
 		if !strings.Contains(u.state.Off, c.says) || u.u != nil {
 			t.Errorf("%s on %s with %q: off says %q", c.exe, c.goos, c.key, u.state.Off)
 		}
@@ -674,14 +674,14 @@ func TestTheRunningBuildIsCurrent(t *testing.T) {
 	}
 }
 
-// The list is written minutes after a build's own entry, and GitHub may
-// serve an older copy of it for a while after. Tim took main's newest
-// build from its entry and relaunched, and the list still named the build
-// before: the check failed, and Updates said it did not get through. A
-// list behind a build taken of this build's channel is no failure. The
+// GitHub may serve an older copy of an entry for a while after a new one
+// went up. Tim took main's newest build and relaunched, and the list of
+// that day still named the build before: the check failed, and Updates
+// said it did not get through. An entry behind a build taken of this
+// build's channel is no failure. The
 // build ready stays ready, and once relaunched the running build is the
 // newest. The older build is still never taken.
-func TestAListBehindTheBuildTakenIsNoFailure(t *testing.T) {
+func TestAnEntryBehindTheBuildTakenIsNoFailure(t *testing.T) {
 	cs := newChannelServer(t)
 	at := time.Date(2026, 12, 15, 22, 26, 50, 0, time.UTC)
 	cs.made = map[string]time.Time{"0.3.0-main.5": at, "0.3.0-main.4": at.Add(-7 * time.Minute)}
@@ -1203,12 +1203,12 @@ func TestAPickAsACheckEndsIsLookedFor(t *testing.T) {
 	}
 }
 
-// Check reads the channel list at once, even while a download is waited
-// for, so a channel made a moment ago is on the list. It waited for the
+// Check reads the entries at once, even while a download is waited for,
+// so a channel made a moment ago is on the list. It waited for the
 // check already running.
 //
 // On the real disk: an update is a program that is downloaded, kept and run.
-func TestCheckReadsTheListAtOnce(t *testing.T) {
+func TestCheckReadsTheEntriesAtOnce(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})
 	release := make(chan struct{})

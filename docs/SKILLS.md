@@ -86,7 +86,7 @@ or the doc of its part.
 | The skill says | Here it is |
 | --- | --- |
 | who can reach what | the user, anyone on the public repository, the dependencies, a model's answer, the APIs and feeds the sources are read from, the people whose posts they carry, the update feed, a page or program on the same Mac, see [Boundaries](ARCHITECTURE.md#boundaries) |
-| one reader per kind of input | `updates.Parse` and `ParseParts` for the feed and its parts, `SafeChild` for a path, each fuzzed, and from batch 1 on a reader for each API and feed, see Invariant 7 in [ARCHITECTURE.md](ARCHITECTURE.md#invariants) and Untrusted input in `CLAUDE.md` |
+| one reader per kind of input | `updates.ParseEntry` and `ParseParts` for a build's entry and its parts, `SafeChild` for a path, each fuzzed, and from batch 1 on a reader for each API and feed, see Invariant 7 in [ARCHITECTURE.md](ARCHITECTURE.md#invariants) and Untrusted input in `CLAUDE.md` |
 | a path judged by where it leads, at every entry point | `SafeChild` and `SafeChildIn` in `engine/fileio/path.go`, see Invariant 6 and Every path is checked against the app's folder in `CLAUDE.md` |
 | encode on the way out | `runes.Quote` and `runes.Scrub` in `engine/runes/`, and from batch 3 on the Markdown of a brief |
 | a fixed program from a known place | llama-server from `bin/`, built by `make` and checked against its sum |
