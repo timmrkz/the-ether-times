@@ -200,6 +200,9 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 		}); err != nil {
 			return err
 		}
+		if p.Posted != nil {
+			p.Posted(id)
+		}
 		replyTo = got
 	}
 	return nil

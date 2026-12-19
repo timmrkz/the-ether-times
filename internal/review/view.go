@@ -606,6 +606,47 @@ type Preview struct {
 	// Places are the places the brief goes out to, as Settings switches
 	// them, see store.PublishKit.
 	Places Places `json:"places"`
+	// Threads is how the brief's thread on each social network stands,
+	// once the email went out, see publish.Share.
+	Threads []PreviewThread `json:"threads"`
+}
+
+// PreviewThread is how the brief's thread on one network stands: each
+// post by its first line, the title of the brief or a story's
+// headline, and whether it is posted, why posting stopped, and whether
+// it is posting now, which the app fills in.
+type PreviewThread struct {
+	Network string        `json:"network"`
+	Posts   []PreviewPost `json:"posts"`
+	Failed  string        `json:"failed"`
+	Posting bool          `json:"posting"`
+}
+
+// PreviewPost is one post of a thread as the preview names it.
+type PreviewPost struct {
+	Line   string `json:"line"`
+	Posted bool   `json:"posted"`
+}
+
+// networkTitles are the networks as people name them.
+var networkTitles = map[string]string{store.PaidX: "X"}
+
+// threadsOf is how the threads of b stand, once the email is on its way
+// or out, when publish.Share posts them.
+func threadsOf(b *store.Brief) []PreviewThread {
+	threads := []PreviewThread{}
+	if b.Step != store.StepSent && b.Step != store.StepSending {
+		return threads
+	}
+	for _, t := range b.Threads {
+		pt := PreviewThread{Network: cmp.Or(networkTitles[t.Network], t.Network), Failed: t.Failed, Posts: []PreviewPost{}}
+		for _, p := range t.Posts {
+			line, _, _ := strings.Cut(p.Text, "\n")
+			pt.Posts = append(pt.Posts, PreviewPost{Line: line, Posted: p.ID != ""})
+		}
+		threads = append(threads, pt)
+	}
+	return threads
 }
 
 // EmailLink gives link back when it is a link of the brief's email as
@@ -654,7 +695,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b)}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -673,7 +714,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places}, nil
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b)}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

@@ -16,6 +16,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/x"
+	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 )
@@ -48,6 +49,9 @@ type xSigning struct {
 	poster *x.X
 	// background stands in for a goroutine in a test, see shareAfter.
 	background func(func())
+	// posting is the briefs whose threads are being posted now, see
+	// share.
+	posting map[string]bool
 }
 
 // waiting says whether a sign-in waits for X, and why the last failed.
@@ -221,10 +225,77 @@ func (s *EtherTimes) networks() []publish.Network {
 // posted by itself: one scheduled keeps its thread for Post again, by
 // hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
 func (s *EtherTimes) shareAfter(b istore.Brief) {
-	if b.Step == istore.StepScheduled || !slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() }) {
+	if b.Step == istore.StepScheduled || !unposted(b) {
 		return
 	}
-	s.background(func() { s.share(b.ID) })
+	s.startPosting(b.ID)
+}
+
+// unposted says whether a thread of b still has a post to make.
+func unposted(b istore.Brief) bool {
+	return slices.ContainsFunc(b.Threads, func(t istore.Thread) bool { return !t.Posted() })
+}
+
+// PostAgain posts what is left of the threads of the brief shown, once
+// its email is on its way or out: a thread that stopped, or one of a
+// brief scheduled, which is never posted by itself. Each post is posted
+// once, see publish.Share. It gives the preview at once, saying it is
+// posting, and the window is told each post as it goes.
+func (s *EtherTimes) PostAgain() (review.Preview, error) {
+	id := s.shown()
+	if id == "" {
+		return review.Preview{}, errors.New("there is no brief yet")
+	}
+	b, err := s.store.data.Brief(id)
+	if err != nil {
+		return review.Preview{}, err
+	}
+	if b.Step != istore.StepSent && b.Step != istore.StepSending {
+		return review.Preview{}, errors.New("the brief's thread is posted once its email went out")
+	}
+	if !unposted(b) {
+		return review.Preview{}, errors.New("every post of the brief's thread is out")
+	}
+	s.startPosting(id)
+	return s.previewOf(id)
+}
+
+// startPosting marks the brief id as posting and posts its threads in the
+// background, unless they are posting already.
+func (s *EtherTimes) startPosting(id string) {
+	s.xSign.mu.Lock()
+	if s.xSign.posting[id] {
+		s.xSign.mu.Unlock()
+		return
+	}
+	if s.xSign.posting == nil {
+		s.xSign.posting = map[string]bool{}
+	}
+	s.xSign.posting[id] = true
+	s.xSign.mu.Unlock()
+	s.background(func() { s.share(id) })
+}
+
+// posting says whether the threads of the brief id are being posted.
+func (s *EtherTimes) posting(id string) bool {
+	s.xSign.mu.Lock()
+	defer s.xSign.mu.Unlock()
+	return s.xSign.posting[id]
+}
+
+// previewOf is the preview of the brief id, its threads saying whether
+// they are posting now.
+func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
+	p, err := s.review.Preview(id)
+	if err != nil {
+		return p, err
+	}
+	if s.posting(id) {
+		for i := range p.Threads {
+			p.Threads[i].Posting = slices.ContainsFunc(p.Threads[i].Posts, func(post review.PreviewPost) bool { return !post.Posted })
+		}
+	}
+	return p, nil
 }
 
 // background runs fn on a goroutine of its own, or as a test hands it.
@@ -237,12 +308,16 @@ func (s *EtherTimes) background(fn func()) {
 }
 
 // share posts the threads of the brief id, behind a recover, since it
-// reaches out to the web.
+// reaches out to the web, and then tells the window how they stand.
 func (s *EtherTimes) share(id string) {
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("posting the brief's thread stopped unexpectedly: %v", v)
 		}
+		s.xSign.mu.Lock()
+		delete(s.xSign.posting, id)
+		s.xSign.mu.Unlock()
+		s.previewChanged(id)
 	}()
 	b, err := s.publisher().Share(context.Background(), id)
 	switch {
