@@ -681,6 +681,25 @@
     display: flex;
     min-height: 0;
     min-width: 0;
+    /* How the story's pane shares the room beside the rail with the list.
+       Beside the list it takes its --share, as long as the list keeps
+       --least, the room its head needs: the date with its arrows, a
+       search with room for a few words, Collect and Preview. On a window
+       narrower than that, --at, the pane stops taking room from the list
+       and lies over it, as wide as it was there, as Speaker Trail's
+       People does and as Tim asked on 19 December 2026, and over the
+       whole of it once the window is narrower than the pane. --beside is
+       1 while it stands beside the list and 0 while it lies over it. */
+    --room: calc(100dvw - var(--rail));
+    --least: 40em;
+    --at: calc(var(--least) / (1 - var(--share)));
+    --beside: max(0, sign(var(--room) - var(--at)));
+    --pane-w: round(down, min(var(--room), max(var(--room) * var(--share), var(--at) * var(--share))), 1px);
+  }
+
+  /* Beside the story the list keeps clear of it. */
+  .today.open .list {
+    margin-right: calc(var(--pane-w) * var(--beside));
   }
 
   .list {
@@ -1087,15 +1106,18 @@
     mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
   }
 
-  /* The story beside the list takes its share of the room beside the
-     rail, rounded down to a whole pixel, see CLAUDE.md. What is in it
-     reads the pane's width, not the window's, to lay itself out: its
-     acts and its drafts, see Story and Drafts. */
+  /* The story stands at the right, --pane-w wide, rounded down to a
+     whole pixel, see CLAUDE.md, beside the list or over it, see .today.
+     What is in it reads the pane's width, not the window's, to lay
+     itself out: its acts and its drafts, see Story and Drafts. */
   .pane {
     container: pane / inline-size;
-    position: relative;
-    flex: none;
-    width: round(down, calc((100dvw - var(--rail)) * var(--share)), 1px);
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: var(--pane-w);
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -1143,25 +1165,11 @@
     font-weight: 600;
   }
 
-  /* In a window too narrow for both, the story lies over the list,
-     the whole width, and the cross takes it away again. */
-  @media (max-width: 760px) {
-    .pane {
-      position: absolute;
-      inset: 0;
-      width: auto;
-      z-index: 2;
-    }
-
-    .edge {
-      display: none;
-    }
-
-  }
-
   /* The edge to drag, as the mockup draws it: a grip in the middle of the
-     line, and while it is held the share it stands at. */
+     line, and while it is held the share it stands at. Over the list
+     there is no share to drag, so it is gone, as in Speaker Trail. */
   .edge {
+    scale: var(--beside);
     position: absolute;
     z-index: 3;
     top: 0;

@@ -1285,6 +1285,44 @@ try {
   await page.keyboard.press("Home");
   await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
 
+  say("On a window too narrow for the list's head beside the story, the story stops taking room from the list and lies over it, as wide as it was where the list reached the least it needs, with no edge to drag, and over the whole of the room on a window narrower than that, as Speaker Trail's People does and as Tim asked on 19 December 2026. On a wide window it stands beside the list again");
+  // Where the list and the pane stand, and whether the list's head ends
+  // inside the list, the edge can be grabbed, and the pane lies on whole
+  // pixels.
+  const sharing = () =>
+    page.evaluate(() => {
+      const list = document.querySelector(".today .list").getBoundingClientRect();
+      const pane = document.querySelector(".today .pane").getBoundingClientRect();
+      const room = document.querySelector(".today").getBoundingClientRect();
+      const acts = [...document.querySelectorAll(".today .list .bar button")].map((b) => b.getBoundingClientRect().right);
+      const grip = document.querySelector(".pane .edge").getBoundingClientRect();
+      return { list: list.width, pane: pane.width, paneLeft: pane.left, listRight: list.right, room: room.width, roomRight: room.right, head: Math.max(...acts) - list.right, grip: grip.width, whole: Number.isInteger(pane.width) && Number.isInteger(pane.left) };
+    });
+  const roomy = page.viewportSize();
+  let shared = await sharing();
+  expect(shared.listRight <= shared.paneLeft && shared.head <= 0 && shared.grip > 0, `on a wide window the story does not stand beside the list: ${JSON.stringify(shared)}`);
+  await page.setViewportSize({ width: 900, height: roomy.height });
+  await settled();
+  shared = await sharing();
+  expect(shared.list === shared.room && shared.paneLeft < shared.listRight, `at 900 px the story does not lie over the list: ${JSON.stringify(shared)}`);
+  expect(shared.pane < shared.room && shared.whole && shared.roomRight - shared.paneLeft === shared.pane, `at 900 px the story is not at the right on whole pixels: ${JSON.stringify(shared)}`);
+  expect(shared.grip === 0, `at 900 px the story's edge can still be dragged: ${JSON.stringify(shared)}`);
+  // Over the list it keeps one width as the window narrows, the width it
+  // had where it stopped standing beside the list.
+  const overWidth = shared.pane;
+  await page.setViewportSize({ width: 700, height: roomy.height });
+  await settled();
+  shared = await sharing();
+  expect(shared.pane === overWidth && shared.list === shared.room, `at 700 px the story is ${shared.pane} px wide over a list of ${shared.list}, not the ${overWidth} px it had at 900 px`);
+  await page.setViewportSize({ width: 390, height: roomy.height });
+  await settled();
+  shared = await sharing();
+  expect(shared.pane === shared.room, `at 390 px the story covers ${shared.pane} of ${shared.room} px`);
+  await page.setViewportSize(roomy);
+  await settled();
+  shared = await sharing();
+  expect(shared.listRight <= shared.paneLeft && shared.grip > 0, `back on a wide window the story does not stand beside the list: ${JSON.stringify(shared)}`);
+
   say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
