@@ -238,9 +238,13 @@
     color: var(--muted);
   }
 
+  /* Three tiles to a row in the page at its widest, and fewer as the
+     window narrows, so a name is cut short at most at its end and a key
+     never runs over the next tile. 20em holds the longest name beside
+     its key. */
   .tiles {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20em), 1fr));
     gap: var(--gap);
   }
 

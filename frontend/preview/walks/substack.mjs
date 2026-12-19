@@ -53,6 +53,41 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.mouse.move(700, 300);
+  say("In the narrowest window, the tiles of Publish to and of the shortcuts stack, and a model's list goes under its name, so nothing runs under or past anything");
+  await page.getByRole("switch", { name: "Publish to Substack", exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await settled();
+  const squeezed = await page.evaluate(() => {
+    const out = [];
+    const inside = (a, b) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+    for (const tile of document.querySelectorAll(".places .place")) {
+      const box = tile.getBoundingClientRect();
+      const name = tile.querySelector(".head").getBoundingClientRect();
+      const turn = tile.querySelector('[role="switch"]').getBoundingClientRect();
+      if (name.right > turn.left) out.push(`${tile.textContent.trim().slice(0, 12)}: its name runs under its switch`);
+      for (const line of tile.querySelectorAll(".small")) if (!inside(line.getBoundingClientRect(), box) || line.scrollWidth > line.clientWidth) out.push(`${line.textContent}: past its tile`);
+      const field = tile.querySelector("input.line");
+      if (field) {
+        const cs = getComputedStyle(field);
+        const pen = document.createElement("canvas").getContext("2d");
+        pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (pen.measureText(field.value || field.placeholder).width > room) out.push(`${field.placeholder}: cut short`);
+      }
+    }
+    for (const tile of document.querySelectorAll(".tiles .tile")) {
+      const box = tile.getBoundingClientRect();
+      for (const keys of tile.querySelectorAll(".caps")) if (!inside(keys.getBoundingClientRect(), box)) out.push(`${tile.textContent.trim()}: its key runs past its tile`);
+    }
+    for (const card of document.querySelectorAll(".card")) {
+      const list = card.querySelector(".item > button.pick");
+      if (list && !inside(list.getBoundingClientRect(), card.getBoundingClientRect())) out.push(`${card.querySelector(".head")?.textContent}: its list runs past its card`);
+    }
+    return out;
+  });
+  expect(squeezed.length === 0, `squeezed at 390 wide: ${squeezed.join(", ")}`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settled();
   say("A search for Substack in Settings shows its tile under Publish to, and only that tile");
   const searchField = page.getByRole("textbox", { name: "Search settings", exact: true });
   await searchField.fill("substack");

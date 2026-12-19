@@ -1129,12 +1129,21 @@
     margin: 1px 1px 0 0;
   }
 
-  /* The places Publish sends to, a tile each, two to a row, like the
-     tiles of the shortcuts. A place switched off is drawn in outline. */
+  /* The places Publish sends to, a tile each, two to a row where two
+     fit whole and one to a row where they do not, however many places
+     there are. A column is never under half the row, so never three, and
+     never under the 22em a tile's words need, so a narrow window stacks
+     them rather than squeezing a word to a line. A tile left alone on
+     its row takes the whole row, so no strip of nothing sits beside it.
+     A place switched off is drawn in outline. */
   .places {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 22em), calc((100% - var(--gap)) / 2)), 1fr));
     gap: var(--gap);
+  }
+
+  .place:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .place {
@@ -1160,13 +1169,17 @@
     gap: 8px;
   }
 
+  /* The name keeps its words whole, so it never runs under its switch. */
   .place .head {
     position: relative;
+    flex: none;
     font-weight: 600;
   }
 
+  /* An account's name is one long word, broken rather than spilling. */
   .place .small {
     font-size: var(--size-s);
+    overflow-wrap: anywhere;
   }
 
   .place input.line {

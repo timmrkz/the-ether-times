@@ -152,6 +152,26 @@
     flex: none;
   }
 
+  /* The card is measured, not the window, since the page has a width of
+     its own. */
+  .card {
+    container: model / inline-size;
+  }
+
+  /* Where the list would leave the name a word to a line, it goes under
+     the words on a row of its own, as wide as they are: past the mark's
+     24px and the row's 12px gap, from app.css. */
+  @container model (width < 36em) {
+    .item {
+      flex-wrap: wrap;
+    }
+
+    .card .item :global(button.pick) {
+      flex: 1 0 calc(100% - 24px - 12px);
+      margin-left: calc(24px + 12px);
+    }
+  }
+
   /* A line under a name is one line. It is cut short rather than
      wrapped, because a line that wraps when a
      button arrives beside it moves the card. */
