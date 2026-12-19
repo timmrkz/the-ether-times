@@ -426,6 +426,44 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 	}
 }
 
+// In the mode from GitHub, GitHub's build of the very commit a build made
+// here was made of takes its place: the same code, signed with the
+// Developer ID, so macOS keeps the app's permissions. Tim switched back
+// from Build on this Mac on 19 December 2026 and was told Up to date. A
+// build of the same commit that came from GitHub is the one running, and
+// is not downloaded again.
+func TestGitHubsBuildOfTheCommitMadeHereTakesItsPlace(t *testing.T) {
+	const version = "0.4.0-main.abc1234"
+	for _, c := range []struct {
+		name  string
+		here  bool
+		taken bool
+	}{
+		{"made here", true, true},
+		{"from GitHub", false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", version, "main"})
+			u, _ := testUpdatingAs(t, cs, "main", "", version)
+			// GitHub's API names no newer commit: the build of the one
+			// running is taken all the same.
+			u.github = &fakeGitHub{pulls: cs, newest: ""}
+			u.after = never
+			u.state.Commit, u.state.Here = "abc1234"+pushed[7:], c.here
+			cleanStaged(t, u)
+			u.checkNow()
+			s := u.State()
+			if c.taken && (s.Phase != "ready" || s.Next != version) {
+				t.Errorf("GitHub's build of the commit made here was not taken: %+v", s)
+			}
+			if !c.taken && (s.Phase != "current" || u.staged() != "") {
+				t.Errorf("the build running was downloaded again: %+v, staged %q", s, u.staged())
+			}
+		})
+	}
+}
+
 func TestTwoCommitsAreOneWhenEitherIsShortened(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
