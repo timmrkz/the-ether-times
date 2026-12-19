@@ -106,7 +106,7 @@ func (s *Source) fetchOf(sum string, from from, total int64) *fetching {
 			}
 		}
 		if err == nil && !k.whole() {
-			err = errors.New("the build did not arrive as the channel list says it is")
+			err = errors.New("the build did not arrive as its entry says it is")
 		}
 		if kerr := k.done(err == nil); err == nil {
 			err = kerr
@@ -135,7 +135,7 @@ func (s *Source) fetchParts(ctx context.Context, from from, sum string, total in
 		}
 		done, err := s.assemble(ctx, from.parts, sum, total, cheaper, k, f.downloaded)
 		if err == nil && !k.whole() {
-			err = errors.New("the build put together from its parts is not the build the list says")
+			err = errors.New("the build put together from its parts is not the build its entry says")
 		}
 		return done, err
 	}
@@ -162,7 +162,7 @@ func (s *Source) fetchParts(ctx context.Context, from from, sum string, total in
 		err = s.unpackWhole(ctx, from.packed, from.packedSize, total, k, func(got int64) { f.downloaded(got, from.packedSize) })
 	}
 	if err == nil && !k.whole() {
-		err = errors.New("the packed zip unpacks to another build than the list says")
+		err = errors.New("the packed zip unpacks to another build than its entry says")
 	}
 	if err == nil {
 		s.tell(Pieced{Packed: from.packedSize, Err: partsErr})
@@ -259,7 +259,7 @@ func (ws writerSink) write(b []byte) error {
 	return err
 }
 
-// stream downloads a build to dst, and refuses more bytes than the list
+// stream downloads a build to dst, and refuses more bytes than the entry
 // said there would be, so a server that never stops sending fills nothing.
 // It asks the context after every part, because a cancel only reaches the
 // transport on its way, and the parts the socket already holds still read:
@@ -306,7 +306,7 @@ func (s *Source) stream(ctx context.Context, where string, total int64, dst sink
 		if n > 0 {
 			watch.Reset(fetchQuiet)
 			if written+int64(n) > total {
-				return errors.New("the build is larger than the channel list says")
+				return errors.New("the build is larger than its entry says")
 			}
 			if err := dst.write(buf[:n]); err != nil {
 				return err

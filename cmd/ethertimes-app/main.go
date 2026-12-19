@@ -390,7 +390,7 @@ func (s *EtherTimes) idle() (func(), bool) { return func() {}, true }
 
 // Updates says which build is running, which channel it follows and how far
 // a newer build has come. See docs/UPDATES.md.
-// Asking also reads the channel list, at most once a minute, so the
+// Asking also reads the entries of the channels, at most once a minute, so the
 // settings can offer the channels before the app has looked by itself.
 func (s *EtherTimes) Updates() UpdateState {
 	s.updates.saidStarted()
@@ -406,7 +406,7 @@ func (s *EtherTimes) FollowChannel(channel string) error { return s.updates.Foll
 // or "build", made on this Mac from the channel's newest commit.
 func (s *EtherTimes) SetUpdateMode(mode string) error { return s.updates.SetMode(mode) }
 
-// CheckForUpdates reads the channel list again and looks for a newer build
+// CheckForUpdates reads the entries again and looks for a newer build
 // now, and downloads it.
 func (s *EtherTimes) CheckForUpdates() { go s.updates.checkNow() }
 

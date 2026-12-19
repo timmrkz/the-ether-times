@@ -109,9 +109,6 @@ func TestTheBuildsAreReadFromTheirEntries(t *testing.T) {
 	if !slices.Equal(seen, []string{"main", "pr-20"}) {
 		t.Errorf("listed %v, want main and pr-20: pr-21 has no build, pr-22's entry is no build", seen)
 	}
-	if n := r.asks("/channels.json") + r.asks("/channels-a.json") + r.asks("/channels-b.json"); n != 0 {
-		t.Errorf("the channel list was read %d times", n)
-	}
 
 	// A followed channel with no build yet offers nothing.
 	src.Picked = func() string { return "pr-21" }
@@ -234,24 +231,36 @@ func TestAnEntryIsABuildOfItsChannel(t *testing.T) {
 	if _, err := ParseEntry(data, "pr-21"); err == nil {
 		t.Error("the entry of pr-20 was taken as pr-21's")
 	}
-	if _, err := ParseEntry(append(data, make([]byte, MaxList)...), "pr-20"); err == nil || !strings.Contains(err.Error(), "too large") {
-		t.Errorf("an entry larger than a list was read: %v", err)
+	if _, err := ParseEntry(append(data, make([]byte, MaxRead)...), "pr-20"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("an entry larger than MaxRead was read: %v", err)
 	}
 }
 
+// FuzzParseEntry holds the one reader of what the update feed says to
+// its promise: whatever it takes is a build of the channel asked for,
+// whose stored zip has sizes it can have, and which Wails' updater can
+// be handed.
 func FuzzParseEntry(f *testing.F) {
-	f.Add([]byte(`{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+strings.Repeat("A", 86)+`=="}`), "main")
+	sig := b64(make([]byte, 64))
+	f.Add([]byte(`{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+sig+`"}`), "main")
 	f.Add([]byte(`{"channel":"pr-3"}`), "pr-3")
 	f.Add([]byte(`{}`), "main")
+	f.Add([]byte(`{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","stored":{"size":12,"sha256":"`+strings.Repeat("b", 64)+`","signature":"`+sig+`","claim":"`+sig+`","packedSize":4},"size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+sig+`"}`), "main")
+	f.Add([]byte(`{"channel":"main","name":"main","version":"0.3.0-main.1","commit":"abc1234","url":"https://example.com/a.zip","stored":{"size":12,"sha256":"`+strings.Repeat("b", 64)+`","signature":"!!","claim":"","packedSize":4},"size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+sig+`"}`), "main")
+	f.Add([]byte(`{"channel":"pr-3","name":"#3","version":"0.3.0-pr3.abc1234","commit":"abc1234","url":"https://example.com/a.zip","size":10,"sha256":"`+strings.Repeat("a", 64)+`","signature":"`+sig+`","made":"2026-12-19T12:00:00Z","order":"`+sig+`"}`), "pr-3")
 	f.Fuzz(func(t *testing.T, data []byte, channel string) {
 		b, err := ParseEntry(data, channel)
 		if err != nil {
 			return
 		}
-		// Whatever was taken is a build of the channel asked for, which
-		// a build that passes its own check names.
-		if b.Channel != channel || b.Check() != nil {
-			t.Fatalf("took %+v as the entry of %q", b, channel)
+		if b.Channel != channel {
+			t.Fatalf("took the entry of %q as %q's", b.Channel, channel)
+		}
+		if st := b.Stored; st != nil && (st.PackedSize <= 0 || st.PackedSize > packedBound(st.Size) || st.Size <= 0 || st.Size > MaxBuild) {
+			t.Fatalf("kept a stored zip of %d bytes, %d packed", st.Size, st.PackedSize)
+		}
+		if _, err := Release(b); err != nil {
+			t.Fatal(err)
 		}
 	})
 }

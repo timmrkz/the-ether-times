@@ -486,7 +486,7 @@ func TestABuildOfferedAsAnotherIsRefused(t *testing.T) {
 	if err == nil || rel != nil {
 		t.Fatalf("a pull request's build was offered as main: %v, %v", rel, err)
 	}
-	if !strings.Contains(err.Error(), "not signed as what the channel list says") {
+	if !strings.Contains(err.Error(), "not signed as what its entry says") {
 		t.Errorf("refused for another reason: %v", err)
 	}
 	if s.zips.Load() != 0 {

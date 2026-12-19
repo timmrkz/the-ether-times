@@ -14,7 +14,7 @@ import (
 
 // The builds already downloaded are kept, so picking a channel again, after
 // a look at another, has its build at once rather than downloading it a
-// second time. Each is kept under its SHA-256, the one the channel list
+// second time. Each is kept under its SHA-256, the one its entry
 // gives it, in a folder of the app's own among the user's caches.
 //
 // A kept build is only ever used when its bytes still hash to that SHA-256,
@@ -22,7 +22,7 @@ import (
 // and signature, the same as a download. So a file changed on disk is never
 // installed: it is removed, and the build is downloaded.
 //
-// Every time the list is read, whatever it no longer names is removed: the
+// Every time every entry is read, whatever no entry names is removed: the
 // build of a pull request that was merged or closed, and a build a newer
 // push has replaced. Nothing is kept for a channel that has gone.
 

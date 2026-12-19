@@ -656,7 +656,9 @@ being built, or failed, and its first build comes in by itself. The
 publish workflow deletes an entry before it uploads the new one, since
 GitHub cannot replace a file in one step, so a look that finds no entry
 of a channel it read a build of the look before keeps that build, and so
-does one whose entry could not be read. The entry of the channel
+does one whose entry could not be read. A pull request no longer open is
+the exception: its entry is gone for good, so its build is not kept,
+followed or not. The entry of the channel
 followed with no build kept has to be read, or the look fails, since
 what is installed is decided by it. The cache keeps the builds of the
 channels there are, and is pruned only after a look that read every
@@ -1139,8 +1141,8 @@ The signature is Ed25519 over the SHA-256 of the zip, which is what Wails'
 updater checks, the claim is Ed25519 over the entry's channel, version,
 commit, size and checksum, and the order is Ed25519 over the claim and
 when the build was made. The app checks the last two itself. Sparkle signs the file itself, so a Sparkle appcast and
-this list could never have shared a signature, and the list is a small
-JSON file of our own rather than an appcast.
+these entries could never have shared a signature, and an entry is a
+small JSON file of our own rather than an appcast.
 
 Still to come, in the order they are needed:
 
@@ -1157,12 +1159,12 @@ Still to come, in the order they are needed:
 - **Installing when the app quits, tried on the Mac.** Built, see below,
   and not yet seen working on the user's Mac.
 - **Customers.** The stable channel, Apple's signing and notarisation, the
-  release key, and a release build that knows no channel list.
+  release key, and a release build that knows no entries of pull requests.
 
 ## Decisions
 
 1. **The mechanism**: decided. Wails' updater, drawn by our own
-   interface, with a channel list of our own.
+   interface, with an entry of our own for each channel.
 2. **Where builds live**: this repository's releases, which are public
    like the code.
 3. **The channels**: main, a branch or a pull request, picked on the

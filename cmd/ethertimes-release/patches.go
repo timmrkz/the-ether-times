@@ -227,7 +227,7 @@ func readBases(names []string, from string, client *http.Client, most int, log i
 			fmt.Fprintf(log, "::warning::%q is no parts file of a build, so it is not patched against\n", name)
 			continue
 		}
-		data, err := b.get(name, updates.MaxList)
+		data, err := b.get(name, updates.MaxRead)
 		var p updates.Parts
 		if err == nil {
 			err = json.Unmarshal(data, &p)

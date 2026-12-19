@@ -205,13 +205,17 @@ func TestKeptBuildsGoWhenNoEntryNamesThem(t *testing.T) {
 		t.Errorf("while both are listed, kept %v", names)
 	}
 
-	// Pull request 30 is merged, main has a newer build, and main is
-	// followed again. A pull request still followed keeps its build, see
-	// TestAnEntryBeingReplacedKeepsItsBuild.
+	// Pull request 30 is merged, and main has a newer build. Pull request
+	// 30 is still followed, and its build goes all the same: an entry
+	// missing of a pull request no longer open is gone for good, not
+	// being replaced, see TestAnEntryBeingReplacedKeepsItsBuild.
 	s.list = listJSON(t, build(t, key, "main", "0.3.0-main.0a1b2c3", srv.URL+"/dev/main.zip", appZip(t, "newer main")))
-	picked = "main"
-	if _, err := src.Fetch(context.Background()); err != nil {
+	list, err := src.Fetch(context.Background())
+	if err != nil {
 		t.Fatal(err)
+	}
+	if b, ok := list.Follow(picked, ""); ok {
+		t.Errorf("the merged pull request still offers %s", b.Version)
 	}
 	if left, _ := os.ReadDir(src.Cache); len(left) != 0 {
 		t.Errorf("kept %v after no entry named them", left)

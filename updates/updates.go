@@ -1,20 +1,21 @@
 // Package updates is how the app finds, checks and fetches a newer build of
 // itself. The swap is Wails' updater's, pkg/updater: this package is the
-// source it reads from, the channel list, and the signing the build
-// workflow does on the other end. See docs/UPDATES.md.
+// source it reads from, the entries of the channels, and the signing the
+// build workflow does on the other end. See docs/UPDATES.md.
 //
 // A channel is main or one pull request. The build workflow publishes each
-// channel's newest build of the app as a zip, and one small public file,
-// the channel list, says for every channel which build that is, where it
-// is, and its checksum and signature. The app fetches that one file.
-// This package never asks GitHub's API, updates/github does.
+// channel's newest build of the app as a zip, and one small public file
+// beside it, the channel's entry, says which build that is, where it is,
+// and its checksum and signature. The app fetches the entry of each
+// channel it names. This package never asks GitHub's API, updates/github
+// does.
 //
-// The channel list is untrusted: anybody on the way could change it. What
-// makes a build safe to install is the signature, made with a key only the
-// build workflow holds, over the SHA-256 of the zip. The public half is
-// built into the app and Wails' updater checks it before anything is
-// unpacked, so a list that points somewhere else can only point at a file
-// that fails.
+// An entry is untrusted: anybody on the way could change it. What makes a
+// build safe to install is the signature, made with a key only the build
+// workflow holds, over the SHA-256 of the zip. The public half is built
+// into the app and Wails' updater checks it before anything is unpacked,
+// so an entry that points somewhere else can only point at a file that
+// fails.
 package updates
 
 import (
@@ -49,9 +50,9 @@ func CommitURL(commit string) string {
 	return Repository + "/commit/" + commit
 }
 
-// MaxList is the most an entry or a parts file read whole may weigh. An
-// entry is a few hundred bytes, so this is room to spare.
-const MaxList = 1 << 20
+// MaxRead is the most a file read whole, an entry or a parts file, may
+// weigh. An entry is a few hundred bytes, so this is room to spare.
+const MaxRead = 1 << 20
 
 // MaxBuild is the most a build may weigh. The app with ffmpeg, llama-server
 // and the speech libraries in it is a few hundred megabytes.
@@ -145,9 +146,9 @@ var (
 // ValidChannel says whether a name is one a channel can have.
 func ValidChannel(channel string) bool { return channelPattern.MatchString(channel) }
 
-// Check says what is wrong with a build as the list describes it, or nil.
+// Check says what is wrong with a build as its entry describes it, or nil.
 // It says nothing about whether the zip is really ours: that is the
-// signature's job, and it is checked against the file, not the list.
+// signature's job, and it is checked against the file, not the entry.
 func (b Build) Check() error {
 	if !channelPattern.MatchString(b.Channel) {
 		return fmt.Errorf("the channel %q is not main or a pull request", b.Channel)
@@ -195,7 +196,7 @@ func isSignature(text string) bool {
 // untrusted, and its claim is checked before it is installed, see
 // Source.Check.
 func ParseEntry(data []byte, channel string) (Build, error) {
-	if len(data) > MaxList {
+	if len(data) > MaxRead {
 		return Build{}, fmt.Errorf("the entry of %s is too large", channel)
 	}
 	var b Build
@@ -293,7 +294,7 @@ func VerifyClaim(public ed25519.PublicKey, b Build) error {
 	}
 	sig, err := base64.StdEncoding.DecodeString(b.Claim)
 	if err != nil || !ed25519.Verify(public, ClaimMessage(b), sig) {
-		return fmt.Errorf("the build of %s is not signed as what the channel list says it is, "+
+		return fmt.Errorf("the build of %s is not signed as what its entry says it is, "+
 			"so it is not installed", b.Channel)
 	}
 	return nil
@@ -324,7 +325,7 @@ func VerifyOrder(public ed25519.PublicKey, b Build) error {
 	}
 	sig, err := base64.StdEncoding.DecodeString(b.Order)
 	if err != nil || !ed25519.Verify(public, OrderMessage(b), sig) {
-		return fmt.Errorf("the build of %s is not signed as made when the channel list says, "+
+		return fmt.Errorf("the build of %s is not signed as made when its entry says, "+
 			"so it is not installed", b.Channel)
 	}
 	return nil

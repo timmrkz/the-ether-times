@@ -1414,7 +1414,7 @@ func (c *updating) download(ctx context.Context, rel *updater.Release) (*updater
 }
 
 // offer is what an updater of one build reads from: the build the check
-// found, its claim already checked, downloaded through the channel list's
+// found, its claim already checked, downloaded through the entries'
 // source, cache and all.
 type offer struct {
 	src *updates.Source
@@ -1677,7 +1677,7 @@ func updateProblem(err error, downloading bool) string {
 			return "The download broke off. Check your internet connection."
 		}
 		return "Could not reach GitHub. Check your internet connection."
-	case has("signed with", "not signed", "signature", "claim", "checksum", "digest mismatch", "did not arrive as the channel list says"):
+	case has("signed with", "not signed", "signature", "claim", "checksum", "digest mismatch", "did not arrive as its entry says"):
 		return "The new build could not be verified, so it was not used."
 	case has("no space left", "disk full", "disk quota"):
 		return "The new build could not be saved. Check that the disk has room."

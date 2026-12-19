@@ -74,7 +74,7 @@ func PartsURL(zipURL string) string { return PartsName(zipURL) }
 // ParseParts reads the parts of the zip with this size and SHA-256, and
 // refuses parts that cannot make it.
 func ParseParts(data []byte, size int64, sum string) (Parts, error) {
-	if len(data) > MaxList {
+	if len(data) > MaxRead {
 		return Parts{}, errors.New("the parts are too large")
 	}
 	var p Parts

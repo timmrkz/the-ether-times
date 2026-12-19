@@ -20,7 +20,7 @@ import (
 )
 
 // Source is what Wails' updater reads releases from. It reads each
-// channel's own entry, or the channel list a build before it read, and
+// channel's own entry, and
 // offers the build of the channel being followed whenever that
 // build is not the one running, newer or not. Moving from one pull request
 // to another is a step sideways rather than up, and a channel's version
@@ -109,7 +109,9 @@ func (s *Source) Fetch(ctx context.Context) (List, error) {
 // look before read a build of it: the publish workflow deletes an entry
 // before it uploads the new one, as GitHub cannot replace a file in one
 // step, and a look in that moment keeps the build it had. So does one
-// whose entry could not be read. The entry of the channel followed with
+// whose entry could not be read. A channel followed that the app's
+// channels, read whole, no longer name has ended: its entry missing is
+// gone for good, and its build is not kept. The entry of the channel followed with
 // no build kept has to be read, or the look fails, since what is
 // installed is decided by it. A look that kept a build, or read no entry
 // of a channel, leaves the cache as it is, since its list does not say
@@ -120,6 +122,10 @@ func (s *Source) fetchEntries(ctx context.Context) (List, error) {
 	if s.Channels != nil {
 		chans, all = s.Channels()
 	}
+	// Whether the app knows every channel there is, and which they are,
+	// before the one followed is added: a followed pull request that is
+	// not among them has ended, and its entry is gone for good.
+	known, named := all, slices.Clone(chans)
 	picked := ""
 	if s.Picked != nil {
 		picked = s.Picked()
@@ -143,15 +149,20 @@ func (s *Source) fetchEntries(ctx context.Context) (List, error) {
 	var list List
 	for i, ch := range chans {
 		var status *statusError
+		missing := errors.As(errs[i], &status) && status.code == http.StatusNotFound
 		had, ok := s.had[ch]
+		// An entry missing of a channel that ended is gone for good, not
+		// being replaced, so its build is not kept and the cache can let
+		// it go.
+		ended := missing && known && !slices.Contains(named, ch)
 		switch {
 		case errs[i] == nil:
 			list.Channels = append(list.Channels, builds[i])
-		case ok:
+		case ok && !ended:
 			list.Channels = append(list.Channels, had)
 			all = false
-		case errors.As(errs[i], &status) && status.code == http.StatusNotFound:
-			// No build of it yet.
+		case missing:
+			// No build of it yet, or none any more.
 		case ch == wanted:
 			s.hadMu.Unlock()
 			return List{}, errs[i]
@@ -183,7 +194,7 @@ func (s *Source) entry(ctx context.Context, channel string) (Build, error) {
 }
 
 // read reads a file of the release, an entry or a parts file, no more
-// than MaxList of it, so a reader can tell one that is too large.
+// than MaxRead of it, so a reader can tell one that is too large.
 func (s *Source) read(ctx context.Context, addr string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -200,7 +211,7 @@ func (s *Source) read(ctx context.Context, addr string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, &statusError{code: resp.StatusCode, status: resp.Status}
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxList+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxRead+1))
 	if err != nil {
 		return nil, fmt.Errorf("the list of builds could not be read: %w", err)
 	}

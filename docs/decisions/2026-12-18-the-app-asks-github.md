@@ -123,7 +123,7 @@ which pull requests are open, the list says only which channels have a
 signed build, and each build's signed entry is already a file of its
 own on the release, `channel-<channel>.json`, uploaded with its build.
 The app reads the entry of the channel it follows from that file today,
-see `Source.fresher`, by an address it can work out, through
+see `Source.fresher` as it was then, by an address it can work out, through
 github.com's downloads, which take no token and count against no limit
 of the API. So the list is a copy of the entries plus the facts, and
 both have a source of their own now. It goes, and with it the `list` job,
@@ -164,8 +164,8 @@ the followed channel's entry every minute, and says nothing of a build
 being built.
 
 `publish.yml`: `types: [completed]`, no `list`, and `tidy` in its place.
-`updates.List`, `ListCopies`, `ListURL` and the release tool's `channels`
-command go.
+`ListCopies`, `ListURL` and the release tool's `channels` command go,
+and `updates.List` holds only the builds read from entries.
 
 ## What follows
 
