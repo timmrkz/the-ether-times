@@ -266,6 +266,10 @@ type Reader struct {
 	// the exchange's limit of requests is kept, see pacer. A timer when
 	// nil.
 	Wait func(ctx context.Context, d time.Duration) error
+	// paced is the pacers of the exchanges' hosts this reader shares
+	// with others. Nil shares the package's own, live, when Wait is nil,
+	// and keeps a read's pacers to itself when a test gives Wait.
+	paced *pacers
 }
 
 func (r Reader) now() time.Time {

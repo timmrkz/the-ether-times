@@ -25,6 +25,13 @@ var gapsAt = time.Date(2026, 12, 19, 12, 49, 0, 0, time.UTC)
 // addresses asked. seen says which findings were told already.
 func readGapsAt(t *testing.T, a *apis, now time.Time, m *store.Map, seen func(id string) bool) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readPacedAt(t, a, venues, now, m, seen, nil)
+}
+
+// readPacedAt reads st at now as readGapsAt does, taking its turns at
+// the exchanges from paced, the read's own for nil.
+func readPacedAt(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen func(id string) bool, paced *pacers) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
@@ -35,11 +42,11 @@ func readGapsAt(t *testing.T, a *apis, now time.Time, m *store.Map, seen func(id
 			waits = append(waits, d)
 			mu.Unlock()
 			return ctx.Err()
-		}}
+		}, paced: paced}
 	a.mu.Lock()
 	before := len(a.asked)
 	a.mu.Unlock()
-	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: venues.Address}, Since: now.Add(-24 * time.Hour), Map: m, Briefs: 3, Seen: seen}
+	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: now.Add(-24 * time.Hour), Map: m, Briefs: 3, Seen: seen}
 	res, err := r.Read(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +125,7 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 		t.Errorf("%d assets read from Kraken, %d calls to Coinbase, %d visited: %v", krakenCalls, coinbaseCalls, len(res.Walk), asked)
 	}
 	// Kraken's ticker is asked first, then its hours, a second apart.
-	if slices.Max(waits) > time.Duration(krakenCalls)*kraken.venue.every {
+	if slices.Max(waits) != time.Duration(krakenCalls)*kraken.venue.every {
 		t.Errorf("waits up to %s for %d calls to Kraken", slices.Max(waits), krakenCalls+1)
 	}
 	if len(res.Items) != 0 {
@@ -137,7 +144,7 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 	it := res.Items[0]
 	want := store.Item{Author: "ETH", Kind: "finding", Place: "gap/ETH-USD", Section: "defi",
 		At: hour.Add(3 * time.Hour), URL: "https://www.coinbase.com/price/eth", Links: []string{"https://www.kraken.com/convert/eth/usd"},
-		Title: "ETH 3.0 % cheaper on Kraken than on Coinbase for 3 hours"}
+		Title: "ETH up to 3.0 % cheaper on Kraken than on Coinbase for 3 hours"}
 	if it.Author != want.Author || it.Kind != want.Kind || it.Place != want.Place || it.Section != want.Section || !it.At.Equal(want.At) ||
 		it.URL != want.URL || !slices.Equal(it.Links, want.Links) || it.Title != want.Title {
 		t.Errorf("the finding is %+v", it)
@@ -159,6 +166,34 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 		t.Errorf("a gap from before the collection before is told: %+v", res.Items)
 	}
 
+	// A second gap no wider than the first in the hours read is no
+	// rarity.
+	later := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	a.mu.Lock()
+	a.refused = map[string]string{krakenHours("ETH-USD"): krakenHoursCut(t, 0.03, hour.Add(-48*time.Hour), hour.Add(-47*time.Hour), later, later.Add(time.Hour))}
+	a.mu.Unlock()
+	if res, _, _ := readGapsAt(t, a, gapsAt, m, nil); len(res.Items) != 0 {
+		t.Errorf("a gap as wide as one two days before is told: %+v", res.Items)
+	}
+
+	// Kraken refuses its whole ticker for one pair it no longer knows:
+	// the map is read again at the next collection.
+	a.mu.Lock()
+	a.refused = map[string]string{}
+	for _, address := range asked {
+		if strings.HasPrefix(address, krakenTicker+"?pair=") {
+			a.refused[address] = `{"error":["EQuery:Unknown asset pair"]}`
+		}
+	}
+	a.mu.Unlock()
+	c := sources.Client()
+	c.Transport = to{a.Server}
+	r := Reader{Client: c, Now: func() time.Time { return gapsAt }, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }}
+	stale, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: venues.Address}, Since: gapsAt.Add(-24 * time.Hour), Map: m, Briefs: 3})
+	if err == nil || stale.Map == nil || stale.Map.Mapped != -1 {
+		t.Errorf("with the ticker refused, %v and the map %+v", err, stale.Map)
+	}
+
 	// One hour apart is a trade gone stale, not a gap.
 	a.mu.Lock()
 	a.refused = map[string]string{krakenHours("ETH-USD"): krakenHoursCut(t, 0.03, hour)}
@@ -172,10 +207,11 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 // either exchange ends it, and its widest hour is its own.
 func TestGapsAreHoursRunning(t *testing.T) {
 	hour := func(h int) time.Time { return time.Date(2026, 12, 1, h, 0, 0, 0, time.UTC) }
-	at := []time.Time{hour(0), hour(1), hour(2), hour(3), hour(5), hour(6), hour(8), hour(9), hour(10)}
-	a := []float64{100, 100, 100, 100, 100, 100, 100, 100, 100}
-	b := []float64{100, 98, 97, 100, 98, 98, 99.5, 98, 100}
+	at := []time.Time{hour(0), hour(1), hour(2), hour(3), hour(5), hour(6), hour(8), hour(9), hour(10), hour(12), hour(13), hour(15)}
+	a := []float64{100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100}
+	b := []float64{100, 98, 97, 100, 98, 98, 99.5, 98, 100, 100, 98, 98}
 	got := gaps(at, a, b)
+	// Hours 13 and 15 are apart but not running: 14 is missing.
 	if len(got) != 2 {
 		t.Fatalf("%d gaps: %+v", len(got), got)
 	}
@@ -195,5 +231,32 @@ func TestGapsAreHoursRunning(t *testing.T) {
 	first, second := got[1].stands(nil, hour(0)), got[1].stands(got[:1], hour(0))
 	if !(second < first) || math.Abs(first-(math.Log10(5)+0.02/0.99)) > 0.001 {
 		t.Errorf("the first gap stands %.2f, the second %.2f", first, second)
+	}
+}
+
+// Kraken is asked at one pace by its own site and by the gaps between
+// exchanges, read side by side, so together they keep to its limit.
+func TestTheExchangesAreAskedAtOnePaceBySites(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	shared := &pacers{}
+	krakens := func(asked []string) int {
+		n := 0
+		for _, address := range asked {
+			// The map's lists are read once in 20 briefs, unpaced.
+			if strings.HasPrefix(address, "https://api.kraken.com/") && address != krakenTicker && address != krakenPairs {
+				n++
+			}
+		}
+		return n
+	}
+	first, asked, _ := readPacedAt(t, a, kraken, gapsAt, nil, nil, shared)
+	before := krakens(asked)
+	_, asked, waits := readPacedAt(t, a, venues, gapsAt, nil, nil, shared)
+	// The clock stands still, so each call to Kraken waits a second more
+	// than the one before, after every call Kraken's own site made.
+	// Without the shared pacer, the last would wait 7 s.
+	if n := before + krakens(asked); first.Map == nil || slices.Max(waits) != time.Duration(n-1)*time.Second {
+		t.Errorf("the last of %d calls to Kraken, %d of them by its own site, waits %s", n, before, slices.Max(waits))
 	}
 }

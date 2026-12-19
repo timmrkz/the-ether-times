@@ -115,6 +115,11 @@ func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Ma
 	return nil
 }
 
+// errStale is Kraken refusing its ticker of the pairs asked, as it does
+// whole for one pair it no longer knows: the map is read again at the
+// next collection, which leaves the pair out, see site.opened.
+var errStale = errors.New("Kraken refused its ticker of the pairs")
+
 // volumes is the dollars each asset of places traded in the last 24
 // hours on Coinbase and on Kraken, by product, the least of the two, from
 // one call to each.
@@ -140,7 +145,7 @@ func volumes(fetch func(address string) ([]byte, error), places []store.Place) (
 	}
 	ticks, err := krakenTicks(doc)
 	if err != nil {
-		return nil, fmt.Errorf("Kraken's prices could not be read: %w", err)
+		return nil, fmt.Errorf("%w: %w", errStale, err)
 	}
 	out := map[string]float64{}
 	for _, q := range quotes {
@@ -157,6 +162,16 @@ func volumes(fetch func(address string) ([]byte, error), places []store.Place) (
 func hours(fetch func(address string) ([]byte, error), product string, now time.Time) (at []time.Time, a, b []float64, err error) {
 	hour := now.UTC().Truncate(time.Hour)
 	first := hour.Add(-gapHours * time.Hour)
+	// Kraken is asked beside Coinbase, each at its own pace.
+	type answer struct {
+		doc []byte
+		err error
+	}
+	kr := make(chan answer, 1)
+	go func() {
+		doc, err := fetch(krakenHours(product))
+		kr <- answer{doc, err}
+	}()
 	theirs := map[time.Time]float64{}
 	for to := hour; to.After(first); to = to.Add(-300 * time.Hour) {
 		from := to.Add(-300 * time.Hour)
@@ -165,21 +180,23 @@ func hours(fetch func(address string) ([]byte, error), product string, now time.
 		}
 		doc, err := fetch(coinbaseHours(product, from, to.Add(-time.Second)))
 		if err != nil {
+			<-kr
 			return nil, nil, nil, fmt.Errorf("Coinbase's hours could not be read: %w", err)
 		}
 		got, err := parseCoinbaseCandles(doc)
 		if err != nil && !errors.Is(err, errNoSeries) {
+			<-kr
 			return nil, nil, nil, fmt.Errorf("Coinbase's hours could not be read: %w", err)
 		}
 		for _, p := range got {
 			theirs[p.At] = p.Value
 		}
 	}
-	doc, err := fetch(krakenHours(product))
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("Kraken's hours could not be read: %w", err)
+	k := <-kr
+	if k.err != nil {
+		return nil, nil, nil, fmt.Errorf("Kraken's hours could not be read: %w", k.err)
 	}
-	got, err := parseKrakenCandles(doc)
+	got, err := parseKrakenCandles(k.doc)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("Kraken's hours could not be read: %w", err)
 	}
@@ -256,9 +273,9 @@ func (g gap) stands(before []gap, since time.Time) float64 {
 	return math.Log10(hours/float64(n)) + min(g.width, 1)
 }
 
-// item is the finding of gap g of the asset of place p, n the gaps as
-// wide in the hours before it.
-func (g gap) item(p store.Place, n int, since time.Time, score float64) store.Item {
+// item is the finding of gap g of the asset of place p, the first as
+// wide in the hours since since.
+func (g gap) item(p store.Place, since time.Time, score float64) store.Item {
 	sum := sha256.Sum256([]byte(p.Key() + "\n" + g.first.Format(time.RFC3339)))
 	cheap, dear := "Kraken", "Coinbase"
 	low, high := g.b, g.a
@@ -268,17 +285,11 @@ func (g gap) item(p store.Place, n int, since time.Time, score float64) store.It
 	// How far under the dearer price the cheaper stood, as a reader
 	// works it out from the two.
 	pct := strconv.FormatFloat((high-low)/high*100, 'f', 1, 64)
-	title := fmt.Sprintf("%s %s %% cheaper on %s than on %s for %d hours", p.Name, pct, cheap, dear, g.hours)
-	before := "No gap as wide lasted two hours"
-	if n == 1 {
-		before = "One gap as wide lasted two hours"
-	} else if n > 1 {
-		before = strconv.Itoa(n) + " gaps as wide lasted two hours"
-	}
+	title := fmt.Sprintf("%s up to %s %% cheaper on %s than on %s for %d hours", p.Name, pct, cheap, dear, g.hours)
 	days := int(math.Round(g.first.Sub(since).Hours() / 24))
-	text := fmt.Sprintf("From %s to %s UTC, %s's hourly closes on %s stood up to %s %% under %s's: %s against %s at %s UTC. %s in the %d days before.",
+	text := fmt.Sprintf("From %s to %s UTC, %s's hourly closes on %s stood up to %s %% under %s's: %s against %s at %s UTC. No gap as wide lasted two hours in the %d days before.",
 		g.first.Format("15:00 on 2 January 2006"), g.last.Add(time.Hour).Format("15:00 on 2 January 2006"),
-		p.Name, cheap, pct, dear, dollars(low), dollars(high), g.peak.Format("15:00"), before, days)
+		p.Name, cheap, pct, dear, dollars(low), dollars(high), g.peak.Format("15:00"), days)
 	return store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: p.Name,
@@ -328,30 +339,18 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 			m.Unmapped = short(err.Error())
 		}
 	}
-	// Each exchange is asked at its own pace, as its own site asks it.
-	paced := map[string]*pacer{}
+	// Each exchange is asked at the pace its own site asks it, the turns
+	// shared with it.
+	var compared []*venue
 	for _, v := range st.compares {
-		host, _ := url.Parse(v.venue.stats)
-		p := &pacer{every: v.venue.every, now: r.now, wait: r.Wait}
-		if p.wait == nil {
-			p.now, p.wait = time.Now, sleep
-		}
-		paced[host.Host] = p
+		compared = append(compared, v.venue)
 	}
-	fetch := func(address string) ([]byte, error) {
-		u, err := url.Parse(address)
-		if err != nil {
-			return nil, err
-		}
-		if p := paced[u.Host]; p != nil {
-			if err := p.take(ctx); err != nil {
-				return nil, err
-			}
-		}
-		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
-		return ans.Body, err
-	}
+	fetch := r.pacers().fetch(ctx, r, compared...)
 	traded, err := volumes(fetch, m.Places)
+	if errors.Is(err, errStale) {
+		m.Mapped = -1
+		return sources.Result{Map: &m, Walk: []sources.Visit{}}, err
+	}
 	if err != nil {
 		return sources.Result{}, err
 	}
@@ -363,15 +362,14 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	}
 	got := make([]read, len(m.Places))
 	var wg sync.WaitGroup
-	at := make(chan struct{}, pricesAtOnce)
+	// Every asset is asked at once: the exchanges' pacers keep the calls
+	// apart, so none waits on another asset's turn at the other exchange.
 	for i, p := range m.Places {
 		if traded[p.Subject] < gapVolume {
 			continue
 		}
 		got[i].asked = true
 		wg.Go(func() {
-			at <- struct{}{}
-			defer func() { <-at }()
 			hrs, a, b, err := hours(fetch, p.Subject, now)
 			if err != nil {
 				got[i].err = err
@@ -386,17 +384,17 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 				if !g.last.Add(time.Hour).After(from) {
 					continue
 				}
+				// Only the widest gap of the hours read so far is told:
+				// a second as wide in 30 days is no rarity a price's bar,
+				// about once a year, would let through.
+				if slices.ContainsFunc(all[:j], func(o gap) bool { return o.width >= g.width }) {
+					continue
+				}
 				score := g.stands(all[:j], hrs[0])
 				if score < priceBar || (best != nil && best.Stands >= score) {
 					continue
 				}
-				n := 0
-				for _, o := range all[:j] {
-					if o.width >= g.width {
-						n++
-					}
-				}
-				it := g.item(p, n, hrs[0], score)
+				it := g.item(p, hrs[0], score)
 				if req.Seen != nil && req.Seen(it.ID) {
 					continue
 				}
