@@ -15,7 +15,8 @@ import (
 // it and what they lead to, and the numbers of a finding, and the
 // headline of a story it did not run, which grouping took from its
 // items' words, see stories.Head, and what research found for
-// a story it did not run, which quotes the pages it read. A story of
+// a story it did not run, which quotes the pages it read, and the pages
+// research read, see PagesDir. A story of
 // Tim's own keeps
 // its headline, and every story keeps its note and drafts. What is left
 // is the app's own count of it, its ID, so a later collection still
@@ -34,7 +35,7 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	for _, id := range old {
 		err := s.UpdateBrief(id, func(b *Brief) error {
 			n += b.forget()
-			return nil
+			return s.removePages(id)
 		})
 		if err != nil {
 			return n, err

@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,7 +31,9 @@ import (
 // what each Draft was asked, as he chose on 14 December 2026, since a
 // fault in drafting cannot be read from the log, which never holds them.
 // Every brief, since his notes were on yesterday's when today's had
-// just been opened. sources.json holds what Find sources works from and
+// just been opened. pages/ holds the pages research read for the
+// stories of the last week's briefs, a file a story, so a way of asking can be tried again
+// on them. sources.json holds what Find sources works from and
 // what it found: the sources, the searches and how its last run ended,
 // since Tim's report of 14 December 2026 could not say where a source
 // came from. goroutines.txt and the process in about.json say what
@@ -37,6 +41,12 @@ import (
 // could not say where a running fan and 4 GB came from. Paths under the
 // home folder are written as ~, so the Mac's user name does not travel. Bugs in the
 // sidebar, bugs.go and docs/LOGGING.md.
+
+// reportPagesBriefs is how many of the newest briefs a report carries
+// the pages research read for: a week, about 170 pages a day of 3,000
+// letters and the links shown, some 8 MB before the zip squeezes it,
+// where all 60 days the app keeps would be about 65 MB.
+const reportPagesBriefs = 7
 
 // What the person may write, a few pages at most.
 const reportWordsMax = 20000
@@ -147,7 +157,7 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 		if err := add("sources.json", reportSources(f.store.data)); err != nil {
 			return "", err
 		}
-		for _, id := range briefs {
+		for i, id := range briefs {
 			data, err := f.store.data.BriefBytes(id)
 			if err != nil {
 				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without a brief, which could not be read")
@@ -155,6 +165,21 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 			}
 			if err := add("briefs/"+id+".json", data); err != nil {
 				return "", err
+			}
+			// The pages research read for the stories of the last
+			// reportPagesBriefs briefs, so a way of asking can be tried
+			// again on what the runs really read.
+			if i < len(briefs)-reportPagesBriefs {
+				continue
+			}
+			pages, err := f.store.data.PagesBytes(id)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without the pages research read for a brief")
+			}
+			for _, story := range slices.Sorted(maps.Keys(pages)) {
+				if err := add("pages/"+id+"/"+story+".json", pages[story]); err != nil {
+					return "", err
+				}
 			}
 		}
 	}

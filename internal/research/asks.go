@@ -89,6 +89,9 @@ func (r Run) note(ctx context.Context, st *state, page Page) (noted, error) {
 			break
 		}
 	}
+	if r.Saw != nil {
+		r.Saw(Page{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(st.shown)})
+	}
 	if len(st.shown) > 0 {
 		w.WriteString("\nLinks on the page:\n")
 		for i, l := range st.shown {

@@ -1162,3 +1162,39 @@ func TestShareButtonsKeptBeforeAreLeftOut(t *testing.T) {
 		t.Errorf("the frontier is %+v, want the report alone", res.Frontier)
 	}
 }
+
+// Saw hears every page as the model is given it, the text it read, and
+// never a page that could not be read or one read before under another
+// link, so the pages kept are the pages a way of asking can be tried
+// again on.
+func TestSawHearsEveryPageTheModelIsGiven(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	text := strings.Repeat("The fork moves the gas limit and the blob count for every client team. ", 5)
+	items[0].Links = []string{"https://blog.example/fork", "https://copy.example/fork", "https://gone.example/"}
+	read := pages{"https://blog.example/fork": {Title: "The fork", Text: text, Links: []string{"https://eips.example/1"}}, "https://copy.example/fork": {Text: text}}
+	var noted []string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		noted = append(noted, strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0])
+		return `{"facts":[],"links":[],"note":"x"}`
+	}}
+	var saw []Page
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}, Saw: func(p Page) { saw = append(saw, p) }}
+	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	var links []string
+	for _, p := range saw {
+		links = append(links, p.Link)
+	}
+	if !slices.Equal(links, noted) {
+		t.Errorf("Saw heard %v, want the pages the model was given %v", links, noted)
+	}
+	i := slices.Index(links, "https://blog.example/fork")
+	if i < 0 || saw[i].Title != "The fork" || saw[i].Text != text || !slices.Equal(saw[i].Links, []string{"https://eips.example/1"}) {
+		t.Errorf("Saw heard %+v, want the fork's page as it was read", saw)
+	}
+	if slices.Contains(links, "https://copy.example/fork") || slices.Contains(links, "https://gone.example/") {
+		t.Errorf("Saw heard %v, a copy or a page that could not be read", links)
+	}
+}

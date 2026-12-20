@@ -26,7 +26,7 @@ type clock struct {
 
 func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at }
 
-func open(t *testing.T) (*Store, afero.Fs, *clock) {
+func open(t testing.TB) (*Store, afero.Fs, *clock) {
 	t.Helper()
 	files := afero.NewMemMapFs()
 	c := &clock{at: time.Date(2026, 12, 9, 17, 0, 0, 0, time.UTC)}

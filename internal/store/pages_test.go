@@ -1,0 +1,177 @@
+package store
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spf13/afero"
+)
+
+// The pages research read for a story are kept with those it read
+// before, a page read again in place of its older copy, and are given
+// back for Report a Problem as they are on disk, after the app opens
+// again too.
+func TestResearchKeepsThePagesItRead(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	first := []ResearchPage{
+		{Link: "https://a.example/post", Title: "A post", Text: "The first words", At: at},
+		{Link: "https://b.example/", Title: "B", Text: "B's words", Links: []string{"https://b.example/more"}, At: at},
+	}
+	if err := s.AddPages(b.ID, "s1", first); err != nil {
+		t.Fatal(err)
+	}
+	again := []ResearchPage{{Link: "https://a.example/post", Title: "A post", Text: "The words now", At: at.Add(time.Minute)}, {Link: "https://c.example/", Text: "C", At: at}}
+	if err := s.AddPages(b.ID, "s1", again); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddPages(b.ID, "s2", nil); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(files, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := reopened.PagesBytes(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("kept pages for %d stories, want only s1: %v", len(got), got)
+	}
+	var pages []ResearchPage
+	if err := json.Unmarshal(got["s1"], &pages); err != nil {
+		t.Fatal(err)
+	}
+	links := []string{}
+	for _, p := range pages {
+		links = append(links, p.Link)
+	}
+	if len(pages) != 3 || pages[0].Text != "The words now" || pages[1].Links[0] != "https://b.example/more" || pages[2].Link != "https://c.example/" {
+		t.Errorf("kept %v, want the page read again in its place and the new one last: %+v", links, pages)
+	}
+}
+
+// A story's name never leads out of the brief's folder of pages.
+func TestPagesStayInTheirBrief(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, story := range []string{"", "../brief", "a/b", `a\b`, ".hidden"} {
+		if err := s.AddPages(b.ID, story, []ResearchPage{{Link: "https://a.example/"}}); err == nil {
+			t.Errorf("pages kept for the story %q", story)
+		}
+	}
+	if ok, _ := afero.DirExists(files, "/app/briefs/"+b.ID+"/"+PagesDir); ok {
+		t.Error("a folder of pages was made for no story")
+	}
+}
+
+// A file of pages that cannot be read is no file: the next pages start
+// it again, and a report leaves one too big out.
+func TestABrokenFileOfPagesStartsAgain(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := "/app/briefs/" + b.ID + "/" + PagesDir + "/"
+	if err := afero.WriteFile(files, dir+"s1.json", []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(files, dir+"s2.json", make([]byte, pagesMostBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddPages(b.ID, "s1", []ResearchPage{{Link: "https://a.example/"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.PagesBytes(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages []ResearchPage
+	if err := json.Unmarshal(got["s1"], &pages); err != nil || len(pages) != 1 {
+		t.Errorf("s1 is %s, want the one new page: %v", got["s1"], err)
+	}
+	if _, ok := got["s2"]; ok {
+		t.Error("a report holds a file of pages past the most a story's file is")
+	}
+}
+
+// Sixty days on, the pages research read go with the words of the
+// brief's items, for every story, run or not, and a younger brief keeps
+// its pages.
+func TestForgetTakesThePagesResearchRead(t *testing.T) {
+	s, files, c := open(t)
+	day := c.now()
+	gone := oldBrief(t, s, day, day.Add(time.Hour), true)
+	young := oldBrief(t, s, day.Add(50*24*time.Hour), day.Add(50*24*time.Hour), true)
+	_ = oldBrief(t, s, day.Add(61*24*time.Hour), day.Add(61*24*time.Hour), false)
+	for _, id := range []string{gone, young} {
+		for _, story := range []string{"s1", "s2"} {
+			if err := s.AddPages(id, story, []ResearchPage{{Link: "https://a.example/", Text: "Their words", At: day}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.Forget(day.Add(61 * 24 * time.Hour).Add(-60 * 24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := afero.DirExists(files, "/app/briefs/"+gone+"/"+PagesDir); ok {
+		t.Error("an old brief kept the pages research read")
+	}
+	kept, err := s.PagesBytes(young)
+	if err != nil || len(kept) != 2 {
+		t.Errorf("a brief 50 days old kept pages for %d stories, want 2: %v", len(kept), err)
+	}
+}
+
+// BenchmarkAddPages keeps the last of a run's four turns of four pages
+// on a story that holds twelve already, each page as long as the reader
+// gives one with the 40 links research shows.
+func BenchmarkAddPages(b *testing.B) {
+	s, _, c := open(b)
+	brief, err := s.OpenBrief(c.now())
+	if err != nil {
+		b.Fatal(err)
+	}
+	page := func(i int) ResearchPage {
+		links := make([]string, 40)
+		for j := range links {
+			links[j] = fmt.Sprintf("https://site%d.example/a/long/path/to/page-%d", i, j)
+		}
+		return ResearchPage{Link: fmt.Sprintf("https://site%d.example/", i), Title: "A page", Text: strings.Repeat("word ", 600), Links: links, At: c.now()}
+	}
+	var before, turn []ResearchPage
+	for i := range 12 {
+		before = append(before, page(i))
+	}
+	for i := range 4 {
+		turn = append(turn, page(12+i))
+	}
+	for b.Loop() {
+		b.StopTimer()
+		if err := s.removePages(brief.ID); err != nil {
+			b.Fatal(err)
+		}
+		if err := s.AddPages(brief.ID, "s1", before); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		if err := s.AddPages(brief.ID, "s1", turn); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

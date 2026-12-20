@@ -83,6 +83,11 @@ type Run struct {
 	// Either may be nil.
 	Doing func(step, link string)
 	Kept  func(store.Read)
+	// Saw hears each page as the model is given it, its text as it was
+	// read and only the links it was shown, so the app can keep the
+	// pages a run read and a way of asking can be tried again on them,
+	// see store.ResearchPage. nil keeps none.
+	Saw func(Page)
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)

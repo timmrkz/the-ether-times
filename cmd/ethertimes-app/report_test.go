@@ -104,6 +104,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.data.AddPages(b.ID, "s1", []istore.ResearchPage{{Link: "https://blog.example.org/epbs", Text: "ePBS moves block building into the protocol", At: st.data.Now()}}); err != nil {
+		t.Fatal(err)
+	}
 	newer, err := st.data.NewBrief(st.data.Now().Add(48*time.Hour), st.data.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -192,6 +195,11 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 		got.Stories[0].Note != "Say what ePBS changes for builders, as ~/Movies/start.mp4 shows" || len(got.Stories[0].Drafts) != 1 ||
 		got.Stories[0].Drafts[0].Asked != "Shorter, and name the fork" {
 		t.Errorf("the report does not hold the earlier brief with its item, note and draft:\n%s", later[earlier])
+	}
+	// And the pages research read for its story, so a way of asking can
+	// be tried again on them.
+	if pages := later["pages/"+b.ID+"/s1.json"]; !strings.Contains(pages, "ePBS moves block building into the protocol") {
+		t.Errorf("the report does not hold the pages research read for the story:\n%s", pages)
 	}
 	if err := json.Unmarshal([]byte(later["briefs/"+newer.ID+".json"]), &newest); err != nil || !newest.Window.To.Equal(newer.Window.To) {
 		t.Errorf("the report does not hold the newest brief, err %v", err)

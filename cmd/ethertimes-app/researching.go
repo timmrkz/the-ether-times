@@ -126,6 +126,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
 	numbers := sources.Client()
+	seen := &seenPages{keep: func(pages []istore.ResearchPage) error { return s.store.data.AddPages(brief, id, pages) }}
 	run := research.Run{
 		Model: e.Model,
 		Read:  s.readPage,
@@ -154,7 +155,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			s.reads.kept(brief, id, r.Link)
 			tell(live.fraction)
 		},
+		Saw: seen.saw,
 		Told: func(t research.Turn) {
+			seen.flush()
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
@@ -176,6 +179,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", time.Since(built).Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
+	seen.flush()
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).Msg("research failed")
 		// What the whole turns before found is kept, so Research again
@@ -715,4 +719,29 @@ func (s *EtherTimes) work(brief, id string) error {
 		s.storiesChanged()
 	}
 	return nil
+}
+
+// seenPages is the pages a run of research gave the model since they
+// were last kept, kept at the end of each turn and of the run, so a
+// stop keeps what was read, see store.ResearchPage.
+type seenPages struct {
+	mu    sync.Mutex
+	pages []istore.ResearchPage
+	keep  func([]istore.ResearchPage) error
+}
+
+func (p *seenPages) saw(page research.Page) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pages = append(p.pages, istore.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: page.Links, At: time.Now()})
+}
+
+func (p *seenPages) flush() {
+	p.mu.Lock()
+	pages := p.pages
+	p.pages = nil
+	p.mu.Unlock()
+	if err := p.keep(pages); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
+	}
 }
