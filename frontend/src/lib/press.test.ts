@@ -3,11 +3,21 @@ import { describe, expect, test } from "vitest";
 import { onePress } from "./press";
 
 // The buttons that start work and stop it again, as they are written.
-const written = import.meta.glob(["../components/Run.svelte", "../components/Dictate.svelte", "../components/Story.svelte"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+const written = import.meta.glob(
+  [
+    "../components/Run.svelte",
+    "../components/Dictate.svelte",
+    "../components/Story.svelte",
+    "../components/ModelCard.svelte",
+    "../components/ModelList.svelte",
+    "../screens/Settings.svelte",
+  ],
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+) as Record<string, string>;
 
 describe("one press", () => {
   test("a click, or the keyboard, presses, and the clicks after it in a double or triple click do not", () => {
@@ -23,12 +33,28 @@ describe("one press", () => {
   });
 
   test("every button that starts and stops work is pressed through it", () => {
-    expect(written["../components/Run.svelte"]).toMatch(/<button[^>]*onclick=\{onePress\(onpress\)\}/);
-    expect(written["../components/Dictate.svelte"]).toMatch(/onclick=\{onePress\(\(\) => void d\.press\(\)\)\}/);
+    expect(written["../components/Run.svelte"]).toMatch(
+      /<button[^>]*onclick=\{onePress\(onpress\)\}/,
+    );
+    expect(written["../components/Dictate.svelte"]).toMatch(
+      /onclick=\{onePress\(\(\) => void d\.press\(\)\)\}/,
+    );
     const story = written["../components/Story.svelte"];
     expect(story).toMatch(/onclick=\{onePress\(research\)\}/);
     expect(story).toMatch(/onclick=\{onePress\(redraft\)\}/);
+    expect(written["../screens/Settings.svelte"]).toMatch(
+      /onclick=\{onePress\(\(\) => connectX\(k\)\)\}/,
+    );
+    // Cancel takes the place of Download, so the second click of a
+    // double click on Download lands on it.
+    expect(written["../components/ModelCard.svelte"]).toMatch(
+      /onclick=\{onePress\(\(\) => oncancel\(\)\)\}/,
+    );
+    expect(written["../components/ModelList.svelte"]).toMatch(
+      /onclick=\{onePress\(\(\) => void cancel\(\)\)\}/,
+    );
     // No button keeps a check of its own beside it.
-    for (const [file, text] of Object.entries(written)) expect(text, file).not.toMatch(/detail < 2/);
+    for (const [file, text] of Object.entries(written))
+      expect(text, file).not.toMatch(/detail < 2/);
   });
 });

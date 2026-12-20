@@ -34,6 +34,7 @@
   import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
   import { keyLine } from "../lib/apikeys";
+  import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
@@ -90,7 +91,8 @@
   // along its foot until X sends Tim back, and pressed again calls it
   // off. The Go side says whether one waits, so Settings opened again
   // meanwhile shows it too, and pressed covers the frames before it says
-  // so, since a click shows at once.
+  // so, since a click shows at once. The second click of a double click
+  // is no press again, see lib/press.ts.
   let pressed = $state(false);
   const connecting = (k: KeyState) => pressed || !!k.connecting;
   async function connectX(k: KeyState) {
@@ -669,7 +671,7 @@
                 bind:value={typed[k.kind]}
                 onkeydown={(e) => e.key === "Enter" && !connecting(k) && connectX(k)}
               />
-              <button class="act" disabled={!connecting(k) && !typed[k.kind]?.trim()} onclick={() => connectX(k)}
+              <button class="act" disabled={!connecting(k) && !typed[k.kind]?.trim()} onclick={onePress(() => connectX(k))}
                 >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
               >
             {:else}

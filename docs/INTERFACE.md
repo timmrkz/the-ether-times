@@ -248,12 +248,13 @@ the row it adds takes its place.
   mark.
 
 - A double click is two clicks, and on a button that starts work and
-  stops it again the second stopped what the first had started:
-  Collect, issue 227, and Dictate, which started and stopped 10 ms
-  apart on Tim's Mac, issue 341. Every such button, Collect, Find
-  sources, Dictate, Research and Draft, takes its clicks through
-  `onePress` in `frontend/src/lib/press.ts`, which lets only the first
-  click of one press, and `press.test.ts` holds them to it.
+  stops it again the second stopped what the first had started: Collect
+  did it, and Dictate started and stopped 10 ms apart on the user's
+  Mac. Every such button, Collect, Find sources, Dictate, Research,
+  Draft and Connect, and Cancel where it takes the place of Download,
+  takes its clicks through `onePress` in `frontend/src/lib/press.ts`,
+  which lets only the first click of one press, and `press.test.ts`
+  holds them to it.
 
 ### Layout and pixels
 
