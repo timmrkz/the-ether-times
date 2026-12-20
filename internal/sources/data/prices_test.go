@@ -486,6 +486,15 @@ func FuzzPriceAnswers(f *testing.F) {
 				}
 			}
 		}
+		// What a site keeps of Kraken's list of pairs reads as the list
+		// itself does.
+		if cut, err := krakenPairsCut(doc); err == nil {
+			whole, err1 := krakenQuotes(ticker, doc)
+			kept, err2 := krakenQuotes(ticker, cut)
+			if (err1 == nil) != (err2 == nil) || !maps.Equal(whole, kept) {
+				t.Fatalf("the list of pairs reads %v, %v, and kept %v, %v", whole, err1, kept, err2)
+			}
+		}
 		if q, err := binanceQuotes(doc); err == nil {
 			for symbol, x := range q {
 				if !product.MatchString(x.product) || x.product != symbol+"-USD" || !(x.last > 0) || x.last > maxValue {
