@@ -23,22 +23,27 @@ import (
 // venues compares the exchanges' prices of each asset two of them list,
 // hour by hour: a gap between them that holds is news of its own, as
 // Tim asked on 18 December 2026, "if there are dislocations, that's
-// probably a news item in itself". Only an asset that trades gapVolume
-// or more a day on each is compared, since a thin pair's last trade can
-// be hours old, see the decision record
-// 2026-12-18-prices-read-from-exchanges.md, Later: the gap between
-// exchanges.
+// probably a news item in itself". An asset is compared on each
+// exchange that lists it and trades gapVolume or more of it a day,
+// since a thin pair's last trade can be hours old, see the decision
+// record 2026-12-18-prices-read-from-exchanges.md, Later: the gap
+// between exchanges. Each hour its cheapest close and its dearest are
+// held apart, so one exchange apart from the others is one gap.
+// Binance's closes are in USDT, so each is turned into dollars by what
+// USDT closed at on Coinbase that hour, and a gap is never Tether's own
+// distance from the dollar, see Later: Binance in the gap.
 var venues = site{
 	Address: "https://www.kraken.com/prices",
-	Name:    "Coinbase and Kraken compared",
+	Name:    "Coinbase, Kraken and Binance compared",
 	Section: "defi",
+	// 1: the assets two of the exchanges list, not those all list.
+	version: 1,
 	kinds: map[string]kind{
-		// A gap is read from the hourly closes of both exchanges, its
-		// address Coinbase's and with Kraken's.
+		// A gap is read from the hourly closes of each exchange it is
+		// compared on, through that exchange's own site, see closes. Its
+		// address and parse are Coinbase's hours, the first exchange's.
 		"gap": {
 			address: func(product string) string { return coinbaseHours(product, time.Time{}, time.Time{}) },
-			with:    func(product string) string { return krakenHours(product) },
-			page:    coinbasePage,
 			name:    func(name string) string { return name },
 			unit:    Price,
 			parse:   parseCoinbaseCandles,
@@ -47,15 +52,22 @@ var venues = site{
 	kept: map[string]keep{
 		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
 		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+		// Kraken's ticker of every pair keys some by older names, so its
+		// list of pairs is read with it, about once a day.
+		krakenPairs: {most: krakenPairsMost, cut: krakenPairsCut},
 	},
-	compares: []*site{&coinbase, &kraken},
+	compares: []*site{&coinbase, &kraken, &binance},
 }
 
-// What a gap is: the two exchanges' closes of an hour apart by gapLeast
-// of their middle or more, for gapHeld hours running or more, on an
-// asset that traded gapVolume dollars or more in the last 24 hours on
-// each. gapHours is the hours of closes it is held against, the most
-// Kraken gives.
+// usdtProduct is Coinbase's product of Tether's USDT against the dollar,
+// whose hourly closes turn Binance's into dollars.
+const usdtProduct = "USDT-USD"
+
+// What a gap is: the cheapest and the dearest close of an hour, of the
+// exchanges compared, apart by gapLeast of their middle or more, for
+// gapHeld hours running or more, on an exchange that traded gapVolume
+// dollars or more of the asset in the last 24 hours. gapHours is the
+// hours of closes it is held against, the most Kraken gives.
 const (
 	gapLeast  = 0.01
 	gapHeld   = 2
@@ -79,22 +91,31 @@ func krakenHours(product string) string {
 	return "https://api.kraken.com/0/public/OHLC?pair=" + url.QueryEscape(krakenPair(product)) + "&interval=60"
 }
 
-// remapGaps reads the assets again: those every exchange compared reads,
-// by the same rules, as places of kind gap.
+// remapGaps reads the assets again: those two or more of the exchanges
+// compared read, each by its own rules, as places of kind gap, each with
+// the exchanges whose rules took it in. An exchange whose assets cannot
+// be read is left out, and the map says why. It fails only when fewer
+// than two can be read.
 func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
-	var common map[string]store.Place
+	common := map[string]store.Place{}
+	var left []error
+	read := 0
 	for _, v := range st.compares {
 		var vm store.Map
 		if err := v.remapPrices(fetch, &vm, briefs); err != nil {
-			return err
+			left = append(left, err)
+			continue
 		}
-		listed := map[string]store.Place{}
+		read++
 		for _, p := range vm.Places {
-			if common == nil || common[p.Subject].Subject != "" {
-				listed[p.Subject] = store.Place{Kind: "gap", Subject: p.Subject, Name: p.Name}
-			}
+			c := common[p.Subject]
+			c.Kind, c.Subject, c.Name = "gap", p.Subject, p.Name
+			c.Sites = append(c.Sites, v.Address)
+			common[p.Subject] = c
 		}
-		common = listed
+	}
+	if read < 2 {
+		return errors.Join(left...)
 	}
 	known := map[string]store.Place{}
 	for _, p := range m.Places {
@@ -102,123 +123,186 @@ func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Ma
 	}
 	var places []store.Place
 	for _, p := range common {
+		if len(p.Sites) < 2 {
+			continue
+		}
 		if old, ok := known[p.Key()]; ok {
 			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
 		}
 		places = append(places, p)
 	}
 	if len(places) == 0 {
-		return errors.New("no asset is listed on every exchange compared")
+		return errors.New("no asset is listed on two of the exchanges compared")
 	}
 	slices.SortFunc(places, func(a, b store.Place) int { return cmp.Compare(a.Name, b.Name) })
 	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, nil, briefs, "", st.version
+	if len(left) > 0 {
+		m.Unmapped = short(errors.Join(left...).Error())
+	}
 	return nil
 }
 
-// errStale is Kraken refusing its ticker of the pairs asked, as it does
-// whole for one pair it no longer knows: the map is read again at the
-// next collection, which leaves the pair out, see site.opened.
-var errStale = errors.New("Kraken refused its ticker of the pairs")
+// traded is the dollars each product traded in the last 24 hours on
+// each exchange compared, from its ticker of every product, and its list
+// of pairs where it has one, kept about once a day through get. An
+// exchange that cannot be read is left out, with why, so the others are
+// still compared. It fails only when fewer than two can be read.
+func traded(fetch, get func(address string) ([]byte, error), compares []*site) (map[*site]map[string]float64, map[*site]error, error) {
+	out := map[*site]map[string]float64{}
+	left := map[*site]error{}
+	for _, v := range compares {
+		stats, err := fetch(v.venue.stats)
+		var pairs []byte
+		if err == nil && v.venue.pairs != "" {
+			pairs, err = get(v.venue.pairs)
+		}
+		var quotes map[string]quote
+		if err == nil {
+			quotes, err = v.venue.quotes(stats, pairs)
+		}
+		if err != nil {
+			left[v] = fmt.Errorf("%s's prices could not be read: %w", v.Name, err)
+			continue
+		}
+		out[v] = map[string]float64{}
+		for _, q := range quotes {
+			out[v][q.product] = q.volume
+		}
+	}
+	if len(out) < 2 {
+		return nil, nil, errors.Join(slices.Collect(maps.Values(left))...)
+	}
+	return out, left, nil
+}
 
-// volumes is the dollars each asset of places traded in the last 24
-// hours on Coinbase and on Kraken, by product, the least of the two, from
-// one call to each.
-func volumes(fetch func(address string) ([]byte, error), places []store.Place) (map[string]float64, error) {
-	if len(places) == 0 {
-		return nil, nil
-	}
-	doc, err := fetch(coinbase.venue.stats)
-	if err != nil {
-		return nil, fmt.Errorf("Coinbase's prices could not be read: %w", err)
-	}
-	quotes, err := coinbaseQuotes(doc)
-	if err != nil {
-		return nil, fmt.Errorf("Coinbase's prices could not be read: %w", err)
-	}
-	products := make([]string, len(places))
-	for i, p := range places {
-		products[i] = p.Subject
-	}
-	doc, err = fetch(krakenOpensAddress(products))
-	if err != nil {
-		return nil, fmt.Errorf("Kraken's prices could not be read: %w", err)
-	}
-	ticks, err := krakenTicks(doc)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errStale, err)
-	}
-	out := map[string]float64{}
-	for _, q := range quotes {
-		if t, ok := ticks[q.product]; ok {
-			out[q.product] = min(q.volume, t.volume)
+// closes is the hourly closes of product on the exchange v, in its own
+// unit, every hour it closed from the hour first to before the hour to:
+// a call of its newest hours on an exchange that gives only those, and
+// calls of v's most hours back from to on any other.
+func closes(fetch func(address string) ([]byte, error), v *site, product string, first, to time.Time) (map[time.Time]float64, error) {
+	k := v.kinds["price"]
+	most := time.Duration(v.venue.most) * time.Hour
+	out := map[time.Time]float64{}
+	for end := to; end.After(first); end = end.Add(-most) {
+		from := end.Add(-most)
+		if from.Before(first) {
+			from = first
+		}
+		address := v.venue.hours(product, from, end.Add(-time.Second))
+		if v.venue.recent {
+			address = v.venue.hours(product, time.Time{}, time.Time{})
+		}
+		doc, err := fetch(address)
+		if err != nil {
+			return nil, fmt.Errorf("%s's hours could not be read: %w", v.Name, err)
+		}
+		got, err := k.parse(doc)
+		if err != nil && !errors.Is(err, errNoSeries) {
+			return nil, fmt.Errorf("%s's hours could not be read: %w", v.Name, err)
+		}
+		for _, p := range got {
+			if !p.At.Before(first) && p.At.Before(to) && p.Value > 0 {
+				out[p.At] = p.Value
+			}
+		}
+		if v.venue.recent {
+			break
 		}
 	}
 	return out, nil
 }
 
-// hours is the closes of product on Coinbase and Kraken at the same
-// hours, every hour both closed in the gapHours before now, the hour
-// still open left out, oldest first.
-func hours(fetch func(address string) ([]byte, error), product string, now time.Time) (at []time.Time, a, b []float64, err error) {
-	hour := now.UTC().Truncate(time.Hour)
-	first := hour.Add(-gapHours * time.Hour)
-	// Kraken is asked beside Coinbase, each at its own pace.
-	type answer struct {
-		doc []byte
-		err error
-	}
-	kr := make(chan answer, 1)
-	go func() {
-		doc, err := fetch(krakenHours(product))
-		kr <- answer{doc, err}
-	}()
-	theirs := map[time.Time]float64{}
-	for to := hour; to.After(first); to = to.Add(-300 * time.Hour) {
-		from := to.Add(-300 * time.Hour)
-		if from.Before(first) {
-			from = first
-		}
-		doc, err := fetch(coinbaseHours(product, from, to.Add(-time.Second)))
-		if err != nil {
-			<-kr
-			return nil, nil, nil, fmt.Errorf("Coinbase's hours could not be read: %w", err)
-		}
-		got, err := parseCoinbaseCandles(doc)
-		if err != nil && !errors.Is(err, errNoSeries) {
-			<-kr
-			return nil, nil, nil, fmt.Errorf("Coinbase's hours could not be read: %w", err)
-		}
-		for _, p := range got {
-			theirs[p.At] = p.Value
+// inUSDT says the exchange v prices in USDT.
+func inUSDT(v *site) bool { return v.kinds["price"].unit == PriceUSDT }
+
+// usdtOff is the hours in which the exchanges' own markets put USDT
+// gapLeast or more from what it closed at in dollars, rate: at each hour
+// the middle, over three or more assets, of an asset's dollar close on
+// the other exchanges against its close in USDT. In such an hour every
+// asset in USDT would stand apart at once, which is news of Tether or of
+// the exchange, not of an asset, so its closes in USDT that hour are not
+// compared.
+func usdtOff(read []readAsset, rate map[time.Time]float64) map[time.Time]bool {
+	implied := map[time.Time][]float64{}
+	for _, a := range read {
+		for i, v := range a.on {
+			if !inUSDT(v) || a.hours[i] == nil {
+				continue
+			}
+			for at, x := range a.hours[i] {
+				var usd []float64
+				for j, o := range a.on {
+					if c := a.hours[j][at]; !inUSDT(o) && c > 0 {
+						usd = append(usd, c)
+					}
+				}
+				if len(usd) > 0 {
+					implied[at] = append(implied[at], median(slices.Sorted(slices.Values(usd)))/x)
+				}
+			}
 		}
 	}
-	k := <-kr
-	if k.err != nil {
-		return nil, nil, nil, fmt.Errorf("Kraken's hours could not be read: %w", k.err)
-	}
-	got, err := parseKrakenCandles(k.doc)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("Kraken's hours could not be read: %w", err)
-	}
-	slices.SortFunc(got, func(x, y point) int { return x.At.Compare(y.At) })
-	for _, p := range got {
-		c, ok := theirs[p.At]
-		if !ok || p.At.Before(first) || !p.At.Before(hour) || !(c > 0) || !(p.Value > 0) {
-			continue
+	off := map[time.Time]bool{}
+	for at, xs := range implied {
+		if r := rate[at]; len(xs) >= 3 && r > 0 && math.Abs(median(slices.Sorted(slices.Values(xs)))/r-1) >= gapLeast {
+			off[at] = true
 		}
-		at, a, b = append(at, p.At), append(a, c), append(b, p.Value)
 	}
-	return at, a, b, nil
+	return off
 }
 
-// A gap is hours running in which two exchanges' closes of an asset
+// A readAsset is an asset's hourly closes on each exchange it is compared
+// on, in that exchange's own unit, nil where they could not be read.
+type readAsset struct {
+	on    []*site
+	hours []map[time.Time]float64
+	errs  []error
+}
+
+// spread is, for every hour two or more of the exchanges closed, the
+// dearest close and the cheapest in dollars, oldest first, and the
+// exchanges they were on. Closes in USDT are turned into dollars by
+// rate, and an hour of off or one rate lacks leaves them out.
+func (a readAsset) spread(rate map[time.Time]float64, off map[time.Time]bool) (at []time.Time, high, low []float64, dear, cheap map[time.Time]*site) {
+	dear, cheap = map[time.Time]*site{}, map[time.Time]*site{}
+	type close struct {
+		x float64
+		v *site
+	}
+	byHour := map[time.Time][]close{}
+	for i, v := range a.on {
+		for t, x := range a.hours[i] {
+			if inUSDT(v) {
+				if off[t] || !(rate[t] > 0) {
+					continue
+				}
+				x *= rate[t]
+			}
+			byHour[t] = append(byHour[t], close{x, v})
+		}
+	}
+	for _, t := range slices.SortedFunc(maps.Keys(byHour), time.Time.Compare) {
+		cs := byHour[t]
+		if len(cs) < 2 {
+			continue
+		}
+		hi := slices.MaxFunc(cs, func(p, q close) int { return cmp.Compare(p.x, q.x) })
+		lo := slices.MinFunc(cs, func(p, q close) int { return cmp.Compare(p.x, q.x) })
+		at, high, low = append(at, t), append(high, hi.x), append(low, lo.x)
+		dear[t], cheap[t] = hi.v, lo.v
+	}
+	return at, high, low, dear, cheap
+}
+
+// A gap is hours running in which the exchanges' closes of an asset
 // stood gapLeast or more apart: from the hour first to the hour last,
-// and its widest hour, peak, with the closes then, a on Coinbase and b
-// on Kraken.
+// and its widest hour, peak, with the closes then in dollars, the
+// dearest a on the exchange on and the cheapest b on the exchange with.
 type gap struct {
 	first, last, peak time.Time
 	width, a, b       float64
 	hours             int
+	on, with          *site
 }
 
 // gaps is every gap of gapHeld hours or more in the closes a and b at the
@@ -274,28 +358,40 @@ func (g gap) stands(before []gap, since time.Time) float64 {
 }
 
 // item is the finding of gap g of the asset of place p, the first as
-// wide in the hours since since.
-func (g gap) item(p store.Place, since time.Time, score float64) store.Item {
+// wide in the hours since since. rate is USDT's closes in dollars: a
+// price of an exchange that prices in USDT is said in both, with the
+// rate, so it can be read on that exchange's chart and on Coinbase's
+// page of USDT, which the finding links too.
+func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.Time]float64) store.Item {
+	// A gap is named by its asset and its first hour alone, so one told
+	// before Binance was compared keeps its name.
 	sum := sha256.Sum256([]byte(p.Key() + "\n" + g.first.Format(time.RFC3339)))
-	cheap, dear := "Kraken", "Coinbase"
-	low, high := g.b, g.a
-	if g.a < g.b {
-		cheap, dear, low, high = dear, cheap, high, low
+	say := func(v *site, x float64) string {
+		if r := rate[g.peak]; inUSDT(v) && r > 0 {
+			return dollars(x) + " (" + amount(x/r, PriceUSDT) + " at " + dollars(r) + " a USDT on Coinbase)"
+		}
+		return dollars(x)
 	}
+	cheap, dear := g.with, g.on
+	low, high := g.b, g.a
 	// How far under the dearer price the cheaper stood, as a reader
 	// works it out from the two.
 	pct := strconv.FormatFloat((high-low)/high*100, 'f', 1, 64)
-	title := fmt.Sprintf("%s up to %s %% cheaper on %s than on %s for %d hours", p.Name, pct, cheap, dear, g.hours)
+	title := fmt.Sprintf("%s up to %s %% cheaper on %s than on %s for %d hours", p.Name, pct, cheap.Name, dear.Name, g.hours)
 	days := int(math.Round(g.first.Sub(since).Hours() / 24))
 	text := fmt.Sprintf("From %s to %s UTC, %s's hourly closes on %s stood up to %s %% under %s's: %s against %s at %s UTC. No gap as wide lasted two hours in the %d days before.",
 		g.first.Format("15:00 on 2 January 2006"), g.last.Add(time.Hour).Format("15:00 on 2 January 2006"),
-		p.Name, cheap, pct, dear, dollars(low), dollars(high), g.peak.Format("15:00"), days)
+		p.Name, cheap.Name, pct, dear.Name, say(cheap, low), say(dear, high), g.peak.Format("15:00"), days)
+	links := []string{cheap.kinds["price"].page(p.Subject)}
+	if inUSDT(cheap) || inUSDT(dear) {
+		links = append(links, coinbasePage(usdtProduct))
+	}
 	return store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: p.Name,
 		At:     g.last.Add(time.Hour),
-		URL:    coinbasePage(p.Subject),
-		Links:  []string{krakenPage(p.Subject)},
+		URL:    dear.kinds["price"].page(p.Subject),
+		Links:  links,
 		Title:  title,
 		Text:   text,
 		Kind:   "finding",
@@ -323,16 +419,20 @@ func dollars(x float64) string {
 }
 
 // readGaps reads the gaps between the exchanges st compares: its map
-// again every remap briefs, each asset's volume on each from one call to
-// each, and for each asset that trades enough on both the hourly closes
-// of both, telling the gap since from that stands out most, if any.
+// again every remap briefs, each asset's volume on each from its ticker
+// of every product, and for each asset that trades enough on two or
+// more the hourly closes of each, telling the gap since from that
+// stands out most, if any.
 func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m store.Map) (sources.Result, error) {
 	now := r.now()
 	m.Kept = maps.Clone(m.Kept)
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
-		var mu sync.Mutex
-		fetch := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, &mu, now, address) }
-		if err := st.remapGaps(fetch, &m, req.Briefs); err != nil {
+	var mu sync.Mutex
+	get := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, &mu, now, address) }
+	// A place with no exchanges named was written by a build that did not
+	// keep them.
+	unnamed := slices.ContainsFunc(m.Places, func(p store.Place) bool { return len(p.Sites) == 0 })
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || unnamed {
+		if err := st.remapGaps(get, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
 			}
@@ -346,82 +446,150 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 		compared = append(compared, v.venue)
 	}
 	fetch := r.pacers().fetch(ctx, r, compared...)
-	traded, err := volumes(fetch, m.Places)
-	if errors.Is(err, errStale) {
-		m.Mapped = -1
-		return sources.Result{Map: &m, Walk: []sources.Visit{}}, err
-	}
+	volumes, left, err := traded(fetch, get, st.compares)
 	if err != nil {
 		return sources.Result{}, err
 	}
+	hour := now.UTC().Truncate(time.Hour)
+	first := hour.Add(-gapHours * time.Hour)
 	from := req.Since.UTC().Truncate(time.Hour)
 	type read struct {
+		readAsset
 		item  *store.Item
 		err   error
+		notes []string
 		asked bool
 	}
 	got := make([]read, len(m.Places))
 	var wg sync.WaitGroup
 	// Every asset is asked at once: the exchanges' pacers keep the calls
-	// apart, so none waits on another asset's turn at the other exchange.
+	// apart, so none waits on another asset's turn at another exchange.
 	for i, p := range m.Places {
-		if traded[p.Subject] < gapVolume {
+		for _, v := range st.compares {
+			if !slices.Contains(p.Sites, v.Address) {
+				continue
+			}
+			if err := left[v]; err != nil {
+				got[i].notes = append(got[i].notes, err.Error())
+			} else if volumes[v][p.Subject] >= gapVolume {
+				got[i].on = append(got[i].on, v)
+			}
+		}
+		if len(got[i].on) < 2 {
 			continue
 		}
 		got[i].asked = true
-		wg.Go(func() {
-			hrs, a, b, err := hours(fetch, p.Subject, now)
-			if err != nil {
-				got[i].err = err
-				return
-			}
-			if len(hrs) == 0 {
-				return
-			}
-			all := gaps(hrs, a, b)
-			var best *store.Item
-			for j, g := range all {
-				if !g.last.Add(time.Hour).After(from) {
-					continue
-				}
-				// Only the widest gap of the hours read so far is told:
-				// a second as wide in 30 days is no rarity a price's bar,
-				// about once a year, would let through.
-				if slices.ContainsFunc(all[:j], func(o gap) bool { return o.width >= g.width }) {
-					continue
-				}
-				score := g.stands(all[:j], hrs[0])
-				if score < priceBar || (best != nil && best.Stands >= score) {
-					continue
-				}
-				it := g.item(p, hrs[0], score)
-				if req.Seen != nil && req.Seen(it.ID) {
-					continue
-				}
-				it.Section = st.Section
-				best = &it
-			}
-			got[i].item = best
-		})
+		got[i].hours = make([]map[time.Time]float64, len(got[i].on))
+		got[i].errs = make([]error, len(got[i].on))
+		// Each exchange's hours are asked beside the others', each at
+		// its own pace.
+		for j, v := range got[i].on {
+			wg.Go(func() { got[i].hours[j], got[i].errs[j] = closes(fetch, v, p.Subject, first, hour) })
+		}
 	}
 	wg.Wait()
+	// USDT's closes in dollars are read once, when an asset was read on
+	// an exchange that prices in USDT.
+	var rate map[time.Time]float64
+	var rateErr error
+	var assets []readAsset
+	for i := range got {
+		if !got[i].asked {
+			continue
+		}
+		for j, v := range got[i].on {
+			if inUSDT(v) && got[i].errs[j] == nil && rate == nil && rateErr == nil {
+				if rate, rateErr = closes(fetch, &coinbase, usdtProduct, first, hour); rateErr != nil {
+					rateErr = fmt.Errorf("USDT's hours in dollars could not be read: %w", rateErr)
+				}
+			}
+		}
+		assets = append(assets, got[i].readAsset)
+	}
+	off := usdtOff(assets, rate)
+	for i, p := range m.Places {
+		g := &got[i]
+		if !g.asked {
+			continue
+		}
+		// An exchange whose hours failed is left out, and the asset
+		// fails only when fewer than two are left.
+		read := 0
+		for j, v := range g.on {
+			if g.errs[j] == nil && inUSDT(v) && rateErr != nil {
+				g.errs[j], g.hours[j] = rateErr, nil
+			}
+			if g.errs[j] != nil {
+				g.hours[j] = nil
+				g.notes = append(g.notes, g.errs[j].Error())
+				continue
+			}
+			read++
+		}
+		if read < 2 {
+			g.err = errors.Join(g.errs...)
+			continue
+		}
+		hrs, a, b, dear, cheap := g.spread(rate, off)
+		if len(hrs) == 0 {
+			continue
+		}
+		all := gaps(hrs, a, b)
+		var best *store.Item
+		for n, gp := range all {
+			if !gp.last.Add(time.Hour).After(from) {
+				continue
+			}
+			// Only the widest gap of the hours read so far is told: a
+			// second as wide in 30 days is no rarity a price's bar,
+			// about once a year, would let through.
+			if slices.ContainsFunc(all[:n], func(o gap) bool { return o.width >= gp.width }) {
+				continue
+			}
+			score := gp.stands(all[:n], hrs[0])
+			if score < priceBar || (best != nil && best.Stands >= score) {
+				continue
+			}
+			gp.on, gp.with = dear[gp.peak], cheap[gp.peak]
+			it := gp.item(p, hrs[0], score, rate)
+			if req.Seen != nil && req.Seen(it.ID) {
+				continue
+			}
+			it.Section = st.Section
+			best = &it
+		}
+		g.item = best
+	}
 	if err := ctx.Err(); err != nil {
 		return sources.Result{}, err
 	}
 	res := sources.Result{Map: &m, Walk: []sources.Visit{}}
 	var failed []error
 	for i := range m.Places {
+		p := &m.Places[i]
 		if !got[i].asked {
+			// An exchange left out is said on the asset, though it was
+			// not compared this time.
+			if len(got[i].notes) > 0 {
+				p.Failed = short(strings.Join(got[i].notes, ". "))
+			}
 			continue
 		}
-		p := &m.Places[i]
 		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
 		v := sources.Visit{Place: p.Key(), Name: p.Name}
 		if err := got[i].err; err != nil {
 			p.Failed = short(err.Error())
 			v.Failed = p.Failed
 			failed = append(failed, fmt.Errorf("%s: %w", p.Name, err))
-		} else if got[i].item != nil {
+			res.Walk = append(res.Walk, v)
+			continue
+		}
+		// An exchange left out of an asset still compared on two is said
+		// on its row, and the visit did not fail.
+		if len(got[i].notes) > 0 {
+			p.Failed = short(strings.Join(got[i].notes, ". "))
+		}
+		if got[i].item != nil {
 			v.Findings = 1
 			res.Items = append(res.Items, *got[i].item)
 		}

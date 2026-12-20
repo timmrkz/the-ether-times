@@ -1,7 +1,7 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
 // growthepie, ETHBEAT, Ethproofs and validatorqueue.com, Derive's
-// options through DefiLlama, the prices of Ethereum's assets on Coinbase
-// and Kraken, and the gaps between the two, each through what it serves
+// options through DefiLlama, the prices of Ethereum's assets on Coinbase,
+// Kraken and Binance, and the gaps between them, each through what it serves
 // anyone with no key, and gives
 // what stands out in them as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
