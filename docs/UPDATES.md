@@ -421,8 +421,9 @@ reviewed yet, and `sign` runs only once it passed:
   `SMAppService`'s `mainAppService`, with which Wails opens the app at
   login as the person.
 - **Linked libraries.** Every program links what is on its own list and
-  nothing more. A new framework, ScreenCaptureKit or AVFoundation, or a
-  program the list does not know, fails.
+  nothing more, strongly, weakly, re-exported, lazily or upward. A new
+  framework, ScreenCaptureKit or AVFoundation, or a program the list
+  does not know, fails.
 - **Info.plist** gives reasons for the Desktop, where a report goes,
   and the microphone, for dictation, and for nothing else.
 - **Entitlements**: the microphone and nothing else. The build is signed
