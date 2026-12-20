@@ -170,8 +170,8 @@ with a linked list of every change for the user to check.
   when its fix lands.
 - **A change to the architecture is worked through as several candidate
   designs first,** each from its own principle: who knows whom, what
-  changes together, where state lives, what runs together, what a test
-  must build. Count on the real code what moves and which names cross
+  changes together, where state lives and how long, what runs together,
+  what a test must build. Count on the real code what moves and which names cross
   each new boundary. Variations count as one. The smallest, with no new
   state, is always a candidate.
 - **The choice is written as a decision record,** dated, not numbered,
@@ -180,6 +180,14 @@ with a linked list of every change for the user to check.
   rewrite, and the old one says so.
 - **The drawings change with the text,** since a lying map is worse than
   none. A test fails when a path, name or drawing in the docs is gone.
+- **A different life cycle is a different interface.** Ask of each kind
+  of object when it is born, what changes it, who removes it and how
+  long it is kept. Two kinds whose answers differ are different
+  interfaces, however alike they look, and some separation is warranted.
+  How much follows from how far the answers part: a field and rules of
+  its own where they differ a little, a type and a home of its own where
+  they differ a lot. Folded together with nothing between them, each
+  change to one runs through every place that handles the other.
 - **One rule, one home.** A rule in two layers moves to one, and the
   other asks for or receives the answer. A shared table of cases between
   two copies lowers drift but keeps the copy.
