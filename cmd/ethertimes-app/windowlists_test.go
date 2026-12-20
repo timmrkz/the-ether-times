@@ -64,8 +64,9 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	}
 	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
 		// b was researched once and read no page, so its research line
-		// and its run are built with nothing in them.
-		b.Stories = []istore.Story{{ID: "a"}, {ID: "b", Research: &istore.Research{Runs: 1}}}
+		// and its run are built with nothing in them. a has a draft with
+		// no number marked, and Tim's words on a card of their own.
+		b.Stories = []istore.Story{{ID: "a", Drafts: []istore.Draft{{Headline: "Fork set", Blurb: "The date is set."}}, HandEdit: &istore.Draft{Headline: "Mine", Blurb: "As I typed it."}}, {ID: "b", Research: &istore.Research{Runs: 1}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
