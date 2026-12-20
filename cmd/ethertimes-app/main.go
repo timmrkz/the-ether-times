@@ -247,6 +247,9 @@ func main() {
 	}
 	go svc.keeping.run(st)
 	svc.keeping.ask()
+	// The system's first answer about the microphone is slow, so it is
+	// asked now rather than at the first Dictate, see listening.ready.
+	go svc.listening.ready()
 	svc.updates.start()
 	// The app starts knowing how the last collection ended, and collects
 	// only when Collect is pressed, see collecting.atStart. The first
