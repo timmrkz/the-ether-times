@@ -1016,7 +1016,8 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == breakdown }) {
 		t.Errorf("the trail holds no breakdown: %+v", res.Trail)
 	}
-	// Research again does not read the same breakdown twice.
+	// Research again asks again, its link known only from the answer,
+	// and does not read the same breakdown twice.
 	s.Research = &res
 	asked = nil
 	m.asks = nil
@@ -1122,5 +1123,38 @@ func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 		if len(users) == 0 || !strings.Contains(users[len(users)-1], ". devnet 3 runs the fork\n") {
 			t.Errorf("the %s was not shown the fact's quote: %q", name, users)
 		}
+	}
+}
+
+// A protocol's finding links the protocol's page on DefiLlama, which is
+// the breakdown's own link too: the page is read with the finding's
+// numbers first, then what the protocol is, then the dashboard, never
+// the breakdown in place of them.
+func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
+	t.Parallel()
+	link := "https://defillama.com/protocol/bopamm"
+	items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-volume/bopamm", URL: link, Title: "bopAMM up 40 % in a week", At: day, Text: "bopAMM traded $1.2 million in a week, +40 %."}}
+	s := store.Story{ID: "d", Items: []string{"f"}, Headline: "bopAMM up 40 % in a week"}
+	st := newState(&store.Research{}, s, items, nil)
+	st.numbers(context.Background(), func(context.Context, store.Item) (store.Linked, bool) {
+		return store.Linked{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}, true
+	}, s, items)
+	got, err := st.page(context.Background(), func(_ context.Context, l string) (Page, error) {
+		return Page{Link: l, Text: "The dashboard."}, nil
+	}, link)
+	want := "bopAMM traded $1.2 million in a week, +40 %."
+	if err != nil || !strings.HasPrefix(got.Text, want) || !strings.Contains(got.Text, "What bopAMM is, on DefiLlama: bopAMM: a proprietary AMM on Ethereum.") || !strings.HasSuffix(got.Text, "The dashboard.") {
+		t.Errorf("the finding's page reads %q, %v, want its numbers, what it is, then the dashboard", got.Text, err)
+	}
+}
+
+// Research kept before share buttons were left out drops them from its
+// frontier when it runs again.
+func TestShareButtonsKeptBeforeAreLeftOut(t *testing.T) {
+	t.Parallel()
+	res := &store.Research{Frontier: []store.Lead{{Link: "https://twitter.com/intent/tweet?url=a"}, {Link: "https://report.example/b"}}}
+	newState(res, store.Story{}, nil, nil)
+	if len(res.Frontier) != 1 || res.Frontier[0].Link != "https://report.example/b" {
+		t.Errorf("the frontier is %+v, want the report alone", res.Frontier)
 	}
 }

@@ -22,6 +22,9 @@ type houseWord struct {
 	word    string
 	others  []string
 	pattern *regexp.Regexp
+	// own is the word alone split anywhere, which an s after a space
+	// makes another word: on chains are not onchains.
+	own *regexp.Regexp
 }
 
 // houseWords is every word of the house, in the order of its lines.
@@ -44,20 +47,25 @@ func parseHouseWords(text string) houseWords {
 		if len(out) == houseWordsMost {
 			break
 		}
+		// A list typed with bullets is read without them.
+		line = strings.TrimLeft(strings.TrimSpace(line), "-*•· ")
 		word, rest, _ := strings.Cut(line, ":")
 		word = strings.TrimSpace(word)
-		if word == "" || utf8.RuneCountInString(word) > houseWordMost {
+		if loose(word) == "" || utf8.RuneCountInString(word) > houseWordMost {
 			continue
 		}
 		alts := []string{loose(word)}
 		var others []string
 		for o := range strings.SplitSeq(rest, ",") {
-			if o = strings.TrimSpace(o); o != "" && utf8.RuneCountInString(o) <= houseWordMost {
+			// Another way that is only a hyphen or a space would match
+			// at every word's edge and write the word between them all.
+			if o = strings.TrimSpace(o); loose(o) != "" && utf8.RuneCountInString(o) <= houseWordMost {
 				others = append(others, o)
 				alts = append(alts, loose(o))
 			}
 		}
-		out = append(out, houseWord{word: word, others: others, pattern: regexp.MustCompile(`(?i)\b(?:` + strings.Join(alts, "|") + `)(s?)\b`)})
+		out = append(out, houseWord{word: word, others: others, pattern: regexp.MustCompile(`(?i)\b(?:` + strings.Join(alts, "|") + `)(s?)\b`),
+			own: regexp.MustCompile(`(?i)^` + loose(word) + `$`)})
 	}
 	return out
 }
@@ -77,7 +85,10 @@ func loose(w string) string {
 
 // apply is s with every word of the house written its way, outside
 // quotes: a capital it started with is kept, On-chain at the start of a
-// sentence is Onchain, and so is an s after it.
+// sentence is Onchain, and so is an s after it. A word that goes on
+// with a hyphen is another word, chain-specific, and so is one split by
+// a space with an s, on chains, which are left. A before a word read
+// with a vowel's sound is an, an L2.
 func (h houseWords) apply(s string) string {
 	if len(h) == 0 {
 		return s
@@ -89,7 +100,7 @@ func (h houseWords) apply(s string) string {
 		part := s[start:end]
 		if !quoted {
 			for _, w := range h {
-				part = w.pattern.ReplaceAllStringFunc(part, w.written)
+				part = w.replace(part)
 			}
 		}
 		b.WriteString(part)
@@ -106,19 +117,60 @@ func (h houseWords) apply(s string) string {
 	return b.String()
 }
 
+// replace is part with w written the house's way wherever it stands.
+func (w houseWord) replace(part string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range w.pattern.FindAllStringSubmatchIndex(part, -1) {
+		found, plural := part[m[0]:m[1]], m[3] > m[2]
+		if strings.HasPrefix(part[m[1]:], "-") || (plural && strings.ContainsFunc(found, unicode.IsSpace) && w.own.MatchString(part[m[0]:m[2]])) {
+			continue
+		}
+		before := part[last:m[0]]
+		if vowel(w.word) {
+			before = an(before)
+		}
+		b.WriteString(before)
+		b.WriteString(w.written(found, part[m[2]:m[3]]))
+		last = m[1]
+	}
+	b.WriteString(part[last:])
+	return b.String()
+}
+
 // written is the word as the house writes it in place of found, with
 // found's capital and its s.
-func (w houseWord) written(found string) string {
-	out := w.word
-	if m := w.pattern.FindStringSubmatch(found); len(m) == 2 {
-		out += strings.ToLower(m[1])
-	}
+func (w houseWord) written(found, s string) string {
+	out := w.word + strings.ToLower(s)
 	first, _ := utf8.DecodeRuneInString(found)
 	if unicode.IsUpper(first) {
 		r, n := utf8.DecodeRuneInString(out)
 		out = string(unicode.ToUpper(r)) + out[n:]
 	}
 	return out
+}
+
+// vowel says a word is read starting with a vowel's sound: it starts
+// with a vowel, or it is letters said one by one, L2 or NFT, whose first
+// is said starting with one, el or en.
+func vowel(word string) bool {
+	r, n := utf8.DecodeRuneInString(word)
+	if strings.ContainsRune("aeiouAEIOU", r) {
+		return true
+	}
+	next, _ := utf8.DecodeRuneInString(word[n:])
+	return strings.ContainsRune("FHLMNRSX", r) && (unicode.IsDigit(next) || unicode.IsUpper(next))
+}
+
+// an is before with an a standing right before the house word made an.
+func an(before string) string {
+	switch {
+	case before == "a " || strings.HasSuffix(before, " a "):
+		return before[:len(before)-2] + "an "
+	case before == "A " || strings.HasSuffix(before, " A "):
+		return before[:len(before)-2] + "An "
+	}
+	return before
 }
 
 // houseSaid is what the house style says of the house words, so the

@@ -59,6 +59,8 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.deadAt[host(r.Link)]++
 		}
 	}
+	// Research kept before share buttons were left out may hold some.
+	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
 		if res.Questions[i].State == store.QuestionUnfound {
 			res.Questions[i].State = store.QuestionOpen
@@ -129,7 +131,9 @@ func (st *state) earlier(earlier []Earlier) {
 // finding first on the frontier, as a page given whole: Fraxtal's
 // research looked on the web for why its transactions rose and read
 // pages of Solana and Abstract, when DefiLlama said Frax Swap's fees
-// rose 141 % that week, issue 344. Once a run, and not again once read.
+// rose 141 % that week, issue 344. Asked once a run, its page read once:
+// Research again asks again, 0.2 to 0.5 s, and reads it only if it was
+// not read, since its link is only known from the answer.
 func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) (store.Linked, bool), s store.Story, items []store.Item) {
 	if numbers == nil || st.core == "" {
 		return
@@ -141,6 +145,14 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	l, ok := numbers(ctx, stories.Finding(s, byID))
 	link := clean(l.URL)
 	if !ok || link == "" || strings.TrimSpace(l.Text) == "" || st.read(link) {
+		return
+	}
+	if p, own := st.items[link]; own {
+		// A protocol's finding links the protocol's page on DefiLlama, the
+		// breakdown's own: it is read with the finding's numbers, then
+		// what the protocol is, then the page.
+		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
+		st.items[link] = p
 		return
 	}
 	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text}

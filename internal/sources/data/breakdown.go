@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -120,12 +121,24 @@ func chainBreakdown(fetch func(string) ([]byte, error), chain string) (store.Lin
 	key := url.PathEscape(chain)
 	var parts []string
 	name := ""
-	for _, o := range []struct{ address, what string }{
+	asks := []struct{ address, what string }{
 		{fmt.Sprintf(llamaChainFees, key), "Fees paid"},
 		{fmt.Sprintf(llamaChainDexs, key), "Trading volume of the DEXs"},
-	} {
-		body, err := fetch(o.address)
-		if err != nil {
+	}
+	// The two are asked at once, so research waits for the slower.
+	bodies := make([][]byte, len(asks))
+	var wg sync.WaitGroup
+	for i, o := range asks {
+		wg.Go(func() {
+			if body, err := fetch(o.address); err == nil {
+				bodies[i] = body
+			}
+		})
+	}
+	wg.Wait()
+	for i, o := range asks {
+		body := bodies[i]
+		if body == nil {
 			continue
 		}
 		var ov llamaOverview

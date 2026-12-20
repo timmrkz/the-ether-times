@@ -37,8 +37,9 @@ type Ask struct {
 	// redraft, see add.
 	last string
 	// core holds a drafting's core to its sources, see coreRule: what
-	// the core named misses, "" when nothing. Nil for every other ask.
-	core func(core []string) string
+	// the core named misses, "" when nothing, and the amounts of it no
+	// source states. Nil for every other ask.
+	core func(core []string) (string, []amount)
 }
 
 // add is a with more in its user turn, put before last, so what an ask

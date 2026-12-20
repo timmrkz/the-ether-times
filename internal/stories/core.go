@@ -87,7 +87,7 @@ func amounts(text string) []amount {
 		case unit != "":
 			a.value *= sizes[unit]
 		case m[2] >= 0:
-		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0):
+		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}
 		out = append(out, a)
@@ -95,15 +95,16 @@ func amounts(text string) []amount {
 	return out
 }
 
-// names says what stands right before a number makes it part of a name:
-// a letter, a hash, a point or a digit, or a hyphen after a letter.
+// names says what stands right before a number makes it part of a name
+// or a time: a letter, a hash, a point, a colon or a digit, or a hyphen
+// after a letter. The 45 of 14:45 is no amount.
 func names(before string) bool {
 	c := before[len(before)-1]
 	if c == '-' && len(before) > 1 {
 		c = before[len(before)-2]
 		return 'a' <= c|0x20 && c|0x20 <= 'z'
 	}
-	return 'a' <= c|0x20 && c|0x20 <= 'z' || c == '#' || c == '.' || c == '_' || ('0' <= c && c <= '9')
+	return 'a' <= c|0x20 && c|0x20 <= 'z' || c == '#' || c == '.' || c == '_' || c == ':' || ('0' <= c && c <= '9')
 }
 
 // same says a and b are one amount as two texts may write it: 32,820 and
@@ -129,13 +130,15 @@ func holds(pool []amount, x amount) bool {
 
 // coreRule is how a round's core is held to the sources the drafting
 // reads, from, and, for a data story, to its findings: it says what the
-// core misses, "" when it misses nothing. Every amount of the core is
-// one the sources state, and a data story's core holds the change one of
-// its findings states, a per cent, and a number of a finding it compares
-// with, its value, what it was before or its record, so no draft tells
-// the move without what it moved from. An answer with no core misses
-// nothing: a stand-in model writes none.
-func coreRule(from string, findings []string) func(core []string) string {
+// core misses, "" when it misses nothing, and the amounts of the core no
+// source states, which no draft may tell, see roundFrom. Every amount
+// of the core is one the sources state, and a data story's core holds
+// the change its findings state, a per cent, where they state one, and
+// a number of a finding it compares with, its value, what it was before
+// or its record, so no draft tells the move without what it moved from.
+// A record or a milestone states no per cent, so its core needs none.
+// An answer with no core misses nothing: a stand-in model writes none.
+func coreRule(from string, findings []string) func(core []string) (string, []amount) {
 	pool := amounts(from)
 	var changes, values []amount
 	for _, f := range findings {
@@ -147,38 +150,45 @@ func coreRule(from string, findings []string) func(core []string) string {
 			}
 		}
 	}
-	return func(core []string) string {
+	return func(core []string) (string, []amount) {
 		if len(core) == 0 {
-			return ""
+			return "", nil
 		}
-		var unstated []string
+		var unstated []amount
 		var all []amount
 		for _, c := range core {
 			for _, a := range amounts(c) {
-				if !holds(pool, a) {
-					unstated = append(unstated, said(a))
+				if !holds(pool, a) && !holds(unstated, a) {
+					unstated = append(unstated, a)
 				}
 				all = append(all, a)
 			}
 		}
 		var miss []string
 		if len(unstated) > 0 {
-			miss = append(miss, "the sources state none of "+strings.Join(unstated, ", "))
+			var told []string
+			for _, a := range unstated {
+				told = append(told, said(a))
+			}
+			miss = append(miss, "the sources state none of "+strings.Join(told, ", "))
 		}
-		if len(findings) > 0 {
-			changed, compared := false, false
-			for _, a := range all {
-				changed = changed || (a.percent && holds(changes, a))
-				compared = compared || (!a.percent && holds(values, a))
-			}
-			if !changed || !compared {
-				miss = append(miss, "a data story's core holds the change its finding states, a per cent, and the number it compares with, its value, what it was before or its record, as the finding states them")
-			}
+		changed, compared := len(changes) == 0, len(values) == 0
+		for _, a := range all {
+			changed = changed || (a.percent && holds(changes, a))
+			compared = compared || (!a.percent && holds(values, a))
+		}
+		switch {
+		case !changed && !compared:
+			miss = append(miss, "a data story's core holds the change its finding states, a per cent, and the number it compares with, its value, what it was before or its record, as the finding states them")
+		case !changed:
+			miss = append(miss, "a data story's core holds the change its finding states, a per cent, as the finding states it")
+		case !compared:
+			miss = append(miss, "a data story's core holds the number its change compares with, its value, what it was before or its record, as the finding states it")
 		}
 		if len(miss) == 0 {
-			return ""
+			return "", nil
 		}
-		return "\n\nThe core you named misses: " + strings.Join(miss, ", and ") + ". Name a core the sources state, and write every draft to carry it."
+		return "\n\nThe core you named misses: " + strings.Join(miss, ", and ") + ". Name a core the sources state, and write every draft to carry it.", unstated
 	}
 }
 
@@ -203,6 +213,17 @@ func coreAmountsOf(core []string) []amount {
 		}
 	}
 	return out
+}
+
+// tells says d tells an amount of made, one no source states.
+func tells(d store.Draft, made []amount) bool {
+	has := amounts(d.Headline + " " + d.Blurb)
+	for _, a := range made {
+		if holds(has, a) {
+			return true
+		}
+	}
+	return false
 }
 
 // carries says d tells every amount of need, in its headline or blurb.

@@ -1041,12 +1041,14 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		asked  int
 		echo   []string
 		echoes []store.Draft
-		// core is the round's core once one passed coreRule, and miss
-		// what the last one named missed. thin are the drafts that left
-		// a number of the core out, which stand in, before the copies,
-		// for a place nothing else fills.
+		// core is the round's core once one passed coreRule, miss what
+		// the last one named missed, and made the amounts a core named
+		// that no source states. thin are the drafts that left a number
+		// of the core out or told one of made, which stand in, before
+		// the copies, for a place nothing else fills.
 		core []string
 		miss string
+		made []amount
 		thin []store.Draft
 	)
 	for range draftAsks {
@@ -1090,10 +1092,14 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			continue
 		}
 		if core == nil && a.core != nil && len(named) > 0 {
-			if miss = a.core(named); miss == "" {
+			var unstated []amount
+			if miss, unstated = a.core(named); miss == "" {
 				core = named
 			} else {
+				// A core that names a number no source states asks again
+				// for the drafts that tell it, a number made up.
 				r.CoreMisses++
+				made = append(made, unstated...)
 			}
 		}
 		need := coreAmountsOf(core)
@@ -1102,15 +1108,15 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			d.Headline, d.Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
 			switch {
 			case slices.Contains(drafts, d):
-			case !carries(d, need):
-				thin = append(thin, d)
-				r.Thin++
 			case copied(d, drafts) || copied(d, before):
 				copies = append(copies, d)
 				r.Copies++
 			case echoing(d, drafts, &echo):
 				echoes = append(echoes, d)
 				r.Echoes++
+			case !carries(d, need) || tells(d, made):
+				thin = append(thin, d)
+				r.Thin++
 			default:
 				drafts = append(drafts, d)
 				fresh++
