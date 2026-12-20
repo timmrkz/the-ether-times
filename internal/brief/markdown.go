@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"ethertimes/internal/store"
 )
 
 // Markdown is the brief as Markdown: its heading, when Settings has one, and the line under it with its date, number and
@@ -34,9 +36,13 @@ func Markdown(b Brief) string {
 			} else {
 				fmt.Fprintf(&m, "**%s**\n\n", escape(e.Headline))
 			}
+			linked := e.Tag == nil
 			for _, p := range Paragraphs(e.Blurb) {
 				for i, line := range p {
 					p[i] = escape(line)
+					if !linked {
+						p[i], linked = tagLinked(p[i], *e.Tag)
+					}
 				}
 				m.WriteString(strings.Join(p, hardBreak) + "\n\n")
 			}
@@ -47,6 +53,29 @@ func Markdown(b Brief) string {
 	}
 	return strings.TrimRight(m.String(), "\n") + "\n"
 }
+
+// tagLinked is a line of Markdown with the tag t's token, the first
+// where it stands as a word of its own, linked to the tag's profile,
+// and whether it was there.
+func tagLinked(line string, t Tagged) (string, bool) {
+	tok := escape("@" + t.Handle)
+	for from := 0; ; {
+		i := strings.Index(line[from:], tok)
+		if i < 0 {
+			return line, false
+		}
+		i += from
+		end := i + len(tok)
+		if end == len(line) || !strings.ContainsRune(handleRunes, rune(line[end])) {
+			return line[:i] + "[" + tok + "](" + escapeURL(t.Profile) + ")" + line[end:], true
+		}
+		from = end
+	}
+}
+
+// handleRunes are what a handle goes on with, after a backslash in
+// Markdown for the _.
+const handleRunes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_\\"
 
 // Email is the brief as the email that goes out: the brief's HTML in one
 // centred column, 600 CSS pixels at most, whatever template the
@@ -182,6 +211,21 @@ const (
 	headLink = `color:inherit;text-decoration:none`
 )
 
+// tagLink is the style of a tag, see tagOf: X's own blue, and not
+// underlined, as a handle shows on X.
+const tagLink = `color:#1d9bf0;text-decoration:none`
+
+// tagOf says a link is a tag, its words an @ and the handle of the
+// profile it leads to, and gives the handle.
+func tagOf(label, link string) (string, bool) {
+	words := strings.ReplaceAll(label, `\_`, "_")
+	_, handle, err := store.ParseProfile(link)
+	if err != nil || !strings.HasPrefix(words, "@") || !strings.EqualFold(words[1:], handle) {
+		return "", false
+	}
+	return handle, true
+}
+
 // broken is a paragraph of Markdown as HTML, a line that ends in a
 // hard break, see hardBreak, ending in a <br>, and the others run on
 // into the next, as Markdown has it.
@@ -231,7 +275,14 @@ func inlineLinked(s, linkStyle string) string {
 				i++
 				continue
 			}
-			fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle))
+			if handle, ok := tagOf(label, link); ok {
+				// A tag, @ and the handle, in X's blue whatever the words
+				// around it are, as Tim asked on 20 December 2026, and
+				// named for the preview, which opens its menu on a click.
+				fmt.Fprintf(&out, `<a href="%s" style="%s" data-tag="%s">%s</a>`, html.EscapeString(link), tagLink, html.EscapeString(handle), inlineLinked(label, tagLink))
+			} else {
+				fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle))
+			}
 			i += n
 		default:
 			out.WriteString(html.EscapeString(s[i : i+1]))

@@ -426,6 +426,9 @@ type Email struct {
 	// NoEmail is a brief that went out on the social networks alone, no
 	// place that emails being switched on, see publish.PostOnly.
 	NoEmail bool `json:"no_email,omitempty"`
+	// Tags are the handles the brief tagged as it went out, by Key, so
+	// the next briefs leave them a while, see TagDays.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // Thread is the brief as a thread of posts on one network, as the
@@ -947,6 +950,10 @@ type briefIndex struct {
 	out   bool
 	to    time.Time
 	items []itemRef
+	// tagged are the handles it tagged as it went out, by Key, and
+	// sendAt when it went out, see Store.Tagged.
+	tagged []string
+	sendAt time.Time
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
 	// briefed are the items of each story in the brief, Brief.Order,
@@ -980,6 +987,9 @@ type itemRef struct {
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
+	if b.Out() && b.Sent != nil {
+		x.tagged, x.sendAt = slices.Clone(b.Sent.Tags), b.SendAt
+	}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place})
 	}
@@ -1257,6 +1267,39 @@ func (s *Store) Sent() ([]time.Time, error) {
 	})
 	slices.SortFunc(out, func(a, b time.Time) int { return a.Compare(b) })
 	return out, err
+}
+
+// Tagged is when each handle was last tagged, by Key, by the briefs
+// that went out from the day of since on, but the brief except, from
+// their index, so it costs one read of each brief the first time and
+// none after. A brief going out again is not counted against itself.
+func (s *Store) Tagged(since time.Time, except string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return nil, err
+	}
+	day := since.In(Berlin).Format("2006-01-02")
+	for _, id := range ids {
+		if id[:10] < day || id == except {
+			continue
+		}
+		x, ok := s.index[id]
+		if !ok {
+			if _, err := s.readBrief(id); err != nil {
+				return nil, err
+			}
+			x = s.index[id]
+		}
+		for _, h := range x.tagged {
+			if at, had := out[h]; !had || x.sendAt.After(at) {
+				out[h] = x.sendAt
+			}
+		}
+	}
+	return out, nil
 }
 
 // ItemIDs is the ID of every item of the briefs from the day of since on,

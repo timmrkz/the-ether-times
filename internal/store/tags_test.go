@@ -1,0 +1,190 @@
+package store
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+// A pasted link to a profile names the network and the handle, and a
+// link to anything else on X or Farcaster, or elsewhere, is refused.
+func TestAProfileLinkNamesItsAccount(t *testing.T) {
+	cases := []struct{ link, network, handle string }{
+		{"https://x.com/austingriffith", PaidX, "austingriffith"},
+		{"x.com/Uniswap/status/1", PaidX, "Uniswap"},
+		{"https://twitter.com/VitalikButerin?lang=en", PaidX, "VitalikButerin"},
+		{"https://www.x.com/lido_finance/", PaidX, "lido_finance"},
+		{"https://farcaster.xyz/vitalik.eth", NetworkFarcaster, "vitalik.eth"},
+		{"https://warpcast.com/dwr", NetworkFarcaster, "dwr"},
+		{"https://x.com/i/status/1", "", ""},
+		{"https://x.com/search?q=eth", "", ""},
+		{"https://x.com/", "", ""},
+		{"https://example.com/austin", "", ""},
+		{"https://user@x.com/austin", "", ""},
+		{"ftp://x.com/austin", "", ""},
+		{"https://x.com/a-very-long-handle-indeed", "", ""},
+	}
+	for _, c := range cases {
+		network, handle, err := ParseProfile(c.link)
+		if c.network == "" {
+			if !errors.Is(err, ErrNotProfile) {
+				t.Errorf("%s: %s %s, %v, want it refused", c.link, network, handle, err)
+			}
+			continue
+		}
+		if err != nil || network != c.network || handle != c.handle {
+			t.Errorf("%s: %s %s, %v, want %s %s", c.link, network, handle, err, c.network, c.handle)
+		}
+	}
+}
+
+func tagsOf() Tags {
+	return Tags{
+		{ID: 1, Name: "Austin Griffith", X: "austingriffith"},
+		{ID: 2, Name: "Vitalik Buterin", X: "VitalikButerin", Farcaster: "vitalik.eth"},
+		{ID: 3, Name: "Dan Romero", Farcaster: "dwr"},
+		{ID: 4, Name: "Uniswap", X: "Uniswap", Never: true},
+		{ID: 5, Name: "Uniswap Labs", X: "Uniswap_Labs"},
+	}
+}
+
+// A token is a tag only when it is the handle of a tag Tim keeps, as a
+// word of its own: X's handle where there is one, Farcaster's where
+// there is not, in any case, and never the end of an address.
+func TestATokenIsATagOnlyOfATagKept(t *testing.T) {
+	ts := tagsOf()
+	cases := []struct {
+		text string
+		want []string
+	}{
+		{"@austingriffith shipped it.", []string{"austingriffith"}},
+		{"As @AustinGriffith said, and @dwr.", []string{"austingriffith", "dwr"}},
+		{"Mail austin@austingriffith.com", nil},
+		{"@vitalik.eth wrote", nil},
+		{"@VitalikButerin wrote", []string{"VitalikButerin"}},
+		{"@Uniswap is never", nil},
+		{"@nobody here", nil},
+		{"(@dwr)", []string{"dwr"}},
+	}
+	for _, c := range cases {
+		got := ts.Find(c.text)
+		if len(got) != len(c.want) {
+			t.Errorf("%q: %d tags, want %v", c.text, len(got), c.want)
+			continue
+		}
+		for i, s := range got {
+			if Key(s.Tag.Handle()) != Key(c.want[i]) || Key(c.text[s.Start+1:s.End]) != Key(c.want[i]) {
+				t.Errorf("%q: tag %d is %q at %q, want %s", c.text, i, s.Tag.Handle(), c.text[s.Start:s.End], c.want[i])
+			}
+		}
+	}
+}
+
+// What the model reads and what goes out untagged carries the names,
+// the one tag kept only once.
+func TestATagNotKeptIsItsName(t *testing.T) {
+	ts := tagsOf()
+	text := "@austingriffith and @dwr met @austingriffith."
+	if got, want := ts.Named(text, ""), "Austin Griffith and Dan Romero met Austin Griffith."; got != want {
+		t.Errorf("named: %q, want %q", got, want)
+	}
+	if got, want := ts.Named(text, "dwr"), "Austin Griffith and @dwr met Austin Griffith."; got != want {
+		t.Errorf("one kept: %q, want %q", got, want)
+	}
+}
+
+// A draft tags the free tag it names first, once, as whole words, and
+// a draft with a tag already keeps it.
+func TestADraftTagsWhomItNamesFirst(t *testing.T) {
+	ts := tagsOf()
+	all := func(Tag) bool { return true }
+	cases := []struct{ blurb, want string }{
+		{"Dan Romero and Austin Griffith met. Austin Griffith spoke.", "@dwr and Austin Griffith met. Austin Griffith spoke."},
+		{"Uniswap Labs ships v5.", "@Uniswap_Labs ships v5."},
+		{"Uniswap ships v5.", "Uniswap ships v5."},
+		{"Dan Romeros", "Dan Romeros"},
+		{"@austingriffith met Dan Romero.", "@austingriffith met Dan Romero."},
+	}
+	for _, c := range cases {
+		if got := ts.Mark(c.blurb, all); got != c.want {
+			t.Errorf("%q: %q, want %q", c.blurb, got, c.want)
+		}
+	}
+	notDan := func(t Tag) bool { return t.ID != 3 }
+	if got, want := ts.Mark("Dan Romero and Austin Griffith met.", notDan), "Dan Romero and @austingriffith met."; got != want {
+		t.Errorf("Dan tagged lately: %q, want %q", got, want)
+	}
+}
+
+// A tag is free again TagDays after a brief tagged it.
+func TestATagWaitsItsDays(t *testing.T) {
+	now := time.Date(2026, 12, 20, 13, 0, 0, 0, time.UTC)
+	tag := Tag{X: "AustinGriffith"}
+	if !Free(tag, nil, now) {
+		t.Error("never tagged is not free")
+	}
+	if Free(tag, map[string]time.Time{"austingriffith": now.AddDate(0, 0, -3)}, now) {
+		t.Error("tagged 3 days ago is free")
+	}
+	if !Free(tag, map[string]time.Time{"austingriffith": now.AddDate(0, 0, -TagDays)}, now) {
+		t.Error("tagged 10 days ago is not free")
+	}
+	if Free(Tag{X: "a", Never: true}, nil, now) {
+		t.Error("a tag Tim removed is free")
+	}
+}
+
+// Adding, editing, removing and taking back keep one record an account,
+// with its rules said where Tim typed.
+func TestATagIsAddedEditedAndRemoved(t *testing.T) {
+	now := time.Date(2026, 12, 20, 13, 0, 0, 0, time.UTC)
+	d := &Data{}
+	a, err := d.AddTag("https://x.com/austingriffith", false, now)
+	if err != nil || a.Name != "austingriffith" || a.X != "austingriffith" || a.Never {
+		t.Fatalf("added %+v, %v", a, err)
+	}
+	if _, err := d.AddTag("x.com/AustinGriffith", false, now); !errors.Is(err, ErrTagExists) {
+		t.Errorf("the same account again: %v", err)
+	}
+	if _, after, err := d.EditTag(a.ID, " Austin  Griffith ", "@austingriffith", "Austin"); err != nil || after.Name != "Austin Griffith" || after.Farcaster != "austin" {
+		t.Errorf("edited %+v, %v", after, err)
+	}
+	b, _ := d.AddTag("https://warpcast.com/dwr", true, now)
+	for _, bad := range [][3]string{{"", "a", ""}, {"Name", "", ""}, {"Name", "has space", ""}, {"Name", "", "UPPER_case"}, {"@name", "a", ""}, {"Name", "", "dwr"}} {
+		if _, _, err := d.EditTag(a.ID, bad[0], bad[1], bad[2]); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	if _, err := d.AddTag("https://warpcast.com/dwr", false, now); err != nil || d.Tag(b.ID).Never {
+		t.Errorf("a rejected account added: %v, never %v", err, d.Tag(b.ID).Never)
+	}
+	if _, err := d.NeverTag(a.ID, true); err != nil || len(d.Tags.Live()) != 1 {
+		t.Errorf("removed: %v, %d live", err, len(d.Tags.Live()))
+	}
+	d.ForgetTag(b.ID)
+	if d.Tag(b.ID) != nil || len(d.Tags) != 1 {
+		t.Errorf("forgotten, still %d tags", len(d.Tags))
+	}
+}
+
+// The briefs that went out say when each handle was last tagged, but
+// the brief asked about itself.
+func TestTaggedIsReadFromTheBriefsThatWentOut(t *testing.T) {
+	s, _, c := open(t)
+	at := c.now()
+	out := oldBrief(t, s, at.AddDate(0, 0, -2), at.AddDate(0, 0, -2), true)
+	sent := at.AddDate(0, 0, -2)
+	if err := s.UpdateBrief(out, func(b *Brief) error {
+		b.SendAt, b.Sent = sent, &Email{Tags: []string{"austingriffith"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Tagged(at.AddDate(0, 0, -TagDays), "")
+	if err != nil || !got["austingriffith"].Equal(sent) || len(got) != 1 {
+		t.Errorf("tagged %v, %v", got, err)
+	}
+	if got, _ := s.Tagged(at.AddDate(0, 0, -TagDays), out); len(got) != 0 {
+		t.Errorf("the brief counted against itself: %v", got)
+	}
+}

@@ -69,7 +69,7 @@ func (p *Publisher) CopyEmail(id string) (Post, string, error) {
 	if err != nil {
 		return post, md, err
 	}
-	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md, Tags: out.Tagged()}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	at := p.Store.Now()
 	threads := p.threadsOf(out)

@@ -46,6 +46,8 @@
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
 //     RemoveExcluded and PutBackExcluded, which hold the rules.
 //   - Letting go of the searches the runs made: Data.ForgetSearches.
+//   - The tags: only the bindings, cmd/ethertimes-app/tags.go, through
+//     Data.AddTag, EditTag, NeverTag and ForgetTag, which hold the rules.
 //
 // Who writes what in a brief, through Store.UpdateBrief and
 // Store.UpdateOpen, with Store.Newest for an act logged without a
@@ -153,6 +155,10 @@ type Data struct {
 	// Excluded are the user's changes to the sites a search and a story's
 	// own links leave out, made on Searches, see Exclusions.
 	Excluded Exclusions `json:"excluded,omitzero"`
+	// Tags are the people and organisations the brief tags where it goes
+	// out, with their accounts, those Tim keeps and those he never wants
+	// suggested, see tags.go.
+	Tags Tags `json:"tags,omitempty"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

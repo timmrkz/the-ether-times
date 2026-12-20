@@ -1,0 +1,72 @@
+package stories
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// A draft tags whom it names first, of the tags Tim keeps, and the
+// model never reads a tag: Tim's own words reach it with the name.
+func TestADraftTagsWhomItNamesAndTheModelReadsNames(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	if err := st.Update(func(d *store.Data) error {
+		a, err := d.AddTag("https://x.com/austingriffith", false, now)
+		if err != nil {
+			return err
+		}
+		_, _, err = d.EditTag(a.ID, "Austin Griffith", "austingriffith", "")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	var asked string
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4) },
+		drafts: func(a Ask) string {
+			asked = a.User
+			var ds []map[string]string
+			for i := range 4 {
+				ds = append(ds, map[string]string{"headline": fmt.Sprintf("A wallet %d", i+1), "blurb": "Austin Griffith " + told(aBlurb, fmt.Sprint(i))})
+			}
+			b, _ := json.Marshal(map[string]any{"drafts": ds})
+			return string(b)
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := runTaking(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	s := b.Stories[0]
+	if len(s.Drafts) != 4 {
+		t.Fatalf("%d drafts", len(s.Drafts))
+	}
+	for _, d := range s.Drafts {
+		if !strings.HasPrefix(d.Blurb, "@austingriffith ") || strings.Contains(d.Headline, "@") {
+			t.Errorf("draft %q: %q, want the blurb to tag", d.Headline, d.Blurb)
+		}
+	}
+	mine := store.Draft{Headline: "My words", Blurb: "@austingriffith wrote this, as I typed it."}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		zero := 0
+		b.Stories[0].HandEdit, b.Stories[0].EditOf, b.Stories[0].Mine = &mine, &zero, true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := e.Redraft(context.Background(), id, s.ID, "shorter"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(asked, "@austingriffith") || !strings.Contains(asked, "Austin Griffith wrote this") {
+		t.Errorf("the model read a tag:\n%s", asked)
+	}
+}

@@ -449,7 +449,7 @@ func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
 	b.Order = []string{"l2", "fork", "bridge", "date"}
 	out := Of(&b, issue())
 	out.Title = "Friday's brief · No. 12 · 11 December"
-	got := Thread(out, nil)
+	got := Thread(out, store.PaidX, nil)
 	want := []string{
 		"Friday's brief · No. 12 · 11 December\n\nRollup fees fall\nClients ship fork releases\nA bridge pauses\n\n4 stories below. Full newsletter: link in bio.",
 		"Rollup fees fall\n\nBoth rollups cut fees a day after the blob change. Swaps cost cents.",
@@ -477,11 +477,11 @@ func TestTheThreadTellsTheBriefStoryByStory(t *testing.T) {
 func TestAThreadOfOneStoryAndOfNone(t *testing.T) {
 	t.Parallel()
 	one := Brief{Title: "Brief", Sections: []Section{{Entries: []Entry{{Headline: "Only one", Blurb: "It is all."}}}}}
-	got := Thread(one, nil)
+	got := Thread(one, store.PaidX, nil)
 	if len(got) != 2 || got[0] != "Brief\n\nOnly one\n\n1 story below. Full newsletter: link in bio." {
 		t.Errorf("thread of one story %q", got)
 	}
-	if got := Thread(Brief{Title: "Empty"}, nil); got != nil {
+	if got := Thread(Brief{Title: "Empty"}, store.PaidX, nil); got != nil {
 		t.Errorf("a brief with no stories has the thread %q", got)
 	}
 }
@@ -503,7 +503,7 @@ func TestAFirstPostTooLongNamesFewerHeadlines(t *testing.T) {
 		{200, "Friday's brief\n\n" + long + "one\n" + long + "two\n\n4 stories below. Full newsletter: link in bio."},
 		{40, "Friday's brief\n\n4 stories below. Full newsletter: link in bio."},
 	} {
-		got := Thread(b, under(c.most))
+		got := Thread(b, store.PaidX, under(c.most))
 		if got[0] != c.want {
 			t.Errorf("at most %d, the first post is\n%q\nwant\n%q", c.most, got[0], c.want)
 		}

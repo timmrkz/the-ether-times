@@ -752,6 +752,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// written outside the brief went unheard until he pressed Draft,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Draft.
+			s := named(s, in.tags)
 			drafts, err := e.checked(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
 			}, func(drafts []store.Draft) Ask {
@@ -782,6 +783,9 @@ type reading struct {
 	names  map[int64]Source
 	today  time.Time
 	blurbs string
+	// tags are the tags Tim keeps, which the model reads as their names,
+	// see named.
+	tags store.Tags
 }
 
 func (e *Editor) reading(id string, b store.Brief) (reading, error) {
@@ -793,15 +797,20 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 	for _, it := range b.Items {
 		items[it.ID] = it
 	}
-	return reading{items: items, names: e.sourceNames(), today: e.Store.Now(), blurbs: Blurbs(append([]store.Brief{b}, recent...))}, nil
+	tags := e.tags()
+	return reading{items: items, names: e.sourceNames(), today: e.Store.Now(), tags: tags, blurbs: tags.Named(Blurbs(append([]store.Brief{b}, recent...)), "")}, nil
 }
 
 // addRound adds drafts to the story id as a round of its own, asked for
 // with asked, and gives the round. The first round is shown and its
 // first draft picked at once, a story with drafts already keeps what it
 // shows, which Tim's Redraft changes, see review.Redrafted.
+//
+// Each draft tags whom it names first of the tags that are free, see
+// store.Tags.Mark, as Tim chose on 20 December 2026.
 func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
 	round := -1
+	tags, free := e.tagsNow(id)
 	err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
@@ -821,6 +830,7 @@ func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, 
 			}
 			for _, d := range drafts {
 				d.Round, d.Asked = round, asked
+				d.Blurb = tags.Mark(d.Blurb, free)
 				s.Drafts = append(s.Drafts, d)
 			}
 			return nil
@@ -828,6 +838,46 @@ func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, 
 		return fmt.Errorf("%s: the brief has no such story", story)
 	})
 	return round, err
+}
+
+// tagsNow is the tags Tim keeps, and which of them a draft of the brief
+// id may tag now: those no other brief tagged in the last
+// store.TagDays. When that cannot be read, none.
+func (e *Editor) tagsNow(id string) (store.Tags, func(store.Tag) bool) {
+	tags := e.tags()
+	now := e.Store.Now()
+	tagged, err := e.Store.Tagged(now.AddDate(0, 0, -store.TagDays), id)
+	return tags, func(t store.Tag) bool { return err == nil && store.Free(t, tagged, now) }
+}
+
+// tags is the tags Tim keeps, a copy.
+func (e *Editor) tags() store.Tags {
+	var tags store.Tags
+	e.Store.Read(func(d *store.Data) {
+		for _, t := range d.Tags.Live() {
+			tags = append(tags, new(*t))
+		}
+	})
+	return tags
+}
+
+// named is the story s as the model reads it: every tag in its drafts
+// and Tim's own put back to the name, so a tag never steers the words
+// it writes, see store.Tags.Named.
+func named(s store.Story, tags store.Tags) store.Story {
+	if len(tags) == 0 {
+		return s
+	}
+	s.Drafts = slices.Clone(s.Drafts)
+	for i := range s.Drafts {
+		s.Drafts[i].Headline, s.Drafts[i].Blurb = tags.Named(s.Drafts[i].Headline, ""), tags.Named(s.Drafts[i].Blurb, "")
+	}
+	if s.HandEdit != nil {
+		own := *s.HandEdit
+		own.Headline, own.Blurb = tags.Named(own.Headline, ""), tags.Named(own.Blurb, "")
+		s.HandEdit = &own
+	}
+	return s
 }
 
 // ErrNothingYet is Draft on a story of Tim's own whose note says
@@ -917,10 +967,11 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		want = max(want-1, 1)
 	}
 	var r Result
-	drafts, err := e.checked(ctx, set, want, &r, s.Drafts, func(angles []Angle) Ask {
-		return DraftAsk(*s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
+	read := named(*s, in.tags)
+	drafts, err := e.checked(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
+		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
 	}, func(drafts []store.Draft) Ask {
-		return BackedAsk(*s, drafts, in.items, in.names, note, pages)
+		return BackedAsk(read, drafts, in.items, in.names, note, pages)
 	})
 	if err != nil {
 		return 0, unread, r, err

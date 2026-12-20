@@ -774,8 +774,8 @@ messages, pull request text, code comments and chat replies.
   its own, and each one there takes the key the user gives it. Done and
   its check are green, the one colour of what is settled, and blue on
   a story told from a dashboard's numbers, as the user asked.
-- The sidebar is a rail until the pointer reaches it: Today, Sources
-  and Searches at the top, Settings, Bugs and Updates at the foot. Open, it
+- The sidebar is a rail until the pointer reaches it: Today, Sources,
+  Searches and Tags at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
 - **The product only serves making the brief.** No training screens and
