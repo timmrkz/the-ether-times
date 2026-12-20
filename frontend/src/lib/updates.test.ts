@@ -196,17 +196,15 @@ describe("the line under the build", () => {
 
   // On 20 December 2026 GitHub answered 503 for a minute, and Tim saw
   // main alone in the list with nothing saying why.
-  test("says GitHub is not answering in a short note of its own, the rest as it was", () => {
+  test("turns Up to date amber when GitHub is not answering, a short note under any other state", () => {
     const pr = standing(at({ unlisted: true, checked: justNow }), { now });
-    expect(pr.more).toBe("This is the newest build of PR #400. Checked just now.");
-    expect(pr.note).toBe("GitHub not answering. Showing the last list.");
-    expect(standing(at({ unlisted: true, channel: "main", follows: "main", channels: [{ id: "main" }] as UpdateState["channels"] }), { now }).note).toBe(
-      "GitHub not answering. No pull requests yet.",
-    );
-    expect(standing(at({ unlisted: true, phase: "gone", gone: "pr-400", ended: "merged" }), { now }).note).toBe(
-      "GitHub not answering. Showing the last list.",
-    );
-    expect(standing(at({ checked: justNow }), { now }).note).toBe("");
+    expect([pr.mark, pr.head, pr.more, pr.note, pr.warned]).toEqual(["warn", "GitHub not answering", "PR #400 is up to date. Showing the last list.", "", true]);
+    const main = standing(at({ unlisted: true, channel: "main", follows: "main", channels: [{ id: "main" }] as UpdateState["channels"] }), { now });
+    expect([main.head, main.more]).toEqual(["GitHub not answering", "Branch main is up to date. No pull requests yet."]);
+    const gone = standing(at({ unlisted: true, phase: "gone", gone: "pr-400", ended: "merged" }), { now });
+    expect([gone.head, gone.note, gone.warned]).toEqual(["PR #400 is merged", "GitHub not answering. Showing the last list.", false]);
+    const fine = standing(at({ checked: justNow }), { now });
+    expect([fine.mark, fine.head, fine.note, fine.warned]).toEqual(["ok", "Up to date", "", false]);
   });
 
   test("says nothing of GitHub's list while it looks", () => {

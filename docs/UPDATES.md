@@ -667,8 +667,9 @@ entry, see `fetchEntries` in `updates/source.go` and
 
 GitHub's API answers 503 now and then. The open pull requests it named
 last are kept in `updates.json`, so a look whose ask fails lists those,
-after a restart too, and a short note under the build, in the colour of
-a warning, says GitHub is not answering. The next look, a minute later or on
+after a restart too, and Up to date under the build turns into GitHub
+not answering, with the warning's triangle and colour. Any other state
+keeps its own words and says it in a short note under them. The next look, a minute later or on
 Check, asks again. On 20 December 2026 GitHub answered 503 for a minute,
 the app had kept nothing over its restart, and the user saw main alone
 with nothing saying why.

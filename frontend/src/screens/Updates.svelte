@@ -317,7 +317,7 @@
           {/if}
         </span>
         <div class="words">
-          <span class="head">{standing.head}</span>
+          <span class="head" class:warned={standing.warned}>{standing.head}</span>
           <span class="muted small selectable"
             >{standing.more}</span
           >
@@ -400,9 +400,13 @@
     flex: none;
   }
 
-  /* What GitHub left unsaid, in a few words in the colour of a warning,
-     on a line of its own under what the row says, as Tim picked on 20
-     December 2026 over a longer sentence at the end of it. */
+  /* GitHub not answering, as Tim picked on 20 December 2026: Up to date
+     turns into it, its head in the colour of a warning, and any other
+     state says it in a short note under the row's words. */
+  .head.warned {
+    color: var(--warn);
+  }
+
   .note {
     display: flex;
     align-items: center;
