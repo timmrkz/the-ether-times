@@ -964,6 +964,7 @@ const Answers = {
         return {
           ...stubRow(st),
           cards: stubCards(st),
+          polishes: st.mine && !!st.own,
           checks:
             location.search.includes("failing") && stubRow(st).group === "brief"
               ? [{ kind: "links", story: st.id, headline: st.headline, says: "example.org: 404 Not Found" }]
@@ -1014,6 +1015,16 @@ const Answers = {
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
           // A story drafted stays in its list, as review.Work leaves it.
+        });
+      // A polish of Tim's own wording: his words as one piece, picked,
+      // beside his card, see stories.Polish.
+      case "Polish":
+        return stubWorked(() => {
+          const st = stubById(String(args[0]));
+          if (!st.mine || !st.own) return;
+          st.drafts = [{ headline: st.own.headline, blurb: st.own.blurb, asked: "polish" }, ...st.drafts];
+          st.ownOf = (st.ownOf ?? 0) + 1;
+          Object.assign(st, { picked: 0, mine: false });
         });
       case "Research":
         return stubWorked(() => {

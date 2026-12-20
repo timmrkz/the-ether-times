@@ -158,9 +158,10 @@ var ErrNoOwnWording = errors.New("the story's picked card is not your own wordin
 // the polish, Tim's act, which Z takes back. It asks once more, told
 // what was wrong, for a headline too long, hype or a claim his words do
 // not make, and keeps of the two the polish with fewer, the first when
-// they tie. A number of his it lost counts in Result.Thin, and the
-// numbers it states that his words do not are marked on its card, see
-// store.Draft's Unstated, counted in Result.Made.
+// they tie, unless the second lost fewer of his numbers. A number of
+// his it lost counts in Result.Thin, and the numbers it states that his
+// words do not are marked on its card, see store.Draft's Unstated,
+// counted in Result.Made.
 func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, error) {
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -188,6 +189,7 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 		r      Result
 		got    *store.Draft
 		faults int
+		lost   int
 	)
 	for range polishAsks {
 		r.DraftAsks++
@@ -213,8 +215,12 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 			wrong += "\n\nYour polish said what Tim's blurb does not:\n- " + strings.Join(said, "\n- ") + "\nLeave each of them out."
 			n += len(said)
 		}
-		if got == nil || n < faults {
-			got, faults = &d, n
+		// Fewer faults win, and of two with as many, the one that lost
+		// fewer of his numbers: a number lost asks nothing again, but it
+		// still counts in which polish he gets.
+		gone := len(lostFigures(mine, d))
+		if got == nil || n < faults || n == faults && gone < lost {
+			got, faults, lost = &d, n, gone
 		}
 		if faults == 0 {
 			break
@@ -265,40 +271,8 @@ func lines(text string) []string {
 	return strings.Split(text, "\n")
 }
 
-// Polishes says Draft on s polishes Tim's own wording: his wording is
-// the card picked, and it holds words he took from another draft of the
-// round, a sentence dragged in, as he asked on 20 December 2026. Words
-// he only typed draft as before, a round of new drafts beside his card.
-// The one rule of it, which the app reads to choose.
-func Polishes(s store.Story) bool {
-	if !s.Mine || s.HandEdit == nil || s.EditOf == nil || *s.EditOf < 0 || *s.EditOf >= len(s.Drafts) {
-		return false
-	}
-	under := s.Drafts[*s.EditOf]
-	for i, d := range s.Drafts {
-		if i != *s.EditOf && d.Round == under.Round && tookFrom(s.HandEdit.Blurb, d.Blurb, under.Blurb) {
-			return true
-		}
-	}
-	return false
-}
-
-// tookWords is how many words in a row of another draft, which the draft
-// under Tim's card does not have, say he took them from it: a sentence
-// is longer, and two drafts of the model rarely share so many words.
-const tookWords = 5
-
-// tookFrom says mine holds tookWords words in a row of other that under,
-// the draft mine started from, does not hold, however the spaces fall.
-func tookFrom(mine, other, under string) bool {
-	in := " " + strings.Join(strings.Fields(mine), " ") + " "
-	was := " " + strings.Join(strings.Fields(under), " ") + " "
-	w := strings.Fields(other)
-	for i := 0; i+tookWords <= len(w); i++ {
-		run := " " + strings.Join(w[i:i+tookWords], " ") + " "
-		if strings.Contains(in, run) && !strings.Contains(was, run) {
-			return true
-		}
-	}
-	return false
-}
+// Polishes says Tim's own wording is the card picked, so there is
+// wording of his to polish, and Draft's split button offers Polish
+// first, as he chose on 20 December 2026: dragged sentences or typed
+// words alike.
+func Polishes(s store.Story) bool { return s.Mine && s.HandEdit != nil }

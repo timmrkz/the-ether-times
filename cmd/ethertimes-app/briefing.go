@@ -62,10 +62,23 @@ func (s *EtherTimes) EditDone(id string) error {
 // Redraft asks the model for a new round of drafts of a story, as Tim
 // asked with asked, and shows it, his act, which Z takes back. The pages
 // the links in asked lead to are read for the model first. It takes the
-// model's time, and the button says so meanwhile. With his own wording
-// the card picked, it polishes that wording instead, and only that, as
-// he asked on 20 December 2026, see stories.Polish.
+// model's time, and the button says so meanwhile.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
+	return s.draft(id, asked, false)
+}
+
+// Polish asks the model to polish Tim's own wording of a story, the
+// card picked, into one blurb that reads as one piece, every fact kept
+// and none added, and shows it picked, his act, which Z takes back, see
+// stories.Polish. Draft's split button offers it, and shows it first,
+// while his own wording is picked, as he chose on 20 December 2026. It
+// runs as Draft does, on Draft's button.
+func (s *EtherTimes) Polish(id string) (review.Today, error) {
+	return s.draft(id, "", true)
+}
+
+// draft is Redraft, or Polish with polish.
+func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) {
 	brief, err := s.open()
 	if err != nil {
 		return review.Today{}, err
@@ -92,18 +105,16 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	}()
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
-	// Polish reads the story itself and says when it is not one to
-	// polish, so the brief is read once to choose, see stories.Polishes.
-	round, took, err := e.Polish(ctx, brief, id)
-	if !errors.Is(err, stories.ErrNoOwnWording) {
-		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("a polish's asks ended")
+	if polish {
+		round, took, err := e.Polish(ctx, brief, id)
+		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("the polish's asks ended")
 		if err != nil && stopped(ctx) {
 			return s.stoppedToday()
 		}
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the polish failed")
 			if errors.Is(err, stories.ErrNoFit) {
-				return review.Today{}, errors.New("the language model's polish did not keep to the rules. Your card stays as it was. Try Draft again")
+				return review.Today{}, errors.New("the language model's polish did not keep to the rules. Your card stays as it was. Try Polish again")
 			}
 			return review.Today{}, err
 		}

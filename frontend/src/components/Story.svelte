@@ -12,6 +12,7 @@
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Note from "./Note.svelte";
+  import Pick from "./Pick.svelte";
   import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
 
@@ -62,9 +63,17 @@
   const story = $derived(today.story?.id === id ? today.story : null);
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
-  // With a sentence of another draft in Tim's own card, Draft polishes
-  // that card alone, and says so, see stories.Polishes.
+  // With Tim's own wording picked, Draft is a split button that shows
+  // Polish first and Draft on its arrow, as he chose on 20 December
+  // 2026, see stories.Polish. What the arrow picked holds for the story
+  // while the app runs, as the merge button on GitHub keeps it.
   const polishes = $derived(!!story?.polishes);
+  let draftOnly = $state<Record<string, boolean>>({});
+  const polishing = $derived(polishes && !draftOnly[id]);
+  const draftAims = [
+    { value: "polish", label: "Polish", detail: "your card, as one piece" },
+    { value: "draft", label: "Draft", detail: "new drafts from the research" },
+  ];
   const redrafting = $derived(today.redrafting.includes(id));
   const researching = $derived(today.researching.includes(id));
   // Tim stopped its Research or Draft, which has not ended yet.
@@ -263,7 +272,7 @@
       if (!stopping) asking = "draft";
       return;
     }
-    void today.redraft(id, note?.words() ?? "");
+    void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing);
   }
   // Research reads further than the story's items, the note its first
   // question, then drafts the story from what it found, as S does.
@@ -358,12 +367,31 @@
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
-    <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
-      ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : polishes ? "Polishing" : "Drafting") : polishes ? "Polish" : "Draft"}</span><Rule
-        on={redrafting}
-        fraction={today.draftDone(id)}
-      /></button
-    >
+    {#if polishes}
+      <span class="split">
+        <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
+          ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft"}</span></button
+        >
+        <Pick
+          value={polishing ? "polish" : "draft"}
+          options={draftAims}
+          onpick={(v) => (draftOnly = { ...draftOnly, [id]: v === "draft" })}
+          label="What Draft does"
+          face="icon"
+          icon="more"
+          split
+          disabled={redrafting || researching || stopping || empty}
+        />
+        <Rule on={redrafting} fraction={today.draftDone(id)} />
+      </span>
+    {:else}
+      <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
+        ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
+          on={redrafting}
+          fraction={today.draftDone(id)}
+        /></button
+      >
+    {/if}
     <button
       class="done"
       class:on={row.accepted}

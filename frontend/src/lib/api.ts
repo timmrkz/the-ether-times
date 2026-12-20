@@ -440,6 +440,9 @@ export const api = {
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  // polish makes Tim's own wording picked read as one piece, see
+  // stories.Polish.
+  polish: (id: string) => call<Today>("Polish", id),
   // research reads further than a story's items, then drafts it from
   // what it found, minutes on the Mac, see EtherTimes.Research.
   research: (id: string) => call<Today>("Research", id),

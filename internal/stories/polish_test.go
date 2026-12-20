@@ -223,26 +223,35 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	}
 }
 
-// Only Tim's own wording picked is polished, and only once it holds a
-// sentence of another draft: with words he only typed, or a draft of the
-// model's picked, Draft writes a round as before, and Polish refuses.
+// Of two polishes with as many faults, the one that lost fewer of
+// Tim's numbers is kept: in the run of 20 December 2026 the one kept
+// dropped his Q1 2027.
+func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	lost := polished("Rattle checks signatures", "The Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
+	p := &polisher{
+		answers: []string{lost, keptAll},
+		checks:  []string{`{"unbacked":[{"draft":1,"says":["the Foundation supports the tool"]}]}`, `{"unbacked":[{"draft":1,"says":["its tool"]}]}`},
+	}
+	e.Model = p.ask
+	if _, took, err := e.Polish(context.Background(), id, story); err != nil || took.Thin != 0 {
+		t.Fatalf("err %v, %+v, want the polish that kept every number", err, took)
+	}
+	b, _ := st.Brief(id)
+	if d := b.Stories[0].Drafts[len(b.Stories[0].Drafts)-2]; !strings.Contains(d.Blurb, "570k") {
+		t.Errorf("kept %q, want the polish that kept his numbers", d.Blurb)
+	}
+}
+
+// Only Tim's own wording picked is polished, typed or with sentences
+// dragged in: with a draft of the model's picked, Polish refuses.
 func TestOnlyYourOwnWordingIsPolished(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
 	b, _ := st.Brief(id)
 	if !Polishes(b.Stories[0]) {
-		t.Errorf("his wording picked, with a sentence taken in, does not polish")
-	}
-	typed := b.Stories[0]
-	typed.HandEdit = &store.Draft{Headline: "Rattle checks signatures", Blurb: "The Rattle tool has verified  570k leanSPHINCS signatures, more than any before."}
-	if Polishes(typed) {
-		t.Errorf("words he only typed polish")
-	}
-	// What the draft under his card says too is not taken from another.
-	typed.Drafts = slices.Clone(typed.Drafts)
-	typed.Drafts[1].Blurb = "Its maker says the Rattle tool has verified 570k leanSPHINCS signatures."
-	if Polishes(typed) {
-		t.Errorf("words of his own draft, which another says too, polish")
+		t.Errorf("his wording picked does not polish")
 	}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		b.Stories[0].Mine = false
