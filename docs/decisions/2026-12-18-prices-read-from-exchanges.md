@@ -755,3 +755,67 @@ hours an asset, about 2 s at its pace, beside the slowest other
 source. `BenchmarkAnUpToDateRead` times a read up to date against the
 recorded answers on the cloud's 4 cores, between 38 and 54 ms over
 runs, as for Coinbase.
+
+## Later: Binance in the gap
+
+Built on 20 December 2026, once Binance was read, as the user said to go
+ahead with the next step.
+
+- Binance prices every asset in Tether's USDT, which closed between
+  0.9976 and 0.9998 dollars an hour on Coinbase in the month to 20
+  December 2026. Coinbase gives USDT's hours against the dollar,
+  `USDT-USD`, 300 a call, and Kraken its pair `USDTZUSD`, 720 a call.
+- The gap read before only the assets both Coinbase and Kraken list,
+  and asked Kraken's ticker for those pairs alone, which Kraken refuses
+  whole for one pair it no longer knows.
+
+### Five simulations
+
+1. **Binance's closes in USDT as they are.** No call more, but a gap
+   would hold Tether's own distance from the dollar, 0.1 % on a calm
+   day and every asset at once the day the peg breaks.
+2. **Turned into dollars by Kraken's USDT.** One call, but at Kraken's
+   pace of a second, on the host the gap already waits on most.
+3. **Turned into dollars by Coinbase's USDT.** Three calls a Collect at
+   Coinbase's eight a second, read once for every asset, and the close
+   of each hour turns Binance's close of the same hour.
+4. **A site of its own, Binance compared.** A row on Sources each, but
+   the tickers read twice, and a gap of Kraken from both Coinbase and
+   Binance told by two sites.
+5. **Against Binance's USDC pairs.** 256 products, not 542, and thinner,
+   and USDC is no more the dollar than USDT is.
+
+### What converges
+
+- (3), in the one gap site, now named Coinbase, Kraken and Binance
+  compared. Its places are the assets two or more of the exchanges
+  list, read again once, as the version of its map is raised.
+- Each asset is compared on every two exchanges it trades $1M or more
+  a day on, from each exchange's ticker of every product. Kraken's needs
+  its list of pairs beside it, kept about once a day, so a pair Kraken
+  no longer knows no longer refuses the ticker.
+- One finding an asset, the gap that stands out most between any two.
+  It is named by the asset and its first hour alone, so one exchange
+  apart from the other two is told once, and a gap told before keeps
+  its name.
+- A finding with Binance says its price in dollars and in USDT, as
+  Binance's chart shows it, and links that chart.
+- An exchange that cannot be read is left out and the other two are
+  still compared. Its own row on Sources says why.
+- Dropped: (1), Tether's distance, (2), on the slowest host, (4), two of
+  one thing, and (5), thinner.
+
+### What follows
+
+The gap read live from the cloud on 20 December 2026, main against this
+change, one after the other, four reads each, the first with the map
+read again:
+
+| gap read, cloud | before (s) | after (s) | change |
+| --- | ---: | ---: | --- |
+| first read, map read again | 6.7 | 9.4 | 40 % slower, one run |
+| later reads, 3 each | 6.0 | 7.0 | 17 % slower, ± 0 % |
+
+It compares 7 assets where it compared 5, on 44 places where there were
+37. Kraken's pace of a second a call sets its time, reasoned from the
+code, not timed. It runs beside the other sources, as before.

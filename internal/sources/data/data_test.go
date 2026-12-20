@@ -110,6 +110,11 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-dexs.json", true
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"+usdtProduct+"/candles?granularity=3600"):
+		// USDT's hours in dollars of the month to 20 December 2026 12:00
+		// UTC, as Coinbase gave them that day in 3 calls, joined, cut the
+		// same way.
+		return coinbaseUSDTFile, true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?granularity=3600"):
 		// ETH's hours of the year to 19 December 2026 12:00 UTC, given
 		// for every product and cut to the hours asked, see hoursAsked.
@@ -207,8 +212,8 @@ func serve(t testing.TB) *apis {
 			_, _ = w.Write(b)
 			return
 		}
-		if name == coinbaseHoursFile {
-			b, err := hoursAsked(t, address)
+		if name == coinbaseHoursFile || name == coinbaseUSDTFile {
+			b, err := hoursAsked(t, name, address)
 			if err != nil {
 				t.Errorf("asked %s: %v", address, err)
 				w.WriteHeader(http.StatusInternalServerError)
@@ -891,33 +896,47 @@ func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 // UTC in 30 calls of 300 hours, joined.
 const coinbaseHoursFile = "coinbase-hours.json"
 
-// yearOfHours is the recorded hours, read once for every test.
-var yearOfHours = sync.OnceValues(func() ([][]float64, error) {
-	b, err := testdata.ReadFile("testdata/" + coinbaseHoursFile)
+// coinbaseUSDTFile is USDT's hourly candles in dollars on Coinbase, newest
+// first, see answer.
+const coinbaseUSDTFile = "coinbase-usdt-hours.json"
+
+// recordedHours is the recorded hours of each file, each read once for
+// every test.
+var recordedHours = map[string]func() ([][]float64, error){
+	coinbaseHoursFile: sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseHoursFile) }),
+	coinbaseUSDTFile:  sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseUSDTFile) }),
+}
+
+func hoursFile(name string) ([][]float64, error) {
+	b, err := testdata.ReadFile("testdata/" + name)
 	if err != nil {
 		return nil, err
 	}
 	var rows [][]float64
 	return rows, json.Unmarshal(b, &rows)
-})
+}
 
-// hoursAsked is the hours of doc an address asks for, from its start to
-// its end, both counted, as Coinbase answers them, or its newest 300
-// when it names none. It runs on the server's goroutine, so it gives
-// its error back rather than end the test.
-func hoursAsked(t testing.TB, address string) ([]byte, error) {
+// yearOfHours is ETH's recorded hours on Coinbase.
+func yearOfHours() ([][]float64, error) { return recordedHours[coinbaseHoursFile]() }
+
+// hoursAsked is the hours of the file name an address asks for, from
+// its start to its end, both counted, as Coinbase answers them, or its
+// newest 300 when it names none. It runs on the server's goroutine, so
+// it gives its error back rather than end the test.
+func hoursAsked(t testing.TB, name, address string) ([]byte, error) {
 	t.Helper()
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, err
 	}
 	q := u.Query()
-	// Every product asks the same hours, so each answer is made once.
-	key := q.Get("start") + " " + q.Get("end")
+	// Every product of a file asks the same hours, so each answer is
+	// made once.
+	key := name + " " + q.Get("start") + " " + q.Get("end")
 	if b, ok := hoursAnswers.Load(key); ok {
 		return b.([]byte), nil
 	}
-	all, err := yearOfHours()
+	all, err := recordedHours[name]()
 	if err != nil {
 		return nil, err
 	}
