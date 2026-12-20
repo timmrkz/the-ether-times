@@ -19,8 +19,8 @@ import (
 )
 
 // Feeds written in the shapes their sites use: the Ethereum Foundation's
-// blog, a Substack, GitHub's releases in Atom, and an old feed in
-// Latin-1. Written by hand, since the sites are not reachable from where
+// blog, a Substack, GitHub's releases in Atom, an old feed in Latin-1
+// and a news feed in Windows-1252, as government sites write them. Written by hand, since the sites are not reachable from where
 // the tests are written, and read here from the test binary, not the
 // disk.
 //
@@ -179,6 +179,17 @@ func TestParse(t *testing.T) {
 			t.Errorf("items %+v: want the title read from Latin-1", items)
 		}
 	})
+	// Windows-1252 writes dashes and quotes where Latin-1 has none, and
+	// a feed written in it was taken for no feed, issue 114.
+	t.Run("Windows-1252", func(t *testing.T) {
+		items, err := Parse(fixture(t, "windows1252.rss"), base, since, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != 1 || items[0].Title != "OCC Announces Enforcement Actions for December 2026 – “Updated”" {
+			t.Errorf("items %+v: want the title read from Windows-1252", items)
+		}
+	})
 	t.Run("the same post has the same ID every time", func(t *testing.T) {
 		a, _ := Parse(fixture(t, "ef-blog.rss"), base, since, since)
 		b, _ := Parse(fixture(t, "ef-blog.rss"), base, since, since)
@@ -192,9 +203,9 @@ func TestParse(t *testing.T) {
 		}
 	})
 	t.Run("an encoding the app does not read", func(t *testing.T) {
-		doc := `<?xml version="1.0" encoding="KOI8-R"?><rss><channel><item><title>x</title><link>https://a.b/c</link></item></channel></rss>`
+		doc := `<?xml version="1.0" encoding="x-made-up"?><rss><channel><item><title>x</title><link>https://a.b/c</link></item></channel></rss>`
 		if _, err := Parse([]byte(doc), base, since, since); err == nil {
-			t.Error("a feed in KOI8-R was read")
+			t.Error("a feed in an encoding nobody knows was read")
 		}
 	})
 }

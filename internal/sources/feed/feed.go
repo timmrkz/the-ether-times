@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/html/charset"
+
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -262,30 +264,28 @@ func decode(doc []byte, v any) error {
 	return nil
 }
 
-// decoder reads UTF-8, which nearly every feed is, and Latin-1, which
-// the rest mostly are, and refuses any other encoding.
+// decoder reads a feed in whatever encoding it says it is written in,
+// UTF-8 for nearly every feed, Latin-1 or Windows-1252 for most of the
+// rest, by the names the web gives encodings, and refuses one the web
+// does not know. It read UTF-8 and Latin-1 alone, so a feed written in
+// Windows-1252 was taken for no feed, as www.occ.gov's likely was,
+// issue 114.
 func decoder(doc []byte) *xml.Decoder {
 	d := xml.NewDecoder(bytes.NewReader(doc))
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
-	d.CharsetReader = func(charset string, in io.Reader) (io.Reader, error) {
-		switch strings.ToLower(charset) {
-		case "utf-8", "us-ascii", "ascii":
+	d.CharsetReader = func(label string, in io.Reader) (io.Reader, error) {
+		// UTF-8 is read as it is, as Go reads a feed that names no
+		// encoding.
+		switch strings.ToLower(label) {
+		case "utf-8", "utf8", "us-ascii", "ascii":
 			return in, nil
-		case "iso-8859-1", "latin1", "latin-1":
-			// The document is already whole in memory and held to
-			// sources.MaxAnswer, so it is read whole again here.
-			raw, err := io.ReadAll(in)
-			if err != nil {
-				return nil, err
-			}
-			runes := make([]rune, len(raw))
-			for i, b := range raw {
-				runes[i] = rune(b)
-			}
-			return strings.NewReader(string(runes)), nil
 		}
-		return nil, fmt.Errorf("the feed is written in %q, which the app does not read", charset)
+		r, err := charset.NewReaderLabel(label, in)
+		if err != nil {
+			return nil, fmt.Errorf("the feed is written in %q, which the app does not read", label)
+		}
+		return r, nil
 	}
 	return d
 }
