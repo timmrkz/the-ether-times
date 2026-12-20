@@ -1430,6 +1430,48 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026");
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  const listBox = await page.evaluate(() => {
+    const [pop, card] = [document.querySelector(".pane .card.on .pop"), document.querySelector(".pane .card.on")].map((e) => e.getBoundingClientRect());
+    return { left: Math.round(pop.left - card.left), right: Math.round(card.right - pop.right) };
+  });
+  expect(listBox.left === 0 && listBox.right === 0, `the list lies ${JSON.stringify(listBox)} off the card's edges`);
+  await page.locator(".pane .card.on .pop input").click();
+  await page.keyboard.type("https://x.com/go_ethereum");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" @go_ethereum"));
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb" && !document.querySelector(".pane .pop"));
+  expect(
+    await page.evaluate(() => [...(CSS.highlights.get("tag") ?? [])].map((r) => r.toString()).join() === "@go_ethereum"),
+    "the tag is not marked in X's blue",
+  );
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await settled();
+  const tagAt = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const r = [...CSS.highlights.get("tag")][0].getClientRects()[0];
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  await page.locator(".pane .card.on .pop button", { hasText: "Remove tag" }).click();
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" go_ethereum"));
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.filter((c) => c.name === "EditDone").length >= 2);
+  await settled();
+  expect(await page.evaluate(() => (CSS.highlights.get("tag")?.size ?? 0) === 0), "a removed tag is still marked");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" @go_ethereum"));
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
   say("A sentence of another draft dragged onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence stays faded once taken and takes no second drag, and Z takes it back");
   const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
   const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });

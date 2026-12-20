@@ -26,7 +26,7 @@ email, to grow the newsletter on X. Their rules, 20 December 2026:
 What the code has today: an X post's author is `Item.Author`, "@handle",
 and a cast's the same, with no display name. A draft is
 `store.Draft{Headline, Blurb}`, written by `internal/stories` and edited
-by Tim through `internal/review`. The brief as it goes out is
+by the user through `internal/review`. The brief as it goes out is
 `brief.Of`, written as Markdown and the email's HTML by `internal/brief`,
 and as a thread by `brief.Thread`, which `internal/publish` fits to each
 network. A brief that went out keeps its email, `Brief.Sent`.
@@ -70,13 +70,13 @@ the same kind of thing.
 Principle: what a brief says is the brief's. Each brief keeps who it
 tags. What it costs: the names and accounts would be typed again in
 every brief, or copied from the one before, as Queued stories are. The
-ten-day rule reads across briefs anyway. A tag is Tim's lasting
+ten-day rule reads across briefs anyway. A tag is the user's lasting
 knowledge of who is who, not a part of one day's work.
 
 ### 5. No record: tags read from the items, choices in the log
 
 Principle: keep nothing that can be worked out. Suggestions come from
-the authors of the items, and Tim's accepts and rejects are lines in
+the authors of the items, and the user's accepts and rejects are lines in
 `decisions.jsonl`. What it costs: the app would read its own log to know
 its state, which the log rules keep for a tool outside the app, and an
 edit of a name would be a line to replay. The log stays the record of
@@ -88,7 +88,7 @@ Four of the five keep tags apart from sources and apart from a brief.
 Three find the last time a tag went out from the briefs themselves,
 since a brief that went out is the one place that knows what it said.
 All five carry a tag in the draft as its words, @ and the handle, so
-Tim edits it as he edits any word, and Undo takes it back like any
+the user edits it as any word, and Undo takes it back like any
 edit. Only 1 reuses the Sources code, and only 5 keeps no new state.
 
 ## The decision
@@ -117,10 +117,10 @@ Candidate 2, in layers, each using only those under it:
 It costs one list in `ethertimes.json`, one field on the sent email,
 and a read of the briefs' index of the last ten days when a draft lands
 and when the brief is drawn, which the index answers from memory after
-the first read. A suggestion is named by its handle until Tim names it,
+the first read. A suggestion is named by its handle until the user names it,
 since an item carries no display name. It buys tags that never go out
 more than twice a brief or twice in ten days, by one rule in one place.
 
-It would be wrong if Tim wants a tag in a brief that went out before
+It would be wrong if the user wants a tag in a brief that went out before
 `Email.Tags` was kept to count, or wants a tag changed on a draft that
 went out: both read the brief as it went.

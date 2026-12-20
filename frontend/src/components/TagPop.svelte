@@ -107,13 +107,16 @@
 </script>
 
 <!-- A press on a row keeps the keyboard in the field typed into, so the
-     caret stays where the tag goes. -->
+     caret stays where the tag goes, and the app's handOverFocus, which
+     blurs whatever has the keyboard on a press elsewhere, never hears a
+     press on the panel: it belongs to the words it lies over. -->
 <div
   class="pop"
   class:narrow
   role={tag ? "menu" : "listbox"}
   aria-label={tag ? `Tag ${tag.name}` : "Tags"}
   tabindex="-1"
+  onpointerdown={(e) => e.stopPropagation()}
   style:top={top === null ? null : `${top}px`}
   style:bottom={bottom === null ? null : `${bottom}px`}
   style:left={left === null ? null : `${left}px`}
