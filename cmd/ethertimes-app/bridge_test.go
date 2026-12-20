@@ -27,6 +27,7 @@ package main
 // of the outside.
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -393,6 +394,11 @@ func bridgeService(t *testing.T) *EtherTimes {
 		t.Fatal(err)
 	}
 	s.newReport()
+	// Report a Problem saves into a folder of the test's own, in place
+	// of the Desktop, and Finder is asked to show nothing.
+	made := t.TempDir()
+	s.reportFolder = func() string { return made }
+	s.showReport = func(string) error { return nil }
 	return s
 }
 
@@ -593,6 +599,42 @@ func TestWalks(t *testing.T) {
 			// window its preview whatever brief Today shows.
 			mux.HandleFunc("POST /brief/checked", func(w http.ResponseWriter, r *http.Request) {
 				s.previewChanged(s.newest())
+			})
+			// The reports Report a Problem made, each with what happened
+			// and how many pictures it holds, for the walk to read.
+			mux.HandleFunc("GET /report/made", func(w http.ResponseWriter, r *http.Request) {
+				type made struct {
+					Text     string `json:"text"`
+					Pictures int    `json:"pictures"`
+				}
+				all := []made{}
+				zips, _ := filepath.Glob(filepath.Join(s.reportFolder(), "*.zip"))
+				for _, path := range zips {
+					z, err := zip.OpenReader(path)
+					if err != nil {
+						http.Error(w, err.Error(), http.StatusInternalServerError)
+						return
+					}
+					var m made
+					for _, f := range z.File {
+						name := strings.TrimPrefix(f.Name, "The Ether Times report/")
+						if strings.HasPrefix(name, "pictures/") {
+							m.Pictures++
+						}
+						if name != "what-happened.txt" {
+							continue
+						}
+						rc, err := f.Open()
+						if err == nil {
+							b, _ := io.ReadAll(rc)
+							_ = rc.Close()
+							m.Text = string(b)
+						}
+					}
+					_ = z.Close()
+					all = append(all, m)
+				}
+				_ = json.NewEncoder(w).Encode(all)
 			})
 			mux.HandleFunc("GET /outside", func(w http.ResponseWriter, r *http.Request) {
 				o.mu.Lock()
