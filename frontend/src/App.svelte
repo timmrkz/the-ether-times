@@ -13,6 +13,7 @@
   import Today from "./screens/Today.svelte";
   import Sources from "./screens/Sources.svelte";
   import Searches from "./screens/Searches.svelte";
+  import Tags from "./screens/Tags.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
@@ -23,6 +24,7 @@
   import { collecting } from "./lib/collecting.svelte";
   import { pulses } from "./lib/collecting";
   import { finding } from "./lib/finding.svelte";
+  import { tags } from "./lib/tags.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
   // it is pinned. Open, it lies over the workspace rather than pushing it,
@@ -158,6 +160,7 @@
     { name: "today", label: "Today" },
     { name: "sources", label: "Sources" },
     { name: "searches", label: "Searches" },
+    { name: "tags", label: "Tags" },
   ] as const;
 
   // Where the app's updates stand, which the rail marks on Updates with
@@ -231,6 +234,9 @@
     });
     // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.
     void keymap.load();
+    // The tags, for the drafts on Today and their @ list, see
+    // lib/tags.svelte.ts.
+    void tags.load();
     // Bugs is lit while the report window is open, see bugs.go.
     const noReport = reporting.listen();
     // Where updates stand, heard from the start for the dot on Updates and
@@ -299,7 +305,7 @@
         <Icon name={shell.pinned ? "sidebar-close" : "sidebar-keep"} />
       </button>
     </div>
-    <!-- The three pages of the daily work, at the top. -->
+    <!-- The pages of the daily work, at the top. -->
     <nav class="pages">
       {#each pages as page (page.name)}
         <button
@@ -375,6 +381,8 @@
       <Sources />
     {:else if nav.view.name === "searches"}
       <Searches />
+    {:else if nav.view.name === "tags"}
+      <Tags />
     {:else if nav.view.name === "updates"}
       <UpdatesScreen />
     {:else if nav.view.name === "settings"}

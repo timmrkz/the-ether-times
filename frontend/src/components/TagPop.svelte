@@ -1,0 +1,236 @@
+<script lang="ts">
+  // A tag's menu and the @ list, as Tim chose on 20 December 2026, one
+  // panel for both: it lies over the draft card, its left and right
+  // edges on the card's, under the tag or over it when there is no room
+  // under it, and in the email preview the same, narrower, see
+  // docs/decisions/2026-12-20-tags-in-the-brief.md.
+  //
+  // The menu, on a click on a tag: whom it tags, their account on X and
+  // on Farcaster, each opening the profile, and Remove tag, which puts
+  // the name back. No Change: to tag someone else, remove it and type @.
+  // The list, while a handle is typed after an @: the names free to tag,
+  // each with its handle, and last a field a profile link is pasted
+  // into, which adds the account as a tag. The keyboard stays where it
+  // types, and the arrow keys, Return and Escape reach the panel through
+  // key, which the field calls.
+  import Icon from "./Icon.svelte";
+  import { handleSaid } from "../lib/tags";
+  import type { TagRow } from "../lib/api";
+
+  type Row = { kind: "x" | "farcaster" | "remove" } | { kind: "tag"; tag: TagRow } | { kind: "paste" };
+
+  let {
+    tag = null,
+    items = [],
+    top = null,
+    bottom = null,
+    left = null,
+    narrow = false,
+    readonly = false,
+    onopen,
+    onremove,
+    onpick,
+    onpaste,
+    onclose,
+  }: {
+    tag?: TagRow | null;
+    items?: TagRow[];
+    top?: number | null;
+    bottom?: number | null;
+    left?: number | null;
+    narrow?: boolean;
+    readonly?: boolean;
+    onopen?: (link: string) => void;
+    onremove?: () => void;
+    onpick?: (t: TagRow) => void;
+    onpaste?: (link: string) => void;
+    onclose?: () => void;
+  } = $props();
+
+  const rows = $derived.by((): Row[] => {
+    if (tag) {
+      const r: Row[] = [];
+      if (tag.x) r.push({ kind: "x" });
+      if (tag.farcaster) r.push({ kind: "farcaster" });
+      if (!readonly) r.push({ kind: "remove" });
+      return r;
+    }
+    return [...items.map((t) => ({ kind: "tag" as const, tag: t })), { kind: "paste" as const }];
+  });
+  let active = $state(0);
+  $effect(() => {
+    void items;
+    active = 0;
+  });
+  let pasted = $state("");
+  let field = $state<HTMLInputElement>();
+
+  function take(r: Row) {
+    if (r.kind === "x") onopen?.(`https://x.com/${tag!.x}`);
+    else if (r.kind === "farcaster") onopen?.(`https://farcaster.xyz/${tag!.farcaster}`);
+    else if (r.kind === "remove") onremove?.();
+    else if (r.kind === "tag") onpick?.(r.tag);
+    else field?.focus();
+  }
+
+  // key takes the arrow keys, Return, Tab and Escape while the panel is
+  // open, and says whether it took the key.
+  export function key(e: KeyboardEvent): boolean {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      active = (active + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
+      if (rows[active]?.kind === "paste") field?.focus();
+      return true;
+    }
+    if (e.key === "Enter" || (e.key === "Tab" && !tag)) {
+      const r = rows[active];
+      if (r) take(r);
+      return true;
+    }
+    if (e.key === "Escape") {
+      onclose?.();
+      return true;
+    }
+    return false;
+  }
+
+  function fieldKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (pasted.trim()) onpaste?.(pasted.trim());
+    } else if (e.key === "Escape" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (e.key === "Escape") onclose?.();
+      else active = Math.max(0, rows.length - 2);
+    }
+  }
+</script>
+
+<!-- A press on a row keeps the keyboard in the field typed into, so the
+     caret stays where the tag goes. -->
+<div
+  class="pop"
+  class:narrow
+  role={tag ? "menu" : "listbox"}
+  aria-label={tag ? `Tag ${tag.name}` : "Tags"}
+  tabindex="-1"
+  style:top={top === null ? null : `${top}px`}
+  style:bottom={bottom === null ? null : `${bottom}px`}
+  style:left={left === null ? null : `${left}px`}
+>
+  {#if tag}
+    <div class="head">{tag.name}</div>
+  {/if}
+  {#each rows as r, i (i)}
+    {#if r.kind === "paste"}
+      <label class="row paste" class:on={i === active}>
+        <Icon name="plus" />
+        <input bind:this={field} bind:value={pasted} placeholder="Paste a profile link" aria-label="Paste a profile link" onfocus={() => (active = i)} onkeydown={fieldKey} />
+      </label>
+    {:else}
+      <button
+        class="row"
+        class:on={i === active}
+        class:remove={r.kind === "remove"}
+        role={tag ? "menuitem" : "option"}
+        aria-selected={tag ? undefined : i === active}
+        tabindex="-1"
+        onmousedown={(e) => e.preventDefault()}
+        onmouseenter={() => (active = i)}
+        onclick={() => take(r)}
+      >
+        {#if r.kind === "x"}
+          <span class="what">X</span><span class="handle">{handleSaid(tag!.x)}</span><Icon name="out" />
+        {:else if r.kind === "farcaster"}
+          <span class="what">Farcaster</span><span class="handle">{handleSaid(tag!.farcaster)}</span><Icon name="out" />
+        {:else if r.kind === "remove"}
+          <span class="what">Remove tag</span>
+        {:else if r.kind === "tag"}
+          <span class="what">{r.tag.name}</span><span class="handle">{handleSaid(r.tag.handle)}</span>
+        {/if}
+      </button>
+    {/if}
+  {/each}
+</div>
+
+<style>
+  /* Over the card, its edges on the card's own, as a menu of the Mac
+     lies over what it belongs to. The rows run from edge to edge, the
+     first's highlight from the line under the head and the last's to the
+     foot, see A menu's rows run from edge to edge in CLAUDE.md. */
+  .pop {
+    position: absolute;
+    left: calc(-1 * var(--line-w));
+    right: calc(-1 * var(--line-w));
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 10px;
+    border: var(--line-w) solid var(--line);
+    background: var(--ink-2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    font-size: var(--size-m);
+    cursor: default;
+  }
+
+  .pop.narrow {
+    right: auto;
+    width: 260px;
+  }
+
+  .head {
+    padding: 8px 12px;
+    font-weight: 600;
+    border-bottom: var(--line-w) solid var(--line);
+  }
+
+  .row {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px;
+    color: var(--text);
+  }
+
+  .row.on {
+    background: var(--ink-3);
+  }
+
+  .row.remove {
+    border-top: var(--line-w) solid var(--line);
+  }
+
+  .what {
+    flex: none;
+  }
+
+  .handle {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+
+  .paste {
+    border-top: var(--line-w) solid var(--line);
+    color: var(--muted);
+  }
+
+  .paste input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    padding: 0;
+    font: inherit;
+    color: var(--text);
+  }
+</style>

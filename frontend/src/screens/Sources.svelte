@@ -253,7 +253,7 @@
 
 <svelte:window onkeydown={key} />
 
-<section class="page" aria-label="Sources" bind:this={here}>
+<section class="page listing" aria-label="Sources" bind:this={here}>
   <div class="bar">
     <span class="tabs">
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
@@ -498,104 +498,6 @@
 </section>
 
 <style>
-  .page {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  /* The bar over the page, as the mockup draws it, the switch on the
-     left and the field and Find sources on the right. --head-h, with no line
-     at its foot since 11 December 2026: Tim found it one too many. The
-     same bar as Today's, --edge from the app's edge on both sides, so the
-     switch lines up with the cards' left edge and the field or Find
-     sources with their right. It is --head-h high on one row, the
-     controls centred in it, and a row taller for each row it wraps
-     onto. */
-  .bar {
-    flex: none;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap);
-    padding: calc((var(--head-h) - var(--control-h)) / 2) var(--edge);
-  }
-
-  /* The tabs, one of them on: a button each, see Tabs.svelte. They are
-     as wide as their words and
-     counts, never a width of its own: a fixed 340px held four tabs, and
-     the fifth, Wires, ran into the search, as Tim found on 16 December
-     2026. The search gives up the room. */
-  .tabs {
-    flex: 0 1 max-content;
-    min-width: 0;
-    display: flex;
-  }
-
-  /* A window narrower than the tabs wraps them, the way the bar wraps
-     the search under them, rather than cut the last one off. */
-  .tabs :global(.switch) {
-    flex-wrap: wrap;
-  }
-
-  /* The search and Find sources, which leave the tabs' row once the
-     search would be narrower than its words, 20em, and then take the
-     whole row under them. */
-  .tools {
-    flex: 1 1 max-content;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--gap);
-  }
-
-  /* The search takes all the room between the tabs and the buttons, as
-     Tim asked on 12 December 2026. */
-  .field {
-    flex: 1 1 auto;
-    width: 20em;
-    min-width: 0;
-    display: flex;
-  }
-
-  .field > :global(*) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .field.wrong > :global(*) {
-    border-color: var(--err);
-  }
-
-  .problem {
-    color: var(--err);
-    max-width: 140px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* The run's line, at the right under its button, as tall as the
-     summary line on Searches, and the body starts a gap under it. */
-  .run-line {
-    flex: none;
-    display: flex;
-    justify-content: flex-end;
-    height: 16px;
-    line-height: 16px;
-    margin: var(--under-head) var(--edge) 0;
-  }
-
-  .body {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: var(--gap) var(--edge) var(--edge);
-  }
 
   /* As many numbers to a row as fit at 12em each, and a card left alone
      on its row takes the row, so a narrow window stacks them rather than
@@ -626,15 +528,6 @@
     line-height: 29px;
   }
 
-  .table {
-    position: relative;
-    container-type: inline-size;
-    flex: none;
-    background: var(--ink-2);
-    border: var(--line-w) solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-  }
 
   /* The mark about the numbers shows while the pointer is on the table,
      and only that mark: each row's own mark waits for its row. It stands
@@ -656,217 +549,6 @@
     right: 11px;
   }
 
-  /* A window too narrow for every column's floor scrolls the table
-     sideways, as Tim chose on 19 December 2026, rather than cut a column
-     to nothing, and the source's name stays where it is, see .name
-     below. The scroll is inside the card, so its corners stay put, and
-     what the keyboard reaches is scrolled out from under the name, 12em
-     wide at its narrowest.
-
-     --pad is the room round the words in a cell, 16 px on a wide table,
-     8 px on a narrower one and 4 px on a narrow one, so every column
-     holds what it says whole on as narrow a table as can before it
-     scrolls. In steps, not in proportion to the width: room that changes
-     with every pixel of a drag lays every cell out again each frame, and
-     resizing took twice as long. */
-  .across {
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-padding-left: 12em;
-    --pad: 16px;
-  }
-
-  @container (width < 920px) {
-    .across {
-      --pad: 8px;
-    }
-  }
-
-  @container (width < 810px) {
-    .across {
-      --pad: 4px;
-    }
-  }
-
-  /* The table is a grid whose rows share its columns, --cols, each
-     column its share of the width the buttons leave, see tracks. A table
-     laid out by the browser's own rules gives a column what its longest
-     words need, and on a narrow window that pushed the buttons past the
-     table's edge, where they were cut off, as Tim found on 14 December
-     2026. Columns past the table's width spill out of it into the
-     scroll, which costs less to lay out than a table sized to them. */
-  table {
-    display: grid;
-    grid-template-columns: var(--cols);
-    width: 100%;
-  }
-
-  thead,
-  tbody {
-    display: contents;
-  }
-
-  tr {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-  }
-
-  /* What does not fit its column ends in an ellipsis there. */
-  th,
-  td {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The row that keeps the room of the buttons takes none of its own: no
-     height and nothing to see, in the last column alone. */
-  tr.room td.act {
-    grid-column: -2;
-    height: 0;
-    padding-block: 0;
-    overflow: hidden;
-    visibility: hidden;
-    box-shadow: none;
-  }
-
-  /* A row that stands for its source, a removed one or a site's map,
-     runs across every column, as wide as the card shows, and stays where
-     it is while the table scrolls. */
-  td[colspan] {
-    grid-column: 1 / -1;
-    position: sticky;
-    left: 0;
-    max-width: 100cqi;
-  }
-
-  /* A column head is a button that sorts by it, plain as the head was,
-     its words brighter while the rows are sorted by it, and the chevron
-     of which way beside them, as in Finder's list view. The chevron
-     stands in the head's padding, beside the words, so it takes no room
-     from the columns and a click moves no words. */
-  .sort {
-    all: unset;
-    position: relative;
-    display: inline-block;
-    max-width: 100%;
-    vertical-align: top;
-    cursor: default;
-    color: inherit;
-  }
-
-  .sort .words {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .sort.on {
-    color: var(--text);
-  }
-
-  .sort .way {
-    display: none;
-    position: absolute;
-    top: 2px;
-    left: calc(100% + 2px);
-  }
-
-  .sort.on .way {
-    display: block;
-  }
-
-  th {
-    text-align: left;
-    padding: 10px var(--pad);
-    font-size: var(--size-s);
-    line-height: 16px;
-    font-weight: 500;
-    color: var(--faint);
-    white-space: nowrap;
-  }
-
-  /* Every row is its line and 42 px under it, so a removed source keeps
-     exactly the place it had, and what stands in a row is centred on the
-     42 px under the line: a line of text of 20 px 11 px from each, a
-     control of 28 px 7 px from each, on whole pixels. The line was once
-     inside the 42 px, which put every trash can half a pixel low. */
-  td {
-    height: 43px;
-    box-sizing: border-box;
-    padding: calc(var(--line-w) + 11px) var(--pad) 0;
-    line-height: 20px;
-    box-shadow: inset 0 var(--line-w) var(--line);
-  }
-
-  .n {
-    text-align: right;
-  }
-
-  .name {
-    font-weight: 500;
-  }
-
-  /* On a table narrow enough to scroll, the source's name and its
-     column's head stay at the left while the rest scrolls under them, on
-     the card's own colour, with a line along their right edge where the
-     rest goes under, so a row is always read by its name. Only there:
-     cells that stay put cost every layout of the table, and on a wider
-     one opening Sources took over a third longer. */
-  @container (width < 810px) {
-    th:first-child,
-    td.name {
-      position: sticky;
-      left: 0;
-      z-index: 1;
-      background: var(--ink-2);
-    }
-
-    th:first-child {
-      box-shadow: inset calc(-1 * var(--line-w)) 0 var(--line);
-    }
-
-    td.name {
-      box-shadow:
-        inset 0 var(--line-w) var(--line),
-        inset calc(-1 * var(--line-w)) 0 var(--line);
-    }
-  }
-
-  /* Suggested is two lines a row: a source's name over its kind and who
-     found it, why over two lines, and its latest post over how long ago.
-     Its rows are its line and 62 px under it, two lines of 20 px and
-     11 px over and under them, on whole pixels. */
-  .tall td {
-    height: 63px;
-  }
-
-  .line {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* A name or a post that opens is a button, which the line's ellipsis
-     does not reach: it was cut mid-letter at the column's edge, as Tim
-     found on 16 December 2026. The button ends in its own ellipsis. */
-  .line > .link {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: left;
-  }
-
-  /* The line under a name or a post is said the way a card's line under
-     its number is, smaller and in no weight of its own, so the name is
-     read first. */
-  .line.muted {
-    font-size: var(--size-s);
-    font-weight: 400;
-  }
 
   .why {
     white-space: normal;
@@ -949,45 +631,6 @@
     color: var(--text);
   }
 
-  /* The row's own controls, Pause and the trash can, only show on the
-     row the pointer is on, or that has the keyboard, so the list is not
-     a column of marks. What waits on Tim, Resume, Add or Bring back,
-     stays. Their column is as wide as the widest row of them, and they
-     stand centred on the row under its line, as far from the right as
-     from the line and the foot, and never cut off, since a focus ring
-     goes past the button. */
-  td.act {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: var(--line-w) 7px 0;
-    overflow: visible;
-  }
-
-  .acts {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-  }
-
-  .act button {
-    visibility: hidden;
-  }
-
-  tr:hover .act button,
-  .act button:focus-visible,
-  .act button.shown {
-    visibility: visible;
-  }
-
-  .hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 
   /* A site's map open under its row, the width of the table and no line
      between them, so the two read as one. */
@@ -1009,10 +652,5 @@
   .mapped .head {
     margin-top: var(--gap);
     font-weight: 600;
-  }
-
-  .gone {
-    padding: var(--line-w) 0 0;
-    --card-h: 42px;
   }
 </style>

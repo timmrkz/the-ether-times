@@ -65,6 +65,10 @@
      the blue than the green's wash takes of the green, so the two read
      alike. */
   --data-wash: rgba(29, 95, 196, 0.12);
+  /* A tag in a draft and in the email, X's own blue, the colour a handle
+     wears on X in both its themes, as Tim chose on 20 December 2026. The
+     email names it itself, see internal/brief's tagLink. */
+  --tag: #1d9bf0;
   /* What a search found, marked in the words it was found in, the yellow
      Chrome and Safari mark what they find with, as Tim asked for the
      search in Settings on 18 December 2026. Ink on it in both themes. */
@@ -1226,3 +1230,7 @@ mark {
   font-size: var(--size-s);
 }
 
+/* The tag of a draft, coloured over its words, see lib/tagmark.ts. */
+::highlight(tag) {
+  color: var(--tag);
+}

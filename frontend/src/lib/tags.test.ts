@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import type { TagRow } from "./api";
+import { findTags, firstTag, offered, profileLink, typing, withTag, withoutTag } from "./tags";
+
+const row = (id: number, name: string, x: string, farcaster: string, free = true): TagRow => ({
+  id,
+  name,
+  x,
+  farcaster,
+  handle: x || farcaster,
+  link: "",
+  tagged: null,
+  free,
+  from: "",
+});
+
+const tags = [
+  row(1, "Austin Griffith", "austingriffith", ""),
+  row(2, "Vitalik Buterin", "VitalikButerin", "vitalik.eth"),
+  row(3, "Dan Romero", "", "dwr", false),
+  row(4, "Uniswap Labs", "Uniswap_Labs", ""),
+];
+
+describe("a tag in a draft", () => {
+  it("is the token of a tag kept, where a word starts, as Go reads it", () => {
+    const text = "As @AustinGriffith said, mail a@austingriffith.com, and (@dwr). @vitalik.eth and @nobody.";
+    expect(findTags(text, tags).map((s) => text.slice(s.start, s.end))).toEqual(["@AustinGriffith", "@dwr"]);
+    expect(firstTag("No tag here.", tags)).toBeNull();
+  });
+
+  it("goes back to its name when removed", () => {
+    const text = "@austingriffith ships it.";
+    const span = firstTag(text, tags)!;
+    expect(withoutTag(text, span)).toBe("Austin Griffith ships it.");
+  });
+
+  it("is put where it was typed, and a draft's tag before becomes the name", () => {
+    const text = "@austingriffith met @Uni with Dan.";
+    const at = text.indexOf("@Uni");
+    const got = withTag(text, at, at + 4, tags[3], tags);
+    expect(got.text).toBe("Austin Griffith met @Uniswap_Labs with Dan.");
+    expect(got.text.slice(0, got.caret)).toBe("Austin Griffith met @Uniswap_Labs ");
+    const end = withTag("Met @va", 4, 7, tags[1], tags);
+    expect(end).toEqual({ text: "Met @VitalikButerin ", caret: 20 });
+  });
+});
+
+describe("the @ list", () => {
+  it("opens on an @ being typed where a word starts", () => {
+    expect(typing("Met @aus", 8)).toEqual({ start: 4, query: "aus" });
+    expect(typing("Met @", 5)).toEqual({ start: 4, query: "" });
+    expect(typing("mail a@b", 8)).toBeNull();
+    expect(typing("Met @aus and", 12)).toBeNull();
+  });
+
+  it("offers the tags free now, those that start with the words first", () => {
+    expect(offered(tags, "").map((t) => t.id)).toEqual([1, 4, 2]);
+    expect(offered(tags, "dan")).toEqual([]);
+    expect(offered(tags, "lab").map((t) => t.id)).toEqual([4]);
+    expect(offered(tags, "bu").map((t) => t.id)).toEqual([2]);
+  });
+});
+
+it("knows a profile link from other words", () => {
+  expect(profileLink("https://x.com/austingriffith")).toBe("https://x.com/austingriffith");
+  expect(profileLink("farcaster.xyz/dwr")).toBe("farcaster.xyz/dwr");
+  expect(profileLink("austin griffith")).toBeNull();
+  expect(profileLink("https://example.com/a")).toBeNull();
+});
