@@ -57,6 +57,19 @@ func TestTheResearchFileHasNoFactIDs(t *testing.T) {
 	}
 }
 
+// A fact noted since 20 December 2026 is only the page's own words, as
+// the user chose on 19 December 2026: the draft reads them as a quote.
+func TestAFactOfOnlyThePagesWordsIsDraftedAsAQuote(t *testing.T) {
+	t.Parallel()
+	file := ResearchFile(&store.Research{Facts: []store.Fact{{ID: 1, Quote: "about $157,000 stolen", Page: "https://defillama.com/hacks", Kind: "dashboard"}}})
+	if want := "- \"about $157,000 stolen\" (dashboard, https://defillama.com/hacks)\n"; !strings.Contains(file, want) {
+		t.Errorf("file %q, want %q in it", file, want)
+	}
+	if strings.Contains(file, "The page:") {
+		t.Errorf("file %q tells the quote twice", file)
+	}
+}
+
 // A data story is drafted and checked from all its findings, each with
 // the day of its numbers, those of the place its headline names first,
 // each the one that stands out most first, and from no core research

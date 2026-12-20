@@ -578,3 +578,96 @@ runs each in one benchmark run on the cloud's 4 cores,
 | strongest finding | 4.05 | 4.21 | 4 % slower, ± 5 % |
 
 Inside the noise. Only the last day of a month is weighed more.
+
+## Later: history read a little at a time
+
+Asked for on 19 December 2026, after the first read of Kraken's history
+held a Collect on the user's Mac up for 79.5 s, and Coinbase's year of
+hours was due to do the same the next day: "everything should fill
+gradually, if possible and if it makes sense. It's just part of better
+software design. Batching as a primitive."
+
+### Five simulations
+
+1. **One big first read, as before.** Simple, and the history tells
+   from the first Collect. But every new venue, and every asset a venue
+   lists anew, holds one Collect up for a minute or more, the very thing
+   the user asked to stop.
+2. **A fixed number of calls a Collect.** Say 10 calls a venue. Easy to
+   reason about, but a number written in the code, too few on a Collect
+   that waits for a slow source anyway, and too many on one that does
+   not, against the rule that limits come from what the machine and the
+   run offer.
+3. **The room, planned by what is at stake.** Each venue gets as many
+   calls as fit in its room, `sources.Request.Room`, beside what keeps
+   every asset up to date. They go first to the hours at risk of being
+   lost, then to the daily closes, an asset at a time, then to the
+   hours. With no room, one call. A round of calls is planned again with
+   what it left, since an asset's history may end before its calls do.
+4. **A serial fill for a time.** Read history until a deadline, one
+   call after another. As fast as (3) when there is room, but a deadline
+   is a clock in the code and a test, and the reads of four assets at
+   once, which the pacer allows, are lost.
+5. **A filler of its own, outside the Collect.** A job that reads
+   history between Collects. Nothing waits on it, but the app runs
+   nothing the user did not start, as they asked on 11 December 2026,
+   and it would be a second writer of the map.
+
+### What converges
+
+- (3), in `fill.go`: `venue.plan` and `venue.room`, one primitive for
+  every exchange read, Coinbase, Kraken and those to come. The room is
+  the collection's, the one primitive every reader already has.
+- A series read back to its start says so, `store.Series.Whole`, and
+  the next Collect goes on back from the first day of one that is not.
+  Its days tell nothing until it is whole, since a record or a round
+  number on part of a history would be false. Its hours tell from 90
+  days, as before.
+- The mark says whole, not in part, because a build from before it, the
+  build of any other pull request too, drops a field it does not know
+  when it writes the map back. A history it wrote is then read back
+  once more, one call, and known whole again, where a mark of read in
+  part would have been lost and the history taken as whole for good.
+- An asset is read whole before the next one is begun, the most read
+  first, so it tells as soon as it can. A call that fails, or reads
+  nothing new, is not asked again at the same Collect, and an asset
+  whose last read failed comes after the rest, so an asset the
+  exchange has no candles of never takes the others' calls.
+- The room comes from the lower median of at least three kept times of
+  each source, so a first read, which can be long, widens no other
+  source's room. Before, a source with one time kept gave that time.
+- Dropped: (1), what the user asked to stop, (2), a number in the code,
+  (4), which reads one asset at a time where the pacer allows four, and
+  (5), a run the user did not start.
+
+### What follows
+
+Measured from the cloud on 19 December 2026, each venue read from
+nothing kept, one Collect after another with the room given, its real
+API, one run each:
+
+| Coinbase, 39 assets, 16 s of room | before | after | change |
+| --- | ---: | ---: | --- |
+| first Collect (s) | 171.0 | 18.7 | 89 % faster |
+| each Collect after, until whole (s) | 0.0 | 16.0 | 16 s more each |
+| Collects until whole | 1 | 10 | 9 more |
+
+| Kraken, 52 assets, first Collect | before | after | change |
+| --- | ---: | ---: | --- |
+| no room (s) | 56.4 | 2.7 | 95 % faster |
+| 8 s of room (s) | 56.4 | 8.0 | 86 % faster |
+
+With no room, one call a Collect, a year of Coinbase's hours takes
+39 times 30 Collects, so the room is what makes it quick, and the room
+comes from the user's own Collects. A call that fails costs one call,
+as before.
+
+A Collect with every asset up to date asks what it asked before.
+`BenchmarkAnUpToDateRead`, a venue's read of an up-to-date map with no
+room against the recorded APIs, on the cloud's 4 cores, main and this
+change run in turn, twelve runs each:
+
+| a read up to date | before (ms) | after (ms) | change |
+| --- | ---: | ---: | --- |
+| Coinbase | 39.6 | 40.2 | 2 % slower, ± 13 % |
+| Kraken | 54.6 | 53.2 | 3 % faster, ± 16 % |

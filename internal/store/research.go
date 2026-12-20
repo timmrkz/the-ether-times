@@ -58,13 +58,16 @@ type Ran struct {
 	Drafted time.Time `json:"drafted,omitzero"`
 }
 
-// Fact is one thing a page states, in the model's words and in the
-// page's own, Quote, which the page holds, so no fact is made up.
+// Fact is one thing a page states, in the page's own words, Quote,
+// which the page holds, so no fact is made up. A fact noted by an
+// earlier build also says it in the model's words, Says. The model now
+// writes only the quote, the half of a note it wrote twice, as the user
+// chose on 19 December 2026. Read it through Words.
 type Fact struct {
 	// ID is the fact's number in the story's research, never given
 	// twice, so a turn's new facts can be counted.
 	ID    int    `json:"id"`
-	Says  string `json:"says"`
+	Says  string `json:"says,omitempty"`
 	Quote string `json:"quote"`
 	// Page is the link of the page it came from, Kind what kind of page
 	// that is, see research.KindOf: the closer to the source, the surer.
@@ -73,6 +76,15 @@ type Fact struct {
 	// Also is every other page that states it, a second source that
 	// makes it surer but is no new fact.
 	Also []string `json:"also,omitempty"`
+}
+
+// Words is what the fact states: the model's words for it when it has
+// them, from an earlier build, and else the page's own.
+func (f Fact) Words() string {
+	if f.Says != "" {
+		return f.Says
+	}
+	return f.Quote
 }
 
 // Side is how someone sees the story, by the facts behind it.
