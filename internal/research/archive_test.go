@@ -94,6 +94,39 @@ func TestTheArchiveLeavesOutWhatSkipSays(t *testing.T) {
 	}
 }
 
+// The stories a brief ran are in the archive in the words chosen for
+// them, with their research files, whether the brief went out or not:
+// Tim's note on bopAMM of 19 December 2026 asked whether it is a prop
+// AMM, and the line he wrote about prop AMMs the day before was in a
+// brief Kit refused, so research could not reach it. A story the brief
+// did not run is not in it, and the story researched is never given
+// itself, from any brief.
+func TestTheArchiveHoldsEveryStoryABriefRan(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	unsent := store.Brief{ID: "2026-12-18", Order: []string{"g", s.ID}, Stories: []store.Story{
+		{ID: "g", Picked: 0, Drafts: []store.Draft{{Headline: "Goliath goes live",
+			Blurb: "Prop AMMs quote their own prices onchain, moving price discovery to Ethereum."}}},
+		{ID: s.ID, Picked: 0, Drafts: []store.Draft{{Headline: "Prop AMMs on devnet", Blurb: "Prop AMMs quote prices."}}},
+		{ID: "out", Picked: 0, Drafts: []store.Draft{{Headline: "Prop AMMs everywhere", Blurb: "Not run."}}},
+	}}
+	a := ArchiveFrom(slices.Values([]store.Brief{unsent}))
+	if a.Len() != 2 {
+		t.Fatalf("%d pages, want the two stories the brief ran", a.Len())
+	}
+	s.Note = "Is it a prop AMM?"
+	res := store.Research{}
+	st := newState(&res, s, items, nil)
+	st.search(a)
+	want := "brief:2026-12-18/g"
+	if !st.onFrontier(want) || st.onFrontier("brief:2026-12-18/"+s.ID) {
+		t.Fatalf("frontier %+v, want %s and not the story itself", res.Frontier, want)
+	}
+	if p := st.items[want]; !strings.Contains(p.Text, "price discovery") {
+		t.Errorf("page %+v, want the words the brief ran", p)
+	}
+}
+
 // A question of the user's note is answered from a page of another
 // brief that no link of the story leads to. The story's own items are
 // read first and never given by the archive.

@@ -596,8 +596,8 @@ func runsOf(story istore.Story) int {
 // drafts for about 40 s, by the times in the log of 15 December 2026.
 const researchShare = 0.8
 
-// earlierStories is the stories the briefs that went out before brief
-// ran, see research.EarlierFrom, each brief read from disk only as it is
+// earlierStories is the stories the briefs before brief ran, sent or
+// not, see research.EarlierFrom, each brief read from disk only as it is
 // reached.
 func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
 	ids, err := s.store.data.Briefs()
@@ -627,8 +627,8 @@ func (s *EtherTimes) briefsBefore(ids []string, at int) iter.Seq[istore.Brief] {
 	}
 }
 
-// archive is every item the app keeps, in every brief, newest first,
-// for research to search, see research.Archive: built for one run.
+// archive is every item the app keeps and every story a brief ran, in
+// every brief, newest first, for research to search, see research.Archive: built for one run.
 func (s *EtherTimes) archive() (*research.Archive, error) {
 	ids, err := s.store.data.Briefs()
 	if err != nil {

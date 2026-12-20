@@ -550,25 +550,29 @@ func TestALinkInTheNoteIsReadFirst(t *testing.T) {
 	}
 }
 
-// Research reads the briefs that went out, newest first and no more than
-// EarlierBriefs of them, each story in the brief's order in the words it
-// went out in.
-func TestEarlierReadsTheBriefsThatWentOut(t *testing.T) {
+// Research reads the briefs that ran a story, sent or not, newest first
+// and no more than EarlierBriefs of them, each story in the brief's
+// order in the words chosen for it. What was in a brief on its day was
+// told, as Tim said on 19 December 2026, so a brief Kit refused counts.
+// A brief that ran nothing is not counted.
+func TestEarlierReadsEveryBriefThatRanAStory(t *testing.T) {
 	t.Parallel()
-	ran := func(id string) store.Brief {
-		return store.Brief{ID: id, Step: store.StepSent, Order: []string{"a"}, Stories: []store.Story{
+	ran := func(id, step string) store.Brief {
+		return store.Brief{ID: id, Step: step, Order: []string{"a"}, Stories: []store.Story{
 			{ID: "a", Picked: 0, Drafts: []store.Draft{{Headline: "Fees fall " + id, Blurb: "b"}}},
 			{ID: "left", Picked: 0, Drafts: []store.Draft{{Headline: "Not run"}}},
 		}}
 	}
-	var briefs []store.Brief
-	briefs = append(briefs, store.Brief{ID: "draft", Order: []string{"a"}, Stories: ran("x").Stories})
+	briefs := []store.Brief{
+		ran("unsent", ""),
+		{ID: "empty", Stories: ran("x", "").Stories},
+	}
 	for i := range EarlierBriefs + 5 {
-		briefs = append(briefs, ran(fmt.Sprintf("%02d", i)))
+		briefs = append(briefs, ran(fmt.Sprintf("%02d", i), store.StepSent))
 	}
 	got := EarlierFrom(slices.Values(briefs))
-	if len(got) != EarlierBriefs || got[0].Brief != "00" || got[0].Headline != "Fees fall 00" {
-		t.Fatalf("%d earlier stories, first %+v, want %d, the newest sent brief's story it ran", len(got), got, EarlierBriefs)
+	if len(got) != EarlierBriefs || got[0].Brief != "unsent" || got[0].Headline != "Fees fall unsent" || got[1].Brief != "00" {
+		t.Fatalf("%d earlier stories, first %+v, want %d, the unsent brief's story first and the empty brief not counted", len(got), got[:min(len(got), 2)], EarlierBriefs)
 	}
 }
 

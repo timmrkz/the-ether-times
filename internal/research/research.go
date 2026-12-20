@@ -63,12 +63,13 @@ type Run struct {
 	// turn, so a note Tim writes while research runs steers its next
 	// turn. nil reads the note the story had when the run started.
 	Note func() string
-	// Earlier is the stories briefs that went out ran about the same
+	// Earlier is the stories earlier briefs ran about the same
 	// thing, see Related, read first, so research knows what readers
 	// were told already.
 	Earlier []Earlier
-	// Archive is every item the app keeps, searched once a run for each
-	// open question, see state.search. nil searches nothing.
+	// Archive is every item the app keeps and every story a brief ran,
+	// searched once a run for each open question, see state.search. nil
+	// searches nothing.
 	Archive *Archive
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
