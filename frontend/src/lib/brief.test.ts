@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, joined, numberedCard, place, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -249,5 +249,71 @@ describe("the brief's thread", () => {
     expect(places(sent({ threads: [x] })).map((p) => p.network)).toEqual(["X"]);
     expect(places(sent({ step: "", threads: [x] }))).toEqual([]);
     expect(places(null)).toEqual([]);
+  });
+});
+
+describe("sentences of a draft", () => {
+  // Each sentence keeps the space after it, so the pieces put together
+  // are the blurb as it was, and a sentence ends only where the next
+  // one starts.
+  test("cut a blurb into its sentences and nothing else", () => {
+    const cases: [string, string[]][] = [
+      ["One. Two? Three!", ["One. ", "Two? ", "Three!"]],
+      ["Aave lost $1.5B in a week. Its rate rose to 12.26 %.", ["Aave lost $1.5B in a week. ", "Its rate rose to 12.26 %."]],
+      ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. Then it shipped.", ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. ", "Then it shipped."]],
+      ["He said “it works.” Then it broke.", ["He said “it works.” ", "Then it broke."]],
+      ["Vitalik B. Buterin wrote it, e.g. here. 40 % agreed.", ["Vitalik B. Buterin wrote it, e.g. here. ", "40 % agreed."]],
+      ["A line typed\nand the next. lower case goes on.", ["A line typed\n", "and the next. lower case goes on."]],
+      ["Ends with a stop.\nnew line starts low", ["Ends with a stop.\n", "new line starts low"]],
+      ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. Approx. half agreed.", ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. ", "Approx. half agreed."]],
+      ["Lido grew. stETH rose. zkSync and ePBS too. @vitalik said so… Then it ended.", ["Lido grew. ", "stETH rose. ", "zkSync and ePBS too. ", "@vitalik said so… ", "Then it ended."]],
+      ["No stop at the end", ["No stop at the end"]],
+      ["", []],
+    ];
+    for (const [text, want] of cases) {
+      expect(sentences(text)).toEqual(want);
+      expect(sentences(text).join("")).toBe(text);
+    }
+  });
+
+  // A sentence taken goes at the end of the picked card's blurb, one
+  // space after it, and the draft it came from shows it taken however
+  // the spaces run.
+  test("join the picked blurb and know what it holds", () => {
+    expect(joined("First one. ", " Second one. ")).toBe("First one. Second one.");
+    expect(joined("  ", "Alone.")).toBe("Alone.");
+    expect(taken("First one.\nSecond  one.", "Second one. ")).toBe(true);
+    expect(taken("First one.", "Second one.")).toBe(false);
+    expect(taken("First one.", "  ")).toBe(false);
+  });
+
+  // A sentence goes before any sentence of the blurb or after the last,
+  // where the hand lets go of it, with one space round it, and a line
+  // typed stays a line.
+  test("go between the sentences of a blurb", () => {
+    const blurb = "One. Two.\nThree. ";
+    expect(slots(blurb)).toEqual([0, 5, 10, 16]);
+    expect(slots("")).toEqual([0]);
+    expect(place(blurb, 0, " New. ")).toEqual({ text: "New. One. Two.\nThree.", start: 0 });
+    expect(place(blurb, 5, "New.")).toEqual({ text: "One. New. Two.\nThree.", start: 5 });
+    expect(place(blurb, 10, "New.")).toEqual({ text: "One. Two.\nNew. Three.", start: 10 });
+    expect(place(blurb, 16, "New.")).toEqual({ text: "One. Two.\nThree. New.", start: 17 });
+    expect(place("", 0, "New.")).toEqual({ text: "New.", start: 0 });
+    for (const at of slots(blurb)) {
+      const { text, start } = place(blurb, at, "New.");
+      expect(text.slice(start, start + 4)).toBe("New.");
+      expect(sentences(text).map((s) => s.trim())).toContain("New.");
+    }
+  });
+
+  // A sentence the blurb holds already moves to where it is let go of,
+  // and let go of where it stands, it stays.
+  test("move a sentence the blurb holds", () => {
+    const blurb = "One. Two. Three.";
+    expect(place(blurb, 0, "Three.")).toEqual({ text: "Three. One. Two.", start: 0 });
+    expect(place(blurb, 16, "One.")).toEqual({ text: "Two. Three. One.", start: 12 });
+    expect(place(blurb, 5, "Two.").text).toBe(blurb);
+    expect(place(blurb, 10, "Two.").text).toBe(blurb);
+    expect(place("One. Two.\nThree.", 0, "Two.").text).toBe("Two. One.\nThree.");
   });
 });
