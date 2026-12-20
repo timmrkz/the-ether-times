@@ -87,7 +87,26 @@ const stepWords: Record<string, string> = {
 // Where things stand, in the words of the line under the build: its mark,
 // what it is in a few words, then what that means. working is the work
 // Relaunch waits for, in its own words, empty when there is none.
+//
+// When GitHub did not answer which pull requests are open, the line says
+// so after what it says, wherever the list is what there is to look at
+// next, so a list of main alone never passes for all there is. On 20
+// December 2026 GitHub answered 503 for a minute, and Tim saw main alone
+// with nothing saying why. The next look asks again.
 export function standing(
+  u: UpdateState | null,
+  how: { working?: string; now?: number } = {},
+): { mark: Mark; head: string; more: string } {
+  const s = where(u, how);
+  if (!u?.unlisted || u.off || (u.phase !== "current" && u.phase !== "gone")) return s;
+  const pulls = (u.channels ?? []).some((c) => c.id.startsWith("pr-"));
+  const said = pulls
+    ? "GitHub did not say just now which pull requests are open, so the list is from its last answer."
+    : "GitHub did not say just now which pull requests are open, so none are listed yet.";
+  return { ...s, more: `${s.more} ${said}`.trim() };
+}
+
+function where(
   u: UpdateState | null,
   how: { working?: string; now?: number } = {},
 ): { mark: Mark; head: string; more: string } {

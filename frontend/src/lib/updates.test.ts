@@ -194,6 +194,24 @@ describe("the line under the build", () => {
     });
   }
 
+  // On 20 December 2026 GitHub answered 503 for a minute, and Tim saw
+  // main alone in the list with nothing saying why.
+  test("says GitHub did not answer which pull requests are open, after the rest", () => {
+    expect(standing(at({ unlisted: true, checked: justNow }), { now }).more).toBe(
+      "This is the newest build of PR #400. Checked just now. GitHub did not say just now which pull requests are open, so the list is from its last answer.",
+    );
+    expect(standing(at({ unlisted: true, channel: "main", follows: "main", channels: [{ id: "main" }] as UpdateState["channels"] }), { now }).more).toBe(
+      "This is the newest build of Branch main. GitHub did not say just now which pull requests are open, so none are listed yet.",
+    );
+    expect(standing(at({ unlisted: true, phase: "gone", gone: "pr-400", ended: "merged" }), { now }).more).toBe(
+      "Nothing downloads until you choose what to follow next. GitHub did not say just now which pull requests are open, so the list is from its last answer.",
+    );
+  });
+
+  test("says nothing of GitHub's list while it looks", () => {
+    expect(standing(at({ unlisted: true, phase: "checking" }), { now }).more).toBe("Of PR #400.");
+  });
+
   test("says when it last checked, by the hour and minute", () => {
     const earlier = new Date(2026, 10, 13, 7, 5).toISOString();
     expect(standing(at({ checked: earlier }), { now: Date.parse(earlier) + 3_600_000 }).more).toBe("This is the newest build of PR #400. Checked at 07:05.");

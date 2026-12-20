@@ -524,6 +524,10 @@ func TestAPullRequestFoundOursIsBuiltWhileTheAPIIsDown(t *testing.T) {
 		t.Errorf("with the API down: %+v, built %v", s, f.builds())
 	}
 
+	// Another app, whose folder keeps no list of GitHub's.
+	cs.mu.Lock()
+	cs.kept = nil
+	cs.mu.Unlock()
 	other := buildingAs(t, cs, &fakeBuilder{newest: pushed, openFail: errors.New("GitHub answered 403 Forbidden")}, "pr-20")
 	other.checkNow()
 	if s := other.State(); s.Phase != "failed" || len(other.builder.(*fakeBuilder).builds()) != 0 {

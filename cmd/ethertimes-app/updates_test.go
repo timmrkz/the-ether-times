@@ -71,6 +71,13 @@ type channelServer struct {
 	// client is what the app reaches the server with, when it is not the
 	// server's own, which trusts its certificate.
 	client *http.Client
+	// openErr is what GitHub's API answers to the open pull requests
+	// instead of them, when set.
+	openErr error
+	// kept is the open pull requests in updates.json, which every
+	// updating made from this server shares, as runs of one app share
+	// its folder.
+	kept []github.Pull
 }
 
 func newChannelServer(t *testing.T) *channelServer {
@@ -166,6 +173,9 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 func (cs *channelServer) Open(context.Context) ([]github.Pull, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
+	if cs.openErr != nil {
+		return nil, cs.openErr
+	}
 	return slices.Clone(cs.open), nil
 }
 
@@ -273,6 +283,17 @@ func updatingFor(t *testing.T, cs *channelServer, busy bool, own, stored, versio
 			mu.Lock()
 			defer mu.Unlock()
 			picked = ch
+			return nil
+		},
+		loadPulls: func() []github.Pull {
+			cs.mu.Lock()
+			defer cs.mu.Unlock()
+			return slices.Clone(cs.kept)
+		},
+		savePulls: func(pulls []github.Pull) error {
+			cs.mu.Lock()
+			defer cs.mu.Unlock()
+			cs.kept = slices.Clone(pulls)
 			return nil
 		},
 	}
@@ -1652,5 +1673,80 @@ func TestMainWithNoBuildIsStillListed(t *testing.T) {
 	s := waitDone(t, c, "looked", func(s UpdateState) bool { return s.Phase == "current" })
 	if s.Follows != "main" || s.Gone != "" || len(s.Channels) == 0 || !s.Channels[0].NoBuild {
 		t.Errorf("%+v", s)
+	}
+}
+
+// GitHub's API answers 503 now and then. A look whose ask of the open
+// pull requests fails lists those it named last, from updates.json after
+// a restart too, says on the page that GitHub did not answer, and the
+// next look that gets an answer lists the pull requests as they are. On
+// 20 December 2026 GitHub answered 503 for a minute, and Tim saw main
+// alone through a Check, a pick and a relaunch.
+func TestAFailedAskListsThePullRequestsNamedLast(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	head := "abc1234" + strings.Repeat("0", 33)
+	cs.mu.Lock()
+	// Newest first, as GitHub's answer is read.
+	cs.open = append([]github.Pull{{Number: 21, Title: "No build yet", Head: head, Ours: true}}, cs.open...)
+	cs.mu.Unlock()
+
+	first, _ := testUpdatingAs(t, cs, "main", "", "0.3.0-main.4")
+	first.after = never
+	first.check()
+	waitFor(t, first, "the first run listing every pull request", func(s UpdateState) bool {
+		return channelIDs(s) == "main pr-21 pr-20" && !s.Unlisted
+	})
+	first.shutDown()
+
+	// The app starts again while GitHub answers 503.
+	cs.mu.Lock()
+	cs.openErr = errors.New("GitHub answered 503 Service Unavailable to the open pull requests")
+	cs.mu.Unlock()
+	c, _ := testUpdatingAs(t, cs, "main", "", "0.3.0-main.4")
+	c.after = never
+	c.check()
+	s := waitFor(t, c, "the pull requests named last", func(s UpdateState) bool {
+		return s.Unlisted && s.Phase == "current"
+	})
+	if got := channelIDs(s); got != "main pr-21 pr-20" {
+		t.Errorf("listed %s while GitHub failed, want main, pr-21 and pr-20 as it named them last", got)
+	}
+	if s.Channels[1].Name != "No build yet" {
+		t.Errorf("pr-21 is named %q, not by the title GitHub gave it", s.Channels[1].Name)
+	}
+
+	// GitHub answers again, and a pull request has closed meanwhile.
+	cs.mu.Lock()
+	cs.openErr = nil
+	cs.open = cs.open[1:]
+	cs.mu.Unlock()
+	c.check()
+	waitFor(t, c, "the pull requests as they are", func(s UpdateState) bool {
+		return !s.Unlisted && channelIDs(s) == "main pr-20"
+	})
+	cs.mu.Lock()
+	kept := slices.Clone(cs.kept)
+	cs.mu.Unlock()
+	if len(kept) != 1 || kept[0].Number != 20 {
+		t.Errorf("kept %+v, want pr-20 alone", kept)
+	}
+}
+
+// A start that has never heard from GitHub lists main and the channel
+// followed, and says GitHub did not answer, rather than look like there
+// is nothing else.
+func TestAFailedFirstAskSaysSo(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	cs.mu.Lock()
+	cs.openErr = errors.New("GitHub answered 503 Service Unavailable to the open pull requests")
+	cs.mu.Unlock()
+	c, _ := testUpdatingAs(t, cs, "main", "", "0.3.0-main.4")
+	c.after = never
+	c.check()
+	s := waitFor(t, c, "looked", func(s UpdateState) bool { return s.Unlisted && s.Phase == "current" })
+	if got := channelIDs(s); got != "main" {
+		t.Errorf("listed %s, want main alone", got)
 	}
 }
