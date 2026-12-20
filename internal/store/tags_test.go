@@ -81,15 +81,38 @@ func TestATokenIsATagOnlyOfATagKept(t *testing.T) {
 }
 
 // What the model reads and what goes out untagged carries the names,
-// the one tag kept only once.
+// the one tag kept only once, and only the first token can be it.
 func TestATagNotKeptIsItsName(t *testing.T) {
 	ts := tagsOf()
 	text := "@austingriffith and @dwr met @austingriffith."
-	if got, want := ts.Named(text, ""), "Austin Griffith and Dan Romero met Austin Griffith."; got != want {
+	if got, want := ts.Named(text), "Austin Griffith and Dan Romero met Austin Griffith."; got != want {
 		t.Errorf("named: %q, want %q", got, want)
 	}
-	if got, want := ts.Named(text, "dwr"), "Austin Griffith and @dwr met Austin Griffith."; got != want {
-		t.Errorf("one kept: %q, want %q", got, want)
+	all := func(Tag) bool { return true }
+	got, kept := ts.Out(text, all)
+	if want := "@austingriffith and Dan Romero met Austin Griffith."; got != want || kept == nil || kept.Name != "Austin Griffith" {
+		t.Errorf("one kept: %q, %v, want %q", got, kept, want)
+	}
+	dwr := func(t Tag) bool { return t.Farcaster == "dwr" }
+	if got, kept := ts.Out(text, dwr); kept != nil || got != "Austin Griffith and Dan Romero met Austin Griffith." {
+		t.Errorf("a second token kept: %q, %v", got, kept)
+	}
+}
+
+// A token in another case goes out in the tag's own, so every place
+// finds it, and a token no tag has, one removed or one the model copied
+// from an item, goes out with no @, as a word: nothing goes out as a
+// mention the app did not choose. Review finding 1 and 2 of PR 361.
+func TestATokenGoesOutInItsTagsCaseOrAsAWord(t *testing.T) {
+	ts := tagsOf()
+	all := func(Tag) bool { return true }
+	got, kept := ts.Out("@AUSTINGRIFFITH ships, says @vitalik and @gone.", all)
+	if want := "@austingriffith ships, says vitalik and gone."; got != want || kept == nil {
+		t.Errorf("out: %q, %v, want %q", got, kept, want)
+	}
+	never := Tags{{ID: 1, Name: "Dan Romero", Farcaster: "dwr", Never: true}}
+	if got, kept := never.Out("@dwr says so", all); got != "dwr says so" || kept != nil {
+		t.Errorf("a tag never kept: %q, %v", got, kept)
 	}
 }
 

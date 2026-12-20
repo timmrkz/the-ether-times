@@ -241,16 +241,16 @@ func Of(b *store.Brief, is Issue) Brief {
 // any in its headline, goes out as the name. tagged is the handles the
 // brief tags so far, by store.Key.
 func tag(e *Entry, is Issue, tagged map[string]bool) {
-	e.Headline = is.Tags.Named(e.Headline, "")
-	keep := ""
-	if s, ok := is.Tags.First(e.Blurb); ok {
-		k := store.Key(s.Tag.Handle())
-		if len(tagged) < store.TagsABrief && !tagged[k] && store.Free(s.Tag, is.Tagged, is.Day) {
-			tagged[k], keep = true, s.Tag.Handle()
-			e.Tag = &Tagged{Name: s.Tag.Name, Handle: s.Tag.Handle(), X: s.Tag.X, Farcaster: s.Tag.Farcaster, Profile: s.Tag.Profile()}
-		}
+	e.Headline = is.Tags.Named(e.Headline)
+	var kept *store.Tag
+	e.Blurb, kept = is.Tags.Out(e.Blurb, func(t store.Tag) bool {
+		k := store.Key(t.Handle())
+		return len(tagged) < store.TagsABrief && !tagged[k] && store.Free(t, is.Tagged, is.Day)
+	})
+	if kept != nil {
+		tagged[store.Key(kept.Handle())] = true
+		e.Tag = &Tagged{Name: kept.Name, Handle: kept.Handle(), X: kept.X, Farcaster: kept.Farcaster, Profile: kept.Profile()}
 	}
-	e.Blurb = is.Tags.Named(e.Blurb, keep)
 }
 
 // InOrder is the stories of the brief in the order it runs them, the

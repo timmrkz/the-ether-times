@@ -832,7 +832,7 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 		items[it.ID] = it
 	}
 	tags := e.tags()
-	return reading{items: items, names: e.sourceNames(), today: e.Store.Now(), tags: tags, blurbs: tags.Named(Blurbs(append([]store.Brief{b}, recent...)), "")}, nil
+	return reading{items: items, names: e.sourceNames(), today: e.Store.Now(), tags: tags, blurbs: tags.Named(Blurbs(append([]store.Brief{b}, recent...)))}, nil
 }
 
 // addRound adds drafts to the story id as a round of its own, asked for
@@ -904,11 +904,11 @@ func named(s store.Story, tags store.Tags) store.Story {
 	}
 	s.Drafts = slices.Clone(s.Drafts)
 	for i := range s.Drafts {
-		s.Drafts[i].Headline, s.Drafts[i].Blurb = tags.Named(s.Drafts[i].Headline, ""), tags.Named(s.Drafts[i].Blurb, "")
+		s.Drafts[i].Headline, s.Drafts[i].Blurb = tags.Named(s.Drafts[i].Headline), tags.Named(s.Drafts[i].Blurb)
 	}
 	if s.HandEdit != nil {
 		own := *s.HandEdit
-		own.Headline, own.Blurb = tags.Named(own.Headline, ""), tags.Named(own.Blurb, "")
+		own.Headline, own.Blurb = tags.Named(own.Headline), tags.Named(own.Blurb)
 		s.HandEdit = &own
 	}
 	return s

@@ -163,9 +163,30 @@ type Span struct {
 // Find is every token in text of a tag Tim keeps, in order. A token
 // of a handle no tag has is words like any other.
 func (ts Tags) Find(text string) []Span {
+	var out []Span
+	for _, tok := range tokens(text) {
+		if t, ok := ts.tagOf(text[tok.Start+1 : tok.End]); ok {
+			out = append(out, Span{Tag: *t, Start: tok.Start, End: tok.End})
+		}
+	}
+	return out
+}
+
+// tagOf is the tag kept whose token handle is, in any case.
+func (ts Tags) tagOf(handle string) (*Tag, bool) {
+	t, ok := ts.Of(handle)
+	if !ok || t.Never || !strings.EqualFold(handle, t.Handle()) {
+		return nil, false
+	}
+	return t, true
+}
+
+// tokens is where every @ and handle in text stands, where a word
+// starts, a full stop or a hyphen at its end left to the sentence.
+func tokens(text string) []Span {
 	// Most texts tag nobody, and a regexp over each costs the preview
 	// more than all the rest of a story's words.
-	if len(ts) == 0 || !strings.Contains(text, "@") {
+	if !strings.Contains(text, "@") {
 		return nil
 	}
 	var out []Span
@@ -174,11 +195,7 @@ func (ts Tags) Find(text string) []Span {
 		for end > start+2 && strings.ContainsRune(".-", rune(text[end-1])) {
 			end--
 		}
-		t, ok := ts.Of(text[start+1 : end])
-		if !ok || t.Never || !strings.EqualFold(text[start+1:end], t.Handle()) {
-			continue
-		}
-		out = append(out, Span{Tag: *t, Start: start, End: end})
+		out = append(out, Span{Start: start, End: end})
 	}
 	return out
 }
@@ -194,29 +211,47 @@ func (ts Tags) First(text string) (Span, bool) {
 }
 
 // Named is text with every token of a tag Tim keeps put back to the
-// tag's name, but the one of keep, the handle of a tag that goes out,
-// empty for none, and that one only the first time. It is what the
-// language model reads of a draft, so a tag never steers its words, and
-// what the brief says of a tag that does not go out.
-func (ts Tags) Named(text, keep string) string {
-	found := ts.Find(text)
+// tag's name, and every other token its handle without the @. It is
+// what the language model reads of a draft, so a tag never steers its
+// words, see Out.
+func (ts Tags) Named(text string) string {
+	named, _ := ts.Out(text, nil)
+	return named
+}
+
+// Out is text as it goes out, and the tag it keeps: the first token of
+// a tag Tim keeps stays, in the case of the tag's own handle, when keep
+// says so of its tag, and every other token of a tag is its name. A
+// token of a handle no tag has, one removed since, or one the model
+// copied from an item, loses its @, so nothing goes out as a mention
+// the app did not choose, and the two a brief and ten days hold.
+func (ts Tags) Out(text string, keep func(Tag) bool) (string, *Tag) {
+	found := tokens(text)
 	if len(found) == 0 {
-		return text
+		return text, nil
 	}
 	var b strings.Builder
-	last := 0
-	for _, s := range found {
-		b.WriteString(text[last:s.Start])
-		if keep != "" && Key(s.Tag.Handle()) == Key(keep) {
-			b.WriteString(text[s.Start:s.End])
-			keep = ""
-		} else {
-			b.WriteString(s.Tag.Name)
+	var kept *Tag
+	first, last := true, 0
+	for _, tok := range found {
+		b.WriteString(text[last:tok.Start])
+		last = tok.End
+		t, ok := ts.tagOf(text[tok.Start+1 : tok.End])
+		switch {
+		case !ok:
+			b.WriteString(text[tok.Start+1 : tok.End])
+		case first && keep != nil && keep(*t):
+			kept = new(*t)
+			b.WriteString("@" + t.Handle())
+		default:
+			b.WriteString(t.Name)
 		}
-		last = s.End
+		if ok {
+			first = false
+		}
 	}
 	b.WriteString(text[last:])
-	return b.String()
+	return b.String(), kept
 }
 
 // Mark is a blurb the model wrote with its first name of a tag that is

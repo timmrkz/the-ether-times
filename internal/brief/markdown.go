@@ -165,7 +165,7 @@ func HTML(md string) string {
 			if out.Len() == 0 {
 				over = "0" // the email starts here, with no room over it
 			}
-			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
+			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink, false) + "</h3>\n")
 		case foot:
 			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inline(oneBlock(block)) + "</p>\n")
 		default:
@@ -233,7 +233,7 @@ func broken(block string) string {
 	lines := strings.Split(block, "\n")
 	var out strings.Builder
 	for i, line := range lines {
-		out.WriteString(inline(oneBlock(line)))
+		out.WriteString(inlineLinked(oneBlock(line), textLink, true))
 		switch {
 		case i == len(lines)-1:
 		case strings.HasSuffix(line, "  "):
@@ -247,10 +247,10 @@ func broken(block string) string {
 
 // inline is a line of Markdown as HTML: bold, links and escapes, and
 // every other character as text.
-func inline(s string) string { return inlineLinked(s, textLink) }
+func inline(s string) string { return inlineLinked(s, textLink, false) }
 
 // inlineLinked is inline with its links in the style given.
-func inlineLinked(s, linkStyle string) string {
+func inlineLinked(s, linkStyle string, tags bool) string {
 	var out strings.Builder
 	bold := false
 	for i := 0; i < len(s); {
@@ -275,13 +275,17 @@ func inlineLinked(s, linkStyle string) string {
 				i++
 				continue
 			}
-			if handle, ok := tagOf(label, link); ok {
+			// Only a blurb's paragraphs tag, where every link is one
+			// tagLinked made, since a blurb's own words are escaped: a
+			// link of the footer or a headline is never a tag, whatever
+			// its words.
+			if handle, ok := tagOf(label, link); ok && tags {
 				// A tag, @ and the handle, in X's blue whatever the words
 				// around it are, as Tim asked on 20 December 2026, and
 				// named for the preview, which opens its menu on a click.
-				fmt.Fprintf(&out, `<a href="%s" style="%s" data-tag="%s">%s</a>`, html.EscapeString(link), tagLink, html.EscapeString(handle), inlineLinked(label, tagLink))
+				fmt.Fprintf(&out, `<a href="%s" style="%s" data-tag="%s">%s</a>`, html.EscapeString(link), tagLink, html.EscapeString(handle), inlineLinked(label, tagLink, false))
 			} else {
-				fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle))
+				fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle, false))
 			}
 			i += n
 		default:
