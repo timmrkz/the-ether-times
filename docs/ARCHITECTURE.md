@@ -253,8 +253,10 @@ When in doubt, do the five.
    changes and what they would touch, and the cost in files and pull
    requests. Five variations of one idea are one simulation. Five
    principles make a good start: who may know about whom, what changes
-   together, where state lives, what runs together, and what a test has
-   to build.
+   together, where state lives and how long, what runs together, and
+   what a test has to build. Two kinds of object with different life
+   cycles are two interfaces, and keep some separation, however alike
+   they look, see Keeping the architecture in the maintenance skill.
 2. **They converge.** What comes back in most of them is kept, what only
    one needs is dropped or kept for a reason that is said. The final
    candidate is drawn as layers, each using only the ones under it, the
