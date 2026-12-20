@@ -112,9 +112,9 @@ func TestResearchAnswersTheNoteFromTheArchive(t *testing.T) {
 		read = append(read, page)
 		switch page {
 		case "https://news.example/devnet":
-			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[2]}],"links":[],"note":"the item"}`
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[2]}],"links":[],"note":"the item"}`
 		case "https://nodes.example/quicknode":
-			return `{"facts":[{"says":"Quicknode, Alchemy and Infura run nodes for others","quote":"Quicknode, Alchemy and Infura run Ethereum nodes","answers":[1]}],"links":[],"note":"a provider's page"}`
+			return `{"facts":[{"quote":"Quicknode, Alchemy and Infura run Ethereum nodes","answers":[1]}],"links":[],"note":"a provider's page"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -161,9 +161,9 @@ func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
 	}, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):
-			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"the item"}`
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"the item"}`
 		case strings.Contains(user, "Page: https://nodes.example/quicknode"):
-			return `{"facts":[{"says":"Quicknode and Alchemy run nodes","quote":"Quicknode and Alchemy run Ethereum nodes","answers":[5]}],"links":[],"note":"a provider"}`
+			return `{"facts":[{"quote":"Quicknode and Alchemy run Ethereum nodes","answers":[5]}],"links":[],"note":"a provider"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}

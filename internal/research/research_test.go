@@ -87,8 +87,8 @@ func TestAFactNeedsThePagesOwnWords(t *testing.T) {
 	s, items := story()
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		if strings.Contains(user, "Page: https://news.example/devnet") {
-			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]},` +
-				`{"says":"It holds 9 EIPs","quote":"the devnet holds nine EIPs","answers":[1]}],"links":[{"n":1,"why":"the call","for":[1]}],"note":"a news post"}`
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]},` +
+				`{"quote":"the devnet holds nine EIPs","answers":[1]}],"links":[{"n":1,"for":[1]}],"note":"a news post"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -97,7 +97,7 @@ func TestAFactNeedsThePagesOwnWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Facts) != 1 || res.Facts[0].Says != "Devnet 3 started on Monday" || res.Facts[0].Page != "https://news.example/devnet" || res.Facts[0].Kind != KindNews {
+	if len(res.Facts) != 1 || res.Facts[0].Quote != "started devnet 3 on Monday" || res.Facts[0].Says != "" || res.Facts[0].Page != "https://news.example/devnet" || res.Facts[0].Kind != KindNews {
 		t.Fatalf("facts %+v, want only the one the page states, with its page", res.Facts)
 	}
 	// One retelling is not enough to stop looking: the question keeps
@@ -175,7 +175,7 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	read := pages{"https://github.com/ethereum/pm/issues/1": {Title: "Devnet 3", Text: "The call agreed devnet 3 ships nine EIPs and starts Monday."}}
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		if strings.Contains(user, "github.com") {
-			return `{"facts":[{"says":"Devnet 3 ships nine EIPs","quote":"devnet 3 ships nine EIPs","answers":[]}],"links":[],"note":"the call"}`
+			return `{"facts":[{"quote":"devnet 3 ships nine EIPs","answers":[]}],"links":[],"note":"the call"}`
 		}
 		return `{"facts":[],"links":[],"note":"x"}`
 	}}
@@ -236,7 +236,7 @@ func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
 	s, items := story()
 	m := &model{narrow: keepAll, note: func(user string) string {
 		if strings.Contains(user, "news.example") {
-			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"post"}`
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"post"}`
 		}
 		return `{"facts":[],"links":[],"note":"x"}`
 	}, plan: func(string) string {
@@ -313,7 +313,7 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 // Whatever the model answers, a run ends without a panic, and every fact
 // it keeps is one its page states.
 func FuzzARunOnAnyAnswer(f *testing.F) {
-	f.Add(`{"facts":[{"says":"x","quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"why":"y","for":[1,99]}],"note":"n"}`,
+	f.Add(`{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
 		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
 		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`)
 	f.Add("", "null", "[]")
@@ -340,7 +340,7 @@ func TestANoteWrittenWhileResearchRunsSteersTheNextTurn(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	m := &model{narrow: keepAll, note: func(user string) string {
-		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
 	}, plan: noPlan}
 	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Client teams started devnet 3 on Monday."}}
 	for i := range 6 {
@@ -351,7 +351,7 @@ func TestANoteWrittenWhileResearchRunsSteersTheNextTurn(t *testing.T) {
 	var asked []string
 	m.note = func(user string) string {
 		asked = append(asked, user)
-		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
 	}
 	note := ""
 	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"},
@@ -380,7 +380,7 @@ func TestAnEarlierBriefIsReadFirst(t *testing.T) {
 			first = user
 		}
 		if strings.Contains(user, "Page: brief:2026-12-12/s1") {
-			return `{"facts":[{"says":"Devnet 2 ran last week","quote":"devnet 2 ran for a week","answers":[1]}],"links":[],"note":"the earlier brief"}`
+			return `{"facts":[{"quote":"devnet 2 ran for a week","answers":[1]}],"links":[],"note":"the earlier brief"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -454,7 +454,7 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 		return out
 	}
 	m := &model{narrow: narrow, plan: noPlan, note: func(string) string {
-		return `{"facts":[{"says":"Devnet 3 started","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"x"}`
 	}}
 	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
 	res, _, err := run.Research(context.Background(), s, items)
@@ -477,9 +477,9 @@ func TestOneFactDoesNotCloseEveryQuestion(t *testing.T) {
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		switch {
 		case strings.Contains(user, "Page: https://news.example/devnet"):
-			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1,2,3]}],"links":[],"note":"news"}`
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1,2,3]}],"links":[],"note":"news"}`
 		case strings.Contains(user, "Page: https://github.com/ethereum/pm/issues/1"):
-			return `{"facts":[{"says":"Devnet 3 has every change of the fork","quote":"devnet 3 launched with every change of the fork","answers":[2]}],"links":[],"note":"the call"}`
+			return `{"facts":[{"quote":"devnet 3 launched with every change of the fork","answers":[2]}],"links":[],"note":"the call"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -534,7 +534,7 @@ func TestALinkInTheNoteIsReadFirst(t *testing.T) {
 	t.Parallel()
 	s := store.Story{ID: "own", Note: "Why did devnet 3 start late? https://forum.example/t/devnet-3"}
 	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
-		return `{"facts":[{"says":"Devnet 3 started a week late","quote":"a week late","answers":[1]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"a week late","answers":[1]}],"links":[],"note":"x"}`
 	}}
 	read := pages{"https://forum.example/t/devnet-3": {Text: "Devnet 3 started a week late because of a client bug."}}
 	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
@@ -632,7 +632,7 @@ func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
 	}
 	plans := 0
 	m := &model{narrow: keepAll, note: func(string) string {
-		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
 	}, plan: func(user string) string {
 		plans++
 		if plans > 1 {
@@ -739,9 +739,9 @@ func TestAnItemIsReadFromItsPageForItsLinks(t *testing.T) {
 	}
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		if strings.Contains(user, report) && !strings.Contains(user, "700 incidents") {
-			return `{"facts":[{"says":"Losses hit 9.6 billion dollars","quote":"9.6 billion dollars","answers":[1]}],"links":[{"n":1,"why":"the report itself","for":[1]}],"note":"x"}`
+			return `{"facts":[{"quote":"9.6 billion dollars","answers":[1]}],"links":[{"n":1,"for":[1]}],"note":"x"}`
 		}
-		return `{"facts":[{"says":"700 incidents","quote":"700 incidents","answers":[1]}],"links":[],"note":"x"}`
+		return `{"facts":[{"quote":"700 incidents","answers":[1]}],"links":[],"note":"x"}`
 	}}
 	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}
 	res, _, err := run.Research(context.Background(), s, []store.Item{it})
@@ -817,7 +817,7 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 		return strings.Replace(kept, `"sides":[]`, `"sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}]`, 1)
 	}, note: func(user string) string {
 		if strings.Contains(user, "Page: https://news.example/devnet") {
-			return `{"facts":[{"says":"Devnet 3 started on Monday (1)","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
 		}
 		return `{"facts":[],"links":[],"note":"nothing"}`
 	}}
@@ -829,8 +829,8 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	if res.Core != "A devnet started" || res.Background != "Client teams test a fork on a devnet." {
 		t.Errorf("core %q, background %q, want them without the fact ids", res.Core, res.Background)
 	}
-	if len(res.Facts) != 1 || res.Facts[0].Says != "Devnet 3 started on Monday" {
-		t.Errorf("facts %+v, want the one without its id", res.Facts)
+	if len(res.Facts) != 1 || res.Facts[0].Words() != "started devnet 3 on Monday" {
+		t.Errorf("facts %+v, want the page's own words, with no id", res.Facts)
 	}
 	if len(res.Sides) != 1 || res.Sides[0].Says != "Devnet 3 runs every change." || fmt.Sprint(res.Sides[0].Facts) != "[1]" {
 		t.Errorf("sides %+v, want one without the fact ids in its words, with them in its facts", res.Sides)
@@ -856,7 +856,7 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 		cores = append(cores, core)
 		return `{"core":"Ethereum DEX volume fell 48 % in a week","background":"","drop":[],"same":[],"sides":[],"maker":""}`
 	}, note: func(user string) string {
-		return `{"facts":[{"says":"DEX volume on Ethereum fell 48 % in a week","quote":"Weekly Change -48.26%","answers":[1]}],"links":[],"note":"a dashboard"}`
+		return `{"facts":[{"quote":"Weekly Change -48.26%","answers":[1]}],"links":[],"note":"a dashboard"}`
 	}}
 	board := pages{"https://defillama.com/dexs/chain/ethereum": {Link: "https://defillama.com/dexs/chain/ethereum", Text: "DEX volume. Weekly Change -48.26%"}}
 	run := Run{Model: m.ask, Read: board.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
@@ -870,7 +870,7 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 
 	news, newsItems := story()
 	m = &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
-		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
 	}}
 	run.Model, run.Read = m.ask, pages{}.read
 	if res, _, err := run.Research(context.Background(), news, newsItems); err != nil || res.Core != "A devnet started" {
@@ -972,5 +972,51 @@ func TestThePlanReadsEachFactOnce(t *testing.T) {
 	if n := strings.Count(asked, "Devnet 3 started on Monday"); n != 1 || strings.Contains(asked, "started devnet 3 on Monday") ||
 		!strings.Contains(asked, "Core: A devnet started") {
 		t.Errorf("the plan read the fact %d times, or its quote, or not the core: %q", n, asked)
+	}
+}
+
+// A note gives each fact only the page's own words and each link only
+// the questions it may answer, as the user chose on 19 December 2026,
+// since writing them out again took most of the model's time. The plan
+// reads those questions in place of a reason.
+func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	var plans, narrows []string
+	m := &model{narrow: func(user string) string {
+		narrows = append(narrows, user)
+		return keepAll(user)
+	}, plan: func(user string) string {
+		plans = append(plans, user)
+		return noPlan(user)
+	}, note: func(user string) string {
+		if strings.Contains(user, "Page: https://github.com/ethereum/pm/issues/1") {
+			return `{"facts":[{"quote":"devnet 3 runs the fork","answers":[1]}],"links":[{"n":1,"for":[1]}],"note":"the call"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "On the call: devnet 3 runs the fork.", Links: []string{"https://eips.example/7928"}}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(noteSchema, "says") || strings.Contains(noteSchema, "why") {
+		t.Errorf("the note's schema still asks for a retelling or a reason: %s", noteSchema)
+	}
+	seen := false
+	for _, p := range plans {
+		if strings.Contains(p, "https://eips.example/7928 (may answer 1)") {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Errorf("no plan was shown the link with the question it may answer: %q", plans)
+	}
+	// A fact with no retelling is sorted and planned by its quote, never
+	// as an empty line.
+	for name, users := range map[string][]string{"narrowing": narrows, "plan": plans} {
+		if len(users) == 0 || !strings.Contains(users[len(users)-1], ". devnet 3 runs the fork\n") {
+			t.Errorf("the %s was not shown the fact's quote: %q", name, users)
+		}
 	}
 }
