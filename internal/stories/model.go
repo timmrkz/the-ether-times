@@ -36,6 +36,9 @@ type Ask struct {
 	// last is the end of User that stays its end, Tim's note in a
 	// redraft, see add.
 	last string
+	// core holds a drafting's core to its sources, see coreRule: what
+	// the core named misses, "" when nothing. Nil for every other ask.
+	core func(core []string) string
 }
 
 // add is a with more in its user turn, put before last, so what an ask
