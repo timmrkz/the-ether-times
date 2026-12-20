@@ -16,14 +16,17 @@ package main
 // place of the Wails runtime: a call is a POST to /call, and what the Go
 // side tells the interface comes as server-sent events on /events.
 // It stands in for what reaches outside the app: the microphone, which
-// hears one sentence, the browser, Report a Problem and the updates. The
-// walks reach it by a few more addresses. POST /menu/undo and
+// hears one sentence, the browser, the Desktop and Finder for Report a
+// Problem, and the updates, which the walk of Updates reads from a server
+// of signed builds of its own. The walks reach it by a few more
+// addresses. POST /menu/undo and
 // /menu/redo are the Edit menu. POST /model/hold holds the model's
 // drafting until POST /model/release, and POST /model/hold-all every
 // call of the model. POST /sources/hold holds the reading of the
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
-// earlier brief that never went out. GET /outside lists what was asked
+// earlier brief that never went out. GET /report/made says what each
+// report Report a Problem made holds. GET /outside lists what was asked
 // of the outside.
 
 import (
@@ -131,6 +134,9 @@ type outside struct {
 	mu    sync.Mutex
 	asked []string
 	rec   int
+	// updates says the Go side answers what Updates asks itself, from a
+	// server of builds of the walk's own, see TestWalks.
+	updates bool
 }
 
 const heardSentence = "Every operator has to act on it."
@@ -160,7 +166,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		},
 	}
 	fn, ok := answers[name]
-	if !ok {
+	if !ok || o.updates && (name == "Updates" || name == "CheckForUpdates") {
 		return nil, false
 	}
 	o.asked = append(o.asked, name+string(mustJSON(args)))
@@ -509,6 +515,17 @@ func TestWalks(t *testing.T) {
 			b := newBus()
 			s.tellWindow(b)
 			o := &outside{}
+			// The walk of Updates follows channels read from a server
+			// of signed builds of its own, as the tests of updating do,
+			// running main's build. Every other walk is told nothing
+			// is followed.
+			if name == "updates" {
+				cs := newChannelServer(t)
+				cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.2222222", "twenty"})
+				u := updatingFor(t, cs, false, "main", "", "0.4.0-main.1111111", func(u UpdateState) { updatesEvent.to(s.tell, u) })
+				cleanStaged(t, u)
+				s.updates, o.updates = u, true
+			}
 			g := &gate{}
 			s.askModel = g.model(walkModel)
 			reads := &gate{}

@@ -32,7 +32,7 @@ known to work.
 | --- | --- | --- |
 | the bridge | `cmd/ethertimes-app/bridge_test.go`, `TestWalks` | the app's own Go side, with its store in memory, one source that gives the walk's items and a stand-in model whose answers follow the items' words, answering every call of the interface over HTTP and standing in for what reaches outside the app. The comment at the head of the file names each address it answers |
 | the interface for the bridge | `frontend/preview/bridge.config.ts`, `frontend/preview/wails-bridge.ts` | the app's interface, built with the Wails runtime swapped for one that calls the bridge, into `frontend/preview/dist-bridge`. `window.__settled()` waits until no call is out and a frame has been painted, and `window.__hold(name)` holds a call on its way until `window.__release(name)` |
-| the walks | `frontend/preview/walks/*.mjs` | one Node script for each screen, run by Playwright against a fresh app. `today.mjs` walks Today with every key and undo, and what Sources, Searches and the shortcuts in Settings do to it. `brief.mjs` walks the brief, its email, publishing through a Kit stood in for, and the briefs before it. `substack.mjs` walks a brief handed to Substack. Each step says what it checks in its `say` line, which is also what a walk that fails prints |
+| the walks | `frontend/preview/walks/*.mjs` | one Node script for each screen, run by Playwright against a fresh app, each step saying what it checks in its `say` line, which is also what a walk that fails prints |
 
 `make walks` builds the interface for the bridge and runs them, in
 Chromium. `WALKBROWSER=webkit` walks in WebKit, the engine the app runs
@@ -40,10 +40,17 @@ in on a Mac. A walk waits only on what the page shows, never on the
 clock, and one that fails prints the step it was at, what the page
 showed then, and where it saved a picture of it.
 
-The walks came from the video app this one began as. Today's are the
-first. Settings, Sources, Updates and Report a Problem are not walked
-yet. Until a screen is, a fix to it comes with a Vitest test of what it
-changed.
+`today.mjs` walks Today with every key and undo, and what Sources,
+Searches and the shortcuts in Settings do to it. `brief.mjs` walks the
+brief, its email, publishing through a Kit stood in for, and the briefs
+before it. `substack.mjs` walks a brief handed to Substack.
+`settings.mjs` walks the keys, the budgets, the search, the shortcuts and
+the theme in Settings. `updates.mjs` walks Check and the channels on
+Updates. `report.mjs` walks Report a Problem, from the first words to
+the report made.
+
+Every screen is walked, Sources from `today.mjs`, so a fix to any of
+them comes with a step in its walk.
 
 ## The testing skill in this project
 
