@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ func (s *EtherTimes) Tags() (TagsPage, error) {
 			continue
 		}
 		row := tagRow(*t)
-		if at, ok := tagged[istore.Key(t.Handle())]; ok {
+		if at, ok := istore.LastTagged(*t, tagged); ok {
 			row.Tagged = &at
 		}
 		row.Free = istore.Free(*t, tagged, now)
@@ -139,13 +140,20 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 // one he never wants suggested, never true, from a suggestion's cross.
 func (s *EtherTimes) AddTag(link string, never bool) (TagRow, error) {
 	var added istore.Tag
+	var before *istore.Tag
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		if _, h, err := istore.ParseProfile(link); err == nil {
+			if t, ok := d.Tags.Of(h); ok {
+				before = new(*t)
+			}
+		}
 		added, err = d.AddTag(link, never, s.store.data.Now())
 		return err
 	})
 	if err != nil {
 		return TagRow{}, err
 	}
+	s.logTag(before, &added)
 	theLog.line(zerolog.InfoLevel, "tags").Int64("tag", added.ID).Bool("never", never).Msg("added")
 	s.previewAgain()
 	return tagRow(added), nil
@@ -153,14 +161,15 @@ func (s *EtherTimes) AddTag(link string, never bool) (TagRow, error) {
 
 // EditTag gives a tag the name and handles Tim typed on its row.
 func (s *EtherTimes) EditTag(id int64, name, x, farcaster string) (TagRow, error) {
-	var after istore.Tag
+	var before, after istore.Tag
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		_, after, err = d.EditTag(id, name, x, farcaster)
+		before, after, err = d.EditTag(id, name, x, farcaster)
 		return err
 	})
 	if err != nil {
 		return TagRow{}, err
 	}
+	s.logTag(&before, &after)
 	s.previewAgain()
 	return tagRow(after), nil
 }
@@ -168,11 +177,15 @@ func (s *EtherTimes) EditTag(id int64, name, x, farcaster string) (TagRow, error
 // RemoveTag removes a tag, never true, so it is neither tagged nor
 // suggested again, or puts it back, never false.
 func (s *EtherTimes) RemoveTag(id int64, never bool) error {
-	err := s.store.data.Update(func(d *istore.Data) error {
-		_, err := d.NeverTag(id, never)
+	var before istore.Tag
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		before, err = d.NeverTag(id, never)
 		return err
 	})
 	if err == nil {
+		after := before
+		after.Never = never
+		s.logTag(&before, &after)
 		s.previewAgain()
 	}
 	return err
@@ -181,12 +194,36 @@ func (s *EtherTimes) RemoveTag(id int64, never bool) error {
 // ForgetTag takes back the check or the cross of a suggestion, so it is
 // suggested again.
 func (s *EtherTimes) ForgetTag(id int64) error {
+	var before *istore.Tag
 	err := s.store.data.Update(func(d *istore.Data) error {
+		if t := d.Tag(id); t != nil {
+			before = new(*t)
+		}
 		d.ForgetTag(id)
 		return nil
 	})
 	if err == nil {
+		if before != nil {
+			s.logTag(before, nil)
+		}
 		s.previewAgain()
 	}
 	return err
+}
+
+// logTag writes an act on a tag in the decision log, as an act on a
+// search is, see logSearch: the tag before, nil for one added, and
+// after, nil for one taken out. A tag is a public account Tim named, and
+// the log keeps it whole.
+func (s *EtherTimes) logTag(before, after *istore.Tag) {
+	plain := func(t *istore.Tag) json.RawMessage {
+		if t == nil {
+			return nil
+		}
+		b, _ := json.Marshal(t)
+		return b
+	}
+	if _, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActTag, Before: plain(before), After: plain(after)}); err != nil {
+		theLog.line(zerolog.ErrorLevel, "tags").Err(err).Msg("an act on a tag could not be logged")
+	}
 }

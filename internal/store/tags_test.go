@@ -211,3 +211,21 @@ func TestTaggedIsReadFromTheBriefsThatWentOut(t *testing.T) {
 		t.Errorf("the brief counted against itself: %v", got)
 	}
 }
+
+// A tag waits its ten days by either handle, so one that gained an X
+// handle after a brief tagged it on Farcaster still waits. Review
+// finding 11 of PR 361.
+func TestATagWaitsByEitherHandle(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, Berlin)
+	tagged := map[string]time.Time{"dwr": now.AddDate(0, 0, -3)}
+	both := Tag{Name: "Dan Romero", X: "dwr_x", Farcaster: "dwr"}
+	if Free(both, tagged, now) {
+		t.Error("tagged three days ago on Farcaster, free by its new X handle")
+	}
+	if at, ok := LastTagged(both, tagged); !ok || !at.Equal(now.AddDate(0, 0, -3)) {
+		t.Errorf("last tagged %v, %v", at, ok)
+	}
+	if !Free(both, tagged, now.AddDate(0, 0, 8)) {
+		t.Error("not free eleven days after")
+	}
+}

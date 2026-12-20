@@ -959,6 +959,8 @@ type briefIndex struct {
 	// sendAt when it went out, see Store.Tagged.
 	tagged []string
 	sendAt time.Time
+	// id is the brief's own, so a brief leaves itself out, see Tagged.
+	id string
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
 	// briefed are the items of each story in the brief, Brief.Order,
@@ -991,7 +993,7 @@ type itemRef struct {
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
-	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
+	x := &briefIndex{id: b.ID, out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	if b.Out() && b.Sent != nil {
 		x.tagged, x.sendAt = slices.Clone(b.Sent.Tags), b.SendAt
 	}
@@ -1280,31 +1282,17 @@ func (s *Store) Sent() ([]time.Time, error) {
 // none after. A brief going out again is not counted against itself.
 func (s *Store) Tagged(since time.Time, except string) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
-	s.briefs.Lock()
-	defer s.briefs.Unlock()
-	ids, err := s.briefIDs()
-	if err != nil {
-		return nil, err
-	}
-	day := since.In(Berlin).Format("2006-01-02")
-	for _, id := range ids {
-		if id[:10] < day || id == except {
-			continue
-		}
-		x, ok := s.index[id]
-		if !ok {
-			if _, err := s.readBrief(id); err != nil {
-				return nil, err
-			}
-			x = s.index[id]
+	err := s.briefsSince(since, func(x *briefIndex) {
+		if x.id == except {
+			return
 		}
 		for _, h := range x.tagged {
 			if at, had := out[h]; !had || x.sendAt.After(at) {
 				out[h] = x.sendAt
 			}
 		}
-	}
-	return out, nil
+	})
+	return out, err
 }
 
 // ItemIDs is the ID of every item of the briefs from the day of since on,

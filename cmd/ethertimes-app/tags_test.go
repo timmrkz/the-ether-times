@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	istore "ethertimes/internal/store"
@@ -69,5 +71,20 @@ func TestTagsSuggestTheAuthorsOfTheBriefsPosts(t *testing.T) {
 	}
 	if page, _ = s.Tags(); len(page.Tags) != 0 || len(page.Suggested) != 2 {
 		t.Errorf("taken back: tags %+v, suggested %+v", page.Tags, page.Suggested)
+	}
+	// Every act on a tag is a line of the decision log, review finding
+	// 7 of PR 361: the rejected one, the check, the name, the take back.
+	all, err := s.store.data.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acts []string
+	for _, d := range all {
+		if d.Act == istore.ActTag {
+			acts = append(acts, fmt.Sprintf("%t>%t", d.Before != nil, d.After != nil))
+		}
+	}
+	if got, want := strings.Join(acts, " "), "false>true false>true true>true true>false"; got != want {
+		t.Errorf("the log's tag lines, before>after, are %q, want %q", got, want)
 	}
 }

@@ -302,14 +302,31 @@ func wordRune(r rune) bool {
 }
 
 // Free says a tag may be tagged now: Tim keeps it and no brief tagged it
-// in the TagDays before now. tagged is when each handle was last tagged,
-// by Key, see Store.Tagged.
+// in the TagDays before now, by either of its handles, so a tag that
+// gained an X handle since still waits. tagged is when each handle was
+// last tagged, by Key, see Store.Tagged.
 func Free(t Tag, tagged map[string]time.Time, now time.Time) bool {
 	if t.Never {
 		return false
 	}
-	at, ok := tagged[Key(t.Handle())]
-	return !ok || !at.After(now.AddDate(0, 0, -TagDays))
+	for _, h := range []string{t.X, t.Farcaster} {
+		if at, ok := tagged[Key(h)]; h != "" && ok && at.After(now.AddDate(0, 0, -TagDays)) {
+			return false
+		}
+	}
+	return true
+}
+
+// LastTagged is when a brief last tagged t by either handle, and
+// whether one ever did.
+func LastTagged(t Tag, tagged map[string]time.Time) (time.Time, bool) {
+	var last time.Time
+	for _, h := range []string{t.X, t.Farcaster} {
+		if at, ok := tagged[Key(h)]; h != "" && ok && at.After(last) {
+			last = at
+		}
+	}
+	return last, !last.IsZero()
 }
 
 // ErrTagExists is a tag Tim adds that he has already.
