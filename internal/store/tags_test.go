@@ -1,7 +1,10 @@
 package store
 
 import (
+	_ "embed"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,35 +53,33 @@ func tagsOf() Tags {
 
 // A token is a tag only when it is the handle of a tag Tim keeps, as a
 // word of its own: X's handle where there is one, Farcaster's where
-// there is not, in any case, and never the end of an address.
+// there is not, in any case, and never the end of an address. The cases
+// are shared with the interface's lib/tags.test.ts, so both read a
+// draft the same, review finding 3 of PR 361.
 func TestATokenIsATagOnlyOfATagKept(t *testing.T) {
-	ts := tagsOf()
-	cases := []struct {
-		text string
-		want []string
-	}{
-		{"@austingriffith shipped it.", []string{"austingriffith"}},
-		{"As @AustinGriffith said, and @dwr.", []string{"austingriffith", "dwr"}},
-		{"Mail austin@austingriffith.com", nil},
-		{"@vitalik.eth wrote", nil},
-		{"@VitalikButerin wrote", []string{"VitalikButerin"}},
-		{"@Uniswap is never", nil},
-		{"@nobody here", nil},
-		{"(@dwr)", []string{"dwr"}},
-	}
-	for _, c := range cases {
-		got := ts.Find(c.text)
-		if len(got) != len(c.want) {
-			t.Errorf("%q: %d tags, want %v", c.text, len(got), c.want)
-			continue
+	var shared struct {
+		Tags  Tags
+		Cases []struct {
+			Text string
+			Want []string
 		}
-		for i, s := range got {
-			if Key(s.Tag.Handle()) != Key(c.want[i]) || Key(c.text[s.Start+1:s.End]) != Key(c.want[i]) {
-				t.Errorf("%q: tag %d is %q at %q, want %s", c.text, i, s.Tag.Handle(), c.text[s.Start:s.End], c.want[i])
-			}
+	}
+	if err := json.Unmarshal(tagTokens, &shared); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range shared.Cases {
+		var got []string
+		for _, s := range shared.Tags.Find(c.Text) {
+			got = append(got, c.Text[s.Start:s.End])
+		}
+		if strings.Join(got, "|") != strings.Join(c.Want, "|") {
+			t.Errorf("%q: tokens %q, want %q", c.Text, got, c.Want)
 		}
 	}
 }
+
+//go:embed testdata/tag-tokens.json
+var tagTokens []byte
 
 // What the model reads and what goes out untagged carries the names,
 // the one tag kept only once, and only the first token can be it.

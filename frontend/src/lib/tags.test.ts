@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
 import { findTags, firstTag, offered, profileLink, typing, withTag, withoutTag } from "./tags";
+// The cases Go's internal/store reads too, so both read a draft alike.
+import shared from "../../../internal/store/testdata/tag-tokens.json";
 
 const row = (id: number, name: string, x: string, farcaster: string, free = true): TagRow => ({
   id,
@@ -22,6 +24,15 @@ const tags = [
 ];
 
 describe("a tag in a draft", () => {
+  it("is read as Go reads it, in every case the two share", () => {
+    // The Tags page lists no tag Tim rejected, so the interface never
+    // has one, as Go's Find skips it.
+    const kept = shared.tags.filter((t) => !("never" in t && t.never)).map((t, i) => row(i + 1, t.name, t.x, t.farcaster));
+    for (const c of shared.cases) {
+      expect(findTags(c.text, kept).map((s) => c.text.slice(s.start, s.end)), c.text).toEqual(c.want);
+    }
+  });
+
   it("is the token of a tag kept, where a word starts, as Go reads it", () => {
     const text = "As @AustinGriffith said, mail a@austingriffith.com, and (@dwr). @vitalik.eth and @nobody.";
     expect(findTags(text, tags).map((s) => text.slice(s.start, s.end))).toEqual(["@AustinGriffith", "@dwr"]);
