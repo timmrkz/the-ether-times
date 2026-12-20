@@ -1171,11 +1171,11 @@ func TestShareButtonsKeptBeforeAreLeftOut(t *testing.T) {
 	}
 }
 
-// Saw hears every page as the model is given it, the text it read, and
-// never a page that could not be read or one read before under another
-// link, so the pages kept are the pages a way of asking can be tried
-// again on.
-func TestSawHearsEveryPageTheModelIsGiven(t *testing.T) {
+// KeepPages is given every page as the model was given it, the text it
+// read, and never a page that could not be read or one read before
+// under another link, so the pages kept are the pages a way of asking
+// can be tried again on.
+func TestKeepPagesIsGivenEveryPageTheModelIsGiven(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	text := strings.Repeat("The fork moves the gas limit and the blob count for every client team. ", 5)
@@ -1186,23 +1186,26 @@ func TestSawHearsEveryPageTheModelIsGiven(t *testing.T) {
 		noted = append(noted, strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0])
 		return `{"facts":[],"links":[],"note":"x"}`
 	}}
-	var saw []Page
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}, Saw: func(p Page) { saw = append(saw, p) }}
-	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+	var kept []store.ResearchPage
+	calls := 0
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}, Now: func() time.Time { return day },
+		KeepPages: func(p []store.ResearchPage) { calls++; kept = append(kept, p...) }}
+	_, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var links []string
-	for _, p := range saw {
+	for _, p := range kept {
 		links = append(links, p.Link)
 	}
-	if !slices.Equal(links, noted) {
-		t.Errorf("Saw heard %v, want the pages the model was given %v", links, noted)
+	if !slices.Equal(links, noted) || calls > c.Turns {
+		t.Errorf("kept %v in %d calls over %d turns, want the pages the model was given %v, once a turn at most", links, calls, c.Turns, noted)
 	}
 	i := slices.Index(links, "https://blog.example/fork")
-	if i < 0 || saw[i].Title != "The fork" || saw[i].Text != text || !slices.Equal(saw[i].Links, []string{"https://eips.example/1"}) {
-		t.Errorf("Saw heard %+v, want the fork's page as it was read", saw)
+	if i < 0 || kept[i].Title != "The fork" || kept[i].Text != text || !slices.Equal(kept[i].Links, []string{"https://eips.example/1"}) || !kept[i].At.Equal(day) {
+		t.Errorf("kept %+v, want the fork's page as it was read", kept)
 	}
 	if slices.Contains(links, "https://copy.example/fork") || slices.Contains(links, "https://gone.example/") {
-		t.Errorf("Saw heard %v, a copy or a page that could not be read", links)
+		t.Errorf("kept %v, a copy or a page that could not be read", links)
 	}
 }

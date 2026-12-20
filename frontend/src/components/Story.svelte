@@ -262,8 +262,8 @@
     }
     void today.redraft(id, note?.words() ?? "");
   }
-  // Research reads further than the story's items, the note its first
-  // question, then drafts the story from what it found, as S does.
+  // Research reads further than the story's items, the questions the
+  // note asks first, then drafts the story from what it found, as S does.
   // Pressed again while it runs, or waits its turn, it asks whether to
   // stop, the same way.
   export function research() {

@@ -218,3 +218,17 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 		}
 	}
 }
+
+// A report carries the pages research read for the last seven briefs
+// alone, a week of them, and every brief's when there are fewer.
+func TestAReportCarriesTheLastWeeksPages(t *testing.T) {
+	t.Parallel()
+	briefs := []string{"2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"}
+	got := pagesOf(briefs)
+	if len(got) != 7 || got["2026-12-12"] || !got["2026-12-13"] || !got["2026-12-19"] {
+		t.Errorf("pages of %v, want the last seven briefs", got)
+	}
+	if got := pagesOf(briefs[:2]); len(got) != 2 {
+		t.Errorf("pages of %v, want both briefs", got)
+	}
+}

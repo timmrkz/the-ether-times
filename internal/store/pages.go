@@ -130,7 +130,11 @@ func (s *Store) PagesBytes(brief string) (map[string][]byte, error) {
 		if !ok || info.IsDir() || info.Size() > pagesMostBytes {
 			continue
 		}
-		raw, err := afero.ReadFile(s.files, filepath.Join(dir, info.Name()))
+		path, err := fileio.SafeChildIn(s.files, dir, info.Name())
+		if err != nil {
+			continue
+		}
+		raw, err := afero.ReadFile(s.files, path)
 		if err != nil {
 			return nil, err
 		}

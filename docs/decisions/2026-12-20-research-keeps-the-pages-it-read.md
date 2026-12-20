@@ -50,7 +50,7 @@ On main at 20fb71a:
    the app. Forget removes the folder with the words of the brief's
    items. Two stories researched at once write two files, so neither
    rewrites the other's. Names crossing: `store.ResearchPage`,
-   `Store.AddPages`, `Store.PagesBytes`, `research.Run.Saw`.
+   `Store.AddPages`, `Store.PagesBytes`, `research.Run.KeepPages`.
 3. **What runs together.** One `pages.json` for each brief, the way
    `points.bin` is one file. But two research runs go at once on the
    user's Mac, and each flush would read and rewrite every story's
@@ -80,9 +80,9 @@ text, its title and the links it was shown, which is what a way of
 asking is tried on again. Its cache is dropped: reading a page again is
 not what is slow, the model's writing is.
 
-Pages are written at the end of each turn of research and once more as
-the run ends, so a stop keeps what was read, like the turns research
-keeps. Every page can be read again, so the file is written without a
+Pages are written at the end of each turn of research, a stopped one's
+too, so a stop keeps what was read, like the turns research keeps.
+Research says when, `Run.KeepPages`, and the app only says where. Every page can be read again, so the file is written without a
 flush, `fileio.WriteUnflushed`, and one that cannot be read is no file.
 
 Report a Problem carries the pages of the last seven briefs, about
@@ -91,11 +91,11 @@ Report a Problem carries the pages of the last seven briefs, about
 ## The decision
 
 ```
-cmd/ethertimes-app   research.Run.Saw collects the pages of a turn,
-        |            Store.AddPages at each turn's end and the run's,
-        |            Report a Problem adds pages/<brief>/<story>.json
-internal/research    Run.Saw hears each page as Run.note gives it to
-        |            the model
+cmd/ethertimes-app   research.Run.KeepPages passes each turn's pages to
+        |            Store.AddPages, Report a Problem adds
+        |            pages/<brief>/<story>.json for the last 7 briefs
+internal/research    Run.note keeps each page as it gives it to the
+        |            model, Run.KeepPages hears them as a turn ends
 internal/store       briefs/<id>/pages/<story>.json, ResearchPage,
         |            AddPages, PagesBytes, removed by Forget
 engine/fileio        WriteUnflushed, SafeChildIn
@@ -111,4 +111,6 @@ engine/fileio        WriteUnflushed, SafeChildIn
 - A report holds the pages of the week, so a way of asking can be tried
   on the pages of real runs, in the cloud, with no model on the Mac.
 - It would be wrong if the folder grew past 60 days of pages: Forget's
-  test holds that a brief past it keeps none.
+  test holds that a brief past it keeps none, a brief whose items an
+  older build emptied too. Forget looks for the folder in every brief
+  past the line, a check of a folder each.

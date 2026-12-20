@@ -136,6 +136,17 @@ func TestForgetTakesThePagesResearchRead(t *testing.T) {
 	if err != nil || len(kept) != 2 {
 		t.Errorf("a brief 50 days old kept pages for %d stories, want 2: %v", len(kept), err)
 	}
+	// Pages kept in a brief whose items have no words left, emptied by
+	// an older build, go too.
+	if err := s.AddPages(gone, "s1", []ResearchPage{{Link: "https://a.example/", Text: "Their words", At: day}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Forget(day.Add(61 * 24 * time.Hour).Add(-60 * 24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := afero.DirExists(files, "/app/briefs/"+gone+"/"+PagesDir); ok {
+		t.Error("a brief with no words left kept the pages research read")
+	}
 }
 
 // BenchmarkAddPages keeps the last of a run's four turns of four pages

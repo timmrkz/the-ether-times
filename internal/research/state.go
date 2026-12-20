@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"unicode"
 
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -48,6 +49,9 @@ type state struct {
 	// asked about each turn.
 	noteTried string
 	noteRead  bool
+	// seen are the pages given the model since they were last kept, see
+	// Run.KeepPages.
+	seen []store.ResearchPage
 }
 
 // maxFrontier is the most links kept to read: past it the ones pick
@@ -250,7 +254,9 @@ func noteKey(text string) string { return oneLine(text, maxNote) }
 // questions, and the questions of the note as it was before are set
 // aside, unless they were answered, whose facts still count. A question
 // asked before in the same words is opened again rather than asked
-// twice, with the subject it has now.
+// twice, with the subject it has now, and an answered one whose facts
+// no longer settle it on that subject is opened again too: the Goliath
+// note, closed by a fact on bopAMM, is asked again.
 func (st *state) setNote(text string, qs []noteQuestion) int {
 	st.res.Note = noteKey(text)
 	texts := make([]string, 0, len(qs))
@@ -262,62 +268,94 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 			q.State = store.QuestionAside
 		}
 	}
-	var opened []int
+	opened := 0
 	at := 0
 	for _, nq := range qs {
 		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == nq.Question }); i >= 0 {
 			q := &st.res.Questions[i]
 			q.Subject = nq.Subject
-			if q.State == store.QuestionAside {
+			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, q.Subject))) {
 				q.State = store.QuestionOpen
-				opened = append(opened, q.ID)
+				opened++
 			}
 			continue
 		}
-		id := st.nextQuestion()
-		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: id, Text: nq.Question, Note: true, Subject: nq.Subject, State: store.QuestionOpen})
+		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: st.nextQuestion(), Text: nq.Question, Note: true, Subject: nq.Subject, State: store.QuestionOpen})
 		at++
-		opened = append(opened, id)
-	}
-	if len(opened) == 0 {
-		return 0
+		opened++
 	}
 	// The links Tim puts in his note are where he says to look, read
-	// first for his questions. For a story of his own they are its items.
-	for _, l := range stories.NoteLinks(text) {
-		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: opened})
+	// first for his questions, and read even when the note asks
+	// nothing: for a story of his own they are its items.
+	var open []int
+	for _, q := range st.res.Questions {
+		if q.Note && q.State == store.QuestionOpen {
+			open = append(open, q.ID)
+		}
 	}
-	return len(opened)
+	for _, l := range stories.NoteLinks(text) {
+		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: open})
+	}
+	return opened
 }
 
 // about says the fact names one of the terms of subject, in its quote,
-// its page's link or its page's title, the terms as they are or with
-// their spaces and hyphens gone, so "prop AMM" is found in "prop-AMM"
-// and "propAMM", never in "bopAMM". A question with no subject takes
-// every fact.
+// its page's link or its page's title, see names. A question with no
+// subject takes every fact.
 func (st *state) about(f store.Fact, subject []string) bool {
 	if len(subject) == 0 {
 		return true
 	}
-	text := strings.ToLower(f.Quote + " " + f.Page + " " + st.titles[f.Page])
-	flat := squash(text)
+	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
 	for _, term := range subject {
-		t := strings.ToLower(term)
-		if strings.Contains(text, t) || strings.Contains(flat, squash(t)) {
+		if names(text, term) {
 			return true
 		}
 	}
 	return false
 }
 
-// squash is s without its spaces, hyphens and underscores.
-func squash(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == ' ' || r == '-' || r == '_' {
-			return -1
+// aboutOnly is the facts of ids that are about subject, see about.
+func (st *state) aboutOnly(ids []int, subject []string) []int {
+	var out []int
+	for _, f := range st.res.Facts {
+		if slices.Contains(ids, f.ID) && st.about(f, subject) {
+			out = append(out, f.ID)
 		}
-		return r
-	}, s)
+	}
+	return out
+}
+
+// names says text names term: the term's words stand in text as whole
+// words, one after the other, with or without the spaces and hyphens
+// between them, the last maybe plural. So "prop AMM" is named by "prop
+// AMMs", "prop-AMM" and "propAMM", never by "bopAMM", and Base never by
+// "based" or coinbase.com, Sky never by "skyrocketed".
+func names(text, term string) bool {
+	want := strings.Join(words(term), "")
+	if want == "" {
+		return false
+	}
+	got := words(text)
+	for i := range got {
+		joined := ""
+		for _, w := range got[i:] {
+			joined += w
+			if joined == want || joined == want+"s" || joined == want+"es" {
+				return true
+			}
+			if len(joined) >= len(want)+2 {
+				break
+			}
+		}
+	}
+	return false
+}
+
+// words are the words of s in small letters, its letters and digits
+// between anything else.
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // open is how many questions are open.
@@ -569,11 +607,8 @@ func (st *state) answer(answers map[int][]int) int {
 		ids := answers[q.ID]
 		var kept []int
 		for _, id := range ids {
-			// A fact about something else never answers a question of the
-			// note: Base's fees, Goliath and Sky closed three of Tim's 17
-			// notes, report of 20 December 2026.
-			i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id })
-			if i >= 0 && st.about(st.res.Facts[i], q.Subject) {
+
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id }) {
 				kept = append(kept, id)
 			}
 		}
@@ -586,7 +621,11 @@ func (st *state) answer(answers map[int][]int) int {
 				p.Answer = append(p.Answer, id)
 			}
 		}
-		if p.State == store.QuestionOpen && st.settled(p.Answer) {
+		// A fact about something else never settles a question of the
+		// note: Base's fees, Goliath and Sky closed three of Tim's 17
+		// notes, report of 20 December 2026. It stays tied to it, so the
+		// file keeps it, and the question stays open.
+		if p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, p.Subject)) {
 			p.State = store.QuestionAnswered
 			closed++
 		}

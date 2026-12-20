@@ -48,6 +48,16 @@ import (
 // where all 60 days the app keeps would be about 65 MB.
 const reportPagesBriefs = 7
 
+// pagesOf is the briefs, of all of them oldest first, a report carries
+// the pages of, see reportPagesBriefs.
+func pagesOf(briefs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range briefs[max(0, len(briefs)-reportPagesBriefs):] {
+		out[id] = true
+	}
+	return out
+}
+
 // What the person may write, a few pages at most.
 const reportWordsMax = 20000
 
@@ -157,7 +167,8 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 		if err := add("sources.json", reportSources(f.store.data)); err != nil {
 			return "", err
 		}
-		for i, id := range briefs {
+		withPages := pagesOf(briefs)
+		for _, id := range briefs {
 			data, err := f.store.data.BriefBytes(id)
 			if err != nil {
 				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without a brief, which could not be read")
@@ -169,7 +180,7 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 			// The pages research read for the stories of the last
 			// reportPagesBriefs briefs, so a way of asking can be tried
 			// again on what the runs really read.
-			if i < len(briefs)-reportPagesBriefs {
+			if !withPages[id] {
 				continue
 			}
 			pages, err := f.store.data.PagesBytes(id)

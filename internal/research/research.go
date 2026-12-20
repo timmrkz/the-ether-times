@@ -83,11 +83,12 @@ type Run struct {
 	// Either may be nil.
 	Doing func(step, link string)
 	Kept  func(store.Read)
-	// Saw hears each page as the model is given it, its text as it was
-	// read and only the links it was shown, so the app can keep the
-	// pages a run read and a way of asking can be tried again on them,
-	// see store.ResearchPage. nil keeps none.
-	Saw func(Page)
+	// KeepPages is given the pages of each turn as it ends, each as the
+	// model was given it, its text as it was read and only the links it
+	// was shown, so the app keeps the pages a run read and a way of
+	// asking can be tried again on them, see store.ResearchPage. nil
+	// keeps none.
+	KeepPages func([]store.ResearchPage)
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
@@ -111,6 +112,12 @@ type Turn struct {
 type Counts struct {
 	Turns, Pages, Dead, Failed, Facts, Closed int
 	Stopped                                   string
+	// NoteSplits is how often the note was split, NoteFailed how often
+	// the split failed and the whole note was asked, NoteQuestions how
+	// many questions the last split kept, and NoteTermsGiven and
+	// NoteTerms how many terms of subject the model gave and Go kept,
+	// see held.
+	NoteSplits, NoteFailed, NoteQuestions, NoteTermsGiven, NoteTerms int
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
@@ -144,19 +151,19 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Runs++
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, r.Questions)
-	if _, err := r.readNote(ctx, st, s.Note); err != nil {
-		return res, Counts{}, err
+	var c Counts
+	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
+		return res, c, err
 	}
 	st.earlier(r.Earlier)
 	st.numbers(ctx, r.Numbers, s, items)
-	var c Counts
 	whole := clone(res)
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0
 	for c.Turns < maxTurns {
 		if r.Note != nil {
 			// A note's questions bring their pages, as every question does.
-			opened, err := r.readNote(ctx, st, r.Note())
+			opened, err := r.readNote(ctx, st, r.Note(), &c)
 			if err != nil {
 				whole.Turns += c.Turns
 				whole.At = r.now()
@@ -193,6 +200,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		t, err := r.turn(ctx, st, picks, c.Turns+1, explore)
+		// The pages of a turn are kept as it ends, a stopped one's too,
+		// so what was read is kept like the turns research keeps.
+		r.keepPages(st)
 		t.Archive += early
 		if err != nil {
 			whole.Turns += c.Turns
@@ -226,6 +236,15 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Turns += c.Turns
 	res.At = r.now()
 	return res, c, nil
+}
+
+// keepPages gives KeepPages the pages given the model since it last
+// did.
+func (r Run) keepPages(st *state) {
+	if r.KeepPages != nil && len(st.seen) > 0 {
+		r.KeepPages(st.seen)
+	}
+	st.seen = nil
 }
 
 // keep puts a page read on the trail, and tells Kept.
