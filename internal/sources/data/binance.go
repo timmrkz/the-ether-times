@@ -28,6 +28,8 @@ var binance = site{
 	Address: "https://www.binance.com",
 	Name:    "Binance",
 	Section: "defi",
+	// 1: ETH against bitcoin, see crosses.
+	version: 1,
 	kinds: map[string]kind{
 		"price": {
 			address: func(product string) string {

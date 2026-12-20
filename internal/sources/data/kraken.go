@@ -25,6 +25,8 @@ var kraken = site{
 	Address: "https://www.kraken.com",
 	Name:    "Kraken",
 	Section: "defi",
+	// 1: ETH against bitcoin, see crosses.
+	version: 1,
 	kinds: map[string]kind{
 		"price": {
 			address: func(product string) string {

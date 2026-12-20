@@ -1110,8 +1110,18 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 			}
 		})
 	}
+	// A map made before ETH/BTC was read is made again at once, not
+	// only after its 20 briefs.
+	res, _, _ := readVenue(t, a, coinbase, pricesAt, nil)
+	old := *res.Map
+	old.Places = slices.DeleteFunc(slices.Clone(old.Places), func(p store.Place) bool { return p.Subject == "ETH-BTC" })
+	old.Version, old.Mapped = 0, 3
+	res, _, _ = readVenue(t, a, coinbase, pricesAt, &old)
+	if !slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" }) {
+		t.Errorf("a map of version 0 was not made again")
+	}
 	// The gap between exchanges compares assets in dollars alone.
-	res, _, _ := readVenue(t, a, venues, pricesAt, nil)
+	res, _, _ = readVenue(t, a, venues, pricesAt, nil)
 	if slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" }) {
 		t.Errorf("the gaps compare ETH/BTC")
 	}
