@@ -52,6 +52,18 @@ type finding struct {
 	// running is closed once the run going has ended and written what it
 	// found, nil when none runs, under mu, see ended.
 	running chan struct{}
+	// closed is set by Quit, see close: no run starts after it.
+	closed bool
+}
+
+// close stops the run going for good, on the way out: a press after it
+// starts nothing, so ended waits only for the run it stopped, never for
+// one pressed for while the app quits.
+func (f *finding) close() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+	f.stop()
 }
 
 // ended waits until the run going, if one does, has ended and written
@@ -78,7 +90,7 @@ func (f SourceFinding) stopping() SourceFinding {
 // Find sources shows it in the frame it was pressed in.
 func (f *finding) start() SourceFinding {
 	f.mu.Lock()
-	if f.state.Running || f.finder == nil {
+	if f.state.Running || f.finder == nil || f.closed {
 		st := f.state
 		f.mu.Unlock()
 		return st

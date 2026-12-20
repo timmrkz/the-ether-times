@@ -100,14 +100,15 @@ func (l *leaving) closing() {
 // on the way out stops here, so the bridge stops it too. It says whether
 // everything stopped in time.
 func (s *EtherTimes) closeDown() bool {
+	// Both runs are stopped before either is waited for, so neither
+	// asks a source or pays Exa while the other writes.
 	s.collecting.stop()
+	s.finding.close()
 	// A Collect writes what it read into the brief once a round of
-	// sources is read, so it is given the moment the stop takes to
-	// write it, before the models go.
+	// sources is read, and Find sources what it found as its run ends,
+	// asking the models until then, so each is given the moment its
+	// stop takes to write, before the models go.
 	s.collecting.written()
-	// Find sources writes what it found as its run ends, and asks the
-	// models until then, so it is stopped and waited for too.
-	s.finding.stop()
 	s.finding.ended()
 	s.store.machine.CloseModels()
 	s.downloads.cancel(kindSpeech)
