@@ -116,22 +116,22 @@ var coinbase = site{
 	Address: "https://www.coinbase.com",
 	Name:    "Coinbase",
 	Section: "defi",
-	// 1: ETH against bitcoin, see crosses.
-	version: 1,
-	kinds: map[string]kind{
-		"price": {
-			address: func(product string) string {
-				return coinbaseCandles(product, time.Time{}, time.Time{})
-			},
-			page:  coinbasePage,
-			name:  func(name string) string { return name },
-			unit:  Price,
-			parse: parseCoinbaseCandles,
+	// 1: ETH against bitcoin, see crosses. 2: coins held at a dollar,
+	// see pegs.go.
+	version: 2,
+	kinds: pricesAndPegs(kind{
+		address: func(product string) string {
+			return coinbaseCandles(product, time.Time{}, time.Time{})
 		},
-	},
+		page:  coinbasePage,
+		name:  func(name string) string { return name },
+		unit:  Price,
+		parse: parseCoinbaseCandles,
+	}),
 	kept: map[string]keep{
-		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
-		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
+		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaStableList: {most: pegsMost, cut: pegsCut},
 	},
 	venue: &venue{
 		stats:   "https://api.exchange.coinbase.com/products/stats",
@@ -164,11 +164,12 @@ func quoted(product string) string {
 	return q
 }
 
-// priceKind is the site's kind of price for product: in bitcoin for a
-// product against it, else in the venue's own unit.
-func (st site) priceKind(product string) kind {
-	k := st.kinds["price"]
-	if quoted(product) == "BTC" {
+// priceKind is the site's kind of the place p, a price or a coin held at
+// a dollar: in bitcoin for a product against it, else in the venue's own
+// unit.
+func (st site) priceKind(p store.Place) kind {
+	k := st.kinds[p.Kind]
+	if quoted(p.Subject) == "BTC" {
 		k.unit = PriceBTC
 	}
 	return k
@@ -462,8 +463,12 @@ func parseLlamaPrices(doc []byte) (map[string]float64, error) {
 // its symbol with another is never read for it. Each place already on
 // the map keeps when it was visited. It asks for answers through fetch.
 func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
-	var docs [5][]byte
-	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs} {
+	var docs [6][]byte
+	stables := ""
+	if _, ok := st.kinds["peg"]; ok {
+		stables = llamaStableList
+	}
+	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs, stables} {
 		if address == "" {
 			continue
 		}
@@ -518,7 +523,19 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	if len(places) == 0 {
 		return fmt.Errorf("%s lists none of Ethereum's assets", st.Name)
 	}
-	for _, p := range crosses {
+	added := slices.Clone(crosses)
+	if docs[5] != nil {
+		pegs, err := pegPlaces(docs[5], quotes)
+		if err != nil {
+			return fmt.Errorf("DefiLlama's stablecoins could not be read: %w", err)
+		}
+		added = append(added, pegs...)
+	}
+	for _, p := range added {
+		// A product read as an asset is read once.
+		if slices.ContainsFunc(places, func(q store.Place) bool { return q.Subject == p.Subject }) {
+			continue
+		}
 		if old, ok := known[p.Key()]; ok {
 			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
 		}
@@ -893,7 +910,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// daily closes lack, so a collection later the same day asks nothing.
 	// Hours that could not be read leave the days to their own call.
 	each(func(i int, p store.Place) {
-		k := st.priceKind(p.Subject)
+		k := st.priceKind(p)
 		known := map[time.Time]float64{}
 		if o := ticks[p.Subject].open; o > 0 {
 			known[today.AddDate(0, 0, -1)] = o
@@ -956,7 +973,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		}
 		var mu sync.Mutex
 		each(func(i int, p store.Place) {
-			k := st.priceKind(p.Subject)
+			k := st.priceKind(p)
 			f := plan[p.Key()]
 			done := func(key string, before, after store.Series, err error) {
 				if err != nil || !grew(before, after) {
@@ -995,10 +1012,18 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return
 		}
 		told := hoursFrom(m.Series[hoursKey(p)], req.Since)
-		k := st.priceKind(p.Subject)
+		k := st.priceKind(p)
 		page := k.page(p.Subject)
 		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
+		// A coin held at a dollar is news for how far it is from it.
+		if p.Kind == "peg" {
+			if it, ok := pegFound(s, h, from, told, ser, st.Name, seen); ok {
+				it.Place, it.Section = p.Key(), st.Section
+				got[i].found = []found{{item: it, weight: ruleWeight[RuleMove]}}
+			}
+			return
+		}
 		// One finding an asset, the day's or the hours', whichever
 		// stands out more, so one asset never takes two of the few a
 		// collection keeps.

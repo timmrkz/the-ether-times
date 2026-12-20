@@ -101,15 +101,22 @@ func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Ma
 	var left []error
 	read := 0
 	for _, v := range st.compares {
+		// A gap compares no coin held at a dollar, so the exchange's
+		// assets are read without them, and DefiLlama's stablecoins are
+		// not asked.
+		assets := *v
+		assets.kinds = map[string]kind{"price": v.kinds["price"]}
 		var vm store.Map
-		if err := v.remapPrices(fetch, &vm, briefs); err != nil {
+		if err := assets.remapPrices(fetch, &vm, briefs); err != nil {
 			left = append(left, err)
 			continue
 		}
 		read++
 		for _, p := range vm.Places {
-			// A gap is in dollars: a cross is no gap's asset.
-			if quoted(p.Subject) != "USD" {
+			// A gap is between prices in dollars: a cross is no gap's
+			// asset, and a coin held at a dollar is off its peg on one
+			// exchange, not apart from the others.
+			if p.Kind != "price" || quoted(p.Subject) != "USD" {
 				continue
 			}
 			c := common[p.Subject]

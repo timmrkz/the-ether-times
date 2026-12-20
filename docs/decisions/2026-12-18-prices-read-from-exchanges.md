@@ -888,3 +888,58 @@ BTC pair is also super interesting", for issue #238.
 - A gap between exchanges is in dollars, so a cross is no gap's asset.
 - Dropped: (1), a copy, (3), a ratio no exchange traded, (4), no hours,
   and (5), one exchange.
+
+## Later: a coin off its peg
+
+Built on 20 December 2026, as the user asked on 18 December, "let's
+also get an issue for stablecoin DPEGs", for issue #239.
+
+- A coin held at a dollar hardly moves, so no move of it clears the
+  5 % a move needs, and a break from its peg was never told. What is
+  news is its distance from the dollar, rare by its own history.
+- Coinbase trades USDT, USDS and USD1 against the dollar, Kraken those,
+  USDC, DAI, PYUSD, RLUSD and USDe, checked on 20 December 2026.
+  Binance trades every coin against USDT, itself held at a dollar.
+- USDT closed at $1.0078 on Coinbase on 12 March 2023, as dollars ran
+  from USDC, which had lost its peg, farther over its dollar than on any
+  day of the year before. In the year to 19 December 2026 no hour of it
+  closed 0.4 % off.
+- No exchange of the three trades stETH against ETH: Coinbase's cbETH
+  against ETH grows by design. So staked ETH is left for later.
+
+### Five simulations
+
+1. **The rules of prices, a move of the coin.** Nothing new, but a coin
+   that drifts 1 % off over a week and stays there is told once, on the
+   day of its move, and never as off.
+2. **DefiLlama's price of each stablecoin.** One call for all of them,
+   but one price an hour at most, from its own sources, and none of the
+   exchanges the user asked for.
+3. **A place of its own kind, peg, read as an asset is, told by its
+   distance from the dollar.** The days, the hours and the fill stay
+   one, and the rule is a few lines beside the moves'.
+4. **Distance against a fixed bar, 1 % off.** Plain, but a coin that
+   often trades 1 % off, as a young one does, is told every day, and
+   one that never leaves a tenth of a cent is told only once it is far
+   gone.
+5. **Binance too, each coin against USDT.** More venues, but a close
+   there is two pegs at once, and when USDT is the one off, every coin
+   seems off with it.
+
+### What converges
+
+- (3), in `pegs.go`: the coins DefiLlama counts as held at the dollar
+  with $500 million or more on Ethereum, `pegSupply`, each a place of
+  the kind peg on Coinbase and Kraken where the exchange trades it
+  against the dollar within 20 % of a dollar, `pegPlaces`. Its days and
+  hours are kept and read as an asset's.
+- A close 0.5 % or more from the dollar, `pegLeast`, the farthest of
+  its day, stands by how rare it is in the year before, as an hour's
+  move does: the powers of ten of one in how many days a close came as
+  far off the same way, so the first in a year stands 2.56 and clears
+  the bar of prices. With fewer than 90 days kept, its distance alone
+  counts and nothing is told. One day off is one item, by its days or
+  its hours, said to the hundredth of a cent, $1.0078.
+- A coin is one story on every exchange, `price:usdt-usd`, and no gap.
+- Dropped: (1), which never says off, (2), no exchange, (4), a bar
+  that fits no coin, and (5), two pegs at once.

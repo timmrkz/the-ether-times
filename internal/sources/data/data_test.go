@@ -137,6 +137,22 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-dexs.json", true
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
+	case pegAsked(address) && strings.Contains(address, "/candles?granularity=3600"):
+		// USDT's hours in dollars on Coinbase, given for every coin held
+		// at a dollar, see coinbaseUSDTFile.
+		return coinbaseUSDTFile, true
+	case pegAsked(address) && strings.Contains(address, "/candles?"):
+		// USDT's days in dollars on Coinbase of the two years to 17
+		// December 2026, recorded on 20 December, given for every coin
+		// held at a dollar.
+		return "coinbase-usdt-days.json", true
+	case pegAsked(address) && strings.Contains(address, "&interval=60"):
+		// USDC's newest hours on Kraken, recorded on 20 December 2026 and
+		// cut to those up to 19 December 12:00 UTC, and its newest days,
+		// to 18 December, given for every coin held at a dollar.
+		return "kraken-usdc-hours.json", true
+	case pegAsked(address):
+		return "kraken-usdc-candles.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?granularity=3600"):
 		// ETH's hours in bitcoin of the same year, recorded on 20 December
 		// 2026 the same way.
@@ -160,9 +176,10 @@ func answer(address string) (string, bool) {
 	case strings.HasPrefix(address, binanceAPI+"klines?symbol=ETHBTC&"):
 		return "binance-eth-btc-days.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"+usdtProduct+"/candles?granularity=3600"):
-		// USDT's hours in dollars of the month to 20 December 2026 12:00
-		// UTC, as Coinbase gave them that day in 3 calls, joined, cut the
-		// same way.
+		// USDT's hours in dollars of the year to 20 December 2026 12:00
+		// UTC: its last month as Coinbase gave them that day in 3 calls,
+		// and the year before as it gave them later that day in 30,
+		// joined, cut the same way.
 		return coinbaseUSDTFile, true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?granularity=3600"):
 		// ETH's hours of the year to 19 December 2026 12:00 UTC, given
@@ -173,6 +190,8 @@ func answer(address string) (string, bool) {
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
 		return "coinbase-candles.json", true
 	case strings.HasPrefix(address, krakenTicker+"?pair="):
+		// Each coin held at a dollar in it opens as USDC did on 18
+		// December 2026, from USDC's recorded days.
 		return "kraken-opens.json", true
 	case strings.HasPrefix(address, binanceAPI+"klines?") && strings.Contains(address, "&interval=1h&"):
 		// ETH's newest 1000 hours to 20 December 2026 11:00 UTC, given for
@@ -189,6 +208,24 @@ func answer(address string) (string, bool) {
 		return "kraken-candles.json", true
 	}
 	return "", false
+}
+
+// pegAsked says address asks Coinbase or Kraken for the candles of a
+// coin held at a dollar that DefiLlama's recorded list of stablecoins
+// takes in.
+func pegAsked(address string) bool {
+	var product string
+	switch {
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"):
+		product, _, _ = strings.Cut(strings.TrimPrefix(address, "https://api.exchange.coinbase.com/products/"), "/")
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?pair="):
+		pair, _, _ := strings.Cut(strings.TrimPrefix(address, "https://api.kraken.com/0/public/OHLC?pair="), "&")
+		product = strings.Replace(pair, "%2F", "-", 1)
+	default:
+		return false
+	}
+	base, q, _ := strings.Cut(product, "-")
+	return q == "USD" && slices.Contains([]string{"USDT", "USDC", "USDS", "DAI", "USDE", "RLUSD", "PYUSD", "USDF", "U", "USD1", "USD0"}, base)
 }
 
 func fixture(t testing.TB, address string) []byte {

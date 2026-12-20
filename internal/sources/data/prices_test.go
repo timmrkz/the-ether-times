@@ -577,7 +577,7 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 		}
 	}
 	hours := hourCalls(asked)
-	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != len(m.Places) || len(asked) != days+hours+7 {
+	if days := candleCalls(asked) - hours; days != len(m.Places) || hours != len(m.Places) || len(asked) != days+hours+8 {
 		t.Errorf("%d calls for days of %d assets, %d for hours, %d in all: %v", days, len(m.Places), hours, len(asked), asked)
 	}
 	aave := m.Places[0]

@@ -235,6 +235,21 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 	if !grouped(t, kraken, gap) {
 		t.Error("ETH's fall and the gap between exchanges beside it are two stories")
 	}
+	// ETH against bitcoin is an asset of its own, apart from ETH in
+	// dollars, and one story on every exchange.
+	btc := price("e", 7, "price/ETH-BTC", "ETH/BTC", "https://www.coinbase.com/converter/eth/btc")
+	if grouped(t, coinbase, btc) {
+		t.Error("ETH's fall in dollars and in bitcoin became one story")
+	}
+	if !grouped(t, btc, price("f", 8, "price/ETH-BTC", "ETH/BTC", "https://www.kraken.com/convert/eth/btc")) {
+		t.Error("ETH's fall in bitcoin on two exchanges is two stories")
+	}
+	// A coin off its peg on two exchanges is one story.
+	usdt := price("g", 7, "peg/USDT-USD", "USDT", "https://www.coinbase.com/price/usdt")
+	usdt.Title = "USDT at $0.9871, 1.29 % under its dollar peg"
+	if !grouped(t, usdt, price("h", 8, "peg/USDT-USD", "USDT", "https://www.kraken.com/convert/usdt/usd")) {
+		t.Error("USDT off its peg on two exchanges is two stories")
+	}
 }
 
 // A story is headed by the newest finding of the place its headline

@@ -25,22 +25,22 @@ var kraken = site{
 	Address: "https://www.kraken.com",
 	Name:    "Kraken",
 	Section: "defi",
-	// 1: ETH against bitcoin, see crosses.
-	version: 1,
-	kinds: map[string]kind{
-		"price": {
-			address: func(product string) string {
-				return krakenCandles(product, time.Time{}, time.Time{})
-			},
-			page:  krakenPage,
-			name:  func(name string) string { return name },
-			unit:  Price,
-			parse: parseKrakenCandles,
+	// 1: ETH against bitcoin, see crosses. 2: coins held at a dollar,
+	// see pegs.go.
+	version: 2,
+	kinds: pricesAndPegs(kind{
+		address: func(product string) string {
+			return krakenCandles(product, time.Time{}, time.Time{})
 		},
-	},
+		page:  krakenPage,
+		name:  func(name string) string { return name },
+		unit:  Price,
+		parse: parseKrakenCandles,
+	}),
 	kept: map[string]keep{
-		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
-		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
+		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaStableList: {most: pegsMost, cut: pegsCut},
 	},
 	venue: &venue{
 		stats:     krakenTicker,
