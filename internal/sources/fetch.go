@@ -222,6 +222,10 @@ type Answer struct {
 	Validators Validators
 	// Unchanged is a 304: nothing newer than the validators sent.
 	Unchanged bool
+	// Type is what the server said the document is, its Content-Type,
+	// so an error can say what a link sent that was not what the app
+	// asked for.
+	Type string
 }
 
 // Fetch makes one call to a source and reads its answer, held to
@@ -293,5 +297,6 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	return Answer{
 		Body:       body,
 		Validators: Validators{ETag: short(res.Header.Get("ETag")), Modified: short(res.Header.Get("Last-Modified"))},
+		Type:       short(res.Header.Get("Content-Type")),
 	}, nil
 }

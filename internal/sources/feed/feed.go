@@ -17,8 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/net/html/charset"
-
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -245,10 +243,15 @@ func entriesOf(doc []byte) ([]entry, error) {
 
 // rootOf is the name of the document's first element.
 func rootOf(doc []byte) (xml.Name, error) {
-	d := decoder(doc)
+	d, refused := decoder(doc)
 	for {
 		tok, err := d.Token()
 		if err != nil {
+			// A feed in an encoding the app does not read is said as
+			// that, not as no feed.
+			if *refused != "" {
+				return xml.Name{}, fmt.Errorf("%w, %q", ErrEncoding, *refused)
+			}
 			return xml.Name{}, fmt.Errorf("%w: %w", ErrNotAFeed, err)
 		}
 		if start, ok := tok.(xml.StartElement); ok {
@@ -258,36 +261,61 @@ func rootOf(doc []byte) (xml.Name, error) {
 }
 
 func decode(doc []byte, v any) error {
-	if err := decoder(doc).Decode(v); err != nil {
+	d, _ := decoder(doc)
+	if err := d.Decode(v); err != nil {
 		return fmt.Errorf("the feed cannot be read: %w", err)
 	}
 	return nil
 }
 
-// decoder reads a feed in whatever encoding it says it is written in,
-// UTF-8 for nearly every feed, Latin-1 or Windows-1252 for most of the
-// rest, by the names the web gives encodings, and refuses one the web
-// does not know. It read UTF-8 and Latin-1 alone, so a feed written in
-// Windows-1252 was taken for no feed, as www.occ.gov's likely was,
-// issue 114.
-func decoder(doc []byte) *xml.Decoder {
+// decoder reads UTF-8, which nearly every feed is, and Latin-1 and
+// Windows-1252, which the rest mostly are, and refuses any other
+// encoding, whose name it gives as refused, see ErrEncoding. It read Windows-1252 as no feed at all, as
+// www.occ.gov's likely was, issue 114. The two are decoded here, one
+// table, rather than through golang.org/x/text, whose tables of every
+// encoding made the app about 0.9 MB bigger for feeds nobody reads.
+func decoder(doc []byte) (*xml.Decoder, *string) {
+	var refused string
 	d := xml.NewDecoder(bytes.NewReader(doc))
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
-	d.CharsetReader = func(label string, in io.Reader) (io.Reader, error) {
-		// UTF-8 is read as it is, as Go reads a feed that names no
-		// encoding.
-		switch strings.ToLower(label) {
+	d.CharsetReader = func(charset string, in io.Reader) (io.Reader, error) {
+		switch strings.ToLower(charset) {
 		case "utf-8", "utf8", "us-ascii", "ascii":
 			return in, nil
+		case "iso-8859-1", "latin1", "latin-1", "l1", "windows-1252", "cp1252", "x-cp1252":
+			// The document is already whole in memory and held to
+			// sources.MaxAnswer, so it is read whole again here. Latin-1
+			// is read as Windows-1252, as browsers read it: the two differ
+			// only where Latin-1 has control codes no feed writes.
+			raw, err := io.ReadAll(in)
+			if err != nil {
+				return nil, err
+			}
+			runes := make([]rune, len(raw))
+			for i, b := range raw {
+				runes[i] = rune(b)
+				if b >= 0x80 && b < 0xa0 && cp1252[b-0x80] != 0 {
+					runes[i] = cp1252[b-0x80]
+				}
+			}
+			return strings.NewReader(string(runes)), nil
 		}
-		r, err := charset.NewReaderLabel(label, in)
-		if err != nil {
-			return nil, fmt.Errorf("the feed is written in %q, which the app does not read", label)
-		}
-		return r, nil
+		refused = charset
+		return nil, ErrEncoding
 	}
-	return d
+	return d, &refused
+}
+
+// ErrEncoding is a feed written in an encoding the app does not read.
+var ErrEncoding = errors.New("the feed is written in an encoding the app does not read")
+
+// cp1252 is what Windows-1252 writes in the bytes 0x80 to 0x9f, where
+// Latin-1 has control codes: dashes, quotes and the euro among them. A
+// byte Windows-1252 leaves out is read as Latin-1 reads it.
+var cp1252 = [32]rune{
+	'€', 0, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0, 'Ž', 0,
+	0, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0, 'ž', 'Ÿ',
 }
 
 // The ways feeds write a date: RFC 822 in RSS, with and without the day,

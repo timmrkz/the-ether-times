@@ -237,5 +237,26 @@ func (k Kinds) Probe(ctx context.Context, client *http.Client, link string) (sto
 	if failed != nil {
 		return store.Source{}, fmt.Errorf("%s could not be read: %w", host, failed)
 	}
-	return store.Source{}, fmt.Errorf("%s has no feed, is no forum and lists no articles the app can read. Give the page that lists them, like its blog", host)
+	return store.Source{}, fmt.Errorf("%s has no feed, is no forum and lists no articles the app can read%s. Give the page that lists them, like its blog", host, sent(ctx, client, link))
+}
+
+// sent says what link sent the app, for the error of a link that is no
+// source: the kind of document, and a page's title, which tells a check
+// for robots, "Access Denied" or "Just a moment...", from a real page.
+// The browser may be sent another, as www.occ.gov's feed was, issue 114.
+// "" when it cannot be read again.
+func sent(ctx context.Context, client *http.Client, link string) string {
+	a, err := sources.Fetch(ctx, client, sources.Call{Address: link})
+	if err != nil {
+		return ""
+	}
+	what := strings.TrimSpace(strings.SplitN(a.Type, ";", 2)[0])
+	if what == "" {
+		what = "a document of no type"
+	}
+	out := ". It sent the app " + sources.Plain(what, 60)
+	if title := sources.TitleOf(a.Body, 80); title != "" {
+		out += fmt.Sprintf(", titled %q", title)
+	}
+	return out
 }

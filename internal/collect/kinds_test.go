@@ -133,6 +133,19 @@ func TestALinkIsToldApartByAskingIt(t *testing.T) {
 	if got, err := kinds.Probe(context.Background(), c, none.URL+"/about"); err == nil || !strings.Contains(err.Error(), "no feed") {
 		t.Errorf("a page with no feed gave %+v, %v", got, err)
 	}
+	// A check for robots in place of a feed says what it is, its kind
+	// and its title, so a feed the browser shows and the app is refused
+	// is told from a site with none, issue 114.
+	robots := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><html><head><title>Access   Denied</title></head><body>You don't have permission</body></html>`))
+	}))
+	defer robots.Close()
+	c.Transport = robots.Client().Transport
+	_, err := kinds.Probe(context.Background(), c, robots.URL+"/rss/occ_news.xml")
+	if err == nil || !strings.Contains(err.Error(), `It sent the app text/html, titled "Access Denied".`) {
+		t.Errorf("a check for robots gave %v, want what it sent", err)
+	}
 }
 
 // A kind that says ProbeLast is asked only once every other kind said

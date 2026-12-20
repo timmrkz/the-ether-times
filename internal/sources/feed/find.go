@@ -42,6 +42,9 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 		return "", nil
 	}
 	if _, err := Parse(a.Body, base, time.Time{}, time.Time{}); err != nil {
+		if !errors.Is(err, ErrNotAFeed) {
+			return "", err
+		}
 		return "", nil
 	}
 	return named, nil

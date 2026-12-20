@@ -223,7 +223,7 @@ func TestOnlyAnHTTPSAddressIsRead(t *testing.T) {
 // Untrusted bytes: whatever a feed says, the items are pages on the web
 // with plain text of a bounded length.
 func FuzzParse(f *testing.F) {
-	for _, name := range []string{"ef-blog.rss", "substack.rss", "releases.atom", "latin1.rss"} {
+	for _, name := range []string{"ef-blog.rss", "substack.rss", "releases.atom", "latin1.rss", "windows1252.rss"} {
 		b, err := testdata.ReadFile("testdata/" + name)
 		if err != nil {
 			f.Fatal(err)
