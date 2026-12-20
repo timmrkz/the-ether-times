@@ -814,11 +814,9 @@ messages, pull request text, code comments and chat replies.
   and extend it. Where two uses differ, that is a field on the one thing,
   not a copy of it with its own rules. A copy starts out the same and
   drifts, and every place that handles the thing then needs to know which
-  copy it has. What is one thing is told by its life cycle: two kinds of
-  object made, changed and removed at different times or by different
-  hands are two things with interfaces of their own, as the user asked
-  on 20 December 2026, see Keeping the architecture in the maintenance
-  skill.
+  copy it has. Where the rule stops is said under Keeping the
+  architecture in the maintenance skill: kinds with different life
+  cycles keep some separation, as the user asked on 20 December 2026.
 - **Plain files, no database.** Everything in the app's folder,
   `~/Library/Application Support/The Ether Times` on a Mac:
   `ethertimes.json` for the settings, the sources and the budgets, one
