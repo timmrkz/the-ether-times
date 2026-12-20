@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api, errorText, type DraftCard } from "../lib/api";
-  import { cardNames, insertAt, live, numberedCard, sentences, slots, taken } from "../lib/brief";
+  import { cardNames, live, numberedCard, place, sentences, slots, taken } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { lifted } from "../lib/today";
   import { today } from "../lib/today.svelte";
@@ -152,9 +152,12 @@
   // text with. Held, it stays in its place, faded, while a copy of it
   // follows the hand, as a source's pill does, and over the picked card
   // a caret stands where it would go, as macOS shows where dragged text
-  // goes. A sentence the picked card holds already stays faded and takes
-  // no drag. A press that does not move is a click, which picks the
-  // card, as before.
+  // goes. Let go of, it is washed in the same blue a moment where it
+  // landed, and the wash fades, so it is found among the words that
+  // moved. A sentence the picked card holds already stays faded in its
+  // draft, and dragged again it moves to where it is let go of, as Tim
+  // asked on 20 December 2026. A press that does not move is a click,
+  // which picks the card, as before.
   type Caret = { at: number; x: number; y: number };
   type Held = { from: number; words: string; x: number; y: number; moved: boolean; caret: Caret | null; el: HTMLElement };
   let held = $state<Held | null>(null);
@@ -165,7 +168,7 @@
   // nothing is marked in the picked card's field as the hand passes over
   // it. What was typed there is kept first, as leaving the card keeps it.
   function hold(e: PointerEvent, c: DraftCard, words: string) {
-    if (e.button !== 0 || typed === null || taken(pickedBlurb, words)) return;
+    if (e.button !== 0 || typed === null) return;
     const at = document.activeElement;
     if (at instanceof HTMLElement && root?.contains(at)) at.blur();
     held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: e.currentTarget as HTMLElement };
@@ -240,21 +243,46 @@
     return { at: best!.at, x: best!.x, y: best!.y };
   }
 
-  // take puts a sentence into the picked card's blurb at a place, at once
-  // in its field, and keeps it as Tim's edit.
+  // take puts a sentence into the picked card's blurb at a place, or
+  // moves it there, at once in its field, and keeps it as Tim's edit.
   function take(sentence: string, at: number) {
     const c = cards.find((c) => c.at === typed);
     if (!c) return;
     if (saving) clearTimeout(saving);
     saving = null;
     const h = headline ? oneLine(headline.textContent ?? "") : c.headline;
-    const b = insertAt(blurb ? words(blurb).text : c.blurb, at, sentence);
-    if (blurb) blurb.textContent = b;
+    const { text: b, start } = place(blurb ? words(blurb).text : c.blurb, at, sentence);
+    if (blurb) {
+      blurb.textContent = b;
+      landed(blurb, start, sentence.trim().length);
+    }
     saved = saved
       .then(() => api.editDraft(id, h, b))
       .then(() => api.editDone(id))
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
+  }
+
+  // The wash over a sentence where it landed, a box for each of its
+  // lines, laid over the words of the card, read off the words once
+  // as it lands. It fades by itself, see .flash.
+  type Box = { x: number; y: number; w: number; h: number };
+  let flash = $state<{ n: number; boxes: Box[] } | null>(null);
+  function landed(el: HTMLElement, start: number, length: number) {
+    const card = el.closest<HTMLElement>(".card");
+    const text = el.firstChild;
+    if (!card || !(text instanceof Text)) return;
+    const r = document.createRange();
+    r.setStart(text, start);
+    r.setEnd(text, start + length);
+    const at = card.getBoundingClientRect();
+    const boxes = [...r.getClientRects()].map((b) => ({
+      x: Math.round(b.left - at.left - card.clientLeft) - 3,
+      y: Math.round(b.top - at.top - card.clientTop) - 2,
+      w: Math.round(b.width) + 6,
+      h: Math.round(b.height) + 4,
+    }));
+    flash = { n: (flash?.n ?? 0) + 1, boxes };
   }
 
   // The switch on a card Tim typed into: his words or the model's, and
@@ -321,17 +349,31 @@
           oninput={changed}
           onkeydown={(e) => key(e, "blurb")}
         ></span>
+        {#if flash}
+          {#key flash.n}
+            {#each flash.boxes as b, k (k)}
+              <span
+                class="flash"
+                aria-hidden="true"
+                style:translate="{b.x}px {b.y}px"
+                style:width="{b.w}px"
+                style:height="{b.h}px"
+                onanimationend={() => k === 0 && (flash = null)}
+              ></span>
+            {/each}
+          {/key}
+        {/if}
       {:else}
         <span class="headline">{c.headline}</span>
         <span class="blurb"
-          >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}<span
+          >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
               class="sentence"
               class:gone
               class:held={held?.moved && held.from === c.at && held.words === words}
               role="presentation"
               onmousedown={(e) => e.preventDefault()}
-              onpointerdown={(e) => hold(e, c, words)}>{words}</span
-            >{/each}</span
+              onpointerdown={(e) => hold(e, c, words)}>{said}</span
+            >{words.slice(said.length)}{/each}</span
         >
       {/if}
     </div>
@@ -496,19 +538,23 @@
   }
 
   /* A sentence of a draft not picked, which the hand takes to the
-     picked card: marked under the pointer, the way a word to drag is,
-     faded while it is held and once the picked card holds it. Its
-     words are 16 px high in lines of 19, so it reaches 2 px over and
-     under them, and a press between two of its lines is on it too. */
+     picked card: washed in blue under the pointer, the way macOS marks
+     text, faded while it is held and once the picked card holds it.
+     The wash reaches 3 px beyond its words on either side and 2 px over
+     and under them, words 16 px high in lines of 19, so a press between
+     two of its lines is on it too, and it takes no room, its margins
+     giving the 3 px back. Its corners are 2 px, as subtle as Tim asked
+     on 20 December 2026. */
   .sentence {
-    padding-block: 2px;
-    border-radius: var(--radius-s);
+    padding: 2px 3px;
+    margin: 0 -3px;
+    border-radius: 2px;
     cursor: grab;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
 
-  .sentence:not(.gone):hover,
+  .sentence:hover,
   .sentence.held {
     background: var(--hold-wash);
   }
@@ -519,8 +565,30 @@
   }
 
   .sentence.gone {
-    cursor: pointer;
     opacity: var(--dimmed);
+  }
+
+  /* The sentence where it landed in the picked card, washed as it was
+     held and fading out. It lies over the words, as a selection does,
+     since the field under the pointer takes a background of its own. */
+  .flash {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 2px;
+    background: var(--hold-wash);
+    pointer-events: none;
+    animation: landed 1400ms ease-out forwards;
+  }
+
+  @keyframes landed {
+    0%,
+    40% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
   }
 
   /* Where the sentence held would go into the picked card's blurb, a

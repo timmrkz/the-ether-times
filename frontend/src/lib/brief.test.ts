@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, insertAt, joined, numberedCard, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, joined, numberedCard, place, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -294,11 +294,26 @@ describe("sentences of a draft", () => {
     const blurb = "One. Two.\nThree. ";
     expect(slots(blurb)).toEqual([0, 5, 10, 16]);
     expect(slots("")).toEqual([0]);
-    expect(insertAt(blurb, 0, " New. ")).toBe("New. One. Two.\nThree.");
-    expect(insertAt(blurb, 5, "New.")).toBe("One. New. Two.\nThree.");
-    expect(insertAt(blurb, 10, "New.")).toBe("One. Two.\nNew. Three.");
-    expect(insertAt(blurb, 16, "New.")).toBe("One. Two.\nThree. New.");
-    expect(insertAt("", 0, "New.")).toBe("New.");
-    for (const at of slots(blurb)) expect(sentences(insertAt(blurb, at, "New.")).map((s) => s.trim())).toContain("New.");
+    expect(place(blurb, 0, " New. ")).toEqual({ text: "New. One. Two.\nThree.", start: 0 });
+    expect(place(blurb, 5, "New.")).toEqual({ text: "One. New. Two.\nThree.", start: 5 });
+    expect(place(blurb, 10, "New.")).toEqual({ text: "One. Two.\nNew. Three.", start: 10 });
+    expect(place(blurb, 16, "New.")).toEqual({ text: "One. Two.\nThree. New.", start: 17 });
+    expect(place("", 0, "New.")).toEqual({ text: "New.", start: 0 });
+    for (const at of slots(blurb)) {
+      const { text, start } = place(blurb, at, "New.");
+      expect(text.slice(start, start + 4)).toBe("New.");
+      expect(sentences(text).map((s) => s.trim())).toContain("New.");
+    }
+  });
+
+  // A sentence the blurb holds already moves to where it is let go of,
+  // and let go of where it stands, it stays.
+  test("move a sentence the blurb holds", () => {
+    const blurb = "One. Two. Three.";
+    expect(place(blurb, 0, "Three.")).toEqual({ text: "Three. One. Two.", start: 0 });
+    expect(place(blurb, 16, "One.")).toEqual({ text: "Two. Three. One.", start: 12 });
+    expect(place(blurb, 5, "Two.").text).toBe(blurb);
+    expect(place(blurb, 10, "Two.").text).toBe(blurb);
+    expect(place("One. Two.\nThree.", 0, "Two.").text).toBe("Two. One.\nThree.");
   });
 });

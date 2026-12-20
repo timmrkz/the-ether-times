@@ -92,16 +92,34 @@ export function slots(blurb: string): number[] {
   return out;
 }
 
-// insertAt puts a sentence into a blurb at a slot, with one space
-// between it and the sentences on either side, and the line a slot
-// starts kept where it was.
-export function insertAt(blurb: string, at: number, sentence: string): string {
+// place puts a sentence into a blurb at a slot, with one space between
+// it and the sentences on either side, and the line a slot starts kept
+// where it was. A sentence the blurb holds already moves there from
+// where it stood. It gives the blurb and where the sentence starts in
+// it, see Drafts.
+export function place(blurb: string, at: number, sentence: string): { text: string; start: number } {
+  const s = sentence.trim();
+  const i = s ? blurb.indexOf(s) : -1;
+  if (i >= 0) {
+    // It goes with the spaces after it, or before it where a line or
+    // the blurb ends after it.
+    const space = (c: string | undefined) => c === " " || c === "\t";
+    let from = i;
+    let end = i + s.length;
+    while (space(blurb[end])) end++;
+    if (end === blurb.length || blurb[end] === "\n") while (space(blurb[from - 1])) from--;
+    const shift = at > from ? Math.min(at, end) - from : 0;
+    return place(blurb.slice(0, from) + blurb.slice(end), at - shift, s);
+  }
   const head = blurb.slice(0, at);
   const tail = blurb.slice(at).trimEnd();
-  const s = sentence.trim();
-  if (!tail.trim()) return joined(head, s);
-  if (!head.trim()) return `${s} ${tail.trimStart()}`;
-  return `${/\s$/.test(head) ? head : `${head} `}${s} ${tail}`;
+  if (!tail.trim()) {
+    const before = head.trimEnd();
+    return before ? { text: `${before} ${s}`, start: before.length + 1 } : { text: s, start: 0 };
+  }
+  if (!head.trim()) return { text: `${s} ${tail.trimStart()}`, start: 0 };
+  const lead = /\s$/.test(head) ? head : `${head} `;
+  return { text: `${lead}${s} ${tail}`, start: lead.length };
 }
 
 // taken says the blurb holds the sentence already, however the spaces

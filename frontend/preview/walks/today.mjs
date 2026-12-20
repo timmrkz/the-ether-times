@@ -1498,6 +1498,8 @@ try {
   const caretAt = takeSteps.at(-1).caret;
   expect(Math.abs(caretAt.x - between.x) <= 2 && Math.abs(caretAt.y - between.y) <= 2, `the caret stands at ${JSON.stringify(caretAt)}, not before the second sentence at ${JSON.stringify(between)}`);
   await page.mouse.up();
+  // Where it landed, it is washed a moment, a box on each of its lines.
+  expect(await page.evaluate(() => document.querySelectorAll(".pane .card.on .flash").length >= 2), "the sentence was not washed where it landed");
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsWas);
   await settled();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
@@ -1512,13 +1514,29 @@ try {
   expect(await page.evaluate(() => !document.activeElement?.closest(".pane .card")), "the keyboard stayed on a card after the drag");
   // The other card was not picked by the let go.
   expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "the drag picked another card");
-  // A sentence taken already takes no second drag.
+  // Dragged again, past the end of the picked blurb, it moves there.
   const again = await sentence.evaluate((s) => s.getClientRects()[1]);
+  const pastEnd = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const r = document.createRange();
+    r.setStart(el.firstChild, el.firstChild.data.length - 1);
+    r.setEnd(el.firstChild, el.firstChild.data.length);
+    const box = r.getClientRects()[0];
+    return { x: box.right + 4, y: (box.top + box.bottom) / 2 };
+  });
+  const editsAgain = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
   await page.mouse.move(again.x + 12, again.y + again.height / 2);
   await page.mouse.down();
-  await page.mouse.move(tx, ty, { steps: 4 });
-  expect(await page.evaluate(() => !document.querySelector(".pane .cards ~ .lifted") && !document.querySelector(".pane .cards ~ .caret")), "a sentence taken already was dragged again");
+  await page.mouse.move(pastEnd.x, pastEnd.y, { steps: 6 });
   await page.mouse.up();
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsAgain);
+  await settled();
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+  expect(
+    await page.evaluate((t) => document.querySelector(".pane .card.on .blurb").textContent.split(t).length === 2, taken),
+    "the sentence dragged again was put in twice",
+  );
+  await press("z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await until(() => !document.querySelector(".pane .sentence.gone"));
