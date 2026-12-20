@@ -11,9 +11,12 @@ import (
 )
 
 // Archive is the words of every item the app still keeps, in every
-// brief, searched by research for pages no link leads to: the same news
-// told in another brief, what came before, a number or a name an item
-// of another story gave. It searches by words, BM25, since news retells
+// brief, and of the stories earlier briefs ran, sent or not, see
+// EarlierFrom, in the draft each ran in with its research file,
+// searched by research for pages
+// no link leads to: the same news told in another brief, what came
+// before, a number or a name an item of another story gave, and what
+// Tim wrote about a thing before. It searches by words, BM25, since news retells
 // a thing in its own names, and words found the answer more often than
 // the embedding model on 28 questions of the user's, see
 // docs/decisions/2026-12-16-research-searches-the-archive.md. It is
@@ -39,42 +42,50 @@ const (
 	bm25B  = 0.75
 )
 
-// ArchiveFrom is the archive of the items of briefs, given newest first:
-// each link once, as the newest brief that has it kept it. An item whose
-// words Forget took out has no link, so it is not in it.
-func ArchiveFrom(briefs iter.Seq[store.Brief]) *Archive {
+// ArchiveFrom is the archive of the items of briefs, given newest
+// first, and of the earlier briefs' stories: each link once, as the
+// newest brief that has it kept it. An item whose words Forget took out
+// has no link, so it is not in it. A story is read as research reads an
+// earlier brief's, see Earlier.page. Only earlier briefs give stories,
+// as EarlierFrom bounds them, so the brief being worked on, its drafts
+// not yet read by Tim, never tells research what readers were told.
+func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
 	a := &Archive{terms: map[string][]posting{}}
 	seen := map[string]bool{}
-	// counts is one item's words, emptied for the next, so a build of
+	// counts is one page's words, emptied for the next, so a build of
 	// 15,000 items makes one map rather than one each.
 	counts := map[string]int{}
 	total := 0
+	add := func(p Page) {
+		if p.Link == "" || seen[p.Link] {
+			return
+		}
+		seen[p.Link] = true
+		clear(counts)
+		n := 0
+		for _, part := range [...]string{p.Title, p.Text} {
+			for _, w := range stories.Terms(part) {
+				counts[w]++
+				n++
+			}
+		}
+		if n == 0 {
+			return
+		}
+		at := len(a.pages)
+		a.pages = append(a.pages, p)
+		a.lens = append(a.lens, n)
+		total += n
+		for w, c := range counts {
+			a.terms[w] = append(a.terms[w], posting{page: at, count: c})
+		}
+	}
+	for _, e := range earlier {
+		add(e.page())
+	}
 	for b := range briefs {
 		for _, it := range b.Items {
-			link := clean(it.URL)
-			if link == "" || seen[link] {
-				continue
-			}
-			seen[link] = true
-			p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
-			clear(counts)
-			n := 0
-			for _, part := range [...]string{p.Title, p.Text} {
-				for _, w := range stories.Terms(part) {
-					counts[w]++
-					n++
-				}
-			}
-			if n == 0 {
-				continue
-			}
-			at := len(a.pages)
-			a.pages = append(a.pages, p)
-			a.lens = append(a.lens, n)
-			total += n
-			for w, c := range counts {
-				a.terms[w] = append(a.terms[w], posting{page: at, count: c})
-			}
+			add(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links})
 		}
 	}
 	if len(a.pages) > 0 {

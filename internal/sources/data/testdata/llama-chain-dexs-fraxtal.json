@@ -1,0 +1,60 @@
+{
+ "chain": "Fraxtal",
+ "total7d": 18132579.82,
+ "total14dto7d": 1856586.3000000003,
+ "protocols": [
+  {
+   "displayName": "Frax Swap",
+   "category": "Dexs",
+   "parentProtocol": "parent#frax-finance",
+   "total7d": 16539677,
+   "total14dto7d": 1476004
+  },
+  {
+   "displayName": "Curve DEX",
+   "category": "Dexs",
+   "parentProtocol": "parent#curve-finance",
+   "total7d": 1586476,
+   "total14dto7d": 378843
+  },
+  {
+   "displayName": "Balancer V2",
+   "category": "Dexs",
+   "parentProtocol": "parent#balancer",
+   "total7d": 3493.39,
+   "total14dto7d": 1287.15
+  },
+  {
+   "displayName": "Velodrome V2",
+   "category": "Dexs",
+   "parentProtocol": "parent#aero-protocol",
+   "total7d": 2600.66,
+   "total14dto7d": 369.61
+  },
+  {
+   "displayName": "Velodrome V3",
+   "category": "Dexs",
+   "parentProtocol": "parent#aero-protocol",
+   "total7d": 332.77,
+   "total14dto7d": 82.54
+  },
+  {
+   "displayName": "Archly V2",
+   "category": "Dexs",
+   "parentProtocol": "parent#archly-finance",
+   "total7d": 0,
+   "total14dto7d": 0
+  },
+  {
+   "displayName": "Curve LlamaLend",
+   "category": "Lending",
+   "parentProtocol": "parent#curve-finance",
+   "total7d": 0,
+   "total14dto7d": 0
+  },
+  {
+   "displayName": "Napier",
+   "category": "Yield"
+  }
+ ]
+}

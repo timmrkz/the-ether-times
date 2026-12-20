@@ -46,8 +46,19 @@ type series struct {
 	Unit    string
 	// Flow is how a number counted anew each day becomes a series, Sum or
 	// Mean of the week, see Week, empty for a level like a TVL.
-	Flow  string
+	Flow string
+	// Least is the smallest number a finding may be about, or 0 for the
+	// floor of its unit and flow, see least.
+	Least float64
 	parse func(doc []byte) ([]point, error)
+}
+
+// floor is the smallest number a finding in the series may be about.
+func (s series) floor() float64 {
+	if s.Least > 0 {
+		return s.Least
+	}
+	return least(s.Unit, s.Flow)
 }
 
 // The units of a series.
@@ -56,6 +67,8 @@ const (
 	Count = "count"
 	// Price is a price in dollars, of one unit of an asset.
 	Price = "price"
+	// GB is an amount of data in gigabytes.
+	GB = "gb"
 	// PriceUSDT is a price in Tether's USDT, a coin held at a dollar, of
 	// one unit of an asset, as Binance trades it, so a text says the
 	// price as the exchange's chart shows it.
@@ -77,6 +90,9 @@ type kind struct {
 	unit  string
 	flow  string
 	parse func(doc []byte) ([]point, error)
+	// least is the smallest number a finding in a chart of this kind may
+	// be about, or 0 for the floor of its unit and flow, see least.
+	least float64
 	// A list, read by boards from one answer, or by pair from two, the
 	// one at address and the one at with. A chart may have with too.
 	boards func(doc []byte) ([]board, error)
@@ -691,7 +707,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		}
 		return nil, nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)
 	}
-	s := series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, parse: k.parse}
+	s := series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, Least: k.least, parse: k.parse}
 	points, err := s.parse(body)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
@@ -718,7 +734,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	// The move of its last week, which the walk brings when nothing it
 	// visited stands out, see RuleWeek.
 	var mv *mover
-	floor := least(k.unit, k.flow)
+	floor := s.floor()
 	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}

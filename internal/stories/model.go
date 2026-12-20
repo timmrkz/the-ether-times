@@ -13,6 +13,7 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/engine/runes"
+	"ethertimes/internal/store"
 )
 
 // Ask is one question to the model: the system turn, the user's turn,
@@ -36,6 +37,12 @@ type Ask struct {
 	// last is the end of User that stays its end, Tim's note in a
 	// redraft, see add.
 	last string
+	// core holds a drafting's core to its sources, see coreRule: what
+	// the core named misses, "" when nothing. unstated is the numbers of
+	// a draft no source states, see unstatedRule. Nil for every other
+	// ask.
+	core     func(core []string) string
+	unstated func(d store.Draft) string
 }
 
 // add is a with more in its user turn, put before last, so what an ask

@@ -78,7 +78,8 @@ newer commit is being built" for five hours, because a lost run never
 wrote the list again. The app keeps what it read in memory only, read
 again on every look with GitHub's ETag, as Build on this Mac does. Nothing new in the
 app's folder, nothing new on the release. The list holds the signed
-builds and `Written`. Converges on 1.
+builds and `Written`. Converges on 1. Changed on 20 December 2026: the
+open pull requests GitHub named last are kept, see Later below.
 
 ### 4. What runs together
 
@@ -220,3 +221,42 @@ and `updates.List` holds only the builds read from entries.
 - It would show it was wrong if the workflows ran short of calls again
   with builds at today's rate, or a look took longer than the slower of
   its reads.
+
+## Later: the open pull requests kept over a restart
+
+On 20 December 2026 GitHub's API answered 503 to the open pull requests
+for about a minute. The app had kept them in memory only, and it reads
+the entries only of the pull requests GitHub named, so every start in
+that minute listed main alone. A Check, a pick of main and a relaunch
+changed nothing, and nothing on the page said why. The user called it too
+unreliable. Five designs, each from the principle of one simulation
+above:
+
+1. **Who may know about whom.** Ask GitHub again within the look, a
+   few seconds later. Nothing new is kept. The log rules it out: the
+   503s ran from the start through a Check 6 s later and a pick 18 s
+   later. The look every minute already asks again.
+2. **What changes together.** List the channels of the builds already
+   in the cache in the user's caches folder. No new state, but no
+   titles, no pull request without a build, and a cache that is pruned
+   as builds go.
+3. **Where state lives.** Keep the open pull requests GitHub named last
+   in `updates.json`, beside the channel followed, read through the
+   same `github.Clean` as its answer, and list them only until GitHub
+   answers again, with the page saying it did not. This is a copy of
+   GitHub's truth, which section 3 refused, but unlike the stale list
+   of 14 December it is shown only while GitHub cannot be asked, and
+   the page says so.
+4. **What runs together.** Keep the GitHub client's answers with their
+   ETags on disk, about 1 MB, so a restart asks with If-None-Match. It
+   saves calls, but keeps raw answers in the app's folder to parse
+   again, and does nothing while GitHub answers 503.
+5. **What a test has to build.** Keep nothing and only say GitHub did
+   not answer. Honest, and testable with no file, but the user still
+   cannot pick the pull request to update to.
+
+They converge on 3: the only one that lists what the user needs while
+GitHub is down, from the app's own folder, through the parser its answer
+already goes through. A pull request found to be this repository's
+stays trusted over a restart, as it already did within a run, and a
+pull request's branch never moves to another repository.

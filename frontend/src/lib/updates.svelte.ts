@@ -87,7 +87,32 @@ const stepWords: Record<string, string> = {
 // Where things stand, in the words of the line under the build: its mark,
 // what it is in a few words, then what that means. working is the work
 // Relaunch waits for, in its own words, empty when there is none.
+//
+// When GitHub did not answer which pull requests are open, the line says
+// so wherever the list is what there is to look at next, so a list of
+// main alone never passes for all there is. Up to date turns into the
+// warning itself, its mark the triangle and its head in the colour of a
+// warning, as Tim picked from the drawings on 20 December 2026, after a
+// sentence at the end of the line read too long to him. Any other state,
+// a build failed, one being built or a pull request merged, keeps its
+// own head, which matters more, and says it in a short note under it in
+// the same colour. On 20 December 2026 GitHub answered 503 for a minute,
+// and Tim saw main alone with nothing saying why. The next look asks
+// again.
 export function standing(
+  u: UpdateState | null,
+  how: { working?: string; now?: number } = {},
+): { mark: Mark; head: string; more: string; note: string; warned: boolean } {
+  const s = { ...where(u, how), note: "", warned: false };
+  if (!u?.unlisted || u.off || (u.phase !== "current" && u.phase !== "gone")) return s;
+  const pulls = (u.channels ?? []).some((c) => c.id.startsWith("pr-"));
+  const list = pulls ? "Showing the last list." : "No pull requests yet.";
+  if (s.mark === "ok")
+    return { ...s, mark: "warn", warned: true, head: "GitHub not answering", more: `${channelName(following(u))} is up to date. ${list}` };
+  return { ...s, note: `GitHub not answering. ${list}` };
+}
+
+function where(
   u: UpdateState | null,
   how: { working?: string; now?: number } = {},
 ): { mark: Mark; head: string; more: string } {

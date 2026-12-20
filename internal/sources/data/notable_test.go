@@ -179,6 +179,12 @@ func TestAmountsAreSaidInWords(t *testing.T) {
 		{999.6e9, USD, "$1 trillion"},
 		{999, Count, "999"},
 		{0, USD, "$0"},
+		// Data, in gigabytes, and terabytes from where three figures
+		// round up to one.
+		{28.43, GB, "28.4 GB"},
+		{0.918, GB, "0.92 GB"},
+		{999.6, GB, "1 TB"},
+		{1520, GB, "1.52 TB"},
 	} {
 		if got := amount(tc.x, tc.unit); got != tc.want {
 			t.Errorf("amount(%v, %s) = %q, want %q", tc.x, tc.unit, got, tc.want)

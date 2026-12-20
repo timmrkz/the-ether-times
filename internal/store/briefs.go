@@ -159,6 +159,11 @@ type Draft struct {
 	// 2026. Nothing shows it: it is kept so which way of telling Tim
 	// picks can be measured from his briefs.
 	Angle string `json:"angle,omitempty"`
+	// Unstated are the numbers of the model's draft that none of the
+	// sources it was written from states, as it writes them, one a
+	// line, which its card marks so Tim takes the rest and leaves them,
+	// as he asked on 20 December 2026. Text, as Unread is.
+	Unstated string `json:"unstated,omitempty"`
 }
 
 // Story is the items about the same news, with what the model and Tim

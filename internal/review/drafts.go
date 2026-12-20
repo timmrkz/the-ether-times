@@ -316,6 +316,12 @@ type Card struct {
 	Picked   bool   `json:"picked"`
 	// Asked is what Tim asked of the round, empty for the first.
 	Asked string `json:"asked"`
+	// Unstated are the numbers of the model's draft no source states,
+	// as it writes them, which the card marks, see store.Draft. Tim's
+	// words typed into a draft keep its numbers, so those he has not
+	// taken out yet stay marked as he edits, and a card of his words
+	// alone has none.
+	Unstated []string `json:"unstated"`
 }
 
 // Cards is the drafts the story's pane shows, the round shown. Tim's own
@@ -329,15 +335,24 @@ func Cards(s *store.Story) []Card {
 	shown := s.Shown()
 	in := s.HandEdit != nil && s.EditOf != nil && slices.Contains(shown, *s.EditOf)
 	if s.HandEdit != nil && !in {
-		out = append(out, Card{N: -1, At: -1, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine})
+		out = append(out, Card{N: -1, At: -1, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Unstated: []string{}})
 	}
 	for _, i := range shown {
 		d := s.Drafts[i]
 		if in && i == *s.EditOf && (s.Mine || s.Picked != i) {
-			out = append(out, Card{N: -1, At: i, Edited: true, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Asked: d.Asked})
+			out = append(out, Card{N: -1, At: i, Edited: true, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Asked: d.Asked, Unstated: lines(d.Unstated)})
 			continue
 		}
-		out = append(out, Card{N: i, At: i, Edited: in && i == *s.EditOf, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked})
+		out = append(out, Card{N: i, At: i, Edited: in && i == *s.EditOf, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked, Unstated: lines(d.Unstated)})
 	}
 	return out
+}
+
+// lines is text cut at its line breaks, never nil, so the card always
+// has a list.
+func lines(text string) []string {
+	if text == "" {
+		return []string{}
+	}
+	return strings.Split(text, "\n")
 }

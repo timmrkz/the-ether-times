@@ -1,0 +1,19 @@
+{
+ "displayName": "Compound V3",
+ "description": "Compound is an algorithmic, autonomous interest rate protocol built for developers, to unlock a universe of open financial applications.",
+ "category": "Lending",
+ "parentProtocol": "parent#compound-finance",
+ "chains": [
+  "Polygon",
+  "Scroll",
+  "Mantle",
+  "OP Mainnet",
+  "Base",
+  "Arbitrum",
+  "Ethereum",
+  "Linea",
+  "Unichain",
+  "Ronin"
+ ],
+ "total7d": 247141
+}

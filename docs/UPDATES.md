@@ -421,8 +421,9 @@ reviewed yet, and `sign` runs only once it passed:
   `SMAppService`'s `mainAppService`, with which Wails opens the app at
   login as the person.
 - **Linked libraries.** Every program links what is on its own list and
-  nothing more. A new framework, ScreenCaptureKit or AVFoundation, or a
-  program the list does not know, fails.
+  nothing more, strongly, weakly, re-exported, lazily or upward. A new
+  framework, ScreenCaptureKit or AVFoundation, or a program the list
+  does not know, fails.
 - **Info.plist** gives reasons for the Desktop, where a report goes,
   and the microphone, for dictation, and for nothing else.
 - **Entitlements**: the microphone and nothing else. The build is signed
@@ -664,6 +665,15 @@ what is installed is decided by it. The cache keeps the builds of the
 channels there are, and is pruned only after a look that read every
 entry, see `fetchEntries` in `updates/source.go` and
 [the decision record](decisions/2026-12-18-the-app-asks-github.md).
+
+GitHub's API answers 503 now and then. The open pull requests it named
+last are kept in `updates.json`, so a look whose ask fails lists those,
+after a restart too, and Up to date under the build turns into GitHub
+not answering, with the warning's triangle and colour. Any other state
+keeps its own words and says it in a short note under them. The next look, a minute later or on
+Check, asks again. On 20 December 2026 GitHub answered 503 for a minute,
+the app had kept nothing over its restart, and the user saw main alone
+with nothing saying why.
 
 Once a run of the publish workflow has put a build up, its job `tidy`
 takes away the entry of a pull request that is not open any more, and
