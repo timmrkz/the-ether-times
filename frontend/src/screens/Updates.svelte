@@ -321,6 +321,9 @@
           <span class="muted small selectable"
             >{standing.more}</span
           >
+          {#if standing.note}
+            <span class="small note"><Icon name="warn" size={12} />{standing.note}</span>
+          {/if}
         </div>
         {#if detail}
           <!-- What the system said, apart from the words above it, on one
@@ -395,6 +398,16 @@
 
   .act {
     flex: none;
+  }
+
+  /* What GitHub left unsaid, in a few words in the colour of a warning,
+     on a line of its own under what the row says, as Tim picked on 20
+     December 2026 over a longer sentence at the end of it. */
+  .note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--warn);
   }
 
   /* A row that says what the system said wraps: the mark and the words

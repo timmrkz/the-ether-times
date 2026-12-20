@@ -196,20 +196,22 @@ describe("the line under the build", () => {
 
   // On 20 December 2026 GitHub answered 503 for a minute, and Tim saw
   // main alone in the list with nothing saying why.
-  test("says GitHub did not answer which pull requests are open, after the rest", () => {
-    expect(standing(at({ unlisted: true, checked: justNow }), { now }).more).toBe(
-      "This is the newest build of PR #400. Checked just now. GitHub did not answer which pull requests are open, so the list is from its last answer.",
+  test("says GitHub is not answering in a short note of its own, the rest as it was", () => {
+    const pr = standing(at({ unlisted: true, checked: justNow }), { now });
+    expect(pr.more).toBe("This is the newest build of PR #400. Checked just now.");
+    expect(pr.note).toBe("GitHub not answering. Showing the last list.");
+    expect(standing(at({ unlisted: true, channel: "main", follows: "main", channels: [{ id: "main" }] as UpdateState["channels"] }), { now }).note).toBe(
+      "GitHub not answering. No pull requests yet.",
     );
-    expect(standing(at({ unlisted: true, channel: "main", follows: "main", channels: [{ id: "main" }] as UpdateState["channels"] }), { now }).more).toBe(
-      "This is the newest build of Branch main. GitHub did not answer which pull requests are open, so none are listed yet.",
+    expect(standing(at({ unlisted: true, phase: "gone", gone: "pr-400", ended: "merged" }), { now }).note).toBe(
+      "GitHub not answering. Showing the last list.",
     );
-    expect(standing(at({ unlisted: true, phase: "gone", gone: "pr-400", ended: "merged" }), { now }).more).toBe(
-      "Nothing downloads until you choose what to follow next. GitHub did not answer which pull requests are open, so the list is from its last answer.",
-    );
+    expect(standing(at({ checked: justNow }), { now }).note).toBe("");
   });
 
   test("says nothing of GitHub's list while it looks", () => {
     expect(standing(at({ unlisted: true, phase: "checking" }), { now }).more).toBe("Of PR #400.");
+    expect(standing(at({ unlisted: true, phase: "checking" }), { now }).note).toBe("");
   });
 
   test("says when it last checked, by the hour and minute", () => {
