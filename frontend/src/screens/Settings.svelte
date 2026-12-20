@@ -34,6 +34,7 @@
   import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
   import { keyLine } from "../lib/apikeys";
+  import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
@@ -79,7 +80,7 @@
       await api.saveKey(k.kind, typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
-      refused[k.kind] = errorText(err);
+      refused[k.kind] = sentence(errorText(err));
     }
     await readKeys();
     savingKey = "";
@@ -103,7 +104,7 @@
       await api.connectX(typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
-      refused[k.kind] = errorText(err);
+      refused[k.kind] = sentence(errorText(err));
     }
     await readKeys();
     pressed = false;
@@ -114,7 +115,7 @@
     try {
       await api.removeKey(k.kind);
     } catch (err) {
-      refused[k.kind] = errorText(err);
+      refused[k.kind] = sentence(errorText(err));
     }
     await readKeys();
   }
@@ -195,7 +196,7 @@
       fieldError[s.key] = "";
       await readEditor();
     } catch (err) {
-      fieldError[s.key] = errorText(err);
+      fieldError[s.key] = sentence(errorText(err));
     }
   }
 

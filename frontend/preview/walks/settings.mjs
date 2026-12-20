@@ -1,0 +1,135 @@
+// The walk of Settings against the real Go side, through the bridge in
+// cmd/ethertimes-app/bridge_test.go: a key saved is said to be saved and
+// never shown again, and its removal asks first, a budget saves as it is
+// typed and is there when Settings opens again, a search shows only what
+// it found with the letters it found marked, a shortcut takes the key it
+// is given, leaving the act that had it with none until the arrow gives
+// both theirs back, and the theme picked is worn at once. Publish to is
+// walked in substack.mjs. See The walks in docs/TESTING.md.
+//
+//   node preview/walks/settings.mjs http://127.0.0.1:PORT
+//
+// It waits only on what the page shows, never on the clock.
+import { chromium, webkit } from "playwright";
+
+const url = process.argv[2];
+if (!url) throw new Error("the walk needs the bridge's address");
+const browser = await (process.env.WALKBROWSER === "webkit" ? webkit : chromium).launch({
+  executablePath: process.env.WALKEXECUTABLE || undefined,
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+let step = "opening";
+const say = (what) => {
+  step = what;
+  console.log(`walk: ${what}`);
+};
+const until = (fn, arg) => page.waitForFunction(fn, arg);
+const settled = () => page.evaluate(() => window.__settled());
+function expect(ok, what) {
+  if (!ok) throw new Error(what);
+}
+const saved = (key, value) =>
+  until(([key, value]) => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === key && c.args?.[1] === value && !c.failed), [key, value]);
+// The line under a key's name in Settings.
+const keySays = (title) =>
+  page.evaluate((title) => {
+    const row = [...document.querySelectorAll(".settings .item")].find((r) => r.querySelector(".head")?.textContent === title);
+    return row?.querySelector(".words .small")?.textContent.trim() ?? null;
+  }, title);
+
+try {
+  await page.addInitScript(() => localStorage.setItem("sidebar", "closed"));
+  // Settings as it opens from the sidebar, and again as after a restart.
+  const open = async () => {
+    await page.goto(url);
+    await page.evaluate(() => window.__listening);
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.mouse.move(700, 300);
+    await page.getByRole("textbox", { name: "Search settings", exact: true }).waitFor();
+    await settled();
+  };
+  await open();
+
+  say("A key that cannot be one is refused at its field with why, said as a sentence, and nothing is saved");
+  const exa = page.getByRole("textbox", { name: "Exa API key", exact: true });
+  expect((await keySays("Exa API key")) === "Not saved", `the Exa key says ${await keySays("Exa API key")} before one is saved`);
+  await exa.fill("not a key");
+  await exa.press("Enter");
+  await until(() => window.__calls.some((c) => c.name === "SaveKey" && c.failed));
+  await until(() => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent === "Exa API key" && r.querySelector(".error")?.textContent.startsWith("That does not look like the Exa API key")));
+
+  say("A key saved says Saved, its field gives way to its bin, and the key is never shown again, after a restart too");
+  const secret = "exa-walk-5f1c2b9e";
+  await exa.fill(secret);
+  await page.locator(".settings .item", { has: exa }).getByRole("button", { name: "Save", exact: true }).click();
+  await until(() => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent === "Exa API key" && r.querySelector(".words .small")?.textContent.trim() === "Saved"));
+  const shown = async () =>
+    page.evaluate((secret) => document.body.innerText.includes(secret) || [...document.querySelectorAll("input")].some((i) => i.value.includes(secret)), secret);
+  expect(!(await shown()), "the saved key shows on Settings");
+  expect((await exa.count()) === 0, "the field of a saved key is still there");
+  await open();
+  expect((await keySays("Exa API key")) === "Saved" && !(await shown()), `opened again, the Exa key says ${await keySays("Exa API key")}`);
+
+  say("Its bin asks first, in the box that opens on Cancel, and Remove there takes the key away and gives its field back");
+  await page.getByRole("button", { name: "Remove the Exa API key", exact: true }).click();
+  const box = page.getByRole("dialog");
+  await box.waitFor();
+  expect(await page.evaluate(() => document.activeElement?.textContent.trim() === "Cancel"), "the box for the key does not open on Cancel");
+  await box.getByRole("button", { name: "Remove", exact: true }).click();
+  await box.waitFor({ state: "detached" });
+  await exa.waitFor();
+  expect((await keySays("Exa API key")) === "Not saved", `removed, the Exa key says ${await keySays("Exa API key")}`);
+
+  say("A budget saves as it is typed, with no Save, and is there when Settings opens again");
+  const budget = page.getByRole("spinbutton", { name: "Monthly budget for X, in dollars", exact: true });
+  await budget.fill("25");
+  await saved("x_monthly_budget_usd", "25");
+  await settled();
+  await open();
+  expect((await budget.inputValue()) === "25", `opened again, the budget for X is ${await budget.inputValue()}`);
+
+  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back");
+  const search = page.getByRole("textbox", { name: "Search settings", exact: true });
+  await search.fill("blurb");
+  await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
+  expect((await budget.count()) === 0, "the search for blurb still shows the budgets");
+  expect((await page.getByRole("switch", { name: "Publish to Kit", exact: true }).count()) === 0, "the search for blurb still shows Publish to");
+  await search.press("Escape");
+  await budget.waitFor();
+  expect((await search.inputValue()) === "" && (await page.locator(".settings mark").count()) === 0, "Escape did not empty the search and its marks");
+
+  say("A shortcut takes the key it is given, the act that had it is left with none and says so, and the arrows give both back the keys they came with");
+  const cap = (name) => page.getByRole("button", { name: new RegExp(`^${name}: `) });
+  await cap("Queue").click();
+  await until(() => document.querySelector('.tile .cap[aria-pressed="true"]')?.textContent === "Press the new key");
+  await page.keyboard.press("x");
+  await page.getByRole("button", { name: "Queue: X", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Reject: None", exact: true }).waitFor();
+  await page.getByText("Reject has no shortcut now. X went to Queue.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Queue back to Q", exact: true }).click();
+  await page.getByRole("button", { name: "Queue: Q", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Reject back to X", exact: true }).click();
+  await page.getByRole("button", { name: "Reject: X", exact: true }).waitFor();
+  await settled();
+
+  say("The theme picked is worn at once, and As the system wears the Mac's again");
+  const theme = page.locator('button.pick[aria-label="Theme"]');
+  await theme.click();
+  await page.locator('[role="option"]', { hasText: "Light" }).click();
+  await until(() => document.documentElement.dataset.theme === "light");
+  await theme.click();
+  await page.locator('[role="option"]', { hasText: "As the system" }).click();
+  await until(() => document.documentElement.dataset.theme === undefined);
+
+  expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
+} catch (e) {
+  console.error(`walk: failed at "${step}": ${e.message}`);
+  const calls = await page.evaluate(() => window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`)).catch(() => []);
+  if (calls.length) console.error(`walk: calls that failed: ${calls.join(" | ")}`);
+  await browser.close();
+  process.exit(1);
+}
+await browser.close();
