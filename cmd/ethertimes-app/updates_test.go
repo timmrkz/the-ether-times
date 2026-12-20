@@ -226,17 +226,44 @@ func testUpdatingVersion(t *testing.T, cs *channelServer, busy bool, own, stored
 	var mu sync.Mutex
 	var sent []UpdateState
 	var told wake.Wake
+	c := updatingFor(t, cs, busy, own, stored, version, func(s UpdateState) {
+		mu.Lock()
+		sent = append(sent, s)
+		told.WakeLocked()
+		mu.Unlock()
+	})
+	// What the interface was told, at once with nil, or once until holds
+	// for it. A change wakes whoever waits on the state before it tells
+	// the interface, so waitFor can see a state the interface has yet to
+	// hear of.
+	return c, func(until func([]UpdateState) bool) []UpdateState {
+		for {
+			mu.Lock()
+			if until == nil || until(sent) {
+				defer mu.Unlock()
+				return append([]UpdateState(nil), sent...)
+			}
+			ch := told.WaitLocked()
+			mu.Unlock()
+			<-ch
+		}
+	}
+}
+
+// updatingFor is an updating as the app makes it, reading from the
+// server above, for the build version of the channel own, or made on the
+// Mac when own is empty, with stored in updates.json, telling emit
+// whatever it tells the interface. busy says work runs, which Relaunch
+// waits for.
+func updatingFor(t *testing.T, cs *channelServer, busy bool, own, stored, version string, emit func(UpdateState)) *updating {
+	t.Helper()
+	var mu sync.Mutex
 	picked := stored
 	c := &updating{
 		own:     own,
 		version: version,
 		idle:    func() (func(), bool) { return func() {}, !busy },
-		emit: func(s UpdateState) {
-			mu.Lock()
-			sent = append(sent, s)
-			told.WakeLocked()
-			mu.Unlock()
-		},
+		emit:    emit,
 		load: func() string {
 			mu.Lock()
 			defer mu.Unlock()
@@ -261,22 +288,7 @@ func testUpdatingVersion(t *testing.T, cs *channelServer, busy bool, own, stored
 	}
 	// Nothing it started goes on into the next test.
 	t.Cleanup(c.shutDown)
-	// What the interface was told, at once with nil, or once until holds
-	// for it. A change wakes whoever waits on the state before it tells
-	// the interface, so waitFor can see a state the interface has yet to
-	// hear of.
-	return c, func(until func([]UpdateState) bool) []UpdateState {
-		for {
-			mu.Lock()
-			if until == nil || until(sent) {
-				defer mu.Unlock()
-				return append([]UpdateState(nil), sent...)
-			}
-			ch := told.WaitLocked()
-			mu.Unlock()
-			<-ch
-		}
-	}
+	return c
 }
 
 // waitFor waits until ok holds for the state, and gives it. It looks

@@ -64,8 +64,7 @@ func (f *flushed) Sync() error {
 
 // Both writes replace a file whole, and only the one for what cannot be
 // made again flushes it and its folder to the drive: on macOS that is a
-// full flush, F_FULLFSYNC, which the loudness of a long video made twice
-// a second.
+// full flush, F_FULLFSYNC, which costs the drive a wait each time.
 func TestAFileIsFlushedOnlyWhenItCannotBeMadeAgain(t *testing.T) {
 	for _, c := range []struct {
 		name    string

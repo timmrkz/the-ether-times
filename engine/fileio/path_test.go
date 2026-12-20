@@ -40,8 +40,8 @@ func TestSafeChildStaysInsideItsFolder(t *testing.T) {
 }
 
 // A folder in memory is joined as it is named, even where the disk has a
-// link of the same name. On a Mac /home is one, so the chosen clip of an
-// episode under /home was written to one path and looked for at another.
+// link of the same name. On a Mac /home is one, so a file in memory under
+// /home would be written to one path and looked for at another.
 //
 // On the real disk: the link that must not be followed is one on the disk.
 func TestSafeChildInMemoryFollowsNoLinkOnTheDisk(t *testing.T) {

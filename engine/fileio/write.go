@@ -27,7 +27,7 @@ func WriteUnflushed(fsys afero.Fs, path string, body []byte) error {
 // The file is flushed to the disk before it is moved, and the folder after,
 // so that after a power cut path holds either what was there or all of
 // body. Without the flush the move can reach the disk before the bytes do,
-// and a plan or a transcript comes back empty. On macOS Go's Sync is a
+// and a brief or the settings come back empty. On macOS Go's Sync is a
 // full flush, F_FULLFSYNC, which is the one the drive does not keep in
 // its own cache. In memory both flushes are nothing.
 func Replace(fsys afero.Fs, path, pattern string, body []byte, check func(tmp string) error) error {

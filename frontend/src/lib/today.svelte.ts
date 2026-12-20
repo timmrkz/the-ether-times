@@ -21,6 +21,11 @@ class TodayState {
   open = $state<string | null>(null);
   shown = $state<string | null>(null);
   story = $state<StoryView | null>(null);
+  // The story closed last, whose row stays marked as the place in the
+  // list and which J and K go on from, until another story opens, so a
+  // pane closed over the list in a narrow window leaves Tim where he
+  // was, as he asked on 19 December 2026, issue 314.
+  last = $state<string | null>(null);
   // The list shown, under its tab, and what the search over the lists
   // holds, see lib/today.ts.
   tab = $state<Group>("brief");
@@ -128,7 +133,10 @@ class TodayState {
     this.asked++;
     const before = this.now;
     this.now = t;
-    if (before?.brief !== t.brief) this.follow(before, t);
+    if (before?.brief !== t.brief) {
+      this.last = null;
+      this.follow(before, t);
+    }
     else if (this.open && !this.previewing && !rowOf(t, this.open)) this.gone(before, this.open);
     else if (this.open && (!told || storyKey(before, this.open) !== storyKey(t, this.open))) this.read(this.open);
   }
@@ -141,7 +149,10 @@ class TodayState {
   private gone(before: Today | null, id: string) {
     const next = before ? after(before, this.now!, id) : id;
     if (next !== id) this.show(next);
-    else this.close();
+    else {
+      this.close();
+      this.last = null;
+    }
   }
 
   // follow keeps the view as it was when another brief comes on Today:
@@ -176,12 +187,14 @@ class TodayState {
     // Where the story open stood holds only while it stays open, see
     // stepTo.
     this.stood = null;
+    this.last = null;
     this.open = id;
     this.read(id);
   }
 
   close() {
     this.leave();
+    if (this.open) this.last = this.open;
     this.open = null;
     this.shown = null;
     this.story = null;

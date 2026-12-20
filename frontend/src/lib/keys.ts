@@ -2,12 +2,11 @@ import { said } from "./said";
 import { actOf, NONE_CHOSEN } from "./shortcuts";
 
 // Who a key belongs to. The workspace takes keys of its own, the space
-// bar, I and O, the arrows, Undo from the menu, but only when nothing
-// else has them: a field being typed in has its own keys for its text,
-// and the box over the workspace asking something takes every key until
-// it is answered. Six places asked this each in their own words, and one
-// of them, Undo, forgot the box, so Cmd+Z changed the episode behind a
-// box asking whether to remove it.
+// bar, J and K, Undo from the menu, but only when nothing else has them: a
+// field being typed in has its own keys for its text, and the box over
+// the workspace asking something takes every key until it is answered.
+// Each place asks it here, so none forgets the box and changes the brief
+// behind a box asking whether to remove something.
 
 // A field being typed in holds the keyboard.
 export function typing(): boolean {
@@ -26,12 +25,9 @@ export function keysElsewhere(): boolean {
   return typing() || asking();
 }
 
-// A workspace that is not the one in front of the person takes no keys.
-// Opening another episode builds its workspace behind the one on screen,
-// and the two stand together until the new one is ready, see App.svelte.
-// Both are inert meanwhile, and the space bar must not play either of
-// them, nor an arrow walk the clips of the one going. A workspace kept
-// for later is out of the page altogether, and listens all the same.
+// A workspace that is not the one in front of the person takes no keys:
+// one out of the page, or inside something inert, takes none, though its
+// listeners are still there.
 export function asleep(here: Element | null | undefined): boolean {
   return !here || !here.isConnected || !!here.closest("[inert]");
 }
@@ -45,15 +41,6 @@ export function pressedAlone(
 ): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return false;
   return withShift || !event.shiftKey;
-}
-
-// A key of the workspace's own, the one key a button stands for, L for
-// loop, S for a switch keyframe, a number key for a share of the clip: pressed
-// alone, not taken already, not a field's or the box's, and the workspace
-// here is the one in front. Six keys said this each in their own four
-// lines, and one of them, L, in other words again.
-export function workspaceKey(event: KeyboardEvent, here: Element | null | undefined, withShift = false): boolean {
-  return pressedAlone(event, withShift) && !event.defaultPrevented && !keysElsewhere() && !asleep(here);
 }
 
 // Escape lets go of the field being typed in, the way it closes a list,

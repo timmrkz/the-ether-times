@@ -34,6 +34,7 @@
   import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
   import { keyLine } from "../lib/apikeys";
+  import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
@@ -65,7 +66,7 @@
     try {
       keys = await api.keys();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -79,7 +80,7 @@
       await api.saveKey(k.kind, typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
-      refused[k.kind] = errorText(err);
+      refused[k.kind] = sentence(errorText(err));
     }
     await readKeys();
     savingKey = "";
@@ -103,7 +104,7 @@
       await api.connectX(typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
-      refused[k.kind] = errorText(err);
+      refused[k.kind] = sentence(errorText(err));
     }
     await readKeys();
     pressed = false;
@@ -114,7 +115,7 @@
     try {
       await api.removeKey(k.kind);
     } catch (err) {
-      refused[k.kind] = errorText(err);
+      refused[k.kind] = sentence(errorText(err));
     }
     await readKeys();
   }
@@ -130,7 +131,7 @@
     try {
       [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -195,7 +196,7 @@
       fieldError[s.key] = "";
       await readEditor();
     } catch (err) {
-      fieldError[s.key] = errorText(err);
+      fieldError[s.key] = sentence(errorText(err));
     }
   }
 
@@ -245,7 +246,7 @@
     try {
       await models.read();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -284,7 +285,7 @@
     try {
       await api.useLanguageModel(name);
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
     await modelsChanged();
     choosing = "";
@@ -327,7 +328,7 @@
       const set = await api.getSettings();
       if (set.asrModel) await api.saveSettings({ asrModel: "" });
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
     await modelsChanged();
   }
@@ -382,7 +383,7 @@
     try {
       appLog = await api.appLog();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -391,7 +392,7 @@
     try {
       appLog = await api.removeAppLog();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -399,7 +400,7 @@
     try {
       await api.showAppLog();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -415,7 +416,7 @@
     try {
       links = await api.linksOpen();
     } catch (err) {
-      linksError = errorText(err);
+      linksError = sentence(errorText(err));
     }
   }
 
@@ -427,7 +428,7 @@
     try {
       links = await api.setLinksOpen(app, folder);
     } catch (err) {
-      linksError = errorText(err);
+      linksError = sentence(errorText(err));
     }
   }
 
@@ -1018,7 +1019,7 @@
             <button
               class="act report"
               disabled={reporting.open}
-              onclick={() => api.reportAbout(t.text).catch((err) => (problem = errorText(err)))}>Report</button
+              onclick={() => api.reportAbout(t.text).catch((err) => (problem = sentence(errorText(err))))}>Report</button
             >
           </div>
         {/each}

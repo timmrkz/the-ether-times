@@ -532,12 +532,11 @@ messages, pull request text, code comments and chat replies.
   window changed. Nothing in the resize path measures anything. A
   measurement is only ever read, never turned back into a size: a canvas
   being told how many pixels it has is fine, because nothing is laid out
-  from the answer. A list too long to build whole is the one exception:
-  `frontend/src/lib/stack.svelte.ts` builds the cards in view at once
-  and the ones ahead of them while the app is idle, and turns the
-  heights it read into the room of the rest and the scroll that keeps a
-  card where it stands. A new long list uses it, and
-  nothing copies it.
+  from the answer. A list too long to build whole would be the one
+  exception, and no list of the app is that long: Today builds every
+  row. The one the video app had, `stack.svelte.ts`, was taken out
+  since nothing used it. The first list that needs one brings it back
+  from the history as the one way, and nothing copies it.
 - **Everything lands on a whole pixel.** A row is a whole number of pixels
   high, an element is as tall as itself and not as tall as the line of
   text it stands in, and a height worked out from the window is rounded.
@@ -931,7 +930,7 @@ messages, pull request text, code comments and chat replies.
   writes a file of the app's folder goes through the one it is given, never
   through `os`. A test goes to the real disk only when the disk itself or
   another program is what it is about: a file llama-server has to read, a link that must not lead out of the
-  app's folder, the lock between two programs, the signer's record, an update
+  app's folder, the signer's record, an update
   being installed. Such a test says why in a comment that starts with
   "On the real disk", on the test itself, never once for a whole file,
   and `internal/offdisk` fails on one that goes to the disk without it. A
