@@ -106,6 +106,15 @@ func answer(address string) (string, bool) {
 	switch {
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/daa.json"):
 		return "growthepie-daa.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/txcosts.json"):
+		// Ethereum's median cost of a transaction a day in dollars,
+		// recorded on 20 December 2026 and cut to the 800 days up to 12
+		// December, given for every chain.
+		return "growthepie-txcosts.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/throughput.json"):
+		// Ethereum's millions of gas a second a day, recorded and cut the
+		// same way, given for every chain.
+		return "growthepie-throughput.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/"):
 		return "growthepie-txcount.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/data_availability/") && strings.HasSuffix(address, "/fees_paid.json"):
@@ -352,7 +361,7 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 		unread []string
 	}{
 		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5, "da_blob_count": 3, "da_data_posted": 4},
-			[]string{"Onchain Profit", "Throughput", "Apps: "}},
+			[]string{"Onchain Profit", "Apps: "}},
 		{ethbeat, map[string]int{"project-tvs": 60, "project-activity": 60, "projects": 2, "tvs": 1}, []string{"List DeFi protocols", "List interop data per chain"}},
 	} {
 		res, err := read(t, a.reader(4), tc.site.Address, nil, 5)
@@ -441,6 +450,54 @@ func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
 			}
 		})
+	}
+}
+
+// A chain's transaction costs and throughput are read like its other
+// fundamentals, each said in its own unit and held to its own floor:
+// Ethereum's median transaction cost a day was $0.008 to $0.15 in the
+// two weeks to 12 December 2026, far under the floor of a number
+// counted, and its rise to $0.066 a transaction in the week to 6
+// December is told, in fractions of a cent. Its throughput held at 2.5
+// million gas a second, which tells nothing.
+func TestAChainsCostsAndThroughputAreRead(t *testing.T) {
+	a := serve(t)
+	for _, tc := range []struct {
+		kind, title, link, says string
+	}{
+		{"txcosts", "Median transaction cost on Ethereum, weekly average up 198 % in a week", "/fundamentals/transaction-costs", "was $0.06556 on 6 December 2026. A week before: $0.02200"},
+		{"throughput", "", "/fundamentals/throughput", ""},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			places := []store.Place{{Kind: tc.kind, Subject: "ethereum", Name: "Ethereum"}}
+			res, err := read(t, a.reader(5), growthepie.Address, &store.Map{Mapped: 0, Places: places, Version: growthepie.version}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "https://api.growthepie.com/v1/metrics/chains/ethereum/" + tc.kind + ".json"
+			if !slices.Contains(a.asked, want) {
+				t.Errorf("asked %q, want %s", a.asked, want)
+			}
+			if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+				t.Errorf("place %+v", p)
+			}
+			if tc.title == "" {
+				if len(res.Items) != 0 {
+					t.Errorf("%d items of a number that held, %q", len(res.Items), res.Items[0].Title)
+				}
+				return
+			}
+			if len(res.Items) != 1 {
+				t.Fatalf("%d items, want the week's rise", len(res.Items))
+			}
+			it := res.Items[0]
+			if it.Title != tc.title || it.URL != growthepiePages+tc.link || !strings.Contains(it.Text, tc.says) {
+				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
+			}
+		})
+	}
+	if got := amount(2.5209, MGas); got != "2.52 Mgas/s" {
+		t.Errorf("throughput said %q", got)
 	}
 }
 

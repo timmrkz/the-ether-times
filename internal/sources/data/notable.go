@@ -746,6 +746,8 @@ func amount(x float64, unit string) string {
 			return trim(x/1000) + " TB"
 		}
 		return trim(x) + " GB"
+	case MGas:
+		return trim(x) + " Mgas/s"
 	}
 	x = math.Round(x)
 	sign := ""

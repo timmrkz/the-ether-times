@@ -69,6 +69,8 @@ const (
 	Price = "price"
 	// GB is an amount of data in gigabytes.
 	GB = "gb"
+	// MGas is the gas a chain processes a second, in millions.
+	MGas = "mgas"
 	// PriceUSDT is a price in Tether's USDT, a coin held at a dollar, of
 	// one unit of an asset, as Binance trades it, so a text says the
 	// price as the exchange's chart shows it.
