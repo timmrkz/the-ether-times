@@ -97,6 +97,12 @@ const setID = fs.ModeSetuid | fs.ModeSetgid
 // AVAudioApplication. It records nothing with it, and it is not
 // AVFoundation, whose AVCaptureDevice reaches the camera.
 //
+// The app links ServiceManagement and UniformTypeIdentifiers weakly, as
+// Wails 3.1.0 does: SMAppService to open the app at login as the person,
+// see raising, and UTType to name the kinds of file a dialog of the app
+// takes. Neither reads input. Read since the check reads weak links too,
+// on the build of 20 December 2026.
+//
 // The app links Metal to ask how much memory the graphics side of a Mac
 // may use at once, recommendedMaxWorkingSetSize, so a local model is
 // judged by what llama-server can keep there. It draws nothing with it.
@@ -113,6 +119,8 @@ var linked = map[string][]string{
 		"/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
 		"/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
 		"/System/Library/Frameworks/Security.framework/Versions/A/Security",
+		"/System/Library/Frameworks/ServiceManagement.framework/Versions/A/ServiceManagement",
+		"/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
 		"/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit",
 		"/usr/lib/libSystem.B.dylib", "/usr/lib/libobjc.A.dylib", "/usr/lib/libresolv.9.dylib",
 		"@rpath/libonnxruntime.dylib", "@rpath/libsherpa-onnx-c-api.dylib",

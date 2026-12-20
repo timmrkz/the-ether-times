@@ -65,13 +65,19 @@ func fat(ps ...program) []byte {
 }
 
 // app is the app's own program as it links today, which may link what it
-// does and nothing more.
+// does and nothing more: some of it weakly, as the build of 20 December
+// 2026 did.
 var app = program{
 	links: []string{
 		"/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa",
 		"/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit",
 		"/usr/lib/libSystem.B.dylib",
 		"@rpath/libonnxruntime.dylib",
+	},
+	dylibs: []machotest.Dylib{
+		{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/AVFAudio.framework/Versions/A/AVFAudio"},
+		{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/ServiceManagement.framework/Versions/A/ServiceManagement"},
+		{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers"},
 	},
 	imports: []string{"_NSClassFromString", "_OBJC_CLASS_$_NSEvent", "_RegisterEventHotKey", "_dlsym"},
 	text:    "AudioUnit",
@@ -104,6 +110,7 @@ func TestWhatCouldWatchInputIsFound(t *testing.T) {
 		p := app
 		p.links = slices.Clone(app.links)
 		p.imports = slices.Clone(app.imports)
+		p.dylibs = slices.Clone(app.dylibs)
 		change(&p)
 		return p.bytes()
 	}
@@ -126,7 +133,7 @@ func TestWhatCouldWatchInputIsFound(t *testing.T) {
 		// Looked up by name while it runs, with NSClassFromString.
 		{"the screen, by name", "ethertimes-app", with(func(p *program) { p.text += "SCShareableContent" }),
 			[]string{"names SCShareableContent"}},
-		{"another app's windows, by name", "ffmpeg", with(func(p *program) { p.links = nil; p.text = "AXUIElementCreateSystemWide" }),
+		{"another app's windows, by name", "ffmpeg", with(func(p *program) { p.links, p.dylibs = nil, nil; p.text = "AXUIElementCreateSystemWide" }),
 			[]string{"names AXUIElementCreateSystemWide"}},
 		{"a framework not on the list", "ethertimes-app",
 			with(func(p *program) {
@@ -138,26 +145,22 @@ func TestWhatCouldWatchInputIsFound(t *testing.T) {
 		// load command that names a library.
 		{"a framework not on the list, linked weakly", "ethertimes-app",
 			with(func(p *program) {
-				p.dylibs = []machotest.Dylib{{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"}}
+				p.dylibs = append(p.dylibs, machotest.Dylib{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"})
 			}),
 			[]string{"links /System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"}},
 		{"frameworks not on the list, re-exported, lazily and upward", "ethertimes-app",
 			with(func(p *program) {
-				p.dylibs = []machotest.Dylib{
-					{Cmd: machotest.ReexportDylib, Name: "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit"},
-					{Cmd: machotest.LazyLoadDylib, Name: "/System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit"},
-					{Cmd: machotest.LoadUpwardDylib, Name: "/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"},
-				}
+				p.dylibs = append(p.dylibs,
+					machotest.Dylib{Cmd: machotest.ReexportDylib, Name: "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit"},
+					machotest.Dylib{Cmd: machotest.LazyLoadDylib, Name: "/System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit"},
+					machotest.Dylib{Cmd: machotest.LoadUpwardDylib, Name: "/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"},
+				)
 			}),
 			[]string{
 				"links /System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation",
 				"links /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
 				"links /System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit",
 			}},
-		{"a framework on the list, linked weakly", "ethertimes-app",
-			with(func(p *program) {
-				p.dylibs = []machotest.Dylib{{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/AVFAudio.framework/Versions/A/AVFAudio"}}
-			}), nil},
 		{"a program the list does not know", "watcher", program{links: []string{"/usr/lib/libSystem.B.dylib"}}.bytes(),
 			[]string{"is a program the list of linked libraries does not know, and links /usr/lib/libSystem.B.dylib"}},
 		{"the microphone, entitled", "ethertimes-app",
@@ -220,6 +223,7 @@ func TestWhatCouldAskForAdministratorRightsIsFound(t *testing.T) {
 		p := app
 		p.links = slices.Clone(app.links)
 		p.imports = slices.Clone(app.imports)
+		p.dylibs = slices.Clone(app.dylibs)
 		change(&p)
 		return p.bytes()
 	}
@@ -236,7 +240,7 @@ func TestWhatCouldAskForAdministratorRightsIsFound(t *testing.T) {
 			[]string{"imports _AuthorizationCopyRights", "imports _AuthorizationCreate",
 				"names AuthorizationCopyRights", "names AuthorizationCreate"}},
 		{"a helper installed to run as root", "llama-server",
-			with(func(p *program) { p.links = nil; p.imports = []string{"_SMJobBless"} }),
+			with(func(p *program) { p.links, p.dylibs = nil, nil; p.imports = []string{"_SMJobBless"} }),
 			[]string{"imports _SMJobBless", "names SMJobBless"}},
 		// An Objective-C method is called by its name, so it is only ever
 		// text in the program.
@@ -244,10 +248,13 @@ func TestWhatCouldAskForAdministratorRightsIsFound(t *testing.T) {
 			with(func(p *program) { p.text += "daemonServiceWithPlistName:" }),
 			[]string{"names daemonServiceWithPlistName"}},
 		{"AppleScript as an administrator", "ffmpeg",
-			with(func(p *program) { p.links = nil; p.text = `do shell script "x" with administrator privileges` }),
+			with(func(p *program) {
+				p.links, p.dylibs = nil, nil
+				p.text = `do shell script "x" with administrator privileges`
+			}),
 			[]string{"names with administrator privileges"}},
 		{"sudo", "ethertimes-frames",
-			with(func(p *program) { p.links = nil; p.text = "/usr/bin/sudo" }),
+			with(func(p *program) { p.links, p.dylibs = nil, nil; p.text = "/usr/bin/sudo" }),
 			[]string{"names /usr/bin/sudo"}},
 		// A script is no program, and the app could still run it through
 		// /bin/sh.
