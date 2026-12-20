@@ -475,10 +475,14 @@ func slowest(s store.Source) time.Duration {
 
 // rooms is, for each source of round, how long it may take without the
 // round waiting longer for it, see sources.Request.Room: how long the
-// slowest source on another host usually takes, the median of the times
-// its health keeps, less what the other sources on its own host usually
-// take, since a host's calls are paced together.
+// slowest source on another host usually takes, the lower median of the
+// times its health keeps, less what the other sources on its own host
+// usually take, since a host's calls are paced together. A source with
+// fewer than leastTimes kept says nothing yet: its first read may be a
+// long one, a history read the first time, and would widen every other
+// source's room to its length.
 func rooms(round []store.Source) map[int64]time.Duration {
+	const leastTimes = 3
 	took := make([]time.Duration, len(round))
 	hosts := make([]string, len(round))
 	busy, slowest := map[string]time.Duration{}, map[string]time.Duration{}
@@ -489,9 +493,9 @@ func rooms(round []store.Source) map[int64]time.Duration {
 				all = append(all, c.Took)
 			}
 		}
-		if len(all) > 0 {
+		if len(all) >= leastTimes {
 			slices.Sort(all)
-			took[i] = all[len(all)/2]
+			took[i] = all[(len(all)-1)/2]
 		}
 		hosts[i] = hostOf(s.Address)
 		busy[hosts[i]] += took[i]

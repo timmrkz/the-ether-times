@@ -14,7 +14,7 @@ import (
 // kraken is Kraken's exchange, read through its public API, which needs
 // no key. It gives only an asset's newest 720 daily candles, about two
 // years, so its history starts there, and its newest 720 hourly ones,
-// 30 days, so its hours are kept as they come, see hoursDue. Its ticker
+// 30 days, so its hours are kept as they come, see venue.plan. Its ticker
 // says every product's price at the day's open and its range of the
 // last 24 hours in one call, so a collection a day after the last asks
 // for no daily candles at all.
