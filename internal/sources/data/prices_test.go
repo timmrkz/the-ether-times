@@ -57,11 +57,17 @@ const plenty = time.Hour
 // source takes, room.
 func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readClock(t, a, st, func() time.Time { return now }, m, seen, room)
+}
+
+// readClock is readRoom with a clock of the test's, now.
+func readClock(t *testing.T, a *apis, st site, now func() time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
 	var waits []time.Duration
-	r := Reader{Client: c, Now: func() time.Time { return now }, Rand: rand.New(rand.NewPCG(1, 1)),
+	r := Reader{Client: c, Now: now, Rand: rand.New(rand.NewPCG(1, 1)),
 		Wait: func(ctx context.Context, d time.Duration) error {
 			mu.Lock()
 			waits = append(waits, d)

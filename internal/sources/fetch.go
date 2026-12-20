@@ -98,8 +98,9 @@ var ErrStatus = errors.New("the source answered with an error")
 
 // ErrMissing is a 404 or a 410, a page the source does not have or has
 // no more, and ErrLimited an answer that the source's limit of requests
-// is spent for now: a 429, or a 403 that says no requests are left, as
-// GitHub answers. Both are an ErrStatus too.
+// is spent for now: a 429, a 418, Binance's ban for asking on after a
+// 429, or a 403 that says no requests are left, as GitHub answers. Both
+// are an ErrStatus too.
 var (
 	ErrMissing = fmt.Errorf("%w, it has no such page", ErrStatus)
 	ErrLimited = fmt.Errorf("%w, its limit of requests is spent for now", ErrStatus)
@@ -280,7 +281,9 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 		return Answer{Validators: v, Unchanged: true}, nil
 	case code == http.StatusNotFound || code == http.StatusGone:
 		return Answer{}, answered(u.Host, ErrMissing, res)
-	case code == http.StatusTooManyRequests || code == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
+	// Binance answers 418 to an address it banned for asking on after
+	// a 429.
+	case code == http.StatusTooManyRequests || code == http.StatusTeapot || code == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
 		return Answer{}, answered(u.Host, ErrLimited, res)
 	case code != http.StatusOK:
 		return Answer{}, answered(u.Host, ErrStatus, res)

@@ -56,6 +56,10 @@ const (
 	Count = "count"
 	// Price is a price in dollars, of one unit of an asset.
 	Price = "price"
+	// PriceUSDT is a price in Tether's USDT, a coin held at a dollar, of
+	// one unit of an asset, as Binance trades it, so a text says the
+	// price as the exchange's chart shows it.
+	PriceUSDT = "price-usdt"
 )
 
 // A kind of place is how a place of it is read: the address of its

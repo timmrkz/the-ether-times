@@ -112,7 +112,7 @@ func TestAYoungPriceStandsByItsMoveAlone(t *testing.T) {
 	if !ok || m.hours != 1 || m.of >= historyLeast || math.Abs(m.stands()+m.change) > 1e-9 || m.change > -0.3 {
 		t.Fatalf("the young fall is %+v, standing %.3f", m, m.stands())
 	}
-	it := m.item(series{Address: "https://www.coinbase.com/price/new", Name: "NEW", Page: "https://www.coinbase.com/price/new"}, "Coinbase", store.Series{})
+	it := m.item(series{Address: "https://www.coinbase.com/price/new", Name: "NEW", Page: "https://www.coinbase.com/price/new", Unit: Price}, "Coinbase", store.Series{})
 	if it.Title != "NEW down 31 % in an hour" || strings.Contains(it.Text, "days before") || it.Series != nil {
 		t.Errorf("the young fall's item %+v", it)
 	}

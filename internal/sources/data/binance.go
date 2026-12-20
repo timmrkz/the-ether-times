@@ -12,15 +12,18 @@ import (
 )
 
 // binance is Binance's exchange, read through data-api.binance.vision,
-// the host Binance serves its public market data from, which needs no
-// key and answers where api.binance.com refuses. Binance trades no
-// asset against the dollar, so each asset is read against Tether's
-// USDT, a coin held at a dollar, and named as on the other exchanges,
-// ETH-USD, so one asset is one subject on every exchange, see
-// binanceSymbol. It gives an asset's daily and hourly candles back to
-// its listing, 1000 a call, read back a little at each collection, see
-// fill.go, and what each product opened at today in one call, so a
-// collection a day after the last asks for no daily candles.
+// the host Binance serves its public market data from. It needs no key,
+// and it answers in places where api.binance.com turns some away, a
+// cloud machine among them. Binance trades no asset against the dollar,
+// so each asset is read against Tether's USDT, a coin held at a dollar,
+// and named as on the other exchanges, ETH-USD, so one asset is one
+// subject on every exchange, see binanceSymbol. Its prices are said in
+// USDT, never with a dollar sign. It gives an asset's daily and hourly
+// candles back to its listing, 1000 a call, read back a little at each
+// collection, see fill.go. A day after the last collection an asset's
+// new hours give its last close, and an asset with no hours kept yet
+// takes it from the one call for what each product opened at today, see
+// venue.opened.
 var binance = site{
 	Address: "https://www.binance.com",
 	Name:    "Binance",
@@ -32,7 +35,7 @@ var binance = site{
 			},
 			page:  binancePage,
 			name:  func(name string) string { return name },
-			unit:  Price,
+			unit:  PriceUSDT,
 			parse: parseBinanceCandles,
 		},
 	},
