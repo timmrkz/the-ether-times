@@ -33,12 +33,13 @@ type Grouping struct {
 // Plan works out how the items of b make stories, by the ties between
 // them, see the package's Stories. named is every story a line of the
 // log names, see store.Log.Named, which with the brief says which
-// stories Tim touched, see Join. near says whether two items, by their
-// index in b.Items, mean the same, nil when nothing measures meaning.
+// stories Tim touched, see Join. meant is the cosine of two items'
+// meaning, by their index in b.Items, nil when nothing measures meaning.
 // It changes nothing: Apply and Join do, under the brief's hold.
-func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Grouping {
+func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) Grouping {
 	n := len(b.Items)
-	tied := ties(b.Items)
+	meant = cosines(n, meant)
+	tied := ties(b.Items, meant)
 	// A unit is a story, or an item in no story, and moves whole. The
 	// first units are the brief's stories, in its order.
 	units := make([][]int, 0, len(b.Stories)+n)
@@ -112,12 +113,13 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	// story is every item its ties reach, and grouping the same items
 	// again finds nothing more to join.
 	//
-	// Meaning is the one tie that does not chain. It ties the items near
-	// the cluster's first item, by time, to it, and goes no further: a
-	// theme, Tim's choice of 15 December 2026, see meaningTie, is a theme
-	// of that item. Chained item to item, every post-quantum piece of
-	// news of five days, Circle's, Solana's and Bitcoin's, made one story
-	// of 147 items on 19 December 2026, issue 331. A story kept from an
+	// A theme is the one tie that does not chain. Meaning from sameNews
+	// on is the same news retold and chains like any tie, see ties. Below
+	// it, from meaningTie, a theme, Tim's choice of 15 December 2026, ties
+	// the items near the cluster's first item, by time, to it, and goes
+	// no further. Chained item to item, every post-quantum piece of news
+	// of five days, Circle's, Solana's and Bitcoin's, made one story of
+	// 147 items on 19 December 2026, issue 331. A story kept from an
 	// earlier Collect is measured by its first item too, so it does not
 	// grow by a theme of its later items every day it is kept.
 	apart := map[[2]int]bool{}
@@ -161,11 +163,11 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 			take(v)
 		}
 		take(u)
-		if near != nil {
+		if meant != nil {
 			for j := range n {
 				// Two events are two things that happened, see ties.
 				if j != first[u] && b.Items[j].Code == b.Items[first[u]].Code &&
-					(b.Items[j].Kind != "event" || b.Items[first[u]].Kind != "event") && near(first[u], j) {
+					(b.Items[j].Kind != "event" || b.Items[first[u]].Kind != "event") && meant(first[u], j) >= meaningTie {
 					reach(j)
 				}
 			}
@@ -216,6 +218,33 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	return out
 }
 
+// cosines asks meant once for each pair of the n items, and gives the
+// answers kept, so ties and a cluster's first item, see Plan, read one
+// answer without asking twice: a point's cosine is 1,024 products. About
+// 2 MB for a day of 1,000 items. nil when meant is.
+func cosines(n int, meant func(i, j int) float32) func(i, j int) float32 {
+	if meant == nil {
+		return nil
+	}
+	kept := make([]float32, n*(n-1)/2)
+	k := 0
+	for i := range n {
+		for j := i + 1; j < n; j++ {
+			kept[k] = meant(i, j)
+			k++
+		}
+	}
+	return func(i, j int) float32 {
+		if i > j {
+			i, j = j, i
+		}
+		if i == j {
+			return 1
+		}
+		return kept[i*(2*n-i-1)/2+j-i-1]
+	}
+}
+
 // FreeID is the ID of a new story of b that starts with the item it:
 // StoryID, with a number after it when b has a story of that ID.
 func FreeID(b *store.Brief, it store.Item) string {
@@ -237,13 +266,13 @@ func freeID(taken map[string]bool, it store.Item) string {
 }
 
 // ties is, for each item, the items it is tied to: by a key both have,
-// or by their words. Meaning ties only to a story's first item, see
-// Plan. A change to
+// by their words, or by meaning that is the same news, from sameNews on.
+// A theme ties only to a story's first item, see Plan. A change to
 // code ties only to another, see store.Item.Code: a day's merged pull
 // requests are alike in words and meaning, and with the news they
 // chained one heap of 79 items on 16 December 2026, which hid a thread
 // Tim wanted inside it.
-func ties(items []store.Item) [][]int {
+func ties(items []store.Item, meant func(i, j int) float32) [][]int {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
@@ -283,7 +312,7 @@ func ties(items []store.Item) [][]int {
 			if items[i].Kind == "event" && items[j].Kind == "event" {
 				continue
 			}
-			if cosine(vecs[i], vecs[j]) >= wordTie {
+			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && meant(i, j) >= sameNews {
 				tie(i, j)
 			}
 		}

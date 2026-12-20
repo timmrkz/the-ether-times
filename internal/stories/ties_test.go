@@ -149,6 +149,30 @@ func BenchmarkPlan(b *testing.B) {
 	}
 }
 
+// BenchmarkPlanWithMeaning groups 500 made-up items whose points have
+// the embedding model's 1,024 numbers, a few themes of them close, so
+// meaning costs what it costs in the app.
+func BenchmarkPlanWithMeaning(b *testing.B) {
+	const n, dims = 500, 1024
+	var items []store.Item
+	points := make([][]float32, n)
+	for i := range n {
+		it := item(fmt.Sprint(i), fmt.Sprintf("https://site%d.example/post/%d", i%40, i), "", fmt.Sprintf("Post %d", i))
+		it.At = day.Add(time.Duration(i) * time.Second)
+		items = append(items, it)
+		// Every twentieth item shares a theme: most of its weight on the
+		// theme's number, the rest on its own.
+		p := make([]float32, dims)
+		p[i%25], p[25+i%(dims-25)] = 0.85, 0.53
+		points[i] = p
+	}
+	br := &store.Brief{Items: items}
+	meant := func(i, j int) float32 { return Dot(points[i], points[j]) }
+	for b.Loop() {
+		Plan(br, nil, meant)
+	}
+}
+
 // Two stories Tim split apart are never grouped again, though their
 // items are tied: a new item tied to both joins the first, and a story
 // tied to the second alone joins the second, not the first through it.
@@ -223,13 +247,14 @@ func TestARoundupTiesByNoneOfItsLinks(t *testing.T) {
 	}
 }
 
-// Meaning ties a story to the items near its first item, and goes no
+// A theme ties a story to the items near its first item, and goes no
 // further: Circle's deadline, then a Solana vote near the deadline's
 // second report, then Bitcoin news near that vote, were one story of 147
 // items on Tim's Mac, issue 331. The same holds for a story kept from an
-// earlier Collect: a new item near only its later items starts a story
-// of its own.
-func TestMeaningTiesToAStorysFirstItemAndChainsNoFurther(t *testing.T) {
+// earlier Collect: a new item of its theme near only its later items
+// starts a story of its own. The same news retold, at sameNews or more,
+// still chains, as a key does.
+func TestAThemeTiesToAStorysFirstItemAndTheSameNewsChains(t *testing.T) {
 	t.Parallel()
 	ids := []string{"circle", "again", "solana", "bitcoin"}
 	var items []store.Item
@@ -238,27 +263,73 @@ func TestMeaningTiesToAStorysFirstItemAndChainsNoFurther(t *testing.T) {
 		it.At = day.Add(time.Duration(i) * time.Minute)
 		items = append(items, it)
 	}
-	// circle and again, again and solana, solana and bitcoin.
-	near := func(i, j int) bool { return i-j == 1 || j-i == 1 }
-	br := &store.Brief{Items: items}
-	g := Plan(br, nil, near)
-	Apply(br, g.Joinings)
-	got := map[string]int{}
-	for k, s := range br.Stories {
-		for _, id := range s.Items {
-			got[id] = k
+	// Each item near the next, and nothing else near.
+	inLine := func(at float32) func(i, j int) float32 {
+		return func(i, j int) float32 {
+			if i-j == 1 || j-i == 1 {
+				return at
+			}
+			return 0
 		}
 	}
-	if got["circle"] != got["again"] || got["solana"] == got["circle"] || got["solana"] != got["bitcoin"] {
-		t.Errorf("stories %+v, want circle with again, and solana with bitcoin apart from them", br.Stories)
+	stories := func(br *store.Brief) map[string]int {
+		got := map[string]int{}
+		for k, s := range br.Stories {
+			for _, id := range s.Items {
+				got[id] = k
+			}
+		}
+		return got
+	}
+	br := &store.Brief{Items: items}
+	Apply(br, Plan(br, nil, inLine(meaningTie)).Joinings)
+	if got := stories(br); got["circle"] != got["again"] || got["solana"] == got["circle"] || got["solana"] != got["bitcoin"] {
+		t.Errorf("a theme in a line made %+v, want circle with again, and solana with bitcoin apart from them", br.Stories)
 	}
 
-	// A story kept from before, of circle and again, and a new item near
-	// again alone.
+	// A story kept from before, of circle and again, and a new item of
+	// its theme near again alone.
 	br = &store.Brief{Items: items[:3], Stories: []store.Story{{ID: "s", Items: []string{"circle", "again"}}}}
-	g = Plan(br, nil, near)
-	Apply(br, g.Joinings)
+	Apply(br, Plan(br, nil, inLine(meaningTie)).Joinings)
 	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 2 {
-		t.Errorf("stories %+v, want solana in a story of its own", br.Stories)
+		t.Errorf("a kept story took %+v, want solana in a story of its own", br.Stories)
+	}
+
+	// The same news retold, in a line, the last far from the first.
+	br = &store.Brief{Items: items}
+	Apply(br, Plan(br, nil, inLine(sameNews)).Joinings)
+	if len(br.Stories) != 1 {
+		t.Errorf("the same news in a line made %+v, want one story", br.Stories)
+	}
+}
+
+// The cosines kept are the ones asked, each pair asked once, in either
+// order.
+func TestEachPairsMeaningIsAskedOnce(t *testing.T) {
+	t.Parallel()
+	const n = 7
+	asked := map[[2]int]int{}
+	kept := cosines(n, func(i, j int) float32 {
+		asked[[2]int{i, j}]++
+		return float32(i*10 + j)
+	})
+	for i := range n {
+		for j := range n {
+			want := float32(min(i, j)*10 + max(i, j))
+			if i == j {
+				want = 1
+			}
+			if got := kept(i, j); got != want {
+				t.Errorf("%d and %d: %v, want %v", i, j, got, want)
+			}
+		}
+	}
+	if len(asked) != n*(n-1)/2 {
+		t.Errorf("asked about %d pairs, want %d", len(asked), n*(n-1)/2)
+	}
+	for p, k := range asked {
+		if k != 1 || p[0] >= p[1] {
+			t.Errorf("asked about %v %d times", p, k)
+		}
 	}
 }
