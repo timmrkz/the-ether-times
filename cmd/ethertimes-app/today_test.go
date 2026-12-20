@@ -636,50 +636,75 @@ func TestCollectAfterABriefWentOutShowsTheNewBriefAtOnce(t *testing.T) {
 
 // Collect pressed while an earlier brief is chosen by the arrows brings
 // Today back to the newest, where the collection's work lands, though it
-// opens no brief.
+// opens no brief. At every hour: in the first hour after midnight in
+// Berlin, a newest brief made an hour before the real clock was
+// yesterday's, and the Collect opened another, issue 335.
 func TestCollectOnAnEarlierBriefShowsTheNewest(t *testing.T) {
-	h := held{asked: make(chan struct{}), let: make(chan struct{})}
-	s, _, _, idle := collectingWith(t, h)
-	s.review = &review.Review{Store: s.store.data}
-	s.collecting.changed = s.storiesChanged
-	// Large enough that telling never waits on the test.
-	told := make(chan review.Today, 16)
-	s.tell = emitterFunc(func(name string, data ...any) bool {
-		if name == string(todayEvent) {
-			told <- data[0].(review.Today)
-		}
-		return true
-	})
-	first, err := s.store.data.NewBrief(time.Now().Add(-48*time.Hour), time.Now().Add(-72*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	newest, err := s.store.data.NewBrief(time.Now().Add(-time.Hour), first.Window.To)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shown, err := s.ShowBrief(first.ID); err != nil || shown.Brief != first.ID {
-		t.Fatalf("ShowBrief showed %q, err %v", shown.Brief, err)
-	}
-	for len(told) > 0 {
-		<-told
-	}
+	for _, at := range []time.Time{
+		time.Date(2026, 12, 20, 0, 50, 0, 0, istore.Berlin),
+		time.Date(2026, 12, 20, 13, 0, 0, 0, istore.Berlin),
+	} {
+		t.Run(at.Format("15.04"), func(t *testing.T) {
+			h := held{asked: make(chan struct{}), let: make(chan struct{})}
+			s, _, _, idle := collectingWith(t, h)
+			clockAt(t, s, at)
+			s.review = &review.Review{Store: s.store.data}
+			s.collecting.changed = s.storiesChanged
+			// Large enough that telling never waits on the test.
+			told := make(chan review.Today, 16)
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if name == string(todayEvent) {
+					told <- data[0].(review.Today)
+				}
+				return true
+			})
+			first, err := s.store.data.NewBrief(at.Add(-48*time.Hour), at.Add(-72*time.Hour))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Earlier today, by the store's clock.
+			newest, err := s.store.data.NewBrief(at.Add(-10*time.Minute), first.Window.To)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shown, err := s.ShowBrief(first.ID); err != nil || shown.Brief != first.ID {
+				t.Fatalf("ShowBrief showed %q, err %v", shown.Brief, err)
+			}
+			for len(told) > 0 {
+				<-told
+			}
 
-	s.Collect()
-	<-h.asked
-	select {
-	case now := <-told:
-		if now.Brief != newest.ID || now.Earlier {
-			t.Errorf("Today was told the brief %q, earlier %v, want the newest %q", now.Brief, now.Earlier, newest.ID)
-		}
-	default:
-		t.Error("Today was not told as Collect was pressed")
+			s.Collect()
+			<-h.asked
+			select {
+			case now := <-told:
+				if now.Brief != newest.ID || now.Earlier {
+					t.Errorf("Today was told the brief %q, earlier %v, want the newest %q", now.Brief, now.Earlier, newest.ID)
+				}
+			default:
+				t.Error("Today was not told as Collect was pressed")
+			}
+			if now, _ := s.Today(); now.Brief != newest.ID {
+				t.Errorf("Today shows %q, want the newest %q", now.Brief, newest.ID)
+			}
+			close(h.let)
+			ended(t, s, idle)
+		})
 	}
-	if now, _ := s.Today(); now.Brief != newest.ID {
-		t.Errorf("Today shows %q, want the newest %q", now.Brief, newest.ID)
+}
+
+// clockAt opens the app's store again with a clock that stands at at, and
+// hands it to the collection, so the days of a test come from at and not
+// from the hour the test runs at. The briefs it makes are made from at
+// too.
+func clockAt(t *testing.T, s *EtherTimes, at time.Time) {
+	t.Helper()
+	data, err := istore.Open(s.store.files, s.store.dir, func() time.Time { return at })
+	if err != nil {
+		t.Fatal(err)
 	}
-	close(h.let)
-	ended(t, s, idle)
+	s.store.data = data
+	s.collecting.collector.Store = data
 }
 
 // The arrows and the calendar beside the date show an earlier brief on
