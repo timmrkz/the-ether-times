@@ -72,6 +72,11 @@ var recorded = map[string]string{
 	// dollar and the fields the reader reads.
 	krakenTicker: "kraken-ticker.json",
 	krakenPairs:  "kraken-pairs.json",
+	// Recorded on 20 December 2026, at 11:46 UTC: Binance's last 24
+	// hours of every product, cut to those against USDT that traded in
+	// them, five that no longer trade, ETHBTC and ETHUSDC, and the
+	// fields the reader reads.
+	binanceTicker: "binance-ticker.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
@@ -114,6 +119,16 @@ func answer(address string) (string, bool) {
 		return "coinbase-candles.json", true
 	case strings.HasPrefix(address, krakenTicker+"?pair="):
 		return "kraken-opens.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?") && strings.Contains(address, "&interval=1h&"):
+		// ETH's newest 1000 hours to 20 December 2026 11:00 UTC, given for
+		// every product and span, cut to the time and four prices.
+		return "binance-hours.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?"):
+		// ETH's newest 1000 days to 20 December 2026, the last still open,
+		// given for every product and span, cut the same way.
+		return "binance-days.json", true
+	case strings.HasPrefix(address, binanceAPI+"ticker/tradingDay?"):
+		return "binance-opens.json", true
 	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?"):
 		return "kraken-candles.json", true
 	}

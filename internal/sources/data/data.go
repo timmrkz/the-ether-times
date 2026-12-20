@@ -169,7 +169,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, derive, coinbase, kraken, venues}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, derive, coinbase, kraken, binance, venues}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
