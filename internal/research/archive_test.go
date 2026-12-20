@@ -40,7 +40,7 @@ func TestTheArchiveFindsThePagesInTheQuestionsWords(t *testing.T) {
 		{URL: "https://fees.example/blobs", Title: "Blob fees fall", Text: "Blob fees fell to a year low on Ethereum."},
 		{URL: "https://news.example/google", Title: "Google ends a service",
 			Text: "Google Cloud ends its blockchain node engine, a managed node service, next year."},
-	})))
+	})), nil)
 	if a.Len() != 3 {
 		t.Fatalf("%d pages, want 3", a.Len())
 	}
@@ -66,7 +66,7 @@ func TestTheArchiveHoldsEachLinkOnceAsTheNewestBriefKeptIt(t *testing.T) {
 			{ID: "forgotten"},
 			{URL: "https://empty.example/a", Title: "a"},
 		},
-	)))
+	)), nil)
 	if a.Len() != 1 {
 		t.Fatalf("%d pages, want the one link once", a.Len())
 	}
@@ -84,7 +84,7 @@ func TestTheArchiveLeavesOutWhatSkipSays(t *testing.T) {
 		{URL: "https://a.example/1", Title: "Quicknode nodes nodes"},
 		{URL: "https://a.example/2", Title: "Quicknode nodes"},
 		{URL: "https://a.example/3", Title: "Quicknode"},
-	})))
+	})), nil)
 	got := links(a.Search("Quicknode nodes", 2, func(link string) bool { return link == "https://a.example/1" }))
 	if want := []string{"https://a.example/2", "https://a.example/3"}; !slices.Equal(got, want) {
 		t.Errorf("found %v, want %v", got, want)
@@ -94,23 +94,24 @@ func TestTheArchiveLeavesOutWhatSkipSays(t *testing.T) {
 	}
 }
 
-// The stories a brief ran are in the archive in the words chosen for
-// them, with their research files, whether the brief went out or not:
+// The stories earlier briefs ran are in the archive in the draft each
+// ran in, with their research files, whether the brief went out or not:
 // Tim's note on bopAMM of 19 December 2026 asked whether it is a prop
 // AMM, and the line he wrote about prop AMMs the day before was in a
-// brief Kit refused, so research could not reach it. A story the brief
-// did not run is not in it, and the story researched is never given
-// itself, from any brief.
-func TestTheArchiveHoldsEveryStoryABriefRan(t *testing.T) {
+// brief Kit refused, so research could not reach it. The same story told
+// the day before, a data finding whose ID stays the same, is given too,
+// since it is what readers were told. A story the brief did not run is
+// not in it.
+func TestTheArchiveHoldsTheStoriesEarlierBriefsRan(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	unsent := store.Brief{ID: "2026-12-18", Order: []string{"g", s.ID}, Stories: []store.Story{
 		{ID: "g", Picked: 0, Drafts: []store.Draft{{Headline: "Goliath goes live",
 			Blurb: "Prop AMMs quote their own prices onchain, moving price discovery to Ethereum."}}},
-		{ID: s.ID, Picked: 0, Drafts: []store.Draft{{Headline: "Prop AMMs on devnet", Blurb: "Prop AMMs quote prices."}}},
+		{ID: s.ID, Picked: 0, Drafts: []store.Draft{{Headline: "Devnet 2 starts", Blurb: "Prop AMMs are tested on devnet 2."}}},
 		{ID: "out", Picked: 0, Drafts: []store.Draft{{Headline: "Prop AMMs everywhere", Blurb: "Not run."}}},
 	}}
-	a := ArchiveFrom(slices.Values([]store.Brief{unsent}))
+	a := ArchiveFrom(slices.Values([]store.Brief{unsent}), EarlierFrom(slices.Values([]store.Brief{unsent})))
 	if a.Len() != 2 {
 		t.Fatalf("%d pages, want the two stories the brief ran", a.Len())
 	}
@@ -118,12 +119,27 @@ func TestTheArchiveHoldsEveryStoryABriefRan(t *testing.T) {
 	res := store.Research{}
 	st := newState(&res, s, items, nil)
 	st.search(a)
-	want := "brief:2026-12-18/g"
-	if !st.onFrontier(want) || st.onFrontier("brief:2026-12-18/"+s.ID) {
-		t.Fatalf("frontier %+v, want %s and not the story itself", res.Frontier, want)
+	for _, want := range []string{"brief:2026-12-18/g", "brief:2026-12-18/" + s.ID} {
+		if !st.onFrontier(want) {
+			t.Errorf("frontier %+v, want %s", res.Frontier, want)
+		}
 	}
-	if p := st.items[want]; !strings.Contains(p.Text, "price discovery") {
+	if p := st.items["brief:2026-12-18/g"]; !strings.Contains(p.Text, "price discovery") {
 		t.Errorf("page %+v, want the words the brief ran", p)
+	}
+}
+
+// The brief being worked on gives the archive its items but never its
+// stories: their drafts are the model's, not yet read by Tim, and a fact
+// from one would read as what readers were told already.
+func TestTheOpenBriefGivesNoStories(t *testing.T) {
+	t.Parallel()
+	open := store.Brief{ID: "2026-12-20", Order: []string{"g"}, Stories: []store.Story{
+		{ID: "g", Picked: 0, Drafts: []store.Draft{{Headline: "Goliath goes live", Blurb: "Prop AMMs quote their own prices."}}},
+	}, Items: []store.Item{{URL: "https://goliath.example/launch", Title: "Goliath launches", Text: "Goliath is live."}}}
+	a := ArchiveFrom(slices.Values([]store.Brief{open}), nil)
+	if got := links(a.Search("Goliath prop AMM", 5, nil)); !slices.Equal(got, []string{"https://goliath.example/launch"}) {
+		t.Errorf("found %v, want the open brief's item and none of its stories", got)
 	}
 }
 
@@ -138,7 +154,7 @@ func TestResearchAnswersTheNoteFromTheArchive(t *testing.T) {
 		items,
 		[]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode runs Ethereum nodes",
 			Text: "Quicknode, Alchemy and Infura run Ethereum nodes for teams that do not run their own."}},
-	)))
+	)), nil)
 	var read []string
 	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
@@ -183,7 +199,7 @@ func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
 		items[0].Links = append(items[0].Links, link)
 	}
 	archive := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode adds a service",
-		Text: "Quicknode and Alchemy run Ethereum nodes for teams."}})))
+		Text: "Quicknode and Alchemy run Ethereum nodes for teams."}})), nil)
 	plans := 0
 	m := &model{narrow: keepAll, plan: func(string) string {
 		plans++
@@ -228,7 +244,7 @@ func TestSettingsQuestionsSearchByTheHeadlineOnceARun(t *testing.T) {
 		{URL: "https://other.example/2", Title: "Devnet 3 starts, teams say"},
 		{URL: "https://other.example/3", Title: "Devnet 3 starts late"},
 		{URL: "https://other.example/4", Title: "Validators exit"},
-	})))
+	})), nil)
 	res := store.Research{}
 	st := newState(&res, s, items, []string{"What exactly happened?", "Compared to what?"})
 	if n := st.search(a); n != 2 {
@@ -251,7 +267,7 @@ func TestSettingsQuestionsSearchByTheHeadlineOnceARun(t *testing.T) {
 func TestAnOwnQuestionIsSearchedWithItsGuess(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode adds a service"}})))
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode adds a service"}})), nil)
 	for _, c := range []struct {
 		guess string
 		want  int
@@ -269,7 +285,7 @@ func TestAnOwnQuestionIsSearchedWithItsGuess(t *testing.T) {
 func TestTheArchiveIsAskedOnlyWhenNoLeadIsLeft(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})))
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})), nil)
 	res := store.Research{}
 	st := newState(&res, s, items, []string{"What exactly happened?"})
 	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
@@ -291,7 +307,7 @@ func TestAnArchiveLeadStaysOnAFullFrontier(t *testing.T) {
 	for i := range maxFrontier + 20 {
 		items[0].Links = append(items[0].Links, fmt.Sprintf("https://site%d.example/p", i))
 	}
-	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})))
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})), nil)
 	res := store.Research{}
 	st := newState(&res, s, items, []string{"What exactly happened?"})
 	if n := st.search(a); n != 1 || !st.onFrontier("https://other.example/1") || len(res.Frontier) != maxFrontier {
@@ -329,17 +345,42 @@ func sixtyDays() []store.Brief {
 	return out
 }
 
-// Building the archive of 15,000 items, once a research run.
+// thirtyBriefs is the earlier stories at their most: EarlierBriefs
+// briefs of 12 stories, each a headline, a blurb of 70 words and a
+// research file of 1,200 words, the most a file holds, drawn as
+// sixtyDays draws its words.
+func thirtyBriefs() []Earlier {
+	r := rand.New(rand.NewPCG(3, 4))
+	zipf := rand.NewZipf(r, 1.1, 1, 30_000-1)
+	words := func(n int) string {
+		w := make([]string, n)
+		for i := range w {
+			w[i] = fmt.Sprintf("w%d", zipf.Uint64())
+		}
+		return strings.Join(w, " ")
+	}
+	var out []Earlier
+	for d := range EarlierBriefs {
+		for i := range 12 {
+			out = append(out, Earlier{Brief: fmt.Sprintf("b%d", d), Story: fmt.Sprintf("s%d", i),
+				Headline: words(6), Blurb: words(70), File: words(maxWords)})
+		}
+	}
+	return out
+}
+
+// Building the archive of 15,000 items and the earlier briefs' 360
+// stories, once a research run.
 func BenchmarkArchiveFrom(b *testing.B) {
-	all := sixtyDays()
+	all, earlier := sixtyDays(), thirtyBriefs()
 	for b.Loop() {
-		ArchiveFrom(slices.Values(all))
+		ArchiveFrom(slices.Values(all), earlier)
 	}
 }
 
 // One question searched in it, as each open question is once a run.
 func BenchmarkArchiveSearch(b *testing.B) {
-	a := ArchiveFrom(slices.Values(sixtyDays()))
+	a := ArchiveFrom(slices.Values(sixtyDays()), thirtyBriefs())
 	for b.Loop() {
 		a.Search("Which w12 w311 gain from w4? w2051 and w980 w17 w26 w5003", 2, nil)
 	}

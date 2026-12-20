@@ -23,13 +23,12 @@ type state struct {
 	shown       []string
 	deadAt      map[string]int
 	// headline is the story's, which every search of the archive
-	// holds, and story its ID. own are the links of the story's own
-	// items, which the archive never gives, nor the story itself as a
-	// brief ran it, and searched the questions it was asked for in this
-	// run.
-	headline, story string
-	own             map[string]bool
-	searched        map[int]bool
+	// holds. own are the links of the story's own items, which the
+	// archive never gives, and searched the questions it was asked for
+	// in this run.
+	headline string
+	own      map[string]bool
+	searched map[int]bool
 	// findings are the links of the story's findings, whose numbers
 	// their page is read under, see itemPage.
 	findings map[string]bool
@@ -51,7 +50,7 @@ const maxFrontier = 100
 // of Settings and Tim's note open, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, story: s.ID, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}}
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
@@ -117,9 +116,6 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 // from what they said, not from the web.
 func (st *state) earlier(earlier []Earlier) {
 	for _, e := range earlier {
-		if e.Story == st.story {
-			continue
-		}
 		p := e.page()
 		st.items[p.Link] = p
 		st.lead(store.Lead{Link: p.Link, Why: "what an earlier brief told its readers", Step: 0})
@@ -152,7 +148,7 @@ func (st *state) search(a *Archive) int {
 	if a.Len() == 0 {
 		return 0
 	}
-	skip := func(link string) bool { return st.own[link] || briefOf(link, st.story) || st.read(link) }
+	skip := func(link string) bool { return st.own[link] || st.read(link) }
 	n := 0
 	give := func(query string, questions []int) {
 		for _, p := range a.Search(query, archivePerQuestion, skip) {

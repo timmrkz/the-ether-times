@@ -13,7 +13,7 @@ import (
 )
 
 // Earlier is a story an earlier brief ran on its day: what its readers
-// were told, the wording Tim chose for it and, when it was researched,
+// were told, the draft it ran in and, when it was researched,
 // its research file. The briefs are the record of what was said, as Tim
 // chose on 15 December 2026, and what was in a brief on its day counts
 // as told whether or not it was sent, as he said on 19 December 2026. So
@@ -49,7 +49,7 @@ const EarlierBriefs = 30
 
 // EarlierFrom is the stories of the first EarlierBriefs briefs of briefs
 // that ran any, given newest first, sent or not: each story the brief
-// ran, in its order, in its chosen words, with its research file.
+// ran, in its order, in the draft it ran in, with its research file.
 func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 	var out []Earlier
 	read := 0
@@ -67,8 +67,10 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 	return out
 }
 
-// storiesRan is the stories b ran, in its order, each in the draft Tim
-// chose for it. A story with no draft chosen told nobody anything.
+// storiesRan is the stories b ran, in its order, each in the draft it
+// ran in, see store.Story.Chosen: Tim's pick, his own words for a story
+// of his, or the first draft when he picked none. A story with no draft
+// told nobody anything.
 func storiesRan(b store.Brief) []Earlier {
 	var out []Earlier
 	for _, st := range b.Stories {
@@ -83,13 +85,6 @@ func storiesRan(b store.Brief) []Earlier {
 
 // link is where research keeps e.
 func (e Earlier) link() string { return earlierScheme + e.Brief + "/" + e.Story }
-
-// briefOf says whether link is where research keeps a brief's story of
-// the story id, in any brief, the story's own words that tell research
-// nothing new about it.
-func briefOf(link, id string) bool {
-	return id != "" && strings.HasPrefix(link, earlierScheme) && strings.HasSuffix(link, "/"+id)
-}
 
 // page is e as research reads it.
 func (e Earlier) page() Page {

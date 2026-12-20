@@ -11,8 +11,9 @@ import (
 )
 
 // Archive is the words of every item the app still keeps, in every
-// brief, and of every story a brief ran, sent or not, in the words Tim
-// chose for it with its research file, searched by research for pages
+// brief, and of the stories earlier briefs ran, sent or not, see
+// EarlierFrom, in the draft each ran in with its research file,
+// searched by research for pages
 // no link leads to: the same news told in another brief, what came
 // before, a number or a name an item of another story gave, and what
 // Tim wrote about a thing before. It searches by words, BM25, since news retells
@@ -41,12 +42,14 @@ const (
 	bm25B  = 0.75
 )
 
-// ArchiveFrom is the archive of the items and stories of briefs, given
-// newest first: each link once, as the newest brief that has it kept
-// it. An item whose words Forget took out has no link, so it is not in
-// it. A story is read as research reads an earlier brief's, see
-// Earlier.page.
-func ArchiveFrom(briefs iter.Seq[store.Brief]) *Archive {
+// ArchiveFrom is the archive of the items of briefs, given newest
+// first, and of the earlier briefs' stories: each link once, as the
+// newest brief that has it kept it. An item whose words Forget took out
+// has no link, so it is not in it. A story is read as research reads an
+// earlier brief's, see Earlier.page. Only earlier briefs give stories,
+// as EarlierFrom bounds them, so the brief being worked on, its drafts
+// not yet read by Tim, never tells research what readers were told.
+func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
 	a := &Archive{terms: map[string][]posting{}}
 	seen := map[string]bool{}
 	// counts is one page's words, emptied for the next, so a build of
@@ -77,10 +80,10 @@ func ArchiveFrom(briefs iter.Seq[store.Brief]) *Archive {
 			a.terms[w] = append(a.terms[w], posting{page: at, count: c})
 		}
 	}
+	for _, e := range earlier {
+		add(e.page())
+	}
 	for b := range briefs {
-		for _, e := range storiesRan(b) {
-			add(e.page())
-		}
 		for _, it := range b.Items {
 			add(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links})
 		}

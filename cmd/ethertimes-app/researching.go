@@ -158,7 +158,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	var best []float64
 	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
 	built := time.Now()
-	run.Archive, err = s.archive()
+	run.Archive, err = s.archive(earlier)
 	if err != nil {
 		return review.Today{}, err
 	}
@@ -627,14 +627,15 @@ func (s *EtherTimes) briefsBefore(ids []string, at int) iter.Seq[istore.Brief] {
 	}
 }
 
-// archive is every item the app keeps and every story a brief ran, in
-// every brief, newest first, for research to search, see research.Archive: built for one run.
-func (s *EtherTimes) archive() (*research.Archive, error) {
+// archive is every item the app keeps, in every brief, newest first,
+// and the stories of earlier, the briefs before the run's, for research
+// to search, see research.Archive: built for one run.
+func (s *EtherTimes) archive(earlier []research.Earlier) (*research.Archive, error) {
 	ids, err := s.store.data.Briefs()
 	if err != nil {
 		return nil, err
 	}
-	return research.ArchiveFrom(s.briefsBefore(ids, len(ids))), nil
+	return research.ArchiveFrom(s.briefsBefore(ids, len(ids)), earlier), nil
 }
 
 // researchable refuses research of the story id of brief that nothing
