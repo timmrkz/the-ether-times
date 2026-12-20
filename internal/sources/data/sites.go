@@ -1,6 +1,7 @@
 package data
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -58,14 +59,68 @@ var growthepieKinds = map[string]kind{
 		func(c string) string { return "Weekly revenue of the apps on " + c }),
 }
 
+// growthepieDA is a kind of place of growthepie's data availability: one
+// of its metrics on one layer the layer 2s post their data to, the
+// subject, read from /v1/metrics/data_availability/{layer}/{metric}.json,
+// in the same shape as a chain's, with the page of the metric, which
+// shows every layer. Its floor is its own: Ethereum's blobs cost $664 to
+// $17,177 a week in the six weeks to 20 December 2026, far under a
+// chain's fees, and there is news when that changes.
+func growthepieDA(metric, path, unit, flow string, floor float64, name func(layer string) string) kind {
+	return kind{
+		address: func(layer string) string {
+			return "https://api.growthepie.com/v1/metrics/data_availability/" + url.PathEscape(layer) + "/" + metric + ".json"
+		},
+		page: fixedAddress(growthepiePages + "/data-availability/" + path),
+		name: name, unit: unit, flow: flow, parse: parseGrowthepie, least: floor,
+	}
+}
+
+// growthepieDAKinds is every metric of growthepie's data availability the
+// reader reads, by its key in master.json's da_metrics with da_ before it,
+// so it is never taken for a chain's metric of the same key. The page of
+// each is the path growthepie's own site gives it.
+var growthepieDAKinds = map[string]kind{
+	"da_blob_count": growthepieDA("blob_count", "blob-count", Count, Sum, 1_000,
+		func(l string) string { return "Weekly blobs posted to " + l }),
+	"da_data_posted": growthepieDA("data_posted", "data-posted", GB, Sum, 1,
+		func(l string) string { return "Weekly data posted to " + l }),
+	"da_fees_paid": growthepieDA("fees_paid", "fees-paid", USD, Sum, 100,
+		func(l string) string { return "Weekly fees paid for data on " + l }),
+	"da_fees_per_mbyte": growthepieDA("fees_per_mbyte", "fees-paid-per-megabyte", Price, Mean, 0.0001,
+		func(l string) string { return "Fees paid per MB of data on " + l + ", weekly average" }),
+	"da_blob_producers": growthepieDA("blob_producers", "da-consumers", Count, Mean, 10,
+		func(l string) string { return "Chains posting data to " + l + ", weekly average" }),
+}
+
+// growthepieLayers names the layers of data availability whose name on
+// growthepie says what they are made of rather than what they are, so a
+// finding reads "posted to Ethereum", not "posted to Ethereum Blobs".
+var growthepieLayers = map[string]string{
+	"da_ethereum_blobs":    "Ethereum",
+	"da_ethereum_calldata": "Ethereum's calldata",
+}
+
 // growthepie is growthepie: every fundamental it shows of Ethereum and of
-// each layer 2 it follows, mapped from its master.json.
+// each layer 2 it follows, and of the layers they post their data to,
+// mapped from its master.json.
 var growthepie = site{
 	Address: "https://www.growthepie.com",
 	Name:    "growthepie",
 	Section: "layer2",
-	kinds:   growthepieKinds,
+	kinds:   joined(growthepieKinds, growthepieDAKinds),
 	index:   []index{{address: growthepieMaster, read: growthepieMap}},
+	// 1: the layers of data availability.
+	version: 1,
+}
+
+// joined is the kinds of every map in one.
+func joined(all ...map[string]kind) map[string]kind {
+	out := map[string]kind{}
+	for _, m := range all {
+		maps.Copy(out, m)
+	}
+	return out
 }
 
 // growthepieSums are chains of growthepie that are sums of others, which
@@ -73,12 +128,13 @@ var growthepie = site{
 var growthepieSums = map[string]bool{"all_l2s": true, "multiple": true}
 
 // growthepieMap reads growthepie's master.json: a place for every
-// fundamental the reader reads on every chain that shows it, and as
-// unread the fundamentals it does not read, and the metrics of data
-// availability and of apps.
+// fundamental the reader reads on every chain that shows it, and for
+// every metric of data availability on every layer that shows it, and as
+// unread the fundamentals it does not read and the metrics of apps.
 func growthepieMap(doc []byte) (listed, error) {
 	type entry struct {
-		Name string `json:"name"`
+		Name      string   `json:"name"`
+		Supported []string `json:"supported_chains"`
 	}
 	var v struct {
 		Chains map[string]struct {
@@ -90,6 +146,9 @@ func growthepieMap(doc []byte) (listed, error) {
 			Name      string   `json:"name"`
 			Supported []string `json:"supported_chains"`
 		} `json:"metrics"`
+		Layers map[string]struct {
+			Name string `json:"name"`
+		} `json:"da_layers"`
 		DA   map[string]entry `json:"da_metrics"`
 		Apps map[string]entry `json:"app_metrics"`
 	}
@@ -112,7 +171,19 @@ func growthepieMap(doc []byte) (listed, error) {
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(v.DA)) {
-		out.unread = append(out.unread, "Data availability: "+v.DA[key].Name)
+		metric := v.DA[key]
+		if _, ok := growthepieDAKinds["da_"+key]; !ok {
+			out.unread = append(out.unread, "Data availability: "+metric.Name)
+			continue
+		}
+		for _, id := range metric.Supported {
+			layer, ok := v.Layers[id]
+			if !ok || !slug.MatchString(id) {
+				continue
+			}
+			name := cmp.Or(growthepieLayers[id], layer.Name)
+			out.places = append(out.places, store.Place{Kind: "da_" + key, Subject: id, Name: name})
+		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(v.Apps)) {
 		out.unread = append(out.unread, "Apps: "+v.Apps[key].Name)
