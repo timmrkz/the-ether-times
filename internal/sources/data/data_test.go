@@ -395,7 +395,9 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 	if err != nil || slices.ContainsFunc(got.places, func(p store.Place) bool { return p.Key() == "rent_paid/ethereum" }) {
 		t.Errorf("growthepie's map %v, %v", got.places, err)
 	}
-	if !slices.Contains(got.places, store.Place{Kind: "da_blob_count", Subject: "da_ethereum_blobs", Name: "Ethereum"}) {
+	if !slices.ContainsFunc(got.places, func(p store.Place) bool {
+		return p.Key() == "da_blob_count/da_ethereum_blobs" && p.Name == "Ethereum"
+	}) {
 		t.Errorf("growthepie's map has no place for Ethereum's blobs: %v", got.places)
 	}
 	for _, u := range got.unread {
