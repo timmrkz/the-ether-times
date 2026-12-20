@@ -402,6 +402,9 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s.newReport()
 	// Report a Problem saves into a folder of the test's own, in place
 	// of the Desktop, and Finder is asked to show nothing.
+	//
+	// On the real disk: ReportProblem writes the report with os.WriteFile,
+	// the way the app puts it on the Desktop for Tim to send.
 	made := t.TempDir()
 	s.reportFolder = func() string { return made }
 	s.showReport = func(string) error { return nil }

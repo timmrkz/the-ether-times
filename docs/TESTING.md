@@ -49,8 +49,8 @@ the theme in Settings. `updates.mjs` walks Check and the channels on
 Updates. `report.mjs` walks Report a Problem, from the first words to
 the report made.
 
-Every screen is walked, Sources from `today.mjs`, so a fix to any of
-them comes with a step in its walk.
+Every screen is walked but Acknowledgements, Sources from `today.mjs`,
+so a fix to any of them comes with a step in its walk.
 
 ## The testing skill in this project
 

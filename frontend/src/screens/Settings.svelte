@@ -66,7 +66,7 @@
     try {
       keys = await api.keys();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -131,7 +131,7 @@
     try {
       [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -246,7 +246,7 @@
     try {
       await models.read();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -285,7 +285,7 @@
     try {
       await api.useLanguageModel(name);
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
     await modelsChanged();
     choosing = "";
@@ -328,7 +328,7 @@
       const set = await api.getSettings();
       if (set.asrModel) await api.saveSettings({ asrModel: "" });
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
     await modelsChanged();
   }
@@ -383,7 +383,7 @@
     try {
       appLog = await api.appLog();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -392,7 +392,7 @@
     try {
       appLog = await api.removeAppLog();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -400,7 +400,7 @@
     try {
       await api.showAppLog();
     } catch (err) {
-      problem = errorText(err);
+      problem = sentence(errorText(err));
     }
   }
 
@@ -416,7 +416,7 @@
     try {
       links = await api.linksOpen();
     } catch (err) {
-      linksError = errorText(err);
+      linksError = sentence(errorText(err));
     }
   }
 
@@ -428,7 +428,7 @@
     try {
       links = await api.setLinksOpen(app, folder);
     } catch (err) {
-      linksError = errorText(err);
+      linksError = sentence(errorText(err));
     }
   }
 
@@ -1019,7 +1019,7 @@
             <button
               class="act report"
               disabled={reporting.open}
-              onclick={() => api.reportAbout(t.text).catch((err) => (problem = errorText(err)))}>Report</button
+              onclick={() => api.reportAbout(t.text).catch((err) => (problem = sentence(errorText(err))))}>Report</button
             >
           </div>
         {/each}
