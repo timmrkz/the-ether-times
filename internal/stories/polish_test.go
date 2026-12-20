@@ -213,8 +213,10 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	}
 	b, _ := st.Brief(id)
 	ds := b.Stories[0].Drafts
-	if got := ds[len(ds)-2]; !strings.Contains(got.Blurb, "up from 400k") || got.Unstated != "400k" {
-		t.Errorf("kept %q marked %q, want the first polish with 400k marked", got.Blurb, got.Unstated)
+	// 400k made up by the polish, 570k marked on the draft under his
+	// card and kept by the polish.
+	if got := ds[len(ds)-2]; !strings.Contains(got.Blurb, "up from 400k") || got.Unstated != "400k\n570k" {
+		t.Errorf("kept %q marked %q, want the first polish with 400k and 570k marked", got.Blurb, got.Unstated)
 	}
 	if kept := ds[len(ds)-1]; !kept.Kept || kept.Unstated != "570k" {
 		t.Errorf("his card's draft is %+v, want it kept with its marks", kept)

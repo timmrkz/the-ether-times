@@ -65,7 +65,7 @@ func PolishAsk(mine store.Draft, style string) Ask {
 	words := len(strings.Fields(mine.Blurb))
 	var user strings.Builder
 	fmt.Fprintf(&user, "Tim's headline: %s\n\nTim's blurb:\n%s\n\n", cut(oneLine(mine.Headline), headlineMost), cut(strings.TrimSpace(mine.Blurb), polishMost))
-	fmt.Fprintf(&user, "The polished blurb has about %d words, as his has, and never more than %d.\n", words, words+words/10+1)
+	fmt.Fprintf(&user, "The polished blurb has at most %d words, as his has, and fewer once repeats are cut.\n", words)
 	return Ask{System: system, User: user.String(), Schema: polishSchema, MaxTokens: polishMost/3 + headlineMost/3 + 40, Think: polishThink}
 }
 
@@ -162,9 +162,6 @@ var ErrNoOwnWording = errors.New("the story's picked card is not your own wordin
 // numbers it states that his words do not are marked on its card, see
 // store.Draft's Unstated, counted in Result.Made.
 func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, error) {
-	if e.Model == nil {
-		return 0, Result{}, ErrNoModel
-	}
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return 0, Result{}, err
@@ -180,6 +177,9 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	}
 	if !Polishes(*s) {
 		return 0, Result{}, ErrNoOwnWording
+	}
+	if e.Model == nil {
+		return 0, Result{}, ErrNoModel
 	}
 	mine := *s.HandEdit
 	first := PolishAsk(mine, e.settings().style)
@@ -227,7 +227,18 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	if len(lostFigures(mine, *got)) > 0 {
 		r.Thin++
 	}
-	if got.Unstated = unstatedRule(mine.Headline + "\n" + mine.Blurb)(*got); got.Unstated != "" {
+	// Marked: what it states that his words do not, and what stays of
+	// the numbers marked on the drafts of his card's round, his own and
+	// those he dragged sentences from, see store.Story.MarksOn.
+	marks := lines(unstatedRule(mine.Headline + "\n" + mine.Blurb)(*got))
+	if s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
+		for _, n := range lines(s.MarksOn(got.Headline+"\n"+got.Blurb, s.Drafts[*s.EditOf].Round)) {
+			if !slices.Contains(marks, n) {
+				marks = append(marks, n)
+			}
+		}
+	}
+	if got.Unstated = strings.Join(marks, "\n"); got.Unstated != "" {
 		r.Made++
 	}
 	drafts := []store.Draft{*got}
@@ -241,9 +252,18 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	return round, r, err
 }
 
-// polishAsked is what a polish's round says was asked of it, which the
-// log keeps with the act, see review.Polished.
+// polishAsked is what a polish's round says was asked of it, so the
+// round is told from Tim's: Asked is never shown on a card of a polish,
+// which stands on its own.
 const polishAsked = "polish"
+
+// lines is text cut at its line breaks, none for "".
+func lines(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
 
 // Polishes says Draft on s polishes Tim's own wording: his wording is
 // the card picked, and it holds words he took from another draft of the

@@ -1099,6 +1099,9 @@ export interface StoryView extends StoryRow {
   items: StoryItem[];
   // Its drafts as cards, Tim's own wording first.
   cards: DraftCard[];
+  // Draft polishes Tim's own card, which holds a sentence of another
+  // draft, rather than writing new drafts, so its button says Polish.
+  polishes: boolean;
   // The checks of a story in the brief that failed or have not run yet.
   checks: Finding[];
   // The links of the note that could not be read for the drafts shown,

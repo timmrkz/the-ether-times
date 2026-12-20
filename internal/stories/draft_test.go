@@ -131,6 +131,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		two := 2
 		b.Stories[0].HandEdit, b.Stories[0].EditOf, b.Stories[0].Mine, b.Stories[0].Picked = &mine, &two, true, 2
+		b.Stories[0].Drafts[2].Unstated = "$9 billion"
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -163,6 +164,11 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}
 	if got := strings.Join(round1, "|"); got != "Fork day 1|Fork day 2|Fork date set 3 kept|Fork day 3" || s.Drafts[4].Asked != "shorter" {
 		t.Errorf("the redraft's round is %s, want three new drafts and the one under Tim's card third", got)
+	}
+	// The draft under his card keeps its marks, so his card does, issue
+	// 363.
+	if s.Drafts[6].Unstated != "$9 billion" {
+		t.Errorf("the draft under his card carried %q into the redraft, want its mark", s.Drafts[6].Unstated)
 	}
 	if s.HandEdit == nil || *s.HandEdit != mine || !s.Mine || s.Picked != 2 || s.Round != 0 || *s.EditOf != 2 {
 		t.Errorf("Tim's own changed: %+v, mine %v, picked %d, round %d", s.HandEdit, s.Mine, s.Picked, s.Round)

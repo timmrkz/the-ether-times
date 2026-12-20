@@ -30,6 +30,9 @@ const (
 	ActMove      = "move"
 	ActHandEdit  = "hand_edit"
 	ActRedraft   = "redraft"
+	// ActPolish shows a polish of Tim's own wording and picks it, see
+	// stories.Polish. It has no note: the polish reads none.
+	ActPolish = "polish"
 	ActVariant   = "variant"
 	ActNote      = "note"
 	ActPullIn    = "pull_in"

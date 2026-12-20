@@ -1098,7 +1098,7 @@ func noteLogged(done []store.Decision, id string) string {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActPolish, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
 		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActWork:
 		return true
 	}

@@ -494,8 +494,9 @@ func TestAPolishGoesInBesideYourCard(t *testing.T) {
 		t.Errorf("the polish did not go into the brief")
 	}
 	all := acts(t, r)
-	if last := all[len(all)-1]; last.Act != store.ActRedraft || last.Note != "polish" {
-		t.Errorf("the polish logged %s %q, want a redraft asked as polish", last.Act, last.Note)
+	// An act of its own, with no note: the note field holds Tim's words.
+	if last := all[len(all)-1]; last.Act != store.ActPolish || last.Note != "" {
+		t.Errorf("the polish logged %s %q, want a polish with no note", last.Act, last.Note)
 	}
 	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
@@ -511,6 +512,61 @@ func TestAPolishGoesInBesideYourCard(t *testing.T) {
 	}
 	if got, want := cards(), "2:2:Polished picked, -1:3:Mine edited"; got != want {
 		t.Errorf("the polish redone, cards %s, want %s", got, want)
+	}
+}
+
+// A polish lands picked even when Tim picked a draft of the model's
+// while it ran: he asked for the polish, and Z takes it back to that
+// pick.
+func TestAPolishLandsPickedOverAPickMadeMeanwhile(t *testing.T) {
+	t.Parallel()
+	s := picked("a", "protocol")
+	one := 1
+	s.Drafts = []store.Draft{
+		{Headline: "One", Blurb: "The first draft."},
+		{Headline: "Two", Blurb: "The second draft."},
+		{Headline: "Polished", Blurb: "The first and the second, as one.", Round: 1, Asked: "polish"},
+		{Headline: "Two", Blurb: "The second draft.", Round: 1, Asked: "polish", Kept: true},
+	}
+	s.HandEdit, s.EditOf = &store.Draft{Headline: "Mine", Blurb: "The second draft. The first draft."}, &one
+	r, brief := briefOf(t, s)
+	// Picked while the polish ran.
+	if err := r.Pick(brief, "a", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Polished(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if chosen(t, r, brief, "a") != "Polished" {
+		t.Errorf("the polish is not in the brief, %s is", chosen(t, r, brief, "a"))
+	}
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+		t.Fatalf("undo %v %v", ok, err)
+	}
+	if chosen(t, r, brief, "a") != "One" {
+		t.Errorf("undone, the brief has %s, want the draft picked meanwhile", chosen(t, r, brief, "a"))
+	}
+}
+
+// Tim's card marks the numbers no source states of every draft of its
+// round it still says: of the draft he typed into and of a sentence he
+// dragged in from another, see store.Story.MarksOn. A number he took
+// out is no longer marked.
+func TestYourCardMarksNumbersOfSentencesDraggedIn(t *testing.T) {
+	t.Parallel()
+	one := 1
+	s := &store.Story{
+		Drafts: []store.Draft{
+			{Headline: "Aztec busy", Blurb: "It hit 40,000 a day. TVL rose to $1.2 billion.", Unstated: "40,000\n$1.2 billion"},
+			{Headline: "Aztec quiet", Blurb: "A record 32,820, up 9 %.", Unstated: "9 %"},
+		},
+		HandEdit: &store.Draft{Headline: "Mine", Blurb: "A record 32,820. TVL rose to $1.2 billion."},
+		EditOf:   &one,
+		Mine:     true,
+	}
+	c := Cards(s)
+	if len(c) != 2 || c[1].N != -1 || !slices.Equal(c[1].Unstated, []string{"$1.2 billion"}) {
+		t.Errorf("cards %+v, want his card marking the $1.2 billion dragged in, not the 9 %% he took out", c)
 	}
 }
 

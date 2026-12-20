@@ -92,15 +92,19 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	}()
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
-	if s.polishes(brief, id) {
-		theLog.line(zerolog.InfoLevel, "today").Msg("a polish starts")
-		round, took, err := e.Polish(ctx, brief, id)
-		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("the polish's asks ended")
+	// Polish reads the story itself and says when it is not one to
+	// polish, so the brief is read once to choose, see stories.Polishes.
+	round, took, err := e.Polish(ctx, brief, id)
+	if !errors.Is(err, stories.ErrNoOwnWording) {
+		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("a polish's asks ended")
 		if err != nil && stopped(ctx) {
 			return s.stoppedToday()
 		}
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the polish failed")
+			if errors.Is(err, stories.ErrNoFit) {
+				return review.Today{}, errors.New("the language model's polish did not keep to the rules. Your card stays as it was. Try Draft again")
+			}
 			return review.Today{}, err
 		}
 		drafted = true
@@ -127,22 +131,6 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	}
 	drafted = true
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
-}
-
-// polishes says Draft on the story id of brief polishes Tim's own
-// wording, the card picked, see stories.Polishes. A brief or story that
-// cannot be read drafts as before, which says why.
-func (s *EtherTimes) polishes(brief, id string) bool {
-	b, err := s.store.data.Brief(brief)
-	if err != nil {
-		return false
-	}
-	for _, st := range b.Stories {
-		if st.ID == id {
-			return stories.Polishes(st)
-		}
-	}
-	return false
 }
 
 // Drafting is how far Draft has come on a story, from 0 to 1, what its

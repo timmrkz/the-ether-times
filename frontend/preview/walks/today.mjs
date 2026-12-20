@@ -1536,8 +1536,11 @@ try {
     "the sentence dragged again was put in twice",
   );
 
-  say("R on your card with a sentence of another draft in it polishes your card alone, as Tim asked on 20 December 2026: the polish is picked, your card stays beside it, and Z takes the polish back, then the story's place");
+  say("R on your card with a sentence of another draft in it polishes your card alone, as Tim asked on 20 December 2026, and its button says Polish: the polish is picked, your card stays beside it, and Z takes the polish back, then the story's place");
   const mineBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  // The button says what it will do.
+  const drafts = () => page.evaluate(() => [...document.querySelectorAll(".pane .head button .word")].map((w) => w.textContent.trim()).filter((w) => /^(Draft|Polish)/.test(w)).join());
+  await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Polish"));
   const draftsWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "Redraft").length);
   await press("r");
   await until((n) => window.__calls.filter((c) => c.name === "Redraft").length > n, draftsWas);
@@ -1545,6 +1548,8 @@ try {
   await settled();
   const polishCards = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   expect(polishCards === "Draft 1,Yours", `after R the cards are ${polishCards}, want the polish and your card`);
+  // With the polish picked, R writes new drafts again, and says Draft.
+  expect((await drafts()) === "Draft", `with the polish picked the button says ${await drafts()}`);
   expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "the polish is not of your blurb");
   expect(
     (await page.evaluate(() => document.querySelector(".pane .card:not(.on) .blurb").textContent)) === mineBlurb,
@@ -1554,6 +1559,7 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Polished: ")));
   expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "Z did not bring back your card as it was");
+  expect((await drafts()) === "Polish", `your card back, the button says ${await drafts()}`);
   // Its place among the stories worked on.
   await press("z");
   await press("z");

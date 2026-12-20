@@ -62,6 +62,9 @@
   const story = $derived(today.story?.id === id ? today.story : null);
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
+  // With a sentence of another draft in Tim's own card, Draft polishes
+  // that card alone, and says so, see stories.Polishes.
+  const polishes = $derived(!!story?.polishes);
   const redrafting = $derived(today.redrafting.includes(id));
   const researching = $derived(today.researching.includes(id));
   // Tim stopped its Research or Draft, which has not ended yet.
@@ -356,7 +359,7 @@
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
     <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
-      ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
+      ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : polishes ? "Polishing" : "Drafting") : polishes ? "Polish" : "Draft"}</span><Rule
         on={redrafting}
         fraction={today.draftDone(id)}
       /></button

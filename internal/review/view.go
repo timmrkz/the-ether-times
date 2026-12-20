@@ -389,6 +389,9 @@ type Story struct {
 	Items []Item `json:"items"`
 	// Cards are its drafts as the pane shows them, see Cards.
 	Cards []Card `json:"cards"`
+	// Polishes says Draft polishes Tim's own card rather than writing new
+	// drafts, see stories.Polishes, so its button says Polish.
+	Polishes bool `json:"polishes"`
 	// Checks are the checks of a story in the brief that failed or have
 	// not run yet, shown in its pane, where the story is, rather than
 	// over the email, see the spec's Checks before publishing.
@@ -486,7 +489,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
+	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

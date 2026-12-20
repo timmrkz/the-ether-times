@@ -106,11 +106,13 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 // to the Original. Like Draft, the polish landing puts the story under
 // those finished since it began, see landed.
 func (r *Review) Polished(brief, id string, round int) error {
-	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.act(brief, id, ptr(store.ActPolish), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before, after, err := shown(s, round)
 		if err != nil {
 			return before, after, err
 		}
+		// The polish is picked even when Tim picked another card while
+		// it ran: he asked for it.
 		for i, d := range s.Drafts {
 			if d.Round == round && !d.Kept {
 				s.Picked = i
@@ -121,7 +123,7 @@ func (r *Review) Polished(brief, id string, round int) error {
 		after.Picked, after.Mine = ptr(s.Picked), ptr(s.Mine)
 		landed(b, s, &before, &after)
 		return before, after, nil
-	}, "polish")
+	}, "")
 }
 
 // Researched keeps what research found of a story, before the drafts it
@@ -344,9 +346,10 @@ type Card struct {
 	Asked string `json:"asked"`
 	// Unstated are the numbers of the model's draft no source states,
 	// as it writes them, which the card marks, see store.Draft. Tim's
-	// words typed into a draft keep its numbers, so those he has not
-	// taken out yet stay marked as he edits, and a card of his words
-	// alone has none.
+	// words typed into a draft, or sentences dragged into it from
+	// another, keep the marks of the round's drafts they still say, so
+	// those he has not taken out yet stay marked as he edits, see
+	// store.Story.MarksOn, and a card of his words alone has none.
 	Unstated []string `json:"unstated"`
 }
 
@@ -366,7 +369,7 @@ func Cards(s *store.Story) []Card {
 	for _, i := range shown {
 		d := s.Drafts[i]
 		if in && i == *s.EditOf && (s.Mine || s.Picked != i) {
-			out = append(out, Card{N: -1, At: i, Edited: true, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Asked: d.Asked, Unstated: lines(d.Unstated)})
+			out = append(out, Card{N: -1, At: i, Edited: true, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(s.HandEdit.Headline+"\n"+s.HandEdit.Blurb, d.Round))})
 			continue
 		}
 		out = append(out, Card{N: i, At: i, Edited: in && i == *s.EditOf, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked, Unstated: lines(d.Unstated)})
