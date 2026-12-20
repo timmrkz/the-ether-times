@@ -72,8 +72,8 @@ type Result struct {
 	// CoreMisses is how often a round's core named a number its sources
 	// do not state, or a data story's core left its change out, Thin how
 	// many drafts kept left a number of the core out, and Made how many
-	// were left out for telling a number the core made up, see coreRule,
-	// carries and tells.
+	// tell a number no source states, which their cards mark, see
+	// coreRule, carries and unstatedRule.
 	CoreMisses int `json:"core_misses"`
 	Thin       int `json:"thin"`
 	Made       int `json:"made"`

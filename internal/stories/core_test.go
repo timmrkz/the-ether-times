@@ -67,17 +67,17 @@ func TestACoreIsHeldToTheSources(t *testing.T) {
 		{[]string{"Aztec hit 40,000 transactions a day"}, true},
 		{[]string{"A record of 32,820 a day", "up 60 % in a week"}, true},
 	} {
-		if got, _ := news(c.core); (got != "") != c.miss {
+		if got := news(c.core); (got != "") != c.miss {
 			t.Errorf("core %q misses %q, want a miss %v", c.core, got, c.miss)
 		}
 	}
-	if got, made := news([]string{"Aztec hit 40,000 transactions a day"}); len(made) != 1 || made[0].value != 40000 || !strings.Contains(got, "40000") || !strings.Contains(got, "Name a core the sources state") {
+	if got := news([]string{"Aztec hit 40,000 transactions a day"}); !strings.Contains(got, "40000") || !strings.Contains(got, "Name a core the sources state") {
 		t.Errorf("the miss does not name the number or ask again: %q", got)
 	}
 	// A record states no per cent, so its core needs none, as
 	// Finding.text in internal/sources/data writes it.
 	record := "Daily transactions on Aztec at a record 32,820. Daily transactions on Aztec were 32,820 on 18 December 2026. Its record: 32,820."
-	if got, _ := coreRule(record, []string{record})([]string{"Aztec's daily transactions hit a record 32,820"}); got != "" {
+	if got := coreRule(record, []string{record})([]string{"Aztec's daily transactions hit a record 32,820"}); got != "" {
 		t.Errorf("a record's core misses %q", got)
 	}
 	finding := "Value secured by Unichain up 24 % in a week. Value secured by Unichain was $122 million on 13 December 2026. A week before: $98.4 million, +24 %."
@@ -91,7 +91,7 @@ func TestACoreIsHeldToTheSources(t *testing.T) {
 		{[]string{"Value secured by Unichain rose 24 % in a week"}, true},
 		{[]string{"Unichain holds $122 million"}, true},
 	} {
-		if got, _ := data(c.core); (got != "") != c.miss {
+		if got := data(c.core); (got != "") != c.miss {
 			t.Errorf("data core %q misses %q, want a miss %v", c.core, got, c.miss)
 		}
 	}
@@ -185,10 +185,10 @@ func TestACoreIsNotHeldToTimsBlurbs(t *testing.T) {
 	if a.core == nil {
 		t.Fatal("a drafting has no core rule")
 	}
-	if miss, _ := a.core([]string{"Aztec beat Scroll's 30,000 with 32,820"}); miss != "" {
+	if miss := a.core([]string{"Aztec beat Scroll's 30,000 with 32,820"}); miss != "" {
 		t.Errorf("a core of the items and the note misses %q", miss)
 	}
-	if miss, _ := a.core([]string{"Lido holds 9 million ETH"}); miss == "" {
+	if miss := a.core([]string{"Lido holds 9 million ETH"}); miss == "" {
 		t.Error("a core of Tim's blurbs of another story misses nothing")
 	}
 }
@@ -201,10 +201,10 @@ func FuzzAmounts(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, text string) {
 		got := amounts(text)
-		_, _ = coreRule(text, []string{text})(strings.Split(text, "\n"))
-		_ = tells(store.Draft{Blurb: text}, got)
+		_ = coreRule(text, []string{text})(strings.Split(text, "\n"))
+		_ = unstatedRule(text)(store.Draft{Headline: text, Blurb: text})
 		_ = carries(store.Draft{Blurb: text}, got)
-		_ = coreSaid(strings.Split(text, "\n"), true)
+		_ = coreSaid(strings.Split(text, "\n"))
 	})
 }
 
@@ -217,7 +217,7 @@ func BenchmarkCoreOfARound(b *testing.B) {
 	d := store.Draft{Headline: "Aztec sets a record", Blurb: distinctWords("w", 30) + " It hit 32,820 a day, up 47 % in a week, on-chain."}
 	house := parseHouseWords(store.DefaultHouseWords)
 	for b.Loop() {
-		_, _ = coreRule(from, []string{from[:400]})(core)
+		_ = coreRule(from, []string{from[:400]})(core)
 		need := coreAmountsOf(core)
 		for range 8 {
 			_ = carries(d, need)
@@ -226,15 +226,15 @@ func BenchmarkCoreOfARound(b *testing.B) {
 	}
 }
 
-// A draft that tells a number the core made up, one no source states, is
-// a wrong fact, so it is left out and never stands in, even for a place
-// nothing else fills: a place empty is better than a number wrong. A copy
-// of a draft of the round counts as a copy, never as a made-up number.
-func TestADraftOfAMadeUpNumberIsNeverShown(t *testing.T) {
+// A draft that tells a number no source states is kept, and the number
+// is marked on it as it writes it, so Tim takes the rest and leaves the
+// number, as he asked on 20 December 2026. A number the sources state in
+// other words, 32.8k for 32,820, is no mark, and a copy is still a copy.
+func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 	t.Parallel()
-	own := distinctWords("b", 34) + " A record 32,820 a day."
+	own := distinctWords("b", 34) + " A record 32.8k a day."
 	answer := `{"aim":"Tell it.","core":["Aztec hit 40,000 transactions a day"],"drafts":[` +
-		coreDraft("Aztec hits 40,000", "a", "It hit 40,000 a day.") + `,` +
+		coreDraft("Aztec hits 40,000", "a", "It hit 40,000 a day, worth $1.2 billion.") + `,` +
 		fmt.Sprintf(`{"headline":"Aztec busy","blurb":%q}`, own) + `,` +
 		fmt.Sprintf(`{"headline":"Aztec busy again","blurb":%q}`, own) + `]}`
 	asks := 0
@@ -245,17 +245,16 @@ func TestADraftOfAMadeUpNumberIsNeverShown(t *testing.T) {
 	s := store.Story{ID: "s", Items: []string{"i"}}
 	items := map[string]store.Item{"i": {ID: "i", URL: "https://aztec.example/stats", Kind: "post", Text: "Aztec's daily transactions hit a record 32,820 on 18 December."}}
 	r := &Result{}
-	drafts, err := e.round(context.Background(), settings{words: 40}, 3, r, nil, func(angles []Angle) Ask {
+	drafts, err := e.round(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC), items, nil, "", nil)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, d := range drafts {
-		got = append(got, d.Headline)
+	if len(drafts) != 2 || drafts[0].Headline != "Aztec hits 40,000" || drafts[1].Headline != "Aztec busy" || asks != 1 {
+		t.Fatalf("the round is %+v after %d asks, want the draft of the made-up number kept beside the other, in one ask", drafts, asks)
 	}
-	if strings.Join(got, "|") != "Aztec busy" || r.Made != asks || r.Copies != asks || r.CoreMisses != asks || asks < 2 {
-		t.Errorf("the round is %v after %d asks, %d made, %d copies, %d core misses, want only the draft of the sources' number, the made-up one and the copy never", got, asks, r.Made, r.Copies, r.CoreMisses)
+	if drafts[0].Unstated != "40,000\n$1.2 billion" || drafts[1].Unstated != "" || r.Made != 1 || r.CoreMisses != 1 || r.Copies != 1 {
+		t.Errorf("marks %q and %q, %d made, %d core misses, %d copies, want 40,000 and $1.2 billion marked once each on the first alone", drafts[0].Unstated, drafts[1].Unstated, r.Made, r.CoreMisses, r.Copies)
 	}
 }

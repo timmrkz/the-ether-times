@@ -404,7 +404,7 @@ function findStart() {
 // Today, the way internal/review tells it: stories in the brief, queued
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
-type StubDraft = { headline: string; blurb: string; asked: string };
+type StubDraft = { headline: string; blurb: string; asked: string; unstated?: string[] };
 type StubStory = {
   id: string;
   headline: string;
@@ -468,7 +468,8 @@ function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
   const words = headline.split(" ");
   return [
     { headline: words.slice(0, 3).join(" "), blurb: `${headline}. Node operators should read the release notes before the date set for mainnet, since the change needs every client upgraded.`, asked },
-    { headline: words.slice(-3).join(" "), blurb: `${headline}, and the teams behind it say what changes for those who run nodes and what stays as it is.`, asked },
+    // A number no source states, which the card marks, see lib/unstated.ts.
+    { headline: words.slice(-3).join(" "), blurb: `${headline}, and the teams behind it say what changes for those who run nodes. About 4,200 validators have upgraded so far.`, asked, unstated: ["4,200"] },
     { headline: words.slice(1, 4).join(" "), blurb: `What it is: ${headline.toLowerCase()}. How it works is in the post, with the dates for the testnets.`, asked },
     { headline: words.slice(0, 2).join(" "), blurb: `${headline}. Short, and with the one date that matters.`, asked },
   ];
@@ -556,12 +557,12 @@ function stubItems(s: StubStory) {
 function stubCards(s: StubStory) {
   const cards = [];
   const at = s.own && s.ownOf !== undefined && s.ownOf < s.drafts.length ? s.ownOf : -1;
-  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, seconds: stubWords(s.own), picked: s.mine });
+  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, unstated: [], seconds: stubWords(s.own), picked: s.mine });
   s.drafts.forEach((d, n) => {
     if (s.own && n === at && (s.mine || s.picked !== n)) {
-      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, seconds: stubWords(s.own), picked: s.mine });
+      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, unstated: d.unstated ?? [], seconds: stubWords(s.own), picked: s.mine });
     } else {
-      cards.push({ n, at: n, edited: n === at, ...d, seconds: stubWords(d), picked: !s.mine && s.picked === n });
+      cards.push({ n, at: n, edited: n === at, ...d, unstated: d.unstated ?? [], seconds: stubWords(d), picked: !s.mine && s.picked === n });
     }
   });
   return cards;

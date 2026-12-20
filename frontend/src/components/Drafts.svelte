@@ -5,6 +5,7 @@
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
+  import { unstated } from "../lib/unstated";
 
   // The drafts of a story as cards, two side by side, as the spec's Story
   // and the mockup's story pane draw them, or one under the other in a
@@ -26,6 +27,9 @@
   // foot. How far the work has come is said once, on the button that
   // started it. The headline over them goes when the drafts come, since
   // each draft has its own.
+  //
+  // A number of a model's draft that no source states is in red, on
+  // every card, picked or not, see lib/unstated.ts.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
@@ -186,6 +190,7 @@
           spellcheck="true"
           bind:this={headline}
           use:text={c.headline}
+          use:unstated={{ numbers: c.unstated, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
         ></span>
@@ -199,12 +204,13 @@
           spellcheck="true"
           bind:this={blurb}
           use:text={c.blurb}
+          use:unstated={{ numbers: c.unstated, text: c.blurb }}
           oninput={changed}
           onkeydown={(e) => key(e, "blurb")}
         ></span>
       {:else}
-        <span class="headline">{c.headline}</span>
-        <span class="blurb">{c.blurb}</span>
+        <span class="headline" use:unstated={{ numbers: c.unstated, text: c.headline }}>{c.headline}</span>
+        <span class="blurb" use:unstated={{ numbers: c.unstated, text: c.blurb }}>{c.blurb}</span>
       {/if}
     </div>
   {/each}

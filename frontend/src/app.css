@@ -1097,6 +1097,13 @@ mark {
   color: var(--on-found);
 }
 
+/* A number of a model's draft that no source states, in the red of
+   what went wrong, see lib/unstated.ts. Red, since the yellow above is
+   what a search found. */
+::highlight(unstated) {
+  color: var(--err);
+}
+
 /* What explains an area waits until the pointer is on that area. The area
    is .asks, the mark in it is .ask, and .corner puts the mark in its top
    right corner. One mark explains one thing, where that thing is. */

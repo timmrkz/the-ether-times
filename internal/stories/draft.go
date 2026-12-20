@@ -387,7 +387,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings)}
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -429,7 +429,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings)}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -1041,18 +1041,16 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		asked  int
 		echo   []string
 		echoes []store.Draft
-		// core is the round's core once one passed coreRule, miss what
-		// the last one named missed, and made the amounts a core named
-		// that no source states. A draft that leaves a number of the core
-		// out is kept and counted, never asked for again: Tim, 20
-		// December 2026, "if facts are missing, well, that's unfortunate,
-		// but it's better than just having the wrong facts". A draft that
-		// tells one of made is a wrong fact, left out like a draft that
-		// breaks a rule, and never stands in.
-		core  []string
-		miss  string
-		made  []amount
-		wrong bool
+		// core is the round's core once one passed coreRule, and miss
+		// what the last one named missed. A draft that leaves a number
+		// of the core out is kept and counted, never asked for again:
+		// Tim, 20 December 2026, "if facts are missing, well, that's
+		// unfortunate, but it's better than just having the wrong
+		// facts". A number no source states is marked on the draft's
+		// card, see unstatedRule, and the draft kept.
+		core []string
+		miss string
+		mark func(d store.Draft) string
 	)
 	for range draftAsks {
 		if len(drafts) >= want {
@@ -1077,13 +1075,16 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 		switch {
 		case core != nil:
-			a = a.add(coreSaid(core, wrong))
+			a = a.add(coreSaid(core))
 		case miss != "":
 			a = a.add(miss)
 		}
 		// Fitted here, the one door a drafting goes through, once its
 		// thinking and what an ask again adds are known.
 		a = fit(a)
+		if mark == nil {
+			mark = a.unstated
+		}
 		text, err := e.Model(ctx, a)
 		if err != nil {
 			return nil, err
@@ -1095,14 +1096,10 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			continue
 		}
 		if core == nil && a.core != nil && len(named) > 0 {
-			var unstated []amount
-			if miss, unstated = a.core(named); miss == "" {
+			if miss = a.core(named); miss == "" {
 				core = named
 			} else {
-				// A core that names a number no source states marks the
-				// drafts that tell it, a number made up.
 				r.CoreMisses++
-				made = append(made, unstated...)
 			}
 		}
 		need := coreAmountsOf(core)
@@ -1117,9 +1114,6 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			case echoing(d, drafts, &echo):
 				echoes = append(echoes, d)
 				r.Echoes++
-			case tells(d, made):
-				wrong = true
-				r.Made++
 			default:
 				if !carries(d, need) {
 					r.Thin++
@@ -1145,5 +1139,16 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)
 	}
-	return drafts[:min(len(drafts), want)], nil
+	drafts = drafts[:min(len(drafts), want)]
+	if mark != nil {
+		for i := len(start); i < len(drafts); i++ {
+			if drafts[i].Kept {
+				continue
+			}
+			if drafts[i].Unstated = mark(drafts[i]); drafts[i].Unstated != "" {
+				r.Made++
+			}
+		}
+	}
+	return drafts, nil
 }

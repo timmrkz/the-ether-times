@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -60,6 +61,22 @@ var sizes = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "
 // something, the 8483 of EIP-8483, the 6 of v6 or the 2 of L2, is none.
 func amounts(text string) []amount {
 	var out []amount
+	for _, f := range amountsIn(text) {
+		out = append(out, f.amount)
+	}
+	return out
+}
+
+// written is an amount and the words text writes it in, its sign of
+// money, its digits and its unit, which a card marks, see unstatedRule.
+type written struct {
+	amount
+	text string
+}
+
+// amountsIn is amounts with the words each is written in.
+func amountsIn(text string) []written {
+	var out []written
 	for _, m := range amountPattern.FindAllStringSubmatchIndex(text, -1) {
 		start := m[0]
 		if m[2] >= 0 {
@@ -90,7 +107,7 @@ func amounts(text string) []amount {
 		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}
-		out = append(out, a)
+		out = append(out, written{a, strings.TrimRight(text[m[0]:m[1]], " ")})
 	}
 	return out
 }
@@ -130,15 +147,14 @@ func holds(pool []amount, x amount) bool {
 
 // coreRule is how a round's core is held to the sources the drafting
 // reads, from, and, for a data story, to its findings: it says what the
-// core misses, "" when it misses nothing, and the amounts of the core no
-// source states, which no draft may tell, see roundFrom. Every amount
+// core misses, "" when it misses nothing. Every amount
 // of the core is one the sources state, and a data story's core holds
 // the change its findings state, a per cent, where they state one, and
 // a number of a finding it compares with, its value, what it was before
 // or its record, so no draft tells the move without what it moved from.
 // A record or a milestone states no per cent, so its core needs none.
 // An answer with no core misses nothing: a stand-in model writes none.
-func coreRule(from string, findings []string) func(core []string) (string, []amount) {
+func coreRule(from string, findings []string) func(core []string) string {
 	pool := amounts(from)
 	var changes, values []amount
 	for _, f := range findings {
@@ -150,9 +166,9 @@ func coreRule(from string, findings []string) func(core []string) (string, []amo
 			}
 		}
 	}
-	return func(core []string) (string, []amount) {
+	return func(core []string) string {
 		if len(core) == 0 {
-			return "", nil
+			return ""
 		}
 		var unstated []amount
 		var all []amount
@@ -186,9 +202,9 @@ func coreRule(from string, findings []string) func(core []string) (string, []amo
 			miss = append(miss, "a data story's core holds the number its change compares with, its value, what it was before or its record, as the finding states it")
 		}
 		if len(miss) == 0 {
-			return "", nil
+			return ""
 		}
-		return "\n\nThe core you named misses: " + strings.Join(miss, ", and ") + ". Name a core the sources state, and write every draft to carry it.", unstated
+		return "\n\nThe core you named misses: " + strings.Join(miss, ", and ") + ". Name a core the sources state, and write every draft to carry it."
 	}
 }
 
@@ -215,15 +231,25 @@ func coreAmountsOf(core []string) []amount {
 	return out
 }
 
-// tells says d tells an amount of made, one no source states.
-func tells(d store.Draft, made []amount) bool {
-	has := amounts(d.Headline + " " + d.Blurb)
-	for _, a := range made {
-		if holds(has, a) {
-			return true
+// unstatedRule is how a round marks the numbers of a draft no source
+// of from states, see store.Draft's Unstated: each as the draft writes
+// it, one a line, "" for none. A draft with a made-up number is kept
+// and the number marked on its card, never left out, since what is
+// next to it is often what Tim keeps, as he asked on 20 December 2026.
+// What is held to from is what the core is, see coreRule.
+func unstatedRule(from string) func(d store.Draft) string {
+	pool := amounts(from)
+	return func(d store.Draft) string {
+		var out []string
+		for _, text := range []string{d.Headline, d.Blurb} {
+			for _, w := range amountsIn(text) {
+				if !holds(pool, w.amount) && !slices.Contains(out, w.text) {
+					out = append(out, w.text)
+				}
+			}
 		}
+		return strings.Join(out, "\n")
 	}
-	return false
 }
 
 // carries says d tells every amount of need, in its headline or blurb.
@@ -238,16 +264,12 @@ func carries(d store.Draft, need []amount) bool {
 }
 
 // coreSaid is what an ask again adds once a round has its core: the core
-// every draft carries, and, when drafts were left out for telling a
-// number no source states, that they were.
-func coreSaid(core []string, wrong bool) string {
+// every draft carries.
+func coreSaid(core []string) string {
 	var b strings.Builder
 	b.WriteString("\n\nThe core, which every draft carries in words of its own, and which you name again as core:")
 	for _, c := range core {
 		fmt.Fprintf(&b, "\n- %s", c)
-	}
-	if wrong {
-		b.WriteString("\nSome drafts told a number no source states and were not kept.")
 	}
 	return b.String()
 }
