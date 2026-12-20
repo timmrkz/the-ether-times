@@ -61,6 +61,38 @@ const (
 	krakenPairs  = "https://api.kraken.com/0/public/AssetPairs"
 )
 
+// krakenPairsMost is the most of Kraken's list of pairs read, 0.7 MB on
+// 20 December 2026.
+const krakenPairsMost = 4 << 20
+
+// krakenPairsCut is what a site keeps of Kraken's list of pairs: the
+// pairs against the dollar that trade, with what krakenQuotes reads of
+// them, the same document smaller.
+func krakenPairsCut(doc []byte) ([]byte, error) {
+	type pair struct {
+		Name   string `json:"wsname"`
+		Quote  string `json:"quote"`
+		Status string `json:"status"`
+	}
+	var listed map[string]pair
+	if err := krakenAnswer(doc, &listed); err != nil {
+		return nil, err
+	}
+	kept := map[string]pair{}
+	for key, p := range listed {
+		if p.Quote == "ZUSD" && p.Status == "online" && krakenProduct.MatchString(p.Name) {
+			kept[key] = p
+		}
+	}
+	if len(kept) == 0 {
+		return nil, errors.New("it lists no pair against the dollar")
+	}
+	return json.Marshal(struct {
+		Error  []string        `json:"error"`
+		Result map[string]pair `json:"result"`
+	}{[]string{}, kept})
+}
+
 // krakenProduct is a pair of Kraken against the dollar as Kraken names
 // it, ETH/USD. The reader names it as Coinbase does, ETH-USD, so one
 // asset is one subject on every exchange, see krakenPair.
