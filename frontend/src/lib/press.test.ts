@@ -1,0 +1,34 @@
+import { describe, expect, test } from "vitest";
+
+import { onePress } from "./press";
+
+// The buttons that start work and stop it again, as they are written.
+const written = import.meta.glob(["../components/Run.svelte", "../components/Dictate.svelte", "../components/Story.svelte"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+describe("one press", () => {
+  test("a click, or the keyboard, presses, and the clicks after it in a double or triple click do not", () => {
+    let pressed = 0;
+    const click = onePress(() => pressed++);
+    click({ detail: 0 });
+    expect(pressed).toBe(1);
+    click({ detail: 1 });
+    expect(pressed).toBe(2);
+    click({ detail: 2 });
+    click({ detail: 3 });
+    expect(pressed).toBe(2);
+  });
+
+  test("every button that starts and stops work is pressed through it", () => {
+    expect(written["../components/Run.svelte"]).toMatch(/<button[^>]*onclick=\{onePress\(onpress\)\}/);
+    expect(written["../components/Dictate.svelte"]).toMatch(/onclick=\{onePress\(\(\) => void d\.press\(\)\)\}/);
+    const story = written["../components/Story.svelte"];
+    expect(story).toMatch(/onclick=\{onePress\(research\)\}/);
+    expect(story).toMatch(/onclick=\{onePress\(redraft\)\}/);
+    // No button keeps a check of its own beside it.
+    for (const [file, text] of Object.entries(written)) expect(text, file).not.toMatch(/detail < 2/);
+  });
+});
