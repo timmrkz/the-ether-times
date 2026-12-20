@@ -45,19 +45,20 @@ export function live(cards: DraftCard[], editing: number | null): number | null 
 // sentences cuts a blurb into its sentences, each with the space after
 // it, so they put together again are the blurb as it was: a sentence of
 // another draft is dragged onto the picked card, see Drafts. A sentence
-// ends at a full stop, a question or an exclamation mark, with what
-// closes a quote or a bracket after it, where the next one starts with a
-// capital, a figure or an opening quote, and at a line typed. A full
-// stop after an initial or a short form the news uses, U.S. or Inc.,
-// ends no sentence.
+// ends at a full stop, a question or an exclamation mark, or an
+// ellipsis, with what closes a quote or a bracket after it, where the
+// next word starts with a capital, a figure, an opening quote or an @,
+// or has a capital in it, as stETH and zkSync do, and at a line typed.
+// A full stop after an initial or a short form the news uses, U.S.,
+// Inc. or Sen., ends no sentence.
 export function sentences(text: string): string[] {
   const out: string[] = [];
   let start = 0;
-  for (const m of text.matchAll(/([.!?]["”'’)\]]*)(\s+)|\n+/g)) {
+  for (const m of text.matchAll(/([.!?…]["”'’)\]]*)(\s+)|\n+/g)) {
     const cut = m.index + m[0].length;
     if (m[1] && !m[2].includes("\n")) {
-      const next = text[cut];
-      if (next !== undefined && !/[\p{Lu}\d"“'‘($€£]/u.test(next)) continue;
+      const next = /^\S*/.exec(text.slice(cut))?.[0] ?? "";
+      if (next && !/^[\p{Lu}\d"“'‘($€£@]|\p{Lu}/u.test(next)) continue;
       if (m[1].startsWith(".") && SHORT.test(text.slice(start, m.index))) continue;
     }
     out.push(text.slice(start, cut));
@@ -68,8 +69,8 @@ export function sentences(text: string): string[] {
 }
 
 // The words before a full stop that ends no sentence: an initial, and
-// the short forms of countries, companies, months and titles.
-const SHORT = /(?:^|[\s(“"])(?:\p{Lu}|(?:\p{Lu}\.)+\p{Lu}|Inc|Ltd|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mr|Mrs|Ms|Dr|St|vs|e\.g|i\.e|approx)$/u;
+// the short forms of countries, companies, months, titles and numbers.
+const SHORT = /(?:^|[\s(“"])(?:\p{Lu}|(?:\p{Lu}\.)+\p{Lu}|Inc|Ltd|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mr|Mrs|Ms|Dr|Prof|Sen|Rep|Gov|Gen|Jr|Sr|St|No|[Aa]pprox|vs|e\.g|i\.e)$/u;
 
 // joined is the picked card's blurb with a sentence of another draft
 // put at its end, one space between them, see Drafts.

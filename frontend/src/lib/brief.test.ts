@@ -265,6 +265,8 @@ describe("sentences of a draft", () => {
       ["Vitalik B. Buterin wrote it, e.g. here. 40 % agreed.", ["Vitalik B. Buterin wrote it, e.g. here. ", "40 % agreed."]],
       ["A line typed\nand the next. lower case goes on.", ["A line typed\n", "and the next. lower case goes on."]],
       ["Ends with a stop.\nnew line starts low", ["Ends with a stop.\n", "new line starts low"]],
+      ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. Approx. half agreed.", ["Sen. Warren and Rep. Emmer wrote No. 4, approx. 30 pages. ", "Approx. half agreed."]],
+      ["Lido grew. stETH rose. zkSync and ePBS too. @vitalik said so… Then it ended.", ["Lido grew. ", "stETH rose. ", "zkSync and ePBS too. ", "@vitalik said so… ", "Then it ended."]],
       ["No stop at the end", ["No stop at the end"]],
       ["", []],
     ];

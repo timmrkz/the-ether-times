@@ -1449,25 +1449,36 @@ try {
     const [x, y] = [sx + ((tx - sx) * i) / 8, sy + ((ty - sy) * i) / 8];
     await page.mouse.move(x, y);
     takeSteps.push(
-      await page.evaluate(([x, y]) => {
-        const copy = document.querySelector(".pane .cards + .lifted");
-        const box = copy?.getBoundingClientRect();
-        return {
-          says: copy?.textContent ?? "",
-          follows: !!box && Math.abs(box.left - (Math.round(x) + 12)) <= 1 && Math.abs(box.top - (Math.round(y) + 12)) <= 1,
-          held: getComputedStyle(document.querySelector(".pane .sentence.held") ?? document.body).opacity !== "1",
-          room: document.querySelector(".pane .card.on .drop")?.textContent.trim() ?? "",
-          faded: getComputedStyle(document.querySelector(".pane .card.on > .headline") ?? document.body).opacity !== "1",
-        };
-      }, [x, y]),
+      await page.evaluate(
+        ([x, y, card]) => {
+          const copy = document.querySelector(".pane .cards + .lifted");
+          const box = copy?.getBoundingClientRect();
+          // Right of the hand, or as far right as the window lets it be
+          // whole.
+          const left = box && Math.min(Math.round(x) + 12, window.innerWidth - box.width - 12);
+          return {
+            over: x > card.x && x < card.x + card.width && y > card.y && y < card.y + card.height,
+            says: copy?.textContent ?? "",
+            follows: !!box && Math.abs(box.left - left) <= 1 && Math.abs(box.top - (Math.round(y) + 12)) <= 1,
+            held: getComputedStyle(document.querySelector(".pane .sentence.held") ?? document.body).opacity !== "1",
+            room: document.querySelector(".pane .card.on .drop")?.textContent.trim() ?? "",
+            faded: getComputedStyle(document.querySelector(".pane .card.on > .headline") ?? document.body).opacity !== "1",
+          };
+        },
+        [x, y, sOnto],
+      ),
     );
   }
-  const overCard = takeSteps.at(-1);
-  expect(
-    overCard.says === taken && overCard.follows && overCard.held && overCard.room === "Drop to add" && overCard.faded,
-    `over the picked card the copy says "${overCard.says}", follows the hand ${overCard.follows}, the sentence faded ${overCard.held}, the card says "${overCard.room}", faded ${overCard.faded}`,
-  );
-  expect(!takeSteps[0].room && !takeSteps[0].faded, "the picked card took the sentence before the hand was over it");
+  // Every move: the copy says the sentence and follows the hand, the
+  // sentence is faded in its draft, and the picked card takes it only
+  // while the hand is over it.
+  for (const [i, m] of takeSteps.entries()) {
+    expect(
+      m.says === taken && m.follows && m.held && m.room === (m.over ? "Drop to add" : "") && m.faded === m.over,
+      `at move ${i + 1}, over the picked card ${m.over}, the copy says "${m.says}", follows the hand ${m.follows}, the sentence faded ${m.held}, the card says "${m.room}", faded ${m.faded}`,
+    );
+  }
+  expect(takeSteps[0].over === false && takeSteps.at(-1).over === true, "the hand was not taken from outside the picked card onto it");
   await page.mouse.up();
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsWas);
   await settled();
@@ -1478,6 +1489,9 @@ try {
     await page.evaluate(() => [...document.querySelectorAll(".pane .card:not(.on) .sentence.gone")].map((s) => s.textContent.trim()).join("|")) === taken,
     "the sentence taken is not the one faded in its draft",
   );
+  // The keyboard is not left on the draft the sentence came from, where
+  // the space bar or Enter would pick it.
+  expect(await page.evaluate(() => !document.activeElement?.closest(".pane .card")), "the keyboard stayed on a card after the drag");
   // The other card was not picked by the let go.
   expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "the drag picked another card");
   // A sentence taken already takes no second drag.

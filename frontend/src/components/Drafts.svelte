@@ -180,6 +180,11 @@
     const was = held;
     held = null;
     if (!was?.moved) return;
+    // The press put the keyboard on the card the sentence came from, so
+    // the space bar or Enter next would pick it. A drag leaves the
+    // keyboard nowhere, as before it.
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && root?.contains(at)) at.blur();
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
     if (was.over) take(was.words);
@@ -292,7 +297,11 @@
 </div>
 {#if held?.moved}
   <!-- The copy of the sentence held, which follows the hand. -->
-  <div class="lifted" data-private aria-hidden="true" style:translate="{Math.round(held.x)}px {Math.round(held.y)}px">{held.words.trim()}</div>
+  <!-- It hangs right of the hand, kept inside the window by its own
+       width, so a sentence taken near the app's right edge stays whole. -->
+  <div class="lifted" data-private aria-hidden="true" style:translate="min({Math.round(held.x)}px, calc(100dvw - 100% - 2 * var(--gap))) {Math.round(held.y)}px">
+    {held.words.trim()}
+  </div>
 {/if}
 
 <style>
@@ -473,8 +482,8 @@
   .lifted {
     position: fixed;
     z-index: 30;
-    left: 12px;
-    top: 12px;
+    left: var(--gap);
+    top: var(--gap);
     max-width: 320px;
     padding: 8px 12px;
     border-radius: var(--radius-m);
