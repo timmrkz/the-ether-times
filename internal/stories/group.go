@@ -19,6 +19,8 @@ import (
 // as its author's own reply, or when their words are close, see
 // ties.go. A story is every item a chain of ties reaches from its first,
 // so grouping errs toward too much, and Tim splits an item off by hand.
+// Meaning alone does not chain: it ties the items near a story's first
+// item, see Plan.
 //
 // A story keeps its ID and its items: an item joins a story or starts
 // one, and two stories a tie reaches are joined only when Tim touched at

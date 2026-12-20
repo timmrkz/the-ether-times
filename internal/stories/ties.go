@@ -38,7 +38,7 @@ type Grouping struct {
 // It changes nothing: Apply and Join do, under the brief's hold.
 func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Grouping {
 	n := len(b.Items)
-	tied := ties(b.Items, near)
+	tied := ties(b.Items)
 	// A unit is a story, or an item in no story, and moves whole. The
 	// first units are the brief's stories, in its order.
 	units := make([][]int, 0, len(b.Stories)+n)
@@ -111,6 +111,15 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	// while whole chains made no story of more than 19 items. So a
 	// story is every item its ties reach, and grouping the same items
 	// again finds nothing more to join.
+	//
+	// Meaning is the one tie that does not chain. It ties the items near
+	// the cluster's first item, by time, to it, and goes no further: a
+	// theme, Tim's choice of 15 December 2026, see meaningTie, is a theme
+	// of that item. Chained item to item, every post-quantum piece of
+	// news of five days, Circle's, Solana's and Bitcoin's, made one story
+	// of 147 items on 19 December 2026, issue 331. A story kept from an
+	// earlier Collect is measured by its first item too, so it does not
+	// grow by a theme of its later items every day it is kept.
 	apart := map[[2]int]bool{}
 	index := map[string]int{}
 	for u, s := range b.Stories {
@@ -144,16 +153,28 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 			}
 			queue = append(queue, units[v]...)
 		}
+		reach := func(j int) {
+			v := unitOf[j]
+			if cluster[v] >= 0 || code[v] != code[u] || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
+				return
+			}
+			take(v)
+		}
 		take(u)
+		if near != nil {
+			for j := range n {
+				// Two events are two things that happened, see ties.
+				if j != first[u] && b.Items[j].Code == b.Items[first[u]].Code &&
+					(b.Items[j].Kind != "event" || b.Items[first[u]].Kind != "event") && near(first[u], j) {
+					reach(j)
+				}
+			}
+		}
 		for len(queue) > 0 {
 			i := queue[0]
 			queue = queue[1:]
 			for _, j := range tied[i] {
-				v := unitOf[j]
-				if cluster[v] >= 0 || code[v] != code[u] || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
-					continue
-				}
-				take(v)
+				reach(j)
 			}
 		}
 		clusters = append(clusters, members)
@@ -216,12 +237,13 @@ func freeID(taken map[string]bool, it store.Item) string {
 }
 
 // ties is, for each item, the items it is tied to: by a key both have,
-// by their words, or by their meaning when near says so. A change to
+// or by their words. Meaning ties only to a story's first item, see
+// Plan. A change to
 // code ties only to another, see store.Item.Code: a day's merged pull
 // requests are alike in words and meaning, and with the news they
 // chained one heap of 79 items on 16 December 2026, which hid a thread
 // Tim wanted inside it.
-func ties(items []store.Item, near func(i, j int) bool) [][]int {
+func ties(items []store.Item) [][]int {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
@@ -261,7 +283,7 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 			if items[i].Kind == "event" && items[j].Kind == "event" {
 				continue
 			}
-			if cosine(vecs[i], vecs[j]) >= wordTie || (near != nil && near(i, j)) {
+			if cosine(vecs[i], vecs[j]) >= wordTie {
 				tie(i, j)
 			}
 		}

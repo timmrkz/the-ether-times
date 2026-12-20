@@ -222,3 +222,43 @@ func TestARoundupTiesByNoneOfItsLinks(t *testing.T) {
 		t.Error("an article of two links did not join a post linking one of them")
 	}
 }
+
+// Meaning ties a story to the items near its first item, and goes no
+// further: Circle's deadline, then a Solana vote near the deadline's
+// second report, then Bitcoin news near that vote, were one story of 147
+// items on Tim's Mac, issue 331. The same holds for a story kept from an
+// earlier Collect: a new item near only its later items starts a story
+// of its own.
+func TestMeaningTiesToAStorysFirstItemAndChainsNoFurther(t *testing.T) {
+	t.Parallel()
+	ids := []string{"circle", "again", "solana", "bitcoin"}
+	var items []store.Item
+	for i, id := range ids {
+		it := item(id, "https://"+id+".example/1", "", id)
+		it.At = day.Add(time.Duration(i) * time.Minute)
+		items = append(items, it)
+	}
+	// circle and again, again and solana, solana and bitcoin.
+	near := func(i, j int) bool { return i-j == 1 || j-i == 1 }
+	br := &store.Brief{Items: items}
+	g := Plan(br, nil, near)
+	Apply(br, g.Joinings)
+	got := map[string]int{}
+	for k, s := range br.Stories {
+		for _, id := range s.Items {
+			got[id] = k
+		}
+	}
+	if got["circle"] != got["again"] || got["solana"] == got["circle"] || got["solana"] != got["bitcoin"] {
+		t.Errorf("stories %+v, want circle with again, and solana with bitcoin apart from them", br.Stories)
+	}
+
+	// A story kept from before, of circle and again, and a new item near
+	// again alone.
+	br = &store.Brief{Items: items[:3], Stories: []store.Story{{ID: "s", Items: []string{"circle", "again"}}}}
+	g = Plan(br, nil, near)
+	Apply(br, g.Joinings)
+	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 2 {
+		t.Errorf("stories %+v, want solana in a story of its own", br.Stories)
+	}
+}

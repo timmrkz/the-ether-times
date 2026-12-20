@@ -86,14 +86,25 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
      were the same news, and from 0.70 news of one theme. The user chose
      themes, the stories wider and split by hand: on that day's brief
      about 316 stories, the largest of 31 items, against about 349 and
-     19 at 0.75
+     19 at 0.75. Since 20 December 2026 meaning ties an item only to
+     the first item of its cluster, see Whole chains
 - **Whole chains.** A story is every item a chain of ties reaches, A
   and C joining when both are tied to B, and so on. It was at most 2
   ties from a story's first item until the first run on the Mac, 15
   December 2026: there a story's later items reached nothing, so the
   same news stayed apart at cosines of 0.85 to 0.95, while whole
   chains over that day's 568 items made no story of more than 19.
-  Clusters start from the earliest item not yet in one.
+  Clusters start from the earliest item not yet in one. Meaning was
+  chained too until 20 December 2026, when the user's report showed post-quantum news of
+  five days, Circle's deadline, then a Solana vote, then Bitcoin's, in
+  one story of 147 items, chained theme by theme, and the user's brief of 18
+  December, replayed with the cosines its log names, had stories of 138,
+  60, 59 and 54 items. Now meaning ties an item to the cluster's first
+  item, a kept story's too, and goes no further, so a theme is the
+  theme of that first item. Keys and words still chain. The same two
+  briefs then have no story of more than 46 and 28 items, about what
+  keys and words alone make, 43 and 28, and Circle's deadline is a story
+  of 12 items, with Cardano's and LayerZero's quantum plans as its theme.
 - **Every run, the same answer.** Grouping runs on every collection
   over all of the day's items, not only the new ones, since a new item
   can tie two stories together. Grouping the same items again changes
