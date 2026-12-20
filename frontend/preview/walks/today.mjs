@@ -1430,6 +1430,68 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("A sentence of another draft dragged onto the picked card goes at the end of its blurb as your words: the copy that follows the hand is the sentence, the sentence fades in its draft, the picked card fades under a dashed frame that says Drop to add only while the hand is over it, the sentence stays faded once taken and takes no second drag, and Z takes it back");
+  const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
+  const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });
+  // Held between two of its lines, where the words leave a gap.
+  const sFrom = await sentence.evaluate((s) => {
+    const [a, b] = s.getClientRects();
+    return { x: b.left + 12, y: (a.bottom + b.top) / 2 };
+  });
+  const sOnto = await page.locator(".pane .card.on").boundingBox();
+  const [sx, sy] = [sFrom.x, sFrom.y];
+  const [tx, ty] = [sOnto.x + sOnto.width / 2, sOnto.y + sOnto.height / 2];
+  const editsWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  const takeSteps = [];
+  for (let i = 1; i <= 8; i++) {
+    const [x, y] = [sx + ((tx - sx) * i) / 8, sy + ((ty - sy) * i) / 8];
+    await page.mouse.move(x, y);
+    takeSteps.push(
+      await page.evaluate(([x, y]) => {
+        const copy = document.querySelector(".pane .cards + .lifted");
+        const box = copy?.getBoundingClientRect();
+        return {
+          says: copy?.textContent ?? "",
+          follows: !!box && Math.abs(box.left - (Math.round(x) + 12)) <= 1 && Math.abs(box.top - (Math.round(y) + 12)) <= 1,
+          held: getComputedStyle(document.querySelector(".pane .sentence.held") ?? document.body).opacity !== "1",
+          room: document.querySelector(".pane .card.on .drop")?.textContent.trim() ?? "",
+          faded: getComputedStyle(document.querySelector(".pane .card.on > .headline") ?? document.body).opacity !== "1",
+        };
+      }, [x, y]),
+    );
+  }
+  const overCard = takeSteps.at(-1);
+  expect(
+    overCard.says === taken && overCard.follows && overCard.held && overCard.room === "Drop to add" && overCard.faded,
+    `over the picked card the copy says "${overCard.says}", follows the hand ${overCard.follows}, the sentence faded ${overCard.held}, the card says "${overCard.room}", faded ${overCard.faded}`,
+  );
+  expect(!takeSteps[0].room && !takeSteps[0].faded, "the picked card took the sentence before the hand was over it");
+  await page.mouse.up();
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsWas);
+  await settled();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+  expect(await page.evaluate(() => !document.querySelector(".pane .cards + .lifted") && !document.querySelector(".pane .card .drop")), "the copy or the frame stayed after the let go");
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .card:not(.on) .sentence.gone")].map((s) => s.textContent.trim()).join("|")) === taken,
+    "the sentence taken is not the one faded in its draft",
+  );
+  // The other card was not picked by the let go.
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "the drag picked another card");
+  // A sentence taken already takes no second drag.
+  const again = await sentence.evaluate((s) => s.getClientRects()[1]);
+  await page.mouse.move(again.x + 12, again.y + again.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(tx, ty, { steps: 4 });
+  expect(await page.evaluate(() => !document.querySelector(".pane .cards + .lifted") && !document.querySelector(".pane .card .drop")), "a sentence taken already was dragged again");
+  await page.mouse.up();
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await until(() => !document.querySelector(".pane .sentence.gone"));
+  await briefIs(first);
+
   say("R redrafts with the note as what to change, and Z takes the redraft back");
   await press("n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");

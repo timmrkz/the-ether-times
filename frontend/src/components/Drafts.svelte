@@ -1,10 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api, errorText, type DraftCard } from "../lib/api";
-  import { cardNames, live, numberedCard } from "../lib/brief";
+  import { cardNames, joined, live, numberedCard, sentences, taken } from "../lib/brief";
   import { afterRest } from "../lib/rest";
+  import { lifted } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
+  import Drop from "./Drop.svelte";
 
   // The drafts of a story as cards, two side by side, as the spec's Story
   // and the mockup's story pane draw them, or one under the other in a
@@ -141,6 +143,65 @@
     if (c) pick(c);
   }
 
+  // A sentence of a draft not picked is dragged onto the picked card,
+  // which puts it at the end of that card's blurb as Tim's own wording,
+  // Yours, as he asked on 20 December 2026: he picks the draft that
+  // reads best and takes the sentences he wants from the others. Z
+  // takes it back, as it takes back what he typed. The sentence stays in
+  // its place, faded, while a copy of it follows the hand, as a source's
+  // pill does, and the picked card says Drop to add while the hand is
+  // over it. A sentence the picked card holds already stays faded and
+  // takes no drag. A press that does not move is a click, which picks
+  // the card, as before.
+  type Held = { from: number; words: string; x: number; y: number; moved: boolean; over: boolean; el: HTMLElement };
+  let held = $state<Held | null>(null);
+  let root = $state<HTMLElement>();
+  let justDragged = false;
+  const pickedBlurb = $derived(cards.find((c) => c.at === typed)?.blurb ?? "");
+  function hold(e: PointerEvent, c: DraftCard, words: string) {
+    if (e.button !== 0 || typed === null || taken(pickedBlurb, words)) return;
+    held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, over: false, el: e.currentTarget as HTMLElement };
+  }
+  function move(e: PointerEvent) {
+    if (!held) return;
+    if (!held.moved && !lifted(held.x, held.y, e)) return;
+    // The sentence held takes the pointer, so it keeps the drag wherever
+    // the pointer goes.
+    if (!held.moved) held.el.setPointerCapture?.(e.pointerId);
+    held.moved = true;
+    held.x = e.clientX;
+    held.y = e.clientY;
+    // Whether the pointer is over the picked card, read from where it is
+    // now, only read, never turned into a size, see CLAUDE.md.
+    const on = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card.on");
+    held.over = !!on && !!root?.contains(on);
+  }
+  function letGo() {
+    const was = held;
+    held = null;
+    if (!was?.moved) return;
+    justDragged = true;
+    requestAnimationFrame(() => (justDragged = false));
+    if (was.over) take(was.words);
+  }
+  // take puts a sentence at the end of the picked card's blurb, at once
+  // in its field, and keeps it as Tim's edit, after whatever he typed
+  // there is kept, the way leaving the card keeps what he typed.
+  function take(words: string) {
+    const c = cards.find((c) => c.at === typed);
+    if (!c) return;
+    if (saving) clearTimeout(saving);
+    saving = null;
+    const h = headline ? oneLine(headline.textContent ?? "") : c.headline;
+    const b = joined(blurb?.innerText ?? c.blurb, words);
+    if (blurb) blurb.textContent = b;
+    saved = saved
+      .then(() => api.editDraft(id, h, b))
+      .then(() => api.editDone(id))
+      .catch((e) => toasts.say("today", errorText(e), { report: true }));
+    today.notes = saved;
+  }
+
   // The switch on a card Tim typed into: his words or the model's, and
   // what it shows goes in.
   function swap(e: MouseEvent, c: DraftCard) {
@@ -149,18 +210,22 @@
   }
 </script>
 
-<div class="cards" role={cards.length > 0 ? "radiogroup" : "group"} aria-label="Drafts">
+<!-- A sentence held is followed on the window, see move. -->
+<svelte:window onpointermove={move} onpointerup={letGo} onpointercancel={() => (held = null)} />
+
+<div class="cards" role={cards.length > 0 ? "radiogroup" : "group"} aria-label="Drafts" bind:this={root}>
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="card"
       class:on
+      class:taking={on && !!held?.over}
       role="radio"
       aria-checked={on}
       aria-label={names[i]}
       tabindex={on ? -1 : 0}
-      onclick={() => pick(c)}
+      onclick={() => !justDragged && pick(c)}
       onkeydown={(e) => !on && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(c))}
       onfocusout={on ? left : undefined}
     >
@@ -204,7 +269,18 @@
         ></span>
       {:else}
         <span class="headline">{c.headline}</span>
-        <span class="blurb">{c.blurb}</span>
+        <span class="blurb"
+          >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}<span
+              class="sentence"
+              class:gone
+              class:held={held?.moved && held.from === c.at && held.words === words}
+              role="presentation"
+              onpointerdown={(e) => hold(e, c, words)}>{words}</span
+            >{/each}</span
+        >
+      {/if}
+      {#if on && held?.over}
+        <Drop icon="plus" words="Drop to add" />
       {/if}
     </div>
   {/each}
@@ -214,6 +290,10 @@
     </div>
   {/each}
 </div>
+{#if held?.moved}
+  <!-- The copy of the sentence held, which follows the hand. -->
+  <div class="lifted" data-private aria-hidden="true" style:translate="{Math.round(held.x)}px {Math.round(held.y)}px">{held.words.trim()}</div>
+{/if}
 
 <style>
   /* Two cards side by side, so four fit at half the window without
@@ -250,6 +330,7 @@
   }
 
   .card.on {
+    position: relative;
     border-color: var(--text);
     box-shadow: 0 0 0 0.5px var(--text);
     cursor: default;
@@ -351,6 +432,57 @@
     line-height: 19px;
     overflow-wrap: anywhere;
     white-space: pre-line;
+  }
+
+  /* A sentence of a draft not picked, which the hand takes to the
+     picked card: marked under the pointer, the way a word to drag is,
+     faded while it is held and once the picked card holds it. Its
+     words are 16 px high in lines of 19, so it reaches 2 px over and
+     under them, and a press between two of its lines is on it too. */
+  .sentence {
+    padding-block: 2px;
+    border-radius: var(--radius-s);
+    cursor: grab;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .sentence:not(.gone):hover {
+    background: var(--ink-3);
+  }
+
+  .sentence.held {
+    cursor: grabbing;
+    opacity: var(--dimmed);
+  }
+
+  .sentence.gone {
+    cursor: pointer;
+    opacity: var(--dimmed);
+  }
+
+  /* While a sentence is over the picked card, what the card shows fades
+     under the frame that says Drop to add, see Drop. */
+  .card.taking > :global(:not(.drop)) {
+    opacity: var(--dimmed);
+  }
+
+  /* The sentence on its way, on a raised layer under the pointer, which
+     it lets through, as a story on its way to a tab is drawn, see Today,
+     in the words of a blurb. */
+  .lifted {
+    position: fixed;
+    z-index: 30;
+    left: 12px;
+    top: 12px;
+    max-width: 320px;
+    padding: 8px 12px;
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    box-shadow: var(--float);
+    font-size: var(--size-m);
+    line-height: 19px;
+    pointer-events: none;
   }
 
   /* The words of the card in the brief are typed into where they stand,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, joined, numberedCard, sentences, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -249,5 +249,39 @@ describe("the brief's thread", () => {
     expect(places(sent({ threads: [x] })).map((p) => p.network)).toEqual(["X"]);
     expect(places(sent({ step: "", threads: [x] }))).toEqual([]);
     expect(places(null)).toEqual([]);
+  });
+});
+
+describe("sentences of a draft", () => {
+  // Each sentence keeps the space after it, so the pieces put together
+  // are the blurb as it was, and a sentence ends only where the next
+  // one starts.
+  test("cut a blurb into its sentences and nothing else", () => {
+    const cases: [string, string[]][] = [
+      ["One. Two? Three!", ["One. ", "Two? ", "Three!"]],
+      ["Aave lost $1.5B in a week. Its rate rose to 12.26 %.", ["Aave lost $1.5B in a week. ", "Its rate rose to 12.26 %."]],
+      ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. Then it shipped.", ["The U.S. Treasury and Circle Inc. agreed on Dec. 3. ", "Then it shipped."]],
+      ["He said “it works.” Then it broke.", ["He said “it works.” ", "Then it broke."]],
+      ["Vitalik B. Buterin wrote it, e.g. here. 40 % agreed.", ["Vitalik B. Buterin wrote it, e.g. here. ", "40 % agreed."]],
+      ["A line typed\nand the next. lower case goes on.", ["A line typed\n", "and the next. lower case goes on."]],
+      ["Ends with a stop.\nnew line starts low", ["Ends with a stop.\n", "new line starts low"]],
+      ["No stop at the end", ["No stop at the end"]],
+      ["", []],
+    ];
+    for (const [text, want] of cases) {
+      expect(sentences(text)).toEqual(want);
+      expect(sentences(text).join("")).toBe(text);
+    }
+  });
+
+  // A sentence taken goes at the end of the picked card's blurb, one
+  // space after it, and the draft it came from shows it taken however
+  // the spaces run.
+  test("join the picked blurb and know what it holds", () => {
+    expect(joined("First one. ", " Second one. ")).toBe("First one. Second one.");
+    expect(joined("  ", "Alone.")).toBe("Alone.");
+    expect(taken("First one.\nSecond  one.", "Second one. ")).toBe(true);
+    expect(taken("First one.", "Second one.")).toBe(false);
+    expect(taken("First one.", "  ")).toBe(false);
   });
 });

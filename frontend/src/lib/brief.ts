@@ -42,6 +42,51 @@ export function live(cards: DraftCard[], editing: number | null): number | null 
   return cards.find((c) => c.picked)?.at ?? null;
 }
 
+// sentences cuts a blurb into its sentences, each with the space after
+// it, so they put together again are the blurb as it was: a sentence of
+// another draft is dragged onto the picked card, see Drafts. A sentence
+// ends at a full stop, a question or an exclamation mark, with what
+// closes a quote or a bracket after it, where the next one starts with a
+// capital, a figure or an opening quote, and at a line typed. A full
+// stop after an initial or a short form the news uses, U.S. or Inc.,
+// ends no sentence.
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (const m of text.matchAll(/([.!?]["”'’)\]]*)(\s+)|\n+/g)) {
+    const cut = m.index + m[0].length;
+    if (m[1] && !m[2].includes("\n")) {
+      const next = text[cut];
+      if (next !== undefined && !/[\p{Lu}\d"“'‘($€£]/u.test(next)) continue;
+      if (m[1].startsWith(".") && SHORT.test(text.slice(start, m.index))) continue;
+    }
+    out.push(text.slice(start, cut));
+    start = cut;
+  }
+  if (start < text.length) out.push(text.slice(start));
+  return out;
+}
+
+// The words before a full stop that ends no sentence: an initial, and
+// the short forms of countries, companies, months and titles.
+const SHORT = /(?:^|[\s(“"])(?:\p{Lu}|(?:\p{Lu}\.)+\p{Lu}|Inc|Ltd|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mr|Mrs|Ms|Dr|St|vs|e\.g|i\.e|approx)$/u;
+
+// joined is the picked card's blurb with a sentence of another draft
+// put at its end, one space between them, see Drafts.
+export function joined(blurb: string, sentence: string): string {
+  const before = blurb.trimEnd();
+  return before ? `${before} ${sentence.trim()}` : sentence.trim();
+}
+
+// taken says the blurb holds the sentence already, however the spaces
+// between its words run, so the draft it came from shows it faded and
+// it is not taken twice, see Drafts.
+export function taken(blurb: string, sentence: string): boolean {
+  const words = (s: string) => s.replace(/\s+/g, " ").trim();
+  const s = words(sentence);
+  return s !== "" && words(blurb).includes(s);
+}
+
 // What a step of publishing is called, on Publish and over the preview.
 export function stepWords(step: Step): string {
   switch (step) {
