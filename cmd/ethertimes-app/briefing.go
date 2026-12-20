@@ -62,7 +62,9 @@ func (s *EtherTimes) EditDone(id string) error {
 // Redraft asks the model for a new round of drafts of a story, as Tim
 // asked with asked, and shows it, his act, which Z takes back. The pages
 // the links in asked lead to are read for the model first. It takes the
-// model's time, and the button says so meanwhile.
+// model's time, and the button says so meanwhile. With his own wording
+// the card picked, it polishes that wording instead, and only that, as
+// he asked on 20 December 2026, see stories.Polish.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	brief, err := s.open()
 	if err != nil {
@@ -88,9 +90,23 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 			s.placed(s.review.Halted(brief, id))
 		}
 	}()
-	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
+	if s.polishes(brief, id) {
+		theLog.line(zerolog.InfoLevel, "today").Msg("a polish starts")
+		round, took, err := e.Polish(ctx, brief, id)
+		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the polish's asks ended")
+		if err != nil && stopped(ctx) {
+			return s.stoppedToday()
+		}
+		if err != nil {
+			theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the polish failed")
+			return review.Today{}, err
+		}
+		drafted = true
+		return s.worked(s.review.Polished(brief, id, round))
+	}
+	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
@@ -111,6 +127,22 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	}
 	drafted = true
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
+}
+
+// polishes says Draft on the story id of brief polishes Tim's own
+// wording, the card picked, see stories.Polishes. A brief or story that
+// cannot be read drafts as before, which says why.
+func (s *EtherTimes) polishes(brief, id string) bool {
+	b, err := s.store.data.Brief(brief)
+	if err != nil {
+		return false
+	}
+	for _, st := range b.Stories {
+		if st.ID == id {
+			return stories.Polishes(st)
+		}
+	}
+	return false
 }
 
 // Drafting is how far Draft has come on a story, from 0 to 1, what its

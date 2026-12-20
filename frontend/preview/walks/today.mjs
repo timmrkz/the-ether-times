@@ -1535,6 +1535,27 @@ try {
     await page.evaluate((t) => document.querySelector(".pane .card.on .blurb").textContent.split(t).length === 2, taken),
     "the sentence dragged again was put in twice",
   );
+
+  say("R on your card with a sentence of another draft in it polishes your card alone, as Tim asked on 20 December 2026: the polish is picked, your card stays beside it, and Z takes the polish back, then the story's place");
+  const mineBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  const draftsWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "Redraft").length);
+  await press("r");
+  await until((n) => window.__calls.filter((c) => c.name === "Redraft").length > n, draftsWas);
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Polished: "));
+  await settled();
+  const polishCards = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
+  expect(polishCards === "Draft 1,Yours", `after R the cards are ${polishCards}, want the polish and your card`);
+  expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "the polish is not of your blurb");
+  expect(
+    (await page.evaluate(() => document.querySelector(".pane .card:not(.on) .blurb").textContent)) === mineBlurb,
+    "your card beside the polish lost your words",
+  );
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Polished: ")));
+  expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "Z did not bring back your card as it was");
+  // Its place among the stories worked on.
+  await press("z");
   await press("z");
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
   await press("z");

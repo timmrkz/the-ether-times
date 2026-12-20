@@ -98,6 +98,32 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	}, strings.TrimSpace(asked))
 }
 
+// Polished shows the round a polish of Tim's own wording wrote, see
+// stories.Polish, and puts the polish into the brief in place of his
+// wording, since he asked for it: his act, which Z takes back to his
+// wording and the round before. His card moves onto the round, at the
+// model's draft he typed into, as after a Redraft, and keeps its switch
+// to the Original. Like Draft, the polish landing puts the story under
+// those finished since it began, see landed.
+func (r *Review) Polished(brief, id string, round int) error {
+	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before, after, err := shown(s, round)
+		if err != nil {
+			return before, after, err
+		}
+		for i, d := range s.Drafts {
+			if d.Round == round && !d.Kept {
+				s.Picked = i
+				break
+			}
+		}
+		s.Mine = false
+		after.Picked, after.Mine = ptr(s.Picked), ptr(s.Mine)
+		landed(b, s, &before, &after)
+		return before, after, nil
+	}, "polish")
+}
+
 // Researched keeps what research found of a story, before the drafts it
 // writes from that, ResearchDrafted. Research Tim asked for is a line of
 // its own in the log. Undo passes over this line, see isAct, and takes

@@ -714,7 +714,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Draft words it again
-  from what research found. Undo after Research takes its drafts back
+  from what research found. A sentence of another draft is dragged into
+  the card picked, and with one in the user's own card Draft polishes
+  that card alone into one blurb, every fact kept and none added, as the
+  user asked on 20 December 2026. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back. The
   press itself is an act too, so the next Undo takes back the story's
   place among those worked on.

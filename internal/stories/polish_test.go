@@ -1,0 +1,286 @@
+package stories
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// mineTaken is Tim's own wording after he dragged a sentence of another
+// draft into the one he picked: two sentences of one, one of another,
+// with numbers of both.
+var mineTaken = store.Draft{
+	Headline: "Rattle checks 570k signatures",
+	Blurb:    "The Rattle tool has verified 570k leanSPHINCS signatures. It synced a devnet of 37,045 blocks. The Ethereum Foundation supports a mainnet release in Q1 2027.",
+}
+
+// polishing is a story drafted once, with Tim's own wording typed into
+// its third draft and picked, the way a sentence dragged in leaves it.
+func polishing(t *testing.T) (*Editor, *store.Store, string, string) {
+	t.Helper()
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	m := &model{judge: func(string) string { return judgement("protocol", 4) }}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := runTaking(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	story := b.Stories[0].ID
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		// The drafts his wording came from: two sentences of the third,
+		// the last of the first.
+		s := &b.Stories[0]
+		s.Drafts = []store.Draft{
+			{Headline: "Foundation backs Rattle", Blurb: "Rattle is a tool that checks post-quantum signatures. The Ethereum Foundation supports a mainnet release in Q1 2027."},
+			{Headline: "Rattle grows", Blurb: "The Rattle tool keeps growing, its makers say."},
+			{Headline: "Rattle checks 570k signatures", Blurb: "The Rattle tool has verified 570k leanSPHINCS signatures. It synced a devnet of 37,045 blocks."},
+		}
+		two, mine := 2, mineTaken
+		s.HandEdit, s.EditOf, s.Mine, s.Picked, s.Round = &mine, &two, true, 2, 0
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return e, st, id, story
+}
+
+// polisher answers a polish with each of answers in turn, the last
+// again once they run out, and the check of a polish with checks the
+// same way, every polish backed when there are none. It keeps each ask.
+type polisher struct {
+	mu       sync.Mutex
+	answers  []string
+	checks   []string
+	polishes []Ask
+	checked  []Ask
+}
+
+func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if strings.Contains(a.Schema, `"unbacked"`) {
+		p.checked = append(p.checked, a)
+		if len(p.checks) == 0 {
+			return `{"unbacked":[]}`, nil
+		}
+		return p.checks[min(len(p.checked), len(p.checks))-1], nil
+	}
+	p.polishes = append(p.polishes, a)
+	return p.answers[min(len(p.polishes), len(p.answers))-1], nil
+}
+
+func polished(headline, blurb string) string {
+	return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, blurb)
+}
+
+// kept keeps every number of mineTaken, in another order.
+var keptAll = polished("Rattle checks 570k signatures", "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
+
+// Draft on Tim's own wording polishes it, and only it, as he asked on 20
+// December 2026: one ask of his headline and blurb that thinks first,
+// then a check of the polish against his words alone. The round holds
+// the polish and, after it, the draft under his card, so his card moves
+// onto it. His wording and what is picked stay until review.Polished.
+func TestDraftPolishesYourOwnWording(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	p := &polisher{answers: []string{keptAll}}
+	e.Model = p.ask
+	round, took, err := e.Polish(context.Background(), id, story)
+	if err != nil || round != 1 {
+		t.Fatalf("round %d, err %v", round, err)
+	}
+	if len(p.polishes) != 1 || len(p.checked) != 1 || took.DraftAsks != 1 || took.FactChecks != 1 {
+		t.Fatalf("%d polishes and %d checks asked, %+v, want one of each", len(p.polishes), len(p.checked), took)
+	}
+	ask := p.polishes[0]
+	if !strings.Contains(ask.User, "Tim's blurb:\n"+mineTaken.Blurb) || !strings.Contains(ask.User, "Tim's headline: "+mineTaken.Headline) || ask.Think != polishThink {
+		t.Errorf("the polish did not read his wording, thinking first:\n%s", ask.User)
+	}
+	if strings.Contains(ask.User, "Picked") {
+		t.Errorf("the polish read the story's items, not his wording alone:\n%s", ask.User)
+	}
+	if !strings.Contains(p.checked[0].User, "Tim's blurb: "+mineTaken.Headline) || !strings.Contains(p.checked[0].System, "his blurb, which is its one source") {
+		t.Errorf("the check did not read the polish against his words:\n%s", p.checked[0].User)
+	}
+	b, _ := st.Brief(id)
+	s := b.Stories[0]
+	var got []string
+	for _, d := range s.Drafts {
+		if d.Round == 1 {
+			got = append(got, fmt.Sprintf("%s kept=%v asked=%s", d.Headline, d.Kept, d.Asked))
+		}
+	}
+	under := s.Drafts[2].Headline
+	if want := []string{"Rattle checks 570k signatures kept=false asked=polish", under + " kept=true asked=polish"}; !slices.Equal(got, want) {
+		t.Errorf("the polish's round is %q, want %q", got, want)
+	}
+	if s.HandEdit == nil || *s.HandEdit != mineTaken || !s.Mine || s.Picked != 2 || s.Round != 0 {
+		t.Errorf("the polish changed what is shown: %+v, mine %v, picked %d, round %d", s.HandEdit, s.Mine, s.Picked, s.Round)
+	}
+}
+
+// A polish that loses a number of Tim's, or has hype his words do not,
+// is asked again, told what it lost, without thinking, as every ask
+// again is: the test of 20 December 2026 lost one number in 12.
+func TestAPolishThatLosesANumberIsAskedAgain(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	lost := polished("Rattle checks signatures", "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified many leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
+	hyped := polished("Rattle checks 570k signatures", "In a major step, the Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks, and a mainnet release in Q1 2027 has support.")
+	p := &polisher{answers: []string{lost, hyped, keptAll}}
+	e.Model = p.ask
+	if _, _, err := e.Polish(context.Background(), id, story); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.polishes) != 3 || len(p.checked) != 1 {
+		t.Fatalf("%d polishes and %d checks asked, want three and one", len(p.polishes), len(p.checked))
+	}
+	if again := p.polishes[1]; !strings.Contains(again.User, "lost these numbers of Tim's blurb: 570.") || again.Think != 0 {
+		t.Errorf("the ask again did not say the number lost, or thought:\n%s", again.User)
+	}
+	if again := p.polishes[2]; !strings.Contains(again.User, "a word of hype") || strings.Contains(again.User, "lost these numbers") {
+		t.Errorf("the second ask again did not say the hype alone:\n%s", again.User)
+	}
+	b, err := st.Brief(id)
+	if err != nil || len(b.Stories[0].Drafts) < 2 {
+		t.Fatalf("err %v, drafts %+v", err, b.Stories)
+	}
+	if d := b.Stories[0].Drafts[len(b.Stories[0].Drafts)-2]; !strings.Contains(d.Blurb, "570k") {
+		t.Errorf("the polish kept is %q, not the one that kept every number", d.Blurb)
+	}
+}
+
+// A polish the check finds saying what Tim's words do not, a cause tied
+// between two of his facts in the test of 20 December 2026, is asked
+// again, told the claims to leave out.
+func TestAPolishThatAddsAClaimIsAskedAgain(t *testing.T) {
+	t.Parallel()
+	e, _, id, story := polishing(t)
+	p := &polisher{answers: []string{keptAll}, checks: []string{`{"unbacked":[{"draft":1,"says":["the devnet led to the release"]}]}`, `{"unbacked":[]}`}}
+	e.Model = p.ask
+	if _, took, err := e.Polish(context.Background(), id, story); err != nil || took.Unbacked != 1 {
+		t.Fatalf("err %v, %+v", err, took)
+	}
+	if len(p.polishes) != 2 || !strings.Contains(p.polishes[1].User, "- the devnet led to the release\nLeave each of them out.") {
+		t.Errorf("the ask again did not name the claim: %d asks\n%s", len(p.polishes), p.polishes[len(p.polishes)-1].User)
+	}
+}
+
+// A polish that goes wrong each time it is asked keeps nothing: Tim's
+// card stays as it was, and he is told so.
+func TestAPolishWrongEachTimeKeepsNothing(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	before, _ := st.Brief(id)
+	p := &polisher{answers: []string{polished("Rattle", "The Rattle tool has verified many signatures, and that is all it says now.")}}
+	e.Model = p.ask
+	if _, _, err := e.Polish(context.Background(), id, story); !errors.Is(err, ErrPolishLost) {
+		t.Fatalf("err %v, want ErrPolishLost", err)
+	}
+	if len(p.polishes) != polishAsks {
+		t.Errorf("asked %d times, want %d", len(p.polishes), polishAsks)
+	}
+	after, _ := st.Brief(id)
+	if len(after.Stories[0].Drafts) != len(before.Stories[0].Drafts) {
+		t.Errorf("a polish that went wrong added drafts")
+	}
+}
+
+// Only Tim's own wording picked is polished, and only once it holds a
+// sentence of another draft: with words he only typed, or a draft of the
+// model's picked, Draft writes a round as before, and Polish refuses.
+func TestOnlyYourOwnWordingIsPolished(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	b, _ := st.Brief(id)
+	if !Polishes(b.Stories[0]) {
+		t.Errorf("his wording picked, with a sentence taken in, does not polish")
+	}
+	typed := b.Stories[0]
+	typed.HandEdit = &store.Draft{Headline: "Rattle checks signatures", Blurb: "The Rattle tool has verified  570k leanSPHINCS signatures, more than any before."}
+	if Polishes(typed) {
+		t.Errorf("words he only typed polish")
+	}
+	// What the draft under his card says too is not taken from another.
+	typed.Drafts = slices.Clone(typed.Drafts)
+	typed.Drafts[1].Blurb = "Its maker says the Rattle tool has verified 570k leanSPHINCS signatures."
+	if Polishes(typed) {
+		t.Errorf("words of his own draft, which another says too, polish")
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].Mine = false
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = st.Brief(id)
+	if Polishes(b.Stories[0]) {
+		t.Errorf("a draft of the model's picked polishes")
+	}
+	e.Model = (&polisher{answers: []string{keptAll}}).ask
+	if _, _, err := e.Polish(context.Background(), id, story); !errors.Is(err, ErrNoOwnWording) {
+		t.Errorf("err %v, want ErrNoOwnWording", err)
+	}
+}
+
+// A headline over the words a draft's may have is asked again only when
+// the polish wrote it: Tim's own headline kept as it is stands.
+func TestYourLongHeadlineKeptIsNoFault(t *testing.T) {
+	t.Parallel()
+	mine := store.Draft{Headline: "Devnet for the next fork live, as its client teams tell it", Blurb: "The devnet runs."}
+	if wrong := polishWrong(mine, mine); wrong != "" {
+		t.Errorf("his own headline kept is wrong: %s", wrong)
+	}
+	if wrong := polishWrong(mine, store.Draft{Headline: "The devnet for the next fork is live today, client teams say", Blurb: "The devnet runs."}); !strings.Contains(wrong, "Your headline has 12 words") {
+		t.Errorf("a long headline of the polish is not wrong: %q", wrong)
+	}
+}
+
+// The numbers of Tim's that a polish lost are each said once, in his
+// order, however they are written.
+func TestLostFigures(t *testing.T) {
+	t.Parallel()
+	mine := store.Draft{Headline: "Aave loses $1.5B", Blurb: "Its rate fell from 50 % to 12.26 % on 3 December, and 37,045 blocks, 50 % of them, synced."}
+	for _, c := range []struct {
+		blurb string
+		want  []string
+	}{
+		{"Aave lost $1.5B. Its rate fell from 50 % to 12.26 % on 3 December, and 37,045 blocks synced.", nil},
+		{"Aave lost money. Its rate fell to 12.26 % in December, and 37045 blocks synced.", []string{"1.5", "50", "3", "37,045"}},
+	} {
+		if got := lostFigures(mine, store.Draft{Headline: "Aave", Blurb: c.blurb}); !slices.Equal(got, c.want) {
+			t.Errorf("%q lost %q, want %q", c.blurb, got, c.want)
+		}
+	}
+}
+
+func FuzzParsePolish(f *testing.F) {
+	f.Add(keptAll)
+	f.Add(`{"headline":"","blurb":"x"}`)
+	f.Add(`{"headline":"A\nB","blurb":"The blurb,\n on two lines."} more`)
+	f.Fuzz(func(t *testing.T, answer string) {
+		d, err := ParsePolish(answer)
+		if err != nil {
+			return
+		}
+		if d.Headline == "" || d.Blurb == "" || d.Headline != oneLine(d.Headline) || d.Blurb != oneLine(d.Blurb) {
+			t.Errorf("read %+v", d)
+		}
+		if len([]rune(d.Headline)) > headlineMost || len([]rune(d.Blurb)) > polishMost {
+			t.Errorf("read a headline of %d or a blurb of %d letters", len([]rune(d.Headline)), len([]rune(d.Blurb)))
+		}
+	})
+}

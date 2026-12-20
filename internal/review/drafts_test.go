@@ -438,3 +438,78 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 		t.Errorf("the first round says %q", st.Unread)
 	}
 }
+
+// A polish of Tim's own wording goes into the brief in place of his
+// wording, since he asked for it, and his card moves onto the round,
+// still his and switching to the Original: two cards, the polish
+// picked. Z takes it back to his card picked among the drafts he took
+// sentences from, and Redo brings the polish back.
+func TestAPolishGoesInBesideYourCard(t *testing.T) {
+	t.Parallel()
+	s := picked("a", "protocol")
+	s.Drafts = []store.Draft{
+		{Headline: "One", Blurb: "The first draft of the first round."},
+		{Headline: "Two", Blurb: "The second draft of the first round."},
+		// A polish writes one draft and carries the one under Tim's card
+		// after it, see stories.Polish.
+		{Headline: "Polished", Blurb: "The first draft and the second, as one.", Round: 1, Asked: "polish"},
+		{Headline: "Two", Blurb: "The second draft of the first round.", Round: 1, Asked: "polish", Kept: true},
+	}
+	r, brief := briefOf(t, s)
+	cards := func() string {
+		t.Helper()
+		st, err := r.Story(brief, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range st.Cards {
+			w := fmt.Sprintf("%d:%d:%s", c.N, c.At, c.Headline)
+			if c.Edited {
+				w += " edited"
+			}
+			if c.Picked {
+				w += " picked"
+			}
+			out = append(out, w)
+		}
+		return strings.Join(out, ", ")
+	}
+	if err := r.Pick(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Edit(brief, "a", "Mine", "The second draft, and a sentence of the first."); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.EditDone(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Polished(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cards(), "2:2:Polished picked, -1:3:Mine edited"; got != want {
+		t.Fatalf("after the polish, cards %s, want %s", got, want)
+	}
+	if chosen(t, r, brief, "a") != "Polished" {
+		t.Errorf("the polish did not go into the brief")
+	}
+	all := acts(t, r)
+	if last := all[len(all)-1]; last.Act != store.ActRedraft || last.Note != "polish" {
+		t.Errorf("the polish logged %s %q, want a redraft asked as polish", last.Act, last.Note)
+	}
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+		t.Fatalf("undo %v %v", ok, err)
+	}
+	if got, want := cards(), "0:0:One, -1:1:Mine edited picked"; got != want {
+		t.Errorf("the polish undone, cards %s, want %s", got, want)
+	}
+	if chosen(t, r, brief, "a") != "Mine" {
+		t.Errorf("undone, the brief does not have his wording")
+	}
+	if ok, err := r.Redo(brief); !ok.Did() || err != nil {
+		t.Fatalf("redo %v %v", ok, err)
+	}
+	if got, want := cards(), "2:2:Polished picked, -1:3:Mine edited"; got != want {
+		t.Errorf("the polish redone, cards %s, want %s", got, want)
+	}
+}
