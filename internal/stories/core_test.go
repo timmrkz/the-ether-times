@@ -103,25 +103,22 @@ func coreDraft(headline, mark, tell string) string {
 	return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, distinctWords(mark, 34)+" "+tell)
 }
 
-// Every draft of a round carries the core: a draft that leaves a number
-// of it out is asked for again, with the core named, and stands in only
-// for a place nothing else fills. Aztec's record was in one draft of
-// twelve on 18 December 2026, and Tim edited another.
-func TestEveryDraftCarriesTheCore(t *testing.T) {
+// Every draft of a round is asked to carry the core, and a draft that
+// leaves a number of it out is kept and counted, never asked for again:
+// a fact missing is better than a fact wrong, and asking again took
+// longer without drafting better, as Tim said on 20 December 2026.
+// Aztec's record was in one draft of twelve on 18 December 2026.
+func TestADraftThatMissesTheCoreIsKeptAndNeverAskedAgain(t *testing.T) {
 	t.Parallel()
 	core := `"core":["Aztec's transactions hit a record 32,820 a day","up 47 % in a week"]`
 	first := `{"aim":"Tell the record.",` + core + `,"drafts":[` +
 		coreDraft("Aztec sets a record", "a", "It hit 32,820 a day, up 47 % in a week.") + `,` +
 		coreDraft("Aztec grows", "b", "It grew 47 % in a week.") + `,` +
 		coreDraft("Aztec busy", "c", "Its record is 32.8k a day, 47 % more than a week before.") + `]}`
-	again := `{"aim":"Carry the core.",` + core + `,"drafts":[` + coreDraft("Aztec doubles down", "d", "A record 32,820 a day came after a rise of 47 % in a week.") + `]}`
 	var asks []Ask
 	e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
 		asks = append(asks, a)
-		if len(asks) == 1 {
-			return first, nil
-		}
-		return again, nil
+		return first, nil
 	}}
 	s := store.Story{ID: "s", Items: []string{"i"}}
 	items := map[string]store.Item{"i": {ID: "i", URL: "https://aztec.example/stats", Kind: "post", Text: "Aztec's daily transactions hit a record 32,820 on 18 December, up 47 % in a week."}}
@@ -137,17 +134,15 @@ func TestEveryDraftCarriesTheCore(t *testing.T) {
 	for _, d := range drafts {
 		got = append(got, d.Headline)
 	}
-	if strings.Join(got, "|") != "Aztec sets a record|Aztec busy|Aztec doubles down" || r.Thin != 1 || r.CoreMisses != 0 || len(asks) != 2 {
-		t.Errorf("the round is %v after %d asks, %d thin, %d core misses, want the draft without the record asked for again", got, len(asks), r.Thin, r.CoreMisses)
-	}
-	if !strings.Contains(asks[1].User, "The core, which every draft carries") || !strings.Contains(asks[1].User, "- up 47 % in a week") || !strings.Contains(asks[1].User, "were not kept") {
-		t.Errorf("the ask again does not name the core and the drafts left out:\n%s", asks[1].User)
+	if strings.Join(got, "|") != "Aztec sets a record|Aztec grows|Aztec busy" || r.Thin != 1 || r.CoreMisses != 0 || len(asks) != 1 {
+		t.Errorf("the round is %v after %d asks, %d thin, %d core misses, want all three kept in one ask and the one without the record counted", got, len(asks), r.Thin, r.CoreMisses)
 	}
 }
 
 // A core with a number the sources do not state is named back to the
-// model, and no draft is held to it: the drafts are kept, and the ask
-// again says what the core missed.
+// model when the round asks again for places still empty, and no draft
+// is held to it. A draft that misses the core is counted, and left out
+// here only because the round is full.
 func TestACoreTheSourcesDoNotStateIsAskedAgain(t *testing.T) {
 	t.Parallel()
 	first := `{"aim":"Tell it.","core":["Aztec hit 40,000 transactions a day"],"drafts":[` +
@@ -172,7 +167,7 @@ func TestACoreTheSourcesDoNotStateIsAskedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(drafts) != 2 || drafts[0].Headline != "Aztec sets a record" || drafts[1].Headline != "Aztec busy" || r.CoreMisses != 1 || r.Thin != 1 {
-		t.Errorf("the round is %+v, %d core misses, %d thin, want the first draft kept and the one without the core left out", drafts, r.CoreMisses, r.Thin)
+		t.Errorf("the round is %+v, %d core misses, %d thin, want the first draft kept and the one without the core counted", drafts, r.CoreMisses, r.Thin)
 	}
 	if len(asks) != 2 || !strings.Contains(asks[1].User, "The core you named misses: the sources state none of 40000") {
 		t.Errorf("the ask again does not say what the core missed:\n%s", asks[len(asks)-1].User)
@@ -232,11 +227,10 @@ func BenchmarkCoreOfARound(b *testing.B) {
 }
 
 // A draft that tells a number the core made up, one no source states, is
-// asked for again, and when the asks run out it stands in for a place
-// nothing else fills, since it is a take of its own. A copy of a draft
-// of the round counts as a copy, never as held back for the core, so it
-// never stands in.
-func TestADraftOfAMadeUpNumberStandsInOnlyForAnEmptyPlace(t *testing.T) {
+// a wrong fact, so it is left out and never stands in, even for a place
+// nothing else fills: a place empty is better than a number wrong. A copy
+// of a draft of the round counts as a copy, never as a made-up number.
+func TestADraftOfAMadeUpNumberIsNeverShown(t *testing.T) {
 	t.Parallel()
 	own := distinctWords("b", 34) + " A record 32,820 a day."
 	answer := `{"aim":"Tell it.","core":["Aztec hit 40,000 transactions a day"],"drafts":[` +
@@ -261,7 +255,7 @@ func TestADraftOfAMadeUpNumberStandsInOnlyForAnEmptyPlace(t *testing.T) {
 	for _, d := range drafts {
 		got = append(got, d.Headline)
 	}
-	if strings.Join(got, "|") != "Aztec busy|Aztec hits 40,000" || r.Thin != asks || r.Copies != asks || r.CoreMisses != asks || asks < 2 {
-		t.Errorf("the round is %v after %d asks, %d thin, %d copies, %d core misses, want the draft of the made-up number asked again and standing in, and the copy never", got, asks, r.Thin, r.Copies, r.CoreMisses)
+	if strings.Join(got, "|") != "Aztec busy" || r.Made != asks || r.Copies != asks || r.CoreMisses != asks || asks < 2 {
+		t.Errorf("the round is %v after %d asks, %d made, %d copies, %d core misses, want only the draft of the sources' number, the made-up one and the copy never", got, asks, r.Made, r.Copies, r.CoreMisses)
 	}
 }

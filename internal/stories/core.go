@@ -238,16 +238,16 @@ func carries(d store.Draft, need []amount) bool {
 }
 
 // coreSaid is what an ask again adds once a round has its core: the core
-// every draft carries, and, when drafts were left out for missing it,
-// that they were.
-func coreSaid(core []string, thin bool) string {
+// every draft carries, and, when drafts were left out for telling a
+// number no source states, that they were.
+func coreSaid(core []string, wrong bool) string {
 	var b strings.Builder
 	b.WriteString("\n\nThe core, which every draft carries in words of its own, and which you name again as core:")
 	for _, c := range core {
 		fmt.Fprintf(&b, "\n- %s", c)
 	}
-	if thin {
-		b.WriteString("\nSome drafts left a number of the core out and were not kept.")
+	if wrong {
+		b.WriteString("\nSome drafts told a number no source states and were not kept.")
 	}
 	return b.String()
 }

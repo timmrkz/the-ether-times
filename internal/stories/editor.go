@@ -70,11 +70,13 @@ type Result struct {
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
 	// CoreMisses is how often a round's core named a number its sources
-	// do not state, or a data story's core left its change out, and Thin
-	// how many drafts left a number of the core out, see coreRule and
-	// carries.
+	// do not state, or a data story's core left its change out, Thin how
+	// many drafts kept left a number of the core out, and Made how many
+	// were left out for telling a number the core made up, see coreRule,
+	// carries and tells.
 	CoreMisses int `json:"core_misses"`
 	Thin       int `json:"thin"`
+	Made       int `json:"made"`
 	// FactChecks is how often the fact check was asked of drafts,
 	// FactCheckFails how often its answer did not come or did not read,
 	// so the drafts went unchecked, and Unbacked how many drafts it found

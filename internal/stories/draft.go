@@ -1043,13 +1043,16 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		echoes []store.Draft
 		// core is the round's core once one passed coreRule, miss what
 		// the last one named missed, and made the amounts a core named
-		// that no source states. thin are the drafts that left a number
-		// of the core out or told one of made, which stand in, before
-		// the copies, for a place nothing else fills.
-		core []string
-		miss string
-		made []amount
-		thin []store.Draft
+		// that no source states. A draft that leaves a number of the core
+		// out is kept and counted, never asked for again: Tim, 20
+		// December 2026, "if facts are missing, well, that's unfortunate,
+		// but it's better than just having the wrong facts". A draft that
+		// tells one of made is a wrong fact, left out like a draft that
+		// breaks a rule, and never stands in.
+		core  []string
+		miss  string
+		made  []amount
+		wrong bool
 	)
 	for range draftAsks {
 		if len(drafts) >= want {
@@ -1074,7 +1077,7 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 		switch {
 		case core != nil:
-			a = a.add(coreSaid(core, len(thin) > 0))
+			a = a.add(coreSaid(core, wrong))
 		case miss != "":
 			a = a.add(miss)
 		}
@@ -1096,8 +1099,8 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			if miss, unstated = a.core(named); miss == "" {
 				core = named
 			} else {
-				// A core that names a number no source states asks again
-				// for the drafts that tell it, a number made up.
+				// A core that names a number no source states marks the
+				// drafts that tell it, a number made up.
 				r.CoreMisses++
 				made = append(made, unstated...)
 			}
@@ -1114,10 +1117,13 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			case echoing(d, drafts, &echo):
 				echoes = append(echoes, d)
 				r.Echoes++
-			case !carries(d, need) || tells(d, made):
-				thin = append(thin, d)
-				r.Thin++
+			case tells(d, made):
+				wrong = true
+				r.Made++
 			default:
+				if !carries(d, need) {
+					r.Thin++
+				}
 				drafts = append(drafts, d)
 				fresh++
 				if offBand(d, set.words) {
@@ -1130,11 +1136,6 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			// another ask would cost its seconds for more of them.
 			break
 		}
-	}
-	if len(drafts) < want {
-		// A draft that left a number of the core out tells the story
-		// still, so it stands in first for a place nothing else fills.
-		drafts = append(drafts, leastAlike(thin, drafts, before, want-len(drafts))...)
 	}
 	if len(drafts) < want {
 		// An echo may still stand in, as a copy does, for a place
