@@ -832,8 +832,9 @@ func TestAQuietSourceIsLeftOutAsQuiet(t *testing.T) {
 // A source found whose posts lead to the pages a source the app reads
 // gave already is a copy, left out, as a feed of the Ethereum
 // Foundation's blog at another address was suggested on 19 December
-// 2026, issue 313, and so is one that gives the same posts at pages of
-// its own. One that carries a post the app read among its own is
+// 2026, issue 313. Only a page of the source that gave it counts: a
+// first-hand site whose pages an Exa search found, or a post linked, is
+// suggested. One that carries a post the app read among its own is
 // suggested, and so is one whose posts are all older than the briefs.
 func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 	t.Parallel()
@@ -845,7 +846,16 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 		{ID: "feed:1", Source: 8, Title: "Notes on restaking, part 1", URL: "https://blog.ethereum.org/en/2026/12/18/fusaka-update/"},
 		{ID: "feed:2", Source: 8, Title: "Notes on restaking, part 2", URL: "https://blog.ethereum.org/en/2026/12/15/esp-allocation"},
 		{ID: "feed:3", Source: 8, Title: "Notes on restaking, part 3", URL: "https://blog.ethereum.org/en/2026/12/10/devcon"},
+		// Pages an Exa search found, and a post linking a site's page:
+		// none is a page of the source that carried it.
+		{ID: "exa:1", Source: 9, URL: "https://small.example.org/first-hand-1"},
+		{ID: "exa:2", Source: 9, URL: "https://small.example.org/first-hand-2"},
+		{ID: "feed:4", Source: 8, URL: "https://small.example.org/first-hand-3"},
 	}}}
+	have := []store.Source{
+		{ID: 8, Kind: store.KindFeed, Address: "https://blog.ethereum.org/feed.xml"},
+		{ID: 9, Kind: store.KindExa, Address: "Restaking research"},
+	}
 	r := &items{has: map[string][]store.Item{
 		// Another address of the same posts, one of them new since.
 		"https://github.com/linkcast/eth-blog": {
@@ -854,10 +864,11 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 			post("3", "https://blog.ethereum.org/en/2026/12/10/devcon", 9*day),
 			post("4", "https://blog.ethereum.org/en/2026/12/19/new", time.Hour),
 		},
-		// The same posts again, each at a page of the copy's own.
-		"https://github.com/proxy/eth-blog": {
-			post("1", "https://linkcast.example/p/1", day),
-			post("2", "https://linkcast.example/p/2", 4*day),
+		// A first-hand site whose pages an Exa search found.
+		"https://github.com/small/site": {
+			post("10", "https://small.example.org/first-hand-1", day),
+			post("11", "https://small.example.org/first-hand-2", 2*day),
+			post("12", "https://small.example.org/first-hand-3", 3*day),
 		},
 		// A team's own posts, and one that links the blog.
 		"https://github.com/team/notes": {
@@ -873,18 +884,18 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 	}}
 	f, _ := reading(t, r)
 	var found []Candidate
-	for _, a := range []string{"https://github.com/linkcast/eth-blog", "https://github.com/proxy/eth-blog", "https://github.com/team/notes", "https://github.com/old/archive"} {
+	for _, a := range []string{"https://github.com/linkcast/eth-blog", "https://github.com/small/site", "https://github.com/team/notes", "https://github.com/old/archive"} {
 		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: a}, Weight: 9})
 	}
 	m := fitting()()
 	res := &Result{}
-	keep, _ := f.readFound(context.Background(), &m, found, readPosts(briefs), map[string]time.Time{}, res, nil)
+	keep, _ := f.readFound(context.Background(), &m, found, readPosts(briefs, have), map[string]time.Time{}, res, nil)
 	var kept []string
 	for _, k := range keep {
 		kept = append(kept, k.Address)
 	}
 	slices.Sort(kept)
-	if want := []string{"https://github.com/old/archive", "https://github.com/team/notes"}; !slices.Equal(kept, want) {
+	if want := []string{"https://github.com/old/archive", "https://github.com/small/site", "https://github.com/team/notes"}; !slices.Equal(kept, want) {
 		t.Errorf("suggested %q, want %q", kept, want)
 	}
 	var left []string
@@ -894,8 +905,8 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 		}
 	}
 	slices.Sort(left)
-	if want := []string{"https://github.com/linkcast/eth-blog", "https://github.com/proxy/eth-blog"}; len(res.LeftOut) != 2 || !slices.Equal(left, want) {
-		t.Errorf("left out %+v, want the two copies, as copies", res.LeftOut)
+	if want := []string{"https://github.com/linkcast/eth-blog"}; len(res.LeftOut) != 1 || !slices.Equal(left, want) {
+		t.Errorf("left out %+v, want the copy, as a copy", res.LeftOut)
 	}
 }
 
@@ -944,5 +955,25 @@ func TestASearchExaAnsweredIsNeverPaidForAgain(t *testing.T) {
 	st.Read(func(d *store.Data) { spent = d.SpentIn(store.PaidExa, now) })
 	if spent != 14_000 {
 		t.Errorf("the month spent %d, want two searches of 0.7 cents", spent)
+	}
+}
+
+// What readPosts costs a run of Find sources: a month of briefs of 1000
+// items each, every item a page of its own source's site.
+func BenchmarkReadPosts(b *testing.B) {
+	var have []store.Source
+	for i := range 50 {
+		have = append(have, store.Source{ID: int64(i), Kind: store.KindFeed, Address: fmt.Sprintf("https://site%d.example.org/feed.xml", i)})
+	}
+	var briefs []store.Brief
+	for d := range 30 {
+		var br store.Brief
+		for i := range 1000 {
+			br.Items = append(br.Items, store.Item{Source: int64(i % 50), URL: fmt.Sprintf("https://site%d.example.org/en/2026/12/%d/post-%d", i%50, d, i)})
+		}
+		briefs = append(briefs, br)
+	}
+	for b.Loop() {
+		readPosts(briefs, have)
 	}
 }

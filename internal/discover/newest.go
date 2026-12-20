@@ -119,17 +119,24 @@ func forget(looked map[string]time.Time, now time.Time) {
 	}
 }
 
-// readPosts are the posts the briefs hold, each by its page,
-// stories.PageKey, and by its title, see titleKey: what the sources the
-// app reads gave in the last Accepted.
-func readPosts(briefs []store.Brief) map[string]bool {
+// readPosts are the pages the sources the app reads gave in the last
+// Accepted, by stories.PageKey: each item of the briefs that is a page
+// of its own source's site, see siteOf. A page another site's post
+// links to, or an Exa search found, is no page of the source that
+// carried it, so a first-hand site Exa found is never taken for a copy.
+func readPosts(briefs []store.Brief, have []store.Source) map[string]bool {
+	sites := make(map[int64]string, len(have))
+	for _, s := range have {
+		sites[s.ID] = siteOf(s.Address)
+	}
 	out := map[string]bool{}
 	for _, b := range briefs {
 		for _, it := range b.Items {
-			if k := stories.PageKey(it.URL); k != "" {
-				out[k] = true
+			site := sites[it.Source]
+			if site == "" || siteOf(it.URL) != site {
+				continue
 			}
-			if k := titleKey(it.Title); k != "" {
+			if k := stories.PageKey(it.URL); k != "" {
 				out[k] = true
 			}
 		}
@@ -137,26 +144,15 @@ func readPosts(briefs []store.Brief) map[string]bool {
 	return out
 }
 
-// titleKey is a post's title as two copies of it are compared, "" for
-// none: a copy that leads to its own pages keeps the original's titles.
-func titleKey(title string) string {
-	t := strings.Join(strings.Fields(strings.ToLower(title)), " ")
-	if t == "" {
-		return ""
-	}
-	return "title:" + t
-}
-
 // copied says a source found is a copy of one the app reads: most of
-// its posts of the last Accepted are posts the briefs hold already,
-// seen, by their page or their title, like a feed of the Ethereum
-// Foundation's blog at another address, issue 313. Comparing addresses
-// missed it. A source that carries a few of them among its own posts
-// is no copy.
+// its posts of the last Accepted lead to pages a source the app reads
+// gave already, seen, like a feed of the Ethereum Foundation's blog at
+// another address, issue 313. Comparing addresses missed it. A source
+// that carries a few of them among its own posts is no copy.
 func copied(recent []store.Item, seen map[string]bool) bool {
 	n := 0
 	for _, it := range recent {
-		if k := stories.PageKey(it.URL); (k != "" && seen[k]) || seen[titleKey(it.Title)] {
+		if k := stories.PageKey(it.URL); k != "" && seen[k] {
 			n++
 		}
 	}

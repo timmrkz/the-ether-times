@@ -405,7 +405,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			}
 		}
 	}
-	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs), probed, &res, told)
+	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs, have), probed, &res, told)
 	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -534,8 +534,8 @@ const MaxRead = MaxNew
 // readFound reads the sources found that the app does not have, the
 // most pointed at first, and gives those worth suggesting, at most
 // MaxNew, each with its newest item, see newest, and each read by the
-// model, see fits. A source whose posts are mostly posts the briefs
-// hold already, read, is a copy and left out, see copied. What it leaves
+// model, see fits. A source whose posts lead mostly to pages a source
+// the app reads gave already, seen, is a copy and left out, see copied. What it leaves
 // unread, or the model went before it could read, is taken out of
 // probed, so the next run finds it again.
 func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, seen map[string]bool, probed map[string]time.Time, res *Result, told func(Progress)) ([]store.Source, int) {
