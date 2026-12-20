@@ -368,6 +368,17 @@ export const api = {
   wireSource: (id: number) => call<void>("WireSource", id),
   keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
+  // The Tags page, see tags.go: the people and organisations the brief
+  // tags, each a name and their accounts on X and Farcaster, and those
+  // suggested from the posts and casts of the brief's stories. A tag is
+  // added from a profile link, never true for a suggestion rejected,
+  // renamed, removed and put back, and a suggestion's check or cross
+  // taken back by forgetTag.
+  tags: () => call<TagsPage>("Tags"),
+  addTag: (link: string, never: boolean) => call<TagRow>("AddTag", link, never),
+  editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
+  removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
+  forgetTag: (id: number) => call<void>("ForgetTag", id),
   // The Searches page, see searches.go: every search Find sources asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
@@ -906,6 +917,28 @@ export interface SearchRow {
   paused: boolean;
   found: number;
   added: number;
+}
+
+// The Tags page, see tags.go: the tags kept, and those suggested.
+export interface TagsPage {
+  tags: TagRow[];
+  suggested: TagRow[];
+}
+
+// One tag as its row shows it. id is 0 for a suggestion, handle what
+// its token in a draft carries, link its profile, tagged when a brief
+// last tagged it, null before, free whether a draft may tag it now, and
+// from the headline of the story a suggestion comes from.
+export interface TagRow {
+  id: number;
+  name: string;
+  x: string;
+  farcaster: string;
+  handle: string;
+  link: string;
+  tagged: string | null;
+  free: boolean;
+  from: string;
 }
 
 // A site the searches leave out, and how many stories of the last run
