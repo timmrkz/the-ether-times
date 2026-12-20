@@ -1,0 +1,62 @@
+{
+ "chain": "Fraxtal",
+ "total7d": 6550.09,
+ "total14dto7d": 2392.6499999999996,
+ "protocols": [
+  {
+   "displayName": "Frax Swap",
+   "category": "Dexs",
+   "parentProtocol": "parent#frax-finance",
+   "total7d": 4145,
+   "total14dto7d": 1723
+  },
+  {
+   "displayName": "Curve DEX",
+   "category": "Dexs",
+   "parentProtocol": "parent#curve-finance",
+   "total7d": 1689.57,
+   "total14dto7d": 260
+  },
+  {
+   "displayName": "Fraxtal",
+   "category": "Chain",
+   "total7d": 1473.26,
+   "total14dto7d": 46.37
+  },
+  {
+   "displayName": "LayerZero V2",
+   "category": "Bridge",
+   "parentProtocol": "parent#layerzero",
+   "total7d": 588.4100000000001,
+   "total14dto7d": 344.36
+  },
+  {
+   "displayName": "dTRINITY dLEND",
+   "category": "Lending",
+   "parentProtocol": "parent#dtrinity",
+   "total7d": 59.15,
+   "total14dto7d": 0.23
+  },
+  {
+   "displayName": "Fraxlend",
+   "category": "Lending",
+   "parentProtocol": "parent#frax-finance",
+   "total7d": 35.09,
+   "total14dto7d": 29.86
+  },
+  {
+   "displayName": "LI.FI Bridge Aggregator",
+   "category": "Bridge Aggregator",
+   "parentProtocol": "parent#li.fi",
+   "total7d": 15.510000000000002,
+   "total14dto7d": 15.040000000000001
+  },
+  {
+   "displayName": "Jumper Bridge Aggregator",
+   "category": "Bridge Aggregator",
+   "parentProtocol": "parent#jumper-exchange",
+   "total7d": 9.95,
+   "total14dto7d": 3.06
+  }
+ ]
+}

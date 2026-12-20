@@ -502,7 +502,7 @@ func (f Finding) Item(s series) store.Item {
 		Text:   f.text(s.Name),
 		Kind:   "finding",
 		Series: &kept,
-		Stands: f.stands(least(s.Unit, s.Flow)),
+		Stands: f.stands(s.floor()),
 	}
 }
 
@@ -741,6 +741,11 @@ func amount(x float64, unit string) string {
 		return price(x)
 	case PriceUSDT:
 		return strings.TrimPrefix(price(x), "$") + " USDT"
+	case GB:
+		if math.Abs(x) >= 999.5 {
+			return trim(x/1000) + " TB"
+		}
+		return trim(x) + " GB"
 	}
 	x = math.Round(x)
 	sign := ""

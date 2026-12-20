@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"slices"
 	"strings"
 
 	"ethertimes/internal/stories"
@@ -37,6 +38,44 @@ func clean(link string) string {
 	}
 	return u.String()
 }
+
+// shareLink says a cleaned link is a button to share a page or a stock
+// photo, which research never reads: 42 of the 676 pages research read
+// from 16 to 19 December 2026 were twitter.com/intent, facebook.com/
+// sharer, t.me/share, wa.me, vk.com/share.php, LinkedIn's share and
+// Pixabay, and none gave a fact, issue 345. A channel on t.me or a post
+// on X is no share button and is read.
+func shareLink(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	h, p := u.Host, strings.ToLower(u.Path)
+	if slices.Contains(stockHosts, h) {
+		return true
+	}
+	for _, s := range shareButtons {
+		if (h == s.host || strings.HasSuffix(h, "."+s.host)) && (s.path == "" || p == s.path || strings.HasPrefix(p, s.path+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// shareButtons are the hosts and paths of the buttons that share a
+// page, a path empty for a host that is nothing else.
+var shareButtons = []struct{ host, path string }{
+	{"twitter.com", "/intent"}, {"x.com", "/intent"}, {"twitter.com", "/share"}, {"x.com", "/share"},
+	{"facebook.com", "/sharer"}, {"facebook.com", "/sharer.php"}, {"facebook.com", "/share.php"}, {"facebook.com", "/dialog/share"},
+	{"linkedin.com", "/sharing"}, {"linkedin.com", "/sharearticle"}, {"linkedin.com", "/cws/share"},
+	{"t.me", "/share"}, {"telegram.me", "/share"}, {"wa.me", ""}, {"api.whatsapp.com", "/send"},
+	{"vk.com", "/share.php"}, {"reddit.com", "/submit"}, {"pinterest.com", "/pin/create"},
+	{"news.ycombinator.com", "/submitlink"}, {"bsky.app", "/intent"}, {"warpcast.com", "/~/compose"}, {"farcaster.xyz", "/~/compose"},
+}
+
+// stockHosts are the sites of stock photos, whose pages are a picture
+// and its licence.
+var stockHosts = []string{"pixabay.com", "cdn.pixabay.com", "unsplash.com", "images.unsplash.com", "pexels.com", "images.pexels.com", "shutterstock.com", "gettyimages.com", "istockphoto.com", "stock.adobe.com", "freepik.com"}
 
 // host is the host of a cleaned link.
 func host(link string) string {

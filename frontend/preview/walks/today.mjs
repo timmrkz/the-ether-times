@@ -1430,6 +1430,118 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("A sentence of another draft dragged onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence stays faded once taken and takes no second drag, and Z takes it back");
+  const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
+  const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });
+  // Held between two of its lines, where the words leave a gap.
+  const sFrom = await sentence.evaluate((s) => {
+    const [a, b] = s.getClientRects();
+    return { x: b.left + 12, y: (a.bottom + b.top) / 2 };
+  });
+  const sOnto = await page.locator(".pane .card.on").boundingBox();
+  // Let go of on the first letter of the picked blurb's second sentence.
+  const between = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const text = el.firstChild;
+    const at = text.data.indexOf("Nodes that");
+    const r = document.createRange();
+    r.setStart(text, at);
+    r.setEnd(text, at + 1);
+    const box = r.getClientRects()[0];
+    return { x: box.left, y: (box.top + box.bottom) / 2 };
+  });
+  const [sx, sy] = [sFrom.x, sFrom.y];
+  const [tx, ty] = [between.x + 3, between.y];
+  await page.mouse.move(sx, sy);
+  expect(
+    await sentence.evaluate((s) => getComputedStyle(s).backgroundColor !== "rgba(0, 0, 0, 0)"),
+    "the sentence under the pointer is not washed",
+  );
+  const editsWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  const takeSteps = [];
+  for (let i = 1; i <= 8; i++) {
+    const [x, y] = [sx + ((tx - sx) * i) / 8, sy + ((ty - sy) * i) / 8];
+    await page.mouse.move(x, y);
+    takeSteps.push(
+      await page.evaluate(
+        ([x, y, card]) => {
+          const copy = document.querySelector(".pane .cards ~ .lifted");
+          const box = copy?.getBoundingClientRect();
+          // Right of the hand, or as far right as the window lets it be
+          // whole.
+          const left = box && Math.min(Math.round(x) + 12, window.innerWidth - box.width - 12);
+          const caret = document.querySelector(".pane .cards ~ .caret")?.getBoundingClientRect();
+          return {
+            over: x > card.x && x < card.x + card.width && y > card.y && y < card.y + card.height,
+            says: copy?.textContent ?? "",
+            follows: !!box && Math.abs(box.left - left) <= 1 && Math.abs(box.top - (Math.round(y) + 12)) <= 1,
+            held: getComputedStyle(document.querySelector(".pane .sentence.held") ?? document.body).opacity !== "1",
+            caret: caret ? { x: caret.left, y: caret.top + caret.height / 2 } : null,
+            marked: getSelection()?.toString() ?? "",
+          };
+        },
+        [x, y, sOnto],
+      ),
+    );
+  }
+  // Every move: the copy says the sentence and follows the hand, the
+  // sentence is faded in its draft, nothing is marked, and the caret
+  // stands only while the hand is over the picked card.
+  for (const [i, m] of takeSteps.entries()) {
+    expect(
+      m.says === taken && m.follows && m.held && !!m.caret === m.over && m.marked === "",
+      `at move ${i + 1}, over the picked card ${m.over}, the copy says "${m.says}", follows the hand ${m.follows}, the sentence faded ${m.held}, the caret ${JSON.stringify(m.caret)}, marked "${m.marked}"`,
+    );
+  }
+  expect(takeSteps[0].over === false && takeSteps.at(-1).over === true, "the hand was not taken from outside the picked card onto it");
+  const caretAt = takeSteps.at(-1).caret;
+  expect(Math.abs(caretAt.x - between.x) <= 2 && Math.abs(caretAt.y - between.y) <= 2, `the caret stands at ${JSON.stringify(caretAt)}, not before the second sentence at ${JSON.stringify(between)}`);
+  await page.mouse.up();
+  // Where it landed, it is washed a moment, a box on each of its lines.
+  expect(await page.evaluate(() => document.querySelectorAll(".pane .card.on .flash").length >= 2), "the sentence was not washed where it landed");
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsWas);
+  await settled();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
+  expect(await page.evaluate(() => !document.querySelector(".pane .cards ~ .lifted") && !document.querySelector(".pane .cards ~ .caret")), "the copy or the caret stayed after the let go");
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .card:not(.on) .sentence.gone")].map((s) => s.textContent.trim()).join("|")) === taken,
+    "the sentence taken is not the one faded in its draft",
+  );
+  // The keyboard is not left on the draft the sentence came from, where
+  // the space bar or Enter would pick it.
+  expect(await page.evaluate(() => !document.activeElement?.closest(".pane .card")), "the keyboard stayed on a card after the drag");
+  // The other card was not picked by the let go.
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "the drag picked another card");
+  // Dragged again, past the end of the picked blurb, it moves there.
+  const again = await sentence.evaluate((s) => s.getClientRects()[1]);
+  const pastEnd = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const r = document.createRange();
+    r.setStart(el.firstChild, el.firstChild.data.length - 1);
+    r.setEnd(el.firstChild, el.firstChild.data.length);
+    const box = r.getClientRects()[0];
+    return { x: box.right + 4, y: (box.top + box.bottom) / 2 };
+  });
+  const editsAgain = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  await page.mouse.move(again.x + 12, again.y + again.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pastEnd.x, pastEnd.y, { steps: 6 });
+  await page.mouse.up();
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, editsAgain);
+  await settled();
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+  expect(
+    await page.evaluate((t) => document.querySelector(".pane .card.on .blurb").textContent.split(t).length === 2, taken),
+    "the sentence dragged again was put in twice",
+  );
+  await press("z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await until(() => !document.querySelector(".pane .sentence.gone"));
+  await briefIs(first);
+
   say("R redrafts with the note as what to change, and Z takes the redraft back");
   await press("n");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");

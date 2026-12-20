@@ -438,3 +438,30 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 		t.Errorf("the first round says %q", st.Unread)
 	}
 }
+
+// A model's draft brings the numbers no source states to its card, which
+// marks them, and so does Tim's wording typed into it, so a number he has
+// not taken out yet stays marked while he edits. A card of his words
+// alone brings none.
+func TestACardMarksTheModelsUnstatedNumbers(t *testing.T) {
+	t.Parallel()
+	one := 1
+	s := &store.Story{
+		Drafts: []store.Draft{
+			{Headline: "Aztec hits 40,000", Blurb: "It hit 40,000 a day.", Unstated: "40,000\n$1.2 billion"},
+			{Headline: "Aztec busy", Blurb: "It hit 40,000 too.", Unstated: "40,000"},
+			{Headline: "Aztec quiet", Blurb: "A record 32,820."},
+		},
+		HandEdit: &store.Draft{Headline: "Mine", Blurb: "It hit 40,000 a day."},
+		EditOf:   &one,
+		Mine:     true,
+	}
+	c := Cards(s)
+	if len(c) != 3 || !slices.Equal(c[0].Unstated, []string{"40,000", "$1.2 billion"}) || c[1].N != -1 || !slices.Equal(c[1].Unstated, []string{"40,000"}) || c[2].Unstated == nil || len(c[2].Unstated) != 0 {
+		t.Errorf("cards %+v, want the first draft's two numbers, the second's on Tim's words typed into it, and an empty list on the third", c)
+	}
+	s.Drafts = s.Drafts[2:]
+	if c = Cards(s); len(c) != 2 || c[0].N != -1 || c[0].At != -1 || c[0].Unstated == nil || len(c[0].Unstated) != 0 {
+		t.Errorf("cards %+v, want none on a card of Tim's words alone", c)
+	}
+}
