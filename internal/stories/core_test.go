@@ -204,3 +204,21 @@ func FuzzAmounts(f *testing.F) {
 		_ = coreSaid(strings.Split(text, "\n"), true)
 	})
 }
+
+// BenchmarkCoreOfARound is what Go adds to a round of eight drafts of
+// the largest sources: the core held to them, and each draft checked
+// for the core's numbers and written with the house's words.
+func BenchmarkCoreOfARound(b *testing.B) {
+	from := strings.Repeat("Aztec's daily transactions hit a record 32,820 on 18 December, up 47 % in a week, from $1.63 million. ", 450)
+	core := []string{"Aztec's transactions hit a record 32,820 a day", "up 47 % in a week"}
+	d := store.Draft{Headline: "Aztec sets a record", Blurb: distinctWords("w", 30) + " It hit 32,820 a day, up 47 % in a week, on-chain."}
+	house := parseHouseWords(store.DefaultHouseWords)
+	for b.Loop() {
+		_ = coreRule(from, []string{from[:400]})(core)
+		need := coreAmountsOf(core)
+		for range 8 {
+			_ = carries(d, need)
+			_ = house.apply(d.Blurb)
+		}
+	}
+}
