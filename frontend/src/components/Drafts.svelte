@@ -1,12 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api, errorText, type DraftCard } from "../lib/api";
-  import { cardNames, joined, live, numberedCard, sentences, taken } from "../lib/brief";
+  import { cardNames, insertAt, live, numberedCard, sentences, slots, taken } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { lifted } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
-  import Drop from "./Drop.svelte";
 
   // The drafts of a story as cards, two side by side, as the spec's Story
   // and the mockup's story pane draw them, or one under the other in a
@@ -144,23 +143,32 @@
   }
 
   // A sentence of a draft not picked is dragged onto the picked card,
-  // which puts it at the end of that card's blurb as Tim's own wording,
-  // Yours, as he asked on 20 December 2026: he picks the draft that
-  // reads best and takes the sentences he wants from the others. Z
-  // takes it back, as it takes back what he typed. The sentence stays in
-  // its place, faded, while a copy of it follows the hand, as a source's
-  // pill does, and the picked card says Drop to add while the hand is
-  // over it. A sentence the picked card holds already stays faded and
-  // takes no drag. A press that does not move is a click, which picks
-  // the card, as before.
-  type Held = { from: number; words: string; x: number; y: number; moved: boolean; over: boolean; el: HTMLElement };
+  // which puts it into that card's blurb where it is let go of, before
+  // one of its sentences or after the last, as Tim's own wording, Yours,
+  // as he asked on 20 December 2026: he picks the draft that reads best
+  // and takes the sentences he wants from the others, in the order he
+  // wants them. Z takes it back, as it takes back what he typed. The
+  // sentence under the pointer is washed in blue, the colour macOS marks
+  // text with. Held, it stays in its place, faded, while a copy of it
+  // follows the hand, as a source's pill does, and over the picked card
+  // a caret stands where it would go, as macOS shows where dragged text
+  // goes. A sentence the picked card holds already stays faded and takes
+  // no drag. A press that does not move is a click, which picks the
+  // card, as before.
+  type Caret = { at: number; x: number; y: number };
+  type Held = { from: number; words: string; x: number; y: number; moved: boolean; caret: Caret | null; el: HTMLElement };
   let held = $state<Held | null>(null);
   let root = $state<HTMLElement>();
   let justDragged = false;
   const pickedBlurb = $derived(cards.find((c) => c.at === typed)?.blurb ?? "");
+  // The press neither selects words nor puts the keyboard anywhere, so
+  // nothing is marked in the picked card's field as the hand passes over
+  // it. What was typed there is kept first, as leaving the card keeps it.
   function hold(e: PointerEvent, c: DraftCard, words: string) {
     if (e.button !== 0 || typed === null || taken(pickedBlurb, words)) return;
-    held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, over: false, el: e.currentTarget as HTMLElement };
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && root?.contains(at)) at.blur();
+    held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: e.currentTarget as HTMLElement };
   }
   function move(e: PointerEvent) {
     if (!held) return;
@@ -171,34 +179,76 @@
     held.moved = true;
     held.x = e.clientX;
     held.y = e.clientY;
-    // Whether the pointer is over the picked card, read from where it is
-    // now, only read, never turned into a size, see CLAUDE.md.
+    // Over the picked card, the place in its blurb nearest the pointer,
+    // read from where the words are now, only read, never turned into a
+    // size, see CLAUDE.md.
     const on = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card.on");
-    held.over = !!on && !!root?.contains(on);
+    held.caret = on && root?.contains(on) && blurb ? nearest(blurb, e.clientX, e.clientY) : null;
   }
   function letGo() {
     const was = held;
     held = null;
     if (!was?.moved) return;
-    // The press put the keyboard on the card the sentence came from, so
-    // the space bar or Enter next would pick it. A drag leaves the
-    // keyboard nowhere, as before it.
-    const at = document.activeElement;
-    if (at instanceof HTMLElement && root?.contains(at)) at.blur();
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
-    if (was.over) take(was.words);
+    if (was.caret) take(was.words, was.caret.at);
   }
-  // take puts a sentence at the end of the picked card's blurb, at once
-  // in its field, and keeps it as Tim's edit, after whatever he typed
-  // there is kept, the way leaving the card keeps what he typed.
-  function take(words: string) {
+
+  // The words of a field as it holds them, a line the webview broke with
+  // a <br> as a line, and where each of its text nodes starts in them.
+  function words(el: HTMLElement): { text: string; parts: { node: Node; start: number }[] } {
+    let text = "";
+    const parts: { node: Node; start: number }[] = [];
+    const walk = (n: Node) => {
+      for (const c of n.childNodes) {
+        if (c instanceof Text) {
+          parts.push({ node: c, start: text.length });
+          text += c.data;
+        } else if (c.nodeName === "BR") text += "\n";
+        else walk(c);
+      }
+    };
+    walk(el);
+    return { text, parts };
+  }
+
+  // nearest is the place in the blurb a sentence would go, of those
+  // before each sentence and after the last, whose spot in the words is
+  // nearest the pointer, a line away counting as much as four letters'
+  // widths beside it. Each place is read off the letter it stands before,
+  // or after the last.
+  function nearest(el: HTMLElement, px: number, py: number): Caret {
+    const { text, parts } = words(el);
+    let best: (Caret & { score: number }) | null = null;
+    for (const at of slots(text)) {
+      const end = at >= text.trimEnd().length && at > 0;
+      const i = end ? at - 1 : at;
+      const part = parts.findLast((p) => p.start <= i && i < p.start + (p.node as Text).data.length);
+      let box: DOMRect | undefined;
+      if (part) {
+        const r = document.createRange();
+        r.setStart(part.node, i - part.start);
+        r.setEnd(part.node, i - part.start + 1);
+        box = r.getClientRects()[0];
+      }
+      box ??= el.getBoundingClientRect();
+      const x = end && part ? box.right : box.left;
+      const y = (box.top + box.bottom) / 2;
+      const score = Math.max(0, box.top - py, py - box.bottom) * 4 + Math.abs(px - x);
+      if (!best || score < best.score) best = { at, x, y, score };
+    }
+    return { at: best!.at, x: best!.x, y: best!.y };
+  }
+
+  // take puts a sentence into the picked card's blurb at a place, at once
+  // in its field, and keeps it as Tim's edit.
+  function take(sentence: string, at: number) {
     const c = cards.find((c) => c.at === typed);
     if (!c) return;
     if (saving) clearTimeout(saving);
     saving = null;
     const h = headline ? oneLine(headline.textContent ?? "") : c.headline;
-    const b = joined(blurb?.innerText ?? c.blurb, words);
+    const b = insertAt(blurb ? words(blurb).text : c.blurb, at, sentence);
     if (blurb) blurb.textContent = b;
     saved = saved
       .then(() => api.editDraft(id, h, b))
@@ -225,7 +275,6 @@
     <div
       class="card"
       class:on
-      class:taking={on && !!held?.over}
       role="radio"
       aria-checked={on}
       aria-label={names[i]}
@@ -280,12 +329,10 @@
               class:gone
               class:held={held?.moved && held.from === c.at && held.words === words}
               role="presentation"
+              onmousedown={(e) => e.preventDefault()}
               onpointerdown={(e) => hold(e, c, words)}>{words}</span
             >{/each}</span
         >
-      {/if}
-      {#if on && held?.over}
-        <Drop icon="plus" words="Drop to add" />
       {/if}
     </div>
   {/each}
@@ -295,6 +342,11 @@
     </div>
   {/each}
 </div>
+{#if held?.caret}
+  <!-- Where the sentence would go, a caret as high as a line of the
+       blurb. -->
+  <div class="caret" aria-hidden="true" style:translate="{Math.round(held.caret.x) - 1}px {Math.round(held.caret.y - 9.5)}px"></div>
+{/if}
 {#if held?.moved}
   <!-- The copy of the sentence held, which follows the hand. -->
   <!-- It hangs right of the hand, kept inside the window by its own
@@ -456,8 +508,9 @@
     -webkit-box-decoration-break: clone;
   }
 
-  .sentence:not(.gone):hover {
-    background: var(--ink-3);
+  .sentence:not(.gone):hover,
+  .sentence.held {
+    background: var(--hold-wash);
   }
 
   .sentence.held {
@@ -470,10 +523,19 @@
     opacity: var(--dimmed);
   }
 
-  /* While a sentence is over the picked card, what the card shows fades
-     under the frame that says Drop to add, see Drop. */
-  .card.taking > :global(:not(.drop)) {
-    opacity: var(--dimmed);
+  /* Where the sentence held would go into the picked card's blurb, a
+     caret 2 px wide in the blue of the sentence, as high as a line of
+     the blurb, 19 px. */
+  .caret {
+    position: fixed;
+    z-index: 30;
+    left: 0;
+    top: 0;
+    width: 2px;
+    height: 19px;
+    border-radius: 1px;
+    background: var(--hold);
+    pointer-events: none;
   }
 
   /* The sentence on its way, on a raised layer under the pointer, which

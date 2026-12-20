@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, joined, numberedCard, sentences, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, insertAt, joined, numberedCard, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -285,5 +285,20 @@ describe("sentences of a draft", () => {
     expect(taken("First one.\nSecond  one.", "Second one. ")).toBe(true);
     expect(taken("First one.", "Second one.")).toBe(false);
     expect(taken("First one.", "  ")).toBe(false);
+  });
+
+  // A sentence goes before any sentence of the blurb or after the last,
+  // where the hand lets go of it, with one space round it, and a line
+  // typed stays a line.
+  test("go between the sentences of a blurb", () => {
+    const blurb = "One. Two.\nThree. ";
+    expect(slots(blurb)).toEqual([0, 5, 10, 16]);
+    expect(slots("")).toEqual([0]);
+    expect(insertAt(blurb, 0, " New. ")).toBe("New. One. Two.\nThree.");
+    expect(insertAt(blurb, 5, "New.")).toBe("One. New. Two.\nThree.");
+    expect(insertAt(blurb, 10, "New.")).toBe("One. Two.\nNew. Three.");
+    expect(insertAt(blurb, 16, "New.")).toBe("One. Two.\nThree. New.");
+    expect(insertAt("", 0, "New.")).toBe("New.");
+    for (const at of slots(blurb)) expect(sentences(insertAt(blurb, at, "New.")).map((s) => s.trim())).toContain("New.");
   });
 });

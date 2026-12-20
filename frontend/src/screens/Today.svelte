@@ -21,8 +21,8 @@
   import BriefPreview from "../components/BriefPreview.svelte";
   import Collect from "../components/Collect.svelte";
   import DayStep from "../components/DayStep.svelte";
-  import Drop from "../components/Drop.svelte";
   import Empty from "../components/Empty.svelte";
+  import Icon from "../components/Icon.svelte";
   import Mark from "../components/Mark.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
@@ -629,7 +629,7 @@
     <!-- The whole pane of a story is where a row is let go of to merge
          it in: while one is over it, what it shows fades under a dashed
          frame that says Drop to merge, as Tim asked on 15 and 16 December 2026, see
-         Drop. On a brief that went
+         .drop. On a brief that went
          out, a story it did not send still takes one, see unsent. -->
     <section
       class="pane"
@@ -668,7 +668,7 @@
         {/key}
       {/if}
       {#if drag?.into}
-        <Drop icon="merge" words="Drop to merge" />
+        <div class="drop" aria-hidden="true"><span class="say"><Icon name="merge" />Drop to merge</span></div>
       {/if}
     </section>
   {/if}
@@ -1174,13 +1174,43 @@
   }
 
   /* While a row is over the pane, what it shows fades, its acts all the
-     way, so the dashed frame of Drop, 12 px in, crosses none of them. */
+     way, so the dashed frame 12 px in, over a soft wash, crosses none of
+     them, with what letting go does in its middle, as Tim chose on 16
+     December 2026. */
   .pane.taking > :global(:not(.drop, .edge)) {
     opacity: var(--dimmed);
   }
 
   .pane.taking > :global(.head) {
     opacity: 0;
+  }
+
+  .drop {
+    position: absolute;
+    inset: var(--gap);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: var(--line-w) dashed var(--muted);
+    border-radius: var(--radius-m);
+    background: var(--accent-wash);
+    pointer-events: none;
+  }
+
+  /* The words stand on the pane's own paper, so the faded story under
+     them does not run through them. */
+  .say {
+    height: var(--control-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 var(--control-pad);
+    border-radius: calc(var(--control-h) / 2);
+    background: var(--ink-0);
+    box-shadow: 0 0 0 var(--line-w) var(--line);
+    color: var(--text);
+    font-size: var(--size-m);
+    font-weight: 600;
   }
 
   /* The edge to drag, as the mockup draws it: a grip in the middle of the

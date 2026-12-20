@@ -79,6 +79,31 @@ export function joined(blurb: string, sentence: string): string {
   return before ? `${before} ${sentence.trim()}` : sentence.trim();
 }
 
+// slots is where a sentence can go into a blurb: before each of its
+// sentences and after the last, as offsets into it, see Drafts.
+export function slots(blurb: string): number[] {
+  const out: number[] = [];
+  let at = 0;
+  for (const s of sentences(blurb)) {
+    if (s.trim()) out.push(at);
+    at += s.length;
+  }
+  out.push(blurb.trimEnd().length);
+  return out;
+}
+
+// insertAt puts a sentence into a blurb at a slot, with one space
+// between it and the sentences on either side, and the line a slot
+// starts kept where it was.
+export function insertAt(blurb: string, at: number, sentence: string): string {
+  const head = blurb.slice(0, at);
+  const tail = blurb.slice(at).trimEnd();
+  const s = sentence.trim();
+  if (!tail.trim()) return joined(head, s);
+  if (!head.trim()) return `${s} ${tail.trimStart()}`;
+  return `${/\s$/.test(head) ? head : `${head} `}${s} ${tail}`;
+}
+
 // taken says the blurb holds the sentence already, however the spaces
 // between its words run, so the draft it came from shows it faded and
 // it is not taken twice, see Drafts.

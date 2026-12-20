@@ -28,8 +28,6 @@ function asked(): Map<string, string> {
       for (const m of tag[0].matchAll(/"([a-z][a-z-]*)"/g)) names.set(m[1], file);
     }
     for (const m of text.matchAll(/\bicon:\s*"([a-z][a-z-]*)"/g)) names.set(m[1], file);
-    // And the icon a Drop says what letting go does with.
-    for (const m of text.matchAll(/<Drop\b[^>]*?\bicon="([a-z][a-z-]*)"/gs)) names.set(m[1], file);
   }
   return names;
 }
