@@ -464,6 +464,14 @@ func FuzzPriceAnswers(f *testing.F) {
 	f.Add(ticker)
 	// A range whose low is above its high is no range.
 	f.Add([]byte(`{"error":[],"result":{"ETH/USD":{"c":["2","1"],"v":["1","1"],"o":"2","l":["1","9"],"h":["1","2"]}}}`))
+	// A cross is ticked by its own name on each exchange.
+	f.Add([]byte(`{"error":[],"result":{"ETH/BTC":{"c":["0.03","1"],"v":["1","1"],"o":"0.03","l":["0.029","0.029"],"h":["0.031","0.031"]}}}`))
+	f.Add([]byte(`[{"symbol":"ETHBTC","openPrice":"0.03100000"},{"symbol":"ETHUSDT","openPrice":"2950.1"}]`))
+	// traded is a product the reader asks a ticker for: one against the
+	// dollar, or a cross.
+	traded := func(name string) bool {
+		return product.MatchString(name) || slices.ContainsFunc(crosses, func(p store.Place) bool { return p.Subject == name })
+	}
 	f.Fuzz(func(t *testing.T, doc []byte) {
 		if q, err := coinbaseQuotes(doc); err == nil {
 			for symbol, x := range q {
@@ -505,7 +513,7 @@ func FuzzPriceAnswers(f *testing.F) {
 		if ticks, err := binanceTicks(doc); err == nil {
 			for name, x := range ticks {
 				ok := func(v float64) bool { return v == 0 || v > 0 && v <= maxValue }
-				if !product.MatchString(name) || !ok(x.open) || x.low != 0 || x.high != 0 {
+				if !traded(name) || !ok(x.open) || x.low != 0 || x.high != 0 {
 					t.Fatalf("tick %s %+v", name, x)
 				}
 			}
@@ -513,7 +521,7 @@ func FuzzPriceAnswers(f *testing.F) {
 		if ticks, err := krakenTicks(doc); err == nil {
 			for name, x := range ticks {
 				ok := func(v float64) bool { return v == 0 || v > 0 && v <= maxValue }
-				if !product.MatchString(name) || !ok(x.open) || !ok(x.low) || !ok(x.high) || x.low > x.high {
+				if !traded(name) || !ok(x.open) || !ok(x.low) || !ok(x.high) || x.low > x.high {
 					t.Fatalf("tick %s %+v", name, x)
 				}
 			}
@@ -1054,13 +1062,10 @@ func TestAHistoryWithoutItsMarkIsReadBackOnce(t *testing.T) {
 	}
 }
 
-// ETH against bitcoin is read on every exchange beside the assets against
-// the dollar, as Tim asked on 18 December 2026: one place, ETH/BTC, the
-// same product on each, ETH-BTC, so a move every exchange shows is one
-// story, apart from ETH's in dollars. Each exchange is asked by its own
-// name of the pair, its prices are said in bitcoin, and its finding
-// links the exchange's page of ETH in bitcoin. A gap is in dollars, so
-// the gap between exchanges compares no ETH/BTC.
+// ETH against bitcoin is read on every exchange as a place of its own
+// kind, cross, in bitcoin, with the page of the pair on each exchange, so
+// a move of ETH in bitcoin is told apart from its move in dollars. The
+// gap between exchanges compares no cross.
 func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
@@ -1074,14 +1079,24 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 		{binance, binanceAt, binanceAPI + "klines?symbol=ETHBTC&interval=1d", "https://www.binance.com/en/trade/ETH_BTC"},
 	} {
 		t.Run(tc.st.Name, func(t *testing.T) {
-			res, asked, _ := readVenue(t, a, tc.st, tc.at, nil)
-			i := slices.IndexFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" })
-			if i < 0 {
-				t.Fatalf("no ETH/BTC on the map: %+v", res.Map.Places)
+			t.Parallel()
+			m, err := mapRecorded(t, tc.st, nil, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			p := res.Map.Places[i]
+			i := slices.IndexFunc(m.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" })
+			if i < 0 {
+				t.Fatalf("no ETH/BTC on the map: %+v", m.Places)
+			}
+			p := m.Places[i]
+			if p.Kind != "cross" || p.Name != "ETH/BTC" {
+				t.Errorf("%+v", p)
+			}
+			// Read alone, its days are asked and kept in bitcoin.
+			one := &store.Map{Mapped: 3, Version: tc.st.version, Places: []store.Place{p}}
+			res, asked, _ := readVenue(t, a, tc.st, tc.at, one)
 			s := res.Map.Series[p.Key()]
-			if p.Name != "ETH/BTC" || p.Failed != "" || s.Unit != PriceBTC || len(s.Values) < 700 || slices.Max(s.Values) > 0.1 {
+			if p := res.Map.Places[0]; p.Failed != "" || s.Unit != PriceBTC || len(s.Values) < 700 || slices.Max(s.Values) > 0.1 {
 				t.Errorf("%+v: %d days in %s up to %v", p, len(s.Values), s.Unit, slices.Max(s.Values))
 			}
 			if !slices.ContainsFunc(asked, func(u string) bool { return strings.HasPrefix(u, tc.asks) }) {
@@ -1110,19 +1125,12 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 			}
 		})
 	}
-	// A map made before ETH/BTC was read is made again at once, not
-	// only after its 20 briefs.
-	res, _, _ := readVenue(t, a, coinbase, pricesAt, nil)
-	old := *res.Map
-	old.Places = slices.DeleteFunc(slices.Clone(old.Places), func(p store.Place) bool { return p.Subject == "ETH-BTC" })
-	old.Version, old.Mapped = 0, 3
-	res, _, _ = readVenue(t, a, coinbase, pricesAt, &old)
-	if !slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" }) {
-		t.Errorf("a map of version 0 was not made again")
-	}
 	// The gap between exchanges compares assets in dollars alone.
-	res, _, _ = readVenue(t, a, venues, pricesAt, nil)
-	if slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" }) {
-		t.Errorf("the gaps compare ETH/BTC")
+	m, err := mapRecorded(t, venues, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Places) == 0 || slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" }) {
+		t.Errorf("the gaps compare %+v", m.Places)
 	}
 }

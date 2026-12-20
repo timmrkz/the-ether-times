@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,12 +44,6 @@ type pegged struct {
 	Symbol string  `json:"symbol"`
 	Name   string  `json:"name"`
 	Supply float64 `json:"supply"`
-}
-
-// pricesAndPegs is the kinds of an exchange that reads coins held at a
-// dollar: its assets' prices, and the coins, read the same way, by k.
-func pricesAndPegs(k kind) map[string]kind {
-	return map[string]kind{"price": k, "peg": k}
 }
 
 // pegsCut is what a site keeps of DefiLlama's list of stablecoins: each
@@ -85,23 +81,31 @@ func pegsCut(doc []byte) ([]byte, error) {
 	return json.Marshal(out)
 }
 
+// pegName is a coin's symbol as its issuer writes it, USDe, and as it
+// can be put in a title.
+var pegName = regexp.MustCompile(`^[A-Za-z0-9]{1,15}$`)
+
 // pegPlaces is a place of the kind peg for each coin of the cut list
-// doc that the venue's quotes trade against the dollar within
-// priceTolerance of it, by the symbol the exchange gives it, so a token
-// that shares a coin's symbol is never read for it.
-func pegPlaces(doc []byte, quotes map[string]quote) ([]store.Place, error) {
+// doc that the venue's quotes trade against the dollar, by the symbol
+// the exchange gives it, named as its issuer writes it. A coin new to
+// the map is read only within priceTolerance of the dollar, so a token
+// that shares a coin's symbol is never read for it. A coin of had, the
+// products the map read as coins before, is kept however far off it
+// trades, since a coin far off its peg is the news.
+func pegPlaces(doc []byte, quotes map[string]quote, had func(product string) bool) ([]store.Place, error) {
 	var coins []pegged
 	if err := decode(doc, &coins); err != nil {
 		return nil, err
 	}
 	var out []store.Place
 	for _, c := range coins {
-		symbol := strings.ToUpper(strings.TrimSpace(c.Symbol))
+		name := strings.TrimSpace(c.Symbol)
+		symbol := strings.ToUpper(name)
 		q, ok := quotes[symbol]
-		if !ok || !symbolOK.MatchString(symbol) || math.Abs(q.last-1) > priceTolerance || slices.ContainsFunc(out, func(p store.Place) bool { return p.Subject == q.product }) {
+		if !ok || !pegName.MatchString(name) || !symbolOK.MatchString(symbol) || math.Abs(q.last-1) > priceTolerance && !had(q.product) || slices.ContainsFunc(out, func(p store.Place) bool { return p.Subject == q.product }) {
 			continue
 		}
-		out = append(out, store.Place{Kind: "peg", Subject: q.product, Name: symbol})
+		out = append(out, store.Place{Kind: "peg", Subject: q.product, Name: name})
 	}
 	return out, nil
 }
@@ -135,8 +139,12 @@ func (o offPeg) stands() float64 {
 
 // strongestOff is the close of s, of hours or of days, from the moment
 // from on, pegLeast or more from the dollar, that stands out most, the
-// farthest on its day, leaving out a day told already.
-func strongestOff(s store.Series, from time.Time, told func(offPeg) bool) (offPeg, bool) {
+// farthest on its day, leaving out one told already. An hour's close is
+// counted against the closes of the days of daily while they cover
+// more days of the year before than the hours do: an exchange that
+// gives a month of hours, as Kraken does, keeps a year of them only
+// after a year.
+func strongestOff(s, daily store.Series, from time.Time, told func(offPeg) bool) (offPeg, bool) {
 	hourly := s.Step == time.Hour
 	if s.Step != 0 && !hourly {
 		return offPeg{}, false
@@ -159,7 +167,12 @@ func strongestOff(s store.Series, from time.Time, told func(offPeg) bool) (offPe
 			continue
 		}
 		o := offPeg{at: at, close: v[i], hourly: hourly}
-		o.days, o.of = offDays(s, i, d)
+		o.days, o.of = offDays(s, day(at), d)
+		if hourly {
+			if days, of := offDays(daily, day(at), d); of > o.of {
+				o.days, o.of = days, of
+			}
+		}
 		if told(o) {
 			continue
 		}
@@ -188,14 +201,13 @@ func farther(s store.Series, i int, d float64) bool {
 	return false
 }
 
-// offDays is on how many days of the year before the day of i of s a
-// close came as far from the dollar as d the same way, and how many
-// days of closes that year holds.
-func offDays(s store.Series, i int, d float64) (days, of int) {
-	today := day(s.Day(i))
+// offDays is on how many days of the year before the day today a close
+// of s came as far from the dollar as d the same way, and how many days
+// of closes that year holds.
+func offDays(s store.Series, today time.Time, d float64) (days, of int) {
 	start := today.AddDate(0, 0, -year)
 	seen, all := map[time.Time]bool{}, map[time.Time]bool{}
-	for j := i - 1; j >= 0; j-- {
+	for j := len(s.Values) - 1; j >= 0; j-- {
 		at := day(s.Day(j))
 		if at.Before(start) {
 			break
@@ -211,43 +223,73 @@ func offDays(s store.Series, i int, d float64) (days, of int) {
 	return len(seen), len(all)
 }
 
-// pegPrice says a coin's close to the hundredth of a cent, $0.9871, so a
+// pegStepsMost is the most times a distance from the dollar doubles
+// from pegLeast: 2⁸ × 0.5 % is past the whole dollar.
+const pegStepsMost = 8
+
+// step is how many times the close's distance from the dollar doubled
+// from pegLeast, 0 from 0.5 % to 1 %, 1 to 2 % and so on.
+func (o offPeg) step() int {
+	return min(max(int(math.Floor(math.Log2(math.Abs(o.off())/pegLeast))), 0), pegStepsMost)
+}
+
+// id is the ID of the close as a finding of the coin of ser, at the
+// distance step: the page, the day, the way it is off and the step, so
+// one day off the peg is one item however often it is read, by its days
+// or its hours, until it is twice as far off.
+func (o offPeg) id(ser series, step int) string {
+	way := "over"
+	if o.off() < 0 {
+		way = "under"
+	}
+	sum := sha256.Sum256([]byte(ser.Address + "\npeg\n" + way + "\n" + day(o.at).Format(time.DateOnly) + "\n" + strconv.Itoa(step)))
+	return "data:" + hex.EncodeToString(sum[:12])
+}
+
+// toldAt says the close was told already, at its distance or farther
+// the same day, by seen.
+func (o offPeg) toldAt(ser series, seen func(id string) bool) bool {
+	for step := o.step(); step <= pegStepsMost; step++ {
+		if seen(o.id(ser, step)) {
+			return true
+		}
+	}
+	return false
+}
+
+// pricePeg says a coin's close to the hundredth of a cent, $0.9871, so a
 // close a fraction of a cent off never reads $1.00.
-func pegPrice(x float64) string { return fmt.Sprintf("$%.4f", x) }
+func pricePeg(x float64) string { return fmt.Sprintf("$%.4f", x) }
 
 // item is the close as a finding of the coin of the series ser on the
 // exchange named venue, keeping the daily closes, daily, up to the day
-// before it. Its ID is the page, the day and the way it is off, so one
-// day off the peg is one item however often it is read, by its days or
-// its hours.
+// before it, said to the hundredth of a cent, see id for its ID.
 func (o offPeg) item(ser series, venue string, daily store.Series) store.Item {
-	under := o.off() < 0
 	way := "over"
-	if under {
+	if o.off() < 0 {
 		way = "under"
 	}
-	sum := sha256.Sum256([]byte(ser.Address + "\npeg\n" + way + "\n" + day(o.at).Format(time.DateOnly)))
 	end := len(daily.Values)
 	for end > 0 && !daily.Day(end-1).Before(day(o.at)) {
 		end--
 	}
 	from := max(end-Kept, 0)
-	kept := store.Series{Unit: daily.Unit, First: daily.Day(from), Values: slices.Clone(daily.Values[from:end])}
+	kept := store.Series{Unit: PricePeg, First: daily.Day(from), Values: slices.Clone(daily.Values[from:end])}
 	when := "on " + o.at.Format("2 January 2006")
 	if o.hourly {
 		when = "in the hour to " + o.at.Format("15:04") + " UTC on " + o.at.Format("2 January 2006")
 	}
 	share := fmt.Sprintf("%.2f %%", 100*math.Abs(o.off()))
-	text := fmt.Sprintf("%s closed at %s on %s %s, %s %s the dollar it is held at.", ser.Name, pegPrice(o.close), venue, when, share, way)
+	text := fmt.Sprintf("%s closed at %s on %s %s, %s %s the dollar it is held at.", ser.Name, pricePeg(o.close), venue, when, share, way)
 	if o.of >= historyLeast {
 		text += fmt.Sprintf(" A close this far %s came on %s of the %d days before.", way, daysName(o.days), o.of)
 	}
 	it := store.Item{
-		ID:     "data:" + hex.EncodeToString(sum[:12]),
+		ID:     o.id(ser, o.step()),
 		Author: ser.Name,
 		At:     o.at,
 		URL:    ser.Page,
-		Title:  fmt.Sprintf("%s at %s, %s %s its dollar peg", ser.Name, pegPrice(o.close), share, way),
+		Title:  fmt.Sprintf("%s at %s, %s %s its dollar peg", ser.Name, pricePeg(o.close), share, way),
 		Text:   text,
 		Kind:   "finding",
 		Stands: o.stands(),
@@ -271,7 +313,7 @@ func pegFound(s, h store.Series, from, told time.Time, ser series, venue string,
 		if len(c.s.Values) == 0 {
 			continue
 		}
-		o, ok := strongestOff(c.s, c.from, func(o offPeg) bool { return seen(o.item(ser, venue, s).ID) })
+		o, ok := strongestOff(c.s, s, c.from, func(o offPeg) bool { return o.toldAt(ser, seen) })
 		if ok && o.stands() >= priceBar && (best == nil || o.stands() > best.stands()) {
 			best = &o
 		}

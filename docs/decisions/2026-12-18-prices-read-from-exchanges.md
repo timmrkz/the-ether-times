@@ -846,7 +846,7 @@ other sources, as before.
 ## Later: ETH against bitcoin
 
 Built on 20 December 2026, as the user asked on 18 December, "The ETH
-BTC pair is also super interesting", for issue #238.
+BTC pair is also super interesting".
 
 - Each exchange trades the pair: Coinbase `ETH-BTC`, back to 2016,
   Kraken `ETH/BTC`, which it takes for its own `ETH/XBT` and answers
@@ -858,12 +858,18 @@ BTC pair is also super interesting", for issue #238.
 
 ### Five simulations
 
-1. **A kind of its own, read by a copy of `readPrices`.** Clear apart
-   from the dollar pairs, but a second reader of the same candles,
-   hours and fill drifts from the first.
+1. **A kind of its own, cross, read by the same code, its unit from
+   the kind.** The read, the hours, the fill and the rules stay one, as
+   for the coins off their peg below, and a build that knows no kind
+   cross drops the place from its map. A copy of `readPrices` for it
+   would drift from the first.
 2. **A place of the kind price on every exchange, its unit by its
-   product.** The read, the hours, the fill and the rules stay one,
-   and only the names of the pair and its page differ per exchange.
+   product.** One kind fewer, but the unit is parsed from the name of
+   the product, and a build without that parsing, moving between
+   builds on Updates, reads ETH/BTC as an asset in dollars: it asks
+   Kraken for `ETH-BTC/USD` and Binance for `ETH-BTCUSDT`, which fail
+   their whole tickers, and tells ETH's moves against bitcoin in
+   dollars.
 3. **Worked out from ETH's and BTC's dollar closes.** No new product,
    but BTC is no asset of Ethereum's, so its history would be kept for
    this alone, and the ratio of two closes differs from the traded pair
@@ -876,23 +882,23 @@ BTC pair is also super interesting", for issue #238.
 
 ### What converges
 
-- (2): `crosses` in `prices.go` lists the products against another
-  asset than the dollar, `ETH-BTC` named ETH/BTC, added to every
-  exchange's map after its assets. `priceKind` gives such a product its
-  unit, `PriceBTC`, said "0.03250 BTC", and the read takes each place's
-  kind from it. `krakenPair`, `binanceSymbol` and each exchange's page
+- (1): `crosses` in `prices.go` lists the products against bitcoin,
+  `ETH-BTC` named ETH/BTC, places of the kind cross added to every
+  exchange's map after its assets. `exchangeKinds` gives each exchange
+  its kinds, the cross the exchange's own with the unit `PriceBTC`,
+  said "0.03250 BTC". `krakenPair`, `binanceSymbol` and each exchange's page
   name a pair by both its sides, and the tickers of Kraken and Binance
   give a cross its open like any asset's.
 - The same product on every exchange is one story, `price:eth-btc`,
   apart from ETH's in dollars, `price:eth-usd`.
 - A gap between exchanges is in dollars, so a cross is no gap's asset.
-- Dropped: (1), a copy, (3), a ratio no exchange traded, (4), no hours,
-  and (5), one exchange.
+- Dropped: (2), which an older build reads in dollars, (3), a ratio
+  no exchange traded, (4), no hours, and (5), one exchange.
 
 ## Later: a coin off its peg
 
 Built on 20 December 2026, as the user asked on 18 December, "let's
-also get an issue for stablecoin DPEGs", for issue #239.
+also get an issue for stablecoin DPEGs".
 
 - A coin held at a dollar hardly moves, so no move of it clears the
   5 % a move needs, and a break from its peg was never told. What is
@@ -931,15 +937,22 @@ also get an issue for stablecoin DPEGs", for issue #239.
 - (3), in `pegs.go`: the coins DefiLlama counts as held at the dollar
   with $500 million or more on Ethereum, `pegSupply`, each a place of
   the kind peg on Coinbase and Kraken where the exchange trades it
-  against the dollar within 20 % of a dollar, `pegPlaces`. Its days and
-  hours are kept and read as an asset's.
+  against the dollar within 20 % of a dollar, `pegPlaces`, named as its
+  issuer writes it, USDe. A coin already on the map stays however far
+  off it trades, since that is the news. Without DefiLlama's list the
+  exchange still maps its assets and keeps the coins it had. Its days
+  and hours are kept and read as an asset's.
 - A close 0.5 % or more from the dollar, `pegLeast`, the farthest of
   its day, stands by how rare it is in the year before, as an hour's
   move does: the powers of ten of one in how many days a close came as
   far off the same way, so the first in a year stands 2.56 and clears
-  the bar of prices. With fewer than 90 days kept, its distance alone
-  counts and nothing is told. One day off is one item, by its days or
-  its hours, said to the hundredth of a cent, $1.0078.
+  the bar of prices. An hour is counted against the closes of the days
+  while they cover more of the year than the hours, since Kraken gives
+  a month of hours and keeps a year of them only after a year. With
+  fewer than 90 days of either, its distance alone counts and nothing
+  is told. One day off is one item, by its days or its hours, until it
+  is twice as far off, when it is told again. It is said to the
+  hundredth of a cent, $1.0078, in what research reads of it too.
 - A coin is one story on every exchange, `price:usdt-usd`, and no gap.
 - Dropped: (1), which never says off, (2), no exchange, (4), a bar
   that fits no coin, and (5), two pegs at once.

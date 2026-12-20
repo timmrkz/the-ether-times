@@ -28,19 +28,17 @@ var binance = site{
 	Address: "https://www.binance.com",
 	Name:    "Binance",
 	Section: "defi",
-	// 1: ETH against bitcoin, see crosses.
-	version: 1,
-	kinds: map[string]kind{
-		"price": {
-			address: func(product string) string {
-				return binanceCandles(product, time.Time{}, time.Time{})
-			},
-			page:  binancePage,
-			name:  func(name string) string { return name },
-			unit:  PriceUSDT,
-			parse: parseBinanceCandles,
+	// 1 and 2: ETH against bitcoin, see crosses.
+	version: 2,
+	kinds: exchangeKinds(kind{
+		address: func(product string) string {
+			return binanceCandles(product, time.Time{}, time.Time{})
 		},
-	},
+		page:  binancePage,
+		name:  func(name string) string { return name },
+		unit:  PriceUSDT,
+		parse: parseBinanceCandles,
+	}, false),
 	kept: map[string]keep{
 		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
 		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},

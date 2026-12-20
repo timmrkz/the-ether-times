@@ -58,15 +58,15 @@ func keys(it store.Item) []string {
 	}
 	// A finding is about one place of its site, whose page many places
 	// share: a chart of every chain, a list and its chart. It joins only
-	// the findings of its place, and a price's, a coin's off its peg, or
-	// a gap between two exchanges' prices, those of the same asset on
-	// every exchange, which
+	// the findings of its place, and a price's, ETH's against bitcoin, a
+	// coin's off its peg, or a gap between two exchanges' prices, those
+	// of the same asset on every exchange, which
 	// names its product alike, ETH-USD, so a move two exchanges show, and
 	// a gap beside it, is one story, see
 	// docs/decisions/2026-12-18-prices-read-from-exchanges.md.
 	if it.Kind == "finding" && it.Place != "" {
 		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
-		if k := store.PlaceKind(it.Place); k == "price" || k == "gap" || k == "peg" {
+		if k := store.PlaceKind(it.Place); k == "price" || k == "cross" || k == "gap" || k == "peg" {
 			add("price:" + store.PlaceAbout(it.Place))
 		}
 		return out

@@ -237,11 +237,11 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 	}
 	// ETH against bitcoin is an asset of its own, apart from ETH in
 	// dollars, and one story on every exchange.
-	btc := price("e", 7, "price/ETH-BTC", "ETH/BTC", "https://www.coinbase.com/converter/eth/btc")
+	btc := price("e", 7, "cross/ETH-BTC", "ETH/BTC", "https://www.coinbase.com/converter/eth/btc")
 	if grouped(t, coinbase, btc) {
 		t.Error("ETH's fall in dollars and in bitcoin became one story")
 	}
-	if !grouped(t, btc, price("f", 8, "price/ETH-BTC", "ETH/BTC", "https://www.kraken.com/convert/eth/btc")) {
+	if !grouped(t, btc, price("f", 8, "cross/ETH-BTC", "ETH/BTC", "https://www.kraken.com/convert/eth/btc")) {
 		t.Error("ETH's fall in bitcoin on two exchanges is two stories")
 	}
 	// A coin off its peg on two exchanges is one story.

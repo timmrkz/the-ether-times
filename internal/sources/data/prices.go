@@ -116,10 +116,10 @@ var coinbase = site{
 	Address: "https://www.coinbase.com",
 	Name:    "Coinbase",
 	Section: "defi",
-	// 1: ETH against bitcoin, see crosses. 2: coins held at a dollar,
-	// see pegs.go.
-	version: 2,
-	kinds: pricesAndPegs(kind{
+	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
+	// dollar, see pegs.go.
+	version: 3,
+	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return coinbaseCandles(product, time.Time{}, time.Time{})
 		},
@@ -127,7 +127,7 @@ var coinbase = site{
 		name:  func(name string) string { return name },
 		unit:  Price,
 		parse: parseCoinbaseCandles,
-	}),
+	}, true),
 	kept: map[string]keep{
 		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
 		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
@@ -150,29 +150,33 @@ var coinbase = site{
 // asks for it, AAVE-USD.
 var product = regexp.MustCompile(`^[A-Z0-9]{1,15}-USD$`)
 
-// crosses are the products against an asset other than the dollar that
-// the reader reads on every exchange beside those against the dollar,
-// as Tim asked on 18 December 2026: ETH against bitcoin, named as
-// Coinbase names it, so it is one subject on every exchange. Its moves
-// are told by the rules of prices, in bitcoin.
-var crosses = []store.Place{{Kind: "price", Subject: "ETH-BTC", Name: "ETH/BTC"}}
+// crosses are the products against bitcoin that the reader reads on
+// every exchange beside those against the dollar, as Tim asked on 18
+// December 2026: ETH against bitcoin, named as Coinbase names it, so it
+// is one subject on every exchange. They are places of the kind cross,
+// so a build that knows no such kind drops them from the map rather than
+// read them in dollars, and their moves are told by the rules of prices,
+// in bitcoin.
+var crosses = []store.Place{{Kind: "cross", Subject: "ETH-BTC", Name: "ETH/BTC"}}
+
+// exchangeKinds is the kinds of an exchange whose products are read by
+// k: its assets' prices, the crosses, in bitcoin, and, with pegs, the
+// coins held at a dollar, see pegs.go.
+func exchangeKinds(k kind, pegs bool) map[string]kind {
+	cross := k
+	cross.unit = PriceBTC
+	out := map[string]kind{"price": k, "cross": cross}
+	if pegs {
+		out["peg"] = k
+	}
+	return out
+}
 
 // quoted is the asset a product is priced in, USD for ETH-USD and BTC
 // for ETH-BTC.
 func quoted(product string) string {
 	_, q, _ := strings.Cut(product, "-")
 	return q
-}
-
-// priceKind is the site's kind of the place p, a price or a coin held at
-// a dollar: in bitcoin for a product against it, else in the venue's own
-// unit.
-func (st site) priceKind(p store.Place) kind {
-	k := st.kinds[p.Kind]
-	if quoted(p.Subject) == "BTC" {
-		k.unit = PriceBTC
-	}
-	return k
 }
 
 func coinbaseCandles(product string, from, to time.Time) string {
@@ -468,11 +472,18 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	if _, ok := st.kinds["peg"]; ok {
 		stables = llamaStableList
 	}
+	// Without DefiLlama's stablecoins the assets are still mapped, and
+	// the coins the map had are kept, see below.
+	var stablesErr error
 	for i, address := range []string{llamaAll, llamaChains, llamaChainTokens, st.venue.stats, st.venue.pairs, stables} {
 		if address == "" {
 			continue
 		}
 		doc, err := fetch(address)
+		if err != nil && address == stables {
+			stablesErr = err
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("the assets of %s could not be read: %w", st.Name, err)
 		}
@@ -523,11 +534,23 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	if len(places) == 0 {
 		return fmt.Errorf("%s lists none of Ethereum's assets", st.Name)
 	}
-	added := slices.Clone(crosses)
-	if docs[5] != nil {
-		pegs, err := pegPlaces(docs[5], quotes)
-		if err != nil {
-			return fmt.Errorf("DefiLlama's stablecoins could not be read: %w", err)
+	var added []store.Place
+	if _, ok := st.kinds["cross"]; ok {
+		added = slices.Clone(crosses)
+	}
+	if stables != "" {
+		pegs, err := pegPlaces(docs[5], quotes, func(product string) bool {
+			_, ok := known[store.Place{Kind: "peg", Subject: product}.Key()]
+			return ok
+		})
+		if stablesErr != nil || err != nil {
+			stablesErr = fmt.Errorf("DefiLlama's stablecoins could not be read, so the coins mapped before are kept: %w", errors.Join(stablesErr, err))
+			pegs = nil
+			for _, p := range m.Places {
+				if p.Kind == "peg" {
+					pegs = append(pegs, p)
+				}
+			}
 		}
 		added = append(added, pegs...)
 	}
@@ -543,6 +566,9 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	}
 	slices.SortFunc(places, func(a, b store.Place) int { return cmp.Compare(a.Name, b.Name) })
 	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, nil, briefs, "", st.version
+	if stablesErr != nil {
+		m.Unmapped = short(stablesErr.Error())
+	}
 	return nil
 }
 
@@ -910,7 +936,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// daily closes lack, so a collection later the same day asks nothing.
 	// Hours that could not be read leave the days to their own call.
 	each(func(i int, p store.Place) {
-		k := st.priceKind(p)
+		k := st.kinds[p.Kind]
 		known := map[time.Time]float64{}
 		if o := ticks[p.Subject].open; o > 0 {
 			known[today.AddDate(0, 0, -1)] = o
@@ -973,7 +999,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		}
 		var mu sync.Mutex
 		each(func(i int, p store.Place) {
-			k := st.priceKind(p)
+			k := st.kinds[p.Kind]
 			f := plan[p.Key()]
 			done := func(key string, before, after store.Series, err error) {
 				if err != nil || !grew(before, after) {
@@ -1012,7 +1038,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return
 		}
 		told := hoursFrom(m.Series[hoursKey(p)], req.Since)
-		k := st.priceKind(p)
+		k := st.kinds[p.Kind]
 		page := k.page(p.Subject)
 		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
