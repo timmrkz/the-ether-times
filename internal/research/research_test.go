@@ -975,6 +975,111 @@ func TestThePlanReadsEachFactOnce(t *testing.T) {
 	}
 }
 
+// A data story reads first what the dashboard's own numbers say behind
+// its finding, given whole and never read from the web: Fraxtal's
+// research looked on the web for why its transactions rose and read
+// pages of other chains, when DefiLlama said Frax Swap's fees rose that
+// week, issue 344. A story of news asks for none.
+func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
+	t.Parallel()
+	const told = "Weekly transactions on Fraxtal up 61 % in a week"
+	items := []store.Item{{ID: "f", Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: told, At: day, Text: "Weekly transactions on Fraxtal: 1.2 million, +61 %."}}
+	s := store.Story{ID: "d", Items: []string{"f"}, Headline: told}
+	const apps = "Fees paid on Fraxtal in the last 7 days: $6,550. The apps with the most: 1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %."
+	breakdown := "https://defillama.com/chain/Fraxtal"
+	var asked []string
+	numbers := func(_ context.Context, it store.Item) (store.Linked, bool) {
+		asked = append(asked, it.ID)
+		return store.Linked{URL: breakdown, Title: "The apps behind Fraxtal's fees and trades on DefiLlama", Text: apps}, true
+	}
+	var noted []string
+	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+		noted = append(noted, user)
+		return `{"facts":[],"links":[],"note":"numbers"}`
+	}}
+	read := map[string]bool{}
+	run := Run{Model: m.ask, Questions: []string{"Why?"}, Now: func() time.Time { return day }, Numbers: numbers,
+		Read: func(_ context.Context, link string) (Page, error) {
+			read[link] = true
+			return Page{Link: link, Text: "A dashboard."}, nil
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "f" || read[breakdown] {
+		t.Errorf("the breakdown was asked for %v and read from the web %v, want asked once for the finding and never read", asked, read[breakdown])
+	}
+	if !slices.ContainsFunc(noted, func(u string) bool { return strings.Contains(u, apps) }) {
+		t.Errorf("no page noted says what moved the finding: %q", noted)
+	}
+	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == breakdown }) {
+		t.Errorf("the trail holds no breakdown: %+v", res.Trail)
+	}
+	// Research again asks again, its link known only from the answer,
+	// and does not read the same breakdown twice.
+	s.Research = &res
+	asked = nil
+	m.asks = nil
+	again, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(again.Trail), func(r store.Read) bool { return r.Link != breakdown })); n != 1 {
+		t.Errorf("Research again read the breakdown %d times in all, want once", n)
+	}
+
+	news, newsItems := story()
+	asked = nil
+	run.Read = pages{}.read
+	if _, _, err := run.Research(context.Background(), news, newsItems); err != nil || len(asked) != 0 {
+		t.Errorf("a story of news asked for a breakdown %v, %v", asked, err)
+	}
+}
+
+// A button that shares a page, or a stock photo, is never a lead: of
+// 676 pages research read from 16 to 19 December 2026, 42 were such and
+// none gave a fact, issue 345. A channel on t.me, a post on X and a
+// page that names a share are still read.
+func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
+	t.Parallel()
+	for _, link := range []string{
+		"https://twitter.com/intent/tweet?text=hi&url=https://a.example",
+		"https://x.com/intent/post?url=a",
+		"https://www.facebook.com/sharer/sharer.php?u=https://a.example",
+		"https://www.linkedin.com/shareArticle?mini=true&url=a",
+		"https://t.me/share/url?url=a",
+		"https://wa.me/?text=a",
+		"https://vk.com/share.php?url=a",
+		"https://pixabay.com/photos/ethereum-1234/",
+		"https://cdn.pixabay.com/photo/2021/ethereum.jpg",
+		"https://www.reddit.com/submit?url=a",
+	} {
+		if !shareLink(clean(link)) {
+			t.Errorf("%s is read", link)
+		}
+	}
+	for _, link := range []string{
+		"https://t.me/ethereumnews",
+		"https://x.com/VitalikButerin/status/1",
+		"https://blog.example/share-of-staking",
+		"https://www.reddit.com/r/ethereum/comments/1",
+		"https://facebook.com/ethereumproject",
+	} {
+		if shareLink(clean(link)) {
+			t.Errorf("%s is never read", link)
+		}
+	}
+	st := newState(&store.Research{}, store.Story{}, []store.Item{{ID: "a", URL: "https://news.example/a", Links: []string{"https://twitter.com/intent/tweet?url=x", "https://report.example/b"}}}, nil)
+	var leads []string
+	for _, l := range st.res.Frontier {
+		leads = append(leads, l.Link)
+	}
+	if strings.Join(leads, " ") != "https://news.example/a https://report.example/b" {
+		t.Errorf("the frontier is %v, want the item and the report, not the share button", leads)
+	}
+}
+
 // A note gives each fact only the page's own words and each link only
 // the questions it may answer, as the user chose on 19 December 2026,
 // since writing them out again took most of the model's time. The plan
@@ -1018,5 +1123,38 @@ func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 		if len(users) == 0 || !strings.Contains(users[len(users)-1], ". devnet 3 runs the fork\n") {
 			t.Errorf("the %s was not shown the fact's quote: %q", name, users)
 		}
+	}
+}
+
+// A protocol's finding links the protocol's page on DefiLlama, which is
+// the breakdown's own link too: the page is read with the finding's
+// numbers first, then what the protocol is, then the dashboard, never
+// the breakdown in place of them.
+func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
+	t.Parallel()
+	link := "https://defillama.com/protocol/bopamm"
+	items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-volume/bopamm", URL: link, Title: "bopAMM up 40 % in a week", At: day, Text: "bopAMM traded $1.2 million in a week, +40 %."}}
+	s := store.Story{ID: "d", Items: []string{"f"}, Headline: "bopAMM up 40 % in a week"}
+	st := newState(&store.Research{}, s, items, nil)
+	st.numbers(context.Background(), func(context.Context, store.Item) (store.Linked, bool) {
+		return store.Linked{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}, true
+	}, s, items)
+	got, err := st.page(context.Background(), func(_ context.Context, l string) (Page, error) {
+		return Page{Link: l, Text: "The dashboard."}, nil
+	}, link)
+	want := "bopAMM traded $1.2 million in a week, +40 %."
+	if err != nil || !strings.HasPrefix(got.Text, want) || !strings.Contains(got.Text, "What bopAMM is, on DefiLlama: bopAMM: a proprietary AMM on Ethereum.") || !strings.HasSuffix(got.Text, "The dashboard.") {
+		t.Errorf("the finding's page reads %q, %v, want its numbers, what it is, then the dashboard", got.Text, err)
+	}
+}
+
+// Research kept before share buttons were left out drops them from its
+// frontier when it runs again.
+func TestShareButtonsKeptBeforeAreLeftOut(t *testing.T) {
+	t.Parallel()
+	res := &store.Research{Frontier: []store.Lead{{Link: "https://twitter.com/intent/tweet?url=a"}, {Link: "https://report.example/b"}}}
+	newState(res, store.Story{}, nil, nil)
+	if len(res.Frontier) != 1 || res.Frontier[0].Link != "https://report.example/b" {
+		t.Errorf("the frontier is %+v, want the report alone", res.Frontier)
 	}
 }

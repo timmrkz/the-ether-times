@@ -1,0 +1,296 @@
+package data
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// A finding says a number moved, and the drafts said no more than that:
+// Fraxtal's transactions rose, and research went looking on the web for
+// why, read pages about Solana, Abstract and tokenized stocks, and found
+// nothing, report of 19 December 2026, issue 344. DefiLlama says which
+// apps of a chain took the fees and the trades of the week, Frax Swap's
+// fees up 141 % on Fraxtal, and what a protocol is, its category and
+// whose it is. Breakdown reads that for research, as the first page of a
+// data story, see research.Run.Numbers and the decision record of 20
+// December 2026, so its facts are noted with their words like any page's.
+
+// The addresses Breakdown reads, each with the chain or the protocol in
+// it, and the pages of DefiLlama that show what they say.
+const (
+	llamaChainFees = "https://api.llama.fi/overview/fees/%s?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true"
+	llamaChainDexs = "https://api.llama.fi/overview/dexs/%s?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true"
+	llamaChainPage = "https://defillama.com/chain/%s"
+)
+
+// breakdownApps is how many apps of a chain the breakdown names, the
+// most fees or trades of the week first: five tell what moved a chain,
+// the rest are its long tail.
+const breakdownApps = 5
+
+// breakdownChain is a chain's or a project's name as a growthepie or
+// ETHBEAT place gives it, which DefiLlama takes as its own lower case
+// key: fraxtal, arbitrum, zksync era. Anything else is no chain to ask.
+var breakdownChain = regexp.MustCompile(`^[a-z0-9][a-z0-9 ._-]{0,39}$`)
+
+// Breakdown is what DefiLlama says behind the number of the finding it:
+// the apps of its chain that took the most fees and trades of the week,
+// for a finding of a chain of growthepie or ETHBEAT, or what the
+// protocol is, for a finding of a protocol of DefiLlama. ok is false
+// when the finding is of neither, DefiLlama knows nothing of it, as of
+// most chains of ETHBEAT, for which it answers 500, or its answer could
+// not be read: a breakdown is more to read, and research goes on
+// without it as it went before. Its
+// answers are untrusted, read by code made for them, and the page is
+// text a person can check on the link it gives.
+func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.Linked, bool) {
+	if it.Kind != "finding" {
+		return store.Linked{}, false
+	}
+	kind, subject, _ := strings.Cut(it.Place, "/")
+	subject, _, _ = strings.Cut(subject, "/")
+	u, err := url.Parse(it.URL)
+	if err != nil || subject == "" {
+		return store.Linked{}, false
+	}
+	host := strings.TrimPrefix(u.Hostname(), "www.")
+	fetch := func(address string) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: breakdownMost})
+		return ans.Body, err
+	}
+	switch {
+	case host == "growthepie.com" || (host == "ethbeat.org" && strings.HasPrefix(kind, "project-")):
+		chain := strings.ToLower(strings.ReplaceAll(subject, "_", " "))
+		if !breakdownChain.MatchString(chain) {
+			return store.Linked{}, false
+		}
+		return chainBreakdown(fetch, chain)
+	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
+		if !slug.MatchString(subject) {
+			return store.Linked{}, false
+		}
+		what := "fees"
+		if kind == "protocol-volume" {
+			what = "dexs"
+		}
+		body, err := fetch(protocolAddress(what, subject))
+		if err != nil {
+			return store.Linked{}, false
+		}
+		return protocolBreakdown(body, subject)
+	}
+	return store.Linked{}, false
+}
+
+// breakdownMost is the most of an answer Breakdown reads: Ethereum's
+// fees, the largest, are about 1.6 MB, the chains of ETHBEAT far less.
+const breakdownMost = 4 << 20
+
+// llamaApp is one app of a chain in DefiLlama's overview of its fees or
+// its trades: what it took in the last 7 days and the 7 before.
+type llamaApp struct {
+	Name         string   `json:"displayName"`
+	Category     string   `json:"category"`
+	Parent       string   `json:"parentProtocol"`
+	Total7d      *float64 `json:"total7d"`
+	Total14dTo7d *float64 `json:"total14dto7d"`
+}
+
+// llamaOverview is DefiLlama's overview of a chain's fees or trades.
+type llamaOverview struct {
+	Chain        string     `json:"chain"`
+	Total7d      *float64   `json:"total7d"`
+	Total14dTo7d *float64   `json:"total14dto7d"`
+	Protocols    []llamaApp `json:"protocols"`
+}
+
+// chainBreakdown is the apps of chain that took the most fees and
+// trades in the last 7 days, each with the 7 days before.
+func chainBreakdown(fetch func(string) ([]byte, error), chain string) (store.Linked, bool) {
+	key := url.PathEscape(chain)
+	var parts []string
+	name := ""
+	asks := []struct{ address, what string }{
+		{fmt.Sprintf(llamaChainFees, key), "Fees paid"},
+		{fmt.Sprintf(llamaChainDexs, key), "Trading volume of the DEXs"},
+	}
+	// The two are asked at once, so research waits for the slower.
+	bodies := make([][]byte, len(asks))
+	var wg sync.WaitGroup
+	for i, o := range asks {
+		wg.Go(func() {
+			if body, err := fetch(o.address); err == nil {
+				bodies[i] = body
+			}
+		})
+	}
+	wg.Wait()
+	for i, o := range asks {
+		body := bodies[i]
+		if body == nil {
+			continue
+		}
+		var ov llamaOverview
+		if json.Unmarshal(body, &ov) != nil {
+			continue
+		}
+		if part := overviewText(ov, o.what); part != "" {
+			parts = append(parts, part)
+			name = cmp.Or(name, clip(ov.Chain))
+		}
+	}
+	if len(parts) == 0 {
+		return store.Linked{}, false
+	}
+	name = cmp.Or(name, chain)
+	return store.Linked{
+		URL:   fmt.Sprintf(llamaChainPage, url.PathEscape(name)),
+		Title: "The apps behind " + name + "'s fees and trades on DefiLlama",
+		Text:  strings.Join(parts, "\n"),
+	}, true
+}
+
+// overviewText is what one overview says: the chain's total of the last
+// 7 days against the 7 before, then its breakdownApps largest apps the
+// same way, with what kind of app each is and whose.
+func overviewText(ov llamaOverview, what string) string {
+	apps := slices.DeleteFunc(slices.Clone(ov.Protocols), func(a llamaApp) bool {
+		return a.Total7d == nil || *a.Total7d <= 0 || clip(a.Name) == ""
+	})
+	if len(apps) == 0 {
+		return ""
+	}
+	slices.SortStableFunc(apps, func(a, b llamaApp) int { return cmp.Compare(*b.Total7d, *a.Total7d) })
+	var b strings.Builder
+	chain := cmp.Or(clip(ov.Chain), "the chain")
+	fmt.Fprintf(&b, "%s on %s in the last 7 days", what, chain)
+	if ov.Total7d != nil {
+		b.WriteString(": " + amount(*ov.Total7d, USD) + weekBefore(*ov.Total7d, ov.Total14dTo7d))
+	}
+	b.WriteString(". The apps with the most:")
+	for i, a := range apps[:min(len(apps), breakdownApps)] {
+		fmt.Fprintf(&b, " %d. %s", i+1, clip(a.Name))
+		var about []string
+		if c := clip(a.Category); c != "" {
+			about = append(about, c)
+		}
+		if p := parentName(a.Parent); p != "" && p != clip(a.Name) {
+			about = append(about, "part of "+p)
+		}
+		if len(about) > 0 {
+			b.WriteString(" (" + strings.Join(about, ", ") + ")")
+		}
+		b.WriteString(", " + amount(*a.Total7d, USD) + weekBefore(*a.Total7d, a.Total14dTo7d) + ".")
+	}
+	return b.String()
+}
+
+// weekBefore is how a week's total compares with the week before it:
+// ", $1,723 the week before, +141 %", or nothing when the week before is
+// not known or was nothing.
+func weekBefore(now float64, before *float64) string {
+	if before == nil || *before <= 0 {
+		return ""
+	}
+	return ", " + amount(*before, USD) + " the week before, " + signed(now / *before - 1)
+}
+
+// parentName is the name in DefiLlama's id of a protocol's parent,
+// parent#frax-finance as Frax Finance.
+func parentName(id string) string {
+	p, ok := strings.CutPrefix(id, "parent#")
+	if !ok || !slug.MatchString(p) {
+		return ""
+	}
+	var words []string
+	for _, w := range strings.Split(p, "-") {
+		if w != "" {
+			words = append(words, strings.ToUpper(w[:1])+w[1:])
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// llamaSummary is what DefiLlama's summary of a protocol says of it.
+type llamaSummary struct {
+	Name        string   `json:"displayName"`
+	Description string   `json:"description"`
+	Category    string   `json:"category"`
+	Parent      string   `json:"parentProtocol"`
+	Chains      []string `json:"chains"`
+	Total7d     *float64 `json:"total7d"`
+}
+
+// protocolBreakdown is what a protocol is, as DefiLlama's summary says:
+// its description, category, whose it is and the chains it runs on.
+func protocolBreakdown(body []byte, subject string) (store.Linked, bool) {
+	var s llamaSummary
+	if json.Unmarshal(body, &s) != nil {
+		return store.Linked{}, false
+	}
+	name := clip(s.Name)
+	if name == "" {
+		return store.Linked{}, false
+	}
+	var b strings.Builder
+	b.WriteString(name)
+	if d := clipTo(s.Description, descriptionMost); d != "" {
+		b.WriteString(": " + strings.TrimSuffix(d, ".") + ".")
+	} else {
+		b.WriteString(".")
+	}
+	if c := clip(s.Category); c != "" {
+		b.WriteString(" DefiLlama counts it as " + c + ".")
+	}
+	if p := parentName(s.Parent); p != "" && p != name {
+		b.WriteString(" It is part of " + p + ".")
+	}
+	var chains []string
+	for _, c := range s.Chains {
+		if c = clip(c); c != "" && len(chains) < breakdownApps {
+			chains = append(chains, c)
+		}
+	}
+	if len(chains) > 0 {
+		b.WriteString(" It runs on " + strings.Join(chains, ", "))
+		if len(s.Chains) > len(chains) {
+			fmt.Fprintf(&b, " and %d chains more", len(s.Chains)-len(chains))
+		}
+		b.WriteString(".")
+	}
+	return store.Linked{
+		URL:   llamaProtocolPage(subject),
+		Title: "What " + name + " is, on DefiLlama",
+		Text:  b.String(),
+	}, true
+}
+
+// clipMost is the most letters of a name in an answer the breakdown
+// says, and descriptionMost of a protocol's description.
+const (
+	clipMost        = 80
+	descriptionMost = 400
+)
+
+// clip is a name from an answer on one line, at most clipMost letters.
+func clip(s string) string { return clipTo(s, clipMost) }
+
+// clipTo is s on one line, at most most letters.
+func clipTo(s string, most int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > most {
+		s = string(r[:most])
+	}
+	return s
+}
