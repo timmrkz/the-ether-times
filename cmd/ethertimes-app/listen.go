@@ -59,8 +59,7 @@ type listening struct {
 	// empty. A test hands in one that plays samples.
 	mic func() microphone
 	// permission is how the system is asked whether the app may use the
-	// microphone, the system's own when its state is empty. A test hands
-	// in a system's answer.
+	// microphone, see asks. A test hands in a system's answer.
 	permission micSystem
 
 	mu    sync.Mutex
@@ -451,7 +450,7 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	quiet := cmp.Or(l.quiet, listenQuiet)
 	l.running.Go(func() { l.write(r, dir, every, quiet) })
 	l.running.Go(func() { l.measure(r) })
-	err = l.permission.orOwn().may()
+	err = l.asks().may()
 	asking := time.Since(r.started).Round(time.Millisecond)
 	if err == nil {
 		err = r.mic.start(r.heard)
@@ -1034,12 +1033,18 @@ type micSystem struct {
 	settings func() error
 }
 
-// orOwn is m, or the system's own when m has no state.
-func (m micSystem) orOwn() micSystem {
-	if m.state == nil {
+// asks is how the system is asked about the microphone: the permission
+// a test handed in, the system's own for the system's microphone, and
+// for a microphone a test hands in one that cannot say, so no test asks
+// the Mac it runs on, which may show its prompt or open System Settings.
+func (l *listening) asks() micSystem {
+	switch {
+	case l.permission.state != nil:
+		return l.permission
+	case l.mic == nil:
 		return micSystem{micState, micAsk, micSettings}
 	}
-	return m
+	return micSystem{state: func() micPermission { return micUnknown }}
 }
 
 // may says whether a recording may open the microphone, see mayListen.
@@ -1047,14 +1052,14 @@ func (m micSystem) may() error { return mayListen(m.state, m.ask, m.settings) }
 
 // ready asks the system once, as the app starts, whether the app may use
 // the microphone, and logs how long it took to answer. On Tim's Mac the
-// first answer of a run took 2 to 3 s, where the next took a few ms, and
-// the first Dictate after a start waited that long before it recorded,
-// #342. Asked here, the answer is in before anybody presses Dictate. It
-// shows no prompt: a microphone not asked about yet is asked about when
-// Dictate is pressed.
+// first Dictate in the first run of each new build waited 1.9 to 3.4 s
+// for macOS's answer before it recorded, where Core Audio itself opened
+// in about 0.1 s, #342. Asked here, the answer is in before anybody
+// presses Dictate. It shows no prompt: a microphone not asked about yet
+// is asked about when Dictate is pressed.
 func (l *listening) ready() {
 	started := time.Now()
-	said := l.permission.orOwn().state()
+	said := l.asks().state()
 	theLog.line(zerolog.InfoLevel, "listen").Dur("ms", time.Since(started).Round(time.Millisecond)).
 		Stringer("answer", said).Msg("the system said whether the app may use the microphone")
 }

@@ -472,9 +472,8 @@ func TestAMicrophoneThatCannotStart(t *testing.T) {
 }
 
 // A Mac that was told not to let the app use the microphone says so the
-// moment Dictate is pressed and records nothing: the system's microphone
-// refuses before Core Audio opens, so its audio and running are never
-// touched. On 18 December 2026 Tim answered Don't Allow, and Dictate
+// moment Dictate is pressed and records nothing: Listen refuses before
+// the microphone opens, so it is never started. On 18 December 2026 Tim answered Don't Allow, and Dictate
 // recorded zeros on while it said the microphone heard nothing. A no from
 // before opens System Settings, since macOS never asks again: Tim had to
 // reset it in Terminal.
@@ -520,9 +519,9 @@ func TestDictateWhereTheMicrophoneIsNotAllowed(t *testing.T) {
 }
 
 // The first Dictate after a start does not wait for the system's first
-// answer about the microphone, which on Tim's Mac took 2 to 3 s while
-// the next took a few ms, #342: the app asks for it as it starts, and
-// by the time Dictate is pressed it has it.
+// answer about the microphone, which on Tim's Mac took 1.9 to 3.4 s in
+// the first run of each new build, #342: the app asks for it as it
+// starts, and by the time Dictate is pressed it has it.
 func TestTheFirstDictateFindsTheAnswerIn(t *testing.T) {
 	// Not parallel: bubbleLog points the program's one log at this test.
 	read := bubbleLog(t)
@@ -562,6 +561,20 @@ func TestTheFirstDictateFindsTheAnswerIn(t *testing.T) {
 	}
 	if started["asking"] != 0.0 || started["starting"] != 0.0 {
 		t.Errorf("the first Dictate logged %v, want it started at once", started)
+	}
+}
+
+// A test that hands in a microphone and no system's answer never asks
+// the machine it runs on, where a Mac could wait on its prompt or open
+// System Settings.
+func TestAStandInMicrophoneAsksNoSystem(t *testing.T) {
+	t.Parallel()
+	l := &listening{mic: func() microphone { return &playingMicrophone{} }}
+	if said := l.asks().state(); said != micUnknown {
+		t.Errorf("a stand-in microphone was answered %v, want cannot say", said)
+	}
+	if err := l.asks().may(); err != nil {
+		t.Errorf("a stand-in microphone may not record: %v", err)
 	}
 }
 

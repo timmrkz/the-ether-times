@@ -190,8 +190,8 @@ the answer was no, Dictate records nothing and says so at once. macOS
 asks an app only once and no app can make it ask again, so a Dictate
 after an earlier no opens System Settings at Privacy & Security,
 Microphone, where one switch allows it. The app asks for macOS's answer
-once as it starts, without a prompt, because the first answer of a run
-took 2 to 3 s and the first Dictate waited for it. macOS 13 has no `AVAudioApplication`, so there Core Audio asks by
+once as it starts, without a prompt, because in the first run of a new
+build the answer took 1.9 to 3.4 s and the first Dictate waited for it. macOS 13 has no `AVAudioApplication`, so there Core Audio asks by
 itself as it opens, and a no shows as a recording of nothing but zeros.
 A build made on the Mac is signed ad hoc, so macOS may not match an
 answer given to another build. To forget the answer and be asked again
