@@ -37,6 +37,9 @@ type state struct {
 	// core is a data story's finding, see stories.Finding, which stays
 	// its core whatever a sorting writes, empty for any other story.
 	core string
+	// given are the links of pages research was given whole, a data
+	// story's breakdown, see numbers, never read from the web.
+	given map[string]bool
 }
 
 // maxFrontier is the most links kept to read: past it the ones pick
@@ -50,12 +53,14 @@ const maxFrontier = 100
 // of Settings and Tim's note open, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}}
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
 		}
 	}
+	// Research kept before share buttons were left out may hold some.
+	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
 		if res.Questions[i].State == store.QuestionUnfound {
 			res.Questions[i].State = store.QuestionOpen
@@ -120,6 +125,39 @@ func (st *state) earlier(earlier []Earlier) {
 		st.items[p.Link] = p
 		st.lead(store.Lead{Link: p.Link, Why: "what an earlier brief told its readers", Step: 0})
 	}
+}
+
+// numbers puts what the dashboard's API says behind a data story's
+// finding first on the frontier, as a page given whole: Fraxtal's
+// research looked on the web for why its transactions rose and read
+// pages of Solana and Abstract, when DefiLlama said Frax Swap's fees
+// rose 141 % that week, issue 344. Asked once a run, its page read once:
+// Research again asks again, 0.2 to 0.5 s, and reads it only if it was
+// not read, since its link is only known from the answer.
+func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) (store.Linked, bool), s store.Story, items []store.Item) {
+	if numbers == nil || st.core == "" {
+		return
+	}
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	l, ok := numbers(ctx, stories.Finding(s, byID))
+	link := clean(l.URL)
+	if !ok || link == "" || strings.TrimSpace(l.Text) == "" || st.read(link) {
+		return
+	}
+	if p, own := st.items[link]; own {
+		// A protocol's finding links the protocol's page on DefiLlama, the
+		// breakdown's own: it is read with the finding's numbers, then
+		// what the protocol is, then the page.
+		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
+		st.items[link] = p
+		return
+	}
+	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text}
+	st.given[link] = true
+	st.lead(store.Lead{Link: link, Why: "what the dashboard's own numbers say behind the finding", Step: 0})
 }
 
 // archivePerQuestion is the most pages the archive gives one search, the
@@ -277,7 +315,7 @@ func (st *state) nextID() int {
 // the story's items. A link already there gains the questions l is for.
 func (st *state) lead(l store.Lead) {
 	l.Link = clean(l.Link)
-	if l.Link == "" || l.Step > maxSteps || st.read(l.Link) {
+	if l.Link == "" || l.Step > maxSteps || st.read(l.Link) || shareLink(l.Link) {
 		return
 	}
 	if i := slices.IndexFunc(st.res.Frontier, func(f store.Lead) bool { return f.Link == l.Link }); i >= 0 {
@@ -316,6 +354,9 @@ func (st *state) drop(link string) {
 // page is what link leads to: the item's own, or the page read.
 func (st *state) page(ctx context.Context, read Read, link string) (Page, error) {
 	if p, ok := st.items[link]; ok {
+		if st.given[link] {
+			return p, nil
+		}
 		return st.itemPage(ctx, read, p, st.findings[link]), nil
 	}
 	p, err := read(ctx, link)

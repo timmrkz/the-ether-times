@@ -23,10 +23,12 @@ import (
 // merged two events. Thinking first, told to keep events apart and to
 // tie facts by cause only where a sentence does, it kept every number
 // of 10 of 12 with no fact made up, in the report on drafting of that
-// day. What it still got
-// wrong, a number lost, a word of hype, a cause tied, is caught here and
-// asked again: Go counts his numbers, and a check of its own reads the
-// polish against his words alone.
+// day. What it still gets wrong is handled as a round of drafts handles
+// it, by Tim's rules of the same day: a number of his lost is counted,
+// never asked again for, a claim his words do not make or a word of
+// hype is asked again once, and a number his words do not state is
+// marked on the card, never a reason to throw the polish away. His card
+// stays beside it, so nothing of his is lost.
 
 // polishThink is how long the polish may think before it answers, in
 // tokens, as long as the fact check: putting sentences in order is read
@@ -34,8 +36,8 @@ import (
 const polishThink = 384
 
 // polishAsks is how often a polish asks the model at most: once, and
-// twice again for what it lost or made up.
-const polishAsks = 3
+// once again for what it made up.
+const polishAsks = 2
 
 // polishMost is the most letters of a polished blurb, about three times
 // the words Settings asks for at its most: the schema holds the answer
@@ -108,22 +110,24 @@ func lostFigures(mine, d store.Draft) []string {
 }
 
 // polishWrong is what the polish d did that it must not, said to the
-// model when it is asked again, or "" for nothing: a number of Tim's
-// lost, a headline of too many words, a word of hype his own words do
-// not have.
-func polishWrong(mine, d store.Draft) string {
-	var b strings.Builder
-	if lost := lostFigures(mine, d); len(lost) > 0 {
-		fmt.Fprintf(&b, "\n\nYour polish lost these numbers of Tim's blurb: %s. Keep every one, as his blurb states it.", strings.Join(lost, ", "))
-	}
+// model when it is asked again, and how many things that is: a headline
+// of too many words that his is not, a word of hype his own words do
+// not have. A number of his lost is no reason to ask again, see Polish.
+func polishWrong(mine, d store.Draft) (string, int) {
+	var (
+		b strings.Builder
+		n int
+	)
 	// His own headline kept as it is stands, however long he made it.
-	if n := len(strings.Fields(d.Headline)); n > draftHeadlineWords && oneLine(d.Headline) != oneLine(mine.Headline) {
-		fmt.Fprintf(&b, "\n\nYour headline has %d words. Keep it to %d at most.", n, draftHeadlineWords)
+	if w := len(strings.Fields(d.Headline)); w > draftHeadlineWords && oneLine(d.Headline) != oneLine(mine.Headline) {
+		fmt.Fprintf(&b, "\n\nYour headline has %d words. Keep it to %d at most.", w, draftHeadlineWords)
+		n++
 	}
 	if hyped(d.Headline+" "+d.Blurb) && !hyped(mine.Headline+" "+mine.Blurb) {
 		b.WriteString("\n\nYour polish has a word of hype: " + strings.Join(hype, ", ") + ". Use none of them.")
+		n++
 	}
-	return b.String()
+	return b.String(), n
 }
 
 // polishCheckSystem is what the check of a polish asks: the fact check,
@@ -146,19 +150,17 @@ func PolishCheckAsk(mine, d store.Draft) Ask {
 // own wording: there is nothing of his to polish.
 var ErrNoOwnWording = errors.New("the story's picked card is not your own wording")
 
-// ErrPolishLost is a polish that lost or made up a fact each time it was
-// asked: his card stays as it was.
-var ErrPolishLost = errors.New("the language model's polish lost a fact of yours or added one each time it was asked. Your card stays as it was. Try Draft again")
-
 // Polish writes one draft of the story story of the brief id from Tim's
 // own wording, the picked card, and gives its round, and what it took,
 // its asks and checks, for the log. The round carries the model's draft
 // his card was typed into, at its place after the polish, so his card
 // moves onto it, see review.Polished, which shows the round and picks
-// the polish, Tim's act, which Z takes back. It asks again, told what
-// was wrong, for a number of his it lost, a headline too long, hype, or
-// a claim his words do not make, at most polishAsks times, and keeps
-// nothing when every ask went wrong.
+// the polish, Tim's act, which Z takes back. It asks once more, told
+// what was wrong, for a headline too long, hype or a claim his words do
+// not make, and keeps of the two the polish with fewer, the first when
+// they tie. A number of his it lost counts in Result.Thin, and the
+// numbers it states that his words do not are marked on its card, see
+// store.Draft's Unstated, counted in Result.Made.
 func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, error) {
 	if e.Model == nil {
 		return 0, Result{}, ErrNoModel
@@ -183,8 +185,9 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	first := PolishAsk(mine, e.settings().style)
 	ask := first
 	var (
-		r   Result
-		got *store.Draft
+		r      Result
+		got    *store.Draft
+		faults int
 	)
 	for range polishAsks {
 		r.DraftAsks++
@@ -192,38 +195,47 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 		if ctx.Err() != nil {
 			return 0, r, context.Cause(ctx)
 		}
-		if err != nil && !errors.Is(err, ErrNoFit) {
-			return 0, r, err
-		}
 		if err != nil {
-			continue
-		}
-		wrong := polishWrong(mine, d)
-		if wrong == "" {
-			// A check that does not answer in a way that reads lets the
-			// polish through, as the fact check lets a round through.
-			claims, ok := e.factCheck(ctx, &r, func([]store.Draft) Ask { return PolishCheckAsk(mine, d) }, []store.Draft{d})
-			if ctx.Err() != nil {
-				return 0, r, context.Cause(ctx)
-			}
-			if !ok || len(claims[0]) == 0 {
-				got = &d
+			// An ask again that fails keeps the polish before it.
+			if got != nil {
 				break
 			}
-			wrong = "\n\nYour polish said what Tim's blurb does not:\n- " + strings.Join(claims[0], "\n- ") + "\nLeave each of them out."
+			return 0, r, err
+		}
+		wrong, n := polishWrong(mine, d)
+		// A check that does not answer in a way that reads lets the
+		// polish through, as the fact check lets a round through.
+		claims, _ := e.factCheck(ctx, &r, func([]store.Draft) Ask { return PolishCheckAsk(mine, d) }, []store.Draft{d})
+		if ctx.Err() != nil {
+			return 0, r, context.Cause(ctx)
+		}
+		if said := claims[0]; len(said) > 0 {
+			wrong += "\n\nYour polish said what Tim's blurb does not:\n- " + strings.Join(said, "\n- ") + "\nLeave each of them out."
+			n += len(said)
+		}
+		if got == nil || n < faults {
+			got, faults = &d, n
+		}
+		if faults == 0 {
+			break
 		}
 		// Asked again with no thinking, as every ask again is, told what
 		// went wrong with the polish before.
 		ask = first.add(wrong)
 		ask.Think = 0
 	}
-	if got == nil {
-		return 0, r, ErrPolishLost
+	if len(lostFigures(mine, *got)) > 0 {
+		r.Thin++
+	}
+	if got.Unstated = unstatedRule(mine.Headline + "\n" + mine.Blurb)(*got); got.Unstated != "" {
+		r.Made++
 	}
 	drafts := []store.Draft{*got}
 	if s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
 		under := s.Drafts[*s.EditOf]
-		drafts = append(drafts, store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true})
+		// With its marks, so his card keeps the numbers no source states
+		// marked on the words he took over from it.
+		drafts = append(drafts, store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true, Unstated: under.Unstated})
 	}
 	round, err := e.addRound(id, story, drafts, polishAsked, false)
 	return round, r, err

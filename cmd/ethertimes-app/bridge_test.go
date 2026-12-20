@@ -27,7 +27,8 @@ package main
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out. GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
-// of the outside.
+// of the outside. POST /github/down makes GitHub's API answer 503 to the
+// open pull requests in the walk of Updates, until POST /github/up.
 
 import (
 	"archive/zip"
@@ -525,12 +526,13 @@ func TestWalks(t *testing.T) {
 			b := newBus()
 			s.tellWindow(b)
 			o := &outside{}
+			var cs *channelServer
 			// The walk of Updates follows channels read from a server
 			// of signed builds of its own, as the tests of updating do,
 			// running main's build. Every other walk is told nothing
 			// is followed.
 			if name == "updates" {
-				cs := newChannelServer(t)
+				cs = newChannelServer(t)
 				cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.2222222", "twenty"})
 				u := updatingFor(t, cs, false, "main", "", "0.4.0-main.1111111", func(u UpdateState) { updatesEvent.to(s.tell, u) })
 				cleanStaged(t, u)
@@ -564,6 +566,19 @@ func TestWalks(t *testing.T) {
 					reads.hold(false)
 				} else {
 					reads.release()
+				}
+			})
+			// GitHub's API down and up again, for the walk of Updates.
+			mux.HandleFunc("POST /github/{what}", func(w http.ResponseWriter, r *http.Request) {
+				if cs == nil {
+					http.Error(w, "only the walk of Updates reads GitHub", http.StatusNotFound)
+					return
+				}
+				cs.mu.Lock()
+				defer cs.mu.Unlock()
+				cs.openErr = nil
+				if r.PathValue("what") == "down" {
+					cs.openErr = errors.New("GitHub answered 503 Service Unavailable to the open pull requests")
 				}
 			})
 			// What the menu bar sends, which a browser has no menu bar for.

@@ -69,6 +69,14 @@ type Result struct {
 	// Echoes is how many drafts were left out for sharing phrases with
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
+	// CoreMisses is how often a round's core named a number its sources
+	// do not state, or a data story's core left its change out, Thin how
+	// many drafts kept left a number of the core out, and Made how many
+	// tell a number no source states, which their cards mark, see
+	// coreRule, carries and unstatedRule.
+	CoreMisses int `json:"core_misses"`
+	Thin       int `json:"thin"`
+	Made       int `json:"made"`
 	// FactChecks is how often the fact check was asked of drafts,
 	// FactCheckFails how often its answer did not come or did not read,
 	// so the drafts went unchecked, and Unbacked how many drafts it found
@@ -155,6 +163,9 @@ type settings struct {
 	style    string
 	variants int
 	words    int
+	// house is how the house writes the words of Settings' House
+	// words, which every draft is written with, see houseWords.apply.
+	house houseWords
 }
 
 // knowing is the house style as the drafting reads it: Tim's style, then
@@ -170,7 +181,12 @@ func knowing(style, known string) string {
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), style: knowing(d.Text(store.HouseStyle), d.Text(store.ReaderKnows)), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
+		house := parseHouseWords(d.Text(store.HouseWords))
+		style := d.Text(store.HouseStyle)
+		if said := houseSaid(house); said != "" {
+			style = strings.TrimSpace(style) + "\n\n" + said
+		}
+		s = settings{brief: d.Text(store.EditorialBrief), style: knowing(style, d.Text(store.ReaderKnows)), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting)), house: house}
 	})
 	s.variants = DraftsWanted(s.variants)
 	return s

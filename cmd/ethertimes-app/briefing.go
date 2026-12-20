@@ -95,7 +95,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if s.polishes(brief, id) {
 		theLog.line(zerolog.InfoLevel, "today").Msg("a polish starts")
 		round, took, err := e.Polish(ctx, brief, id)
-		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the polish's asks ended")
+		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("the polish's asks ended")
 		if err != nil && stopped(ctx) {
 			return s.stoppedToday()
 		}
@@ -108,7 +108,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
-	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
+	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
 		// log never holds. The story's pane says which, see

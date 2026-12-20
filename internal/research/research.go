@@ -63,12 +63,13 @@ type Run struct {
 	// turn, so a note Tim writes while research runs steers its next
 	// turn. nil reads the note the story had when the run started.
 	Note func() string
-	// Earlier is the stories briefs that went out ran about the same
+	// Earlier is the stories earlier briefs ran about the same
 	// thing, see Related, read first, so research knows what readers
 	// were told already.
 	Earlier []Earlier
-	// Archive is every item the app keeps, searched once a run for each
-	// open question, see state.search. nil searches nothing.
+	// Archive is every item the app keeps and the stories of Earlier's
+	// briefs, searched once a run for each open question, see
+	// state.search. nil searches nothing.
 	Archive *Archive
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
@@ -85,6 +86,11 @@ type Run struct {
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
+	// Numbers is what the dashboard's own API says behind a finding,
+	// data.Breakdown in the app: which apps of a chain took its fees and
+	// trades, or what a protocol is. A data story reads it as its first
+	// page, see state.numbers. nil, or false, reads none.
+	Numbers func(ctx context.Context, finding store.Item) (store.Linked, bool)
 }
 
 // Turn is what one turn did, for the log: counts, never text. Archive
@@ -134,6 +140,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, r.Questions)
 	st.earlier(r.Earlier)
+	st.numbers(ctx, r.Numbers, s, items)
 	var c Counts
 	whole := clone(res)
 	budget := pagesPerQuestion * max(1, st.open())

@@ -662,10 +662,10 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 	// The grammar asks for the properties in the order the schema
 	// writes them.
-	if aim, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > drafts {
-		t.Errorf("the schema does not write aim before drafts: %s", a.Schema)
+	if aim, core, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"core":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > core || core > drafts {
+		t.Errorf("the schema does not write aim, then core, before drafts: %s", a.Schema)
 	}
-	if strings.Join(schema.Required, ",") != "aim,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
+	if strings.Join(schema.Required, ",") != "aim,core,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
 		t.Errorf("the drafting does not ask for its aim first: %s\n%s", a.Schema, a.System)
 	}
 	with := `{"aim":"Say what 0x02 is.","drafts":[{"headline":"Fork date set","blurb":"` + aBlurb + `"}]}`
@@ -881,12 +881,15 @@ func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 		t.Errorf("the drafting does not read the words the reader knows after the house style:\n%s", style)
 	}
 	if err := st.Update(func(d *store.Data) error {
+		if err := d.SetSetting(store.HouseWords, json.RawMessage(`""`), now); err != nil {
+			return err
+		}
 		return d.SetSetting(store.ReaderKnows, json.RawMessage(`""`), now)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if style := e.settings().style; style != store.DefaultHouseStyle {
-		t.Errorf("with no words known, the house style reads %q, want it alone", style)
+		t.Errorf("with no words known and no house words, the house style reads %q, want it alone", style)
 	}
 
 	draft := DraftAsk(store.Story{}, "Brief.", knowing("Style.", "USDT, wallets"), "", Angles[:4], 40, now, nil, nil, "", nil).System
@@ -928,7 +931,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"each carries facts of its own", "never one made up", "End on a fact the items state", "never with a guess"} {
+	for _, rule := range []string{"each draft carries facts of its own", "never one made up", "End on a fact the items state", "never with a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}

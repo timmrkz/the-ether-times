@@ -213,6 +213,7 @@
     editorial_brief: "Editorial brief",
     house_style: "Writing style",
     reader_knows: "Reader knows",
+    house_words: "House words",
     research_questions: "Research questions",
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
@@ -226,7 +227,7 @@
     footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
-  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "reader_knows" || s.key === "research_questions" || s.key === "footer";
+  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "reader_knows" || s.key === "house_words" || s.key === "research_questions" || s.key === "footer";
   // The parts of the newsletter that are one line, read whole under their
   // names like the long ones, as the mockup's The email draws them.
   const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
