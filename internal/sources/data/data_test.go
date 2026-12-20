@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -72,6 +73,11 @@ var recorded = map[string]string{
 	// dollar and the fields the reader reads.
 	krakenTicker: "kraken-ticker.json",
 	krakenPairs:  "kraken-pairs.json",
+	// Recorded on 20 December 2026, at 11:46 UTC: Binance's last 24
+	// hours of every product, cut to those against USDT that traded in
+	// them, five that no longer trade, ETHBTC and ETHUSDC, and the
+	// fields the reader reads.
+	binanceTicker: "binance-ticker.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
@@ -114,6 +120,17 @@ func answer(address string) (string, bool) {
 		return "coinbase-candles.json", true
 	case strings.HasPrefix(address, krakenTicker+"?pair="):
 		return "kraken-opens.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?") && strings.Contains(address, "&interval=1h&"):
+		// ETH's newest 1000 hours to 20 December 2026 11:00 UTC, given for
+		// every product, cut to the time and four prices and to the span
+		// asked, see binanceAsked.
+		return "binance-hours.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?"):
+		// ETH's newest 1000 days to 20 December 2026, the last still open,
+		// given for every product and cut the same way.
+		return "binance-days.json", true
+	case strings.HasPrefix(address, binanceAPI+"ticker/tradingDay?"):
+		return "binance-opens.json", true
 	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?"):
 		return "kraken-candles.json", true
 	}
@@ -178,6 +195,16 @@ func serve(t testing.TB) *apis {
 		name, ok := answer(address)
 		if !ok {
 			http.NotFound(w, r)
+			return
+		}
+		if name == "binance-days.json" || name == "binance-hours.json" {
+			b, err := binanceAsked(name, address)
+			if err != nil {
+				t.Errorf("asked %s: %v", address, err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			_, _ = w.Write(b)
 			return
 		}
 		if name == coinbaseHoursFile {
@@ -917,3 +944,42 @@ func hoursAsked(t testing.TB, address string) ([]byte, error) {
 
 // hoursAnswers is hoursAsked's answers by the hours asked.
 var hoursAnswers sync.Map
+
+// binanceAsked is the recorded candles of the file name cut to what
+// address asks, as Binance answers: those whose open time lies from its
+// startTime to its endTime, both counted, in milliseconds, the first
+// limit of them, or the newest limit when it names no span.
+func binanceAsked(name, address string) ([]byte, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil, err
+	}
+	q := u.Query()
+	limit, err := strconv.Atoi(q.Get("limit"))
+	if err != nil {
+		return nil, err
+	}
+	doc, err := testdata.ReadFile("testdata/" + name)
+	if err != nil {
+		return nil, err
+	}
+	var rows [][]any
+	if err := json.Unmarshal(doc, &rows); err != nil {
+		return nil, err
+	}
+	if q.Get("startTime") == "" {
+		return json.Marshal(rows[max(len(rows)-limit, 0):])
+	}
+	from, err1 := strconv.ParseInt(q.Get("startTime"), 10, 64)
+	to, err2 := strconv.ParseInt(q.Get("endTime"), 10, 64)
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, err
+	}
+	out := [][]any{}
+	for _, r := range rows {
+		if at := int64(r[0].(float64)); at >= from && at <= to && len(out) < limit {
+			out = append(out, r)
+		}
+	}
+	return json.Marshal(out)
+}

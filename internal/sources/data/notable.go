@@ -736,8 +736,11 @@ func spanName(days int) string {
 // $129.6 billion, 1.42 million, and a number in the hundreds of
 // thousands to the nearest thousand with a k, 335k, see num.InK.
 func amount(x float64, unit string) string {
-	if unit == Price {
+	switch unit {
+	case Price:
 		return price(x)
+	case PriceUSDT:
+		return strings.TrimPrefix(price(x), "$") + " USDT"
 	}
 	x = math.Round(x)
 	sign := ""
