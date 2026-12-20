@@ -5,7 +5,10 @@
 // list names main and the pull request open, a pick looks at once and
 // the pull request's build comes in by itself until Relaunch is offered,
 // with the dot on Updates in the sidebar saying so, and main picked
-// again leaves nothing to relaunch. See The walks in docs/TESTING.md.
+// again leaves nothing to relaunch. With GitHub's API down, the list
+// still names the pull request and Up to date turns into GitHub not
+// answering, in the colour of a warning.
+// See The walks in docs/TESTING.md.
 //
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
 //
@@ -93,6 +96,25 @@ try {
   await page.locator('[role="option"]', { hasText: "Branch main" }).click();
   await standsAs("Up to date", "Check");
   await until(() => !document.querySelector('button[aria-label="Updates"] .dot'));
+  await settled();
+
+  say("With GitHub's API down, Check still lists the pull request it named last, and Up to date turns into GitHub not answering");
+  await page.evaluate(() => fetch("/github/down", { method: "POST" }));
+  await check.click();
+  const unlisted = "GitHub not answering";
+  await until((unlisted) => [...document.querySelectorAll("section .item .words .head.warned")].some((e) => e.textContent.trim() === unlisted), unlisted);
+  await channel.click();
+  const down = await page.locator('[role="option"]').allTextContents();
+  expect(down.map((o) => o.trim()).join(" / ") === "Branch main / PR #20", `with GitHub down the channel list reads ${down.join(" / ")}`);
+  await page.keyboard.press("Escape");
+
+  say("GitHub up again, Check says nothing more of it");
+  await page.evaluate(() => fetch("/github/up", { method: "POST" }));
+  await check.click();
+  await until((unlisted) => {
+    const row = [...document.querySelectorAll("section .item")].find((r) => r.querySelector(".words .head"));
+    return row?.querySelector(".head")?.textContent.trim() === "Up to date" && !row.textContent.includes(unlisted);
+  }, unlisted);
   await settled();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);

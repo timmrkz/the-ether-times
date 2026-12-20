@@ -524,9 +524,35 @@ func TestAPullRequestFoundOursIsBuiltWhileTheAPIIsDown(t *testing.T) {
 		t.Errorf("with the API down: %+v, built %v", s, f.builds())
 	}
 
+	// Another app, whose folder keeps no list of GitHub's.
+	cs.mu.Lock()
+	cs.kept = nil
+	cs.mu.Unlock()
 	other := buildingAs(t, cs, &fakeBuilder{newest: pushed, openFail: errors.New("GitHub answered 403 Forbidden")}, "pr-20")
 	other.checkNow()
 	if s := other.State(); s.Phase != "failed" || len(other.builder.(*fakeBuilder).builds()) != 0 {
 		t.Errorf("a pull request never found ours was built with the API down: %+v", s)
+	}
+}
+
+// Built here, a Check keeps the open pull requests GitHub named, and an
+// app started again while its API cannot be asked lists them and says
+// GitHub did not answer, rather than main alone. Issue 340.
+func TestBuiltHereThePullRequestsNamedLastAreListedWhileTheAPIIsDown(t *testing.T) {
+	cs := newChannelServer(t)
+	first := buildingAs(t, cs, &fakeBuilder{newest: pushed}, "main")
+	first.checkNow()
+	cs.mu.Lock()
+	kept := slices.Clone(cs.kept)
+	cs.mu.Unlock()
+	if len(kept) != 1 || kept[0].Number != 20 || !kept[0].Ours {
+		t.Fatalf("a Check kept %+v, want pr-20, ours", kept)
+	}
+	first.shutDown()
+
+	c := buildingAs(t, cs, &fakeBuilder{newest: pushed, openFail: errors.New("GitHub answered 503 Service Unavailable to the open pull requests")}, "main")
+	c.checkNow()
+	if s := c.State(); channelIDs(s) != "main pr-20" || !s.Unlisted {
+		t.Errorf("with the API down after a restart: listed %q, unlisted %v", channelIDs(s), s.Unlisted)
 	}
 }

@@ -91,6 +91,12 @@ type UpdateState struct {
 	// Off says why this build does not update itself, empty when it does.
 	Off      string          `json:"off"`
 	Channels []UpdateChannel `json:"channels"`
+	// Unlisted says GitHub did not answer which pull requests are open
+	// the last time it was asked, so Channels lists those it named last,
+	// kept in updates.json over a restart, or main alone when it never
+	// has. The next look asks again. On 20 December 2026 GitHub answered
+	// 503 for a minute, and Tim saw main alone with nothing saying why.
+	Unlisted bool `json:"unlisted"`
 	// Picked is the channel picked in the app, and Follows the one followed
 	// now: the one picked, or with none picked the one this build came from.
 	Picked  string `json:"picked"`
@@ -230,6 +236,14 @@ type updating struct {
 	list                updates.List
 	listRead, pullsRead bool
 	pulls               []github.Pull
+	// loadPulls and savePulls keep the open pull requests GitHub's API
+	// named last, in updates.json, so a start whose first ask fails
+	// still lists them, see keepPulls. Nil keeps them nowhere. kept is
+	// what was kept last, so an answer that changed nothing writes
+	// nothing.
+	loadPulls func() []github.Pull
+	savePulls func([]github.Pull) error
+	kept      []github.Pull
 	// loadMode and saveMode keep the mode, in updates.json beside the
 	// channel. Nil keeps it nowhere.
 	loadMode func() string
@@ -328,6 +342,9 @@ type updatesFile struct {
 	Follow string `json:"follow"`
 	// Mode is how a newer build comes, see UpdateState.Mode.
 	Mode string `json:"mode,omitempty"`
+	// Pulls are the open pull requests GitHub's API named last, see
+	// updating.loadPulls.
+	Pulls []github.Pull `json:"pulls,omitempty"`
 }
 
 // staged is a build that is ready, where it was put to go in: an updater
@@ -393,6 +410,17 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 			var f updatesFile
 			st.load("updates.json", &f)
 			f.Mode = mode
+			return st.save("updates.json", f)
+		},
+		loadPulls: func() []github.Pull {
+			var f updatesFile
+			st.load("updates.json", &f)
+			return f.Pulls
+		},
+		savePulls: func(pulls []github.Pull) error {
+			var f updatesFile
+			st.load("updates.json", &f)
+			f.Pulls = pulls
 			return st.save("updates.json", f)
 		},
 		install: startInstall,
@@ -480,6 +508,21 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 	}
 	if c.loadMode != nil && c.loadMode() == "build" {
 		c.state.Mode = "build"
+	}
+	// The open pull requests GitHub named last, listed until it answers
+	// again. The file is the app's own, but it is held to what a pull
+	// request can be all the same.
+	if c.loadPulls != nil {
+		c.kept = github.Clean(c.loadPulls())
+		c.pulls = c.kept
+		for _, p := range c.kept {
+			if p.Ours {
+				if c.ours == nil {
+					c.ours = map[string]bool{}
+				}
+				c.ours[p.Channel()] = true
+			}
+		}
 	}
 	if c.after == nil {
 		c.after = func(s UpdateState) <-chan time.Time { return time.After(nextCheck(s)) }
@@ -731,6 +774,7 @@ func (c *updating) pullsSeen(pulls []github.Pull) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.pulls, c.pullsRead = pulls, true
+	c.state.Unlisted = false
 	for _, p := range pulls {
 		if p.Ours {
 			if c.ours == nil {
@@ -753,8 +797,10 @@ func (c *updating) pullsSeen(pulls []github.Pull) {
 // or has gone.
 func (c *updating) listLocked(s *UpdateState) {
 	fromGitHub := s.Mode != "build"
-	if fromGitHub && !c.listRead && !c.pullsRead || !fromGitHub && !c.pullsRead {
-		// Nothing read yet for this mode: what the page lists stays.
+	named := c.pullsRead || len(c.pulls) > 0
+	if fromGitHub && !c.listRead && !named || !fromGitHub && !named {
+		// Nothing read or kept yet for this mode: what the page lists
+		// stays.
 		return
 	}
 	var chans []UpdateChannel
@@ -780,22 +826,25 @@ func (c *updating) listLocked(s *UpdateState) {
 		chans = append(chans, ch)
 	}
 	add("main", "main")
-	if c.pullsRead {
-		for _, p := range c.pulls {
-			if !p.Ours {
-				continue
-			}
-			name := p.Title
-			if name == "" {
-				name = "Pull request " + strconv.Itoa(p.Number)
-			}
-			add(p.Channel(), name)
+	// The open pull requests GitHub named, this run or, kept in
+	// updates.json, an earlier one.
+	for _, p := range c.pulls {
+		if !p.Ours {
+			continue
 		}
-	} else {
-		// GitHub has not said which pull requests are open yet: those
-		// whose builds were read, and the one followed.
-		for _, b := range c.list.Channels {
-			add(b.Channel, "")
+		name := p.Title
+		if name == "" {
+			name = "Pull request " + strconv.Itoa(p.Number)
+		}
+		add(p.Channel(), name)
+	}
+	if !c.pullsRead {
+		// GitHub has not said this run which pull requests are open:
+		// those whose builds were read too, and the one followed.
+		if fromGitHub {
+			for _, b := range c.list.Channels {
+				add(b.Channel, "")
+			}
 		}
 		if followed := updates.Followed(s.Picked, c.own); updates.ValidChannel(followed) {
 			add(followed, "")
@@ -1055,10 +1104,49 @@ func (c *updating) readPulls(ctx context.Context) ([]github.Pull, error) {
 	pulls, err := c.openPulls(ctx)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the open pull requests could not be read")
+		c.pullsUnread(ctx)
 		return nil, err
 	}
 	c.pullsSeen(pulls)
+	c.keepPulls(pulls)
 	return pulls, nil
+}
+
+// pullsUnread says on the page that GitHub did not answer which pull
+// requests are open, and lists those it named last, see
+// UpdateState.Unlisted. Built here no entry is read, so nothing else
+// lists them. Not when the look was called off, which asked nothing of
+// GitHub's.
+func (c *updating) pullsUnread(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	c.change(func(s *UpdateState) {
+		s.Unlisted = true
+		c.listLocked(s)
+	})
+}
+
+// keepPulls keeps the open pull requests GitHub named in updates.json,
+// when they are not what was kept already, under picking, which keeps
+// two writes of the file from crossing. A file that cannot be written
+// costs only the list after a restart whose first ask fails, so it is
+// said in the log and nothing more.
+func (c *updating) keepPulls(pulls []github.Pull) {
+	if c.savePulls == nil {
+		return
+	}
+	pulls = github.Clean(pulls)
+	c.picking.Lock()
+	defer c.picking.Unlock()
+	if slices.Equal(pulls, c.kept) {
+		return
+	}
+	if err := c.savePulls(pulls); err != nil {
+		theLog.line(zerolog.WarnLevel, "updates").Err(err).Msg("the open pull requests could not be kept")
+		return
+	}
+	c.kept = pulls
 }
 
 // entryChannels are the channels whose builds a look reads from their
@@ -1282,8 +1370,10 @@ func (c *updating) checkOnce() {
 		defer close(pulled)
 		if pulls, err := c.openPulls(ctx); err == nil {
 			c.pullsSeen(pulls)
+			c.keepPulls(pulls)
 		} else if ctx.Err() == nil {
 			theLog.line(zerolog.DebugLevel, "updates").Err(err).Msg("the open pull requests could not be read, so the page lists the channels read last")
+			c.pullsUnread(ctx)
 		}
 	}()
 	if first {

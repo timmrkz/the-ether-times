@@ -317,10 +317,13 @@
           {/if}
         </span>
         <div class="words">
-          <span class="head">{standing.head}</span>
+          <span class="head" class:warned={standing.warned}>{standing.head}</span>
           <span class="muted small selectable"
             >{standing.more}</span
           >
+          {#if standing.note}
+            <span class="small note"><Icon name="warn" size={12} />{standing.note}</span>
+          {/if}
         </div>
         {#if detail}
           <!-- What the system said, apart from the words above it, on one
@@ -395,6 +398,20 @@
 
   .act {
     flex: none;
+  }
+
+  /* GitHub not answering, as Tim picked on 20 December 2026: Up to date
+     turns into it, its head in the colour of a warning, and any other
+     state says it in a short note under the row's words. */
+  .head.warned {
+    color: var(--warn);
+  }
+
+  .note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--warn);
   }
 
   /* A row that says what the system said wraps: the mark and the words

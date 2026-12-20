@@ -729,6 +729,10 @@ export interface UpdateState {
   // Why this build does not update itself, empty when it does.
   off: string;
   channels: UpdateChannel[] | null;
+  // GitHub did not answer which pull requests are open at the last look,
+  // so channels lists those it named last, or main alone when it never
+  // has. The next look asks again.
+  unlisted?: boolean;
   picked: string;
   follows: string;
   // The channel followed when it is not on the list any more, a pull
