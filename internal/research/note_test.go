@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // questionOf is the number the ask user shows the open question holding
@@ -235,6 +236,7 @@ func FuzzANoteOnAnySplit(f *testing.F) {
 	f.Add("Shorter. https://goliath.example/docs", `{"questions":[]}`)
 	f.Add("Why? https://goliath.example/docs", `{"chain":"","score":5}`)
 	f.Add("", "null")
+	f.Add("See https://goliath.example/docs2 and https://goliath.example/docs.", `{"questions":[]}`)
 	f.Add("a b c https://goliath.example/docs", `{"questions":[{"question":"x","subject":["a","b","c","d"]},{"question":"y","subject":[]},{"question":"z","subject":null},{"question":"w","subject":["c"]}]}`)
 	f.Fuzz(func(t *testing.T, note, answer string) {
 		s, items := story()
@@ -265,9 +267,13 @@ func FuzzANoteOnAnySplit(f *testing.F) {
 		if open > 3 {
 			t.Fatalf("%d questions of the note, want 3 at most: %+v", open, res.Questions)
 		}
-		if strings.Contains(note, "https://goliath.example/docs") && !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://goliath.example/docs" }) &&
-			!slices.ContainsFunc(res.Frontier, func(l store.Lead) bool { return l.Link == "https://goliath.example/docs" }) {
-			t.Fatalf("the note's link is neither read nor waiting: trail %+v", res.Trail)
+		for _, l := range stories.NoteLinks(note) {
+			if l = clean(l); l == "" || shareLink(l) {
+				continue
+			}
+			if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == l }) && !slices.ContainsFunc(res.Frontier, func(f store.Lead) bool { return f.Link == l }) {
+				t.Fatalf("the note's link %s is neither read nor waiting: trail %+v", l, res.Trail)
+			}
 		}
 	})
 }
