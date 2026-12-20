@@ -929,16 +929,16 @@ export interface TagsPage {
   suggested: TagRow[];
 }
 
-// One tag as its row shows it. id is 0 for a suggestion, handle what
-// its token in a draft carries, link its profile, tagged when a brief
-// last tagged it, null before, free whether a draft may tag it now, and
-// from the headline of the story a suggestion comes from.
 // A tag of the email and the story whose blurb tags whom.
 export interface PreviewTag {
   story: string;
   handle: string;
 }
 
+// One tag as its row shows it. id is 0 for a suggestion, handle what
+// its token in a draft carries, link its profile, tagged when a brief
+// last tagged it, null before, free whether a draft may tag it now, and
+// from the headline of the story a suggestion comes from.
 export interface TagRow {
   id: number;
   name: string;

@@ -109,15 +109,38 @@ Candidate 2, in layers, each using only those under it:
    authors of the posts and casts of the stories in the open brief, and
    the acts, through `Data` alone.
 4. The interface: the Tags page, `screens/Tags.svelte`, in the Sources
-   table's own styles, `rows.css`, the tag in a draft and the email
-   preview, `lib/tags.ts`, its menu, `TagMenu.svelte`, and the @ list.
+   table's own styles, `listing.css`, the tag in a draft and the email
+   preview, `lib/tags.ts`, and its menu and the @ list, both
+   `TagPop.svelte`. The panel is not `Pick.svelte`: the keyboard stays
+   in the words at the caret while the @ list is open, which a list
+   that takes the focus cannot do.
+
+## How a tag is carried in a draft
+
+All five carry a tag as its words. Three other ways were weighed, and
+each lost to the same thing, that a blurb is words the user edits:
+
+- A field on the draft, `Draft.Tag`, beside the blurb. An edit that
+  removes the name would leave a tag the words no longer say, and the
+  user would need a control of its own to see or change it.
+- Marks in the text, like a link's span kept beside it. Every edit, a
+  drag of a sentence, Undo, the model writing again, would have to move
+  the marks with the words.
+- The name in the words, tagged only at Publish. The user would not see
+  in a draft whom it tags until the brief went out.
+
+The token is what the user sees and types, so it needs no second
+record. What it costs: the model must never see one, so every text it
+reads goes through `Named`, and a token of a handle no tag has loses
+its @ on the way out, `Tags.Out`.
 
 ## What follows
 
 It costs one list in `ethertimes.json`, one field on the sent email,
 and a read of the briefs' index of the last ten days when a draft lands
 and when the brief is drawn, which the index answers from memory after
-the first read. A suggestion is named by its handle until the user names it,
+the first read. The Tags page reads the index of every brief, to say
+when each tag last went out, once each time the page opens. A suggestion is named by its handle until the user names it,
 since an item carries no display name. It buys tags that never go out
 more than twice a brief or twice in ten days, by one rule in one place.
 

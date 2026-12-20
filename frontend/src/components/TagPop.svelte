@@ -57,10 +57,13 @@
     }
     return [...items.map((t) => ({ kind: "tag" as const, tag: t })), { kind: "paste" as const }];
   });
-  let active = $state(0);
+  // The row the keyboard is on: the first of the list, and none of the
+  // menu a click opened until an arrow key is pressed, so Return there
+  // still lets go of the words rather than opening a profile.
+  let active = $state(-1);
   $effect(() => {
     void items;
-    active = 0;
+    active = tag ? -1 : 0;
   });
   let pasted = $state("");
   let field = $state<HTMLInputElement>();
@@ -77,11 +80,12 @@
   // open, and says whether it took the key.
   export function key(e: KeyboardEvent): boolean {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      active = (active + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
+      const from = active < 0 ? (e.key === "ArrowDown" ? -1 : 0) : active;
+      active = (from + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
       if (rows[active]?.kind === "paste") field?.focus();
       return true;
     }
-    if (e.key === "Enter" || (e.key === "Tab" && !tag)) {
+    if ((e.key === "Enter" || (e.key === "Tab" && !tag)) && active >= 0) {
       const r = rows[active];
       if (r) take(r);
       return true;
@@ -111,7 +115,7 @@
      blurs whatever has the keyboard on a press elsewhere, never hears a
      press on the panel: it belongs to the words it lies over. -->
 <div
-  class="pop"
+  class="pop panel"
   class:narrow
   role={tag ? "menu" : "listbox"}
   aria-label={tag ? `Tag ${tag.name}` : "Tags"}
@@ -161,6 +165,12 @@
      lies over what it belongs to. The rows run from edge to edge, the
      first's highlight from the line under the head and the last's to the
      foot, see A menu's rows run from edge to edge in CLAUDE.md. */
+  /* The look is the one panel of app.css, the colour, line, corners and
+     shadow the lists of Pick.svelte wear, and a row is Pick's row, as
+     tall as a control and lit the same. It is a panel of its own, not
+     Pick, because it belongs to a caret in words being typed, which
+     keep the keyboard, where Pick belongs to a trigger it takes the
+     keyboard into. */
   .pop {
     position: absolute;
     left: calc(-1 * var(--line-w));
@@ -169,10 +179,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border-radius: 10px;
-    border: var(--line-w) solid var(--line);
-    background: var(--ink-2);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     font-size: var(--size-m);
     cursor: default;
   }
@@ -183,7 +189,7 @@
   }
 
   .head {
-    padding: 8px 12px;
+    padding: 8px;
     font-weight: 600;
     border-bottom: var(--line-w) solid var(--line);
   }
@@ -191,16 +197,18 @@
   .row {
     all: unset;
     box-sizing: border-box;
+    flex: none;
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 32px;
-    padding: 0 12px;
+    height: var(--control-h);
+    padding: 0 8px;
     color: var(--text);
+    user-select: none;
   }
 
   .row.on {
-    background: var(--ink-3);
+    background: var(--row-lit);
   }
 
   .row.remove {

@@ -250,7 +250,7 @@
     const at = frame.getBoundingClientRect();
     const px = at.left - box.left + x;
     const py = at.top - box.top + y;
-    const tall = 48 + 32 * ((tag.x ? 1 : 0) + (tag.farcaster ? 1 : 0) + (story ? 1 : 0));
+    const tall = 48 + 28 * ((tag.x ? 1 : 0) + (tag.farcaster ? 1 : 0) + (story ? 1 : 0));
     const left = Math.round(Math.max(0, Math.min(px - 16, box.width - 260)));
     tagMenu = box.height - py < tall + 24 && py > tall + 24 ? { tag, story, top: null, bottom: Math.round(box.height - py + 12), left } : { tag, story, top: Math.round(py + 14), bottom: null, left };
   }

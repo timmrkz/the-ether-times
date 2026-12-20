@@ -74,20 +74,42 @@ export function offered(tags: TagRow[], query: string, most = 6): TagRow[] {
     .slice(0, most);
 }
 
-// text with the tag put in place of what was typed from start to end,
-// its token and a space, and the draft's tag before, if it had one,
-// put back to its name, since a draft tags one: the text, and where the
-// caret goes, after the space.
-export function withTag(text: string, start: number, end: number, tag: TagRow, tags: TagRow[]): { text: string; caret: number } {
+// One change to a text: the words put in place of what stood from
+// start to end.
+export interface Edit {
+  start: number;
+  end: number;
+  words: string;
+}
+
+// The edits that put tag in place of what was typed from start to end,
+// its token and a space where words go on, and the draft's tag before, if it had one,
+// back to its name, since a draft tags one: in the order they are made,
+// the later in the text first, so the place of each still holds when it
+// is made, and where the caret goes once they are, after the space.
+export function tagEdits(text: string, start: number, end: number, tag: TagRow, tags: TagRow[]): { edits: Edit[]; caret: number } {
   const put = `@${tag.handle}`;
-  let next = text.slice(0, start) + put + (text[end] === " " ? "" : " ") + text.slice(end);
-  let caret = start + put.length + 1;
-  const had = findTags(next, tags).find((s) => s.start !== start);
+  // A space after it, unless one is there, which the caret goes after,
+  // or the sentence goes on with a mark, which it stays before.
+  const next = text[end] ?? "";
+  const space = next === "" || /[\p{L}\p{N}]/u.test(next);
+  const edits: Edit[] = [{ start, end, words: put + (space ? " " : "") }];
+  let caret = start + put.length + (space || /\s/.test(next) ? 1 : 0);
+  const had = findTags(text, tags).find((s) => s.end <= start || s.start >= end);
   if (had) {
-    next = next.slice(0, had.start) + had.tag.name + next.slice(had.end);
-    if (had.start < start) caret += had.tag.name.length - (had.end - had.start);
+    const named = { start: had.start, end: had.end, words: had.tag.name };
+    if (had.start >= end) edits.unshift(named);
+    else {
+      edits.push(named);
+      caret += had.tag.name.length - (had.end - had.start);
+    }
   }
-  return { text: next, caret };
+  return { edits, caret };
+}
+
+// edited is text with the edits made, in their order.
+export function edited(text: string, edits: Edit[]): string {
+  return edits.reduce((t, e) => t.slice(0, e.start) + e.words + t.slice(e.end), text);
 }
 
 // text with the tag of span put back to its name, as Remove tag does.

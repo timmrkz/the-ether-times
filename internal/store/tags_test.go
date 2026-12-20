@@ -230,3 +230,61 @@ func TestATagWaitsByEitherHandle(t *testing.T) {
 		t.Error("not free eleven days after")
 	}
 }
+
+// A pasted link is untrusted: any text reads, and a link it takes names
+// a handle the network allows.
+func FuzzParseProfile(f *testing.F) {
+	for _, s := range []string{"https://x.com/austingriffith", "farcaster.xyz/@Vitalik.eth", "x.com/i/status/1", "https://u:p@x.com/a", "http://[::1", ""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, link string) {
+		network, handle, err := ParseProfile(link)
+		if err != nil {
+			if network != "" || handle != "" {
+				t.Fatalf("%q: refused but named %q %q", link, network, handle)
+			}
+			return
+		}
+		switch network {
+		case PaidX:
+			if !xHandle.MatchString(handle) {
+				t.Fatalf("%q: X handle %q", link, handle)
+			}
+		case NetworkFarcaster:
+			if !fcHandle.MatchString(handle) {
+				t.Fatalf("%q: Farcaster handle %q", link, handle)
+			}
+		default:
+			t.Fatalf("%q: network %q", link, network)
+		}
+	})
+}
+
+// A blurb is the model's words, untrusted: any text reads, every token
+// stands in the text, and what goes out holds no @ of a handle the app
+// did not choose.
+func FuzzTagsOut(f *testing.F) {
+	f.Add("Met @austingriffith and @Vitalik.eth, then @nobody.")
+	f.Add("@@a @ @_ x@y @base-chain- @-")
+	f.Add("")
+	tags := Tags{
+		{Name: "Austin Griffith", X: "austingriffith"},
+		{Name: "Vitalik Buterin", X: "VitalikButerin", Farcaster: "vitalik.eth"},
+		{Name: "Uniswap", X: "Uniswap", Never: true},
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		for _, s := range tags.Find(text) {
+			if s.Start < 0 || s.End > len(text) || s.Start >= s.End || text[s.Start] != '@' {
+				t.Fatalf("%q: span %d-%d", text, s.Start, s.End)
+			}
+		}
+		out, kept := tags.Out(text, func(Tag) bool { return true })
+		named := tags.Named(out)
+		if left := tokens(named); len(left) > 0 {
+			t.Fatalf("%q: named %q keeps %q", text, named, named[left[0].Start:left[0].End])
+		}
+		if kept != nil && len(tags.Find(out)) == 0 {
+			t.Fatalf("%q: kept %s, but %q tags nobody", text, kept.Name, out)
+		}
+	})
+}

@@ -4,7 +4,7 @@
   import { cardNames, live, numberedCard, place, sentences, slots, taken } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
-  import { findTags, offered, typing, type TagSpan } from "../lib/tags";
+  import { offered, tagEdits, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { lifted } from "../lib/today";
   import TagPop from "./TagPop.svelte";
@@ -175,7 +175,7 @@
     const at = range.getClientRects()[0] ?? range.getBoundingClientRect();
     if (!card) return { top: 0, bottom: null };
     const box = card.getBoundingClientRect();
-    const tall = 48 + rows * 32;
+    const tall = 48 + rows * 28;
     if (innerHeight - at.bottom < tall + 8 && at.top > tall + 8) return { top: null, bottom: Math.round(box.bottom - at.top + 4) };
     return { top: Math.round(at.bottom - box.top + 4), bottom: null };
   }
@@ -236,22 +236,11 @@
   // draft tags one.
   function tagWith(t: TagRow) {
     if (!pop || !blurb) return;
-    const { start, end } = pop;
-    const text = blurb.textContent ?? "";
-    const put = `@${t.handle}` + (text[end] === " " ? "" : " ");
-    const had = findTags(text, tags.kept).find((s) => s.end <= start || s.start >= end);
+    const { edits, caret: at } = tagEdits(blurb.textContent ?? "", pop.start, pop.end, t, tags.kept);
     pop = null;
-    if (had && had.start >= end) replace(had.start, had.end, had.tag.name);
-    replace(start, end, put);
-    if (had && had.end <= start) {
-      const at = caret();
-      replace(had.start, had.end, had.tag.name);
-      const moved = at === null ? null : at + had.tag.name.length - (had.end - had.start);
-      if (moved !== null) {
-        const r = rangeOf(blurb, moved, moved);
-        if (r) (getSelection()?.removeAllRanges(), getSelection()?.addRange(r));
-      }
-    }
+    for (const e of edits) replace(e.start, e.end, e.words);
+    const r = rangeOf(blurb, at, at);
+    if (r) (getSelection()?.removeAllRanges(), getSelection()?.addRange(r));
   }
 
   function untag() {
@@ -485,7 +474,7 @@
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           oninput={changed}
           onclick={clicked}
-          onkeyup={(e) => e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End" ? (pop?.tag ? undefined : listAtCaret()) : undefined}
+          onkeyup={(e) => (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) && !pop?.tag ? listAtCaret() : undefined)}
           onkeydown={(e) => key(e, "blurb")}
           onblur={(e) => !(e.currentTarget as HTMLElement).closest(".card")?.contains(e.relatedTarget as Node | null) && (pop = null)}
         ></span>

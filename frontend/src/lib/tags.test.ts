@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { findTags, firstTag, offered, profileLink, typing, withTag, withoutTag } from "./tags";
+import { edited, findTags, firstTag, offered, profileLink, tagEdits, typing, withoutTag } from "./tags";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
 
@@ -48,11 +48,19 @@ describe("a tag in a draft", () => {
   it("is put where it was typed, and a draft's tag before becomes the name", () => {
     const text = "@austingriffith met @Uni with Dan.";
     const at = text.indexOf("@Uni");
-    const got = withTag(text, at, at + 4, tags[3], tags);
-    expect(got.text).toBe("Austin Griffith met @Uniswap_Labs with Dan.");
-    expect(got.text.slice(0, got.caret)).toBe("Austin Griffith met @Uniswap_Labs ");
-    const end = withTag("Met @va", 4, 7, tags[1], tags);
-    expect(end).toEqual({ text: "Met @VitalikButerin ", caret: 20 });
+    // The edits the field makes, one after the other, see Drafts.
+    const got = tagEdits(text, at, at + 4, tags[3], tags);
+    const after = edited(text, got.edits);
+    expect(after).toBe("Austin Griffith met @Uniswap_Labs with Dan.");
+    expect(after.slice(0, got.caret)).toBe("Austin Griffith met @Uniswap_Labs ");
+    // The tag before after the place typed: named first, so the place
+    // typed still holds.
+    const later = "Met @va, then @austingriffith.";
+    const two = tagEdits(later, 4, 7, tags[1], tags);
+    expect(edited(later, two.edits)).toBe("Met @VitalikButerin, then Austin Griffith.");
+    expect(two.caret).toBe(19);
+    const end = tagEdits("Met @va", 4, 7, tags[1], tags);
+    expect({ text: edited("Met @va", end.edits), caret: end.caret }).toEqual({ text: "Met @VitalikButerin ", caret: 20 });
   });
 });
 
