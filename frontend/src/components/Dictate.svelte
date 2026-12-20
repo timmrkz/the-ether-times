@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import type { Dictate } from "../lib/dictate.svelte";
+  import { onePress } from "../lib/press";
   import { Spring } from "../lib/spring";
   import Icon from "./Icon.svelte";
   import Rule from "./Rule.svelte";
 
   // Dictate's microphone, the one of Report a Problem and of the note on a
   // story, see lib/dictate.svelte.ts. Square, the microphone alone, the
-  // way a toolbar shows it. Its name says what a press does now,
+  // way a toolbar shows it. The second click of a double click does not
+  // stop the dictation the first started, see lib/press.ts. Its name says what a press does now,
   // Dictate, Stop or Writing, for the keyboard and a screen reader. It
   // shows no hover text, see No hover text in CLAUDE.md.
   let {
@@ -54,7 +56,7 @@
   class="dictate {kind}"
   class:listening={d.listening}
   {onmousedown}
-  onclick={() => void d.press()}
+  onclick={onePress(() => void d.press())}
   disabled={d.hearing || disabled}
   data-loud={d.loud}
   aria-label={d.listening ? "Stop" : d.hearing ? "Writing" : "Dictate"}

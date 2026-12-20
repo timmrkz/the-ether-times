@@ -122,6 +122,26 @@ try {
   await open();
   expect((await field.inputValue()) === "", "the window opened again holds the report made before");
 
+  say("Dictate double-clicked starts the dictation and the second click does not stop it, issue 341, and a click then stops it and keeps what was said");
+  const stopsAsked = () => page.evaluate(() => window.__calls.filter((c) => c.name === "StopListening").length);
+  const stopsBefore = await stopsAsked();
+  // The second click of the pair comes as the browser sends it, with its
+  // detail 2, as on Today's Collect.
+  const dictated = await page.evaluate(async () => {
+    const button = document.querySelector("button.dictate");
+    button.click();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+    button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
+    await new Promise((done) => queueMicrotask(done));
+    return button.getAttribute("aria-label");
+  });
+  expect(dictated === "Stop", `double-clicked, Dictate says ${dictated}`);
+  await until(() => window.__calls.some((c) => c.name === "Listen" && !c.failed));
+  await settled();
+  expect((await stopsAsked()) === stopsBefore && (await page.locator("button.dictate").getAttribute("aria-label")) === "Stop", "the second click of the pair stopped the dictation");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await until(() => document.querySelector('textarea[aria-label="What happened"]')?.value.includes("Every operator has to act on it."));
+
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {
   console.error(`walk: failed at "${step}": ${e.message}`);

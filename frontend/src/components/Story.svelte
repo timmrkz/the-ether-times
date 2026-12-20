@@ -5,6 +5,7 @@
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
   import { busyIn, inLine, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
+  import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
   import Confirm from "./Confirm.svelte";
   import Drafts from "./Drafts.svelte";
@@ -344,15 +345,17 @@
   {/if}
   {#if row && !readOnly}
     <!-- Each, pressed again while its work runs, asks whether to stop it,
-         and says Stopping from the answer until the work has ended. -->
+         and says Stopping from the answer until the work has ended. The
+         second click of a double click is no press again, see
+         lib/press.ts. -->
     <!-- In a pane too narrow for words, Research in line shows its
          place in place of its icon, as Tim asked on 17 December 2026. -->
-    <button disabled={redrafting || stopping || empty} onclick={research}
+    <button disabled={redrafting || stopping || empty} onclick={onePress(research)}
       >{#if place}<span class="place num" class:two={place > 9} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
-    <button disabled={researching || stopping || empty} onclick={redraft}
+    <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
       ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
         on={redrafting}
         fraction={today.draftDone(id)}
