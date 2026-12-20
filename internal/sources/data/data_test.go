@@ -97,6 +97,7 @@ var recorded = map[string]string{
 // for a protocol's chart the one recorded for Aave V3's fees
 // or Uniswap V4's volume, whatever protocol it asks for, for a chain's
 // fundamental on growthepie Ethereum's transactions or active addresses,
+// for a metric of its data availability Ethereum's blobs or their fees,
 // and for a project of ETHBEAT what all of them secure or do.
 func answer(address string) (string, bool) {
 	if name, ok := recorded[address]; ok {
@@ -107,6 +108,16 @@ func answer(address string) (string, bool) {
 		return "growthepie-daa.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/"):
 		return "growthepie-txcount.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/data_availability/") && strings.HasSuffix(address, "/fees_paid.json"):
+		// The fees Ethereum's blobs paid a day in dollars, recorded on 20
+		// December 2026 at 14:20 UTC and cut the same way, given for the
+		// fees of every layer.
+		return "growthepie-da-fees-paid.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/data_availability/"):
+		// Ethereum's blobs a day, recorded on 20 December 2026 at 14:00
+		// UTC and cut to the days up to 12 December, given for every
+		// other metric of every layer.
+		return "growthepie-da-blob-count.json", true
 	case strings.HasPrefix(address, "https://api.ethbeat.org/v1/tvs/"):
 		return "ethbeat-tvs.json", true
 	case strings.HasPrefix(address, "https://api.ethbeat.org/v1/activity/"):
@@ -335,7 +346,8 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 		least  map[string]int
 		unread []string
 	}{
-		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5}, []string{"Onchain Profit", "Throughput", "Apps: "}},
+		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5, "da_blob_count": 3, "da_data_posted": 4},
+			[]string{"Onchain Profit", "Throughput", "Apps: "}},
 		{ethbeat, map[string]int{"project-tvs": 60, "project-activity": 60, "projects": 2, "tvs": 1}, []string{"List DeFi protocols", "List interop data per chain"}},
 	} {
 		res, err := read(t, a.reader(4), tc.site.Address, nil, 5)
@@ -372,10 +384,58 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 			}
 		}
 	}
-	// Ethereum shows no rent it paid to itself.
+	// Ethereum shows no rent it paid to itself. Every metric of data
+	// availability is read, on Ethereum's blobs by Ethereum's name.
 	got, err := growthepieMap(fixture(t, growthepieMaster))
 	if err != nil || slices.Contains(got.places, store.Place{Kind: "rent_paid", Subject: "ethereum", Name: "Ethereum"}) {
 		t.Errorf("growthepie's map %v, %v", got.places, err)
+	}
+	if !slices.Contains(got.places, store.Place{Kind: "da_blob_count", Subject: "da_ethereum_blobs", Name: "Ethereum"}) {
+		t.Errorf("growthepie's map has no place for Ethereum's blobs: %v", got.places)
+	}
+	for _, u := range got.unread {
+		if strings.HasPrefix(u, "Data availability: ") {
+			t.Errorf("growthepie's map names %q as unread", u)
+		}
+	}
+}
+
+// A layer the layer 2s post their data to is read like a chain, from
+// growthepie's own address for the metric and the layer, and a finding
+// of it says the layer, links the metric's page, and holds to the
+// floor of its kind: Ethereum's blobs cost $664 to $17,177 a week in the
+// six weeks to 20 December 2026, under the $100k of a chain's fees, and
+// their fall to $5,274 in the week to 11 December is told. Data is said
+// in bytes.
+func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
+	a := serve(t)
+	for _, tc := range []struct {
+		kind, title, link, says string
+	}{
+		{"da_blob_count", "Weekly blobs posted to Ethereum down 22 % in a week", "/data-availability/blob-count", "was 284k on 11 December 2026"},
+		{"da_data_posted", "Weekly data posted to Ethereum down 22 % in a week", "/data-availability/data-posted", "was 284 TB on 11 December 2026"},
+		// $5,274 is under a chain's floor of $100k a week, and over the
+		// floor of the fees paid for data.
+		{"da_fees_paid", "Weekly fees paid for data on Ethereum down 60 % in a week", "/data-availability/fees-paid", "was $5,274 on 11 December 2026"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			places := []store.Place{{Kind: tc.kind, Subject: "da_ethereum_blobs", Name: "Ethereum"}}
+			res, err := read(t, a.reader(5), growthepie.Address, &store.Map{Mapped: 0, Places: places, Version: growthepie.version}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "https://api.growthepie.com/v1/metrics/data_availability/da_ethereum_blobs/" + strings.TrimPrefix(tc.kind, "da_") + ".json"
+			if !slices.Contains(a.asked, want) {
+				t.Errorf("asked %q, want %s", a.asked, want)
+			}
+			if len(res.Items) != 1 {
+				t.Fatalf("%d items, want the week's move", len(res.Items))
+			}
+			it := res.Items[0]
+			if it.Title != tc.title || it.URL != growthepiePages+tc.link || !strings.Contains(it.Text, tc.says) {
+				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
+			}
+		})
 	}
 }
 
@@ -504,7 +564,7 @@ func TestASmallMapIsWalkedWhole(t *testing.T) {
 		{growthepie, []store.Place{{Kind: "txcount", Subject: "ethereum", Name: "Ethereum"}, {Kind: "daa", Subject: "ethereum", Name: "Ethereum"}}},
 		{ethbeat, []store.Place{{Kind: "tvs", Name: "Value secured by layer 2s"}, {Kind: "activity", Name: "Operations on layer 2s"}}},
 	} {
-		res, err := read(t, a.reader(5), tc.site.Address, &store.Map{Mapped: 0, Places: tc.places}, 1)
+		res, err := read(t, a.reader(5), tc.site.Address, &store.Map{Mapped: 0, Places: tc.places, Version: tc.site.version}, 1)
 		if err != nil {
 			t.Fatal(err)
 		}

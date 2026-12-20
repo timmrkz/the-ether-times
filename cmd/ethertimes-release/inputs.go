@@ -97,6 +97,12 @@ const setID = fs.ModeSetuid | fs.ModeSetgid
 // AVAudioApplication. It records nothing with it, and it is not
 // AVFoundation, whose AVCaptureDevice reaches the camera.
 //
+// The app links ServiceManagement and UniformTypeIdentifiers weakly, as
+// Wails 3.1.0 does: SMAppService to open the app at login as the person,
+// see raising, and UTType to name the kinds of file a dialog of the app
+// takes. Neither reads input. Read since the check reads weak links too,
+// on the build of 20 December 2026.
+//
 // The app links Metal to ask how much memory the graphics side of a Mac
 // may use at once, recommendedMaxWorkingSetSize, so a local model is
 // judged by what llama-server can keep there. It draws nothing with it.
@@ -113,6 +119,8 @@ var linked = map[string][]string{
 		"/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
 		"/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
 		"/System/Library/Frameworks/Security.framework/Versions/A/Security",
+		"/System/Library/Frameworks/ServiceManagement.framework/Versions/A/ServiceManagement",
+		"/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
 		"/System/Library/Frameworks/WebKit.framework/Versions/A/WebKit",
 		"/usr/lib/libSystem.B.dylib", "/usr/lib/libobjc.A.dylib", "/usr/lib/libresolv.9.dylib",
 		"@rpath/libonnxruntime.dylib", "@rpath/libsherpa-onnx-c-api.dylib",
@@ -294,7 +302,7 @@ func machoInputs(base string, f *macho.File, data []byte) []string {
 			found = append(found, "imports "+s)
 		}
 	}
-	libs, err := f.ImportedLibraries()
+	libs, err := linkedLibraries(f)
 	if err != nil {
 		found = append(found, fmt.Sprintf("its libraries cannot be read: %v", err))
 	}
@@ -316,6 +324,33 @@ func machoInputs(base string, f *macho.File, data []byte) []string {
 		}
 	}
 	return found
+}
+
+// dylibLoads are the load commands that name a library a program links:
+// LC_LOAD_DYLIB, and LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB,
+// LC_LAZY_LOAD_DYLIB and LC_LOAD_UPWARD_DYLIB, which Go's
+// ImportedLibraries skips. A library linked weakly loads all the same
+// when the Mac has it, so each is held to the list.
+var dylibLoads = []uint32{0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
+
+// linkedLibraries are the names of the libraries a program links, by any
+// of dylibLoads, in the order of its load commands. A name is read from
+// where its command says it starts to its first zero.
+func linkedLibraries(f *macho.File) ([]string, error) {
+	var libs []string
+	for _, l := range f.Loads {
+		raw := l.Raw()
+		if len(raw) < 12 || !slices.Contains(dylibLoads, f.ByteOrder.Uint32(raw)) {
+			continue
+		}
+		at := f.ByteOrder.Uint32(raw[8:])
+		if at < 12 || at >= uint32(len(raw)) {
+			return libs, fmt.Errorf("a library's name starts at %d, outside its load command of %d bytes", at, len(raw))
+		}
+		name, _, _ := bytes.Cut(raw[at:], []byte{0})
+		libs = append(libs, string(name))
+	}
+	return libs, nil
 }
 
 // entitlements are the keys of what the program was signed as entitled

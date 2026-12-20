@@ -444,7 +444,7 @@ internal/store                 maps/<source id>.json: Map, Place. PlaceCounts fr
   and never fails a map. A place of a kind another build wrote is left
   out. The map is kept after a failed walk too.
 - A map names what the site has that no reader reads: growthepie's
-  fundamentals it leaves out, its data availability and app metrics,
+  fundamentals it leaves out, its app metrics,
   the parts of ETHBEAT's API, by their summaries, and DefiLlama's
   sections, from a list in the code, since it has no index of them.
   Sources shows a site's map under Places on its row, which stays in
@@ -777,3 +777,25 @@ fell and grew.
 - Research itself is unchanged: its core is the title of the newest
   finding of the headline's place, and it reads one finding for each
   dashboard page a story's findings link to, the last of them.
+
+## Later: the layers of data availability
+
+- Since 20 December 2026 growthepie's map holds a place for each metric
+  of data availability on each layer that shows it, about 16: the
+  blobs, the data, the fees, the fees per MB and the chains posting, on
+  Ethereum's blobs, Celestia and EigenDA, and the data on Ethereum's
+  calldata. The user saw them named unread on 13 December 2026, and
+  blobs came first, since they are Ethereum's own. Each
+  is read like a chain's metric, from
+  `/v1/metrics/data_availability/{layer}/{metric}.json`, the address
+  growthepie's own site reads, `growthepieDA`.
+- A kind of place may have a floor of its own, `kind.least`, in place
+  of the one of its unit and flow. Ethereum's blobs cost $664 to
+  $17,177 a week in the six weeks to 20 December 2026, far under the
+  $100k of a chain's fees, so the fees paid for data hold to $100 a
+  week. Data is said in gigabytes
+  and terabytes, the unit `GB`.
+- Ethereum's blobs are called Ethereum in a finding, and its calldata
+  Ethereum's calldata, `growthepieLayers`, so a title reads "Weekly
+  blobs posted to Ethereum".
+- growthepie's other chain metrics and its apps are still named unread.
