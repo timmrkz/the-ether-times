@@ -413,3 +413,18 @@ type timedOut struct{}
 func (timedOut) Error() string   { return "Client.Timeout exceeded while awaiting headers" }
 func (timedOut) Timeout() bool   { return true }
 func (timedOut) Temporary() bool { return true }
+
+// A page's title is read from its head as plain text, cut short, and a
+// page with none, or a title only in its body, gives none.
+func TestTitleOf(t *testing.T) {
+	for page, want := range map[string]string{
+		`<html><head><title>Just a moment...</title></head></html>`:      "Just a moment...",
+		`<html><head><title>A &amp; B <b>x</b></title></head></html>`:    "A & B <b>x</b>",
+		`<html><head></head><body><title>Not mine</title></body></html>`: "",
+		`<html><head><title>` + strings.Repeat("long ", 50) + `</title>`: strings.Repeat("long ", 15) + "long…",
+	} {
+		if got := TitleOf([]byte(page), 80); got != want {
+			t.Errorf("%s gave %q, want %q", page, got, want)
+		}
+	}
+}

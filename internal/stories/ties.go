@@ -345,7 +345,7 @@ const threadPages = 1
 func roundupThreads(items []store.Item) []store.Item {
 	byPost := map[string]int{}
 	for i, it := range items {
-		if k := pageKey(it.URL); k != "" {
+		if k := PageKey(it.URL); k != "" {
 			byPost[k] = i
 		}
 	}
@@ -353,7 +353,7 @@ func roundupThreads(items []store.Item) []store.Item {
 	// items, as far as Continues leads, at most len(items) steps.
 	first := func(i int) int {
 		for range items {
-			j, ok := byPost[pageKey(items[i].Continues)]
+			j, ok := byPost[PageKey(items[i].Continues)]
 			if !ok || j == i {
 				break
 			}
@@ -372,7 +372,7 @@ func roundupThreads(items []store.Item) []store.Item {
 		pages := map[string]bool{}
 		for _, i := range append([]int{head}, posts...) {
 			for _, l := range items[i].Links {
-				if k := pageKey(l); k != "" && k != pageKey(items[i].URL) {
+				if k := PageKey(l); k != "" && k != PageKey(items[i].URL) {
 					pages[k] = true
 				}
 			}

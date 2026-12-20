@@ -1,6 +1,10 @@
 package feed
 
 import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -33,4 +37,41 @@ func FuzzNamed(f *testing.F) {
 			t.Fatalf("feed %q", got)
 		}
 	})
+}
+
+// A link is asked whether it is a feed: one written in Windows-1252 is
+// one, as www.occ.gov's likely was when Sources refused it, issue 114,
+// a feed the app cannot read says why, itself or named by a page, and a
+// page that names no feed is none, with no error.
+func TestProbe(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/occ_news.xml":
+			_, _ = w.Write(fixture(t, "windows1252.rss"))
+		case "/broken.xml":
+			_, _ = w.Write([]byte("<rss><channel><item><title>\xff</title></item></channel></rss>"))
+		case "/koi8.xml":
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="KOI8-R"?><rss><channel></channel></rss>`))
+		case "/names":
+			_, _ = w.Write([]byte(`<html><head><link rel="alternate" type="application/rss+xml" href="/koi8.xml"></head></html>`))
+		default:
+			_, _ = w.Write([]byte("<!doctype html><html><head><title>Home</title></head><body>Hello</body></html>"))
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	if got, err := Probe(ctx, srv.Client(), srv.URL+"/occ_news.xml"); err != nil || got != srv.URL+"/occ_news.xml" {
+		t.Errorf("the feed in Windows-1252 gave %q, %v, want it", got, err)
+	}
+	if got, err := Probe(ctx, srv.Client(), srv.URL+"/broken.xml"); err == nil || !strings.Contains(err.Error(), "the feed cannot be read") {
+		t.Errorf("a feed that cannot be read gave %q, %v, want why", got, err)
+	}
+	for _, path := range []string{"/koi8.xml", "/names"} {
+		if got, err := Probe(ctx, srv.Client(), srv.URL+path); !errors.Is(err, ErrEncoding) || !strings.Contains(err.Error(), "KOI8-R") {
+			t.Errorf("%s, a feed in KOI8-R, gave %q, %v, want why", path, got, err)
+		}
+	}
+	if got, err := Probe(ctx, srv.Client(), srv.URL+"/"); err != nil || got != "" {
+		t.Errorf("a page with no feed gave %q, %v, want none and no error", got, err)
+	}
 }

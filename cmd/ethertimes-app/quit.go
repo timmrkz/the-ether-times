@@ -93,18 +93,23 @@ func (l *leaving) closing() {
 }
 
 // closeDown is the one way the app stops everything it started, on the
-// way out: the models, the downloads, the looks for a newer build and a
-// build in hand on this Mac, and then a build that is ready goes in
+// way out: a Collect and Find sources, the models, the downloads, the
+// looks for a newer build and a build in hand on this Mac, and then a build that is ready goes in
 // place. main runs it as the shutdown hook and as what Cmd+Q stops, and
 // the walks' bridge runs it on the app it closes. A part that is to stop
 // on the way out stops here, so the bridge stops it too. It says whether
 // everything stopped in time.
 func (s *EtherTimes) closeDown() bool {
+	// Both runs are stopped before either is waited for, so neither
+	// asks a source or pays Exa while the other writes.
 	s.collecting.stop()
+	s.finding.close()
 	// A Collect writes what it read into the brief once a round of
-	// sources is read, so it is given the moment the stop takes to
-	// write it, before the models go.
+	// sources is read, and Find sources what it found as its run ends,
+	// asking the models until then, so each is given the moment its
+	// stop takes to write, before the models go.
 	s.collecting.written()
+	s.finding.ended()
 	s.store.machine.CloseModels()
 	s.downloads.cancel(kindSpeech)
 	s.downloads.cancel(kindLanguage)

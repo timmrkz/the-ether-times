@@ -186,8 +186,8 @@ const (
 func atStart(by string) bool { return by == ByExa || by == ByWires }
 
 // LeftOut is a source found that a run read and did not suggest, and
-// the tests it failed: Quiet, or the model's tests it did not pass,
-// firsthand, ethereum, news or crypto, or NoAnswer.
+// the tests it failed: Quiet, Copy, or the model's tests it did not
+// pass, firsthand, ethereum, news or crypto, or NoAnswer.
 type LeftOut struct {
 	Source store.Source
 	Failed []string
@@ -200,6 +200,9 @@ const (
 	Quiet = "quiet"
 	// NoAnswer is a site the model gave no answer for that fits.
 	NoAnswer = "no answer"
+	// Copy is a source whose posts are mostly pages a source the app
+	// reads gave already, see copied.
+	Copy = "copy"
 )
 
 // Result is what a run did.
@@ -402,7 +405,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			}
 		}
 	}
-	keep, read := f.readFound(ctx, &m, found.Sources, probed, &res, told)
+	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs, have), probed, &res, told)
 	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -531,9 +534,11 @@ const MaxRead = MaxNew
 // readFound reads the sources found that the app does not have, the
 // most pointed at first, and gives those worth suggesting, at most
 // MaxNew, each with its newest item, see newest, and each read by the
-// model, see fits. What it leaves unread, or the model went before it
-// could read, is taken out of probed, so the next run finds it again.
-func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, probed map[string]time.Time, res *Result, told func(Progress)) ([]store.Source, int) {
+// model, see fits. A source whose posts lead mostly to pages a source
+// the app reads gave already, seen, is a copy and left out, see copied. What it leaves
+// unread, or the model went before it could read, is taken out of
+// probed, so the next run finds it again.
+func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, seen map[string]bool, probed map[string]time.Time, res *Result, told func(Progress)) ([]store.Source, int) {
 	var all []store.Source
 	var room map[string]int
 	now := f.Store.Now()
@@ -590,13 +595,17 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			keep = append(keep, c.Source)
 			continue
 		}
-		newest, titles, worth := f.newest(ctx, c.Source)
+		newest, titles, recent, worth := f.newest(ctx, c.Source)
 		if ctx.Err() != nil {
 			break
 		}
 		src := c.Source
 		failed := []string{Quiet}
-		if worth {
+		if copied(recent, seen) {
+			// A copy of a source the app reads is left out before the
+			// model is asked anything of it.
+			failed = []string{Copy}
+		} else if worth {
 			// The model reads what the site published before it is
 			// suggested, and a site that is not first-hand, not about
 			// Ethereum or not news is left out, see FitAsk. With the

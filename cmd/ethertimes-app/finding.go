@@ -49,6 +49,34 @@ type finding struct {
 	finder interface {
 		Find(context.Context, func(discover.Progress)) (discover.Result, error)
 	}
+	// running is closed once the run going has ended and written what it
+	// found, nil when none runs, under mu, see ended.
+	running chan struct{}
+	// closed is set by Quit, see close: no run starts after it.
+	closed bool
+}
+
+// close stops the run going for good, on the way out: a press after it
+// starts nothing, so ended waits only for the run it stopped, never for
+// one pressed for while the app quits.
+func (f *finding) close() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+	f.stop()
+}
+
+// ended waits until the run going, if one does, has ended and written
+// the sources it found, which it does soon after a stop: the app quitting
+// in the middle of a run would lose them, and leave a site Exa named
+// unasked for good, issue 304.
+func (f *finding) ended() {
+	f.mu.Lock()
+	running := f.running
+	f.mu.Unlock()
+	if running != nil {
+		<-running
+	}
 }
 
 func (f SourceFinding) running() bool { return f.Running }
@@ -62,12 +90,17 @@ func (f SourceFinding) stopping() SourceFinding {
 // Find sources shows it in the frame it was pressed in.
 func (f *finding) start() SourceFinding {
 	f.mu.Lock()
-	if f.state.Running || f.finder == nil {
+	if f.state.Running || f.finder == nil || f.closed {
 		st := f.state
 		f.mu.Unlock()
 		return st
 	}
-	return f.launch(SourceFinding{Running: true, Last: f.state.Last}, f.run)
+	running := make(chan struct{})
+	f.running = running
+	return f.launch(SourceFinding{Running: true, Last: f.state.Last}, func(ctx context.Context, cancel context.CancelFunc) {
+		defer close(running)
+		f.run(ctx, cancel)
+	})
 }
 
 // run is one search, behind a recover: a run that panics ends with its
@@ -88,6 +121,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		f.mu.Lock()
 		f.state = SourceFinding{Last: &end}
 		f.cancel = nil
+		f.running = nil
 		f.unlockTell()
 	}()
 	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources starts")

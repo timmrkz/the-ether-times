@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"bytes"
 	"html"
 	"regexp"
 	"strings"
@@ -183,4 +184,27 @@ func PlainMarkdown(s string, most int) string {
 		b.WriteByte('\n')
 	}
 	return PlainHTML(b.String(), most)
+}
+
+// TitleOf is the title an HTML page gives itself in its head, as plain
+// text of at most most runes, "" for none.
+func TitleOf(page []byte, most int) string {
+	z := xhtml.NewTokenizer(bytes.NewReader(page))
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return ""
+		case xhtml.StartTagToken:
+			name, _ := z.TagName()
+			switch string(name) {
+			case "body":
+				return ""
+			case "title":
+				if z.Next() != xhtml.TextToken {
+					return ""
+				}
+				return Plain(string(z.Text()), most)
+			}
+		}
+	}
 }

@@ -82,11 +82,11 @@ func keys(it store.Item) []string {
 		links = nil
 	}
 	for _, l := range append([]string{it.URL}, links...) {
-		add(pageKey(l))
+		add(PageKey(l))
 		add(repoKey(l))
 	}
 	// The post a thread's later post carries on is the same story.
-	add(pageKey(it.Continues))
+	add(PageKey(it.Continues))
 	// The EIPs a title names, or those a post's text names. A text that
 	// names more than mostEIPs is a roundup, about none of them.
 	if m := eipText.FindAllStringSubmatch(it.Title, -1); len(m) > 0 {
@@ -130,9 +130,9 @@ func repoKey(link string) string {
 	return "repo:" + strings.ToLower(parts[0]+"/"+strings.TrimSuffix(parts[1], ".git"))
 }
 
-// pageKey is the one name of the page link leads to, "" for no page or a
+// PageKey is the one name of the page link leads to, "" for no page or a
 // front page.
-func pageKey(link string) string {
+func PageKey(link string) string {
 	u, err := url.Parse(link)
 	if err != nil || u.Host == "" {
 		return ""
