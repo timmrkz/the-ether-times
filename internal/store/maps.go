@@ -85,6 +85,10 @@ type Place struct {
 	// Failed is why its last visit could not read it, empty when it
 	// could.
 	Failed string `json:"failed,omitempty"`
+	// Sites is, for a place read from several sites, the addresses of
+	// those it is read from, as a gap between exchanges is read from the
+	// exchanges that list its asset.
+	Sites []string `json:"sites,omitempty"`
 }
 
 // Key is the place's one name on its map.
