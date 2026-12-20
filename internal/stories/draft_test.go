@@ -881,12 +881,15 @@ func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 		t.Errorf("the drafting does not read the words the reader knows after the house style:\n%s", style)
 	}
 	if err := st.Update(func(d *store.Data) error {
+		if err := d.SetSetting(store.HouseWords, json.RawMessage(`""`), now); err != nil {
+			return err
+		}
 		return d.SetSetting(store.ReaderKnows, json.RawMessage(`""`), now)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if style := e.settings().style; style != store.DefaultHouseStyle {
-		t.Errorf("with no words known, the house style reads %q, want it alone", style)
+		t.Errorf("with no words known and no house words, the house style reads %q, want it alone", style)
 	}
 
 	draft := DraftAsk(store.Story{}, "Brief.", knowing("Style.", "USDT, wallets"), "", Angles[:4], 40, now, nil, nil, "", nil).System

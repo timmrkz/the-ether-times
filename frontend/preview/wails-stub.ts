@@ -211,6 +211,13 @@ const editorSettings = [
     group: "editor",
   },
   {
+    key: "house_words",
+    value: "onchain\noffchain\nL2: layer 2, layer-2\nL1: layer 1, layer-1",
+    description: "How the house writes a word that is written more than one way, one a line. A word alone, like onchain, is written so however a draft split it. A word and a colon names the other ways, like L2: layer 2. Words inside quotes stay as written",
+    kind: "text",
+    group: "editor",
+  },
+  {
     key: "research_questions",
     value: "What is actually new about this?\nWhat exactly happened: who did it, with which numbers and on which date?\nCompared to what?",
     description: "The questions research answers on a story, one a line, the first served first.",

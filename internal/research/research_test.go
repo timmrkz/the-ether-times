@@ -1035,3 +1035,46 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 		t.Errorf("a story of news asked for a breakdown %v, %v", asked, err)
 	}
 }
+
+// A button that shares a page, or a stock photo, is never a lead: of
+// 676 pages research read from 16 to 19 December 2026, 42 were such and
+// none gave a fact, issue 345. A channel on t.me, a post on X and a
+// page that names a share are still read.
+func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
+	t.Parallel()
+	for _, link := range []string{
+		"https://twitter.com/intent/tweet?text=hi&url=https://a.example",
+		"https://x.com/intent/post?url=a",
+		"https://www.facebook.com/sharer/sharer.php?u=https://a.example",
+		"https://www.linkedin.com/shareArticle?mini=true&url=a",
+		"https://t.me/share/url?url=a",
+		"https://wa.me/?text=a",
+		"https://vk.com/share.php?url=a",
+		"https://pixabay.com/photos/ethereum-1234/",
+		"https://cdn.pixabay.com/photo/2021/ethereum.jpg",
+		"https://www.reddit.com/submit?url=a",
+	} {
+		if !shareLink(clean(link)) {
+			t.Errorf("%s is read", link)
+		}
+	}
+	for _, link := range []string{
+		"https://t.me/ethereumnews",
+		"https://x.com/VitalikButerin/status/1",
+		"https://blog.example/share-of-staking",
+		"https://www.reddit.com/r/ethereum/comments/1",
+		"https://facebook.com/ethereumproject",
+	} {
+		if shareLink(clean(link)) {
+			t.Errorf("%s is never read", link)
+		}
+	}
+	st := newState(&store.Research{}, store.Story{}, []store.Item{{ID: "a", URL: "https://news.example/a", Links: []string{"https://twitter.com/intent/tweet?url=x", "https://report.example/b"}}}, nil)
+	var leads []string
+	for _, l := range st.res.Frontier {
+		leads = append(leads, l.Link)
+	}
+	if strings.Join(leads, " ") != "https://news.example/a https://report.example/b" {
+		t.Errorf("the frontier is %v, want the item and the report, not the share button", leads)
+	}
+}

@@ -1099,6 +1099,7 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		need := coreAmountsOf(core)
 		told, fresh := len(copies) > 0, 0
 		for _, d := range more {
+			d.Headline, d.Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
 			switch {
 			case slices.Contains(drafts, d):
 			case !carries(d, need):

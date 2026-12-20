@@ -161,6 +161,9 @@ type settings struct {
 	style    string
 	variants int
 	words    int
+	// house is how the house writes the words of Settings' House
+	// words, which every draft is written with, see houseWords.apply.
+	house houseWords
 }
 
 // knowing is the house style as the drafting reads it: Tim's style, then
@@ -176,7 +179,12 @@ func knowing(style, known string) string {
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), style: knowing(d.Text(store.HouseStyle), d.Text(store.ReaderKnows)), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
+		house := parseHouseWords(d.Text(store.HouseWords))
+		style := d.Text(store.HouseStyle)
+		if said := houseSaid(house); said != "" {
+			style = strings.TrimSpace(style) + "\n\n" + said
+		}
+		s = settings{brief: d.Text(store.EditorialBrief), style: knowing(style, d.Text(store.ReaderKnows)), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting)), house: house}
 	})
 	s.variants = DraftsWanted(s.variants)
 	return s

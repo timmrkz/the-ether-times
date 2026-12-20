@@ -303,7 +303,7 @@ func (st *state) nextID() int {
 // the story's items. A link already there gains the questions l is for.
 func (st *state) lead(l store.Lead) {
 	l.Link = clean(l.Link)
-	if l.Link == "" || l.Step > maxSteps || st.read(l.Link) {
+	if l.Link == "" || l.Step > maxSteps || st.read(l.Link) || shareLink(l.Link) {
 		return
 	}
 	if i := slices.IndexFunc(st.res.Frontier, func(f store.Lead) bool { return f.Link == l.Link }); i >= 0 {
