@@ -842,3 +842,49 @@ reasoned from the code, not timed. On a day every asset trades $1M on
 Kraken, it asks Kraken for 44 assets where it asked for 37, about 45 s
 where it was about 38 s, reasoned the same way. It runs beside the
 other sources, as before.
+
+## Later: ETH against bitcoin
+
+Built on 20 December 2026, as the user asked on 18 December, "The ETH
+BTC pair is also super interesting", for issue #238.
+
+- Each exchange trades the pair: Coinbase `ETH-BTC`, back to 2016,
+  Kraken `ETH/BTC`, which it takes for its own `ETH/XBT` and answers
+  under the name asked, and Binance `ETHBTC`, checked from the cloud on
+  20 December 2026. Kraken refuses `ETH/XBT` by that name.
+- ETH closed at 0.0421 bitcoin at most in the two years to 17 December
+  2026 on Coinbase, on 24 August 2025, and rose 10 % on 19 August 2026,
+  from 0.02963 to 0.03250, a rise in a day seen about once a year.
+
+### Five simulations
+
+1. **A kind of its own, read by a copy of `readPrices`.** Clear apart
+   from the dollar pairs, but a second reader of the same candles,
+   hours and fill drifts from the first.
+2. **A place of the kind price on every exchange, its unit by its
+   product.** The read, the hours, the fill and the rules stay one,
+   and only the names of the pair and its page differ per exchange.
+3. **Worked out from ETH's and BTC's dollar closes.** No new product,
+   but BTC is no asset of Ethereum's, so its history would be kept for
+   this alone, and the ratio of two closes differs from the traded pair
+   in a thin hour.
+4. **From DefiLlama's daily prices.** One source and one call, but no
+   hours and none of the exchanges the user asked for.
+5. **Coinbase alone.** The longest history and the fewest calls, but a
+   move the three exchanges show is one story anyway, and one exchange
+   down would hide it.
+
+### What converges
+
+- (2): `crosses` in `prices.go` lists the products against another
+  asset than the dollar, `ETH-BTC` named ETH/BTC, added to every
+  exchange's map after its assets. `priceKind` gives such a product its
+  unit, `PriceBTC`, said "0.03250 BTC", and the read takes each place's
+  kind from it. `krakenPair`, `binanceSymbol` and each exchange's page
+  name a pair by both its sides, and the tickers of Kraken and Binance
+  give a cross its open like any asset's.
+- The same product on every exchange is one story, `price:eth-btc`,
+  apart from ETH's in dollars, `price:eth-usd`.
+- A gap between exchanges is in dollars, so a cross is no gap's asset.
+- Dropped: (1), a copy, (3), a ratio no exchange traded, (4), no hours,
+  and (5), one exchange.

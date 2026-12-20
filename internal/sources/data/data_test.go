@@ -137,6 +137,28 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-dexs.json", true
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?granularity=3600"):
+		// ETH's hours in bitcoin of the same year, recorded on 20 December
+		// 2026 the same way.
+		return coinbaseETHBTCFile, true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?"):
+		// ETH's days in bitcoin of the same two years, recorded on 20
+		// December 2026 in 3 calls, joined.
+		return "coinbase-eth-btc-candles.json", true
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&interval=60"):
+		// Kraken's newest hours of ETH in bitcoin, recorded on 20
+		// December 2026 and cut to those up to 19 December 12:00 UTC,
+		// 694 of them.
+		return "kraken-eth-btc-hours.json", true
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&"):
+		// Its newest days the same way, to 18 December.
+		return "kraken-eth-btc-candles.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?symbol=ETHBTC&interval=1h&"):
+		// Binance's 1000 hours of ETH in bitcoin to 20 December 2026
+		// 11:00 UTC, and its 1000 days to 20 December, recorded that day.
+		return "binance-eth-btc-hours.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?symbol=ETHBTC&"):
+		return "binance-eth-btc-days.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"+usdtProduct+"/candles?granularity=3600"):
 		// USDT's hours in dollars of the month to 20 December 2026 12:00
 		// UTC, as Coinbase gave them that day in 3 calls, joined, cut the
@@ -229,7 +251,7 @@ func serve(t testing.TB) *apis {
 			http.NotFound(w, r)
 			return
 		}
-		if name == "binance-days.json" || name == "binance-hours.json" {
+		if strings.HasPrefix(name, "binance-") && (strings.HasSuffix(name, "-days.json") || strings.HasSuffix(name, "-hours.json")) {
 			b, err := binanceAsked(name, address)
 			if err != nil {
 				t.Errorf("asked %s: %v", address, err)
@@ -239,7 +261,7 @@ func serve(t testing.TB) *apis {
 			_, _ = w.Write(b)
 			return
 		}
-		if name == coinbaseHoursFile || name == coinbaseUSDTFile {
+		if _, ok := recordedHours[name]; ok {
 			b, err := hoursAsked(t, name, address)
 			if err != nil {
 				t.Errorf("asked %s: %v", address, err)
@@ -1024,11 +1046,16 @@ const coinbaseHoursFile = "coinbase-hours.json"
 // first, see answer.
 const coinbaseUSDTFile = "coinbase-usdt-hours.json"
 
+// coinbaseETHBTCFile is ETH's hourly candles in bitcoin on Coinbase,
+// newest first, see answer.
+const coinbaseETHBTCFile = "coinbase-eth-btc-hours.json"
+
 // recordedHours is the recorded hours of each file, each read once for
 // every test.
 var recordedHours = map[string]func() ([][]float64, error){
-	coinbaseHoursFile: sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseHoursFile) }),
-	coinbaseUSDTFile:  sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseUSDTFile) }),
+	coinbaseHoursFile:  sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseHoursFile) }),
+	coinbaseUSDTFile:   sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseUSDTFile) }),
+	coinbaseETHBTCFile: sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseETHBTCFile) }),
 }
 
 func hoursFile(name string) ([][]float64, error) {

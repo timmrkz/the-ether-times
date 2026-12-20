@@ -148,6 +148,30 @@ var coinbase = site{
 // asks for it, AAVE-USD.
 var product = regexp.MustCompile(`^[A-Z0-9]{1,15}-USD$`)
 
+// crosses are the products against an asset other than the dollar that
+// the reader reads on every exchange beside those against the dollar,
+// as Tim asked on 18 December 2026: ETH against bitcoin, named as
+// Coinbase names it, so it is one subject on every exchange. Its moves
+// are told by the rules of prices, in bitcoin.
+var crosses = []store.Place{{Kind: "price", Subject: "ETH-BTC", Name: "ETH/BTC"}}
+
+// quoted is the asset a product is priced in, USD for ETH-USD and BTC
+// for ETH-BTC.
+func quoted(product string) string {
+	_, q, _ := strings.Cut(product, "-")
+	return q
+}
+
+// priceKind is the site's kind of price for product: in bitcoin for a
+// product against it, else in the venue's own unit.
+func (st site) priceKind(product string) kind {
+	k := st.kinds["price"]
+	if quoted(product) == "BTC" {
+		k.unit = PriceBTC
+	}
+	return k
+}
+
 func coinbaseCandles(product string, from, to time.Time) string {
 	u := "https://api.exchange.coinbase.com/products/" + url.PathEscape(product) + "/candles?granularity=86400"
 	if !from.IsZero() {
@@ -157,7 +181,10 @@ func coinbaseCandles(product string, from, to time.Time) string {
 }
 
 func coinbasePage(product string) string {
-	base, _, _ := strings.Cut(product, "-")
+	base, q, _ := strings.Cut(product, "-")
+	if q != "USD" {
+		return "https://www.coinbase.com/converter/" + url.PathEscape(strings.ToLower(base)) + "/" + url.PathEscape(strings.ToLower(q))
+	}
 	return "https://www.coinbase.com/price/" + url.PathEscape(strings.ToLower(base))
 }
 
@@ -489,6 +516,12 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 	if len(places) == 0 {
 		return fmt.Errorf("%s lists none of Ethereum's assets", st.Name)
 	}
+	for _, p := range crosses {
+		if old, ok := known[p.Key()]; ok {
+			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
+		}
+		places = append(places, p)
+	}
 	slices.SortFunc(places, func(a, b store.Place) int { return cmp.Compare(a.Name, b.Name) })
 	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, nil, briefs, "", st.version
 	return nil
@@ -813,7 +846,6 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	today := now.UTC().Truncate(24 * time.Hour)
 	// The day Since falls on closes after it: its move is the window's.
 	from := req.Since.UTC().Truncate(24 * time.Hour)
-	k := st.kinds["price"]
 	ticks, stale := st.ticked(fetch, m.Places, m.Series, today)
 	if stale {
 		m.Mapped = -1
@@ -859,6 +891,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// daily closes lack, so a collection later the same day asks nothing.
 	// Hours that could not be read leave the days to their own call.
 	each(func(i int, p store.Place) {
+		k := st.priceKind(p.Subject)
 		known := map[time.Time]float64{}
 		if o := ticks[p.Subject].open; o > 0 {
 			known[today.AddDate(0, 0, -1)] = o
@@ -921,6 +954,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		}
 		var mu sync.Mutex
 		each(func(i int, p store.Place) {
+			k := st.priceKind(p.Subject)
 			f := plan[p.Key()]
 			done := func(key string, before, after store.Series, err error) {
 				if err != nil || !grew(before, after) {
@@ -959,6 +993,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			return
 		}
 		told := hoursFrom(m.Series[hoursKey(p)], req.Since)
+		k := st.priceKind(p.Subject)
 		page := k.page(p.Subject)
 		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }

@@ -1053,3 +1053,66 @@ func TestAHistoryWithoutItsMarkIsReadBackOnce(t *testing.T) {
 		t.Errorf("ETH's low is not told once known whole: %+v", res.Items)
 	}
 }
+
+// ETH against bitcoin is read on every exchange beside the assets against
+// the dollar, as Tim asked on 18 December 2026: one place, ETH/BTC, the
+// same product on each, ETH-BTC, so a move every exchange shows is one
+// story, apart from ETH's in dollars. Each exchange is asked by its own
+// name of the pair, its prices are said in bitcoin, and its finding
+// links the exchange's page of ETH in bitcoin. A gap is in dollars, so
+// the gap between exchanges compares no ETH/BTC.
+func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	for _, tc := range []struct {
+		st        site
+		at        time.Time
+		asks, url string
+	}{
+		{coinbase, pricesAt, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?granularity=86400", "https://www.coinbase.com/converter/eth/btc"},
+		{kraken, pricesAt, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&interval=1440", "https://www.kraken.com/convert/eth/btc"},
+		{binance, binanceAt, binanceAPI + "klines?symbol=ETHBTC&interval=1d", "https://www.binance.com/en/trade/ETH_BTC"},
+	} {
+		t.Run(tc.st.Name, func(t *testing.T) {
+			res, asked, _ := readVenue(t, a, tc.st, tc.at, nil)
+			i := slices.IndexFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" })
+			if i < 0 {
+				t.Fatalf("no ETH/BTC on the map: %+v", res.Map.Places)
+			}
+			p := res.Map.Places[i]
+			s := res.Map.Series[p.Key()]
+			if p.Name != "ETH/BTC" || p.Failed != "" || s.Unit != PriceBTC || len(s.Values) < 700 || slices.Max(s.Values) > 0.1 {
+				t.Errorf("%+v: %d days in %s up to %v", p, len(s.Values), s.Unit, slices.Max(s.Values))
+			}
+			if !slices.ContainsFunc(asked, func(u string) bool { return strings.HasPrefix(u, tc.asks) }) {
+				t.Errorf("asked %v, want %s", asked, tc.asks)
+			}
+			// ETH rose 10 % against bitcoin on 19 August 2026, a rise
+			// in a day seen about once a year. Read from the day before,
+			// it is told in bitcoin.
+			r := Reader{Client: sources.Client(), Now: func() time.Time { return tc.at }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
+			r.Client.Transport = to{a.Server}
+			since := time.Date(2026, 8, 18, 12, 0, 0, 0, time.UTC)
+			got, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: tc.st.Address}, Since: since, Map: res.Map, Briefs: 3, Room: plenty})
+			if err != nil {
+				t.Fatal(err)
+			}
+			i = slices.IndexFunc(got.Items, func(it store.Item) bool { return it.Place == p.Key() })
+			if i < 0 {
+				t.Fatalf("ETH/BTC's rise is not told: %+v", got.Items)
+			}
+			it := got.Items[i]
+			if !strings.HasPrefix(it.Title, "ETH/BTC up ") || it.URL != tc.url || !strings.Contains(it.Text, " BTC") || strings.Contains(it.Text, "$") || it.Stands < priceBar {
+				t.Errorf("%+v", it)
+			}
+			if about := store.PlaceAbout(it.Place); about != "eth-btc" {
+				t.Errorf("ETH/BTC is about %q, the same as ETH's in dollars", about)
+			}
+		})
+	}
+	// The gap between exchanges compares assets in dollars alone.
+	res, _, _ := readVenue(t, a, venues, pricesAt, nil)
+	if slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "ETH-BTC" }) {
+		t.Errorf("the gaps compare ETH/BTC")
+	}
+}

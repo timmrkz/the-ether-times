@@ -108,6 +108,10 @@ func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Ma
 		}
 		read++
 		for _, p := range vm.Places {
+			// A gap is in dollars: a cross is no gap's asset.
+			if quoted(p.Subject) != "USD" {
+				continue
+			}
 			c := common[p.Subject]
 			c.Kind, c.Subject, c.Name = "gap", p.Subject, p.Name
 			c.Sites = append(c.Sites, v.Address)

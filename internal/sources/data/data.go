@@ -75,6 +75,9 @@ const (
 	// one unit of an asset, as Binance trades it, so a text says the
 	// price as the exchange's chart shows it.
 	PriceUSDT = "price-usdt"
+	// PriceBTC is a price in bitcoin, of one unit of an asset, as ETH
+	// against BTC is traded.
+	PriceBTC = "price-btc"
 )
 
 // A kind of place is how a place of it is read: the address of its
