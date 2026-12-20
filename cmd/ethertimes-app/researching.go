@@ -166,7 +166,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	var best []float64
 	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
 	built := time.Now()
-	run.Archive, err = s.archive()
+	run.Archive, err = s.archive(earlier)
 	if err != nil {
 		return review.Today{}, err
 	}
@@ -604,8 +604,8 @@ func runsOf(story istore.Story) int {
 // drafts for about 40 s, by the times in the log of 15 December 2026.
 const researchShare = 0.8
 
-// earlierStories is the stories the briefs that went out before brief
-// ran, see research.EarlierFrom, each brief read from disk only as it is
+// earlierStories is the stories the briefs before brief ran, sent or
+// not, see research.EarlierFrom, each brief read from disk only as it is
 // reached.
 func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
 	ids, err := s.store.data.Briefs()
@@ -636,13 +636,14 @@ func (s *EtherTimes) briefsBefore(ids []string, at int) iter.Seq[istore.Brief] {
 }
 
 // archive is every item the app keeps, in every brief, newest first,
-// for research to search, see research.Archive: built for one run.
-func (s *EtherTimes) archive() (*research.Archive, error) {
+// and the stories of earlier, the briefs before the run's, for research
+// to search, see research.Archive: built for one run.
+func (s *EtherTimes) archive(earlier []research.Earlier) (*research.Archive, error) {
 	ids, err := s.store.data.Briefs()
 	if err != nil {
 		return nil, err
 	}
-	return research.ArchiveFrom(s.briefsBefore(ids, len(ids))), nil
+	return research.ArchiveFrom(s.briefsBefore(ids, len(ids)), earlier), nil
 }
 
 // researchable refuses research of the story id of brief that nothing

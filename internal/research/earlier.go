@@ -12,11 +12,13 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Earlier is a story a brief that went out ran: what its readers were
-// told, the wording it went out in and, when it was researched, its
-// research file. The briefs are the record of what was said, as Tim
-// chose on 15 December 2026, so research reads them first: a fact they
-// told is background, and what is actually new is what they did not.
+// Earlier is a story an earlier brief ran on its day: what its readers
+// were told, the draft it ran in and, when it was researched,
+// its research file. The briefs are the record of what was said, as Tim
+// chose on 15 December 2026, and what was in a brief on its day counts
+// as told whether or not it was sent, as he said on 19 December 2026. So
+// research reads them first: a fact they told is background, and what
+// is actually new is what they did not.
 type Earlier struct {
 	// Brief is the brief's ID, its day, and Story the story's.
 	Brief, Story    string
@@ -41,13 +43,13 @@ const (
 	earlierNear = 0.65
 )
 
-// EarlierBriefs is how many briefs that went out research reads for what
-// they told about a story, about six weeks of them.
+// EarlierBriefs is how many briefs that ran a story research reads for
+// what they told about a story, about six weeks of them.
 const EarlierBriefs = 30
 
 // EarlierFrom is the stories of the first EarlierBriefs briefs of briefs
-// that went out, given newest first: each story the brief ran, in its
-// order, in the words it went out in, with its research file.
+// that ran any, given newest first, sent or not: each story the brief
+// ran, in its order, in the draft it ran in, with its research file.
 func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 	var out []Earlier
 	read := 0
@@ -55,17 +57,28 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 		if read == EarlierBriefs {
 			break
 		}
-		if !b.Out() {
+		ran := storiesRan(b)
+		if len(ran) == 0 {
 			continue
 		}
 		read++
-		for _, st := range b.Stories {
-			d, ok := st.Chosen()
-			if !ok || !slices.Contains(b.Order, st.ID) {
-				continue
-			}
-			out = append(out, Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Found())})
+		out = append(out, ran...)
+	}
+	return out
+}
+
+// storiesRan is the stories b ran, in its order, each in the draft it
+// ran in, see store.Story.Chosen: Tim's pick, his own words for a story
+// of his, or the first draft when he picked none. A story with no draft
+// told nobody anything.
+func storiesRan(b store.Brief) []Earlier {
+	var out []Earlier
+	for _, st := range b.Stories {
+		d, ok := st.Chosen()
+		if !ok || !slices.Contains(b.Order, st.ID) {
+			continue
 		}
+		out = append(out, Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Found())})
 	}
 	return out
 }
