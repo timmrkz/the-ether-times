@@ -1091,14 +1091,18 @@ func (c *updating) readPulls(ctx context.Context) ([]github.Pull, error) {
 }
 
 // pullsUnread says on the page that GitHub did not answer which pull
-// requests are open, so the list is the one it named last, see
-// UpdateState.Unlisted. Not when the look was called off, which asked
-// nothing of GitHub's.
+// requests are open, and lists those it named last, see
+// UpdateState.Unlisted. Built here no entry is read, so nothing else
+// lists them. Not when the look was called off, which asked nothing of
+// GitHub's.
 func (c *updating) pullsUnread(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	c.change(func(s *UpdateState) { s.Unlisted = true })
+	c.change(func(s *UpdateState) {
+		s.Unlisted = true
+		c.listLocked(s)
+	})
 }
 
 // keepPulls keeps the open pull requests GitHub named in updates.json,

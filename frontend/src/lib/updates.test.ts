@@ -198,13 +198,13 @@ describe("the line under the build", () => {
   // main alone in the list with nothing saying why.
   test("says GitHub did not answer which pull requests are open, after the rest", () => {
     expect(standing(at({ unlisted: true, checked: justNow }), { now }).more).toBe(
-      "This is the newest build of PR #400. Checked just now. GitHub did not say just now which pull requests are open, so the list is from its last answer.",
+      "This is the newest build of PR #400. Checked just now. GitHub did not answer which pull requests are open, so the list is from its last answer.",
     );
     expect(standing(at({ unlisted: true, channel: "main", follows: "main", channels: [{ id: "main" }] as UpdateState["channels"] }), { now }).more).toBe(
-      "This is the newest build of Branch main. GitHub did not say just now which pull requests are open, so none are listed yet.",
+      "This is the newest build of Branch main. GitHub did not answer which pull requests are open, so none are listed yet.",
     );
     expect(standing(at({ unlisted: true, phase: "gone", gone: "pr-400", ended: "merged" }), { now }).more).toBe(
-      "Nothing downloads until you choose what to follow next. GitHub did not say just now which pull requests are open, so the list is from its last answer.",
+      "Nothing downloads until you choose what to follow next. GitHub did not answer which pull requests are open, so the list is from its last answer.",
     );
   });
 

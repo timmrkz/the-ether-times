@@ -101,8 +101,8 @@ export function standing(
   if (!u?.unlisted || u.off || (u.phase !== "current" && u.phase !== "gone")) return s;
   const pulls = (u.channels ?? []).some((c) => c.id.startsWith("pr-"));
   const said = pulls
-    ? "GitHub did not say just now which pull requests are open, so the list is from its last answer."
-    : "GitHub did not say just now which pull requests are open, so none are listed yet.";
+    ? "GitHub did not answer which pull requests are open, so the list is from its last answer."
+    : "GitHub did not answer which pull requests are open, so none are listed yet.";
   return { ...s, more: `${s.more} ${said}`.trim() };
 }
 
