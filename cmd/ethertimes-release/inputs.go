@@ -294,7 +294,7 @@ func machoInputs(base string, f *macho.File, data []byte) []string {
 			found = append(found, "imports "+s)
 		}
 	}
-	libs, err := f.ImportedLibraries()
+	libs, err := linkedLibraries(f)
 	if err != nil {
 		found = append(found, fmt.Sprintf("its libraries cannot be read: %v", err))
 	}
@@ -316,6 +316,33 @@ func machoInputs(base string, f *macho.File, data []byte) []string {
 		}
 	}
 	return found
+}
+
+// dylibLoads are the load commands that name a library a program links:
+// LC_LOAD_DYLIB, and LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB,
+// LC_LAZY_LOAD_DYLIB and LC_LOAD_UPWARD_DYLIB, which Go's
+// ImportedLibraries skips. A library linked weakly loads all the same
+// when the Mac has it, so each is held to the list.
+var dylibLoads = []uint32{0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
+
+// linkedLibraries are the names of the libraries a program links, by any
+// of dylibLoads, in the order of its load commands. A name is read from
+// where its command says it starts to its first zero.
+func linkedLibraries(f *macho.File) ([]string, error) {
+	var libs []string
+	for _, l := range f.Loads {
+		raw := l.Raw()
+		if len(raw) < 12 || !slices.Contains(dylibLoads, f.ByteOrder.Uint32(raw)) {
+			continue
+		}
+		at := f.ByteOrder.Uint32(raw[8:])
+		if at < 12 || at >= uint32(len(raw)) {
+			return libs, fmt.Errorf("a library's name starts at %d, outside its load command of %d bytes", at, len(raw))
+		}
+		name, _, _ := bytes.Cut(raw[at:], []byte{0})
+		libs = append(libs, string(name))
+	}
+	return libs, nil
 }
 
 // entitlements are the keys of what the program was signed as entitled

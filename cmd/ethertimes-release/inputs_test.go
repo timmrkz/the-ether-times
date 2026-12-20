@@ -24,8 +24,10 @@ import (
 // entitlements it is signed with, as the XML codesign writes, or none.
 type program struct {
 	// cpu is arm64 when it is 0.
-	cpu      uint32
-	links    []string
+	cpu   uint32
+	links []string
+	// dylibs are libraries linked weakly, re-exported, lazily or upward.
+	dylibs   []machotest.Dylib
 	rpaths   []string
 	imports  []string
 	text     string
@@ -48,7 +50,7 @@ func (p program) bytes() []byte {
 
 func (p program) made() machotest.Program {
 	return machotest.Program{
-		CPU: p.cpu, Links: p.links, Rpaths: p.rpaths, Imports: p.imports, Text: p.text, Entitled: p.entitled,
+		CPU: p.cpu, Links: p.links, Dylibs: p.dylibs, Rpaths: p.rpaths, Imports: p.imports, Text: p.text, Entitled: p.entitled,
 		Signed: p.signed, CMS: p.cms, Flags: p.flags, Team: p.team, Ident: p.ident,
 	}
 }
@@ -131,6 +133,31 @@ func TestWhatCouldWatchInputIsFound(t *testing.T) {
 				p.links = append(p.links, "/System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit")
 			}),
 			[]string{"links /System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit"}},
+		// macOS loads a library linked weakly when the Mac has it, so it
+		// is held to the list as a strong link is, and so is every other
+		// load command that names a library.
+		{"a framework not on the list, linked weakly", "ethertimes-app",
+			with(func(p *program) {
+				p.dylibs = []machotest.Dylib{{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"}}
+			}),
+			[]string{"links /System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"}},
+		{"frameworks not on the list, re-exported, lazily and upward", "ethertimes-app",
+			with(func(p *program) {
+				p.dylibs = []machotest.Dylib{
+					{Cmd: machotest.ReexportDylib, Name: "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit"},
+					{Cmd: machotest.LazyLoadDylib, Name: "/System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit"},
+					{Cmd: machotest.LoadUpwardDylib, Name: "/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation"},
+				}
+			}),
+			[]string{
+				"links /System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation",
+				"links /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+				"links /System/Library/Frameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit",
+			}},
+		{"a framework on the list, linked weakly", "ethertimes-app",
+			with(func(p *program) {
+				p.dylibs = []machotest.Dylib{{Cmd: machotest.LoadWeakDylib, Name: "/System/Library/Frameworks/AVFAudio.framework/Versions/A/AVFAudio"}}
+			}), nil},
 		{"a program the list does not know", "watcher", program{links: []string{"/usr/lib/libSystem.B.dylib"}}.bytes(),
 			[]string{"is a program the list of linked libraries does not know, and links /usr/lib/libSystem.B.dylib"}},
 		{"the microphone, entitled", "ethertimes-app",
@@ -446,4 +473,16 @@ func TestABuildThatCouldWatchInputFailsTheCheck(t *testing.T) {
 	if err := check([]string{"-zip", clean}); err != nil {
 		t.Errorf("checking the app as it is said %v", err)
 	}
+}
+
+// A branch's build is bytes nobody has reviewed, and the names of the
+// libraries it links are read by hand from its load commands, so whatever
+// a program holds is read without a panic.
+func FuzzInputsOf(f *testing.F) {
+	f.Add(app.bytes())
+	f.Add(program{links: app.links, dylibs: []machotest.Dylib{{Cmd: machotest.LoadWeakDylib, Name: "/usr/lib/libz.1.dylib"}}}.bytes())
+	f.Add(fat(app, program{cpu: 0x01000007, dylibs: []machotest.Dylib{{Cmd: machotest.ReexportDylib, Name: "x"}}}))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_ = inputsOf("ethertimes-app", data)
+	})
 }
