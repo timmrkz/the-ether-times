@@ -40,6 +40,14 @@ type state struct {
 	// given are the links of pages research was given whole, a data
 	// story's breakdown, see numbers, never read from the web.
 	given map[string]bool
+	// titles are the titles of the pages read in this run, by link, which
+	// a fact may name the subject of a note's question in, see about.
+	titles map[string]string
+	// noteTried is the note last read in this run, split or tried and
+	// failed, once noteRead, so a note the model could not split is not
+	// asked about each turn.
+	noteTried string
+	noteRead  bool
 }
 
 // maxFrontier is the most links kept to read: past it the ones pick
@@ -50,10 +58,10 @@ type state struct {
 const maxFrontier = 100
 
 // newState readies res for a run on the story s: the research questions
-// of Settings and Tim's note open, the questions not found last time
+// of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}}
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
@@ -85,7 +93,6 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
 		}
 	}
-	st.note(s.Note)
 	// A data story is about its finding: left to write the core from
 	// what it read, research made Weighted Pool AMM's rise of 235 % the
 	// whole chain's fall of 48 %, and none of the 8 data stories
@@ -228,36 +235,89 @@ func (st *state) onFrontier(link string) bool {
 	return slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return l.Link == link })
 }
 
-// note makes Tim's note the first question, unless it is one already,
-// and says whether it did: a note he wrote or changed opens a question
-// again by asking it.
-func (st *state) note(text string) bool {
-	note := oneLine(text, 500)
-	// The note as it was before is no longer the steer: its question is
-	// set aside unless it was answered, whose facts still count.
+// noteQuestion is one question Tim's note asks research, with what it
+// is about, see store.Question.Subject.
+type noteQuestion struct {
+	Question string   `json:"question"`
+	Subject  []string `json:"subject"`
+}
+
+// noteKey is the note as it is compared with the one split before.
+func noteKey(text string) string { return oneLine(text, maxNote) }
+
+// setNote makes the questions of Tim's note, qs, the first questions,
+// and gives how many it opened: a note he wrote or changed opens
+// questions, and the questions of the note as it was before are set
+// aside, unless they were answered, whose facts still count. A question
+// asked before in the same words is opened again rather than asked
+// twice, with the subject it has now.
+func (st *state) setNote(text string, qs []noteQuestion) int {
+	st.res.Note = noteKey(text)
+	texts := make([]string, 0, len(qs))
+	for _, q := range qs {
+		texts = append(texts, q.Question)
+	}
 	for i := range st.res.Questions {
-		if q := &st.res.Questions[i]; q.Note && q.Text != note && q.State != store.QuestionAnswered {
+		if q := &st.res.Questions[i]; q.Note && !slices.Contains(texts, q.Text) && q.State != store.QuestionAnswered {
 			q.State = store.QuestionAside
 		}
 	}
-	if note == "" {
-		return false
-	}
-	if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }); i >= 0 {
-		if st.res.Questions[i].State != store.QuestionAside {
-			return false
+	var opened []int
+	at := 0
+	for _, nq := range qs {
+		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == nq.Question }); i >= 0 {
+			q := &st.res.Questions[i]
+			q.Subject = nq.Subject
+			if q.State == store.QuestionAside {
+				q.State = store.QuestionOpen
+				opened = append(opened, q.ID)
+			}
+			continue
 		}
-		st.res.Questions[i].State = store.QuestionOpen
+		id := st.nextQuestion()
+		st.res.Questions = slices.Insert(st.res.Questions, at, store.Question{ID: id, Text: nq.Question, Note: true, Subject: nq.Subject, State: store.QuestionOpen})
+		at++
+		opened = append(opened, id)
+	}
+	if len(opened) == 0 {
+		return 0
+	}
+	// The links Tim puts in his note are where he says to look, read
+	// first for his questions. For a story of his own they are its items.
+	for _, l := range stories.NoteLinks(text) {
+		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: opened})
+	}
+	return len(opened)
+}
+
+// about says the fact names one of the terms of subject, in its quote,
+// its page's link or its page's title, the terms as they are or with
+// their spaces and hyphens gone, so "prop AMM" is found in "prop-AMM"
+// and "propAMM", never in "bopAMM". A question with no subject takes
+// every fact.
+func (st *state) about(f store.Fact, subject []string) bool {
+	if len(subject) == 0 {
 		return true
 	}
-	id := st.nextQuestion()
-	st.res.Questions = slices.Insert(st.res.Questions, 0, store.Question{ID: id, Text: note, Note: true, State: store.QuestionOpen})
-	// The links Tim puts in his note are where he says to look, read
-	// first for his question. For a story of his own they are its items.
-	for _, l := range stories.NoteLinks(text) {
-		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: []int{id}})
+	text := strings.ToLower(f.Quote + " " + f.Page + " " + st.titles[f.Page])
+	flat := squash(text)
+	for _, term := range subject {
+		t := strings.ToLower(term)
+		if strings.Contains(text, t) || strings.Contains(flat, squash(t)) {
+			return true
+		}
 	}
-	return true
+	return false
+}
+
+// squash is s without its spaces, hyphens and underscores.
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == ' ' || r == '-' || r == '_' {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // open is how many questions are open.
@@ -509,7 +569,11 @@ func (st *state) answer(answers map[int][]int) int {
 		ids := answers[q.ID]
 		var kept []int
 		for _, id := range ids {
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id }) {
+			// A fact about something else never answers a question of the
+			// note: Base's fees, Goliath and Sky closed three of Tim's 17
+			// notes, report of 20 December 2026.
+			i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id })
+			if i >= 0 && st.about(st.res.Facts[i], q.Subject) {
 				kept = append(kept, id)
 			}
 		}

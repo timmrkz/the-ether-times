@@ -144,6 +144,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Runs++
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, r.Questions)
+	if _, err := r.readNote(ctx, st, s.Note); err != nil {
+		return res, Counts{}, err
+	}
 	st.earlier(r.Earlier)
 	st.numbers(ctx, r.Numbers, s, items)
 	var c Counts
@@ -151,9 +154,15 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0
 	for c.Turns < maxTurns {
-		if r.Note != nil && st.note(r.Note()) {
-			// A note's question brings its pages, as every question does.
-			budget += pagesPerQuestion
+		if r.Note != nil {
+			// A note's questions bring their pages, as every question does.
+			opened, err := r.readNote(ctx, st, r.Note())
+			if err != nil {
+				whole.Turns += c.Turns
+				whole.At = r.now()
+				return whole, c, err
+			}
+			budget += pagesPerQuestion * opened
 		}
 		if st.open() == 0 {
 			// Research again with every question answered still reads
@@ -264,6 +273,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 			continue
 		}
+		st.titles[p.lead.Link] = page.Title
 		note, err := r.note(ctx, st, page)
 		if err != nil {
 			return t, err
@@ -280,10 +290,11 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			}
 			id := st.nextID()
 			facts = append(facts, store.Fact{ID: id, Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
-			// A fact answers one question, the first it names: one
-			// tied to every question would close them all at once.
+			// A fact answers one question, the first it names that it is
+			// about: one tied to every question would close them all at
+			// once.
 			for _, q := range f.Answers {
-				if st.question(q) != nil {
+				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], qq.Subject) {
 					answers[q] = append(answers[q], id)
 					break
 				}
@@ -342,6 +353,7 @@ func clone(res store.Research) store.Research {
 	out.Questions = slices.Clone(res.Questions)
 	for i := range out.Questions {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)
+		out.Questions[i].Subject = slices.Clone(out.Questions[i].Subject)
 	}
 	out.Trail = slices.Clone(res.Trail)
 	out.Ran = slices.Clone(res.Ran)

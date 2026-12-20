@@ -22,6 +22,9 @@ type Research struct {
 	// Questions is every question research asked, open, answered or
 	// dead, so none is asked twice.
 	Questions []Question `json:"questions,omitempty"`
+	// Note is Tim's note as it stood when it was last split into its
+	// questions, so a note not changed since is not asked about again.
+	Note string `json:"note,omitempty"`
 	// Trail is every page read, Frontier every link seen but not read.
 	Trail    []Read `json:"trail,omitempty"`
 	Frontier []Lead `json:"frontier,omitempty"`
@@ -105,6 +108,11 @@ type Question struct {
 	// Own says the story raised it, Note that it is Tim's note.
 	Own  bool `json:"own,omitempty"`
 	Note bool `json:"note,omitempty"`
+	// Subject is what a question of the note is about, a name or a term
+	// of the note or the headline, one or two: only a fact that names
+	// one answers it, see research's state.answer. None for every other
+	// question, and for a note that could not be split.
+	Subject []string `json:"subject,omitempty"`
 	// From is the fact it grows from, Guess the model's guess at the
 	// answer, both for one the story raised.
 	From  int    `json:"from,omitempty"`

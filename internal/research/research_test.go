@@ -23,7 +23,9 @@ import (
 type model struct {
 	mu                 sync.Mutex
 	note, narrow, plan func(user string) string
-	asks               map[string]int
+	// split splits Tim's note, nil for a model whose split fails.
+	split func(user string) string
+	asks  map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
 }
@@ -48,6 +50,12 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 	case askSystem:
 		m.asks["ask"]++
 		return m.plan(a.User), nil
+	case splitSystem:
+		if m.split == nil {
+			return "", errors.New("the model failed")
+		}
+		m.asks["split"]++
+		return m.split(a.User), nil
 	}
 	return "", errors.New("an ask no step makes")
 }

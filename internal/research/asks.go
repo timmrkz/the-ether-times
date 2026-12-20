@@ -451,3 +451,85 @@ func reason(l store.Lead) string {
 	}
 	return "(may answer " + strings.Join(ids, ", ") + ")"
 }
+
+// maxNote is the most of Tim's note, in runes, that is split into its
+// questions.
+const maxNote = 2000
+
+// split is the model's reading of Tim's note: what it asks research.
+type split struct {
+	Questions []noteQuestion `json:"questions"`
+}
+
+const splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
+Give at most 3 questions, each one thing to find out, written so it stands alone, with the names it is about spelled out.
+Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view. A note that asks research nothing gives no questions.
+As subject give the one or two names or terms each question is about, copied from the note or the headline as they are written there: an answer has to name one of them. Never a number.`
+
+const splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}}},"required":["question","subject"]}}},"required":["questions"]}`
+
+// readNote makes the note text the steer of the run, see setNote, and
+// gives how many questions it opened. The model splits a note into the
+// questions it asks, once for each wording of it: a note of three asks
+// was one question beside seven, and a fact on any of them closed it,
+// report of 20 December 2026. A note the model could not split is one
+// question, as it was before, and is tried again on the next run. Only a
+// stop is an error.
+func (r Run) readNote(ctx context.Context, st *state, text string) (int, error) {
+	key := noteKey(text)
+	if st.noteRead && key == st.noteTried {
+		return 0, nil
+	}
+	st.noteRead, st.noteTried = true, key
+	if key == "" {
+		return st.setNote("", nil), nil
+	}
+	if key == st.res.Note {
+		return 0, nil
+	}
+	var w strings.Builder
+	fmt.Fprintf(&w, "Headline: %s\n\nNote:\n%s\n", oneLine(st.headline, 300), key)
+	got, err := ask[split](ctx, r.Model, stories.Ask{System: splitSystem, User: w.String(), Schema: splitSchema, MaxTokens: 400})
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	if err != nil {
+		opened := st.setNote(text, []noteQuestion{{Question: oneLine(text, 500)}})
+		// The note is split again on the next run.
+		st.res.Note = ""
+		return opened, nil
+	}
+	return st.setNote(text, held(got.Questions, key+" "+st.headline)), nil
+}
+
+// held is the questions of a split as Go keeps them: each on one line,
+// none twice, and of each subject only the terms the note or the
+// headline, in, really holds, so a subject the model made up asks
+// nothing of a fact.
+func held(qs []noteQuestion, in string) []noteQuestion {
+	in = strings.ToLower(in)
+	flat := squash(in)
+	var out []noteQuestion
+	for _, q := range qs {
+		text := oneLine(q.Question, 300)
+		if text == "" || slices.ContainsFunc(out, func(o noteQuestion) bool { return o.Question == text }) {
+			continue
+		}
+		var subject []string
+		for _, term := range q.Subject {
+			term = oneLine(term, 60)
+			t := strings.ToLower(term)
+			if len([]rune(squash(t))) < 2 || slices.Contains(subject, term) {
+				continue
+			}
+			if strings.Contains(in, t) || strings.Contains(flat, squash(t)) {
+				subject = append(subject, term)
+			}
+		}
+		out = append(out, noteQuestion{Question: text, Subject: subject})
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
+}

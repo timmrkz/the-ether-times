@@ -118,6 +118,7 @@ func TestTheArchiveHoldsTheStoriesEarlierBriefsRan(t *testing.T) {
 	s.Note = "Is it a prop AMM?"
 	res := store.Research{}
 	st := newState(&res, s, items, nil)
+	st.setNote(s.Note, []noteQuestion{{Question: s.Note}})
 	st.search(a)
 	for _, want := range []string{"brief:2026-12-18/g", "brief:2026-12-18/" + s.ID} {
 		if !st.onFrontier(want) {
