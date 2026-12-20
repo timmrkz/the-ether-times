@@ -25,14 +25,14 @@ const DecisionsName = "decisions.jsonl"
 // story the judge did not propose, and its Proposed says the score it
 // went against.
 const (
-	ActAccept    = "accept"
-	ActReject    = "reject"
-	ActMove      = "move"
-	ActHandEdit  = "hand_edit"
-	ActRedraft   = "redraft"
+	ActAccept   = "accept"
+	ActReject   = "reject"
+	ActMove     = "move"
+	ActHandEdit = "hand_edit"
+	ActRedraft  = "redraft"
 	// ActPolish shows a polish of Tim's own wording and picks it, see
 	// stories.Polish. It has no note: the polish reads none.
-	ActPolish = "polish"
+	ActPolish    = "polish"
 	ActVariant   = "variant"
 	ActNote      = "note"
 	ActPullIn    = "pull_in"
