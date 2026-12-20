@@ -163,6 +163,11 @@ type Span struct {
 // Find is every token in text of a tag Tim keeps, in order. A token
 // of a handle no tag has is words like any other.
 func (ts Tags) Find(text string) []Span {
+	// Most texts tag nobody, and a regexp over each costs the preview
+	// more than all the rest of a story's words.
+	if len(ts) == 0 || !strings.Contains(text, "@") {
+		return nil
+	}
 	var out []Span
 	for _, m := range token.FindAllStringSubmatchIndex(text, -1) {
 		start, end := m[4]-1, m[5]
