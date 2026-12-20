@@ -16,6 +16,8 @@ import (
 	"ethertimes/engine"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
+	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -123,9 +125,15 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
+	numbers := sources.Client()
 	run := research.Run{
-		Model:     e.Model,
-		Read:      s.readPage,
+		Model: e.Model,
+		Read:  s.readPage,
+		// A data story reads what DefiLlama says behind its finding first,
+		// on the client the collection reads the dashboards with.
+		Numbers: func(ctx context.Context, finding istore.Item) (istore.Linked, bool) {
+			return data.Breakdown(ctx, numbers, finding)
+		},
 		Questions: research.Questions(questions),
 		Note: func() string {
 			now, _, err := s.storyOf(brief, id)

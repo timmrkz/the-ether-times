@@ -72,6 +72,13 @@ var recorded = map[string]string{
 	// dollar and the fields the reader reads.
 	krakenTicker: "kraken-ticker.json",
 	krakenPairs:  "kraken-pairs.json",
+	// Recorded on 20 December 2026, at 11:45 UTC: DefiLlama's overviews
+	// of Fraxtal's fees and trades, cut to the 8 apps with the most of
+	// the week and the fields Breakdown reads, and its summary of
+	// Compound V3, cut to those fields.
+	fmt.Sprintf(llamaChainFees, "fraxtal"): "llama-chain-fees-fraxtal.json",
+	fmt.Sprintf(llamaChainDexs, "fraxtal"): "llama-chain-dexs-fraxtal.json",
+	protocolAddress("fees", "compound-v3"): "llama-summary-compound-v3.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded

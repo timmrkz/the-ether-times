@@ -1,0 +1,101 @@
+# A data story reads what moved its number
+
+20 December 2026, for the user's ask to make research and drafting much
+better.
+
+## The problem
+
+The user, 19 December 2026: "Look again at all of the notes from the
+latest report where I tried to correct the model, where I tried to
+suggest improvements, where I noted insufficiencies." On 20 December they
+chose the spec that came of it, and asked for its first three fixes in
+one pull request.
+
+A finding says a number moved: Fraxtal's weekly transactions rose.
+The drafts said no more, because nothing the app read said why. Research
+went looking on the web and drifted: the Base fees story read pages of
+Fraxtal, Solana, Pump and an Arbitrum forum, the Fraxtal story read
+Abstract and tokenized stocks, report of 19 December 2026. DefiLlama's
+API says which apps of a chain took its fees and trades in the last
+week and the week before, and what a protocol is, its category and
+whose it is. On 20 December its overview of Fraxtal's fees said Frax
+Swap took $4,145 in a week, $1,723 the week before.
+
+What the code did on main at ca1d7ae:
+
+- The data reader, `internal/sources/data`, reads DefiLlama, growthepie
+  and ETHBEAT at Collect for findings. It reads DefiLlama's overviews of
+  Ethereum alone, no other chain's.
+- Research, `internal/research`, reads pages through `Run.Read`, the
+  app's page reader, and holds no network of its own. It already imports
+  `internal/sources/data` for one pure function, `Told`.
+- A Collect brings about 20 new findings, and a brief researches 1 to 3
+  data stories.
+
+## Five designs
+
+1. **What runs together: at Collect, on the finding.** The data reader
+   asks DefiLlama for the breakdown of each finding it brings and keeps
+   it as the item's `Linked` page, which research and drafting already
+   read. No new boundary, but every Collect pays 20 asks of 0.2 to
+   0.5 s for findings that are never told, and the user waits on Collect.
+   Rejected for its cost.
+2. **Who may know about whom: research asks through Read.** Research
+   puts the API's address on the frontier and the app's page reader
+   reads it. The page reader would have to know DefiLlama's JSON, a rule
+   of one source in the reader of any page, which its row in
+   ARCHITECTURE.md rules out. Rejected.
+3. **Where state lives: a field of the finding, filled when taken in.**
+   Taking a data story into the brief would fetch the breakdown and keep
+   it on the story. A taking in is an act of `internal/review`, which
+   would then call the network. Rejected.
+4. **What a test has to build: a function research is handed.**
+   `Run.Numbers`, beside `Run.Read`, is what the dashboard's API says
+   behind a finding. The app hands it `data.Breakdown` with the client
+   the collection uses. Research puts the page it gives first on the
+   frontier, given whole, never read from the web, once a run. A test
+   hands research a function, and the data package's test serves the
+   recorded answers, as every reader's test does. Only researched data
+   stories pay, one or two asks each.
+5. **What changes together: drafting asks for it.** The drafting of a
+   data story would fetch the breakdown before it writes. `internal/
+   stories` makes no call of its own but to the model, and a breakdown
+   read there would never be a page research notes facts from, with its
+   words and its link. Rejected.
+
+## What converges
+
+Designs 1, 3 and 4 agree that the knowledge of DefiLlama's answers
+belongs in `internal/sources/data`, beside the reader that already reads
+them, and 2 and 5 show it belongs nowhere else. Designs 4 and 2 agree
+that research reads it as a page, so its facts carry their words and
+their link like every other fact, and the drafts take them from the
+research file. Only 4 adds no work to Collect and no network to a part
+that has none.
+
+## The decision
+
+Design 4.
+
+- `data.Breakdown(ctx, client, finding)` in
+  `internal/sources/data/breakdown.go` gives a `store.Linked`, the
+  existing type of a page read for an item: for a finding of a chain of
+  growthepie or ETHBEAT, the five apps of the chain with the most fees,
+  then the most DEX volume, of the last 7 days, each with the 7 days
+  before and its category and parent, and for a finding of a protocol of
+  DefiLlama, its description, category, parent and chains. It asks only
+  DefiLlama's API, by a chain name or a slug checked against a pattern,
+  and gives nothing when DefiLlama knows nothing of it, as of most chains
+  of ETHBEAT, for which it answers 500.
+- `research.Run.Numbers` is handed it by the app. `state.numbers` puts
+  the page first on the frontier of a data story, given whole, once.
+- Research's row in ARCHITECTURE.md says so.
+
+## What follows
+
+- Drift onto other chains is measured in the next report: pages read
+  per data story, and how many name another chain. A guard that drops
+  such facts waits for that measurement.
+- A breakdown for the kinds of DefiLlama's lists, like the protocols of
+  one kind of DEX, uses the same function, and is the next likely
+  change.

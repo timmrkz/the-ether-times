@@ -974,3 +974,64 @@ func TestThePlanReadsEachFactOnce(t *testing.T) {
 		t.Errorf("the plan read the fact %d times, or its quote, or not the core: %q", n, asked)
 	}
 }
+
+// A data story reads first what the dashboard's own numbers say behind
+// its finding, given whole and never read from the web: Fraxtal's
+// research looked on the web for why its transactions rose and read
+// pages of other chains, when DefiLlama said Frax Swap's fees rose that
+// week, issue 344. A story of news asks for none.
+func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
+	t.Parallel()
+	const told = "Weekly transactions on Fraxtal up 61 % in a week"
+	items := []store.Item{{ID: "f", Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: told, At: day, Text: "Weekly transactions on Fraxtal: 1.2 million, +61 %."}}
+	s := store.Story{ID: "d", Items: []string{"f"}, Headline: told}
+	const apps = "Fees paid on Fraxtal in the last 7 days: $6,550. The apps with the most: 1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %."
+	breakdown := "https://defillama.com/chain/Fraxtal"
+	var asked []string
+	numbers := func(_ context.Context, it store.Item) (store.Linked, bool) {
+		asked = append(asked, it.ID)
+		return store.Linked{URL: breakdown, Title: "The apps behind Fraxtal's fees and trades on DefiLlama", Text: apps}, true
+	}
+	var noted []string
+	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+		noted = append(noted, user)
+		return `{"facts":[],"links":[],"note":"numbers"}`
+	}}
+	read := map[string]bool{}
+	run := Run{Model: m.ask, Questions: []string{"Why?"}, Now: func() time.Time { return day }, Numbers: numbers,
+		Read: func(_ context.Context, link string) (Page, error) {
+			read[link] = true
+			return Page{Link: link, Text: "A dashboard."}, nil
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "f" || read[breakdown] {
+		t.Errorf("the breakdown was asked for %v and read from the web %v, want asked once for the finding and never read", asked, read[breakdown])
+	}
+	if !slices.ContainsFunc(noted, func(u string) bool { return strings.Contains(u, apps) }) {
+		t.Errorf("no page noted says what moved the finding: %q", noted)
+	}
+	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == breakdown }) {
+		t.Errorf("the trail holds no breakdown: %+v", res.Trail)
+	}
+	// Research again does not read the same breakdown twice.
+	s.Research = &res
+	asked = nil
+	m.asks = nil
+	again, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(again.Trail), func(r store.Read) bool { return r.Link != breakdown })); n != 1 {
+		t.Errorf("Research again read the breakdown %d times in all, want once", n)
+	}
+
+	news, newsItems := story()
+	asked = nil
+	run.Read = pages{}.read
+	if _, _, err := run.Research(context.Background(), news, newsItems); err != nil || len(asked) != 0 {
+		t.Errorf("a story of news asked for a breakdown %v, %v", asked, err)
+	}
+}
