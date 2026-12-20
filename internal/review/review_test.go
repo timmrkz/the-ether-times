@@ -1413,7 +1413,14 @@ func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
 // BenchmarkPreview times the preview and a story's pane of a brief of
 // 150 stories, the size of a day's brief with its left out, after a
 // brief of 150 went out.
-func BenchmarkPreview(bm *testing.B) {
+func BenchmarkPreview(bm *testing.B) { benchPreview(bm, false) }
+
+// BenchmarkPreviewTagged is BenchmarkPreview with 60 tags kept, and the
+// drafts of the 8 stories in the brief each naming one and a handle no
+// tag has.
+func BenchmarkPreviewTagged(bm *testing.B) { benchPreview(bm, true) }
+
+func benchPreview(bm *testing.B, tagged bool) {
 	yesterday := now.Add(-24 * time.Hour)
 	at := yesterday
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
@@ -1425,7 +1432,7 @@ func BenchmarkPreview(bm *testing.B) {
 			id := fmt.Sprint("s", i)
 			b.Items = append(b.Items, store.Item{ID: id, URL: "https://a.example/" + id, Title: "An item about " + id, Text: strings.Repeat("words of the item ", 40), At: when})
 			st := store.Story{ID: id, Items: []string{id}, Headline: "A story " + id, Judged: "j", Score: 3,
-				Drafts: []store.Draft{{Headline: "Headline " + id, Blurb: strings.Repeat("a blurb word ", 30)}}}
+				Drafts: []store.Draft{{Headline: "Headline " + id, Blurb: blurb(tagged && i < 8, i)}}}
 			if i < 8 {
 				st.State = store.StateAccept
 				b.Order = append(b.Order, id)
@@ -1455,6 +1462,18 @@ func BenchmarkPreview(bm *testing.B) {
 	}); err != nil {
 		bm.Fatal(err)
 	}
+	if tagged {
+		if err := st.Update(func(d *store.Data) error {
+			for i := range 60 {
+				if _, err := d.AddTag(fmt.Sprintf("https://x.com/handle%d", i), false, now); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			bm.Fatal(err)
+		}
+	}
 	r := &Review{Store: st}
 	bm.Run("Preview", func(bm *testing.B) {
 		for bm.Loop() {
@@ -1470,6 +1489,15 @@ func BenchmarkPreview(bm *testing.B) {
 			}
 		}
 	})
+}
+
+// blurb is the blurb of story i of benchPreview, tagging one of its
+// tags when tagged.
+func blurb(tagged bool, i int) string {
+	if !tagged {
+		return strings.Repeat("a blurb word ", 30)
+	}
+	return fmt.Sprintf("Met @handle%d and @nobody%d. ", i, i) + strings.Repeat("a blurb word ", 26)
 }
 
 // BenchmarkStoryResearched times the pane of a story researched three

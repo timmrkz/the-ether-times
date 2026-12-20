@@ -482,8 +482,13 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	}
 	is := Issue{Number: before + 1, Day: day, Sources: map[int64]store.Source{}, Tagged: tagged}
 	st.Read(func(d *store.Data) {
-		for _, t := range d.Tags.Live() {
-			is.Tags = append(is.Tags, new(*t))
+		live := d.Tags.Live()
+		// One copy of them all, not one each: the preview reads them
+		// every time it is drawn.
+		copied := make([]store.Tag, len(live))
+		for i, t := range live {
+			copied[i] = *t
+			is.Tags = append(is.Tags, &copied[i])
 		}
 		is.Footer, is.Cap = d.Text(FooterSetting), CapOf(d, b)
 		is.Subject, is.Masthead, is.Dateline = d.Text(SubjectSetting), d.Text(MastheadSetting), d.Text(DatelineSetting)

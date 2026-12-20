@@ -88,9 +88,6 @@ func Key(handle string) string { return strings.ToLower(strings.TrimPrefix(handl
 var (
 	xHandle  = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
 	fcHandle = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,19}(\.eth)?$`)
-	// token is an @ and the handle after it, where a word starts. A
-	// point or a dash at its end ends the sentence, not the handle.
-	token = regexp.MustCompile(`(^|[^\p{L}\p{N}_@./-])@([A-Za-z0-9_][A-Za-z0-9_.-]*)`)
 )
 
 // The paths of X that are no account, which a link to x.com may lead to.
@@ -182,22 +179,54 @@ func (ts Tags) tagOf(handle string) (*Tag, bool) {
 }
 
 // tokens is where every @ and handle in text stands, where a word
-// starts, a full stop or a hyphen at its end left to the sentence.
+// starts: after no letter, digit, _, @, point, slash or dash. A point
+// or a dash at its end ends the sentence, not the handle. It is read
+// by hand, not by a regexp, since the preview reads every blurb, and
+// lib/tags.ts reads the same, held to it by testdata/tag-tokens.json.
 func tokens(text string) []Span {
-	// Most texts tag nobody, and a regexp over each costs the preview
-	// more than all the rest of a story's words.
-	if !strings.Contains(text, "@") {
-		return nil
-	}
 	var out []Span
-	for _, m := range token.FindAllStringSubmatchIndex(text, -1) {
-		start, end := m[4]-1, m[5]
-		for end > start+2 && strings.ContainsRune(".-", rune(text[end-1])) {
+	for i := 0; i < len(text); {
+		at := strings.IndexByte(text[i:], '@')
+		if at < 0 {
+			break
+		}
+		start := i + at
+		i = start + 1
+		if !startsWord(text[:start]) {
+			continue
+		}
+		end := start + 1
+		for end < len(text) && handleByte(text[end], end == start+1) {
+			end++
+		}
+		if end == start+1 {
+			continue
+		}
+		i = end
+		for end > start+2 && (text[end-1] == '.' || text[end-1] == '-') {
 			end--
 		}
 		out = append(out, Span{Start: start, End: end})
 	}
 	return out
+}
+
+// startsWord says whether a token may start after before.
+func startsWord(before string) bool {
+	r, size := utf8.DecodeLastRuneInString(before)
+	if size == 0 {
+		return true
+	}
+	return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !strings.ContainsRune("_@./-", r)
+}
+
+// handleByte says whether c may stand in a handle, first or later.
+func handleByte(c byte, first bool) bool {
+	switch {
+	case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', c == '_':
+		return true
+	}
+	return !first && (c == '.' || c == '-')
 }
 
 // First is the first token in text of a tag Tim keeps, the one tag a

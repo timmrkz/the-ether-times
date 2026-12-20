@@ -123,9 +123,11 @@ func escape(s string) string {
 
 // escapeURL is a link's address written so it ends where Markdown ends
 // it: with its brackets and spaces encoded.
-func escapeURL(u string) string {
-	return strings.NewReplacer("(", "%28", ")", "%29", " ", "%20", "<", "%3C", ">", "%3E").Replace(u)
-}
+func escapeURL(u string) string { return urlEscapes.Replace(u) }
+
+// urlEscapes is built once: building it is most of what escaping a
+// link costs.
+var urlEscapes = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20", "<", "%3C", ">", "%3E")
 
 // oneBlock is text of several lines as one paragraph, so a footer of
 // Tim's never starts a heading or a list of its own.
