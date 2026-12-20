@@ -189,9 +189,9 @@ func TestTheTieOfMeaningStartsAtItsCosine(t *testing.T) {
 	at := func(c float64) []float32 { return []float32{float32(c), float32(math.Sqrt(1 - c*c))} }
 	b := &store.Brief{Items: []store.Item{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
 	points := map[string][]float32{"a": {1, 0}, "b": at(meaningTie + 0.01), "c": at(meaningTie - 0.04)}
-	near := nearFor(b, points)
-	if !near(0, 1) || near(0, 2) {
-		t.Errorf("tied a and b %t, a and c %t, want only a and b", near(0, 1), near(0, 2))
+	meant := meantFor(b, points)
+	if meant(0, 1) < meaningTie || meant(0, 2) >= meaningTie {
+		t.Errorf("a and b at %.2f, a and c at %.2f, want only a and b tied", meant(0, 1), meant(0, 2))
 	}
 	_, pairs := nearCounts(b, points)
 	if want := []string{"b c 1.00", "a b 0.71"}; !slices.Equal(pairs, want) {

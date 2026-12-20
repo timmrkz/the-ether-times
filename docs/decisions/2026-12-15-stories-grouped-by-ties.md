@@ -86,7 +86,8 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
      were the same news, and from 0.70 news of one theme. The user chose
      themes, the stories wider and split by hand: on that day's brief
      about 316 stories, the largest of 31 items, against about 349 and
-     19 at 0.75
+     19 at 0.75. Since 20 December 2026 a theme ties an item only to
+     the first item of its cluster, see Themes do not chain
 - **Whole chains.** A story is every item a chain of ties reaches, A
   and C joining when both are tied to B, and so on. It was at most 2
   ties from a story's first item until the first run on the Mac, 15
@@ -94,6 +95,39 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   same news stayed apart at cosines of 0.85 to 0.95, while whole
   chains over that day's 568 items made no story of more than 19.
   Clusters start from the earliest item not yet in one.
+- **Themes do not chain.** Until 20 December 2026 every meaning tie
+  chained, and the user's report of 19 December showed post-quantum
+  news of five days, Circle's deadline, then a Solana vote, then
+  Bitcoin's, in one story of 147 items, chained theme by theme. Now
+  meaning from 0.80 on, the same news retold, chains as keys and words
+  do, and a theme, 0.70 up to 0.80, ties an item to the first item of
+  its cluster, a kept story's too, and goes no further. A theme is then
+  the theme of that first item, and a kept story does not grow by the
+  theme of its later items every day it is kept.
+
+  Six ways were tried, each grouping afresh the briefs of 18 December,
+  17:10, and 19 December, 19:14, from the report, with every pair of
+  items at cosine 0.70 or more its log names. Each count is of one run,
+  the replay gives the same answer every time. Pairs split are the pairs
+  at 0.80 or more that stood in two stories, of 360 and of 159, the
+  same news kept apart.
+
+  | Way | Largest story, 18 Dec | Largest story, 19 Dec | Pairs split, 18 Dec | Pairs split, 19 Dec |
+  | --- | --- | --- | --- | --- |
+  | Every meaning tie chains, from 0.70, as before | 138 | 145 | 11 | 2 |
+  | Every meaning tie chains, from 0.75, the user declined it | 75 | 59 | 11 | 2 |
+  | Meaning ties only to the first item, from 0.70 | 46 | 28 | 59 | 45 |
+  | The same news chains from 0.80, a theme to the first item, chosen | 57 | 30 | 11 | 2 |
+  | The same news chains from 0.85, a theme to the first item | 46 | 28 | 26 | 28 |
+  | Meaning chains from 0.80, and no themes | 56 | 29 | 11 | 2 |
+
+  The chosen way splits the same news no more than before and keeps the
+  user's themes. Its largest stories, of 57 and 30, are changes to code,
+  merged pull requests of Ethereum's repositories, and the work on
+  Heze's post-quantum registrations. On 19 December Circle's deadline
+  is a story of 15 and Bitcoin's quantum news one of 18. From 0.75 on,
+  Coinbase's tokenized ETFs and Hegotá's accounts still chained into one
+  story of 59. With no themes, a theme stands nowhere at all.
 - **Every run, the same answer.** Grouping runs on every collection
   over all of the day's items, not only the new ones, since a new item
   can tie two stories together. Grouping the same items again changes

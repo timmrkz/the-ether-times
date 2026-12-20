@@ -50,6 +50,18 @@ func SameEvent(text string) string { return Meant(eventTask, text) }
 // pairs of items around it, see Result.Pairs.
 const meaningTie = 0.70
 
+// sameNews is the cosine from which two items' points are the same news
+// retold, and tie the way a key or their words do, in a chain. Below it,
+// from meaningTie, a theme ties only to the first item of a story, see
+// Plan. Measured on 20 December 2026 by grouping again the briefs of 18
+// and 19 December with the cosines their log named: chained from 0.80 on,
+// as few pairs of 0.80 or more stood in two stories as when every
+// meaning tie chained, 11 of 360 and 2 of 159, and the largest story was
+// 57 and 30 items, not 138 and 145. Chained from 0.75 on, Coinbase's
+// tokenized ETFs and Hegotá's post-quantum accounts still made one story
+// of 59.
+const sameNews = 0.80
+
 // nearSteps are the cosines Result.Near counts the pairs of items from.
 var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
 
@@ -174,10 +186,10 @@ func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embe
 	return m, nil
 }
 
-// nearFor is Plan's near over the items of b, by their points: two items
-// mean the same when the cosine of their points is meaningTie or more.
-// nil when no item has a point.
-func nearFor(b *store.Brief, points map[string][]float32) func(i, j int) bool {
+// meantFor is Plan's meant over the items of b, by their points: the
+// cosine of two items' points, which ties them from meaningTie on, see
+// Plan. nil when no item has a point.
+func meantFor(b *store.Brief, points map[string][]float32) func(i, j int) float32 {
 	if len(points) == 0 {
 		return nil
 	}
@@ -185,7 +197,7 @@ func nearFor(b *store.Brief, points map[string][]float32) func(i, j int) bool {
 	for i, it := range b.Items {
 		of[i] = points[it.ID]
 	}
-	return func(i, j int) bool { return Dot(of[i], of[j]) >= meaningTie }
+	return func(i, j int) float32 { return Dot(of[i], of[j]) }
 }
 
 // nearCounts counts the pairs of items of b at each of nearSteps, and

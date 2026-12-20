@@ -57,7 +57,11 @@ type microphone interface {
 type listening struct {
 	// mic gives the microphone a recording uses, the system's when it is
 	// empty. A test hands in one that plays samples.
-	mic   func() microphone
+	mic func() microphone
+	// permission is how the system is asked whether the app may use the
+	// microphone, see asks. A test hands in a system's answer.
+	permission micSystem
+
 	mu    sync.Mutex
 	now   *recording
 	count int
@@ -446,7 +450,12 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 	quiet := cmp.Or(l.quiet, listenQuiet)
 	l.running.Go(func() { l.write(r, dir, every, quiet) })
 	l.running.Go(func() { l.measure(r) })
-	if err := r.mic.start(r.heard); err != nil {
+	err = l.asks().may()
+	asking := time.Since(r.started).Round(time.Millisecond)
+	if err == nil {
+		err = r.mic.start(r.heard)
+	}
+	if err != nil {
 		l.drop(r)
 		var refused micRefused
 		if errors.As(err, &refused) {
@@ -457,10 +466,10 @@ func (f *EtherTimes) Listen(who string) (int, error) {
 		return 0, fmt.Errorf("the microphone could not start: %s", err)
 	}
 	if !r.open() {
-		r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Msg("the recording ended while the microphone started")
+		r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Dur("asking", asking).Msg("the recording ended while the microphone started")
 		return r.id, nil
 	}
-	r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Msg("recording for a report")
+	r.line(zerolog.InfoLevel).Dur("starting", time.Since(r.started).Round(time.Millisecond)).Dur("asking", asking).Msg("recording for a report")
 	r.sound("start", r.mic.chime(startSound))
 	if _, system := r.mic.(*systemMicrophone); system {
 		l.running.Go(func() { describeDevices(r, &l.audio) })
@@ -1002,6 +1011,59 @@ const (
 	micGranted
 )
 
+// String says the answer in a word for the log.
+func (p micPermission) String() string {
+	switch p {
+	case micUndetermined:
+		return "not asked yet"
+	case micDenied:
+		return "refused"
+	case micGranted:
+		return "allowed"
+	}
+	return "cannot say"
+}
+
+// micSystem asks the system about the app's use of the microphone: state
+// is its answer, ask shows its prompt and settings opens where the
+// person allows it, see mayListen.
+type micSystem struct {
+	state    func() micPermission
+	ask      func() bool
+	settings func() error
+}
+
+// asks is how the system is asked about the microphone: the permission
+// a test handed in, the system's own for the system's microphone, and
+// for a microphone a test hands in one that cannot say, so no test asks
+// the Mac it runs on, which may show its prompt or open System Settings.
+func (l *listening) asks() micSystem {
+	switch {
+	case l.permission.state != nil:
+		return l.permission
+	case l.mic == nil:
+		return micSystem{micState, micAsk, micSettings}
+	}
+	return micSystem{state: func() micPermission { return micUnknown }}
+}
+
+// may says whether a recording may open the microphone, see mayListen.
+func (m micSystem) may() error { return mayListen(m.state, m.ask, m.settings) }
+
+// ready asks the system once, as the app starts, whether the app may use
+// the microphone, and logs how long it took to answer. On Tim's Mac the
+// first Dictate in the first run of each new build waited 1.9 to 3.4 s
+// for macOS's answer before it recorded, where Core Audio itself opened
+// in about 0.1 s, #342. Asked here, the answer is in before anybody
+// presses Dictate. It shows no prompt: a microphone not asked about yet
+// is asked about when Dictate is pressed.
+func (l *listening) ready() {
+	started := time.Now()
+	said := l.asks().state()
+	theLog.line(zerolog.InfoLevel, "listen").Dur("ms", time.Since(started).Round(time.Millisecond)).
+		Stringer("answer", said).Msg("the system said whether the app may use the microphone")
+}
+
 // micRefused is Dictate when the app may not use the microphone, said at
 // once in place of a recording of nothing but zeros. On 18 December 2026
 // Tim answered macOS's prompt with Don't Allow, and Dictate recorded on,
@@ -1077,28 +1139,16 @@ func silent(samples []float32) bool {
 // up or lets go of miniaudio, and running counts the goroutine that lets
 // go of it after stop.
 type systemMicrophone struct {
-	// state, ask and settings are micState, micAsk and micSettings when
-	// state is nil. A test hands in a system's answer.
-	state    func() micPermission
-	ask      func() bool
-	settings func() error
-	audio    *sync.Mutex
-	running  *sync.WaitGroup
-	ctx      *malgo.AllocatedContext
-	dev      *malgo.Device
-	sounds   *chimes
+	audio   *sync.Mutex
+	running *sync.WaitGroup
+	ctx     *malgo.AllocatedContext
+	dev     *malgo.Device
+	sounds  *chimes
 }
 
+// start opens the microphone once Listen has asked the system whether
+// the app may, see micSystem.
 func (m *systemMicrophone) start(took func([]float32)) error {
-	// Asked before Core Audio opens and outside audio, since the person
-	// may take a while to answer.
-	state, ask, settings := m.state, m.ask, m.settings
-	if state == nil {
-		state, ask, settings = micState, micAsk, micSettings
-	}
-	if err := mayListen(state, ask, settings); err != nil {
-		return err
-	}
 	m.audio.Lock()
 	defer m.audio.Unlock()
 	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)

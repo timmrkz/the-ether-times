@@ -671,3 +671,87 @@ change run in turn, twelve runs each:
 | --- | ---: | ---: | --- |
 | Coinbase | 39.6 | 40.2 | 2 % slower, ± 13 % |
 | Kraken | 54.6 | 53.2 | 3 % faster, ± 16 % |
+
+## Later: Binance
+
+The third exchange the user asked for on 18 December 2026, beside
+Coinbase and Kraken, and built on 20 December 2026 on the history read
+a little at a time, as the user asked the day before.
+
+- Binance's public market data is served from `data-api.binance.vision`,
+  which needs no key. `api.binance.com` answers 451 from the cloud,
+  checked on 18 December 2026, as it does in some countries, and the
+  user allowed the market data host the same day.
+- Binance trades no asset against the dollar. Of 3,776 products on 20
+  December 2026, 542 against Tether's USDT traded that day, and 256
+  against USDC. Its candles go back to each listing, 1000
+  a call, ETH to 17 August 2017. `ticker/tradingDay` gives what up to
+  100 products opened at today, midnight UTC, which is yesterday's
+  close, checked against the daily candle the same hour. A call of
+  candles weighs 2 of the 6000 a minute it allows one address.
+
+### Five simulations
+
+1. **`api.binance.com`, its main host.** The host its guide names
+   first, but it turns the cloud away, so nothing could be checked or
+   recorded from here, and a Mac in a country it turns away would read
+   nothing either.
+2. **Against USDC, a coin held at a dollar like USDT.** Fewer products
+   and thinner books, so fewer of Ethereum's assets and noisier closes.
+3. **Against USDT, each asset named as on the other exchanges,
+   ETH-USD.** One subject on every exchange, so a move on three
+   exchanges is one story. A move in percent holds Tether's peg only
+   when the peg breaks, and then every asset moves at once.
+4. **The day from the 24-hour ticker.** One call, but its 24 hours roll
+   with the hour asked, so its open is no day's close, and the days
+   would not line up with the other exchanges'.
+5. **No call of opens, the hours give the day.** Binance keeps a year
+   of an asset's hours, and the hours since the last kept end at
+   midnight UTC, so they hold yesterday's close, the one its chart
+   shows. One call of hours an asset a day, but no second call, and the
+   day and its hours never disagree.
+
+### What converges
+
+- (3), in `binance.go`, its prices said in USDT, never with a dollar
+  sign. Its history is read a little at each Collect, `venue.plan`.
+- (5) once an asset's hours are kept: its new hours come with the day
+  the daily closes lack, as Coinbase's do, and give that day's close.
+  An asset with no hours kept yet takes it from `ticker/tradingDay`,
+  one call for up to 100 assets, `venue.opened`, in place of the 24
+  hours of (4), which roll with the hour asked. That call counts in the
+  room once, and each asset whose hours it asks for once more.
+- The link of a finding is Binance's chart of the product against
+  USDT, `binance.com/en/trade/ETH_USDT`, where both closes a finding
+  names can be read.
+- With more than 100 assets the call of opens is refused, and each
+  asset asks for its own candles that day. 40 of Ethereum's assets
+  match on the recorded answers, 43 live.
+- The fill ends once the room is over. An asset's calls are asked one
+  after another, so with few assets left they take the time Binance
+  takes to answer, about 0.17 s, not its pace of 0.05 s, and the first
+  Collect ran 6 s past its room until it did.
+- Dropped: (1), which turns the cloud away, (2), thinner, and (4),
+  whose days would not line up. Binance in the gap between exchanges
+  waits for a change of its own, since a gap there would hold Tether's
+  own distance from the dollar beside the exchange's.
+
+### What follows
+
+Binance read live from the cloud on 20 December 2026, from nothing
+kept, one Collect after another with the room given, one run each:
+
+| Binance, 43 assets | first Collect (s) | second Collect (s) | whole after |
+| --- | ---: | ---: | ---: |
+| no room, first run | 3.6 | 0.5 | about 470 Collects |
+| no room, second run | 0.9 | 0.2 | about 470 Collects |
+| 16 s of room, first run | 16.2 | 11.8 | 2 Collects |
+| 16 s of room, second run | 16.1 | 9.9 | 2 Collects |
+
+The first Collect reads DefiLlama's assets and Binance's ticker too,
+up to 3.5 s, and that counts in its room. Once whole, a later Collect
+the same day asks Binance nothing, and the first of a day one call of
+hours an asset, about 2 s at its pace, beside the slowest other
+source. `BenchmarkAnUpToDateRead` times a read up to date against the
+recorded answers on the cloud's 4 cores, between 38 and 54 ms over
+runs, as for Coinbase.

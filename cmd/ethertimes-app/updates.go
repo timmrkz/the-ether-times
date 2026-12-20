@@ -213,9 +213,12 @@ type updating struct {
 	// states is what GitHub said last of each pull request the page
 	// lists, and of the one followed, see askStates. A pull request it
 	// does not hold is said as the list says it. askingStates is set
-	// while an ask runs, so asks never overlap.
+	// while an ask runs, so asks never overlap, and statesAgain when an
+	// ask was wanted while one ran, so it starts once that one ends: the
+	// builds read meanwhile may list pull requests it did not ask about.
 	states       map[string]github.State
 	askingStates bool
+	statesAgain  bool
 	// ours is the pull requests GitHub's API said are this repository's
 	// own, see github.Pull, which a build here goes on trusting while the
 	// API cannot be asked.
@@ -827,11 +830,19 @@ const maxStates = 30
 
 // askStatesLocked starts asking GitHub what became of each pull request
 // the page lists, and of the one followed, with c.mu held, once the
-// channels are read, so it knows which. One ask at a time: one already
-// running answers for this look too. It runs beside the look and adds no
-// time to it.
+// channels are read, so it knows which. One ask at a time: one wanted
+// while another runs starts once that one ends, see statesAgain. The ask
+// started when the open pull requests are read names only the one
+// followed, since the builds are not read yet, and the pull requests the
+// builds add were left until the next look, a minute later, or never in
+// a test that looks only when it asks, issue 339. It runs beside the look
+// and adds no time to it.
 func (c *updating) askStatesLocked() {
-	if c.github == nil || c.life == nil || c.halted || c.askingStates {
+	if c.github == nil || c.life == nil || c.halted {
+		return
+	}
+	if c.askingStates {
+		c.statesAgain = true
 		return
 	}
 	var asked []string
@@ -913,16 +924,27 @@ func (c *updating) askStates(ctx context.Context, asked []string) {
 	}
 	same := maps.Equal(c.states, next)
 	if same {
-		c.askingStates = false
+		c.endAskLocked()
 	}
 	c.mu.Unlock()
 	if same {
 		return
 	}
 	c.change(func(s *UpdateState) {
-		c.states, c.askingStates = next, false
+		c.states = next
 		c.listLocked(s)
+		c.endAskLocked()
 	})
+}
+
+// endAskLocked ends the ask that runs, with c.mu held, and starts the one
+// wanted while it ran, if one was.
+func (c *updating) endAskLocked() {
+	c.askingStates = false
+	if c.statesAgain {
+		c.statesAgain = false
+		c.askStatesLocked()
+	}
 }
 
 // entryBehind says in the log that the entry of this build's channel

@@ -1746,8 +1746,22 @@ try {
   // Research says Researching to the end of its turn, and the line at
   // the foot of the pane says the step at work, Drafting once it writes
   // the drafts from what it found, the model held there, as Tim asked
-  // on 17 December 2026.
-  await page.keyboard.press("s");
+  // on 17 December 2026. Research is double-clicked, as a hand may: the
+  // second click of the pair, with its detail 2, starts nothing and asks
+  // nothing, issue 341.
+  const researchesBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Research").length);
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll(".pane .head button")].find((b) => b.querySelector(".word")?.textContent.trim() === "Research");
+    button.click();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+    button.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }));
+  });
+  // Both clicks land in one task, so the frame that shows Researching
+  // would show the box a second press asked for too. The model is held,
+  // so nothing settles here.
+  await until(() => [...document.querySelectorAll(".pane .head button .word")][2]?.textContent.trim() === "Researching");
+  expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "the second click of a double click on Research asked to stop it");
+  expect((await page.evaluate(() => window.__calls.filter((c) => c.name === "Research").length)) === researchesBefore + 1, "a double click on Research asked for it more than once");
   const researchAct = () => page.evaluate(() => [...document.querySelectorAll(".pane .head button .word")][2]?.textContent.trim());
   await until(() => /· Drafting$/.test(document.querySelector(".pane .research .said")?.textContent ?? ""));
   expect((await researchAct()) === "Researching", `while it drafted, Research said ${await researchAct()}`);

@@ -382,11 +382,11 @@ func plannedApart(b *store.Brief, named map[string]bool, points map[string][]flo
 		}
 	}
 	if len(out) == 0 {
-		return Plan(b, named, nearFor(b, points))
+		return Plan(b, named, meantFor(b, points))
 	}
 	v := *b
 	v.Items = slices.DeleteFunc(slices.Clone(b.Items), func(it store.Item) bool { return out[it.ID] })
-	return Plan(&v, named, nearFor(&v, points))
+	return Plan(&v, named, meantFor(&v, points))
 }
 
 // putAside makes each item of aside still in no story a story of its

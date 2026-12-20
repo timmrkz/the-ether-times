@@ -15,6 +15,7 @@
   import type { ModelKind, ModelRow } from "../lib/api";
   import type { Install } from "../lib/install.svelte";
   import type { Line, ModelOption } from "../lib/standing";
+  import { onePress } from "../lib/press";
   import Rule from "./Rule.svelte";
   import Icon from "./Icon.svelte";
   import ModelList from "./ModelList.svelte";
@@ -96,10 +97,13 @@
       <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} />
     </div>
     {#if install.running}
+      <!-- Cancel stands where Download was, so the second click of a
+           double click on Download lands on it and is no press, see
+           lib/press.ts. -->
       <button
         class="act"
         disabled={install.cancelling}
-        onclick={oncancel}
+        onclick={onePress(() => oncancel())}
       >
         {install.cancelling ? "Cancelling" : "Cancel"}
         <!-- The download is the rule along the foot of the one control

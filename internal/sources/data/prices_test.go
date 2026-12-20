@@ -57,11 +57,17 @@ const plenty = time.Hour
 // source takes, room.
 func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readClock(t, a, st, func() time.Time { return now }, m, seen, room)
+}
+
+// readClock is readRoom with a clock of the test's, now.
+func readClock(t *testing.T, a *apis, st site, now func() time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
 	var waits []time.Duration
-	r := Reader{Client: c, Now: func() time.Time { return now }, Rand: rand.New(rand.NewPCG(1, 1)),
+	r := Reader{Client: c, Now: now, Rand: rand.New(rand.NewPCG(1, 1)),
 		Wait: func(ctx context.Context, d time.Duration) error {
 			mu.Lock()
 			waits = append(waits, d)
@@ -85,7 +91,7 @@ func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen 
 func hourCalls(asked []string) int {
 	n := 0
 	for _, a := range asked {
-		if strings.Contains(a, "granularity=3600") || strings.Contains(a, "interval=60&") || strings.HasSuffix(a, "interval=60") {
+		if strings.Contains(a, "granularity=3600") || strings.Contains(a, "interval=60&") || strings.HasSuffix(a, "interval=60") || strings.Contains(a, "&interval=1h&") {
 			n++
 		}
 	}
@@ -97,7 +103,7 @@ func hourCalls(asked []string) int {
 func candleCalls(asked []string) int {
 	n := 0
 	for _, a := range asked {
-		if strings.Contains(a, "/candles?") || strings.Contains(a, "/OHLC?") {
+		if strings.Contains(a, "/candles?") || strings.Contains(a, "/OHLC?") || strings.Contains(a, "/klines?") {
 			n++
 		}
 	}
@@ -439,11 +445,12 @@ func TestAPacerKeepsCallsApart(t *testing.T) {
 
 // FuzzPriceAnswers feeds every reader of the answers an exchange's assets
 // are made from bytes no API would send: Coinbase's last day of every
-// product, Kraken's ticker, list of pairs and opens, DefiLlama's
+// product, Kraken's ticker, list of pairs and opens, Binance's last 24
+// hours and day of every product, DefiLlama's
 // protocols, index and prices. What they read are
 // products, symbols and IDs the reader can ask for, and prices.
 func FuzzPriceAnswers(f *testing.F) {
-	for _, address := range []string{coinbase.venue.stats, llamaAll, llamaChains, llamaChainTokens, llamaPrices, krakenTicker, krakenPairs, krakenTicker + "?pair=ETH/USD"} {
+	for _, address := range []string{coinbase.venue.stats, llamaAll, llamaChains, llamaChainTokens, llamaPrices, krakenTicker, krakenPairs, krakenTicker + "?pair=ETH/USD", binanceTicker, binanceOpensAddress([]string{"ETH-USD"})} {
 		b := fixture(f, address)
 		f.Add(b[:min(len(b), 4096)])
 	}
@@ -476,6 +483,21 @@ func FuzzPriceAnswers(f *testing.F) {
 					if !product.MatchString(x.product) || x.product != symbol+"-USD" || !(x.last > 0) || x.last > maxValue {
 						t.Fatalf("quote %s %+v", symbol, x)
 					}
+				}
+			}
+		}
+		if q, err := binanceQuotes(doc); err == nil {
+			for symbol, x := range q {
+				if !product.MatchString(x.product) || x.product != symbol+"-USD" || !(x.last > 0) || x.last > maxValue {
+					t.Fatalf("quote %s %+v", symbol, x)
+				}
+			}
+		}
+		if ticks, err := binanceTicks(doc); err == nil {
+			for name, x := range ticks {
+				ok := func(v float64) bool { return v == 0 || v > 0 && v <= maxValue }
+				if !product.MatchString(name) || !ok(x.open) || x.low != 0 || x.high != 0 {
+					t.Fatalf("tick %s %+v", name, x)
 				}
 			}
 		}
@@ -782,15 +804,20 @@ func TestETHsQuarterIsHeldAgainstEvery92Days(t *testing.T) {
 }
 
 // How long a venue's read takes once every asset is up to date and no
-// room is left, what most collections ask: Coinbase and Kraken against
-// the recorded APIs, with no wait between calls.
+// room is left, what most collections ask: Coinbase, Kraken and Binance
+// against the recorded APIs, each at the hour they were recorded, with
+// no wait between calls.
 func BenchmarkAnUpToDateRead(b *testing.B) {
-	for _, st := range []site{coinbase, kraken} {
+	for _, st := range []site{coinbase, kraken, binance} {
 		a := serve(b)
+		at := pricesAt
+		if st.Name == binance.Name {
+			at = binanceAt
+		}
 		read := func(m *store.Map, room time.Duration) *store.Map {
 			c := sources.Client()
 			c.Transport = to{a.Server}
-			r := Reader{Client: c, Now: func() time.Time { return pricesAt }, Rand: rand.New(rand.NewPCG(1, 1)),
+			r := Reader{Client: c, Now: func() time.Time { return at }, Rand: rand.New(rand.NewPCG(1, 1)),
 				Wait: func(ctx context.Context, d time.Duration) error { return ctx.Err() }}
 			req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Room: room}
 			res, err := r.Read(context.Background(), req)
