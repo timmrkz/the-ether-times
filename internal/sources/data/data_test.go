@@ -372,7 +372,7 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 	}
 	// Ethereum shows no rent it paid to itself.
 	got, err := growthepieMap(fixture(t, growthepieMaster))
-	if err != nil || slices.Contains(got.places, store.Place{Kind: "rent_paid", Subject: "ethereum", Name: "Ethereum"}) {
+	if err != nil || slices.ContainsFunc(got.places, func(p store.Place) bool { return p.Key() == "rent_paid/ethereum" }) {
 		t.Errorf("growthepie's map %v, %v", got.places, err)
 	}
 }
@@ -915,9 +915,6 @@ func hoursFile(name string) ([][]float64, error) {
 	var rows [][]float64
 	return rows, json.Unmarshal(b, &rows)
 }
-
-// yearOfHours is ETH's recorded hours on Coinbase.
-func yearOfHours() ([][]float64, error) { return recordedHours[coinbaseHoursFile]() }
 
 // hoursAsked is the hours of the file name an address asks for, from
 // its start to its end, both counted, as Coinbase answers them, or its

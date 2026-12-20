@@ -768,54 +768,77 @@ ahead with the next step.
 - The gap read before only the assets both Coinbase and Kraken list,
   and asked Kraken's ticker for those pairs alone, which Kraken refuses
   whole for one pair it no longer knows.
+- With three exchanges, one exchange apart from the other two stands
+  apart from each of them for hours that need not be the same, so a gap
+  read for each two would be told twice.
 
 ### Five simulations
 
-1. **Binance's closes in USDT as they are.** No call more, but a gap
-   would hold Tether's own distance from the dollar, 0.1 % on a calm
-   day and every asset at once the day the peg breaks.
-2. **Turned into dollars by Kraken's USDT.** One call, but at Kraken's
-   pace of a second, on the host the gap already waits on most.
-3. **Turned into dollars by Coinbase's USDT.** Three calls a Collect at
-   Coinbase's eight a second, read once for every asset, and the close
-   of each hour turns Binance's close of the same hour.
-4. **A site of its own, Binance compared.** A row on Sources each, but
-   the tickers read twice, and a gap of Kraken from both Coinbase and
-   Binance told by two sites.
-5. **Against Binance's USDC pairs.** 256 products, not 542, and thinner,
-   and USDC is no more the dollar than USDT is.
+1. **Each two exchanges, Binance in USDT as it is.** No call more, but
+   a gap holds Tether's own distance from the dollar, and one event is
+   a gap of two pairs, each with its first hour and its own rarity.
+2. **Each two exchanges, Binance turned into dollars by Coinbase's
+   USDT.** Three calls a Collect at Coinbase's eight a second, but one
+   event is still two gaps, and a thin hour of USDT on Coinbase makes
+   every asset on Binance stand apart at once.
+3. **One exchange against the middle of the others.** Each exchange's
+   distance from the median of the rest, an event per exchange apart.
+   With two exchanges the median is the other one, so each stands apart
+   from the other, and the same hours are told twice.
+4. **Binance's dollar from Binance's own markets.** Each hour the
+   middle, over the assets, of their dollar close elsewhere against
+   their close in USDT. No call, and a move of USDT never reads as a
+   gap, but an asset compared alone on Binance and one other exchange
+   is its own rate, so its gap cancels itself.
+5. **The cheapest and the dearest close of each hour, in dollars.**
+   One spread an asset an hour, over every exchange that closed, with
+   Binance turned by Coinbase's USDT. One event is one run of hours,
+   named by its first, its rarity counted over all of them, and told
+   with the two exchanges that stood furthest apart at its widest hour.
 
 ### What converges
 
-- (3), in the one gap site, now named Coinbase, Kraken and Binance
-  compared. Its places are the assets two or more of the exchanges
-  list, read again once, as the version of its map is raised.
-- Each asset is compared on every two exchanges it trades $1M or more
-  a day on, from each exchange's ticker of every product. Kraken's needs
-  its list of pairs beside it, kept about once a day, so a pair Kraken
-  no longer knows no longer refuses the ticker.
-- One finding an asset, the gap that stands out most between any two.
-  It is named by the asset and its first hour alone, so one exchange
-  apart from the other two is told once, and a gap told before keeps
-  its name.
-- A finding with Binance says its price in dollars and in USDT, as
-  Binance's chart shows it, and links that chart.
-- An exchange that cannot be read is left out and the other two are
-  still compared. Its own row on Sources says why.
-- Dropped: (1), Tether's distance, (2), on the slowest host, (4), two of
-  one thing, and (5), thinner.
+- (5), in the one gap site, now named Coinbase, Kraken and Binance
+  compared, with the check of (4): an hour in which Binance's own
+  markets, over three assets or more, put USDT 1 % or more from
+  Coinbase's close of it leaves Binance's closes out of that hour. Such
+  an hour is news of Tether or of Binance, not of every asset at once.
+- Its places are the assets two or more of the exchanges took in by
+  their own rules, each with the exchanges that did, `store.Place`'s
+  `Sites`, read again once, as the version of its map is raised. An
+  asset is compared on an exchange only when that exchange took it in,
+  so a token that shares a symbol with another is never compared.
+- Each asset is compared on every exchange it trades $1M or more a day
+  on, from each exchange's ticker of every product. Kraken's needs its
+  list of pairs beside it, kept about once a day, so a pair Kraken no
+  longer knows no longer refuses the ticker.
+- A finding with Binance says its price in dollars, in USDT, and the
+  rate, and links Binance's chart and Coinbase's page of USDT.
+- An exchange that cannot be read, at the remap, at its ticker, or for
+  one asset's hours, is left out and the others are still compared. The
+  asset's row on Sources says which and why.
+- Dropped: (1) and (2), one event told twice, (3), wrong for two
+  exchanges, and (4) alone, which hides an asset on two exchanges.
 
 ### What follows
 
-The gap read live from the cloud on 20 December 2026, main against this
-change, one after the other, four reads each, the first with the map
-read again:
+The rule over the 30 days to 20 December 2026, live, on the 7 assets
+traded $1M a day on two or more: one gap, STRK, two hours from midnight
+on 6 December, Kraken 1.08 % under Coinbase while Binance stood
+between. Read without Binance, none. Not one hour of USDT was left out.
+
+The gap read live from the cloud, main against this change, one after
+the other, four reads each, the first with the map read again:
 
 | gap read, cloud | before (s) | after (s) | change |
-| --- | ---: | ---: | --- |
-| first read, map read again | 6.7 | 9.4 | 40 % slower, one run |
-| later reads, 3 each | 6.0 | 7.0 | 17 % slower, ± 0 % |
+| --- | ---: | ---: | ---: |
+| first read, map read again | 6.91 | 10.23 | 48 % slower, one run |
+| later reads, mean of 3 | 6.00 | 6.98 | 16 % slower, ± 0 % |
 
-It compares 7 assets where it compared 5, on 44 places where there were
-37. Kraken's pace of a second a call sets its time, reasoned from the
-code, not timed. It runs beside the other sources, as before.
+The later reads were 5.99, 6.01 and 5.99 s before, 6.97, 6.96 and 7.01
+s after. It compares 7 assets where it compared 5, on 44 places where
+there were 37. Kraken's pace of a second a call sets its time,
+reasoned from the code, not timed. On a day every asset trades $1M on
+Kraken, it asks Kraken for 44 assets where it asked for 37, about 45 s
+where it was about 38 s, reasoned the same way. It runs beside the
+other sources, as before.
