@@ -933,6 +933,12 @@ export interface TagsPage {
 // its token in a draft carries, link its profile, tagged when a brief
 // last tagged it, null before, free whether a draft may tag it now, and
 // from the headline of the story a suggestion comes from.
+// A tag of the email and the story whose blurb tags whom.
+export interface PreviewTag {
+  story: string;
+  handle: string;
+}
+
 export interface TagRow {
   id: number;
   name: string;
@@ -1215,6 +1221,9 @@ export interface Preview {
   threads: PreviewThread[];
   // It went out on the social networks alone, with no email.
   no_email: boolean;
+  // Whom the email tags, each with the story whose blurb tags them,
+  // empty once the brief went out, see review.PreviewTag.
+  tags: PreviewTag[] | null;
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;

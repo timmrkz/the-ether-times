@@ -465,3 +465,38 @@ func TestACardMarksTheModelsUnstatedNumbers(t *testing.T) {
 		t.Errorf("cards %+v, want none on a card of Tim's words alone", c)
 	}
 }
+
+// The preview says whom the email tags and which story's blurb tags
+// them, so the menu of a tag in the preview takes it out of that draft,
+// and says nobody once the brief went out.
+func TestThePreviewSaysWhomTheEmailTags(t *testing.T) {
+	t.Parallel()
+	s := drafted("a")
+	s.Drafts[0].Blurb = "@aave pauses a market."
+	r, brief := briefOf(t, s, drafted("b"))
+	if err := r.Store.Update(func(d *store.Data) error {
+		_, err := d.AddTag("https://x.com/aave", false, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Preview(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []PreviewTag{{Story: "a", Handle: "aave"}}; !slices.Equal(p.Tags, want) {
+		t.Errorf("tags %v, want %v", p.Tags, want)
+	}
+	if !strings.Contains(p.HTML, `data-tag="aave"`) {
+		t.Error("the email does not tag aave")
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went", HTML: p.HTML}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = r.Preview(brief); err != nil || p.Tags == nil || len(p.Tags) != 0 {
+		t.Errorf("a brief that went out tags %v, %v, want none to take out", p.Tags, err)
+	}
+}

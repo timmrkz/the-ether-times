@@ -482,12 +482,13 @@ const stubSuggested: TagRow[] = [
 ];
 // The token of a tag kept, as tags.go reads it, so the drafts and the
 // email of the preview tag as the app does.
-const stubTagged = (text: string, shown: { n: number }) =>
+const stubTagged = (text: string, shown: { n: number; tags?: { story: string; handle: string }[]; story?: string }) =>
   text.replace(/(^|[^\w@./-])@([A-Za-z0-9_]+)/g, (all, before: string, handle: string) => {
     const t = stubTags.find((t) => t.handle.toLowerCase() === handle.toLowerCase());
     if (!t) return all;
     if (shown.n >= 2 || !t.free) return before + t.name;
     shown.n++;
+    shown.tags?.push({ story: shown.story ?? "", handle: t.handle });
     return `${before}<a href="${t.link}" style="color:#1d9bf0;text-decoration:none" data-tag="${t.handle}">@${t.handle}</a>`;
   });
 
@@ -651,13 +652,14 @@ function stubPreview() {
   const own = `The Ether Times #12 · 10 December: ${rows[0]?.headline ?? ""}`;
   const title = stubBrief.title || own;
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const shown = { n: 0 };
+  const shown: { n: number; tags: { story: string; handle: string }[]; story?: string } = { n: 0, tags: [] };
   const html =
     `<h1 style="font-family:Georgia,serif;font-size:32px;margin:0 0 8px">The Ether Times</h1>` +
     `<p style="font-family:sans-serif;font-size:15px;opacity:.65">No. 12 · 10 December 2026</p>` +
     rows
       .map((r) => {
         const d = stubChosen(stubById(r.id));
+        shown.story = r.id;
         return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px"><a href="https://example.org" style="color:inherit;text-decoration:none">${esc(d?.headline ?? r.headline)}</a></h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${stubTagged(esc(d?.blurb ?? ""), shown)}</p>`;
       })
       .join("");
@@ -705,6 +707,7 @@ function stubPreview() {
       rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
     ),
     no_email: false,
+    tags: stubBrief.step ? [] : shown.tags,
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -1034,6 +1037,9 @@ const Answers = {
         {
           const t = stubAnswer();
           todayListeners.forEach((fn) => fn({ data: t }));
+          // The app tells the preview too, storiesChanged in today.go.
+          const p = stubPreview();
+          previewListeners.forEach((fn) => fn({ data: p }));
         }
         return null;
       case "Redraft":
