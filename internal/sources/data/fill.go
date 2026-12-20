@@ -144,18 +144,22 @@ func (v venue) plan(places []store.Place, kept map[string]store.Series, ranges m
 
 // room is the calls of the venue that fit in room beside those that keep
 // the assets of places up to date, by what was kept before: the venue's
-// one call for every product's day, or a call for each asset a day
-// behind.
+// one call for the products it gives today, see venue.opened, and a
+// call for each other asset a day behind, for its new hours or days.
 func (v venue) room(places []store.Place, kept map[string]store.Series, today time.Time, room time.Duration) int {
-	must := 0
-	if v.opens != nil {
-		must = 1
-	}
+	must, opens := 0, false
 	for _, p := range places {
+		if v.opened(p, kept, today) {
+			opens = true
+			continue
+		}
 		d := kept[p.Key()]
-		if n := len(d.Values); v.opens == nil && n > 0 && !d.Day(n).After(today.AddDate(0, 0, -1)) {
+		if n := len(d.Values); n > 0 && !d.Day(n).After(today.AddDate(0, 0, -1)) {
 			must++
 		}
+	}
+	if opens {
+		must++
 	}
 	return int(room/v.every) - must
 }

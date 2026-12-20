@@ -437,6 +437,11 @@ type fakeGitHub struct {
 	// asked about.
 	states  map[int]github.State
 	failing map[int]bool
+	// asking is told the number of each pull request asked about, and
+	// hold, once it is set, keeps each such ask from answering until it
+	// is closed, when they are set.
+	asking chan int
+	hold   chan struct{}
 }
 
 func (f *fakeGitHub) says(newest string, what github.Coming, err error) {
@@ -462,6 +467,15 @@ func (f *fakeGitHub) Head(context.Context, string) (string, error) {
 }
 
 func (f *fakeGitHub) State(_ context.Context, number int) (github.State, error) {
+	f.mu.Lock()
+	asking, hold := f.asking, f.hold
+	f.mu.Unlock()
+	if asking != nil {
+		asking <- number
+	}
+	if hold != nil {
+		<-hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failing[number] {
@@ -607,6 +621,36 @@ func TestGitHubSaysWhichPullRequestsConflictOrEnded(t *testing.T) {
 	if _, listed := said["pr-18"]; listed || !said["pr-20"] || said["pr-17"] || said["main"] {
 		t.Errorf("the channels say %v, want pr-20 in conflict, pr-18 gone, the rest listed and not", said)
 	}
+}
+
+// The ask about the pull requests that starts once the open ones are
+// read names only the one followed, since the builds are not read yet.
+// When the builds are read while it still runs, the pull requests they
+// add are asked about once it ends. They were left until the next look,
+// and nightly on a Mac, where the first ask was slow, the page never said
+// which conflicts, issue 339.
+func TestPullRequestsListedDuringAnAskAreAskedAboutAfterIt(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"},
+		[3]string{"pr-18", "0.3.0-pr18.2", "eighteen"})
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	gh := &fakeGitHub{pulls: cs, states: map[int]github.State{20: {Open: true, Conflict: true}, 18: {Open: true}},
+		asking: make(chan int, 8), hold: make(chan struct{})}
+	c.github = gh
+	_ = c.Follow("pr-18")
+	if n := <-gh.asking; n != 18 {
+		t.Fatalf("the first ask is about %d, want the one followed", n)
+	}
+	// The builds are read while the first ask is held.
+	waitFor(t, c, "the builds read", func(s UpdateState) bool {
+		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-20" && ch.Version != "" })
+	})
+	close(gh.hold)
+	waitFor(t, c, "20 in conflict", func(s UpdateState) bool {
+		return slices.ContainsFunc(s.Channels, func(ch UpdateChannel) bool { return ch.ID == "pr-20" && ch.Conflict })
+	})
 }
 
 // What GitHub said last of a pull request stands while it cannot be

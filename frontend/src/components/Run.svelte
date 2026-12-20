@@ -11,6 +11,7 @@
   // while the pointer is on the line, never in hover text, see No hover
   // text in CLAUDE.md.
   import type { Snippet } from "svelte";
+  import { onePress } from "../lib/press";
   import Info from "./Info.svelte";
   import Rule from "./Rule.svelte";
 
@@ -23,10 +24,9 @@
     ><span class="said">{@render children()}</span>{#if view.info}<span class="ask"><Info label="About the last run" side="left">{view.info}</Info></span>{/if}</span
   >
 {:else}
-  <!-- A double-click is two clicks, and the second would stop the run
-       the first started, issue 227. So only the first click of one
-       presses, and a press from the keyboard, whose detail is 0. -->
-  <button disabled={!view.press} onclick={(e) => e.detail < 2 && onpress()}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
+  <!-- The second click of a double click does not stop the run the
+       first started, see lib/press.ts. -->
+  <button disabled={!view.press} onclick={onePress(onpress)}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
 {/if}
 
 <style>

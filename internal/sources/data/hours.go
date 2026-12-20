@@ -83,6 +83,7 @@ func (v venue) growHours(fetch func(address string) ([]byte, error), k kind, pro
 	// still to be read.
 	done := func(partial bool, err error) (store.Series, error) {
 		s, _ := hourly(closes)
+		s.Unit = k.unit
 		s.Whole = !(partial && len(s.Values) > 0 && s.First.After(first))
 		return s, err
 	}
@@ -395,11 +396,11 @@ func (h hourMove) item(ser series, venue string, daily store.Series) store.Item 
 		moved = "fell"
 	}
 	text := fmt.Sprintf("%s %s %s on %s, from %s to %s, in the %s to %s UTC on %s. A %s this large over %s came on %s of the %d days before.",
-		ser.Name, moved, percent(math.Abs(h.change)), venue, price(h.before), price(h.after), hoursSpan(h.hours, false),
+		ser.Name, moved, percent(math.Abs(h.change)), venue, amount(h.before, ser.Unit), amount(h.after, ser.Unit), hoursSpan(h.hours, false),
 		h.at.Format("15:04"), h.at.Format("2 January 2006"), what, hoursSpan(h.hours, true), daysName(h.days), h.of)
 	if h.of < historyLeast {
 		text = fmt.Sprintf("%s %s %s on %s, from %s to %s, in the %s to %s UTC on %s.",
-			ser.Name, moved, percent(math.Abs(h.change)), venue, price(h.before), price(h.after), hoursSpan(h.hours, false),
+			ser.Name, moved, percent(math.Abs(h.change)), venue, amount(h.before, ser.Unit), amount(h.after, ser.Unit), hoursSpan(h.hours, false),
 			h.at.Format("15:04"), h.at.Format("2 January 2006"))
 	}
 	it := store.Item{

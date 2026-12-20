@@ -19,6 +19,7 @@
   import { models as known } from "../lib/downloads.svelte";
   import { sentence } from "../lib/steps";
   import Count from "./Count.svelte";
+  import { onePress } from "../lib/press";
   import Rule from "./Rule.svelte";
   import Confirm from "./Confirm.svelte";
   import Icon from "./Icon.svelte";
@@ -140,10 +141,12 @@
       <span class="end">
         {#if !model.installed}
           {#if mine}
+            <!-- Cancel stands where Download was, so the second click of
+                 a double click on Download is no press, see lib/press.ts. -->
             <button
               class="act"
               disabled={cancelling}
-              onclick={cancel}
+              onclick={onePress(() => void cancel())}
             >
               {cancelling ? "Cancelling" : "Cancel"}
               <!-- A model on its way wears the rule of work in hand along

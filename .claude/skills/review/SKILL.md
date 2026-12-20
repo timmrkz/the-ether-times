@@ -229,7 +229,9 @@ someone could be. Then:
 ## 9. The design and the code
 
 - **One thing, one primitive.** A new use goes through what exists. A
-  second copy with its own rules is a finding.
+  second copy with its own rules is a finding. So is the opposite, two
+  kinds of object with different life cycles folded into one, see
+  Keeping the architecture in the maintenance skill.
 - **In the right place,** the part that owns the idea, section 7.
 - **Correct when it fails too:** edge cases, error paths, concurrency,
   state kept twice. No swallowed error, no fallback hiding a broken
