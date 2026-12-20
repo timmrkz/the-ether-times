@@ -499,12 +499,10 @@ func TestDictateWhereTheMicrophoneIsNotAllowed(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := listenTo(t, tone(3))
 				opens := 0
-				f.listening.mic = func() microphone {
-					return &systemMicrophone{
-						state:    func() micPermission { return c.state },
-						ask:      c.ask,
-						settings: func() error { opens++; return c.settings() },
-					}
+				f.listening.permission = micSystem{
+					state:    func() micPermission { return c.state },
+					ask:      c.ask,
+					settings: func() error { opens++; return c.settings() },
 				}
 				_, err := f.Listen("report#1")
 				if err == nil || err.Error() != c.said {
@@ -518,6 +516,52 @@ func TestDictateWhereTheMicrophoneIsNotAllowed(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// The first Dictate after a start does not wait for the system's first
+// answer about the microphone, which on Tim's Mac took 2 to 3 s while
+// the next took a few ms, #342: the app asks for it as it starts, and
+// by the time Dictate is pressed it has it.
+func TestTheFirstDictateFindsTheAnswerIn(t *testing.T) {
+	// Not parallel: bubbleLog points the program's one log at this test.
+	read := bubbleLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		f := listenTo(t, tone(3))
+		var answers atomic.Int32
+		f.listening.permission = micSystem{
+			state: func() micPermission {
+				if answers.Add(1) == 1 {
+					time.Sleep(3 * time.Second) //nolint:forbidigo // synctest bubble
+				}
+				return micGranted
+			},
+			ask:      func() bool { panic("asked where the answer was yes") },
+			settings: func() error { panic("opened the settings where the answer was yes") },
+		}
+		// The app starts, and the person opens Report a Problem and
+		// presses Dictate a few seconds later.
+		f.listening.running.Go(f.listening.ready)
+		time.Sleep(5 * time.Second) //nolint:forbidigo // synctest bubble
+		if _, err := f.Listen("report#1"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+	})
+	var asked, started map[string]any
+	for _, l := range read() {
+		switch l["msg"] {
+		case "the system said whether the app may use the microphone":
+			asked = l
+		case "recording for a report":
+			started = l
+		}
+	}
+	if asked["ms"] != 3000.0 || asked["answer"] != "allowed" {
+		t.Errorf("the start logged %v, want the system's answer, allowed, in 3000 ms", asked)
+	}
+	if started["asking"] != 0.0 || started["starting"] != 0.0 {
+		t.Errorf("the first Dictate logged %v, want it started at once", started)
 	}
 }
 
