@@ -74,6 +74,33 @@ func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
 	}
 }
 
+// X refuses a post with more than one cashtag, so a post keeps its first
+// and writes every later one without its $, the same ticker named again
+// too. Money is no cashtag, and neither is a $ inside a word.
+func TestAPostKeepsOneCashtag(t *testing.T) {
+	t.Parallel()
+	x := &X{}
+	for _, c := range []struct{ text, want string }{
+		{"Fees fall on rollups.", "Fees fall on rollups."},
+		{"Binance recovered $12.61 million in $ETH and $7.9 million in $ARB.", "Binance recovered $12.61 million in $ETH and $7.9 million in ARB."},
+		{"$ONDO falls\n\nThe DAO uses $ONDO, and $eth too.", "$ONDO falls\n\nThe DAO uses ONDO, and eth too."},
+		{"($ETH/$ARB) $BRK.B", "($ETH/ARB) BRK.B"},
+		{"A$AP and US$5 for $ETH", "A$AP and US$5 for $ETH"},
+		{"$A $B $C", "$A B C"},
+	} {
+		for _, long := range []bool{true, false} {
+			if got := x.Fit(c.text, long); got != c.want {
+				t.Errorf("Fit(%q, %v) = %q, want %q", c.text, long, got, c.want)
+			}
+		}
+	}
+	// What fits once its cashtags are written plain is not cut.
+	full := "$ETH $ARB " + strings.Repeat("a", 271)
+	if !x.Fits(full, false) || x.Fit(full, false) != "$ETH ARB "+strings.Repeat("a", 271) {
+		t.Errorf("a post of 280 without its second $ fits %v and is %q", x.Fits(full, false), x.Fit(full, false))
+	}
+}
+
 // fake is X's API as its reference describes it, in memory: the posts it
 // took, a post with the same text as one before refused, and a post
 // named in lose taken with its answer lost, as a dropped connection

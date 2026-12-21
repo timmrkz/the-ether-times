@@ -22,7 +22,9 @@ type Network interface {
 	// Fits says whether text is one post as it is, and Fit cuts text to
 	// one post: short, as every post may be, or long, as the account may
 	// post when the network takes it, X Premium's or any account's long
-	// cast on Farcaster. A long post refused is posted again short.
+	// cast on Farcaster. A long post refused is posted again short. Fit
+	// also takes out what the network refuses in a post, X a second
+	// cashtag, and gives a text it gave before back as it is.
 	Fits(text string, long bool) bool
 	Fit(text string, long bool) string
 	// Cost is what posting text costs, and FindCost the most looking a
@@ -243,7 +245,9 @@ func (p *Publisher) failed(id string, i int, err error) error {
 // thread posts what is left of the thread i of the brief id on n. Once
 // n refuses a post as too long, it and the posts after it are posted
 // short, each Short written over its Text first, so the thread keeps
-// what was posted.
+// what was posted. Every post is fitted anew before it is made, after
+// it was looked for as it was asked, so a thread n stopped for a rule
+// the app has learnt since goes out by Post again.
 func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -265,8 +269,16 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 			}
 		}
 		for got == "" {
+			fitted := post
 			if short && post.Short != "" {
-				post.Text, post.Short = post.Short, ""
+				fitted.Text, fitted.Short = post.Short, ""
+			}
+			fitted.Text = n.Fit(fitted.Text, true)
+			if fitted.Short != "" {
+				fitted.Short = n.Fit(fitted.Short, false)
+			}
+			if fitted != post {
+				post = fitted
 				if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j] = post }); err != nil {
 					return err
 				}

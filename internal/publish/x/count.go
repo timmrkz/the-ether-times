@@ -60,6 +60,29 @@ func weigh(text string) int {
 	return n
 }
 
+// cashtag is a ticker X makes a link of, $ETH: a $ with a letter right
+// after it and no letter, digit or $ before it, so neither $12 million
+// nor US$ is one. It takes more than X may, a $ after a slash or before
+// a long name, which only leaves such a word without its $.
+var cashtag = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_$])(\$)[A-Za-z]`)
+
+// oneCashtag is text with its first cashtag, and every later one written
+// without its $, the same ticker again too: X refuses a post with more
+// than one, as it answered a brief's thread on 21 December 2026.
+func oneCashtag(text string) string {
+	all := cashtag.FindAllStringSubmatchIndex(text, -1)
+	if len(all) < 2 {
+		return text
+	}
+	var b strings.Builder
+	at := 0
+	for _, m := range all[1:] {
+		b.WriteString(text[at:m[2]])
+		at = m[3]
+	}
+	return b.String() + text[at:]
+}
+
 // ellipsis ends a post that was cut.
 const ellipsis = "…"
 

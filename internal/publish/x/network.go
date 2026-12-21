@@ -34,12 +34,13 @@ func Link(id string) string {
 	return "https://x.com/i/status/" + id
 }
 
-// Fits says whether text is one post as it is, for every account or,
-// long, for one that pays for long posts.
-func (x *X) Fits(text string, long bool) bool { return Count(text) <= most(long) }
+// Fits says whether text is one post with nothing cut, for every
+// account or, long, for one that pays for long posts.
+func (x *X) Fits(text string, long bool) bool { return Count(oneCashtag(text)) <= most(long) }
 
-// Fit is text cut to one post, see Fit.
-func (x *X) Fit(text string, long bool) string { return Fit(text, most(long)) }
+// Fit is text as one post X takes: with one cashtag, see oneCashtag, and
+// cut, see Fit.
+func (x *X) Fit(text string, long bool) string { return Fit(oneCashtag(text), most(long)) }
 
 // most is the most a post may weigh, long or not.
 func most(long bool) int {

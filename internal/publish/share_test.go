@@ -13,9 +13,12 @@ import (
 )
 
 // network stands in for X: it keeps every post it took, refuses a post
-// that says what one before said, and loses the answer of a post named
+// that says what one before said, finds a reply by the post it answers,
+// whatever its words, and loses the answer of a post named
 // in lose, as a dropped connection loses it. A post named in fail is
-// refused outright. A post is 280 letters, 2000 long, and with
+// refused outright, and one with a word in banned every time, which Fit
+// takes out once knows is set, as an app updated since knows a rule it
+// did not know. A post is 280 letters, 2000 long, and with
 // shortOnly a post over 280 is refused as too long, counted in tooLong.
 type network struct {
 	mu        sync.Mutex
@@ -25,6 +28,8 @@ type network struct {
 	finds     int
 	shortOnly bool
 	tooLong   int
+	banned    string
+	knows     bool
 }
 
 type netPost struct{ id, text, replyTo string }
@@ -33,6 +38,9 @@ func (n *network) Name() string                     { return store.PaidX }
 func (n *network) Title() string                    { return "X" }
 func (n *network) Fits(text string, long bool) bool { return len(text) <= netMost(long) }
 func (n *network) Fit(text string, long bool) string {
+	if n.knows {
+		text = strings.ReplaceAll(text, n.banned, "")
+	}
 	return text[:min(len(text), netMost(long))]
 }
 func (n *network) Cost(text string) int64 { return 15_000 }
@@ -57,6 +65,9 @@ func (n *network) Post(_ context.Context, text, replyTo string) (string, error) 
 		delete(n.fail, text)
 		return "", errors.New("X could not be reached")
 	}
+	if n.banned != "" && strings.Contains(text, n.banned) {
+		return "", errors.New("X says: not that word")
+	}
 	if n.shortOnly && len(text) > 280 {
 		n.tooLong++
 		return "", fmt.Errorf("X says: too long: %w", ErrTooLong)
@@ -80,7 +91,7 @@ func (n *network) Find(_ context.Context, text, replyTo string) (string, error) 
 	defer n.mu.Unlock()
 	n.finds++
 	for _, p := range n.posts {
-		if p.text == text && p.replyTo == replyTo {
+		if p.replyTo == replyTo && (replyTo != "" || p.text == text) {
 			return p.id, nil
 		}
 	}
@@ -241,6 +252,50 @@ func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
 	n2.posts = append(n2.posts, netPost{"99", first, ""})
 	if b, err := p2.Share(context.Background(), id2); err != nil || b.Threads[0].Posts[0].ID != "99" || len(n2.said()) != 4 {
 		t.Errorf("a post said already gave %v, the first post is %+v, X holds %d", err, b.Threads[0].Posts[0], len(n2.said()))
+	}
+}
+
+// A post refused for a rule of X's the app did not know goes out by Post
+// again once it does: the thread kept from Publish is fitted anew before
+// the post is made, and keeps the words posted. One the user added by
+// hand meanwhile, as a reply to the post before, is found and not posted
+// a second time.
+func TestAPostRefusedIsFittedAnewByPostAgain(t *testing.T) {
+	t.Parallel()
+	for _, byHand := range []bool{false, true} {
+		n, m := &network{banned: " to the bridge"}, &month{room: 1_000_000}
+		p, _, id := threeStories(t, n, m)
+		send(t, p, id)
+		for range 2 {
+			b, err := p.Share(context.Background(), id)
+			if err == nil || !strings.Contains(b.Threads[0].Failed, "not that word") {
+				t.Fatalf("a post refused gave %v, the thread says %q", err, b.Threads[0].Failed)
+			}
+		}
+		before := n.said()
+		if len(before) != 3 {
+			t.Fatalf("X holds %+v, want all but the last post", before)
+		}
+		n.knows = true
+		if byHand {
+			n.posts = append(n.posts, netPost{"99", "The bridge story, in my words", before[2].id})
+		}
+		b, err := p.Share(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		said := n.said()
+		if len(said) != 4 || !b.Threads[0].Posted() || b.Threads[0].Failed != "" {
+			t.Fatalf("by hand %v: X holds %+v, the thread keeps %+v", byHand, said, b.Threads[0])
+		}
+		for j, post := range b.Threads[0].Posts {
+			if post.ID != said[j].id || !byHand && post.Text != said[j].text {
+				t.Errorf("by hand %v: post %d keeps %+v and X holds %+v", byHand, j, post, said[j])
+			}
+		}
+		if last := said[3]; !byHand && last.text != "The bridge story\n\nWhat happened." {
+			t.Errorf("the last post says %q", last.text)
+		}
 	}
 }
 
