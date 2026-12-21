@@ -975,9 +975,14 @@ skill.
   compare, and no reader reads another's map. An hour with no trade is
   kept as 0. The window stays the 720 hours before the open one, so a
   gap's rarity still counts 30 days.
-- What is kept is the assets compared this time. An exchange that
-  failed keeps its hours for the next, and an asset no longer traded
-  enough on two is dropped, read whole if it comes back.
+- What is kept is the hours of the exchanges asked this time. One
+  whose call for an asset's hours failed keeps those it had for the
+  next. One not asked, since it no longer lists the asset or trades too
+  little of it, or an asset no longer traded enough on two, is dropped,
+  and read whole if it comes back.
+- The last hour kept is not asked again. Only closed hours are kept,
+  those before the open one, and asking it again would make every
+  Collect in the same hour ask all the calls it saves.
 - Kraken's second between calls still sets the read, one call an
   asset, so the gaps take as long alone. The calls to Coinbase, a
   third, leave its pace to Coinbase's own site read beside them.

@@ -45,7 +45,9 @@ store as each brief is written, read once at launch.
 Each brief's items and the stories it ran are indexed apart, a `Part`,
 and kept between runs by brief. A run joins the parts with its own
 brief, read and indexed again. A part is made again when its brief was
-written since, by a count the store keeps.
+written since, by a count the store keeps for each brief. The store
+gives the count and research decides what to remake, so nobody tells
+anybody: the reader asks.
 
 - Layers: research holds the parts and the join, `Shelf`. The store
   gives one number, `Store.Writes`. The app holds one `Shelf`.
@@ -53,7 +55,13 @@ written since, by a count the store keeps.
   `Store.Writes`.
 - Next changes: a page of another kind is a part of its own.
 - Cost: the search walks several parts instead of one map, and the
-  memory of every part, a few MB, stays while the app runs.
+  parts stay in memory while the app runs, 43 MB for 60 days of 250
+  items and none of the stories they ran in `BenchmarkShelfFor`, about
+  11 MB scaled to the 3,912 pages
+  of the user's log.
+- Kept whole instead, one archive built again when any brief changed,
+  it would save nothing: the open brief changes at every Collect and
+  every Research. So the run's own brief is always apart.
 
 ### 3. What runs together: Collect grows the archive
 
@@ -69,33 +77,44 @@ and Forget takes them out.
 - Cost: an index that removes pages, which BM25's counts make awkward,
   and a second record of what a brief holds.
 
-### 4. Who may know whom: the store says what changed
+### 4. One primitive per thing: the store's own index of each brief
 
-The store keeps, for each brief, how often it was written, and research
-keeps what it made of each brief by that count. Nobody tells anybody:
-the reader asks.
+The store already keeps an index of each brief in memory, `briefIndex`,
+made by `keepIndex` whenever a brief is written, for the counts of the
+sources and for Forget. Research's words of a brief would hang on it,
+or its pointer would be the stamp a part is kept by.
 
-- Layers: the store gives a count, research decides what to remake.
-- Crossing names: `Store.Writes`.
-- Next changes: none outside research.
-- Cost: as 2, of which it is the boundary.
+- Layers: the store would hold research's words, `stories.Terms`, a
+  layer over it, or hand out a pointer to its own state for others to
+  compare.
+- Crossing names: the index type, or a pointer that means "written
+  since" only by accident of how the store replaces it.
+- Next changes: every change to the store's index, its words already
+  cut for Forget, would move research's search with it.
+- Cost: the least memory, one index, but the store learns what research
+  needs, and the pointer is a stamp nobody promised to keep.
 
-### 5. What a test has to build: the whole archive cached
+### 5. Less work, not kept work: search less of the archive
 
-The archive of all briefs is kept whole, keyed by every brief's count,
-and built again when any changed.
+Research searches only the briefs a question can need, the last few, or
+those whose tags match the story's, and builds that small archive at
+every run.
 
-- Layers: as 4, with one archive in place of parts.
-- Cost: the open brief changes at every Collect and every Research, so
-  it is built again nearly every run, and nothing is saved.
+- Layers: none new.
+- Crossing names: none new.
+- Next changes: every story that needs an older page finds nothing,
+  which the research record chose against: research searches every
+  item the app keeps.
+- Cost: the least code, and a research that finds less, which the user
+  would see in the drafts.
 
 ## What converges
 
-- 2, 4 and 5 keep it in memory, read by research, with the store saying
-  what changed. 1 and 3 add a writer or a second record of a brief,
-  which the architecture forbids.
-- 5 shows the open brief must be apart: kept whole, it saves nothing.
-- 2 and 4 are one design, seen from the parts and from the boundary.
+- 1 and 3 add a writer of the app's folder or a second record of a
+  brief, which the architecture forbids.
+- 4 is 2's boundary drawn inside the store, and it makes the store learn
+  research's words, so the store gives a count and nothing more.
+- 5 trades what research finds for time, where 2 keeps both.
 - From 1, only the quick first run after a launch, dropped: it is a
   few hundred ms once, against a file format kept for good.
 
@@ -122,9 +141,12 @@ search by search.
 ## What follows
 
 - A Research reads one brief from disk where it read every brief twice.
-  Joining the kept parts of 60 days took 8 ms in the benchmark where
-  building them took 440 ms.
+  With the parts of 60 days kept, a run took 6.7 ms in
+  `BenchmarkShelfFor` where `BenchmarkArchiveFrom` took 339 ms, five
+  runs each in one cloud session.
 - The first Research after a launch reads every brief once, as before.
-- The parts stay in memory, about the size of the items' words.
+- The parts stay in memory while the app runs, about 11 MB today and
+  43 MB at the most the app keeps, where a run used to make 258 MB of
+  garbage and free it.
 - It was wrong if a search finds a page Forget emptied, or misses one a
   Collect added: `TestARunReadsOnlyItsOwnBrief` checks both.

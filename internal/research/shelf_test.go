@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -212,4 +213,34 @@ func TestTwoRunsShareTheShelf(t *testing.T) {
 			t.Errorf("run %d had %d pages, want %d", i, n, want.Len())
 		}
 	}
+}
+
+// A run with the parts of 60 days of 250 items kept, the most the app
+// keeps, which reads and indexes only its own brief, the newest, against
+// BenchmarkArchiveFrom's build of them all. MB-kept is what the shelf
+// holds in memory between runs.
+func BenchmarkShelfFor(b *testing.B) {
+	s := &shelfBriefs{briefs: map[string]store.Brief{}, writes: map[string]uint64{}, read: map[string]int{}}
+	for d, brief := range sixtyDays() {
+		brief.ID = fmt.Sprintf("day%02d", d)
+		s.write(brief)
+	}
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	var shelf Shelf
+	brief := s.ids[len(s.ids)-1]
+	if _, _, err := shelf.For(s, brief); err != nil {
+		b.Fatal(err)
+	}
+	var after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	kept := float64(after.HeapAlloc) - float64(before.HeapAlloc)
+	for b.Loop() {
+		if _, _, err := shelf.For(s, brief); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(kept/1e6, "MB-kept")
 }
