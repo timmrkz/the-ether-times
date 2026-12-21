@@ -67,7 +67,7 @@ func build(t *testing.T, key ed25519.PrivateKey, channel, version, url string, d
 	b := Build{
 		Channel: channel, Name: channel, Version: version, Commit: "abc1234",
 		URL: url, Size: size, SHA256: hex.EncodeToString(digest),
-		Signature: Sign(key, digest), Published: time.Now().UTC(),
+		Signature: Sign(key, digest), Published: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC),
 	}
 	b.Claim = SignClaim(key, b)
 	return b
@@ -452,7 +452,7 @@ func TestAClaimSaysWhichBuild(t *testing.T) {
 	}
 	// What the claim leaves out is only shown, never installed by.
 	c := b
-	c.Name, c.URL, c.Published = "a new title", "https://example.com/elsewhere.zip", time.Now()
+	c.Name, c.URL, c.Published = "a new title", "https://example.com/elsewhere.zip", time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
 	if err := VerifyClaim(public, c); err != nil {
 		t.Errorf("a new title or address broke the claim: %v", err)
 	}

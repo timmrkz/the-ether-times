@@ -100,7 +100,7 @@ func TestALateSecondCmdQAsksAgain(t *testing.T) {
 	l, p := newLeaving(false)
 	l.shouldQuit()
 	l.mu.Lock()
-	l.askedAt = time.Now().Add(-2 * quitAgain)
+	l.askedAt = time.Now().Add(-2 * quitAgain) //nolint:forbidigo // Quit tells a second press by the real clock
 	l.mu.Unlock()
 	l.shouldQuit()
 	if got := p.words(); len(got) != 2 || got[1] != "ask" {

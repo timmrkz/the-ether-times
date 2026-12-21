@@ -37,7 +37,7 @@ func TestAModelIsCheckedBeforeItIsLoaded(t *testing.T) {
 	if err := os.WriteFile(path, changed, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	later := time.Now().Add(2 * time.Second)
+	later := time.Now().Add(2 * time.Second) //nolint:forbidigo // the disk gives a file its time by the real clock
 	_ = os.Chtimes(path, later, later)
 	err := NewMachine(disk).checkModel(path, dir, m)
 	if err == nil {

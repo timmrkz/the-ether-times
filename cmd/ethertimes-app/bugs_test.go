@@ -805,7 +805,7 @@ func TestAReportHoldsThePictures(t *testing.T) {
 	testLog(t)
 
 	// On the real disk: the report is a zip on the Desktop, which Finder shows.
-	st, err := openStoreIn(afero.NewOsFs(), t.TempDir())
+	st, err := openStoreIn(afero.NewOsFs(), t.TempDir(), testClock)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -61,7 +61,7 @@ What the code takes from outside, so a test can drive it:
 
 | What | Handed in as | Where |
 | --- | --- | --- |
-| the time of day | `now func() time.Time` | `Open` in `internal/store/store.go`, which a test hands a clock it moves, see `internal/store/store_test.go` |
+| the time of day | `now func() time.Time` | `Open` in `internal/store/store.go`, which a test always hands a clock: one it moves, see `internal/store/store_test.go`, or `testClock` in the app's tests, stopped at ten in the morning in Berlin |
 | a wait the app sets between two things it does | a function that gives the channel the wait ends on | `after` on the updates in `cmd/ethertimes-app/updates.go`, and `idle` on the model host of `engine.Machine`, `engine/modelhost.go`, how long a model nobody holds is kept |
 | another program saying it hangs | a channel | `standin.Hangs` in `internal/standin/hangs_unix.go`, a named pipe a stand-in writes `hangs` into |
 | the two clocks of a recording, its level readings and its passes | channels | `beats` on the listening in `cmd/ethertimes-app/listen.go` |
@@ -97,9 +97,10 @@ that changed, and main runs all of them, see
 [One way to test](BUILD.md#one-way-to-test).
 
 What CI holds of the skill's rules today: golangci-lint's `forbidigo` in
-`make lint` for the clock, for a context with a deadline and for a check
-on how long something took in a Go test, ESLint in `make interface` for
-the clock in an interface test, the race detector on every Go test,
+`make lint` for the clock, for a context with a deadline, for a check
+on how long something took and for the time of day in a Go test, ESLint
+in `make interface` for the clock in an interface test, the race detector
+on every Go test,
 `internal/offdisk` for a test on the real disk, and `-timeout` from
 `UNITTIMEOUT` in `make unit`, 4m in CI, which ends a test whose signal
 never comes. What it does not hold yet, skipped tests, polls with a

@@ -638,8 +638,8 @@ func TestWalks(t *testing.T) {
 				}
 				posts := &xPosts{stopAt: stop}
 				srv := posts.server(t)
-				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
-				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
+				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: testNow.Add(time.Hour)}
 				if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 				}

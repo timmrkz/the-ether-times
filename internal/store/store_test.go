@@ -18,6 +18,12 @@ import (
 	"github.com/spf13/afero"
 )
 
+// start is when a test's clock begins.
+var start = time.Date(2026, 12, 9, 17, 0, 0, 0, time.UTC)
+
+// stopped is a clock at start, for a test the time is nothing to.
+func stopped() time.Time { return start }
+
 // A clock that says one moment until a test moves it.
 type clock struct {
 	mu sync.Mutex
@@ -29,7 +35,7 @@ func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at 
 func open(t testing.TB) (*Store, afero.Fs, *clock) {
 	t.Helper()
 	files := afero.NewMemMapFs()
-	c := &clock{at: time.Date(2026, 12, 9, 17, 0, 0, 0, time.UTC)}
+	c := &clock{at: start}
 	s, err := Open(files, "/app", c.now)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +112,7 @@ func TestANewerFileIsNotOpened(t *testing.T) {
 	if err := afero.WriteFile(files, "/app/ethertimes.json", []byte(`{"version": 99}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(files, "/app", nil); err == nil || !strings.Contains(err.Error(), "newer") {
+	if _, err := Open(files, "/app", stopped); err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Fatalf("got %v, want a refusal of the newer file", err)
 	}
 }
@@ -478,7 +484,7 @@ func TestWhatIsPaidOnceIsCountedApart(t *testing.T) {
 func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 	var d Data
 	d.fill()
-	at := time.Now()
+	at := start
 	for _, bad := range []struct{ key, value string }{
 		{"simulations", "8"},
 		{SendTime, `"25:00"`},
@@ -514,7 +520,7 @@ func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
 		"the-ether-times.com":                   "the-ether-times.com",
 		"":                                      "",
 	} {
-		if err := d.SetSetting(SubstackAddress, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+		if err := d.SetSetting(SubstackAddress, json.RawMessage(mustJSON(typed)), start); err != nil {
 			t.Fatalf("%q: %v", typed, err)
 		}
 		if got := d.Text(SubstackAddress); got != want {
@@ -539,7 +545,7 @@ func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
 		"defi-2":     "defi-2",
 		"":           "",
 	} {
-		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(typed)), start); err != nil {
 			t.Fatalf("%q: %v", typed, err)
 		}
 		if got := d.Text(FarcasterChannel); got != want {
@@ -547,7 +553,7 @@ func TestAFarcasterChannelIsKeptAsItsID(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"eth news", "/-x", "ethereum?x=1", "https://farcaster.xyz/~/channel/ethereum", strings.Repeat("a", 33)} {
-		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(bad)), time.Now()); err == nil {
+		if err := d.SetSetting(FarcasterChannel, json.RawMessage(mustJSON(bad)), start); err == nil {
 			t.Errorf("%q was kept as a channel", bad)
 		}
 	}
@@ -566,7 +572,7 @@ func TestAPlaceToPublishToIsSwitchedOnAndOff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := d.SetSetting(key, v, time.Now()); err != nil {
+		if err := d.SetSetting(key, v, start); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"sync"
 	"testing"
-	"time"
 
 	"ethertimes/internal/keys"
 	istore "ethertimes/internal/store"
@@ -37,7 +36,7 @@ func TestTheBriefIsCastOnFarcasterOnlyOnceSetUpAndSwitchedOn(t *testing.T) {
 	set := func(k string, v string) {
 		t.Helper()
 		if err := s.store.data.Update(func(d *istore.Data) error {
-			return d.SetSetting(k, json.RawMessage(v), time.Now()) //nolint:forbidigo // when the setting changed, which the test does not read
+			return d.SetSetting(k, json.RawMessage(v), testNow)
 		}); err != nil {
 			t.Fatal(err)
 		}

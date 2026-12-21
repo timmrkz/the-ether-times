@@ -95,7 +95,7 @@ func TestConnectXKeepsTheSignInAndNamesTheAccount(t *testing.T) {
 	srv := xServer(t, revoked)
 	heard := &heardKeys{}
 	s := &EtherTimes{store: memoryStore(), tell: heard}
-	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +214,7 @@ func TestTheBriefPostsOnXOnlyOnceConnected(t *testing.T) {
 	}
 	srv := xServer(t, nil)
 	s := &EtherTimes{store: memoryStore()}
-	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
 	if n := s.networks(); len(n) != 0 {
 		t.Fatalf("with X not connected the brief is posted on %v", n)
 	}
@@ -326,9 +326,9 @@ func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
 	s, kit := publishingWith(t)
 	posts := &xPosts{}
 	srv := posts.server(t)
-	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
 	s.budgets = &collect.Budgets{Store: s.store.data}
-	saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+	saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: testNow.Add(time.Hour)}
 	if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func connectedToX(t *testing.T) (*EtherTimes, *fakeKit, *xPosts) {
 func TestPublishWithNoEmailPostsOnXAlone(t *testing.T) {
 	s, kit, posts := connectedToX(t)
 	if err := s.store.data.Update(func(d *istore.Data) error {
-		return d.SetSetting(istore.PublishKit, json.RawMessage("false"), time.Now()) //nolint:forbidigo // when the setting changed, which the test does not read
+		return d.SetSetting(istore.PublishKit, json.RawMessage("false"), testNow)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +378,7 @@ func TestPublishPostsTheThreadOnceSent(t *testing.T) {
 		t.Errorf("X took %q", said)
 	}
 	var spent int64
-	s.store.data.Read(func(d *istore.Data) { spent = d.SpentIn(istore.PaidX, time.Now()) }) //nolint:forbidigo // the month the store counts in, on the real clock
+	s.store.data.Read(func(d *istore.Data) { spent = d.SpentIn(istore.PaidX, testNow) })
 	if spent < int64(len(said))*x.PostCost {
 		t.Errorf("X's month spent %d for %d posts", spent, len(said))
 	}
@@ -413,16 +413,8 @@ func TestThePreviewLinksTheThreadOnceOut(t *testing.T) {
 func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	s, _, posts := connectedToX(t)
 	// A set time on the same day in Berlin, as the window offers one: an
-	// email is dated the day it goes out, so a time past midnight would
-	// carry another date than the version seen, and Publish would refuse
-	// it, which it did on every run after 21:00 in Berlin.
-	now := time.Now().In(istore.Berlin) //nolint:forbidigo // a send time ahead of the fake Kit's real clock
-	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, istore.Berlin)
-	at := now.Add(3 * time.Hour)
-	if !at.Before(midnight) {
-		at = midnight.Add(-time.Second)
-	}
-	at = at.Truncate(time.Second)
+	// email is dated the day it goes out, so another day's is refused.
+	at := testNow.Add(3 * time.Hour)
 	p, err := s.Publish(at.Format(time.RFC3339), seen(t, s))
 	if err != nil {
 		t.Fatal(err)
@@ -535,7 +527,7 @@ func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
 	setX := func(on bool) {
 		t.Helper()
 		if err := s.store.data.Update(func(d *istore.Data) error {
-			return d.SetSetting(istore.PublishX, json.RawMessage(strconv.FormatBool(on)), time.Now()) //nolint:forbidigo // when the setting changed, which the test does not read
+			return d.SetSetting(istore.PublishX, json.RawMessage(strconv.FormatBool(on)), testNow)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -560,7 +552,7 @@ func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
 		t.Fatalf("copied, the preview names X %v and X took %q", p.Places.X, posts.said())
 	}
 	feed.mu.Lock()
-	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now() //nolint:forbidigo // the feed's post is dated by the real clock the store reads
+	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", testNow
 	feed.mu.Unlock()
 	m, err := s.MarkSent(false)
 	if err != nil || m.Missing != "" {

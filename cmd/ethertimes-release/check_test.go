@@ -34,7 +34,7 @@ func mainsRelease(t *testing.T, key ed25519.PrivateKey, zip []byte) *updates.Sou
 			b := updates.Build{
 				Channel: "main", Name: "main", Version: "0.3.0-main.abc1234", Commit: "abc1234",
 				URL: srv.URL + "/app-main.zip", Size: size, SHA256: hex.EncodeToString(digest),
-				Signature: updates.Sign(key, digest), Published: time.Now().UTC(),
+				Signature: updates.Sign(key, digest), Published: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC),
 			}
 			b.Claim = updates.SignClaim(key, b)
 			_ = json.NewEncoder(w).Encode(b)

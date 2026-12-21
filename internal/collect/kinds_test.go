@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/afero"
-
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/events"
@@ -264,15 +262,12 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 			t.Errorf("%s is recognised as %+v, %v", src.Address, got, err)
 		}
 	}
-	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st, _ := open(t)
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
 		t.Fatal(err)
 	}
-	err = st.Update(func(d *store.Data) error {
+	err := st.Update(func(d *store.Data) error {
 		d.Sources = d.Sources[1:]
 		return nil
 	})
@@ -295,13 +290,10 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 // stays removed, and a series an earlier build read, which the reader no
 // longer knows, is removed.
 func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
-	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st, _ := open(t)
 	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	old := "https://api.llama.fi/v2/historicalChainTvl/Ethereum"
-	err = st.Update(func(d *store.Data) error {
+	err := st.Update(func(d *store.Data) error {
 		d.Started = true
 		d.Sources = append(d.Sources,
 			&store.Source{ID: d.NewID(), Kind: store.KindData, Address: data.Starting()[0].Address, State: store.Removed},
@@ -344,10 +336,7 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 // it again: update to a pull request, back to main and to the pull
 // request again, issue 241. One Tim removed himself stays removed.
 func TestAStartingSourceAnOlderBuildRemovedComesBack(t *testing.T) {
-	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st, _ := open(t)
 	const tim, gap = "https://data.example/tim", "https://data.example/gap"
 	knowing := func(addresses ...string) Kinds {
 		var starting []store.Source
@@ -364,7 +353,7 @@ func TestAStartingSourceAnOlderBuildRemovedComesBack(t *testing.T) {
 	if err := AddStarting(st, newer, at); err != nil {
 		t.Fatal(err)
 	}
-	err = st.Update(func(d *store.Data) error {
+	err := st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
 			if s.Address == gap {
 				s.Cursor = "kept"
@@ -446,12 +435,9 @@ func TestAStartingSourceAnOlderBuildRemovedComesBack(t *testing.T) {
 // account an older build added a second time, as @name beside its link,
 // is read once, by the one added first.
 func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
-	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st, _ := open(t)
 	at := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
-	err = st.Update(func(d *store.Data) error {
+	err := st.Update(func(d *store.Data) error {
 		d.Started = true
 		d.Sources = append(d.Sources,
 			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@EthEconomicZone", State: store.Active, Cursor: `{"user":"7"}`},
@@ -523,11 +509,8 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 // kept twice, as its feed and as the forum, is read once.
 func TestAForumKeptAsItsFeedBecomesTheForum(t *testing.T) {
 	t.Parallel()
-	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = st.Update(func(d *store.Data) error {
+	st, _ := open(t)
+	err := st.Update(func(d *store.Data) error {
 		d.Started = true
 		d.Sources = append(d.Sources,
 			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://research.lido.fi/posts.rss", State: store.Active, Cursor: `{"etag":"a"}`},
@@ -539,7 +522,7 @@ func TestAForumKeptAsItsFeedBecomesTheForum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := AddStarting(st, Readers(http.DefaultClient), time.Now()); err != nil {
+	if err := AddStarting(st, Readers(http.DefaultClient), start); err != nil {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {

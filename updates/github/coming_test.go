@@ -192,7 +192,7 @@ func TestWithNoKeyNoBuildIsAsked(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(srv.Close)
-	expired := &Client{API: srv.URL, Repo: ours, HTTP: srv.Client(), Key: func() string { return "expired" }, Now: time.Now}
+	expired := &Client{API: srv.URL, Repo: ours, HTTP: srv.Client(), Key: func() string { return "expired" }, Now: c.Now}
 	if _, err := expired.Coming(context.Background(), built); !errors.Is(err, ErrNoKey) {
 		t.Errorf("an expired key gave %v", err)
 	}
