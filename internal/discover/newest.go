@@ -113,7 +113,8 @@ func forget(looked map[string]time.Time, now time.Time) {
 		switch {
 		case strings.HasPrefix(k, originKey("like ")) || strings.HasPrefix(k, originKey("yours ")) || strings.HasPrefix(k, originKey("built ")) || strings.HasPrefix(k, originKey("home ")):
 		case (strings.HasPrefix(k, "origin ") || strings.HasPrefix(k, "page ") || strings.HasPrefix(k, "trail ")) && now.Sub(at) > Accepted,
-			strings.HasPrefix(k, "related "):
+			strings.HasPrefix(k, "related "),
+			strings.HasPrefix(k, homeKey("")) && now.Sub(at) > HomeAgain:
 			delete(looked, k)
 		}
 	}

@@ -52,6 +52,9 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
+	// told says a fact's words state a number the story's drafts or
+	// Tim's own wording tell, see stories.Told, so the file keeps it.
+	told func(fact string) bool
 }
 
 // maxFrontier is the most links kept to read: past it the ones pick
@@ -66,6 +69,15 @@ const maxFrontier = 100
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
 	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}}
+	drafts := slices.Clone(s.Drafts)
+	if s.HandEdit != nil {
+		drafts = append(drafts, *s.HandEdit)
+	}
+	var told strings.Builder
+	for _, d := range drafts {
+		told.WriteString(d.Headline + "\n" + d.Blurb + "\n")
+	}
+	st.told = stories.Told(told.String())
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
@@ -163,10 +175,11 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 		// breakdown's own: it is read with the finding's numbers, then
 		// what the protocol is, then the page.
 		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
+		p.Profiles = store.Profiles(append(p.Profiles, l.Profiles...))
 		st.items[link] = p
 		return
 	}
-	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text}
+	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles}
 	st.given[link] = true
 	st.lead(store.Lead{Link: link, Why: "what the dashboard's own numbers say behind the finding", Step: 0})
 }
@@ -494,6 +507,9 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page, finding boo
 			web.Links = append(web.Links, l)
 		}
 	}
+	// The accounts the item's source gave it, DefiLlama's of a protocol,
+	// first.
+	web.Profiles = store.Profiles(append(slices.Clone(item.Profiles), web.Profiles...))
 	return web
 }
 

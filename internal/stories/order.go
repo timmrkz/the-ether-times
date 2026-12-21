@@ -113,8 +113,9 @@ func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
 // Better, as many as bring the brief up to least, Settings' fewest
 // stories. A story of changes to code alone is never one, nor a data
 // story or one the judge says can wait, which go to Queued by their own
-// rules, see NumbersToQueue and WaitsToQueue, since the brief is the
-// day's news. The taking in itself is review.AutoQueue.
+// rules, see NumbersToQueue and WaitsToQueue, nor one whose news is
+// past, store.Brief.Aged, since the brief is the day's news. The taking
+// in itself is review.AutoQueue.
 func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 	items := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
@@ -129,10 +130,11 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 	if in >= least {
 		return nil
 	}
+	old := b.Aged()
 	var best []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || Code(*s, items) || DataStory(*s, items) || CanWait(*s) {
+		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || CanWait(*s) {
 			continue
 		}
 		best = append(best, s)

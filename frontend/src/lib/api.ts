@@ -375,7 +375,7 @@ export const api = {
   // renamed, removed and put back, and a suggestion's check or cross
   // taken back by forgetTag.
   tags: () => call<TagsPage>("Tags"),
-  addTag: (link: string, never: boolean) => call<TagRow>("AddTag", link, never),
+  addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
   editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),
@@ -954,7 +954,10 @@ export interface TagRow {
   link: string;
   tagged: string | null;
   free: boolean;
+  // The headline of the story a suggestion came up in, and how: Posted,
+  // Mentioned, Linked or Named, see store.Met in Go. Both empty on a tag.
   from: string;
+  met: string;
 }
 
 // A site the searches leave out, and how many stories of the last run

@@ -27,14 +27,17 @@ const BriefFile = "brief.json"
 // release, an issue, an article, or a number that stands out in a
 // series, a finding. Batch 1 fills them in.
 type Item struct {
-	ID     string    `json:"id"`
-	Source int64     `json:"source"`
-	Author string    `json:"author,omitempty"`
-	At     time.Time `json:"at"`
-	URL    string    `json:"url"`
-	Title  string    `json:"title,omitempty"`
-	Text   string    `json:"text,omitempty"`
-	Links  []string  `json:"links,omitempty"`
+	ID     string `json:"id"`
+	Source int64  `json:"source"`
+	Author string `json:"author,omitempty"`
+	// Name is the author's own name for their account, as the source
+	// gave it, "Lido" for @LidoFinance, empty when it gave none.
+	Name  string    `json:"name,omitempty"`
+	At    time.Time `json:"at"`
+	URL   string    `json:"url"`
+	Title string    `json:"title,omitempty"`
+	Text  string    `json:"text,omitempty"`
+	Links []string  `json:"links,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long
@@ -122,8 +125,13 @@ type Linked struct {
 	// with the same link takes it and the link is not read again.
 	Followed bool `json:"followed,omitempty"`
 	// Links is what the page links to, for research to follow, never
-	// written: a brief keeps what a page says, not where it leads.
+	// written: a brief keeps what a page says, not where it leads, but
+	// for the accounts it links to, Profiles.
 	Links []string `json:"-"`
+	// Profiles is the accounts on X and Farcaster the page links to, or
+	// that its source gives it, kept so Tags can suggest them, see
+	// Profiles.
+	Profiles []string `json:"profiles,omitempty"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.
@@ -282,7 +290,7 @@ type Story struct {
 	// 2006-01-02, the day of the brief it was queued in, see
 	// Brief.markQueued. It goes with the story into the next brief, and
 	// is empty while it is anywhere else. After a Collect the app takes a
-	// story that waited QueuedDays in Queued back to Rejected, see
+	// story that waited FreshDays in Queued back to Rejected, see
 	// review.AutoQueue.
 	QueuedOn string `json:"queued_on,omitempty"`
 }
@@ -345,7 +353,8 @@ const (
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
 	// drop on Queued's tab, or one the app queued by itself after a
 	// Collect, ActAutoQueue, until it has waited five days, Story.QueuedOn
-	// and ActAutoUnqueue: it waits in
+	// and ActAutoUnqueue, or its news is five days old, Brief.Aged: it
+	// waits in
 	// Queued, and when the brief goes out or its day is over the next
 	// brief starts with it, see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
@@ -1073,6 +1082,53 @@ func (b *Brief) Used() map[string]bool {
 // the email is another, see brief.SendDay.
 func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
 
+// FreshDays is how many days news stays news, as Tim asked on 21
+// December 2026: after that nothing is dragged along, whoever made it
+// and whatever it is about. A story whose news began that many days
+// before the brief takes no new items, see stories.Plan, the app picks
+// none, and one in Queued goes back to Rejected after a Collect, as
+// does one that waited that many days there, see review.AutoQueue, so
+// the next brief starts without it. A finding that old is not carried,
+// see collect's carry. See Aged.
+const FreshDays = 5
+
+// Old says at is FreshDays or more days before the day of b, by their
+// dates in Berlin. A zero time is never old.
+func (b *Brief) Old(at time.Time) bool {
+	return !at.IsZero() && DateOf(b.Day()).Sub(DateOf(at)) >= FreshDays*24*time.Hour
+}
+
+// Aged is the stories of b whose news began FreshDays or more days
+// before the day of b: one of its items is that old, a post, a release,
+// a finding or an event alike, each by the time it gives, as Tim asked
+// on 21 December 2026. An item with no time says nothing, so a story of
+// Tim's own, whose links are no items, ages only in Queued.
+func (b *Brief) Aged() map[string]bool {
+	old := make(map[string]bool, len(b.Items))
+	for _, it := range b.Items {
+		if b.Old(it.At) {
+			old[it.ID] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			if old[id] {
+				out[s.ID] = true
+				break
+			}
+		}
+	}
+	return out
+}
+
+// DateOf is the date of at in Berlin, as midnight UTC, so the dates of
+// two times are always whole days of 24 hours apart.
+func DateOf(at time.Time) time.Time {
+	y, m, d := at.In(Berlin).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
 // Over says the brief's day is over at now without it having gone out:
 // now is a later day in Berlin than its latest collection. A collection
 // then starts the next brief rather than adding to it, so a brief Tim
@@ -1129,7 +1185,10 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // its day is what counts, as Tim chose on 19 December 2026 after Kit
 // refused the brief of the 17th and its stories came back the next day.
 // The same news keeps one story ID across briefs, so grouping joins the
-// new items of a queued story's news to it. Only the store writes it,
+// new items of a queued story's news to it, until its news is FreshDays
+// old, see Aged. A story whose news turns that old here is carried once
+// more, and the next Collect takes it back to Rejected, see
+// review.AutoQueue. Only the store writes it,
 // as it starts next: nothing above it knows a story came from the brief
 // before, as Tim asked on 14 December 2026, see
 // docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.

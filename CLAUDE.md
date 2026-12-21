@@ -747,10 +747,14 @@ messages, pull request text, code comments and chat replies.
   the next brief starts with it, note and drafts and all, until the
   user acts on it. After each Collect the app queues the data story
   that stands out most by itself, and the best stories that can wait a
-  day, up to five, as the user chose on 16 December 2026. A story,
-  any but one of the user's own, that waited five days in Queued
-  without going out goes back to Rejected after a Collect, and Z
-  brings it back for good, as the user asked on 18 December 2026. A story the brief did not send is still queued, or
+  day, up to five, as the user chose on 16 December 2026. A story
+  that waited five days in Queued without going out, or whose news
+  began five days before, a data story's numbers included, goes back
+  to Rejected after a Collect, whoever made or queued it, and Z brings
+  it back only until the next Collect, as the user asked on 21 December
+  2026: after five days it is gone. Such a story, in any list, takes no
+  new items, the app takes none into the brief or Queued by itself, and
+  a number that old is not carried. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the
@@ -824,6 +828,19 @@ messages, pull request text, code comments and chat replies.
   copy it has. Where the rule stops is said under Keeping the
   architecture in the maintenance skill: kinds with different life
   cycles keep some separation, as the user asked on 20 December 2026.
+- **Big work is done a bit at every Collect.** The user runs Collect
+  several times a day and research every day, so a history, a backfill,
+  a list to check or an index to build is spread over the Collects, the
+  most useful part first, from the very first Collect and never held to
+  once a day, as the user asked on 19 and 21 December 2026. A source
+  reads no more than its cut-off, `sources.Request.Most`, worked out
+  from what it usually gives once its health holds enough collections,
+  the circuit breaker of the sources. A reader that can leave work to
+  the next Collect spends no more than its room, `sources.Request.Room`,
+  which today reaches the kinds that walk a site. An answer
+  that comes only whole is read as seldom as its news allows and kept.
+  Work that runs again in the maintenance skill says how, and where the
+  rule stops. Nobody asks the user whether to batch.
 - **Plain files, no database.** Everything in the app's folder,
   `~/Library/Application Support/The Ether Times` on a Mac:
   `ethertimes.json` for the settings, the sources and the budgets, one

@@ -297,6 +297,9 @@ func FuzzLists(f *testing.F) {
 		// A page's history starts far into it, so each list is also given
 		// one that holds it at once.
 		f.Add(i, []byte(`const historical_conversion_data = [{"date": "2026-12-07", "value": {"0x00": 1e5, "0x01": 2e7, "0x02": 1e7}}, {"date": "2026-12-14", "value": {"0x00": 1e5, "0x01": 1e7, "0x02": 2e7}}];`))
+		// Blobscan's rollups are cut far before their end, so each list
+		// is also given a whole answer of them.
+		f.Add(i, []byte(`{"data":{"granularity":"day","timestamps":["2026-12-20T00:00:00Z","2026-12-19T00:00:00Z"],"series":[{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":[30000,"10"]}},{"dimension":{"type":"rollup","name":"ink"},"startTimestampIdx":0,"metrics":{"totalBlobs":[null,40000]}}]}}`))
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		l := lists[uint(which)%uint(len(lists))]

@@ -2,18 +2,23 @@ package main
 
 import (
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
 
-// Tags lists the tags Tim keeps, and suggests the authors of the posts
-// and casts of the stories in the brief, each once, none a tag has, a
-// rejected one neither. A suggestion checked is a tag, and taken back
-// is suggested again.
-func TestTagsSuggestTheAuthorsOfTheBriefsPosts(t *testing.T) {
-	s := &EtherTimes{store: memoryStore()}
+// Tags lists the tags Tim keeps, and suggests the accounts the app met
+// in the stories of the brief, each once, none a tag has, a rejected one
+// neither: the authors of their posts and casts, by their own names, the
+// accounts the posts mention, those a page linked or read links to, and
+// an X source the story names. A suggestion checked is a tag, and taken
+// back is suggested again.
+func TestTagsSuggestTheAccountsMetInTheBriefsStories(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
 	now := s.store.data.Now()
 	b, err := s.store.data.OpenBrief(now)
 	if err != nil {
@@ -21,59 +26,85 @@ func TestTagsSuggestTheAuthorsOfTheBriefsPosts(t *testing.T) {
 	}
 	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
 		b.Items = []istore.Item{
-			{ID: "p1", Kind: "post", Author: "@austingriffith", URL: "https://x.com/austingriffith/status/1"},
+			{ID: "p1", Kind: "post", Author: "@austingriffith", Name: "Austin Griffith", URL: "https://x.com/austingriffith/status/1", Text: "Shipped with @VitalikButerin's help"},
 			{ID: "p2", Kind: "post", Author: "@AustinGriffith", URL: "https://x.com/AustinGriffith/status/2"},
 			{ID: "c1", Kind: "cast", Author: "@dwr", URL: "https://farcaster.xyz/dwr/0x1"},
 			{ID: "p3", Kind: "post", Author: "@spammer", URL: "https://x.com/spammer/status/3"},
-			{ID: "a1", Kind: "article", URL: "https://blog.example.org/a"},
+			{ID: "a1", Kind: "article", URL: "https://blog.example.org/a", Title: "Stakes, in Danny Ryan's words", Linked: []istore.Linked{{URL: "https://blog.example.org/b", Profiles: []string{"https://x.com/etherealize_io"}}}},
 			{ID: "p4", Kind: "post", Author: "@outside", URL: "https://x.com/outside/status/4"},
+			{ID: "p5", Kind: "post", Author: "@waiting", URL: "https://x.com/waiting/status/5"},
 		}
 		b.Stories = []istore.Story{
-			{ID: "s1", Headline: "A wallet", Items: []string{"p1", "p2", "a1"}},
+			{ID: "s1", Headline: "Lido and Example pick a wallet", Items: []string{"p1", "p2", "a1"}, Research: &istore.Research{Trail: []istore.Read{{Link: "https://docs.example.org", Facts: 1, Profiles: []string{"https://farcaster.xyz/scaffold"}}}}},
 			{ID: "s2", Headline: "Casts", Items: []string{"c1", "p3"}},
 			{ID: "s3", Headline: "Not in the brief", Items: []string{"p4"}},
+			{ID: "s4", Headline: "Queued", Items: []string{"p5"}, State: istore.StateQueued},
 		}
 		b.Order = []string{"s1", "s2"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddTag("https://x.com/spammer", true); err != nil {
+	if _, err := s.AddTag("https://x.com/spammer", "", true); err != nil {
+		t.Fatal(err)
+	}
+	// An X source whose name the lookup gave, and one never added.
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources,
+			&istore.Source{ID: 1, Kind: istore.KindX, Address: "https://x.com/LidoFinance", State: istore.Active, Cursor: `{"user":"1","name":"Lido"}`},
+			&istore.Source{ID: 2, Kind: istore.KindX, Address: "https://x.com/blogexample", State: istore.Suggested, Cursor: `{"user":"2","name":"Example"}`},
+			&istore.Source{ID: 3, Kind: istore.KindX, Address: "https://x.com/dannyryan", State: istore.Active, Cursor: `{"user":"3","name":"Danny Ryan 🦇"}`})
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := s.Tags()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Tags) != 0 || len(page.Suggested) != 2 {
-		t.Fatalf("tags %+v, suggested %+v", page.Tags, page.Suggested)
+	var met []string
+	for _, r := range page.Suggested {
+		met = append(met, r.Met+" "+r.Name+" "+r.Link)
 	}
-	austin, dan := page.Suggested[0], page.Suggested[1]
-	if austin.X != "austingriffith" || austin.Name != "austingriffith" || austin.From != "A wallet" || austin.Link != "https://x.com/austingriffith" {
+	want := []string{
+		"Posted Austin Griffith https://x.com/austingriffith",
+		"Mentioned VitalikButerin https://x.com/VitalikButerin",
+		"Linked etherealize_io https://x.com/etherealize_io",
+		"Linked scaffold https://farcaster.xyz/scaffold",
+		"Named Lido https://x.com/LidoFinance",
+		"Named Danny Ryan 🦇 https://x.com/dannyryan",
+		"Posted dwr https://farcaster.xyz/dwr",
+		"Posted waiting https://x.com/waiting",
+	}
+	if len(page.Tags) != 0 || !slices.Equal(met, want) {
+		t.Fatalf("tags %+v, suggested\n%s\nwant\n%s", page.Tags, strings.Join(met, "\n"), strings.Join(want, "\n"))
+	}
+	austin, dan := page.Suggested[0], page.Suggested[6]
+	if austin.X != "austingriffith" || austin.From != "Lido and Example pick a wallet" {
 		t.Errorf("the first suggestion is %+v", austin)
 	}
 	if dan.Farcaster != "dwr" || dan.X != "" || dan.Link != "https://farcaster.xyz/dwr" {
 		t.Errorf("the cast's author is %+v", dan)
 	}
-	added, err := s.AddTag(austin.Link, false)
+	// Checked, as the row's check sends it: the tag keeps the account's
+	// own name the row shows, review finding 1.
+	added, err := s.AddTag(austin.Link, austin.Name, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.EditTag(added.ID, "Austin Griffith", "austingriffith", ""); err != nil {
-		t.Fatal(err)
-	}
 	page, _ = s.Tags()
-	if len(page.Tags) != 1 || page.Tags[0].Name != "Austin Griffith" || !page.Tags[0].Free || page.Tags[0].Tagged != nil || len(page.Suggested) != 1 {
+	if len(page.Tags) != 1 || page.Tags[0].Name != "Austin Griffith" || !page.Tags[0].Free || page.Tags[0].Tagged != nil || len(page.Suggested) != 7 {
 		t.Errorf("after the check: tags %+v, suggested %+v", page.Tags, page.Suggested)
 	}
 	if err := s.ForgetTag(added.ID); err != nil {
 		t.Fatal(err)
 	}
-	if page, _ = s.Tags(); len(page.Tags) != 0 || len(page.Suggested) != 2 {
+	if page, _ = s.Tags(); len(page.Tags) != 0 || len(page.Suggested) != 8 {
 		t.Errorf("taken back: tags %+v, suggested %+v", page.Tags, page.Suggested)
 	}
 	// Every act on a tag is a line of the decision log, review finding
-	// 7 of PR 361: the rejected one, the check, the name, the take back.
+	// 7 of PR 361: the rejected one, the check with its name, the take
+	// back.
 	all, err := s.store.data.Decisions().All()
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +115,7 @@ func TestTagsSuggestTheAuthorsOfTheBriefsPosts(t *testing.T) {
 			acts = append(acts, fmt.Sprintf("%t>%t", d.Before != nil, d.After != nil))
 		}
 	}
-	if got, want := strings.Join(acts, " "), "false>true false>true true>true true>false"; got != want {
+	if got, want := strings.Join(acts, " "), "false>true false>true true>false"; got != want {
 		t.Errorf("the log's tag lines, before>after, are %q, want %q", got, want)
 	}
 }

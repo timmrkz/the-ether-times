@@ -102,6 +102,10 @@ type Kind struct {
 	// once every other kind said it is not: a site's list of articles,
 	// which a blog with a feed has too, and its feed is read instead.
 	ProbeLast bool
+	// Account is the account on X or Farcaster a source of this kind
+	// reads, with its own name when the kind keeps it, and whether it is
+	// one, see Kinds.Accounts. Nil for a kind that reads no account.
+	Account func(s store.Source) (store.Account, bool)
 	// Title names a source of this kind in Sources by a name that is no
 	// link, like a dashboard's or a repository's. Nil names it by the
 	// link its name opens, see Kinds.Title.

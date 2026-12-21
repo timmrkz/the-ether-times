@@ -152,7 +152,10 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
-	Turn   int    `json:"turn"`
+	// Profiles is the accounts on X and Farcaster a page that gave a
+	// fact links to, see Profiles, kept so Tags can suggest them.
+	Profiles []string `json:"profiles,omitempty"`
+	Turn     int      `json:"turn"`
 	// Run is the run that read it, from 1, and At when, both zero for a
 	// page read before runs kept them, 17 December 2026.
 	Run int       `json:"run,omitempty"`

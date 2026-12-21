@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -208,7 +209,7 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(kept) == 0 || !slices.Equal(kept, first.Trail) || len(reading) != len(kept) || reading[0] != kept[0].Link {
+	if len(kept) == 0 || !reflect.DeepEqual(kept, first.Trail) || len(reading) != len(kept) || reading[0] != kept[0].Link {
 		t.Errorf("heard reading %q and kept %+v, the trail is %+v", reading, kept, first.Trail)
 	}
 	if i := slices.Index(steps, StepSorting); i < 1 || steps[i-1] != StepReading || i+1 >= len(steps) || steps[i+1] != StepPlanning {
@@ -892,9 +893,9 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 
 // Sorting new facts into the file answers only what changes, issue 188:
 // the facts that leave and the new ones that repeat another, old or new.
-// The facts that stay keep the words of their page's note, a repeat adds
-// its page to the fact it repeats and answers by it, and a repeat of a
-// fact that leaves, or a fact that leaves, is no repeat.
+// The facts that stay keep the words of their page's note, and a repeat
+// adds its page to the fact it repeats and answers by it, and a repeat of
+// a fact that leaves, or a fact that leaves, is no repeat.
 func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -935,6 +936,66 @@ func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	}
 	if fmt.Sprint(answers) != "map[1:[1]]" {
 		t.Errorf("the repeat answers %v, want by the fact it repeats", answers)
+	}
+}
+
+// A second Research keeps the facts behind the numbers the story's
+// drafts tell, and the facts that answer a question, whatever the model
+// drops. On 20 December 2026 the third Research on Fraxtal dropped the 8
+// facts the second had read on DefiLlama's page of the chain, so the
+// numbers the second's drafts told had no source left and were marked as
+// made up, issue 369. A fact nothing needs may still be dropped.
+func TestASecondRunKeepsTheFactsItsDraftsAndQuestionsNeed(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Drafts = []store.Draft{{Headline: "Fraxtal's DEX volume hits $18.1 million", Blurb: "Frax Swap's volume rose 1021 percent to $16.5 million."}}
+	res := store.Research{Facts: []store.Fact{
+		{ID: 24, Says: "DEX volume on Fraxtal was $18.1 million in a week", Page: "https://defillama.com/chain/Fraxtal"},
+		{ID: 25, Says: "Frax Swap volume rose 1021 % to $16.5 million", Page: "https://defillama.com/chain/Fraxtal"},
+		{ID: 26, Says: "Fraxtal runs on the OP Stack", Page: "https://docs.frax.com"},
+		{ID: 27, Says: "Abstract's fees rose", Page: "https://abs.example"},
+	}}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	res.Questions[0].Answer = []int{26}
+	m := &model{narrow: func(string) string {
+		return `{"core":"Fraxtal's transactions rose","background":"","drop":[24,25,26,27],"same":[],"sides":[],"maker":""}`
+	}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, nil, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	for _, f := range res.Facts {
+		ids = append(ids, f.ID)
+	}
+	if fmt.Sprint(ids) != "[24 25 26]" || got != (sorted{dropped: 1}) {
+		t.Errorf("the file holds facts %v, %+v, want [24 25 26] and only the fact about Abstract dropped", ids, got)
+	}
+}
+
+// A full file never loses the fact behind a number the story's drafts
+// tell, whatever the model drops: the app cuts the newest fact the file
+// does not need instead, so a redraft can still back the number. Fraxtal's
+// first Research noted 32 facts, so its file was full, issue 369.
+func TestAFullFileKeepsTheFactBehindADraftsNumber(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Drafts = []store.Draft{{Headline: "Fraxtal's DEX volume hits $18.1 million", Blurb: "Frax Swap carried most of it."}}
+	full := store.Research{}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
+	}
+	full.Facts[0].Says = "DEX volume on Fraxtal was $18.1 million in a week"
+	st := newState(&full, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: func(string) string {
+		return `{"core":"c","background":"","drop":[1],"same":[],"sides":[],"maker":""}`
+	}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Facts) != maxFacts || full.Facts[0].ID != 1 || got != (sorted{added: 0, cut: 1}) {
+		t.Errorf("a full file kept %d facts, the first %d, %+v, want %d, the one the draft tells kept and the newest cut", len(full.Facts), full.Facts[0].ID, got, maxFacts)
 	}
 }
 
@@ -1207,5 +1268,70 @@ func TestKeepPagesIsGivenEveryPageTheModelIsGiven(t *testing.T) {
 	}
 	if slices.Contains(links, "https://copy.example/fork") || slices.Contains(links, "https://gone.example/") {
 		t.Errorf("kept %v, a copy or a page that could not be read", links)
+	}
+}
+
+// A page research took a fact from keeps the accounts it links to on the
+// trail, for Tags to suggest, and a page that gave none keeps none: it
+// was not about the story, and neither are its accounts.
+func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
+	t.Parallel()
+	const one, two = "https://a.example/one", "https://b.example/two"
+	items := []store.Item{{ID: "i", Kind: "article", URL: one, Title: "A fork", At: day, Text: "A fork is coming."}}
+	s := store.Story{ID: "s", Items: []string{"i"}, Headline: "A fork is coming"}
+	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+		if strings.Contains(user, "Page: "+one) {
+			return `{"facts":[{"quote":"The fork ships on 3 March.","answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the date"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Questions: []string{"When?", "Who?"}, Now: func() time.Time { return day },
+		Read: func(_ context.Context, link string) (Page, error) {
+			if link == one {
+				return Page{Link: one, Text: "The fork ships on 3 March. It is a long page about the fork and when it ships.", Links: []string{two}, Profiles: []string{"https://x.com/forkteam"}}, nil
+			}
+			return Page{Link: link, Text: "Something else entirely, on another page.", Profiles: []string{"https://x.com/publisher"}}, nil
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := map[string][]string{}
+	for _, r := range res.Trail {
+		kept[r.Link] = r.Profiles
+	}
+	if _, ok := kept[two]; !ok {
+		t.Fatalf("the second page was not read: %+v", res.Trail)
+	}
+	if !slices.Equal(kept[one], []string{"https://x.com/forkteam"}) || kept[two] != nil {
+		t.Errorf("the trail keeps the accounts %q, want only the page with a fact's", kept)
+	}
+}
+
+// The account DefiLlama gives a protocol reaches the trail with the
+// page its numbers are read on, whether that is the finding's own page
+// or a page of its own, review finding 6.
+func TestTheAccountOfADataStorysProtocolIsKept(t *testing.T) {
+	t.Parallel()
+	const own, other = "https://defillama.com/protocol/compound-v3", "https://defillama.com/chain/Fraxtal"
+	for _, link := range []string{own, other} {
+		items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-fees/compound-v3", URL: own, Title: "Compound's fees up", At: day, Text: "Fees of Compound V3: $1.2 million, +61 %."}}
+		s := store.Story{ID: "d", Items: []string{"f"}, Headline: "Compound's fees up"}
+		numbers := func(context.Context, store.Item) (store.Linked, bool) {
+			return store.Linked{URL: link, Title: "What Compound V3 is, on DefiLlama", Text: "Compound V3 lends.", Profiles: []string{"https://x.com/Compound_xyz"}}, true
+		}
+		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+			return `{"facts":[{"quote":"Compound V3 lends.","answers":[1]}],"links":[],"note":"what it is"}`
+		}}
+		run := Run{Model: m.ask, Questions: []string{"What is it?"}, Now: func() time.Time { return day }, Numbers: numbers,
+			Read: func(_ context.Context, l string) (Page, error) { return Page{Link: l, Text: "A dashboard."}, nil }}
+		res, _, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == link })
+		if i < 0 || !slices.Equal(res.Trail[i].Profiles, []string{"https://x.com/Compound_xyz"}) {
+			t.Errorf("read on %s, the trail is %+v, want Compound's account on its page", link, res.Trail)
+		}
 	}
 }

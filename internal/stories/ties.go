@@ -122,6 +122,18 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// 147 items on 19 December 2026, issue 331. A story kept from an
 	// earlier Collect is measured by its first item too, so it does not
 	// grow by a theme of its later items every day it is kept.
+	//
+	// A story whose news began store.FreshDays before the brief is past
+	// news, store.Brief.Aged, as Tim asked on 21 December 2026, issue
+	// 368: it takes no new item and joins no story, by any tie to any of
+	// its items, and the new news starts a story of its own. Kept from
+	// day to day, the post-quantum story of 147 items still took 15 on
+	// 20 December, by ties to its later items.
+	old := b.Aged()
+	aged := make([]bool, len(units))
+	for u, s := range b.Stories {
+		aged[u] = old[s.ID]
+	}
 	apart := map[[2]int]bool{}
 	index := map[string]int{}
 	for u, s := range b.Stories {
@@ -157,12 +169,16 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 		}
 		reach := func(j int) {
 			v := unitOf[j]
-			if cluster[v] >= 0 || code[v] != code[u] || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
+			if cluster[v] >= 0 || aged[v] || code[v] != code[u] || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
 				return
 			}
 			take(v)
 		}
 		take(u)
+		if aged[u] {
+			clusters = append(clusters, members)
+			continue
+		}
 		if meant != nil {
 			for j := range n {
 				// Two events are two things that happened, see ties.

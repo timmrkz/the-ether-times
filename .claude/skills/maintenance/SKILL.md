@@ -1,6 +1,6 @@
 ---
 name: maintenance
-description: How to keep a code base easy to change and stop chasing the same problems in any project. Evidence before work, root causes, problems that come back, issues and triage, fixes that leave fewer issues, keeping the architecture. Read it before opening, picking, triaging or closing an issue, before a second fix of one symptom, and before adding a part, a copy or a new home for state.
+description: How to keep a code base easy to change and stop chasing the same problems in any project. Evidence before work, root causes, problems that come back, issues and triage, fixes that leave fewer issues, keeping the architecture, and big work done a bit at each run. Read it before opening, picking, triaging or closing an issue, before a second fix of one symptom, before adding a part, a copy or a new home for state, and before writing work a process runs again and again, a fetch, a backfill or an index.
 ---
 
 # Maintenance
@@ -209,7 +209,56 @@ with a linked list of every change for the user to check.
   before.** Mark each finding new, grew, shrank or gone, check the map,
   and open only the few issues that help most.
 
-## 9. Rules that hold
+## 9. Work that runs again
+
+A product that runs its work again and again, a collection several
+times a day, a sync, a job at every start, has time on its side. What
+is big is done a bit at each run, never all at once.
+
+- **Big work is spread over the runs.** A history, a backfill, a long
+  list to check, an index to build: each run does the part that fits in
+  its room, and the next run carries on where it stopped. The most
+  useful part comes first, the newest or the biggest, so the work pays
+  from the first run.
+- **From the first run, at every run.** A part waits for no quiet
+  moment, no turn of the day and no full set. Where the product runs
+  several times a day, a part goes at each run, not once a day. Work
+  rationed to take weeks, where the runs could finish it in a day, is
+  as wrong as work done all at once.
+- **The room is worked out, never a number of its own:** from how long
+  a run usually takes, how much a source usually gives and what the
+  machine offers, so it grows and shrinks with them. A fixed count is a
+  guess that is wrong on the next machine. A cap on how much of an
+  outside answer is read is no room but a safety bound, and stays, see
+  the security skill.
+- **Every run has a circuit breaker.** No part of a run reads, pays or
+  takes far more than it usually does. On a burst it keeps the most
+  useful part, leaves the rest, and the next run goes on as usual. A
+  breaker that trips says so in the log, with what it left.
+- **Progress is kept,** so a stop, a failure or a restart carries on
+  rather than starts over. A part that failed goes last at the next
+  run, so it never holds the rest back, and one that keeps failing or
+  brings nothing new is not asked again at every run.
+- **What is kept is added to, not built again.** A result made from
+  everything so far, a list, an index, a sum, grows by what each run
+  brings. Built again from scratch at each run, it costs more every day
+  the product lives.
+- **Whole at once only where the goal needs it whole:** an answer that
+  comes in one piece, a ranking of everything one run found, a file of
+  no use until it is complete. Even then it is read as seldom as its
+  news allows and kept, a download resumes after a break, and the code
+  says why at the place it is done.
+- **One way to batch.** The room, the breaker and the kept progress are
+  one primitive every kind of work goes through, section 8, not a scheme
+  per source.
+- **A slow first run is the sign.** "It takes a while the first time",
+  a first run minutes longer than the next, a whole history fetched
+  before anything shows: each is a design to change, not a cost to
+  accept.
+- **It needs no asking.** Batching is the default design. The user is
+  asked only where the goal itself is in question.
+
+## 10. Rules that hold
 
 - **A rule lives where the gate reads it:** the checklist that decides
   ready, the work's template, or best, a check. One kept in a memory, a
@@ -219,7 +268,7 @@ with a linked list of every change for the user to check.
 - **Numbers hold better than qualities.** Agents keep a 30-word limit and
   drift on "short".
 
-## 10. Where other advice says otherwise
+## 11. Where other advice says otherwise
 
 | Common advice | Why not | Instead |
 | --- | --- | --- |
@@ -230,6 +279,8 @@ with a linked list of every change for the user to check.
 | priority by a home-made questionnaire | reworded every round | an established scheme, section 5 |
 | track tasks in a file in the repository | every change conflicts on it | the issue tracker, section 5 |
 | refactor later, ship now | later is mostly never | clean up in the same change, section 7 |
+| fetch the whole history first, then keep it current | the first run holds everything up, and one failure starts it over | a bit at each run, the newest first, section 9 |
+| a batch job once a day | a product that runs all day waits a day for nothing | a part at every run, from the first, section 9 |
 
 ## Before saying done
 
@@ -239,3 +290,5 @@ with a linked list of every change for the user to check.
 4. Nothing it added is a second home for a rule or for state.
 5. It leaves fewer open issues than it found, and nothing behind.
 6. The docs, drawings and architecture still say what the code does.
+7. Work that runs again does a bit at each run, within its room and its
+   breaker, and keeps what it did.

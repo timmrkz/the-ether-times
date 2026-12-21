@@ -137,6 +137,13 @@ export function taggedSaid(at: string | null): string {
   return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/Berlin" });
 }
 
+// Where a suggestion came up, as its row on Tags says it: how, and in
+// which story, "Mentioned in Aztec's Alpha goes live".
+export function metSaid(r: TagRow): string {
+  if (!r.from) return "";
+  return r.met ? `${r.met} in ${r.from}` : r.from;
+}
+
 // A tag's handle on X and on Farcaster, as a row and the menu say them.
 export const handleSaid = (h: string) => (h ? `@${h}` : "—");
 

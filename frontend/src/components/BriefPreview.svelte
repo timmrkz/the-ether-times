@@ -244,7 +244,7 @@
     if (!frame || !mail) return;
     const known = tagOf(tags.kept, handle);
     const onX = /^https:\/\/x\.com\//.test(link);
-    const tag: TagRow = known ?? { id: 0, name: `@${handle}`, x: onX ? handle : "", farcaster: onX ? "" : handle, handle, link, tagged: null, free: false, from: "" };
+    const tag: TagRow = known ?? { id: 0, name: `@${handle}`, x: onX ? handle : "", farcaster: onX ? "" : handle, handle, link, tagged: null, free: false, from: "", met: "" };
     const story = today.readOnly ? "" : (preview.now?.tags?.find((t) => handleKey(t.handle) === handleKey(handle))?.story ?? "");
     const box = mail.getBoundingClientRect();
     const at = frame.getBoundingClientRect();

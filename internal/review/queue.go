@@ -19,16 +19,11 @@ type Queued struct {
 	Brief   []string
 }
 
-// QueuedDays is how many days a story waits in Queued at most: a story
-// that went in that many days before the day of the brief, and did not
-// go out in a brief, goes back to Rejected, as Tim asked on 18
-// December 2026.
-const QueuedDays = 5
-
 // AutoQueue is what the app does to Queued by itself after a Collect,
 // as Tim chose on 16 December 2026. First it takes back to Rejected
-// each story that waited QueuedDays in Queued, ActAutoUnqueue, so the
-// queue holds what is still news and makes room for a better story.
+// each story that waited store.FreshDays in Queued, or whose news began
+// that long before, see waited, ActAutoUnqueue, so the queue holds what
+// is still news and makes room for a better story.
 // Then it queues the data story that
 // stands out most, stories.NumbersToQueue, and the stories that can
 // wait the judge scored highest, as many as fill Queued up to its five,
@@ -63,7 +58,7 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 		return q, err
 	}
 	app := queuedByApp(&b, all)
-	for _, id := range waited(&b, all) {
+	for _, id := range waited(&b) {
 		if err := r.autoMove(brief, id, store.ActAutoUnqueue, ""); err != nil {
 			return q, err
 		}
@@ -173,37 +168,24 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
 	return out
 }
 
-// waited is the stories of b that went into Queued QueuedDays or more
-// days before the day of b, store.Story.QueuedOn, in the order of their
-// IDs. A story of Tim's own stays, since he wrote it and Remove is what
-// takes it away, and so does one he brought back with Z after the app
-// took it to Rejected, as he chose on 16 December 2026: the log, all,
-// names that undo, and no redo since.
-func waited(b *store.Brief, all []store.Decision) []string {
-	today, err := time.Parse(time.DateOnly, b.Day().Format(time.DateOnly))
-	if err != nil {
-		return nil
-	}
-	unqueued := map[int64]string{}
-	kept := map[string]bool{}
-	for _, d := range all {
-		switch d.Act {
-		case store.ActAutoUnqueue:
-			unqueued[d.Seq] = d.Story
-		case store.ActUndo, store.ActRedo:
-			if id, ok := unqueued[d.Undoes]; ok {
-				kept[id] = d.Act == store.ActUndo
-			}
-		}
-	}
+// waited is the stories of b in Queued the app takes back to Rejected,
+// in the order of their IDs: one that went into Queued store.FreshDays
+// or more days before the day of b, store.Story.QueuedOn, and one whose
+// news began that long before, store.Brief.Aged. None stays, whoever
+// queued or wrote it and however often Z brought it back, as Tim asked
+// on 21 December 2026: after five days it is gone, and news that is
+// still news is found again.
+func waited(b *store.Brief) []string {
+	today := store.DateOf(b.Day())
+	aged := b.Aged()
 	var out []string
 	for _, s := range b.Stories {
-		if s.State != store.StateQueued || s.Own() || kept[s.ID] {
+		if s.State != store.StateQueued {
 			continue
 		}
-		// Both are dates alone, so a day is always 24 hours between them.
+		// A date alone, so a day is always 24 hours from the next.
 		on, err := time.Parse(time.DateOnly, s.QueuedOn)
-		if err == nil && today.Sub(on) >= QueuedDays*24*time.Hour {
+		if err == nil && today.Sub(on) >= store.FreshDays*24*time.Hour || aged[s.ID] {
 			out = append(out, s.ID)
 		}
 	}

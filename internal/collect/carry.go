@@ -13,7 +13,8 @@ import (
 // store.Carried briefs, the one it came in first. One of a place a
 // brief held, in the store.Carried briefs before the one it came in or
 // since, is no news: it was shown once, at the foot, see
-// stories.byNumbers, and does not come back. See
+// stories.byNumbers, and does not come back, and nor does one whose
+// numbers are store.FreshDays old, store.Brief.Old. See
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 //
 // A brief is only made once the one before it went out or its day was
@@ -69,7 +70,9 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 		for _, it := range b.Items {
 			// A finding of a brief long gone has had its words taken out,
 			// see store.Forget, and is nothing to offer again.
-			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] {
+			// Nor is one store.FreshDays old, as Tim asked on 21 December
+			// 2026, whichever brief it came in.
+			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] && !open.Old(it.At) {
 				done[it.ID] = true
 				offered = append(offered, it)
 			}

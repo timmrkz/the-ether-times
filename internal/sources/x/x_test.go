@@ -130,7 +130,7 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 	if !strings.HasPrefix(long.Text, "A long post that X cut short in its text field") {
 		t.Errorf("text %q: want the whole long post", long.Text)
 	}
-	if out.URL != "https://x.com/example_client/status/1866000000000000003" || out.Author != "@example_client" || out.Kind != "post" || out.Source != 9 {
+	if out.URL != "https://x.com/example_client/status/1866000000000000003" || out.Author != "@example_client" || out.Name != "Example Client" || out.Kind != "post" || out.Source != 9 {
 		t.Errorf("item %+v", out)
 	}
 	if len(out.Links) != 1 || out.Links[0] != "https://github.com/example/client/releases/tag/v2.4.0" {
@@ -151,7 +151,9 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 		!strings.Contains(q.Get("tweet.fields"), "in_reply_to_user_id") || q.Has("expansions") {
 		t.Errorf("asked %s", a.asked[1].URL)
 	}
-	if res.Cursor != `{"user":"1491234567890123456","since":"1866000000000000003"}` {
+	// The account's own name came with the lookup, and is kept with its
+	// user ID, so the next read's posts carry it too.
+	if res.Cursor != `{"user":"1491234567890123456","name":"Example Client","since":"1866000000000000003"}` {
 		t.Errorf("cursor %s", res.Cursor)
 	}
 }
@@ -310,9 +312,12 @@ func FuzzParsePosts(f *testing.F) {
 func FuzzParseUser(f *testing.F) {
 	f.Add(fixture(f, "user.json"))
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		id, err := ParseUser(doc)
+		id, name, err := ParseUser(doc)
 		if err == nil && !number.MatchString(id) {
 			t.Fatalf("user ID %q", id)
+		}
+		if name != store.AccountName(name) || utf8.RuneCountInString(name) > store.MaxTagName {
+			t.Fatalf("name %q is not one plain line of at most %d letters", name, store.MaxTagName)
 		}
 	})
 }

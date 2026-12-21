@@ -17,12 +17,13 @@ import (
 // A finding no brief ran and Tim did not reject is offered again in the
 // briefs after it, in store.Carried briefs at most, and one a brief ran
 // or Tim rejected is not, see
-// docs/decisions/2026-12-12-stories-told-by-numbers.md.
+// docs/decisions/2026-12-12-stories-told-by-numbers.md. Nor is one whose
+// numbers are store.FreshDays old, as Tim asked on 21 December 2026.
 func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	st, c := open(t)
 	series := &store.Series{Unit: "usd", First: start.AddDate(0, 0, -2), Values: []float64{1, 2, 3}}
-	finding := func(id string) store.Item {
-		return store.Item{ID: id, Kind: "finding", URL: "https://defillama.com/" + id, Title: id, At: start.AddDate(0, 0, -1), Series: series}
+	finding := func(id string, days int) store.Item {
+		return store.Item{ID: id, Kind: "finding", URL: "https://defillama.com/" + id, Title: id, At: start.AddDate(0, 0, -days), Series: series}
 	}
 	asked := 0
 	once := reader(func(context.Context, sources.Request) (sources.Result, error) {
@@ -30,7 +31,8 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		if asked > 1 {
 			return sources.Result{Unchanged: true}, nil
 		}
-		return sources.Result{Items: []store.Item{finding("waits"), finding("ran"), finding("rejected"),
+		// Brief n is n-1 days after start, so late is n+2 days old in it.
+		return sources.Result{Items: []store.Item{finding("waits", 0), finding("ran", 0), finding("rejected", 0), finding("late", 3),
 			{ID: "news", Kind: "post", URL: "https://example.org/news", At: start}}}, nil
 	})
 	add(t, st, store.KindData, "series")
@@ -81,18 +83,22 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	}
 
 	first := collect()
-	if got := ids(first); len(got) != 4 {
+	if got := ids(first); len(got) != 5 {
 		t.Fatalf("the first brief has %v", got)
 	}
 	// A second collection into the same brief offers nothing twice.
-	if got := ids(collect()); len(got) != 4 {
+	if got := ids(collect()); len(got) != 5 {
 		t.Fatalf("a second collection into the brief makes it %v", got)
 	}
 	send(first)
 	for n := 2; n <= store.Carried; n++ {
 		b := collect()
-		if got := ids(b); !slices.Equal(got, []string{"waits"}) {
-			t.Fatalf("brief %d has %v, want the finding no brief ran", n, got)
+		want := []string{"waits"}
+		if n+2 < store.FreshDays {
+			want = append(want, "late")
+		}
+		if got := ids(b); !slices.Equal(got, want) {
+			t.Fatalf("brief %d has %v, want %v", n, got, want)
 		}
 		send(b)
 	}
@@ -106,8 +112,8 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range counts {
-		if c.Items != 4 {
-			t.Errorf("Sources counts %d items of the series, want the 4 it gave", c.Items)
+		if c.Items != 5 {
+			t.Errorf("Sources counts %d items of the series, want the 5 it gave", c.Items)
 		}
 	}
 }

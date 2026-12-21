@@ -99,7 +99,7 @@ func TestAChannelsCastsOfTheWindow(t *testing.T) {
 	if len(post.Linked) != 0 {
 		t.Errorf("an embed Neynar read nothing of gives linked %+v", post.Linked)
 	}
-	if post.Author != "@vitalik.eth" || post.Kind != "cast" || post.Source != 5 || post.Text != "New post on lowering the cost of running a node." {
+	if post.Author != "@vitalik.eth" || post.Name != "Vitalik Buterin" || post.Kind != "cast" || post.Source != 5 || post.Text != "New post on lowering the cost of running a node." {
 		t.Errorf("cast %+v", post)
 	}
 	q := a.asked[0].URL

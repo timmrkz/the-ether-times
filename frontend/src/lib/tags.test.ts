@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { edited, findTags, firstTag, offered, offeredIn, profileLink, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { edited, findTags, firstTag, metSaid, offered, offeredIn, profileLink, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
 
@@ -14,6 +14,7 @@ const row = (id: number, name: string, x: string, farcaster: string, free = true
   tagged: null,
   free,
   from: "",
+  met: "",
 });
 
 const tags = [
@@ -127,5 +128,14 @@ describe("the tags of a brief", () => {
     expect(staysOut(dan, queued)).toBe(false);
     const sent = taggingOf(today({}, "2026-12-21"), "a");
     expect(staysOut(dan, sent)).toBe(false);
+  });
+});
+
+describe("a suggestion", () => {
+  it("says how it came up and in which story", () => {
+    const r = { ...row(0, "Lido", "LidoFinance", ""), from: "Lido stakes more", met: "Named" };
+    expect(metSaid(r)).toBe("Named in Lido stakes more");
+    expect(metSaid({ ...r, met: "" })).toBe("Lido stakes more");
+    expect(metSaid({ ...r, from: "", met: "" })).toBe("");
   });
 });

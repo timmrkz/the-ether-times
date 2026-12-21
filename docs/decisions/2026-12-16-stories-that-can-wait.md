@@ -162,7 +162,7 @@ data stories already take, with no design of its own:
   briefs, is never queued by itself again.
 - One nobody touched goes back to Rejected after a week of briefs,
   `auto_unqueue`, as a data story does. Since 18 December 2026 every
-  story in Queued does after five days, see `review.QueuedDays`.
+  story in Queued does after five days, see `store.FreshDays`.
 
 What follows:
 

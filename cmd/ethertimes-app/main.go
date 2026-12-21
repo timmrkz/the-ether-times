@@ -121,7 +121,8 @@ func main() {
 	// where the stories of the briefs started, and only sites on the
 	// internet, since the links come from other people's posts, see
 	// finding.go. The collection moves the sources on by their yield
-	// through the same finder.
+	// through the same finder, and adds the free homes of the biggest
+	// makers on Ethereum, see discover.Finder.Field.
 	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets, BuiltIn: discover.BuiltIn}
 	// The run asks the language model the Editor asks, when there is
 	// one as it starts, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
@@ -133,6 +134,7 @@ func main() {
 	// collect.Looker.
 	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(10 * time.Second)}}.Look
 	svc.collecting.ager = finder
+	svc.collecting.fielder = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
 	svc.review = &review.Review{Store: st.data}

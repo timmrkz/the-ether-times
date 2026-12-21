@@ -1,0 +1,175 @@
+{
+ "protocols": [
+  {
+   "category": "Lending",
+   "chains": [
+    "Ethereum",
+    "Base",
+    "Arbitrum",
+    "Plasma",
+    "Monad",
+    "Avalanche",
+    "BSC",
+    "X Layer",
+    "Polygon",
+    "Gnosis",
+    "OP Mainnet",
+    "Mantle",
+    "MegaETH",
+    "Linea",
+    "Celo",
+    "Sonic",
+    "Scroll",
+    "ZKsync Era",
+    "Metis",
+    "Soneium",
+    "Fantom"
+   ],
+   "name": "Aave V3",
+   "url": "https://aave.com",
+   "tvl": 12305858130.330017,
+   "parentProtocol": "parent#aave",
+   "chainTvls": {
+    "Ethereum-borrowed": {
+     "tvl": 7358522730.256034,
+     "tvlPrevDay": 7492547616.667929,
+     "tvlPrevWeek": 7439003055.994839,
+     "tvlPrevMonth": 8874154644.558598
+    },
+    "Ethereum": {
+     "tvl": 10478407220.200352,
+     "tvlPrevDay": 10887927237.526577,
+     "tvlPrevWeek": 10704760882.144981,
+     "tvlPrevMonth": 12638174912.339441
+    },
+    "Arbitrum": {
+     "tvl": 354553199.9875131,
+     "tvlPrevDay": 371176374.46200913,
+     "tvlPrevWeek": 348270846.7854798,
+     "tvlPrevMonth": 381892242.64675355
+    }
+   }
+  },
+  {
+   "category": "Lending",
+   "chains": [
+    "Ethereum",
+    "Polygon",
+    "Avalanche"
+   ],
+   "name": "Aave V2",
+   "url": "https://aave.com",
+   "tvl": 71233584.9839221,
+   "parentProtocol": "parent#aave",
+   "chainTvls": {
+    "Ethereum-borrowed": {
+     "tvl": 12388566.433479479,
+     "tvlPrevDay": 11965842.454926128,
+     "tvlPrevWeek": 12461878.793453598,
+     "tvlPrevMonth": 14157535.56499239
+    },
+    "Ethereum": {
+     "tvl": 55491368.861250475,
+     "tvlPrevDay": 56344096.606752716,
+     "tvlPrevWeek": 55944508.919656344,
+     "tvlPrevMonth": 63544875.27249104
+    }
+   }
+  },
+  {
+   "category": "Liquid Staking",
+   "chains": [
+    "Ethereum",
+    "Solana",
+    "Terra Classic",
+    "Moonriver",
+    "Moonbeam"
+   ],
+   "name": "Lido Liquid Staking",
+   "url": "https://lido.fi/",
+   "tvl": 14337015588.425028,
+   "parentProtocol": "parent#lido",
+   "chainTvls": {
+    "Ethereum": {
+     "tvl": 14334036658.238945,
+     "tvlPrevDay": 14954040366.177689,
+     "tvlPrevWeek": 14188992771.694212,
+     "tvlPrevMonth": 15821948987.240805
+    }
+   }
+  },
+  {
+   "category": "CDP",
+   "chains": [
+    "Ethereum"
+   ],
+   "name": "Sky Lending",
+   "url": "https://app.sky.money/",
+   "tvl": 4336072217.593694,
+   "parentProtocol": "parent#maker",
+   "chainTvls": {
+    "Ethereum": {
+     "tvl": 4336072217.593694,
+     "tvlPrevDay": 4421989971.668437,
+     "tvlPrevWeek": 3997602622.435103,
+     "tvlPrevMonth": 2307628762.003984
+    }
+   }
+  },
+  {
+   "category": "Dexs",
+   "chains": [
+    "BSC",
+    "Arbitrum",
+    "Ethereum",
+    "Aptos",
+    "Base",
+    "opBNB",
+    "Robinhood Chain",
+    "ZKsync Era",
+    "Linea",
+    "Monad",
+    "Polygon zkEVM"
+   ],
+   "name": "PancakeSwap AMM",
+   "url": "https://pancakeswap.finance/",
+   "tvl": 1003487738.807548,
+   "parentProtocol": "parent#pancakeswap",
+   "chainTvls": {
+    "Arbitrum": {
+     "tvl": 2054344.9047146898,
+     "tvlPrevDay": 2109779.669710164,
+     "tvlPrevWeek": 1765510.8104012937,
+     "tvlPrevMonth": 511778.08138913935
+    },
+    "Ethereum": {
+     "tvl": 1441445.3136502916,
+     "tvlPrevDay": 1758721.1281922173,
+     "tvlPrevWeek": 1130628.0248972762,
+     "tvlPrevMonth": 1342388.4461408877
+    }
+   }
+  }
+ ],
+ "parentProtocols": [
+  {
+   "id": "parent#aave",
+   "name": "Aave",
+   "url": "https://aave.com",
+   "twitter": "aave",
+   "github": [
+    "aave",
+    "aave-dao"
+   ]
+  },
+  {
+   "id": "parent#maker",
+   "name": "Sky",
+   "url": "https://sky.money/",
+   "twitter": "SkyEcosystem",
+   "github": [
+    "makerdao"
+   ]
+  }
+ ]
+}
