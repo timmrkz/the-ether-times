@@ -52,7 +52,7 @@ const answerMost = 4 << 20
 
 // looked is how many of the account's latest casts are looked through
 // for one whose answer was lost. It was made moments before, or when
-// Post again is pressed after a failure.
+// Post the rest is pressed after a failure.
 const looked = 25
 
 // Farcaster is Neynar's API in the name of the account whose signer the

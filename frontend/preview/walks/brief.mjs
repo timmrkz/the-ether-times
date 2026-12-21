@@ -4,7 +4,7 @@
 // into, the split button sends a test to the test tag only, and with
 // turned over to Publish by its icon it asks first, sends once and is never
 // offered again. With X connected, stood in for, the thread X stopped
-// says so in the head of the preview and Post again posts the rest. The next collection opens the next brief, and the
+// says so in the head of the preview and Post the rest posts what is missing. The next collection opens the next brief, and the
 // arrows beside the date go back to the one that went out, read only,
 // and forward again. See The walks in docs/TESTING.md.
 //
@@ -582,7 +582,7 @@ try {
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
 
-  say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post again, as Tim chose on 17 December 2026");
+  say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post the rest, alone, since Post again sounded like the whole brief once more");
   await until(() => / · X stopped at 2 of 6$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   expect(
     await page.evaluate(() => {
@@ -594,8 +594,8 @@ try {
   await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 6. X says: X is over capacity."));
   await page.locator(".toast .close").first().click();
   expect(
-    await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post again" && !document.querySelector(".pane .head .flip")),
-    "Publish does not offer Post again alone, with no icon half",
+    await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest" && !document.querySelector(".pane .head .flip")),
+    "Publish does not offer Post the rest alone, with no icon half",
   );
 
   say("The status opens a panel over the email, the email not moving: the posts that went, the one X stopped at with why, and how many wait, and Escape closes it");
@@ -623,7 +623,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post again says Posting in the frame it is pressed, posts the rest, and the head goes back to the time alone, Publish to Sent");
+  say("Post the rest says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent");
   const frames = await page.evaluate(
     () =>
       new Promise((done) => {
@@ -637,7 +637,7 @@ try {
         requestAnimationFrame(tick);
       }),
   );
-  expect(frames.every((f) => f === "Posting"), `after Post again the button said ${frames.join(", ")}`);
+  expect(frames.every((f) => f === "Posting"), `after Post the rest the button said ${frames.join(", ")}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");

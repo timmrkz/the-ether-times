@@ -593,11 +593,11 @@
      for the screen reader, as Tim asked on 15 December 2026: a clock
      for Queue, for later, as Mail's Remind Me has it, eject for Reject,
      the bin for Remove and the check for Done. Draft keeps its word, since
-     its icon stands beside it at every width, as Tim chose on 22 December
-     2026. The line is where the longest words of every act no longer fit, Remove,
-     Researching and Polishing with Draft's icon at once, with the cross
-     and the room round them, about 521 px, so the head never changes
-     while work runs, see the walk of Today. No button gives up its width to the others. */
+     its icon stands beside it at every width. The line is where the
+     longest words of every act no longer fit, Remove, Researching and
+     Polishing with Draft's icon at once, with the cross and the room
+     round them, about 521 px, so the head never changes while work runs,
+     see the walk of Today. No button gives up its width to the others. */
   .head > button {
     flex: none;
   }

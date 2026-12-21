@@ -46,7 +46,7 @@
 
   let asking = $state<Preview | null>(null);
   let reading = $state(false);
-  // The account on X a thread is posted as, read as Post again asks
+  // The account on X a thread is posted as, read as Post the rest asks
   // before a thread's first post, so its box names who posts it.
   let xAccount = $state("");
 
@@ -70,13 +70,13 @@
   const noPlace = $derived(noEmail && !social);
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
   // The brief's thread on X once the email went out, while a post of it
-  // is not out, so Publish offers Post again in its place, and says
+  // is not out, so Publish offers Post the rest in its place, and says
   // Posting with its rule filling post by post, as the mockup "When X
   // stops" draws it.
   const thread = $derived(gone ? preview.thread : null);
   // A thread none of whose posts is out yet, a brief sent at a set time,
-  // was never named in the box Publish asked in, so Post again asks
-  // first, as everything that goes out in Tim's name does. Post again
+  // was never named in the box Publish asked in, so Post the rest asks
+  // first, as everything that goes out in Tim's name does. Post the rest
   // posts every thread left, so the box names them all.
   let askingPost = $state(false);
   const left = $derived((preview.now?.threads ?? []).filter((t) => t.posts.some((p) => !p.posted)));
@@ -152,7 +152,7 @@
     <!-- What is left of the brief's thread on X, posted where it
          stopped, or the thread of a brief scheduled, never posted by
          itself. -->
-    <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post again"}</button>
+    <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post the rest"}</button>
   {:else if testing}
     <button disabled={preview.testing || !t?.brief} onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button>
   {:else if gone && t?.brief}
@@ -207,7 +207,7 @@
       {#if social && scheduled}
         <!-- Only Send now posts by itself, as Tim chose on 18 December
              2026: nothing runs on a timer. -->
-        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} for Post again.</p>
+        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} for Post the rest.</p>
       {/if}
     {/if}
     {#if checks.failed.length > 0}
