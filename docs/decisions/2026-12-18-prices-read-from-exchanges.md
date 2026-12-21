@@ -842,3 +842,117 @@ reasoned from the code, not timed. On a day every asset trades $1M on
 Kraken, it asks Kraken for 44 assets where it asked for 37, about 45 s
 where it was about 38 s, reasoned the same way. It runs beside the
 other sources, as before.
+
+## Later: ETH against bitcoin
+
+Built on 20 December 2026, as the user asked on 18 December, "The ETH
+BTC pair is also super interesting".
+
+- Each exchange trades the pair: Coinbase `ETH-BTC`, back to 2016,
+  Kraken `ETH/BTC`, which it takes for its own `ETH/XBT` and answers
+  under the name asked, and Binance `ETHBTC`, checked from the cloud on
+  20 December 2026. Kraken refuses `ETH/XBT` by that name.
+- ETH closed at 0.0421 bitcoin at most in the two years to 17 December
+  2026 on Coinbase, on 24 August 2025, and rose 10 % on 19 August 2026,
+  from 0.02963 to 0.03250, a rise in a day seen about once a year.
+
+### Five simulations
+
+1. **A kind of its own, cross, read by the same code, its unit from
+   the kind.** The read, the hours, the fill and the rules stay one, as
+   for the coins off their peg below, and a build that knows no kind
+   cross drops the place from its map. A copy of `readPrices` for it
+   would drift from the first.
+2. **A place of the kind price on every exchange, its unit by its
+   product.** One kind fewer, but the unit is parsed from the name of
+   the product, and a build without that parsing, moving between
+   builds on Updates, reads ETH/BTC as an asset in dollars: it asks
+   Kraken for `ETH-BTC/USD` and Binance for `ETH-BTCUSDT`, which fail
+   their whole tickers, and tells ETH's moves against bitcoin in
+   dollars.
+3. **Worked out from ETH's and BTC's dollar closes.** No new product,
+   but BTC is no asset of Ethereum's, so its history would be kept for
+   this alone, and the ratio of two closes differs from the traded pair
+   in a thin hour.
+4. **From DefiLlama's daily prices.** One source and one call, but no
+   hours and none of the exchanges the user asked for.
+5. **Coinbase alone.** The longest history and the fewest calls, but a
+   move the three exchanges show is one story anyway, and one exchange
+   down would hide it.
+
+### What converges
+
+- (1): `crosses` in `prices.go` lists the products against bitcoin,
+  `ETH-BTC` named ETH/BTC, places of the kind cross added to every
+  exchange's map after its assets. `exchangeKinds` gives each exchange
+  its kinds, the cross the exchange's own with the unit `PriceBTC`,
+  said "0.03250 BTC". `krakenPair`, `binanceSymbol` and each exchange's page
+  name a pair by both its sides, and the tickers of Kraken and Binance
+  give a cross its open like any asset's.
+- The same product on every exchange is one story, `price:eth-btc`,
+  apart from ETH's in dollars, `price:eth-usd`.
+- A gap between exchanges is in dollars, so a cross is no gap's asset.
+- Dropped: (2), which an older build reads in dollars, (3), a ratio
+  no exchange traded, (4), no hours, and (5), one exchange.
+
+## Later: a coin off its peg
+
+Built on 20 December 2026, as the user asked on 18 December, "let's
+also get an issue for stablecoin DPEGs".
+
+- A coin held at a dollar hardly moves, so no move of it clears the
+  5 % a move needs, and a break from its peg was never told. What is
+  news is its distance from the dollar, rare by its own history.
+- Coinbase trades USDT, USDS and USD1 against the dollar, Kraken those,
+  USDC, DAI, PYUSD, RLUSD and USDe, checked on 20 December 2026.
+  Binance trades every coin against USDT, itself held at a dollar.
+- USDT closed at $1.0078 on Coinbase on 12 March 2023, as dollars ran
+  from USDC, which had lost its peg, farther over its dollar than on any
+  day of the year before. In the year to 19 December 2026 no hour of it
+  closed 0.4 % off.
+- No exchange of the three trades stETH against ETH: Coinbase's cbETH
+  against ETH grows by design. So staked ETH is left for later.
+
+### Five simulations
+
+1. **The rules of prices, a move of the coin.** Nothing new, but a coin
+   that drifts 1 % off over a week and stays there is told once, on the
+   day of its move, and never as off.
+2. **DefiLlama's price of each stablecoin.** One call for all of them,
+   but one price an hour at most, from its own sources, and none of the
+   exchanges the user asked for.
+3. **A place of its own kind, peg, read as an asset is, told by its
+   distance from the dollar.** The days, the hours and the fill stay
+   one, and the rule is a few lines beside the moves'.
+4. **Distance against a fixed bar, 1 % off.** Plain, but a coin that
+   often trades 1 % off, as a young one does, is told every day, and
+   one that never leaves a tenth of a cent is told only once it is far
+   gone.
+5. **Binance too, each coin against USDT.** More venues, but a close
+   there is two pegs at once, and when USDT is the one off, every coin
+   seems off with it.
+
+### What converges
+
+- (3), in `pegs.go`: the coins DefiLlama counts as held at the dollar
+  with $500 million or more on Ethereum, `pegSupply`, each a place of
+  the kind peg on Coinbase and Kraken where the exchange trades it
+  against the dollar within 20 % of a dollar, `pegPlaces`, named as its
+  issuer writes it, USDe. A coin already on the map stays however far
+  off it trades, since that is the news. Without DefiLlama's list the
+  exchange still maps its assets and keeps the coins it had. Its days
+  and hours are kept and read as an asset's.
+- A close 0.5 % or more from the dollar, `pegLeast`, the farthest of
+  its day, stands by how rare it is in the year before, as an hour's
+  move does: the powers of ten of one in how many days a close came as
+  far off the same way, so the first in a year stands 2.56 and clears
+  the bar of prices. An hour is counted against the closes of the days
+  while they cover more of the year than the hours, since Kraken gives
+  a month of hours and keeps a year of them only after a year. With
+  fewer than 90 days of either, its distance alone counts and nothing
+  is told. One day off is one item, by its days or its hours, until it
+  is twice as far off, when it is told again. It is said to the
+  hundredth of a cent, $1.0078, in what research reads of it too.
+- A coin is one story on every exchange, `price:usdt-usd`, and no gap.
+- Dropped: (1), which never says off, (2), no exchange, (4), a bar
+  that fits no coin, and (5), two pegs at once.

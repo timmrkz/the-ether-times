@@ -71,7 +71,8 @@ func TestBinanceIsReadLikeTheOtherExchanges(t *testing.T) {
 			t.Errorf("Binance's read asked %s", address)
 		}
 	}
-	if len(res.Map.Places) != 40 {
+	// 40 assets against USDT, and ETH against bitcoin.
+	if len(res.Map.Places) != 41 {
 		t.Errorf("Binance lists %d of Ethereum's assets", len(res.Map.Places))
 	}
 	res, asked, _ = readSeen(t, a, binance, before, res.Map, nil)

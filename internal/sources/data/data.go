@@ -69,10 +69,19 @@ const (
 	Price = "price"
 	// GB is an amount of data in gigabytes.
 	GB = "gb"
+	// MGas is the gas a chain processes a second, in millions.
+	MGas = "mgas"
 	// PriceUSDT is a price in Tether's USDT, a coin held at a dollar, of
 	// one unit of an asset, as Binance trades it, so a text says the
 	// price as the exchange's chart shows it.
 	PriceUSDT = "price-usdt"
+	// PriceBTC is a price in bitcoin, of one unit of an asset, as ETH
+	// against BTC is traded.
+	PriceBTC = "price-btc"
+	// PricePeg is a price in dollars of a coin held at a dollar, said to
+	// the hundredth of a cent, $1.0078, so a close a fraction of a cent
+	// off never reads $1.01 or $1.00.
+	PricePeg = "price-peg"
 )
 
 // A kind of place is how a place of it is read: the address of its
