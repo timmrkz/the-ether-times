@@ -264,6 +264,12 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 		return res, err
 	}
 	res.Names = len(field)
+	// A maker research left a question open on is asked first, the
+	// biggest of them first, since its own page is where the answer
+	// most often is, see gapMakers.
+	if briefs, err := f.briefs(now); err == nil {
+		field = gapsFirst(field, gapMakers(kept(briefs, now)))
+	}
 	var ask []Actor
 	asked := map[string]bool{}
 	for _, a := range field {
@@ -395,4 +401,35 @@ func (f *Finder) homesOf(ctx context.Context, a Actor) (out []home, done bool) {
 		out = append(out, home{Source: *src, worth: worth})
 	}
 	return out, true
+}
+
+// gapsFirst is field with the names of makers, by makerKey, first, each
+// part in the order it had.
+func gapsFirst(field []Actor, makers map[string]bool) []Actor {
+	if len(makers) == 0 {
+		return field
+	}
+	var first, rest []Actor
+	for _, a := range field {
+		if makes(a, makers) {
+			first = append(first, a)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	return append(first, rest...)
+}
+
+// makes says a name of the field is one of makers: its own name, a name
+// it starts with, like Lido for Lido Liquid Staking, or the name its
+// domain spells, like sky for sky.money.
+func makes(a Actor, makers map[string]bool) bool {
+	name := makerKey(a.Name)
+	for m := range makers {
+		if name == m || strings.HasPrefix(name, m+" ") {
+			return true
+		}
+	}
+	label, _, _ := strings.Cut(domainOf(a.Site), ".")
+	return label != "" && makers[label]
 }

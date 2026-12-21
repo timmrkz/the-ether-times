@@ -29,6 +29,10 @@ const (
 	// the stories searched, its Maker, see
 	// docs/decisions/2026-12-14-the-homes-of-those-who-make-the-news.md.
 	SearchHome SearchWay = "home"
+	// SearchGap asks for a page that answers a question research on a
+	// story could not, its Words, From the story's headline, as Tim
+	// asked on 21 December 2026, so research feeds the sources.
+	SearchGap SearchWay = "gap"
 )
 
 // MaxSearchWords is how long a search the user adds may be, in runes,

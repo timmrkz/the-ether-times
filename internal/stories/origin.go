@@ -37,6 +37,11 @@ var PageKinds = []string{
 	"announcement", "repository", "dashboard",
 }
 
+// NoPage is the kind of a question no page would answer: an opinion,
+// a guess at the future or a question too vague to search for, which
+// GapAsk may answer and nothing is searched for.
+const NoPage = "no page"
+
 // openingMost is the most letters of an opening, Exa's own limit on
 // a query, exa.MaxQuery.
 const openingMost = 300
@@ -57,6 +62,33 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 	`Then write the first two sentences of that page as its maker would open it, in their own voice, with the names, versions and numbers the posts give, ` +
 	`such as "Today we are releasing Lodestar v1.30, which adds ..." for release notes. Never write as a reporter, never say "announced" or "reportedly". ` +
 	`Answer with JSON.`
+
+// gapSchema is the answer to GapAsk, which may say no page would answer.
+var gapSchema = `{"type":"object","additionalProperties":false,"required":["maker","kind","opening"],"properties":{` +
+	`"maker":{"type":"string","maxLength":120},` +
+	`"kind":{"enum":` + quoted(append(slices.Clone(PageKinds), NoPage)) + `},` +
+	`"opening":{"type":"string","maxLength":` + fmt.Sprint(openingMost) + `}}}`
+
+// gapSystem says what the gap question asks: the page that would answer
+// a question research could not, in that page's own voice.
+const gapSystem = `Research on an Ethereum story could not answer a question. ` +
+	`Say who would publish the answer: the team, project, company or person whose own page would state it, by its name, or leave it empty rather than guess. ` +
+	`Say what kind of page would state it. A number over time is a dashboard. ` +
+	`When no page would state it, because it asks for an opinion, a guess at the future or is too vague, say "` + NoPage + `" and leave the opening empty. ` +
+	`Otherwise write the first two sentences of that page as its maker would open it, in their own voice, with the names and numbers the question gives. ` +
+	`Never write as a reporter. Answer with JSON.`
+
+// GapAsk is the question that writes the opening of the page that would
+// answer question, which research on the story headline, about core,
+// could not.
+func GapAsk(question, headline, core string) Ask {
+	user := "The story: " + cut(headline, 300) + "\n"
+	if core != "" {
+		user += "What research found: " + cut(core, 600) + "\n"
+	}
+	user += "\nThe question no page answered: " + cut(question, 400)
+	return Ask{System: gapSystem, User: user, Schema: gapSchema, MaxTokens: 200}
+}
 
 // OpeningAsk is the question that writes the opening of s from its
 // items, as the judge reads them.
@@ -80,7 +112,8 @@ func LikeAsk(name string, titles []string) Ask {
 	return Ask{System: openingSystem, User: user.String(), Schema: openingSchema, MaxTokens: 200}
 }
 
-// ParseOpening reads the model's answer to OpeningAsk or LikeAsk.
+// ParseOpening reads the model's answer to OpeningAsk, LikeAsk or
+// GapAsk, only the last of which may say NoPage.
 func ParseOpening(answer string) (Opening, error) {
 	var v struct {
 		Maker   *string `json:"maker"`
@@ -94,6 +127,9 @@ func ParseOpening(answer string) (Opening, error) {
 		return Opening{}, errors.New("it left out the maker, the kind or the opening")
 	}
 	o := Opening{Maker: cut(*v.Maker, 120), Kind: oneLine(*v.Kind), Lines: cut(*v.Opening, openingMost)}
+	if o.Kind == NoPage {
+		return Opening{Kind: NoPage}, nil
+	}
 	if !slices.Contains(PageKinds, o.Kind) {
 		return Opening{}, errors.New("it named a kind of page there is not")
 	}
