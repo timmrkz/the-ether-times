@@ -77,7 +77,7 @@ func readClock(t *testing.T, a *apis, st site, now func() time.Time, m *store.Ma
 	a.mu.Lock()
 	before := len(a.asked)
 	a.mu.Unlock()
-	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Seen: seen, Room: room}
+	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Seen: seen, Room: sources.NewRoom(room, now)}
 	res, err := r.Read(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -836,7 +836,7 @@ func BenchmarkAnUpToDateRead(b *testing.B) {
 			c.Transport = to{a.Server}
 			r := Reader{Client: c, Now: func() time.Time { return at }, Rand: rand.New(rand.NewPCG(1, 1)),
 				Wait: func(ctx context.Context, d time.Duration) error { return ctx.Err() }}
-			req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Room: room}
+			req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Room: sources.NewRoom(room, r.Now)}
 			res, err := r.Read(context.Background(), req)
 			if err != nil {
 				b.Fatal(err)
@@ -1108,7 +1108,7 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 			r := Reader{Client: sources.Client(), Now: func() time.Time { return tc.at }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
 			r.Client.Transport = to{a.Server}
 			since := time.Date(2026, 8, 18, 12, 0, 0, 0, time.UTC)
-			got, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: tc.st.Address}, Since: since, Map: res.Map, Briefs: 3, Room: plenty})
+			got, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: tc.st.Address}, Since: since, Map: res.Map, Briefs: 3, Room: sources.NewRoom(plenty, r.Now)})
 			if err != nil {
 				t.Fatal(err)
 			}

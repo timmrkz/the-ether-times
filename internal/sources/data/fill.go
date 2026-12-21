@@ -11,12 +11,13 @@ import (
 // An exchange's history is read a little at each collection, the newest
 // first, as the user asked on 19 December 2026, "everything should fill
 // gradually": a collection asks only as many calls of a venue as fit in
-// the time the slowest source on another host takes, its room, so a
-// first read never holds a collection up. What keeps an asset up to
-// date, the days and hours since the last collection, is asked first,
-// and the rest of the room goes to what is missing, see venue.plan and
-// the decision record 2026-12-18-prices-read-from-exchanges.md, Later:
-// history read a little at a time.
+// the time the slowest source on another host has to take, its room, see
+// sources.Room, so a first read never holds a collection up. What keeps
+// an asset up to date, the days and hours since the last collection, is
+// asked first, and the rest of the room goes to what is missing, see
+// venue.plan and the decision record
+// 2026-12-18-prices-read-from-exchanges.md, Later: history read a little
+// at a time.
 
 // fill is the calls one asset of a venue may make at a collection beyond
 // those that keep it up to date: back into its daily closes, and into

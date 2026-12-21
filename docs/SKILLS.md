@@ -67,7 +67,7 @@ or the doc of its part.
 | a decision record | `docs/decisions/`, see its README |
 | a test that reads the docs | `internal/naming` |
 | the unused-code check without the tests | `make lint`, see [No code nothing calls](BUILD.md#no-code-nothing-calls) |
-| work that runs again, and the room of a run | Collect, which the user runs several times a day: `sources.Request.Room`, worked out by `rooms` in `internal/collect/collect.go` for the kinds that walk a site, and the exchanges' history filled within it, `venue.plan` in `internal/sources/data/fill.go` |
+| work that runs again, and the room of a run | Collect, which the user runs several times a day: `sources.Room`, handed to every reader, its length worked out by `rooms` in `internal/collect/collect.go`, with the exchanges' history and the links left over read within it, `venue.plan` in `internal/sources/data/fill.go` and `followLate` in `internal/collect/follow.go` |
 | a circuit breaker on every run | each source's cut-off, `sources.Request.Most`, worked out from its own usual count in `internal/collect/usual.go` once its health holds enough collections, the kind `data` aside, and the month's budget of each paid API |
 
 ## The pull-requests skill in this project

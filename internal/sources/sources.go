@@ -74,13 +74,12 @@ type Request struct {
 	// this, the newest, and sets Result.More when the source had more.
 	// The collection keeps no more than this of any reader's items.
 	Most int
-	// Room is, for a kind that walks a site, how long it may take
+	// Room is how long the reader may go on with work that can wait
 	// without the collection waiting longer for it: how long the slowest
-	// source on another host usually takes to read, less what the other
+	// source on another host usually has to take, less what the other
 	// sources on its host take. A reader that can leave some of its work
-	// to the collections after spends no more than that on it. 0 when
-	// there is none.
-	Room time.Duration
+	// to the collections after does it in here.
+	Room *Room
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.

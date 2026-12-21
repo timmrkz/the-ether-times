@@ -175,7 +175,7 @@ func TestACoinOffItsPegIsTold(t *testing.T) {
 		c := sources.Client()
 		c.Transport = to{a.Server}
 		r := Reader{Client: c, Now: func() time.Time { return at }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
-		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address}, Since: since, Map: m, Briefs: 3, Seen: seen, Room: plenty})
+		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address}, Since: since, Map: m, Briefs: 3, Seen: seen, Room: sources.NewRoom(plenty, r.Now)})
 		if err != nil {
 			t.Fatal(err)
 		}
