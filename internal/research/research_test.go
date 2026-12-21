@@ -291,6 +291,9 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://www.Blog.example/a/?utm_source=x&id=2#top": "https://blog.example/a?id=2",
 		"http://x.com/v/status/1?s=20":                      "https://x.com/v/status/1",
+		"https://x.com/v/status/1/photo/2":                  "https://x.com/v/status/1",
+		"https://twitter.com/v/status/1/video/1":            "https://twitter.com/v/status/1",
+		"https://x.com/v/photo/1":                           "https://x.com/v/photo/1",
 		"https://example.org/":                              "https://example.org/",
 		"mailto:a@example.org":                              "",
 		"https://user:pw@example.org/":                      "",
@@ -1112,7 +1115,8 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 // A button that shares a page, or a stock photo, is never a lead: of
 // 676 pages research read from 16 to 19 December 2026, 42 were such and
 // none gave a fact, issue 345. A channel on t.me, a post on X and a
-// page that names a share are still read.
+// page that names a share are still read. Neither is a page to sign up
+// or log in, or a link with a referral code, issue 395.
 func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 	t.Parallel()
 	for _, link := range []string{
@@ -1126,6 +1130,9 @@ func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 		"https://pixabay.com/photos/ethereum-1234/",
 		"https://cdn.pixabay.com/photo/2021/ethereum.jpg",
 		"https://www.reddit.com/submit?url=a",
+		"https://www.weex.com/en/register?vipCode=basecampm",
+		"https://weex.com/login",
+		"https://exchange.example/trade?referralCode=abc",
 	} {
 		if !shareLink(clean(link)) {
 			t.Errorf("%s is read", link)
@@ -1137,6 +1144,8 @@ func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 		"https://blog.example/share-of-staking",
 		"https://www.reddit.com/r/ethereum/comments/1",
 		"https://facebook.com/ethereumproject",
+		"https://docs.example/how-to-register-a-validator",
+		"https://ens.domains/register/guide",
 	} {
 		if shareLink(clean(link)) {
 			t.Errorf("%s is never read", link)
