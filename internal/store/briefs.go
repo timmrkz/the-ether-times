@@ -262,7 +262,7 @@ type Story struct {
 	// 2006-01-02, the day of the brief it was queued in, see
 	// Brief.markQueued. It goes with the story into the next brief, and
 	// is empty while it is anywhere else. After a Collect the app takes a
-	// story that waited QueuedDays in Queued back to Rejected, see
+	// story that waited FreshDays in Queued back to Rejected, see
 	// review.AutoQueue.
 	QueuedOn string `json:"queued_on,omitempty"`
 }
@@ -325,7 +325,8 @@ const (
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
 	// drop on Queued's tab, or one the app queued by itself after a
 	// Collect, ActAutoQueue, until it has waited five days, Story.QueuedOn
-	// and ActAutoUnqueue: it waits in
+	// and ActAutoUnqueue, or its news is five days old, Brief.Aged: it
+	// waits in
 	// Queued, and when the brief goes out or its day is over the next
 	// brief starts with it, see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
@@ -1040,6 +1041,54 @@ func (b *Brief) Used() map[string]bool {
 // its day stays, and a newer brief never has an earlier day. The day of
 // the email is another, see brief.SendDay.
 func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
+
+// FreshDays is how many days news stays news, as Tim asked on 21
+// December 2026: after that nothing is dragged along. A story whose
+// news began that many days before the brief takes no new items, see
+// stories.Plan, and one in Queued goes back to Rejected after a
+// Collect, as does one that waited that many days there, see
+// review.AutoQueue. See Aged.
+const FreshDays = 5
+
+// Aged is the stories of b whose news began FreshDays or more days
+// before the day of b, by their dates in Berlin, so a day is a day
+// whatever the hour. A story's news began with the first of its items
+// somebody told: a post, a cast, an article, a release. A finding and
+// an event are dated by the day their numbers or what happened are
+// about, and a finding comes back by a rule of its own, Carried, so
+// they count for nothing here, and nor does an item with no time. A
+// story of Tim's own is never aged: he wrote it, and Remove takes it
+// away.
+func (b *Brief) Aged() map[string]bool {
+	out := map[string]bool{}
+	if b.Window.To.IsZero() {
+		return out
+	}
+	date := func(t time.Time) time.Time {
+		y, m, d := t.In(Berlin).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	at := make(map[string]time.Time, len(b.Items))
+	for _, it := range b.Items {
+		if it.Kind != "finding" && it.Kind != "event" && !it.At.IsZero() {
+			at[it.ID] = it.At
+		}
+	}
+	// Both are dates alone, in UTC, so a day is always 24 hours.
+	today := date(b.Window.To)
+	for _, s := range b.Stories {
+		if s.Own() {
+			continue
+		}
+		for _, id := range s.Items {
+			if t, ok := at[id]; ok && today.Sub(date(t)) >= FreshDays*24*time.Hour {
+				out[s.ID] = true
+				break
+			}
+		}
+	}
+	return out
+}
 
 // Over says the brief's day is over at now without it having gone out:
 // now is a later day in Berlin than its latest collection. A collection

@@ -333,3 +333,47 @@ func TestEachPairsMeaningIsAskedOnce(t *testing.T) {
 		}
 	}
 }
+
+// A story whose first item is store.FreshDays days older than the
+// brief's day takes no new item, by any tie to any of its items, and
+// joins no story: the new news starts a story of its own, as Tim asked
+// on 21 December 2026, issue 368. A day younger, it still takes it, and
+// so does a story of Tim's own.
+func TestAStoryFiveDaysOldTakesNoNewItems(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		story string
+		days  int
+		takes bool
+	}{
+		{"five days old", "s", store.FreshDays, false},
+		{"four days old", "s", store.FreshDays - 1, true},
+		{"Tim's own", store.OwnPrefix + "s", store.FreshDays, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			old := item("old", "https://old.example/1", "", "One")
+			old.At = day.AddDate(0, 0, -tc.days)
+			later := item("later", "https://later.example/2", "", "Two", "https://forum.example/t/call/1")
+			later.At = day.Add(-time.Hour)
+			fresh := item("fresh", "https://fresh.example/3", "", "Three", "https://forum.example/t/call/1")
+			other := item("other", "https://other.example/4", "", "Four", "https://forum.example/t/call/1")
+			other.At = day.Add(time.Minute)
+			br := &store.Brief{
+				Window: store.Window{From: day.Add(-24 * time.Hour), To: day.Add(time.Hour)},
+				Items:  []store.Item{old, later, fresh, other},
+				// A second story ties to it too, and is never joined into it.
+				Stories: []store.Story{{ID: tc.story, Items: []string{"old", "later"}}, {ID: "t", Items: []string{"other"}}},
+			}
+			planned(br, nil)
+			took := slices.Contains(br.Stories[0].Items, "fresh")
+			if took != tc.takes || len(br.Stories[0].Items) == 4 && !tc.takes {
+				t.Errorf("stories %+v, want fresh taken %v", br.Stories, tc.takes)
+			}
+			if !tc.takes && (len(br.Stories) != 2 || !slices.Equal(br.Stories[1].Items, []string{"other", "fresh"})) {
+				t.Errorf("stories %+v, want fresh with other in a story apart from the old one", br.Stories)
+			}
+		})
+	}
+}

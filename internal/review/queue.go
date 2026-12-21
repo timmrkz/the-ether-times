@@ -22,8 +22,8 @@ type Queued struct {
 // QueuedDays is how many days a story waits in Queued at most: a story
 // that went in that many days before the day of the brief, and did not
 // go out in a brief, goes back to Rejected, as Tim asked on 18
-// December 2026.
-const QueuedDays = 5
+// December 2026. It is store.FreshDays, the days news stays news.
+const QueuedDays = store.FreshDays
 
 // AutoQueue is what the app does to Queued by itself after a Collect,
 // as Tim chose on 16 December 2026. First it takes back to Rejected
@@ -174,11 +174,12 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
 }
 
 // waited is the stories of b that went into Queued QueuedDays or more
-// days before the day of b, store.Story.QueuedOn, in the order of their
-// IDs. A story of Tim's own stays, since he wrote it and Remove is what
-// takes it away, and so does one he brought back with Z after the app
-// took it to Rejected, as he chose on 16 December 2026: the log, all,
-// names that undo, and no redo since.
+// days before the day of b, store.Story.QueuedOn, or whose news began
+// that long before, store.Brief.Aged, as Tim asked on 21 December 2026,
+// issue 368, in the order of their IDs. A story of Tim's own stays,
+// since he wrote it and Remove is what takes it away, and so does one
+// he brought back with Z after the app took it to Rejected, as he chose
+// on 16 December 2026: the log, all, names that undo, and no redo since.
 func waited(b *store.Brief, all []store.Decision) []string {
 	today, err := time.Parse(time.DateOnly, b.Day().Format(time.DateOnly))
 	if err != nil {
@@ -196,6 +197,7 @@ func waited(b *store.Brief, all []store.Decision) []string {
 			}
 		}
 	}
+	old := b.Aged()
 	var out []string
 	for _, s := range b.Stories {
 		if s.State != store.StateQueued || s.Own() || kept[s.ID] {
@@ -203,7 +205,7 @@ func waited(b *store.Brief, all []store.Decision) []string {
 		}
 		// Both are dates alone, so a day is always 24 hours between them.
 		on, err := time.Parse(time.DateOnly, s.QueuedOn)
-		if err == nil && today.Sub(on) >= QueuedDays*24*time.Hour {
+		if err == nil && today.Sub(on) >= QueuedDays*24*time.Hour || old[s.ID] {
 			out = append(out, s.ID)
 		}
 	}

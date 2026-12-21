@@ -128,6 +128,20 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   is a story of 15 and Bitcoin's quantum news one of 18. From 0.75 on,
   Coinbase's tokenized ETFs and Hegotá's accounts still chained into one
   story of 59. With no themes, a theme stands nowhere at all.
+- **Past news takes nothing.** A story kept from day to day still grew
+  by ties to its later items: the post-quantum story of 147 items took
+  15 more on 20 December 2026, 10 by the same news at 0.81 to 0.88 and
+  5 by EIP numbers and words. The user asked on 21 December
+  that after five days nothing is dragged along. So a story whose news
+  began `store.FreshDays` before the brief, `store.Brief.Aged`, takes no
+  new item and joins no story, and its ties lead nowhere: the new news
+  starts a story of its own. A finding and an event are dated by what
+  they are about, so they do not count for when news began, and a
+  story of the user's own never ages. Replayed on the brief of 20
+  December, with the cosines its log names at 23:32, the story takes
+  none of the 15, which go to stories of their own or join others. A
+  limit worked out from a story's size was the first idea, and the
+  user's five days are simpler and say the same everywhere.
 - **Every run, the same answer.** Grouping runs on every collection
   over all of the day's items, not only the new ones, since a new item
   can tie two stories together. Grouping the same items again changes
