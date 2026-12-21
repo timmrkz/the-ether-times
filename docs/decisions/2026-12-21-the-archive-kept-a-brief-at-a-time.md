@@ -57,8 +57,7 @@ anybody: the reader asks.
 - Cost: the search walks several parts instead of one map, and the
   parts stay in memory while the app runs, 43 MB for 60 days of 250
   items and none of the stories they ran in `BenchmarkShelfFor`, about
-  11 MB scaled to the 3,912 pages
-  of the user's log.
+  11 MB scaled to the 3,912 pages of the user's log.
 - Kept whole instead, one archive built again when any brief changed,
   it would save nothing: the open brief changes at every Collect and
   every Research. So the run's own brief is always apart.
