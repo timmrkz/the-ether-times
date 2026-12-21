@@ -892,9 +892,9 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 
 // Sorting new facts into the file answers only what changes, issue 188:
 // the facts that leave and the new ones that repeat another, old or new.
-// The facts that stay keep the words of their page's note, a repeat adds
-// its page to the fact it repeats and answers by it, and a repeat of a
-// fact that leaves, or a fact that leaves, is no repeat.
+// The facts that stay keep the words of their page's note, and a repeat
+// adds its page to the fact it repeats and answers by it, and a repeat of
+// a fact that leaves, or a fact that leaves, is no repeat.
 func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -935,6 +935,66 @@ func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	}
 	if fmt.Sprint(answers) != "map[1:[1]]" {
 		t.Errorf("the repeat answers %v, want by the fact it repeats", answers)
+	}
+}
+
+// A second Research keeps the facts behind the numbers the story's
+// drafts tell, and the facts that answer a question, whatever the model
+// drops. On 20 December 2026 the third Research on Fraxtal dropped the 8
+// facts the second had read on DefiLlama's page of the chain, so the
+// numbers the second's drafts told had no source left and were marked as
+// made up, issue 369. A fact nothing needs may still be dropped.
+func TestASecondRunKeepsTheFactsItsDraftsAndQuestionsNeed(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Drafts = []store.Draft{{Headline: "Fraxtal's DEX volume hits $18.1 million", Blurb: "Frax Swap's volume rose 1021 percent to $16.5 million."}}
+	res := store.Research{Facts: []store.Fact{
+		{ID: 24, Says: "DEX volume on Fraxtal was $18.1 million in a week", Page: "https://defillama.com/chain/Fraxtal"},
+		{ID: 25, Says: "Frax Swap volume rose 1021 % to $16.5 million", Page: "https://defillama.com/chain/Fraxtal"},
+		{ID: 26, Says: "Fraxtal runs on the OP Stack", Page: "https://docs.frax.com"},
+		{ID: 27, Says: "Abstract's fees rose", Page: "https://abs.example"},
+	}}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	res.Questions[0].Answer = []int{26}
+	m := &model{narrow: func(string) string {
+		return `{"core":"Fraxtal's transactions rose","background":"","drop":[24,25,26,27],"same":[],"sides":[],"maker":""}`
+	}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, nil, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	for _, f := range res.Facts {
+		ids = append(ids, f.ID)
+	}
+	if fmt.Sprint(ids) != "[24 25 26]" || got != (sorted{dropped: 1}) {
+		t.Errorf("the file holds facts %v, %+v, want [24 25 26] and only the fact about Abstract dropped", ids, got)
+	}
+}
+
+// A full file never loses the fact behind a number the story's drafts
+// tell, whatever the model drops: the app cuts the newest fact the file
+// does not need instead, so a redraft can still back the number. Fraxtal's
+// first Research noted 32 facts, so its file was full, issue 369.
+func TestAFullFileKeepsTheFactBehindADraftsNumber(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Drafts = []store.Draft{{Headline: "Fraxtal's DEX volume hits $18.1 million", Blurb: "Frax Swap carried most of it."}}
+	full := store.Research{}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
+	}
+	full.Facts[0].Says = "DEX volume on Fraxtal was $18.1 million in a week"
+	st := newState(&full, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: func(string) string {
+		return `{"core":"c","background":"","drop":[1],"same":[],"sides":[],"maker":""}`
+	}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Facts) != maxFacts || full.Facts[0].ID != 1 || got != (sorted{added: 0, cut: 1}) {
+		t.Errorf("a full file kept %d facts, the first %d, %+v, want %d, the one the draft tells kept and the newest cut", len(full.Facts), full.Facts[0].ID, got, maxFacts)
 	}
 }
 

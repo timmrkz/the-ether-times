@@ -140,9 +140,9 @@ type sorted struct{ added, dropped, cut int }
 // another, and the core, the background and the sides, which it writes
 // again from all of them. It no longer writes the file's facts out again
 // each turn, about 1,000 tokens, issue 188. It is told how many facts
-// the file holds and how many it has to drop, and when it drops too few
-// the app cuts the newest of those that answer no question and back no
-// side first, so the facts read for a question still open stay. A fact
+// the file holds and how many it has to drop at least, and may drop
+// more, but never a fact the file needs, see below. When it drops too
+// few the app cuts the newest of those the file does not need first. A fact
 // enters only from the pool, so none comes without its page. answers
 // are the questions the pool's facts answer, by question: a fact that
 // repeats another answers by the one it repeats.
@@ -177,9 +177,38 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, f := range pool {
 		isNew[f.ID] = true
 	}
+	// The facts the file needs most: those that answer a question, back a
+	// side, or state a number the story's drafts tell, so a redraft can
+	// still back what the last round said. The model dropped 243 of the
+	// 606 facts that answered a question in the brief of 20 December
+	// 2026, and a second Research on Fraxtal dropped the facts behind the
+	// numbers its first drafts told, issue 369. The answer is untrusted:
+	// the model never drops a fact the file needs, and the app cuts them
+	// last.
+	needed := map[int]bool{}
+	for _, q := range st.res.Questions {
+		for _, id := range q.Answer {
+			needed[id] = true
+		}
+	}
+	for _, ids := range answers {
+		for _, id := range ids {
+			needed[id] = true
+		}
+	}
+	for _, side := range got.Sides {
+		for _, id := range side.Facts {
+			needed[id] = true
+		}
+	}
+	for _, f := range all {
+		if st.told(f.Quote + "\n" + f.Says) {
+			needed[f.ID] = true
+		}
+	}
 	drop := map[int]bool{}
 	for _, id := range got.Drop {
-		if slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id }) {
+		if !needed[id] && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id }) {
 			drop[id] = true
 		}
 	}
@@ -214,6 +243,9 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		if f.Page != facts[i].Page && !slices.Contains(facts[i].Also, f.Page) {
 			facts[i].Also = append(facts[i].Also, f.Page)
 		}
+		if needed[f.ID] {
+			needed[as] = true
+		}
 		for q, ids := range answers {
 			for j, id := range ids {
 				if id == f.ID {
@@ -223,24 +255,8 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 		}
 	}
 	// What the model did not drop that the file has no room for: first
-	// the newest of the facts that answer no question and back no side,
-	// then the newest of the rest.
-	needed := map[int]bool{}
-	for _, q := range st.res.Questions {
-		for _, id := range q.Answer {
-			needed[id] = true
-		}
-	}
-	for _, ids := range answers {
-		for _, id := range ids {
-			needed[id] = true
-		}
-	}
-	for _, side := range got.Sides {
-		for _, id := range side.Facts {
-			needed[id] = true
-		}
-	}
+	// the newest of the facts the file does not need, then the newest of
+	// the rest.
 	cut := 0
 	for over(facts) {
 		i := len(facts) - 1
