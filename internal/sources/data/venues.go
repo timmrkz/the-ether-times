@@ -186,11 +186,64 @@ func traded(fetch, get func(address string) ([]byte, error), compares []*site) (
 	return out, left, nil
 }
 
+// closesKey is the key on the map of the hourly closes of product kept
+// from the exchange v, see keptCloses.
+func closesKey(v *site, product string) string { return "hours:" + product + " " + v.Address }
+
+// keptCloses is the hourly closes of product on the exchange v from the
+// hour first to before the hour to: those kept, and those after the last
+// kept, asked of the exchange, issue 399. All gapHours of them were asked
+// at every collection before, about 7 s of each. kept is the closes as
+// they are kept again, an hour with no trade as 0.
+func keptCloses(fetch func(address string) ([]byte, error), v *site, product string, kept store.Series, first, to time.Time) (map[time.Time]float64, store.Series, error) {
+	out := map[time.Time]float64{}
+	since := time.Time{}
+	if kept.Step == time.Hour && len(kept.Values) > 0 {
+		for i, x := range kept.Values {
+			if t := kept.Day(i); x > 0 && !t.Before(first) && t.Before(to) {
+				out[t] = x
+			}
+		}
+		// The hours kept end at the last close the exchange gave, so an
+		// hour it had not given yet is asked again.
+		if end := kept.Day(len(kept.Values)); end.After(first) && len(out) > 0 {
+			since = end
+		}
+	}
+	from := first
+	if !since.IsZero() {
+		from = since
+	}
+	got, err := closes(fetch, v, product, from, to, !since.IsZero())
+	if err != nil {
+		return nil, store.Series{}, err
+	}
+	maps.Copy(out, got)
+	return out, gapSeries(out, v.kinds["price"].unit), nil
+}
+
+// gapSeries is the closes as a series of hours from the first to the
+// last, an hour with none 0, since a gap compares only the hours each
+// exchange closed.
+func gapSeries(closes map[time.Time]float64, unit string) store.Series {
+	if len(closes) == 0 {
+		return store.Series{}
+	}
+	hours := slices.SortedFunc(maps.Keys(closes), time.Time.Compare)
+	start, last := hours[0], hours[len(hours)-1]
+	values := make([]float64, last.Sub(start)/time.Hour+1)
+	for t, x := range closes {
+		values[t.Sub(start)/time.Hour] = x
+	}
+	return store.Series{Unit: unit, First: start, Step: time.Hour, Values: values}
+}
+
 // closes is the hourly closes of product on the exchange v, in its own
 // unit, every hour it closed from the hour first to before the hour to:
-// a call of its newest hours on an exchange that gives only those, and
-// calls of v's most hours back from to on any other.
-func closes(fetch func(address string) ([]byte, error), v *site, product string, first, to time.Time) (map[time.Time]float64, error) {
+// a call of its newest hours on an exchange that gives only those, from
+// first when since says first is the hour after those kept, and calls of
+// v's most hours back from to on any other.
+func closes(fetch func(address string) ([]byte, error), v *site, product string, first, to time.Time, since bool) (map[time.Time]float64, error) {
 	k := v.kinds["price"]
 	most := time.Duration(v.venue.most) * time.Hour
 	out := map[time.Time]float64{}
@@ -202,6 +255,9 @@ func closes(fetch func(address string) ([]byte, error), v *site, product string,
 		address := v.venue.hours(product, from, end.Add(-time.Second))
 		if v.venue.recent {
 			address = v.venue.hours(product, time.Time{}, time.Time{})
+			if since {
+				address = v.venue.hours(product, first, time.Time{})
+			}
 		}
 		doc, err := fetch(address)
 		if err != nil {
@@ -466,6 +522,7 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	from := req.Since.UTC().Truncate(time.Hour)
 	type read struct {
 		readAsset
+		kept  []store.Series
 		item  *store.Item
 		err   error
 		notes []string
@@ -491,32 +548,58 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 		}
 		got[i].asked = true
 		got[i].hours = make([]map[time.Time]float64, len(got[i].on))
+		got[i].kept = make([]store.Series, len(got[i].on))
 		got[i].errs = make([]error, len(got[i].on))
 		// Each exchange's hours are asked beside the others', each at
-		// its own pace.
+		// its own pace, only those after the hours kept.
 		for j, v := range got[i].on {
-			wg.Go(func() { got[i].hours[j], got[i].errs[j] = closes(fetch, v, p.Subject, first, hour) })
+			before := m.Series[closesKey(v, p.Subject)]
+			wg.Go(func() {
+				got[i].hours[j], got[i].kept[j], got[i].errs[j] = keptCloses(fetch, v, p.Subject, before, first, hour)
+			})
 		}
 	}
 	wg.Wait()
+	// What is kept is the closes of the assets compared this time, and
+	// those kept before of an exchange that could not be read, so a
+	// failure asks no more hours next time than it would have.
+	series := map[string]store.Series{}
+	keep := func(key string, s store.Series, err error) {
+		if err != nil {
+			s = m.Series[key]
+		}
+		if len(s.Values) > 0 {
+			series[key] = s
+		}
+	}
 	// USDT's closes in dollars are read once, when an asset was read on
 	// an exchange that prices in USDT.
 	var rate map[time.Time]float64
 	var rateErr error
+	rateKey := closesKey(&coinbase, usdtProduct)
 	var assets []readAsset
-	for i := range got {
+	for i, p := range m.Places {
 		if !got[i].asked {
 			continue
 		}
 		for j, v := range got[i].on {
+			keep(closesKey(v, p.Subject), got[i].kept[j], got[i].errs[j])
 			if inUSDT(v) && got[i].errs[j] == nil && rate == nil && rateErr == nil {
-				if rate, rateErr = closes(fetch, &coinbase, usdtProduct, first, hour); rateErr != nil {
+				var kept store.Series
+				rate, kept, rateErr = keptCloses(fetch, &coinbase, usdtProduct, m.Series[rateKey], first, hour)
+				keep(rateKey, kept, rateErr)
+				if rateErr != nil {
 					rateErr = fmt.Errorf("USDT's hours in dollars could not be read: %w", rateErr)
 				}
 			}
 		}
 		assets = append(assets, got[i].readAsset)
 	}
+	if old, ok := m.Series[rateKey]; ok && rate == nil && rateErr == nil {
+		// USDT's closes, not asked this time, are kept for the next.
+		series[rateKey] = old
+	}
+	m.Series = series
 	off := usdtOff(assets, rate)
 	for i, p := range m.Places {
 		g := &got[i]
