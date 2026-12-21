@@ -374,6 +374,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// so mu holds answers and what the map keeps.
 	answers := map[string][]byte{}
 	var mu sync.Mutex
+	asked := &calls{}
 	fetch := func(address string) ([]byte, error) {
 		mu.Lock()
 		body, ok := answers[address]
@@ -381,7 +382,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if ok {
 			return body, nil
 		}
-		body, err := st.get(ctx, r.Client, &m, &mu, now, address)
+		body, err := st.get(ctx, r.Client, asked, &m, &mu, now, address)
 		if err != nil {
 			return nil, err
 		}
@@ -409,8 +410,14 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// that stands out most and was not brought before is brought when
 	// nothing new stands out.
 	var moves []placed
+	// cut says the walk left places it drew, its cut-off spent.
+	cut := false
 	visitAll := func(picks []int) error {
 		for _, i := range picks {
+			if asked.spent() {
+				cut = true
+				return nil
+			}
 			visited[i] = true
 			p := &m.Places[i]
 			got, mv, err := st.visit(fetch, *p, from, now)
@@ -466,6 +473,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			follow = append(follow, i)
 		}
 	}
+	// An ordinary walk, the places followed and walkSize more, of two
+	// calls each at the most, is never cut.
+	asked.start(req.Calls)
+	asked.atLeast(2 * (len(follow) + walkSize))
 	if err := visitAll(follow); err != nil {
 		return sources.Result{}, err
 	}
@@ -476,7 +487,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// rest of the site, as Tim asked on 16 December 2026, a few places
 	// more at a time, so a quiet corner of the forest is no quiet day.
 	for range further {
-		if news() {
+		if cut || news() {
 			break
 		}
 		if _, _, ok := brought(); ok {
@@ -500,7 +511,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		m.Places = kept
 	}
 	if len(failed) > 0 && len(failed) == len(visited)-len(gone) {
-		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
+		return sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load()), More: cut}, errors.Join(failed...)
 	}
 	if !news() {
 		if f, mv, ok := brought(); ok {
@@ -513,7 +524,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
-	res := sources.Result{Map: &m, Walk: visits}
+	res := sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load()), More: cut}
 	for _, f := range all {
 		res.Items = append(res.Items, f.item)
 	}
@@ -629,10 +640,11 @@ func (ix index) fetch(fetch func(address string) ([]byte, error)) (listed, error
 // reads, kept on m, and read again only once it is keptFor old. One
 // that cannot be read again is the one kept, however old, while there
 // is one. mu holds what m keeps, since two answers can be asked at once.
-func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *sync.Mutex, now time.Time, address string) ([]byte, error) {
+// asked counts it when it asks the site.
+func (st site) get(ctx context.Context, client *http.Client, asked *calls, m *store.Map, mu *sync.Mutex, now time.Time, address string) ([]byte, error) {
 	k, ok := st.kept[address]
 	if !ok {
-		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address})
+		ans, err := asked.fetch(ctx, client, sources.Call{Address: address})
 		return ans.Body, err
 	}
 	mu.Lock()
@@ -643,7 +655,7 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *s
 	if have && old.Version == st.version && !old.At.After(now) && now.Sub(old.At) < keptFor {
 		return old.Body, nil
 	}
-	ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: k.most})
+	ans, err := asked.fetch(ctx, client, sources.Call{Address: address, Most: k.most})
 	if err == nil {
 		var body []byte
 		if body, err = k.cut(ans.Body); err == nil {

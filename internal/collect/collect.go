@@ -435,7 +435,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
 				room := max(0, rooms[src.ID]-c.Store.Now().Sub(start))
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, most, room)
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
@@ -638,9 +638,16 @@ type read struct {
 	kept time.Time
 }
 
+// limits is what one read is held to, see sources.Request: the most new
+// items, the most calls of a walk, and a walk's room.
+type limits struct {
+	most, calls int
+	room        time.Duration
+}
+
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool, most int, room time.Duration) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool, held limits) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -653,13 +660,13 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	// Every source is asked from the start of the brief's window, one
 	// added an hour ago too: the brief covers its window, and an account
 	// added today brings today's news to it.
-	req := sources.Request{Source: src, Since: from, Most: most}
+	req := sources.Request{Source: src, Since: from, Most: held.most}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {
 			return read{err: err}
 		}
-		req.Map, req.Briefs, req.Ran, req.Seen, req.Room = &m, briefs, ran, seen, room
+		req.Map, req.Briefs, req.Ran, req.Seen, req.Room, req.Calls = &m, briefs, ran, seen, held.room, held.calls
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
@@ -852,6 +859,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	if r.err == nil && r.skipped == "" {
 		health.Cut, health.More, health.Kept = r.cut, r.res.More, r.kept
 	}
+	health.Calls = r.res.Calls
 	health.Visited, health.Missed, health.Misses = w.c.Kinds[src.Kind].missed(src, r.res)
 	if r.err != nil {
 		health.Error = r.err.Error()

@@ -96,7 +96,7 @@ internal/store     Collection.Cut and More, Spend.Day, Data.Share
   repository or a Farcaster channel, stops once it holds `Most` new
   items, `sources.Back`, keeps the newest and says `More`, so a burst
   costs no more pages. Within its cut-off it still loses nothing.
-- **Not cut.** A kind that keeps its few strongest items already,
+- **Not cut by its items.** A kind that keeps its few strongest already,
   `Kind.Most`, the dashboards, since its items come strongest first and
   the newest are not the strongest.
 - **Kept.** The newest. The cursor moves past the rest, so it is never
@@ -131,3 +131,43 @@ internal/store     Collection.Cut and More, Spend.Day, Data.Share
   proves too tight, the history kept is what to change, not the odds.
 - It would be wrong if Sources shows Cut on sources the user wanted
   read whole, more than once a month.
+
+## Later: a cut-off on calls
+
+22 December 2026. The dashboards had no cut-off at all: their
+items say nothing of what a read asks, since a walk of a hundred calls
+gives three items at the most. Nothing they read costs money, but a read
+that asks far more than usual holds the Collect and spends an
+exchange's limit of requests.
+
+- **What is counted** is the calls to the network, `calls` in
+  `internal/sources/data/calls.go`, kept with each collection as
+  `Collection.Calls`. Bytes are bounded for each answer already,
+  `sources.MaxAnswer`. The site's index is not counted: it is read every
+  20 briefs, longer apart than the 10 collections kept, so it would look
+  like a burst each time, and a map half read is no map.
+- **The cut-off** is `callsCutoff`, handed over as
+  `sources.Request.Calls`: the most one of the reads kept asked, and as
+  far over it as a site that always asked that many would go once in
+  1,000 times the sources read. With 150 sources, 60 calls allow 97 and 5 allow 17. By
+  the read and not by the hour, since a walk is as long after an hour as
+  after a day.
+  The spread of the items' cut-off was tried and dropped: an exchange
+  asks a call an asset at the first Collect of a day and none at the
+  next, which reads as bursty and allowed 454 calls where 61 is the
+  most.
+- **Never under the upkeep.** The reader raises it to what the site
+  takes on an ordinary day: a walk of `walkSize` places and those
+  followed, a call for each asset of an exchange, a call for each asset
+  on each exchange compared. So a few quiet Collects never cut a day's
+  own work.
+- **What is left** is whole places, never half of one: a place begun is
+  read to its end, so a read may go past its cut-off by the few assets
+  read at once. The gaps, asked all at once, plan each asset's calls
+  before the first. A place left keeps what it had, fails nothing, and
+  the next Collect goes on with it. The row on Sources says Cut, and the
+  log how many calls and places it read.
+- It trips after weeks with no Collect, when every asset of an exchange
+  lacks several calls of hours. With fewer than three reads kept there
+  is no cut-off yet, so a site's first reads are bounded by its walk and
+  its room alone.

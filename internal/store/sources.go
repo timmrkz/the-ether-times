@@ -156,6 +156,10 @@ type Collection struct {
 	Visited int    `json:"visited,omitempty"`
 	Missed  int    `json:"missed,omitempty"`
 	Misses  string `json:"misses,omitempty"`
+	// Calls is how many calls that walk asked, but for the site's index,
+	// what the cut-off on them is worked out from. More says it left
+	// places for the next collection there.
+	Calls int `json:"calls,omitempty"`
 }
 
 // Collected keeps what a collection at made of the source: c in its
@@ -249,6 +253,8 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	switch {
 	case last.Cut > 0:
 		return HealthGood, "Cut", fmt.Sprintf("Gave far more than usual: kept the newest %d, left out %d", last.Found, last.Cut)
+	case last.More && last.Visited > 0:
+		return HealthGood, "Cut", fmt.Sprintf("Had far more to ask than usual: read %d places and left the rest for the next Collect", last.Visited)
 	case last.More:
 		return HealthGood, "Cut", fmt.Sprintf("Had far more than usual: read %d and left the rest unread", last.Found)
 	}
