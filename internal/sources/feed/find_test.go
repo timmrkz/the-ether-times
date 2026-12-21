@@ -45,6 +45,14 @@ func TestLinked(t *testing.T) {
 			t.Errorf("%s gave %q, want %q", page, got, want)
 		}
 	}
+	// A page under the root takes the feed under it, never the site's.
+	research, _ := url.Parse("https://example.org/research/")
+	if got := Linked([]byte(`<body><a href="/feed/">All</a><a href="/research/feed/">Research</a></body>`), research); got != "https://example.org/research/feed/" {
+		t.Errorf("the page of research links to %q", got)
+	}
+	if got := Linked([]byte(`<body><a href="/feed/">All</a></body>`), research); got != "" {
+		t.Errorf("the page of research took the site's feed, %q", got)
+	}
 }
 
 // Untrusted bytes: a page a link leads to names at most one feed, and
@@ -78,8 +86,8 @@ func TestProbe(t *testing.T) {
 		case "/koi8.xml":
 			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="KOI8-R"?><rss><channel></channel></rss>`))
 		case "/links":
-			_, _ = w.Write([]byte(`<html><head><title>News</title></head><body><a href="/feed/"><img src="rss.svg"></a></body></html>`))
-		case "/feed/":
+			_, _ = w.Write([]byte(`<html><head><title>News</title></head><body><a href="/links/feed/"><img src="rss.svg"></a></body></html>`))
+		case "/links/feed/":
 			_, _ = w.Write(fixture(t, "ef-blog.rss"))
 		case "/names":
 			_, _ = w.Write([]byte(`<html><head><link rel="alternate" type="application/rss+xml" href="/koi8.xml"></head></html>`))
@@ -92,7 +100,7 @@ func TestProbe(t *testing.T) {
 	if got, err := Probe(ctx, srv.Client(), srv.URL+"/occ_news.xml"); err != nil || got != srv.URL+"/occ_news.xml" {
 		t.Errorf("the feed in Windows-1252 gave %q, %v, want it", got, err)
 	}
-	if got, err := Probe(ctx, srv.Client(), srv.URL+"/links"); err != nil || got != srv.URL+"/feed/" {
+	if got, err := Probe(ctx, srv.Client(), srv.URL+"/links"); err != nil || got != srv.URL+"/links/feed/" {
 		t.Errorf("a page that links to its feed gave %q, %v, want the feed", got, err)
 	}
 	if got, err := Probe(ctx, srv.Client(), srv.URL+"/broken.xml"); err == nil || !strings.Contains(err.Error(), "the feed cannot be read") {

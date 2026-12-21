@@ -98,9 +98,11 @@ var feedNames = map[string]bool{"feed": true, "rss": true, "atom": true, "feed.x
 
 // Linked is the feed a web page links to for its readers, as the RSS mark
 // in a head or foot does, made whole against base, or empty: a link on
-// the page's own site whose path ends as a feed's does, the shortest,
-// since a site's own feed is nearer its root than one of a section, and
-// never the feed of its comments. blockchainreporter.net names its feed
+// the page's own site, under the page's own path, that ends as a feed's
+// does. The feed of the whole site is not that of its page of research,
+// which is read itself, see site.Probe. It is the shortest, since a
+// site's own feed is nearer its root than one of a section, and never the
+// feed of its comments. blockchainreporter.net names its feed
 // nowhere else, so Sources refused it on 21 December 2026.
 func Linked(page []byte, base *url.URL) string {
 	best := ""
@@ -129,7 +131,7 @@ func Linked(page []byte, base *url.URL) string {
 }
 
 // ownFeed is href made whole against base, when it leads to a feed of
-// the same site by its path, see Linked.
+// the same site under base by its path, see Linked.
 func ownFeed(base *url.URL, href string) (string, bool) {
 	link, ok := sources.Page(base, href)
 	if !ok {
@@ -140,7 +142,8 @@ func ownFeed(base *url.URL, href string) (string, bool) {
 		return "", false
 	}
 	path := strings.ToLower(strings.TrimSuffix(u.Path, "/"))
-	return link, feedNames[path[strings.LastIndexByte(path, '/')+1:]] && !strings.Contains(path, "/comments/")
+	under := strings.ToLower(strings.TrimSuffix(base.Path, "/")) + "/"
+	return link, strings.HasPrefix(path, under) && feedNames[path[strings.LastIndexByte(path, '/')+1:]] && !strings.Contains(path, "/comments/")
 }
 
 // Page is what a feed's name in Sources opens: the feed's own link, the

@@ -63,8 +63,9 @@ func (k Kinds) FindAll(ctx context.Context, client *http.Client, links []string)
 
 // Keep adds src, as Find found it, added at now in the state as: Active,
 // or Wire for a link added on the Wires tab. A source the app lists
-// already, of the same kind at the same address, is refused, one removed
-// is brought back as it was, or as a wire when a wire is asked for, and
+// already, of the same kind at the same address, is refused, saying where
+// it is when a wire was asked for and it is none. One removed is brought
+// back as it was, but a wire only as a wire and a source as a source, and
 // one the app suggested is taken in, and given as it was in suggested
 // too, for the decision log, nil for any other. The next collection
 // reads it for the brief's whole window.
@@ -89,19 +90,27 @@ func (k Kinds) Keep(st *store.Store, src store.Source, as store.SourceState, now
 				return nil
 			}
 			if have.State != store.Removed {
+				if as == store.Wire && have.State != store.Wire {
+					return fmt.Errorf("%s is on %s already, where the link mark on its row makes it a wire", k.Title(*have), tabOf(have.State))
+				}
 				return fmt.Errorf("%s: %w", k.Title(*have), ErrThere)
 			}
 			back, err := d.PutBackSource(have.ID)
-			if err == nil && back.State == store.Suggested {
+			if err != nil {
+				return err
+			}
+			if back.State == store.Suggested {
 				was := back
 				suggested = &was
-				have.State, have.Since, have.Why = as, now, ""
+			}
+			// A wire and a source are each what they are added as now,
+			// so the row shows on the tab it was added on.
+			if back.State == store.Suggested || (back.State == store.Wire) != (as == store.Wire) {
+				have.State, have.Since, have.Why, have.Resumes, have.Paused = as, now, "", "", time.Time{}
 				back = *have
-			} else if err == nil && as == store.Wire && back.State != store.Wire {
-				_, back, err = d.Live(have.ID, store.LifeWire, now)
 			}
 			src = back
-			return err
+			return nil
 		}
 		src.ID = d.NewID()
 		d.Sources = append(d.Sources, &src)
@@ -111,6 +120,15 @@ func (k Kinds) Keep(st *store.Store, src store.Source, as store.SourceState, now
 		return store.Source{}, nil, err
 	}
 	return src, suggested, nil
+}
+
+// tabOf is the tab of Sources that lists a source in state, one that is
+// no wire and no suggestion.
+func tabOf(state store.SourceState) string {
+	if state == store.Retired {
+		return "Retired"
+	}
+	return "Sources"
 }
 
 // MaxLinks is the most links one paste adds, so a page pasted by mistake

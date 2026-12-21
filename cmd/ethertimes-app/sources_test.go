@@ -422,6 +422,15 @@ func TestALinkAddedOnWiresIsAWire(t *testing.T) {
 			t.Errorf("%s was added as %+v, want a wire from now", r.Address, r)
 		}
 	}
+	// One that is a source already stays in the field with where it is,
+	// though the rest of its list was added.
+	if _, err := s.AddSources("https://x.com/read", false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AddSources("https://x.com/four https://x.com/read", true)
+	if err != nil || got.Added != 1 || got.Left != "https://x.com/read" || !strings.Contains(got.Why, "x.com/read is on Sources already") {
+		t.Errorf("a list with a source in it gave %+v, %v", got, err)
+	}
 }
 
 // A paste of more links than one paste adds keeps the rest in the field,

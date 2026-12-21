@@ -620,7 +620,7 @@ func TestASourceIsAddedAsAWire(t *testing.T) {
 			t.Errorf("%s added as a wire: %+v, %v", typed, src, err)
 		}
 	}
-	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/read", store.Wire, later); !errors.Is(err, ErrThere) {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/read", store.Wire, later); err == nil || err.Error() != "x.com/read is on Sources already, where the link mark on its row makes it a wire" {
 		t.Errorf("a source read already, added as a wire: %v", err)
 	}
 	st.Read(func(d *store.Data) {
@@ -632,6 +632,48 @@ func TestASourceIsAddedAsAWire(t *testing.T) {
 			t.Errorf("the sources are %v", states)
 		}
 	})
+}
+
+// A wire removed and added again as a source is one, so its row shows on
+// the tab it was added on.
+func TestAWireRemovedAndAddedAsASourceIsOne(t *testing.T) {
+	st, _ := open(t)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Wire, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Update(func(d *store.Data) error {
+		_, err := d.RemoveSource(src.ID)
+		return err
+	})
+	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Active, start.Add(time.Hour))
+	if err != nil || back.ID != src.ID || back.State != store.Active {
+		t.Fatalf("a wire removed and added as a source: %+v, %v", back, err)
+	}
+}
+
+// A page that lists a site's articles is read itself, though its foot
+// links to the feed of the whole site: the user gave the page.
+func TestAListOfArticlesIsNotReplacedByTheSitesFeed(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/research":
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Research</title></head><body>
+<a href="/research/one">What a rollup costs in blobs</a>
+<a href="/research/two">How validators leave the queue</a>
+<a href="/research/three">Why proofs of a block shrink</a>
+<a href="/feed">RSS</a></body></html>`))
+		case "/feed":
+			_, _ = w.Write([]byte(`<rss version="2.0"><channel><title>All</title></channel></rss>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	got, err := Readers(srv.Client()).Probe(context.Background(), srv.Client(), srv.URL+"/research")
+	if err != nil || got.Kind != store.KindSite || got.Address != srv.URL+"/research" {
+		t.Errorf("the page gave %+v, %v, want itself", got, err)
+	}
 }
 
 // A source the app suggested, typed in by hand, is taken in as active,
