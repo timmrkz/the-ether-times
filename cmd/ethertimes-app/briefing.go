@@ -197,10 +197,12 @@ func draftShare(asks int) float64 {
 // such a story to the Draft, see stories.Editor.Drafting. Each piece of
 // work holds a context Stop ends, see StopStory. Moving the story,
 // into the brief, to Queued or to Rejected, ends nothing, as Tim asked
-// on 18 December 2026. Besides Stop, only Remove or a merge ends it, see
-// gone, Undo of the act that took a story in ends the research that
-// act started, see left, and a Relaunch ends research to start it again
-// as the app comes back, see relaunch.
+// on 18 December 2026, but for the research the app started by itself
+// on a story it took in, which Rejected ends, see rejected. Besides
+// Stop, only Remove or a merge ends it, see gone, Undo of the act that
+// took a story in ends the research that act started, see left, and a
+// Relaunch ends research to start it again as the app comes back, see
+// relaunch.
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
@@ -237,6 +239,10 @@ var errGone = errors.New("the story was removed")
 // errUndone is why the research of a story taken in ended: Undo took
 // back the act that took the story in, and the work it started with it.
 var errUndone = errors.New("the taking in was undone")
+
+// errRejected is why the research the app started by itself on a story
+// it took in ended: Tim rejected the story.
+var errRejected = errors.New("the story the app took in was rejected")
 
 // errRelaunch is why research ended as the app quit into a new build,
 // to start again as it comes back, see relaunch.
@@ -318,7 +324,8 @@ func (r *redrafts) stop(brief, id string) bool {
 // IDs: Remove removed it, or a merge into another. A story that only
 // moved, into the brief, to Queued or to Rejected, keeps its work going
 // until Tim stops it, as he asked on 18 December 2026, after a research
-// nearly done ended as he queued its story.
+// nearly done ended as he queued its story, but for the app's own
+// research of a story it took in, which Rejected ends, see rejected.
 func (r *redrafts) gone(brief string, on func(id string) bool) []string {
 	return r.end(brief, on, errGone, func(*work) bool { return true })
 }
@@ -329,6 +336,17 @@ func (r *redrafts) gone(brief string, on func(id string) bool) []string {
 // started with it. What Tim pressed himself runs on until he stops it.
 func (r *redrafts) left(brief string, in func(id string) bool) []string {
 	return r.end(brief, in, errUndone, func(w *work) bool { return w.taken })
+}
+
+// rejected ends the research the app started by itself on every story
+// of brief it took in after a Collect that out says is in Rejected now,
+// waiting its turn or running, and gives their IDs: Reject, a drop on
+// Rejected's tab or Redo of either put it there. Tim asked for it on the
+// brief of 20 December 2026, issue 378: "when I reject it I want
+// drafting and researching to stop automatically". What he pressed or
+// took in himself runs on until Stop, as he asked on 18 December 2026.
+func (r *redrafts) rejected(brief string, out func(id string) bool) []string {
+	return r.end(brief, func(id string) bool { return !out(id) }, errRejected, func(w *work) bool { return w.byApp })
 }
 
 // end ends, for why, the work of each story of brief that keep does not
@@ -353,11 +371,11 @@ func (r *redrafts) end(brief string, keep func(id string) bool, why error, of fu
 }
 
 // stopped says whether the work of ctx was stopped, by hand, by Undo of
-// its taking in, because its story was removed, or by a Relaunch: it
-// ends quietly, keeping what it found.
+// its taking in, because its story was removed or rejected, or by a
+// Relaunch: it ends quietly, keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRelaunch)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errRelaunch)
 }
 
 // StopStory stops the Research or the Draft running on story id, at
@@ -403,19 +421,35 @@ func (s *EtherTimes) Retitle(title string) error {
 func (s *EtherTimes) afterAct(t review.Today) {
 	// Work on a story removed ends, and a story Undo brings back is
 	// researched again once it is in the brief. A story that only moved
-	// keeps its work, see redrafts.gone.
+	// keeps its work, see redrafts.gone, but for the app's own research
+	// of a story it took in, which Rejected ends, see redrafts.rejected.
 	for _, id := range s.redrafts.gone(t.Brief, func(id string) bool { return onToday(t, id) }) {
 		s.researchAsked.forget(t.Brief + "/" + id)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the work on a story ended, as the story was removed")
 	}
-	var todo []string
+	for _, id := range s.redrafts.rejected(t.Brief, func(id string) bool {
+		return slices.ContainsFunc(t.LeftOut, func(r review.Row) bool { return r.ID == id })
+	}) {
+		s.researchAsked.forget(t.Brief + "/" + id)
+		theLog.line(zerolog.InfoLevel, "research").Msg("the research the app started by itself ended, as its story was rejected")
+	}
+	// A story of the app's own that Z brought back is researched as the
+	// app's own again, behind Tim's work.
+	var todo, picks []string
 	for _, row := range t.InBrief {
 		if row.ToDraft && !s.redrafts.has(t.Brief, row.ID) {
-			todo = append(todo, row.ID)
+			if s.appPicks.has(t.Brief + "/" + row.ID) {
+				picks = append(picks, row.ID)
+			} else {
+				todo = append(todo, row.ID)
+			}
 		}
 	}
 	if len(todo) > 0 {
 		s.takenIn(t.Brief, todo, false)
+	}
+	if len(picks) > 0 {
+		s.takenIn(t.Brief, picks, true)
 	}
 }
 

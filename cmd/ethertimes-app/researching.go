@@ -434,6 +434,9 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 			continue
 		}
 		w := as(id)
+		if w.byApp {
+			s.appPicks.first(brief + "/" + id)
+		}
 		// The work is begun before its goroutine, so an act right after
 		// this one finds it, see redrafts.left and gone.
 		ctx, done := s.redrafts.begin(brief, id, w)
@@ -577,6 +580,13 @@ func (o *once) first(key string) bool {
 	}
 	o.seen[key] = true
 	return true
+}
+
+// has says whether key was asked for and not forgotten since.
+func (o *once) has(key string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.seen[key]
 }
 
 // forget makes key asked for the first time again.

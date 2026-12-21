@@ -44,6 +44,7 @@
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
+  import { findShows } from "../lib/finding";
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
@@ -322,7 +323,7 @@
   <!-- Under it, how Find sources goes or went on Suggested, where what
        it finds lands, and while it runs on any tab. Elsewhere how the
        last collection went, beside the sources it read. -->
-  <p class="run-line">{#if suggesting || finding.now?.running}<Find line />{:else}<Collect line />{/if}</p>
+  <p class="run-line">{#if suggesting || findShows(finding.now)}<Find line />{:else}<Collect line />{/if}</p>
   {#if page && page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, or search: and words, into the field above, and press Enter." />
   {:else if page}

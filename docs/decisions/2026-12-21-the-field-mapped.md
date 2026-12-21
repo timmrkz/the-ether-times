@@ -177,3 +177,48 @@ No new state: a gap is read from the story's research each run, and
 when it was asked is a note in `Data.Looked`, as every search's is.
 Research reading the page a gap's search found, and data gaps listed as
 wanted, come later: a page found is only a site suggested so far.
+
+## Later: Find sources after each Collect
+
+Find sources ran only when pressed, and the user pressed it 3 times in
+the 16 Collects of 17 to 21 December 2026, so the gaps above waited for
+a press. A press took 155 and 102 seconds on the user's Mac on 19
+December, most of it the model reading pages. The plan of this record
+runs the finding a bit at every Collect, as the user chose on 21
+December 2026. Five ways were weighed:
+
+1. Who may know about whom: the collection tells the runner of Find
+   sources to start a batch, a function handed to it in `main`, so
+   neither runner names the other. Cost: one field each.
+2. What changes together: the batch a stage of Collect, as Find was
+   before 12 December. Collect would say Finding, Continue would mean
+   either, and a stopped find would stop the collection, which is why
+   the record of 12 December took it out.
+3. Where state lives: a record of its own for the batches, beside
+   `Data.Found`, so a press's line is never replaced by a batch's. Two
+   records of one run that differ by a number drift, and Suggested would
+   say which of two runs ended last. One `FindEnd` with `After` says it
+   in the line, "after Collect", instead.
+4. What runs together: the batch asks the model when it likes, and
+   holds one of llama-server's two slots for a minute or more just as
+   the research of the stories taken in begins. Or it asks in the line
+   the app's own research waits in, `turn.takeBehind`, taking it for one
+   question and handing it on with the answer, so research waits at
+   most a question, and the user's work goes ahead of both.
+5. How big a batch is: a whole run with fewer Exa searches keeps the
+   model work of a press after every Collect. A quarter of a run, two
+   trail pages, two sites asked, two sources read past those Exa named
+   and 3 Exa searches, paced to the day's share of the Exa month as the
+   collection's reads are, does a share each Collect and leaves the rest
+   to the next.
+
+They converge on 1, 4 and 5 with the state of 3's second half: the
+same run of Find sources, `Finder.find`, with a `room`, `pressed` or
+`batch`, started by `collecting.find` once the stories are judged,
+asking the model through `Finder.Behind`. Both ask in one order, the
+gaps first, then the user's own searches, so Searches' Next is the
+press and the batch takes its first `AfterSearches`. A run going is
+never stopped for a batch, Continue after a stopped batch carries on
+the batch, and Sources neither pulses for one nor shows it over how the
+collection went, since only Today pulses for a Collect. Sources found
+still wait on Suggested.

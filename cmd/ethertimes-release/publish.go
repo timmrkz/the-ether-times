@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"ethertimes/updates"
@@ -82,6 +83,11 @@ func publish(gh gitHub, zipPath, zipName, packed, entryPath, channel, commit str
 // packed that the release does not hold yet, and hands back its parts. A
 // patch is named by the two files it goes between, so one that is there
 // already is the same patch.
+//
+// The same file is not always the same size packed: a newer zstd package
+// packs it into other bytes. The app refuses a piece of another size than
+// the parts say, so the parts handed back name what the release holds, see
+// sizedAs.
 func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 	data, err := os.ReadFile(filepath.Join(packed, partsFile))
 	if err != nil {
@@ -95,9 +101,14 @@ func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	there := map[string]bool{}
+	there := map[string]int64{}
 	for _, a := range all {
-		there[a.name] = true
+		there[a.name] = a.size
+	}
+	if sizedAs(&p, there) {
+		if data, err = json.Marshal(p); err != nil {
+			return nil, err
+		}
 	}
 	var names []string
 	for _, part := range p.Parts {
@@ -110,7 +121,7 @@ func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 		}
 	}
 	for _, name := range names {
-		if there[name] {
+		if _, ok := there[name]; ok {
 			continue
 		}
 		file, err := os.ReadFile(filepath.Join(packed, name))
@@ -120,9 +131,33 @@ func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 		if err := gh.uploadNew(name, file); err != nil {
 			return nil, err
 		}
-		there[name] = true
+		there[name] = int64(len(file))
 	}
 	return data, nil
+}
+
+// sizedAs gives every piece and patch the release holds already the size
+// it has there, and says whether one had another. A patch that then weighs
+// no less than its piece goes, since the app takes no parts with one.
+func sizedAs(p *updates.Parts, there map[string]int64) bool {
+	changed := false
+	sized := func(size *int64, name string) {
+		if n := there[name]; n > 0 && n != *size {
+			*size, changed = n, true
+		}
+	}
+	for i := range p.Parts {
+		part := &p.Parts[i]
+		if part.Bytes != nil {
+			continue
+		}
+		sized(&part.Packed, updates.PieceName(part.SHA256))
+		for j := range part.Patches {
+			sized(&part.Patches[j].Size, updates.PatchName(part.Patches[j].From, part.SHA256))
+		}
+		part.Patches = slices.DeleteFunc(part.Patches, func(pt updates.Patch) bool { return pt.Size >= part.Packed })
+	}
+	return changed
 }
 
 // notPublished marks a commit whose build was not published, whatever

@@ -140,7 +140,7 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	probed := map[string]time.Time{}
 	var res Result
 	model := f.model()
-	got := f.trails(context.Background(), &model, briefs, have, nil, nil, probed, now, &res, nil)
+	got := f.trails(context.Background(), &model, briefs, have, nil, nil, probed, now, MaxTrailPages, &res, nil)
 	if want := []string{wire, retold, again, other, senate}; !slices.Equal(asked(), want) {
 		t.Fatalf("read %v, want the trail %v, nothing it does not cite and nothing past other news", asked(), want)
 	}
@@ -186,7 +186,7 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 		t.Fatal("followed the trail of an item that is no wire's")
 	}
 	before := len(asked())
-	again2 := f.trails(context.Background(), &model, briefs, have, nil, probed, map[string]time.Time{}, now, &Result{}, nil)
+	again2 := f.trails(context.Background(), &model, briefs, have, nil, probed, map[string]time.Time{}, now, MaxTrailPages, &Result{}, nil)
 	if len(asked()) != before || len(again2.Sites) != 0 {
 		t.Fatalf("followed the trail again within the month: %v", asked()[before:])
 	}
@@ -240,7 +240,7 @@ func TestOnlyEthereumsNewsIsFollowed(t *testing.T) {
 	}, m)
 	model := f.model()
 	var res Result
-	got := f.trails(context.Background(), &model, briefs, have, nil, nil, map[string]time.Time{}, now, &res, nil)
+	got := f.trails(context.Background(), &model, briefs, have, nil, nil, map[string]time.Time{}, now, MaxTrailPages, &res, nil)
 	read := asked()
 	slices.Sort(read)
 	if want := []string{team, eth, solana}; !slices.Equal(read, want) {
@@ -287,7 +287,7 @@ func TestATrailStopsAfterItsStepsAndTheRunsPages(t *testing.T) {
 	srv, asked := trailSite(t, pages)
 	f, briefs, have := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: chain[0], Title: "News"}}, &modelStandIn{picks: picks})
 	model := f.model()
-	f.trails(context.Background(), &model, briefs, have, nil, nil, map[string]time.Time{}, now, &Result{}, nil)
+	f.trails(context.Background(), &model, briefs, have, nil, nil, map[string]time.Time{}, now, MaxTrailPages, &Result{}, nil)
 	if got := asked(); !slices.Equal(got, chain[:trailSteps+1]) {
 		t.Fatalf("read %v, want the wire's page and %d steps", got, trailSteps)
 	}
@@ -303,7 +303,7 @@ func TestATrailStopsAfterItsStepsAndTheRunsPages(t *testing.T) {
 	probed := map[string]time.Time{}
 	model2 := f2.model()
 	var res Result
-	f2.trails(context.Background(), &model2, briefs2, have, nil, nil, probed, now, &res, nil)
+	f2.trails(context.Background(), &model2, briefs2, have, nil, nil, probed, now, MaxTrailPages, &res, nil)
 	if len(asked2()) != MaxTrailPages || res.TrailPages != MaxTrailPages {
 		t.Fatalf("read %d pages, counted %d, want %d", len(asked2()), res.TrailPages, MaxTrailPages)
 	}

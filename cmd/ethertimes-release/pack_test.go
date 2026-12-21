@@ -120,6 +120,55 @@ func TestAPublishUploadsOnlyThePiecesTheReleaseLacks(t *testing.T) {
 	}
 }
 
+// A piece and a patch the release holds, packed by an older zstd package,
+// are other sizes than this build's own packing of the same files. The
+// parts that go up name the sizes in the release, or the app would refuse
+// the pieces and download the whole build. A patch the piece in the release
+// is no larger than is left out.
+//
+// On the real disk: the release tool reads the packed build from files.
+func TestPublishedPartsNameTheSizesTheReleaseHolds(t *testing.T) {
+	t.Parallel()
+	app, ffmpeg := []byte(strings.Repeat("the app ", 1000)), []byte(strings.Repeat("libavcodec ", 1000))
+	dir := packed(t, map[string][]byte{appFile: app, ffmpegFile: ffmpeg})
+	p := partsIn(t, dir)
+	at := func(p updates.Parts, name string) *updates.Part {
+		i := slices.IndexFunc(p.Parts, func(part updates.Part) bool { return part.Name == name })
+		if i < 0 {
+			t.Fatalf("no part of %s", name)
+		}
+		return &p.Parts[i]
+	}
+	kept, dropped := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	at(p, appFile).Patches = []updates.Patch{{From: kept, Size: 33}, {From: dropped, Size: 34}}
+	if err := writeJSON(filepath.Join(dir, partsFile), p); err != nil {
+		t.Fatal(err)
+	}
+	entry := filepath.Join(t.TempDir(), "entry.json")
+	if err := os.WriteFile(entry, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gh := &fakeGitHub{}
+	appSum := at(p, appFile).SHA256
+	gh.put(updates.PieceName(appSum), make([]byte, 500), now)
+	gh.put(updates.PatchName(kept, appSum), make([]byte, 40), now)
+	gh.put(updates.PatchName(dropped, appSum), make([]byte, 500), now)
+
+	if err := publish(gh, built(dir), "app-main-1.zip", dir, entry, "main", "c1", false); err != nil {
+		t.Fatal(err)
+	}
+	var up updates.Parts
+	if err := json.Unmarshal(gh.data["app-main-1.parts.json"], &up); err != nil {
+		t.Fatal(err)
+	}
+	if got := at(up, appFile); got.Packed != 500 || !slices.Equal(got.Patches, []updates.Patch{{From: kept, Size: 40}}) {
+		t.Errorf("the app's piece is %d bytes with patches %v, want 500 and the one patch of 40", got.Packed, got.Patches)
+	}
+	if got, own := at(up, ffmpegFile).Packed, at(p, ffmpegFile).Packed; got != own || int64(len(gh.data[pieceOf(t, up, ffmpegFile)])) != own {
+		t.Errorf("a piece the release lacked is said to be %d bytes, want the %d it went up with", got, own)
+	}
+}
+
 // What no entry reaches goes after an hour: the zip and packed zip of a
 // build no entry points at, the parts of one that is no base any more,
 // every piece no kept parts name and every patch no entry's build names.
