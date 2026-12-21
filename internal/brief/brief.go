@@ -335,7 +335,7 @@ func Main(s *store.Story, items map[string]store.Item) string {
 // to, not to anybody's account of it.
 func kindRank(kind string) int {
 	switch kind {
-	case "release", "issue":
+	case "release", "advisory", "issue":
 		return 0
 	case "topic":
 		return 1

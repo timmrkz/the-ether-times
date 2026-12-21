@@ -1,10 +1,13 @@
 // Package github reads GitHub repositories through its REST API with a
-// read-only token: the releases, issues and merged pull requests of the
+// read-only token: the releases and the security advisories of the
 // clients and the specs, the issues of ethereum/pm, where the All Core
 // Devs agendas are, and the merged pull requests of ethereum/EIPs and
 // ethereum/ERCs, which bring the EIPs and ERCs. Tim names what to read by
-// the page he would read it on: a repository, which reads all three of
-// its lists, or its issues or its pull requests alone. It also follows
+// the page he would read it on: a repository, which reads its releases
+// and its advisories, or its issues or its pull requests alone. A
+// repository's every merged pull request and issue was read too until
+// 21 December 2026, when Tim found them useless: 1,215 of them in ten
+// briefs led to one story of a brief. It also follows
 // a link to GitHub, or to an EIP or an ERC, that an item of any source
 // holds, see follow.go.
 package github
@@ -42,20 +45,28 @@ type Reader struct {
 	API    string
 }
 
-// What a source reads of its repository: all three lists, the address
-// of the repository itself, or its issues or its merged pull requests
-// alone, the address of their page. Releases names the list of releases
-// read as one of the three, and in the ID of each.
+// What a source reads of its repository: its releases and its security
+// advisories, the address of the repository itself, or its issues or its
+// merged pull requests alone, the address of their page. Releases and
+// Advisories name the lists a repository's own address reads, and are
+// in the ID of each item.
 const (
 	Everything = "all"
 	Releases   = "releases"
+	Advisories = "advisories"
 	Issues     = "issues"
 	Merged     = "pulls"
 )
 
 // lists are the lists a repository's own address reads, each with a
 // cursor of its own, in the order they are asked.
-var lists = []string{Releases, Issues, Merged}
+var lists = []string{Releases, Advisories}
+
+// cursorsOf are the lists a repository's own cursor has held, those it
+// reads now and the issues and pull requests it read until 21 December
+// 2026, so a cursor of an older build is read as the cursor of a
+// repository, not of its releases alone.
+var cursorsOf = []string{Releases, Advisories, Issues, Merged}
 
 // Repo is a repository and what is read of it.
 type Repo struct {
@@ -94,7 +105,7 @@ var notRepos = map[string]bool{
 }
 
 // Candidate is the repository a link on github.com points into, as the
-// source that reads its releases, issues and pull requests, the address
+// source that reads its releases and security advisories, the address
 // the app suggests for it, see the spec's Discourse and GitHub links. A link to a pull request,
 // an issue, a file or a commit names its repository too. A link that
 // names no repository gives "".
@@ -148,10 +159,10 @@ func Page(address string) string {
 }
 
 // ParseAddress reads a source's address, a page of a repository on
-// github.com or owner/name, as what to read: all of a repository's lists,
-// its releases, issues and merged pull requests, or its issues or its
-// pull requests alone. A link to its releases is the repository, since
-// that is what its releases were read as before it read all three.
+// github.com or owner/name, as what to read: a repository's own lists,
+// its releases and its security advisories, or its issues or its pull
+// requests alone. A link to its releases or to its security pages is
+// the repository, since that is what reads them.
 func ParseAddress(address string) (Repo, error) {
 	a := strings.TrimSpace(address)
 	if !strings.Contains(a, "://") {
@@ -168,7 +179,7 @@ func ParseAddress(address string) (Repo, error) {
 	r := Repo{Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git"), What: Everything}
 	if len(parts) > 2 {
 		switch parts[2] {
-		case "releases", "tags":
+		case "releases", "tags", "security":
 		case "issues":
 			r.What = Issues
 		case "pulls", "pull":
@@ -189,6 +200,15 @@ func (r Repo) page(api string, n int) string {
 	}
 	path := Releases
 	switch r.What {
+	case Advisories:
+		// GitHub pages this list by a cursor in its Link header and
+		// not by page, so a second page asked repeats the first, and
+		// sources.Back ends there. A repository makes a few advisories
+		// a year, so the first page of 50 holds every new one.
+		path = "security-advisories"
+		q.Set("state", "published")
+		q.Set("sort", "published")
+		q.Set("direction", "desc")
 	case Issues:
 		path = "issues"
 		q.Set("state", "all")
@@ -204,11 +224,13 @@ func (r Repo) page(api string, n int) string {
 }
 
 // Read asks the repository for what is new since its cursor: the one
-// list its address names, or all three of a repository's own address,
-// each from a cursor of its own. A list the repository does not have,
-// issues turned off, gives nothing, and any other list that fails fails
-// the read, so the next collection asks every list again from where it
-// was.
+// list its address names, or the releases and the security advisories
+// of a repository's own address, each from a cursor of its own. Its
+// advisories are read with no say in whether the read fails: GitHub
+// refusing them, as it may a token made before they were read, leaves
+// their cursor as it was and the releases are read all the same. Any
+// other list that fails fails the read, so the next collection asks
+// every list again from where it was.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	repo, err := ParseAddress(req.Source.Address)
 	if err != nil {
@@ -239,7 +261,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		return sources.Result{Items: items, Cursor: next.String(), More: cut}, nil
 	}
-	// The three lists are asked at once, so a repository takes as long
+	// The lists are asked at once, so a repository takes as long
 	// to read as one list. Each goroutine has its own recover, since the
 	// collection's recover reaches only the goroutine that called Read: a
 	// fault in one list fails the read, not the app.
@@ -270,8 +292,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	unchanged, more := true, false
 	for i, what := range lists {
 		a := answers[i]
-		if what != Releases && errors.Is(a.err, sources.ErrMissing) {
-			delete(cursors, what)
+		if what == Advisories && errors.Is(a.err, sources.ErrStatus) {
 			continue
 		}
 		if a.err != nil {
@@ -282,12 +303,8 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		more = more || a.cut
 		items = append(items, a.items...)
 	}
-	// A repository read whole is read for its releases: its issues and
-	// merged pull requests are changes to its code, see store.Item.Code.
-	// A list read alone is one Tim named for its news, like EIPs.
 	for i := range items {
 		items[i].Source = req.Source.ID
-		items[i].Code = items[i].Kind != "release"
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged, More: more}, nil
@@ -348,6 +365,8 @@ func (r Reader) list(ctx context.Context, api string, header http.Header, repo R
 // cursor for each of its lists. A cursor of one list alone, as a
 // repository's address kept when it read only its releases, is the
 // cursor of its releases, so they are not read again from the start.
+// The cursors of its issues and pull requests, which an older build
+// kept, are read and dropped, since they are no longer asked.
 func parseCursors(s string) map[string]sources.Cursor {
 	out := map[string]sources.Cursor{}
 	var raw map[string]json.RawMessage
@@ -355,10 +374,12 @@ func parseCursors(s string) map[string]sources.Cursor {
 		return out
 	}
 	whole := false
-	for _, what := range lists {
+	for _, what := range cursorsOf {
 		if b, ok := raw[what]; ok {
-			out[what] = sources.ParseCursor(string(b))
 			whole = true
+			if slices.Contains(lists, what) {
+				out[what] = sources.ParseCursor(string(b))
+			}
 		}
 	}
 	if !whole {
@@ -389,7 +410,8 @@ var ErrFault = errors.New("reading it went wrong inside the app")
 // ErrNotAList is an answer that is not the API's list.
 var ErrNotAList = errors.New("GitHub did not answer with a list")
 
-// thing is a release, an issue or a pull request, as much as is read.
+// thing is a release, a security advisory, an issue or a pull request,
+// as much as is read.
 type thing struct {
 	ID          int64      `json:"id"`
 	Number      int64      `json:"number"`
@@ -403,6 +425,13 @@ type thing struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 	PublishedAt *time.Time `json:"published_at"`
 	MergedAt    *time.Time `json:"merged_at"`
+	WithdrawnAt *time.Time `json:"withdrawn_at"`
+	GHSA        string     `json:"ghsa_id"`
+	CVE         *string    `json:"cve_id"`
+	Summary     string     `json:"summary"`
+	Description string     `json:"description"`
+	Severity    *string    `json:"severity"`
+	State       string     `json:"state"`
 	PullRequest *struct{}  `json:"pull_request"`
 	User        *struct {
 		Login string `json:"login"`
@@ -413,9 +442,10 @@ type thing struct {
 }
 
 // Parse reads the API's list of what repo reads and gives what came after
-// after, oldest first: releases by when they were published, issues by
-// when they were opened, and pull requests by when they were merged. A
-// draft release, a pull request in the list of issues and a pull request
+// after, oldest first: releases and security advisories by when they
+// were published, issues by when they were opened, and pull requests by
+// when they were merged. A draft release, an advisory not published or
+// withdrawn, a pull request in the list of issues and a pull request
 // closed without a merge are left out.
 func Parse(doc []byte, repo Repo, after time.Time) ([]store.Item, error) {
 	items, _, err := parse(doc, repo, after)
@@ -439,8 +469,11 @@ func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged,
 	for _, t := range list {
 		page.Keys = append(page.Keys, strconv.FormatInt(t.ID, 10))
 		at := t.CreatedAt
-		if repo.What == Merged {
+		switch {
+		case repo.What == Merged:
 			at = t.UpdatedAt
+		case repo.What == Advisories && t.PublishedAt != nil:
+			at = *t.PublishedAt
 		}
 		if page.Oldest.IsZero() || at.Before(page.Oldest) {
 			page.Oldest = at
@@ -451,7 +484,7 @@ func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged,
 	var items []store.Item
 	for _, t := range list {
 		var at time.Time
-		kind, title, by := "", "", ""
+		kind, title, by, text := "", "", "", t.Body
 		switch repo.What {
 		case Releases:
 			if t.Draft || t.PublishedAt == nil {
@@ -461,6 +494,14 @@ func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged,
 			if strings.TrimSpace(title) == "" {
 				title = t.TagName
 			}
+			if t.Author != nil {
+				by = t.Author.Login
+			}
+		case Advisories:
+			if t.State != "published" || t.PublishedAt == nil || t.WithdrawnAt != nil || !ghsa.MatchString(t.GHSA) {
+				continue
+			}
+			at, kind, title, text = *t.PublishedAt, "advisory", t.Summary, advisoryText(t)
 			if t.Author != nil {
 				by = t.Author.Login
 			}
@@ -490,7 +531,10 @@ func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged,
 			continue
 		}
 		key := strconv.FormatInt(t.ID, 10)
-		if repo.What != Releases {
+		switch repo.What {
+		case Advisories:
+			key = t.GHSA
+		case Issues, Merged:
 			key = strconv.FormatInt(t.Number, 10)
 		}
 		items = append(items, store.Item{
@@ -499,10 +543,34 @@ func parse(doc []byte, repo Repo, after time.Time) ([]store.Item, sources.Paged,
 			At:     at.UTC(),
 			URL:    link,
 			Title:  sources.Plain(full+": "+title, sources.MaxTitle),
-			Text:   sources.Plain(t.Body, sources.MaxText),
+			Text:   sources.Plain(text, sources.MaxText),
 			Kind:   kind,
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return items, page, nil
+}
+
+// ghsa is the form of a GitHub security advisory's ID, which an item's
+// ID is made from.
+var ghsa = regexp.MustCompile(`^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$`)
+
+// cve is the form of an ID in the list of Common Vulnerabilities and
+// Exposures.
+var cve = regexp.MustCompile(`^CVE-\d{4}-\d{4,7}$`)
+
+// advisoryText is what an advisory says: how severe GitHub rates it, its
+// CVE when it has one, and its account of the flaw.
+func advisoryText(t thing) string {
+	var says []string
+	if t.Severity != nil {
+		switch sev := strings.ToLower(*t.Severity); sev {
+		case "critical", "high", "medium", "low":
+			says = append(says, "Severity: "+sev+".")
+		}
+	}
+	if t.CVE != nil && cve.MatchString(*t.CVE) {
+		says = append(says, *t.CVE+".")
+	}
+	return strings.Join(append(says, t.Description), " ")
 }
