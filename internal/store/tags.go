@@ -83,10 +83,11 @@ func (t Tag) Profile() string {
 
 // ProfileOf is the page of handle on network, PaidX or NetworkFarcaster,
 // for a handle that network allows, so it never leads anywhere but to a
-// profile there.
+// profile there: x.com/i or x.com/home is X's own page, no account's,
+// and "@i" in a post no mention, as ParseProfile reads them.
 func ProfileOf(network, handle string) (string, error) {
 	switch {
-	case network == PaidX && xHandle.MatchString(handle):
+	case network == PaidX && xHandle.MatchString(handle) && !slices.Contains(notAccounts, strings.ToLower(handle)):
 		return "https://x.com/" + handle, nil
 	case network == NetworkFarcaster && fcHandle.MatchString(handle):
 		return "https://farcaster.xyz/" + handle, nil
