@@ -152,6 +152,10 @@ type rules struct {
 	// from is the least number a move may start from, so a series that
 	// was near nothing does not rise by millions of percent. 0 for any.
 	from float64
+	// rises says only a number that rose is news: a record high, a
+	// year's high, a round number passed. A share of a target falls the
+	// day a fork raises the target, which says nothing of demand.
+	rises bool
 }
 
 // moves says the rules r measure a move of v over days ending on i:
@@ -184,13 +188,8 @@ func (r rules) change(v []float64, i, days int) (float64, bool) {
 // dashboard is how the rules read a dashboard's numbers, and prices how
 // they read an asset's daily closes on an exchange, see the decision
 // record 2026-12-18-prices-read-from-exchanges.md.
-//
-// levels is how they read a chart whose moves say nothing, only where
-// its number stands, a record, a round number or a year's high or low:
-// with no span, no move is measured.
 var (
 	dashboard = rules{spans: []int{7, 30}}
-	levels    = rules{}
 	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true, calendar: true}
 )
 
@@ -276,6 +275,15 @@ func days(s store.Series, from time.Time, r rules) (start, last int) {
 // milestone is about the day the round number was passed, the one before
 // i, and i says it held.
 func notableOn(s store.Series, i int, r rules) (Finding, bool) {
+	f, ok := anyOn(s, i, r)
+	if ok && r.rises && !f.Up {
+		return Finding{}, false
+	}
+	return f, ok
+}
+
+// anyOn is notableOn, a fall too.
+func anyOn(s store.Series, i int, r rules) (Finding, bool) {
 	v := s.Values
 	if f, ok := milestone(v, i); ok {
 		return f, true
@@ -721,7 +729,14 @@ func (f Finding) text(name string) string {
 		case f.rules.apart:
 			what = "fall"
 		}
-		fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
+		if f.rules.from > 0 {
+			// The days counted are those whose span started from
+			// f.rules.from, spread over the moveBack days before.
+			since := f.Series.Day(max(i-moveBack, f.Days)).Format("January 2006")
+			fmt.Fprintf(&b, " A %s this large over %s came %s since %s, in the %d days it started from %s or more.", what, spanName(f.Days), timesName(n), since, of, amount(f.rules.from, unit))
+		} else {
+			fmt.Fprintf(&b, " A %s this large over %s came %s in the %d days before.", what, spanName(f.Days), timesName(n), of)
+		}
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))

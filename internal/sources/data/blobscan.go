@@ -40,6 +40,14 @@ func blobscanRead(r rules, metric string, scale float64, unit, flow string, floo
 // week of near nothing makes any week a rise of millions of percent.
 var burnRules = rules{spans: dashboard.spans, from: 0.5}
 
+// shareRules is how the rules read the share of the target used: only
+// where it rose to, a record, a year's high or a round number passed,
+// and never a move. A fork that raises the target cuts the share the
+// same day, which a fall or a record low would tell as demand that
+// fell. A week over 100 % after a year under it is its highest in a
+// year.
+var shareRules = rules{rises: true}
+
 // blobscan is Blobscan, which indexes every blob posted to Ethereum: the
 // blobs posted, the ETH their fees burned, and how much of the blob
 // space Ethereum aims for they used, every place on every walk, as the
@@ -53,17 +61,15 @@ var blobscan = site{
 	kinds: map[string]kind{
 		"blobs": blobscanChart("totalBlobs", 1, Count, Sum, 0,
 			"Weekly blobs posted to Ethereum"),
-		// The fee of a blob is burned whole. It was 0.1 to 0.6 ETH a
-		// week in the six weeks to 20 December 2026, and over 100 ETH a
-		// day while blobs were over the target in early 2025.
+		// The fee of a blob is burned whole. It was 0.45 to 11.45 ETH a
+		// week from 8 November to 17 December 2026, and over 90 ETH on a
+		// few days of 2024 and 2025, while blobs filled their target.
 		"burned": blobscanRead(burnRules, "totalBlobBaseFee", 1e-18, ETH, Sum, 1,
 			"Weekly ETH burned by blob fees"),
 		// The share of the target the blobs of a day filled: the fee of a
 		// blob rises while blocks hold more than the target, so a week
-		// over 100 % is a week blob space is in demand. A fork that
-		// raises the target cuts the share the same day, so only its
-		// level is news.
-		"target": blobscanRead(levels, "blobSpaceTargetUtilization", 100, Percent, Mean, 1,
+		// over 100 % is a week blob space is in demand.
+		"target": blobscanRead(shareRules, "blobSpaceTargetUtilization", 100, Percent, Mean, 1,
 			"Share of the blob target used, weekly average"),
 	},
 	fixed: []store.Place{
@@ -123,7 +129,7 @@ func parseBlobscan(metric string, scale float64) func(doc []byte) ([]point, erro
 			if !ok {
 				return nil, fmt.Errorf("it holds no %s", metric)
 			}
-			if s.Start < 0 || s.Start+len(values) > len(v.Data.Timestamps) {
+			if s.Start < 0 || s.Start > len(v.Data.Timestamps)-len(values) {
 				return nil, fmt.Errorf("its %d values from day %d run past its %d days", len(values), s.Start, len(v.Data.Timestamps))
 			}
 			out := make([]point, 0, len(values))

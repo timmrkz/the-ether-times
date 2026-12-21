@@ -1,6 +1,7 @@
 package data
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -88,6 +89,7 @@ func TestBlobscanReadsItsDays(t *testing.T) {
 		strings.Replace(doc, `"granularity":"day"`, `"granularity":"week"`, 1),
 		strings.Replace(doc, `"startTimestampIdx":1`, `"startTimestampIdx":2`, 1),
 		strings.Replace(doc, `"startTimestampIdx":1`, `"startTimestampIdx":-1`, 1),
+		strings.Replace(doc, `"startTimestampIdx":1`, `"startTimestampIdx":9223372036854775807`, 1),
 		strings.Replace(doc, `"18792769068466176"`, `"many"`, 1),
 		strings.Replace(doc, `"18792769068466176"`, `"-5"`, 1),
 		strings.Replace(doc, `"18792769068466176"`, `true`, 1),
@@ -107,11 +109,11 @@ func TestBlobscanReadsItsDays(t *testing.T) {
 // against the rises from as much before it, which happened as seldom
 // in the 100 days the series was that high. The share of the target
 // used halves the day a fork raises the target, which says nothing of
-// the demand for blobs: by levels a fall inside the range of its year
-// is no news, by a dashboard's rules it is.
+// the demand for blobs: a fall to a record low is no news by
+// shareRules, a rise to a year's high is.
 func TestBlobMovesAreOnlyThoseThatSaySomething(t *testing.T) {
 	first := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
-	// 400 weeks of 1e-9 ETH, then 3 ETH, then a last value a dashboard
+	// 400 days of 1e-9 ETH, then 3 ETH, then a last value a dashboard
 	// still revises.
 	nothing := append(slices.Repeat([]float64{1e-9}, 400), 3, 3)
 	if f, ok := move(nothing, 400, dashboard); !ok {
@@ -122,7 +124,7 @@ func TestBlobMovesAreOnlyThoseThatSaySomething(t *testing.T) {
 	}
 	// 300 days near nothing, then 100 days between 0.9 and 1.1 ETH, then
 	// a week of 5 ETH: a rise of about 400 % from over half an ETH, which
-	// the 93 weeks of moves from that high never came near.
+	// the 93 days of weekly moves from that high never came near.
 	calm := slices.Repeat([]float64{1e-9}, 300)
 	for i := range 100 {
 		calm = append(calm, 0.9+0.2*float64(i%2))
@@ -133,19 +135,70 @@ func TestBlobMovesAreOnlyThoseThatSaySomething(t *testing.T) {
 		t.Errorf("a rise to 5 ETH a week from 1 ETH is %+v, %v: want a move over a week", f, ok)
 	}
 	// 400 days between 60 % and 90 % of the target, then a fork halves
-	// the target and the share falls to 62 %, inside its year's range.
+	// the target and the share falls to 35 %, its record low.
 	share := make([]float64, 0, 402)
 	for i := range 400 {
 		share = append(share, 60+30*float64(i%7)/6)
 	}
-	share = append(share, 62, 62)
-	s := store.Series{Unit: Percent, First: first, Values: share}
-	share[399] = 90
-	if f, ok := notable(s, first.AddDate(0, 0, 400), dashboard); !ok || f.Rule != RuleMove {
+	forked := store.Series{Unit: Percent, First: first, Values: append(slices.Clone(share), 35, 35)}
+	if f, ok := notable(forked, first.AddDate(0, 0, 400), dashboard); !ok || f.Up {
 		t.Errorf("a dashboard's rules found %+v, %v: want the fall a fork makes", f, ok)
 	}
-	if f, ok := notable(s, first.AddDate(0, 0, 400), levels); ok {
+	if f, ok := notable(forked, first.AddDate(0, 0, 400), shareRules); ok {
 		t.Errorf("a fall a fork makes is %+v", f)
+	}
+	// Blobs fill 104 % of the target, the most in the year.
+	full := store.Series{Unit: Percent, First: first, Values: append(slices.Clone(share), 104, 104)}
+	if f, ok := notable(full, first.AddDate(0, 0, 400), shareRules); !ok || !f.Up || f.Rule == RuleMove {
+		t.Errorf("blobs over the target are %+v, %v: want a high", f, ok)
+	}
+}
+
+// A walk brings the largest move of a week when nothing it visited
+// stood out, but only one the place's own rules would measure: a week of
+// blob fees from near nothing is a rise of billions of percent, and the
+// share of the target never moves, while the blobs of a week that
+// doubled are brought.
+func TestAWalkBringsNoMoveItsRulesWouldNotMeasure(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"data":{"granularity":"day","timestamps":[`)
+	const days = 400
+	last := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	for i := range days {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, "%q", last.AddDate(0, 0, -i).Format(time.RFC3339))
+	}
+	b.WriteString(`],"series":[{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{`)
+	blobs, burned, target := make([]string, days), make([]string, days), make([]string, days)
+	for i := range days {
+		// The newest 8 days doubled the blobs and the share, and the
+		// burn went from a thousandth of an ETH a day to one.
+		x, wei := 1.0, "1000000000000000"
+		if i < 8 {
+			x, wei = 2, "1000000000000000000"
+		}
+		blobs[i] = fmt.Sprint(20000 * x)
+		burned[i] = fmt.Sprintf("%q", wei)
+		target[i] = fmt.Sprint(0.3 * x)
+	}
+	fmt.Fprintf(&b, `"totalBlobs":[%s],"totalBlobBaseFee":[%s],"blobSpaceTargetUtilization":[%s]}}]}}`,
+		strings.Join(blobs, ","), strings.Join(burned, ","), strings.Join(target, ","))
+	doc := []byte(b.String())
+	fetch := func(string) ([]byte, error) { return doc, nil }
+	now := last.Add(12 * time.Hour)
+	for _, tc := range []struct {
+		kind  string
+		moved bool
+	}{{"blobs", true}, {"burned", false}, {"target", false}} {
+		_, mv, err := blobscan.visit(fetch, store.Place{Kind: tc.kind}, now, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (mv != nil) != tc.moved {
+			t.Errorf("%s brings %+v, want a move %v", tc.kind, mv, tc.moved)
+		}
 	}
 }
 

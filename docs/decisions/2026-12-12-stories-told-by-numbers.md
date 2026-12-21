@@ -845,17 +845,23 @@ fell and grew.
 - growthepie's blobs and fees of Ethereum are left to Blobscan, so the
   same week is never two stories, `growthepieByBlobscan`. Its data, its
   fees per MB and its chains posting stay.
-- A kind of place may be read by rules of its own, `kind.rules`. The
+- A kind of place may be read by rules of its own, `kind.rules`, and
+  a walk brings no move of the week its rules would not measure. The
   ETH burned sat near a billionth of an ETH for months, so any week
   after was a rise of billions of percent: a move of it starts from
   half an ETH a week, `rules.from`, and its history counts only the
-  moves from as much, at least 90 days of them. The share of the target
-  halves the day a fork raises the target, so it is read by `levels`,
-  only where it stands: a record, a round number, a year's high or low.
-  A week over 100 % after a year under it is its highest in a year.
-- Over the 641 days the rules can read, the blobs tell 21 findings, the
-  ETH burned 8, the rise to 10.9 ETH a week by 5 December 2026 among
-  them, and the share of the target 3.
+  moves from as much, at least 90 days of them, which its text says,
+  "since December 2024, in the 281 days it started from 0.5 ETH or
+  more". The share of the target halves the day a fork raises the
+  target, and every low it set in the history came right after a fork,
+  while the blobs a day held. So it is read by `shareRules`, only where
+  it rose to, `rules.rises`: a record high, a year's high or a round
+  number passed, never a move or a low. A week over 100 % after a year
+  under it is its highest in a year.
+- Over the 641 days the rules can read, the blobs tell 21 findings and
+  the ETH burned 8, the rise to 10.9 ETH a week by 5 December 2026
+  among them. The share of the target told none: it has not risen to a
+  year's high since the forks.
 - Blobscan serves the blobs of each rollup by the day for 180 days at
   most, too short for the rules of a chart, and the days of six rollups
   end weeks before 20 December 2026 with no word of why, which a list
