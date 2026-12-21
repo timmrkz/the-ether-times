@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, cashtagsHold, joined, numberedCard, place, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [] });
 
@@ -326,5 +326,40 @@ describe("sentences of a draft", () => {
     expect(place(blurb, 5, "Two.").text).toBe(blurb);
     expect(place(blurb, 10, "Two.").text).toBe(blurb);
     expect(place("One. Two.\nThree.", 0, "Two.").text).toBe("Two. One.\nThree.");
+  });
+
+  // A sentence of the card written in, dragged out of the card, leaves
+  // it with one space between the sentences left, and a line kept.
+  test("remove a sentence the blurb holds", () => {
+    expect(without("One. Two. Three.", "Two.")).toBe("One. Three.");
+    expect(without("One. Two. Three.", " One. ")).toBe("Two. Three.");
+    expect(without("One. Two. Three.", "Three.")).toBe("One. Two.");
+    expect(without("One. Two.\nThree.", "Two.")).toBe("One.\nThree.");
+    expect(without("One.", "One.")).toBe("");
+    expect(without("One. Two.", "Four.")).toBe("One. Two.");
+    expect(without("One. Two.", " ")).toBe("One. Two.");
+  });
+
+  // The sentence held is cut where it was held, though its words stand
+  // earlier too, at the end of another sentence or as one of their own,
+  // and where they no longer stand there, where they stand first.
+  test("cut the sentence where it was held", () => {
+    const blurb = "Staked ETH rose 4%. Fees fell. ETH rose 4%.";
+    const held = spans(blurb).at(-1)!;
+    expect(held).toEqual({ words: "ETH rose 4%.", start: 31, end: 43 });
+    expect(without(blurb, held.words, held.start)).toBe("Staked ETH rose 4%. Fees fell.");
+    expect(place(blurb, 0, held.words, held.start).text).toBe("ETH rose 4%. Staked ETH rose 4%. Fees fell.");
+    expect(without("One. One. Two.", "One.", 5)).toBe("One. Two.");
+    expect(without("One. Two. One.", "One.", 10)).toBe("One. Two.");
+    expect(without("One. Two.", "Two.", 2)).toBe("One.");
+    // A sentence of another draft whose words end one of the blurb's is
+    // put in, not cut out of it, and found again however its spaces run.
+    expect(place("Staked ETH rose 4%. Fees fell.", 0, "ETH rose 4%.").text).toBe("ETH rose 4%. Staked ETH rose 4%. Fees fell.");
+    expect(without("One.  Two  words. Three.", "Two words.")).toBe("One.  Three.");
+    expect(spans(" One.  Two.\n\nThree. ")).toEqual([
+      { words: "One.", start: 1, end: 5 },
+      { words: "Two.", start: 7, end: 11 },
+      { words: "Three.", start: 13, end: 19 },
+    ]);
   });
 });

@@ -7,7 +7,7 @@
 //
 // The app holds the cycle and the model only reads a page, sorts its
 // facts into the file and asks. Every fact names the page that states
-// it, in the page's own words, and progress is counted by the facts and the answers a turn
+// it, in the page's own words, the whole sentence, see sentenceOf, and progress is counted by the facts and the answers a turn
 // adds, never judged by the model.
 package research
 
@@ -308,11 +308,18 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		facts := make([]store.Fact, 0, len(note.Facts))
 		for _, f := range note.Facts {
-			if !quoted(page.Text, f.Quote) {
+			// A fact is the whole sentence its quote stands in, so it
+			// keeps what it is about, issue 397. A second quote of one
+			// sentence is the same fact, and answers no second question.
+			quote, ok := sentenceOf(page.Text, f.Quote)
+			if !ok {
+				continue
+			}
+			if slices.ContainsFunc(facts, func(o store.Fact) bool { return o.Quote == quote }) {
 				continue
 			}
 			id := st.nextID()
-			facts = append(facts, store.Fact{ID: id, Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			facts = append(facts, store.Fact{ID: id, Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
 			// once.

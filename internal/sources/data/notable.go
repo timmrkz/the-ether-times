@@ -153,9 +153,16 @@ type rules struct {
 	// was near nothing does not rise by millions of percent. 0 for any.
 	from float64
 	// rises says only a number that rose is news: a record high, a
-	// year's high, a round number passed. A share of a target falls the
-	// day a fork raises the target, which says nothing of demand.
+	// year's high, a round number passed, a rise. A share of a target
+	// falls the day a fork raises the target, which says nothing of
+	// demand, and a base fee falls as a spike passes. A walk brings no
+	// move of its week, which is no spike either.
 	rises bool
+	// top is the share of the year before a move whose highest values
+	// the value it reached must be among, so a rise that ends where the
+	// number often stood is no news. 0 for any. It follows the level
+	// the number keeps, where from is a fixed number.
+	top float64
 }
 
 // moves says the rules r measure a move of v over days ending on i:
@@ -371,6 +378,9 @@ func moveOver(v []float64, i, days int, r rules) (Finding, bool) {
 // dashboard takes the longest.
 func moveOn(s store.Series, i int, r rules) (Finding, bool) {
 	v := s.Values
+	if !r.reached(v, i) {
+		return Finding{}, false
+	}
 	if !r.everySpan {
 		if f, ok := move(v, i, r); ok && !moveIn(v, i, f, r) {
 			return f, true
@@ -403,6 +413,18 @@ func moveOn(s store.Series, i int, r rules) (Finding, bool) {
 		}
 	}
 	return best, found
+}
+
+// reached says v[i] is among the highest share r.top of the values of
+// the year before it, or r.top is 0.
+func (r rules) reached(v []float64, i int) bool {
+	before := v[max(i-year, 0):i]
+	if r.top <= 0 || len(before) == 0 {
+		return true
+	}
+	sorted := slices.Sorted(slices.Values(before))
+	highest := max(1, int(float64(len(sorted))*r.top))
+	return v[i] >= sorted[len(sorted)-min(highest, len(sorted))]
 }
 
 // calendarMove is the move of s over the calendar month, or quarter, by
@@ -810,9 +832,14 @@ func amount(x float64, unit string) string {
 		}
 		if x > 0 && x < 0.01 {
 			// Two figures, 0.0043 ETH, so a quiet week never reads 0.
-			return strconv.FormatFloat(x, 'f', 1-int(math.Floor(math.Log10(x))), 64) + " ETH"
+			return twoFigures(x) + " ETH"
 		}
 		return num.Figures(x) + " ETH"
+	case Gwei:
+		if x > 0 && x < 0.1 {
+			return twoFigures(x) + " gwei"
+		}
+		return num.Figures(x) + " gwei"
 	case Percent:
 		return num.Figures(x) + " %"
 	}
@@ -821,6 +848,11 @@ func amount(x float64, unit string) string {
 		sign = "$"
 	}
 	return sign + num.Words(x)
+}
+
+// twoFigures says x, between 0 and 1, to two figures, 0.0043.
+func twoFigures(x float64) string {
+	return strconv.FormatFloat(x, 'f', 1-int(math.Floor(math.Log10(x))), 64)
 }
 
 // price says a price in dollars to the cent, $2,931.50, and one under a

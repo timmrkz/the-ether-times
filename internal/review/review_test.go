@@ -1458,7 +1458,7 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 		"Accept":  func() error { return r.Accept(brief, "a") },
 		"Reject":  func() error { return r.Reject(brief, "a") },
 		"TakeIn":  func() error { return r.TakeIn(brief, "b") },
-		"Pick":    func() error { return r.Pick(brief, "a", 1) },
+		"Pick":    func() error { return r.Pick(brief, "a", 1, 1) },
 		"Note":    func() error { return r.Note(brief, "a", "later") },
 		"Edit":    func() error { return r.Edit(brief, "a", "Mine", "My words.") },
 		"Retitle": func() error { return r.Retitle(brief, "Another") },
@@ -1957,7 +1957,7 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Review{Store: st}
-	if err := r.Pick(b.ID, "picked", 1); err != nil {
+	if err := r.Pick(b.ID, "picked", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	model := func(_ context.Context, a stories.Ask) (string, error) {

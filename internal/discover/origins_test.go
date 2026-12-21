@@ -606,10 +606,10 @@ func TestASiteAskedWaitsTwentyBriefsNotDays(t *testing.T) {
 	for i := range store.ProbationBriefs {
 		sent = append(sent, asked.Add(time.Duration(i+1)*time.Hour))
 	}
-	if got := (kinds{table}).due([]Site{site}, looked, sent[:store.ProbationBriefs-1]); len(got) != 0 {
+	if got := (kinds{table}).due([]Site{site}, looked, sent[:store.ProbationBriefs-1], MaxProbes); len(got) != 0 {
 		t.Errorf("asked %v a year later after %d briefs, want none before %d", got, store.ProbationBriefs-1, store.ProbationBriefs)
 	}
-	if got := (kinds{table}).due([]Site{site}, looked, sent); len(got) != 1 {
+	if got := (kinds{table}).due([]Site{site}, looked, sent, MaxProbes); len(got) != 1 {
 		t.Errorf("asked %v after %d briefs within a day, want the site", got, store.ProbationBriefs)
 	}
 	delete(looked, lookedKey(store.KindFeed, site.Site))
@@ -632,7 +632,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 		sites = append(sites, Site{Site: fmt.Sprintf("exa%d.example.org", i), Weight: 99, By: ByExa})
 	}
 	table := collect.Readers(nil)
-	due := kinds{table}.due(sites, nil, nil)
+	due := kinds{table}.due(sites, nil, nil, MaxProbes)
 	exa := 0
 	for _, s := range due {
 		if s.By == ByExa {
@@ -663,7 +663,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 		}
 	}
 	m := fitting()()
-	keep, _ := f.readFound(context.Background(), &m, found, nil, probed, &Result{}, nil)
+	keep, _ := f.readFound(context.Background(), &m, found, nil, probed, MaxRead, &Result{}, nil)
 	paid := 0
 	for _, s := range keep {
 		if s.By == ByExa {
@@ -797,7 +797,7 @@ func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
 	notes := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
 	var m stories.Model = notes.ask
 	res := &Result{}
-	keep, reached := f.readFound(context.Background(), &m, found, nil, probed, res, nil)
+	keep, reached := f.readFound(context.Background(), &m, found, nil, probed, MaxRead, res, nil)
 	if len(res.LeftOut) != 10 || !slices.Equal(res.LeftOut[0].Failed, []string{"news"}) {
 		t.Errorf("left out %+v, want the 10 read, each for news", res.LeftOut)
 	}
@@ -823,7 +823,7 @@ func TestAQuietSourceIsLeftOutAsQuiet(t *testing.T) {
 	found := []Candidate{{Source: store.Source{Kind: store.KindGitHub, Address: "https://github.com/briefs/later"}, Weight: 9}}
 	m := fitting()()
 	res := &Result{}
-	keep, _ := f.readFound(context.Background(), &m, found, nil, map[string]time.Time{}, res, nil)
+	keep, _ := f.readFound(context.Background(), &m, found, nil, map[string]time.Time{}, MaxRead, res, nil)
 	if len(keep) != 0 || len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{Quiet}) {
 		t.Errorf("kept %v, left out %+v, want it left out as quiet", keep, res.LeftOut)
 	}
@@ -889,7 +889,7 @@ func TestACopyOfASourceTheAppReadsIsLeftOut(t *testing.T) {
 	}
 	m := fitting()()
 	res := &Result{}
-	keep, _ := f.readFound(context.Background(), &m, found, readPosts(briefs, have), map[string]time.Time{}, res, nil)
+	keep, _ := f.readFound(context.Background(), &m, found, readPosts(briefs, have), map[string]time.Time{}, MaxRead, res, nil)
 	var kept []string
 	for _, k := range keep {
 		kept = append(kept, k.Address)

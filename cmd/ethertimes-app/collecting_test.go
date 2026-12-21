@@ -452,6 +452,46 @@ func TestAFieldThatPanicsLeavesTheCollectionWhole(t *testing.T) {
 	}
 }
 
+// A collection ends by starting Find sources' batch once, after the work
+// on the stories, and the work an act on Today asks for again starts
+// none.
+func TestACollectionStartsFindSourcesBatchOnce(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, _, _, idle := collectingWith(t, h)
+	var finds atomic.Int32
+	s.collecting.find = func() {
+		if !s.Collection().Running {
+			t.Error("Find sources started after the collection ended, want it started as the work on the stories ends")
+		}
+		finds.Add(1)
+	}
+	s.Collect()
+	ended(t, s, idle)
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	s.collecting.redo()
+	ended(t, s, idle)
+	if n := finds.Load(); n != 1 {
+		t.Errorf("Find sources was started %d times, want once, for the collection alone", n)
+	}
+}
+
+// A collection stopped by hand starts no batch of Find sources: the
+// stories it would search from were never judged.
+func TestAStoppedCollectionStartsNoBatch(t *testing.T) {
+	h := held{asked: make(chan struct{}), let: make(chan struct{})}
+	s, _, _, idle := collectingWith(t, h)
+	var finds atomic.Int32
+	s.collecting.find = func() { finds.Add(1) }
+	s.Collect()
+	<-h.asked
+	s.StopCollecting()
+	ended(t, s, idle)
+	if n := finds.Load(); n != 0 {
+		t.Errorf("a stopped collection started Find sources %d times, want none", n)
+	}
+}
+
 // countingFinder is the app's finder, counting the times it was asked to
 // find.
 type countingFinder struct {

@@ -18,31 +18,46 @@ import (
 // the decision log, and Z takes each back. The drafts themselves are the
 // model's, written by internal/stories, and only ever added to.
 
-// Pick puts the draft n of the story's drafts into the brief, or Tim's
-// own wording for -1.
-func (r *Review) Pick(brief, id string, n int) error {
+// Pick puts the draft n of the story's drafts into the brief, or for -1
+// Tim's own wording on the card at, see Card's At. Whichever card is
+// picked becomes the card in hand, see store.Story.Hand, and every other
+// card keeps his words.
+func (r *Review) Pick(brief, id string, n, at int) error {
 	return r.act(brief, id, ptr(store.ActVariant), func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+		before := mark{Picked: ptr(s.Picked), Mine: ptr(s.Mine), Edit: editNow(s)}
 		switch {
-		case n == -1 && s.HandEdit == nil:
-			return mark{}, mark{}, errors.New("the story has no wording of Tim's own")
 		case n == -1:
+			s.Hand(ofCard(at))
+			if s.HandEdit == nil {
+				return mark{}, mark{}, errors.New("the story has no wording of Tim's own on that card")
+			}
 			s.Mine = true
 		case n < 0 || n >= len(s.Drafts):
 			return mark{}, mark{}, fmt.Errorf("the story has no draft %d", n)
 		default:
+			s.Hand(n)
 			s.Picked, s.Mine = n, false
 			if s.Drafts[n].Round != s.Round {
 				before.Round = ptr(s.Round)
 				s.Round = s.Drafts[n].Round
 			}
 		}
-		after := mark{Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+		after := mark{Picked: ptr(s.Picked), Mine: ptr(s.Mine), Edit: editNow(s)}
 		if before.Round != nil {
 			after.Round = ptr(s.Round)
 		}
 		return before, after, nil
 	})
+}
+
+// ofCard is the draft Tim's wording on the card at stands on, see Card's
+// At: the card's own place, or for his words on a card of their own the
+// draft they were typed into, -1 for none.
+func ofCard(at int) int {
+	if at < 0 {
+		return -2 - at
+	}
+	return at
 }
 
 // Next picks the next draft of those the story shows, after the last the
@@ -70,7 +85,8 @@ func (r *Review) Next(brief, id string) error {
 			at = i
 		}
 	}
-	return r.Pick(brief, id, cards[(at+1)%len(cards)].N)
+	next := cards[(at+1)%len(cards)]
+	return r.Pick(brief, id, next.N, next.At)
 }
 
 // Redrafted shows the round of drafts a Redraft wrote, as Tim asked with
@@ -119,7 +135,8 @@ func (r *Review) Polished(brief, id string, round int) error {
 			}
 		}
 		s.Mine = false
-		after.Picked, after.Mine = ptr(s.Picked), ptr(s.Mine)
+		s.Hand(s.Picked)
+		after.Picked, after.Mine, after.Edit = ptr(s.Picked), ptr(s.Mine), editNow(s)
 		landed(b, s, &before, &after)
 		return before, after, nil
 	}, "")
@@ -187,9 +204,14 @@ func (r *Review) ResearchDrafted(brief, id string, round int) error {
 }
 
 // shown shows round of the story's drafts, and keeps Tim's own wording
-// over the draft it was typed into.
+// over the draft it was typed into: every card he edited in the round
+// shown before moves onto the draft the new round carried for it, see
+// stories.Redraft, the one picked staying picked.
 func shown(s *store.Story, round int) (mark, mark, error) {
-	first, kept := -1, -1
+	// The first new draft is picked, a card of his only where he had it
+	// picked, see below.
+	first, fresh := -1, -1
+	var kept []int
 	for i, d := range s.Drafts {
 		if d.Round != round {
 			continue
@@ -197,27 +219,51 @@ func shown(s *store.Story, round int) (mark, mark, error) {
 		if first < 0 {
 			first = i
 		}
-		if d.Kept && s.HandEdit != nil && s.EditOf != nil {
-			kept = i
+		if d.Kept {
+			kept = append(kept, i)
+		} else if fresh < 0 {
+			fresh = i
 		}
 	}
 	if first < 0 {
 		return mark{}, mark{}, fmt.Errorf("the story has no round %d of drafts", round)
 	}
-	before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+	before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine), Edit: editNow(s)}
 	picked := first
-	if kept >= 0 {
-		before.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
-		if !s.Mine && s.Picked == *s.EditOf {
-			picked = kept
+	if fresh >= 0 {
+		picked = fresh
+	}
+	// Each card he edited goes onto the kept draft with the same words,
+	// each kept draft taken once.
+	moved, taken := map[int]int{}, map[int]bool{}
+	for _, o := range s.Edited() {
+		for _, k := range kept {
+			if !taken[k] && s.Drafts[k].Headline == s.Drafts[o].Headline && s.Drafts[k].Blurb == s.Drafts[o].Blurb {
+				moved[o], taken[k] = k, true
+				break
+			}
 		}
-		s.EditOf = ptr(kept)
+	}
+	if s.EditOf != nil && s.HandEdit != nil {
+		if k, ok := moved[*s.EditOf]; ok {
+			if !s.Mine && s.Picked == *s.EditOf {
+				picked = k
+			}
+			s.EditOf = ptr(k)
+		}
+	}
+	for i, e := range s.Edits {
+		if k, ok := moved[e.Of]; ok {
+			s.Edits = slices.Clone(s.Edits)
+			s.Edits[i].Of = k
+		}
 	}
 	s.Round, s.Picked = round, picked
-	after := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
-	if kept >= 0 {
-		after.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
+	// The draft picked is the card in hand, unless his wording is in.
+	if !s.Mine {
+		s.Hand(s.Picked)
 	}
+	after := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine), Edit: editNow(s)}
 	return before, after, nil
 }
 
@@ -240,8 +286,11 @@ func (r *Review) Edit(brief, id, headline, blurb string) error {
 			if r.typing == nil {
 				r.typing = map[string]mark{}
 			}
-			r.typing[key] = mark{Edit: &editMark{D: s.HandEdit, Of: s.EditOf}, Mine: ptr(s.Mine)}
+			r.typing[key] = mark{Edit: editNow(s), Mine: ptr(s.Mine)}
+			// Typed into a draft of the model's, his words go on its
+			// card, and his words on every other card stay.
 			if !s.Mine && s.Picked >= 0 && s.Picked < len(s.Drafts) {
+				s.Hand(s.Picked)
 				s.EditOf = ptr(s.Picked)
 			}
 		}
@@ -288,8 +337,8 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 		if err != nil {
 			return err
 		}
-		after = mark{Edit: &editMark{D: s.HandEdit, Of: s.EditOf}, Mine: ptr(s.Mine)}
-		if same(before.Edit.D, s.HandEdit) && *before.Mine == s.Mine {
+		after = mark{Edit: editNow(s), Mine: ptr(s.Mine)}
+		if same(before.Edit.D, s.HandEdit) && *before.Mine == s.Mine && sameOf(before.Edit.Of, s.EditOf) {
 			return nil
 		}
 		if prop == (proposed{}) {
@@ -303,6 +352,10 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 }
 
 func same(a, b *store.Draft) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
+func sameOf(a, b *int) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
@@ -332,8 +385,10 @@ type Card struct {
 	// N is what picking the card puts in the brief: the draft's place
 	// among the story's drafts, -1 for Tim's own wording. At is the
 	// draft the card stands for, which stays while it switches between
-	// his words and the model's, -1 for his own wording on a card of its
-	// own. Edited says the card holds both, and offers the switch.
+	// his words and the model's. His own wording on a card of its own
+	// has At below 0, -2 less the draft it was typed into, -1 for none,
+	// see ofCard. Edited says the card holds both, and offers the
+	// switch.
 	N        int    `json:"n"`
 	At       int    `json:"at"`
 	Edited   bool   `json:"edited"`
@@ -354,24 +409,51 @@ type Card struct {
 
 // Cards is the drafts the story's pane shows, the round shown. Tim's own
 // wording stands on the card of the draft he typed into, in its place,
-// as he asked on 11 December 2026, and that card switches back to the
+// as he asked on 11 December 2026, on every card he typed into, as he
+// asked on 21 December 2026. The card in hand switches back to the
 // model's words while they are picked. His wording from a draft no
 // longer shown, or from before it was kept where it started, stands
 // first on a card of its own.
 func Cards(s *store.Story) []Card {
 	out := []Card{}
 	shown := s.Shown()
-	in := s.HandEdit != nil && s.EditOf != nil && slices.Contains(shown, *s.EditOf)
-	if s.HandEdit != nil && !in {
-		out = append(out, Card{N: -1, At: -1, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Unstated: []string{}})
+	type words struct {
+		of   int
+		d    store.Draft
+		hand bool
+	}
+	var his []words
+	if s.HandEdit != nil {
+		of := -1
+		if s.EditOf != nil {
+			of = *s.EditOf
+		}
+		his = append(his, words{of, *s.HandEdit, true})
+	}
+	for _, e := range s.Edits {
+		his = append(his, words{e.Of, e.Draft, false})
+	}
+	on := func(i int) *words {
+		for k := range his {
+			if his[k].of == i {
+				return &his[k]
+			}
+		}
+		return nil
+	}
+	for _, w := range his {
+		if !slices.Contains(shown, w.of) {
+			out = append(out, Card{N: -1, At: -2 - w.of, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Unstated: []string{}})
+		}
 	}
 	for _, i := range shown {
 		d := s.Drafts[i]
-		if in && i == *s.EditOf && (s.Mine || s.Picked != i) {
-			out = append(out, Card{N: -1, At: i, Edited: true, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(s.HandEdit.Headline+"\n"+s.HandEdit.Blurb, d.Round))})
+		w := on(i)
+		if w != nil && (!w.hand || s.Mine || s.Picked != i) {
+			out = append(out, Card{N: -1, At: i, Edited: true, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(w.d.Headline+"\n"+w.d.Blurb, d.Round))})
 			continue
 		}
-		out = append(out, Card{N: i, At: i, Edited: in && i == *s.EditOf, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked, Unstated: lines(d.Unstated)})
+		out = append(out, Card{N: i, At: i, Edited: w != nil, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked, Unstated: lines(d.Unstated)})
 	}
 	return out
 }

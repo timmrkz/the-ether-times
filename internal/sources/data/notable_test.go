@@ -185,6 +185,12 @@ func TestAmountsAreSaidInWords(t *testing.T) {
 		{0.918, GB, "0.92 GB"},
 		{999.6, GB, "1 TB"},
 		{1520, GB, "1.52 TB"},
+		// A base fee, to two figures under a tenth of a gwei, so a quiet
+		// day never reads 0.
+		{9.6399, Gwei, "9.64 gwei"},
+		{0.1404, Gwei, "0.14 gwei"},
+		{0.05934, Gwei, "0.059 gwei"},
+		{192.34, Gwei, "192 gwei"},
 	} {
 		if got := amount(tc.x, tc.unit); got != tc.want {
 			t.Errorf("amount(%v, %s) = %q, want %q", tc.x, tc.unit, got, tc.want)
@@ -219,6 +225,10 @@ func FuzzParse(f *testing.F) {
 	// given a whole one.
 	for i := range charts {
 		f.Add(i, []byte(`{"data":{"granularity":"day","timestamps":["2026-12-20T00:00:00Z","2026-12-19T00:00:00Z"],"series":[{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[3,null],"totalBlobBaseFee":["18792769068466176","1"],"blobSpaceTargetUtilization":[0.36,0.5]}}]}}`))
+	}
+	// So is ultrasound.money's.
+	for i := range charts {
+		f.Add(i, []byte(`{"since_burn":[{"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46},{"timestamp":"2026-12-04T00:00:00Z","wei":null}]}`))
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		k := charts[uint(which)%uint(len(charts))]
@@ -353,5 +363,25 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// With top, a move counts only to a value among the highest share top
+// of the year before it: of the values 1 to 10, 10 is in the top tenth
+// and 9 is not. Without top, any value is.
+func TestAMoveReachesTheTopOfItsYear(t *testing.T) {
+	v := []float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0}
+	r := rules{top: 0.1}
+	for _, tc := range []struct {
+		x    float64
+		want bool
+	}{{10, true}, {11, true}, {9, false}, {0.5, false}} {
+		v[len(v)-1] = tc.x
+		if got := r.reached(v, len(v)-1); got != tc.want {
+			t.Errorf("%v reached the top tenth: %v, want %v", tc.x, got, tc.want)
+		}
+	}
+	if !(rules{}).reached(v, len(v)-1) || !r.reached(v, 0) {
+		t.Error("without top, or with no year before, a value did not count")
 	}
 }

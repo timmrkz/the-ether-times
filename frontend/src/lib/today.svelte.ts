@@ -389,12 +389,13 @@ class TodayState {
   }
 
   // pick puts a draft of a story into the brief, -1 for Tim's own
-  // wording, and next the next draft, as V does.
-  async pick(id: string, n: number | "next") {
+  // wording on the card at, and next the next draft, as V does. Every
+  // card keeps his words whichever is picked.
+  async pick(id: string, n: number | "next", at = typeof n === "number" ? n : -1) {
     if (this.readOnly) return;
     try {
       await this.notes;
-      this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n)));
+      this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n, at)));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }

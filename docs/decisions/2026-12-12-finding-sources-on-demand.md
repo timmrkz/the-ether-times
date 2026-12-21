@@ -4,7 +4,7 @@ Partly replaced by [an engine that finds where news starts](2026-12-12-an-engine
 
 Partly replaced by [posts on X are where news can start](2026-12-16-posts-on-x-where-news-starts.md): an account on X is suggested again, held to its budget.
 
-Partly replaced by [the field of Ethereum's makers, mapped](2026-12-21-the-field-mapped.md): after each collection the app adds the free homes of the biggest makers on Ethereum by itself, on probation, without Find sources.
+Partly replaced by [the field of Ethereum's makers, mapped](2026-12-21-the-field-mapped.md): after each collection the app adds the free homes of the biggest makers on Ethereum by itself, on probation, without Find sources. And Find sources runs a batch of a few searches by itself after each collection.
 
 12 December 2026, after the spec's batch 4.
 

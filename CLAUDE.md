@@ -498,7 +498,8 @@ messages, pull request text, code comments and chat replies.
   because what it did stays and can be carried on.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
-  drafting in the background. Opening the app starts
+  drafting in the background, and a few searches for new sources.
+  Opening the app starts
   nothing, so a restart or an update costs nothing and runs nothing the
   user did not ask for, and every collection in the log is one they
   started, as they asked on 11 December 2026. The one exception is
@@ -723,8 +724,12 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Draft words it again
-  from what research found. A sentence of another draft is dragged into
-  the card picked. Draft is a split button on every story, its arrow
+  from what research found. Every sentence of a draft is washed under
+  the pointer and dragged with Shift held, the one way, as the user
+  chose on 21 December 2026, on every card alike, whichever is picked:
+  into any card, where it is let go of, or out of every card to remove
+  it. Every card the user typed or dropped into keeps their words until
+  they change them, and picking another never puts one back. Draft is a split button on every story, its arrow
   picking Draft or Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. It shows Polish first with the user's own wording picked, and R
@@ -747,8 +752,9 @@ messages, pull request text, code comments and chat replies.
   in its finished rounds, as the user asked on 16 December 2026. A story
   moved to Brief, Queued or Rejected keeps its research and drafting
   going, waiting or running, as the user asked on 18 December 2026.
-  Besides Stop, only Remove, a merge, or Z taking back the taking in
-  that started a research ends that work. The
+  Besides Stop, only Remove, a merge, Z taking back the taking in
+  that started a research, or Reject of a story the app took in by
+  itself ends that work, as the user asked on 21 December 2026. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the

@@ -275,14 +275,15 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	drafts := []store.Draft{*got}
 	// A draft of the model's polished stands beside the polish, unless
 	// it is the one under his card, which comes next anyway.
-	if !Polishes(*s) && !(under && s.Picked == *s.EditOf) {
+	if !Polishes(*s) && !slices.Contains(s.Edited(), s.Picked) {
 		drafts = append(drafts, store.Draft{Headline: mine.Headline, Blurb: mine.Blurb, Unstated: mine.Unstated})
 	}
-	if under {
-		under := s.Drafts[*s.EditOf]
-		// With its marks, so his card keeps the numbers no source states
-		// marked on the words he took over from it.
-		drafts = append(drafts, store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true, Unstated: under.Unstated})
+	// Every card he typed into comes next, with its marks, so his cards
+	// keep the numbers no source states marked on the words he took
+	// over, see typedInto.
+	for _, k := range typedInto(*s) {
+		k.at = len(drafts)
+		drafts = carry(drafts, []keep{k})
 	}
 	shown, err := e.addRound(id, story, drafts, polishAsked, false)
 	return shown, r, err
