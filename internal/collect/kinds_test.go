@@ -283,7 +283,7 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {
-		if len(d.Sources) != len(Starting)+len(data.Starting())+len(events.Starting())-1 || d.Sources[0].Address != Starting[1].Address || !d.Sources[0].Added.Equal(at) || d.Sources[0].State != store.Active {
+		if len(d.Sources) != len(Starting)+len(data.Starting())+len(events.Starting())+len(Picked)-1 || d.Sources[0].Address != Starting[1].Address || !d.Sources[0].Added.Equal(at) || d.Sources[0].State != store.Active {
 			t.Fatalf("after adding twice the sources are %+v", d.Sources)
 		}
 	})
@@ -317,7 +317,7 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 		}
 	}
 	st.Read(func(d *store.Data) {
-		if len(d.Sources) != len(data.Starting())+len(events.Starting())+1 || d.Sources[0].State != store.Removed {
+		if len(d.Sources) != len(data.Starting())+len(events.Starting())+len(Picked)+1 || d.Sources[0].State != store.Removed {
 			t.Fatalf("the sources are %+v", d.Sources)
 		}
 		if d.Sources[1].Address != old || d.Sources[1].State != store.Removed || d.Sources[1].Was != store.Active {
@@ -328,7 +328,8 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 			if src.Kind == store.KindEvents && src.Address == events.Hacks {
 				hacks++
 			}
-			if src.Kind != store.KindData && src.Kind != store.KindEvents || src.State != store.Active || !src.Added.Equal(at) {
+			picked := slices.ContainsFunc(Picked, func(f store.Source) bool { return f.Kind == src.Kind && f.Address == src.Address })
+			if src.Kind != store.KindData && src.Kind != store.KindEvents && !picked || src.State != store.Active || !src.Added.Equal(at) {
 				t.Errorf("%+v", src)
 			}
 		}

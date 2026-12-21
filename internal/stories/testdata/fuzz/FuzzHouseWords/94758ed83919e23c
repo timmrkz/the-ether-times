@@ -1,0 +1,3 @@
+go test fuzz v1
+string("\xef:\x80\x80")
+string("On\x00\x80+ain layer 2s ot\x9cquoted on-chain\xe2\x80\x9d \"and\" off c\x01ain.")
