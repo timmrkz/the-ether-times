@@ -35,6 +35,7 @@
 #   make walks      the interface against the real Go side, in Playwright's
 #                   Chromium, WALKBROWSER=webkit in its WebKit
 #   make check      what this machine still needs to run ethertimes
+#   make published  this checkout's build check on main's newest build
 #   make tools      install the missing tools and nothing else
 #   make models     download the models for the command line, which has no
 #                   window to ask in
@@ -160,7 +161,7 @@ APP_LDFLAGS := $(SHIP_LDFLAGS) $(LDFLAGS) -X main.buildVersion=$(BUILD_VERSION) 
 
 PROGRAMS := $(BIN)/ethertimes-app$(EXE)
 
-.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface walks lint golangci-lint zizmor check tools models clean help toolchain has-go modules $(PROGRAMS)
+.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface walks lint golangci-lint zizmor check published tools models clean help toolchain has-go modules $(PROGRAMS)
 
 all: deps toolchain $(PROGRAMS) tools-beside
 	@echo "Ready: $(PROGRAMS)"
@@ -578,6 +579,13 @@ $(ZIZMOR):
 
 check: has-go
 	@$(RELEASE) toolchain -all || true
+
+# The check publish.yml runs before it signs a build, this checkout's, on
+# the build main published last, downloaded and verified the way the app
+# downloads it. CI runs it on a pull request that changes the release
+# tool, see the job published in ci.yml.
+published: has-go
+	@$(RELEASE) check -channel main
 
 tools:
 	@sh scripts/tools.sh $(STAMPS)/llama

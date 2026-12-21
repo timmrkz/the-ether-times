@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -263,4 +264,43 @@ func FuzzParseEntry(f *testing.F) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// The zip a channel's entry names is handed over whole, and only when it
+// is that zip and the entry is signed as that build: the release tool
+// judges main's build with a pull request's check before publishing,
+// and judging another zip would prove nothing.
+func TestThePublishedZipIsTheOneItsEntryNames(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	zip := appZip(t, "main")
+	b := build(t, key, "main", "0.3.0-main.1", srv.URL+"/app-main.zip", zip)
+	r.set("/channel-main.json", mustJSON(t, b))
+	r.set("/app-main.zip", zip)
+	src := &Source{Entries: srv.URL + "/", Client: srv.Client(), Key: key.Public().(ed25519.PublicKey)}
+
+	var got strings.Builder
+	if _, err := src.PublishedZip(context.Background(), "main", &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != string(zip) {
+		t.Error("the zip handed over is not the one published")
+	}
+
+	r.set("/app-main.zip", appZip(t, "another"))
+	if _, err := src.PublishedZip(context.Background(), "main", io.Discard); err == nil {
+		t.Error("a zip that is not the one the entry names was taken")
+	}
+
+	other := testKey(t)
+	r.set("/app-main.zip", zip)
+	r.set("/channel-main.json", mustJSON(t, build(t, other, "main", "0.3.0-main.1", srv.URL+"/app-main.zip", zip)))
+	if _, err := src.PublishedZip(context.Background(), "main", io.Discard); err == nil {
+		t.Error("an entry signed with another key was taken")
+	}
+
+	if _, err := src.PublishedZip(context.Background(), "../main", io.Discard); err == nil {
+		t.Error("a name that is no channel was read")
+	}
 }

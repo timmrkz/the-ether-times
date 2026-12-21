@@ -448,6 +448,14 @@ the interface's scripts open no microphone, camera or screen and read no
 clipboard by themselves. And a change to the bundle, `bundle.go` in `internal/appbuild`,
 runs the signer's own test of the Info.plist it writes.
 
+A list made stricter would judge no build until its merge, and if it
+refused main's own build it would refuse every build after, so nobody
+got an update until it was fixed. So a pull request that changes the
+release tool runs its own check on the build main published last, in
+the job `published` of `ci.yml`, `make published`, which downloads it
+the way the app does and verifies its entry and its SHA-256 first. A
+refusal there names main's build and what was found, before the merge.
+
 What it cannot catch is code that hides the name it looks up, built from
 pieces while it runs. Then macOS is the wall: none of these inputs works
 until the person allows it in System Settings. The check makes sure the
@@ -1121,7 +1129,8 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   again with each file stored as it is, its parts, its pieces, its
   patches against the builds `publish-next` named and the zip packed
   with zstd, `check` refuses a build that could reach past the app,
-  before the key is there, `sign` signs a build `check` passed, and the
+  before the key is there, and with `-channel` judges the build a
+  channel published, `sign` signs a build `check` passed, and the
   stored zip `pack` wrote beside it, and refuses a key that is not the
   app's, `publish` uploads the pieces and patches the release lacks, the
   zip, the stored zip packed, its parts, then its entry, then marks the

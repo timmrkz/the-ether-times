@@ -81,6 +81,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make interface` | a type check of the interface, its own tests, and ESLint. Needs only Node |
 | `make walks` | the walks: the interface built for the bridge, then every walk in `frontend/preview/walks` in Chromium against the real Go side, see [The walks](TESTING.md#the-walks). `WALKBROWSER=webkit` walks in WebKit, `WALKEXECUTABLE` names a browser of another Playwright build, and without it `make walks` installs Playwright's browser the first time, `WALKTIMEOUT` is how long the walks may take, 4m |
 | `make check` | what this machine has and what it still needs, with the command for each |
+| `make published` | this checkout's build check, the one `publish.yml` runs before it signs, on the build main published last, see [Updates](UPDATES.md) |
 | `make tools` | the installing part of `make` and nothing else |
 | `make models` | downloads the speech model and the language model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
 | `make clean` | removes `bin/`, `.build/`, `frontend/node_modules/` and the preview builds |
@@ -259,6 +260,7 @@ for. A job is its machine, the checkout, the setup every job shares,
 | `linux (1/3)` to `linux (3/3)` | Linux, in the CI image | Go | `make unit UNITSHARD=1/3` to `3/3`, a third of the tests each by the first letters of their names |
 | `fuzz` | Linux, in the CI image | Go | `make fuzz`, from the fuzz cache main left, see [Tests](#tests) |
 | `walks` | Linux, in the CI image with Chromium | Go or the interface | `make walks`, see [The walks](TESTING.md#the-walks) |
+| `published` | Linux, in the CI image | the release tool | `make published`, the pull request's build check on main's newest build, since `publish.yml` runs main's check and one made stricter would refuse every build after its merge |
 | `macos` | macOS | code only a Mac builds | `make unit`, without the race detector, which Linux runs |
 
 ### On a Mac

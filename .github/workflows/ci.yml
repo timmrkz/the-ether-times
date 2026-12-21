@@ -70,6 +70,7 @@ jobs:
       go: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' }}
       interface: ${{ github.event_name == 'push' || steps.filter.outputs.interface == 'true' }}
       mac: ${{ steps.filter.outputs.mac == 'true' }}
+      release: ${{ steps.filter.outputs.release == 'true' }}
       # The walks drive the interface against the Go side, so a change to
       # either walks.
       app: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' || steps.filter.outputs.interface == 'true' }}
@@ -95,6 +96,10 @@ jobs:
             # both match.
             mac:
               - '{**/*_darwin*.go,go.mod,go.sum}'
+            # The release tool, whose check publish.yml runs before it
+            # signs a build, see the job published.
+            release:
+              - 'cmd/ethertimes-release/**'
 
   # The machine the Linux jobs run on, with every system package they use,
   # so none waits on the Ubuntu mirror, see ci-image.yml.
@@ -255,6 +260,33 @@ jobs:
         with:
           key: go-v1-walks-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
+
+  # This pull request's build check on the build main published last,
+  # when it changes the release tool, by make published. publish.yml runs
+  # main's check, never a branch's, so a check made stricter judged no
+  # build before its merge, and one that refused main's own build then
+  # refused every build after it, with no update for anybody until it
+  # was fixed, #360. It reads only the public release, as the app does,
+  # and holds no key.
+  published:
+    needs: [changes, image]
+    if: needs.changes.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    container:
+      image: ${{ needs.image.outputs.ref }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v2-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v2-build-${{ runner.os }}-
+      - run: make published
 
   # The Go tests on a Mac, when a pull request
   # changed code only a Mac builds. Every other line of Go is built and

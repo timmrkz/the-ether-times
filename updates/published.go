@@ -1,9 +1,12 @@
 package updates
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 )
 
 // What a channel has published, read for the release tool, which keeps
@@ -40,4 +43,38 @@ func (s *Source) PublishedParts(ctx context.Context, channel string) (Build, Par
 // part names.
 func (s *Source) Piece(ctx context.Context, b Build, part Part) ([]byte, error) {
 	return s.piece(ctx, PartsURL(b.URL), part, func(int64) {})
+}
+
+// PublishedZip writes to dst the zip a channel's own entry names, the one
+// an app installs, downloaded the way the app downloads it, and refuses
+// one that is not the zip the entry names, by its SHA-256. With Key, the
+// entry is refused too when it is not signed as that build. The release
+// tool reads main's build with it, so a pull request's check before
+// publishing judges a build main ships before the check is merged.
+func (s *Source) PublishedZip(ctx context.Context, channel string, dst io.Writer) (Build, error) {
+	if s.Entries == "" || !ValidChannel(channel) {
+		return Build{}, fmt.Errorf("%q is no channel", channel)
+	}
+	b, err := s.entry(ctx, channel)
+	if err != nil {
+		return Build{}, err
+	}
+	installed, _ := b.AsStored()
+	if s.Key != nil {
+		if err := VerifyClaim(s.Key, installed); err != nil {
+			return Build{}, err
+		}
+	}
+	r, err := Release(b)
+	if err != nil {
+		return Build{}, err
+	}
+	h := sha256.New()
+	if err := s.Download(ctx, r, io.MultiWriter(dst, h), func(int64, int64) {}); err != nil {
+		return Build{}, err
+	}
+	if !bytes.Equal(h.Sum(nil), r.Verification.Digest) {
+		return Build{}, fmt.Errorf("the zip of %s is not the one its entry names", channel)
+	}
+	return b, nil
 }
