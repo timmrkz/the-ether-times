@@ -1587,7 +1587,7 @@ const updNow = () => {
     // A channel gone is the phase gone, whatever else, the way settle in
     // updates.go keeps it.
     phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",
-    // ?canbuild: a Mac with what a build needs, so the arrow offers Build
+    // ?canbuild: a Mac with what a build needs, so the icon offers Build
     // on this Mac. ?buildmode: that mode picked already.
     mode: location.search.includes("buildmode") ? "build" : "",
     canBuild: location.search.includes("canbuild") || location.search.includes("buildmode"),

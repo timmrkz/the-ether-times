@@ -12,9 +12,9 @@
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Note from "./Note.svelte";
-  import Pick from "./Pick.svelte";
   import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
+  import Split from "./Split.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
@@ -65,18 +65,18 @@
   const cards = $derived(story?.cards ?? []);
   // Draft is a split button on every story, as Tim asked on 21
   // December 2026: with his own wording picked it shows Polish first, as
-  // he chose on 20 December 2026, on any other card Draft, and its arrow
-  // picks the other, see stories.Polish. What the arrow picked holds for
-  // the story while the app runs, as the merge button on GitHub keeps
-  // it, as long as the card picked is of the same kind: his own wording
-  // picked again shows Polish first again.
+  // he chose on 20 December 2026, on any other card Draft, and its icon
+  // turns it over to the other, see Split.svelte and stories.Polish.
+  // Turned over, it stays so for the story while the app runs, as long as
+  // the card picked is of the same kind: his own wording picked again
+  // shows Polish first again.
   const polishes = $derived(!!story?.polishes);
   let aims = $state<Record<string, string>>({});
   const aim = $derived(aims[`${id}:${polishes}`] ?? (polishes ? "polish" : "draft"));
   const polishing = $derived(aim === "polish");
   const draftAims = [
-    { value: "polish", label: "Polish", detail: "the card picked, as one piece" },
-    { value: "draft", label: "Draft", detail: "new drafts from the research" },
+    { value: "draft", label: "Draft", icon: "draft" },
+    { value: "polish", label: "Polish", icon: "polish" },
   ];
   const redrafting = $derived(today.redrafting.includes(id));
   const researching = $derived(today.researching.includes(id));
@@ -371,22 +371,18 @@
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
-    <span class="split">
+    <Split
+      options={draftAims}
+      value={aim}
+      onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
+      disabled={redrafting || researching || stopping || empty}
+      on={redrafting}
+      fraction={today.draftDone(id)}
+    >
       <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
-        ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft"}</span></button
+        ><span class="word">{redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft"}</span></button
       >
-      <Pick
-        value={aim}
-        options={draftAims}
-        onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
-        label="What Draft does"
-        face="icon"
-        icon="more"
-        split
-        disabled={redrafting || researching || stopping || empty}
-      />
-      <Rule on={redrafting} fraction={today.draftDone(id)} />
-    </span>
+    </Split>
     <button
       class="done"
       class:on={row.accepted}
@@ -596,19 +592,17 @@
      icon alone, a square as high as every control, and its words stay
      for the screen reader, as Tim asked on 15 December 2026: a clock
      for Queue, for later, as Mail's Remind Me has it, eject for Reject,
-     the bin for Remove, a pencil for Draft and the check for Done. The
-     line is where the longest words of every act no longer fit, Remove,
-     Researching and Polishing with Draft's arrow at once, with the cross
+     the bin for Remove and the check for Done. Draft keeps its word, since
+     its icon stands beside it at every width, as Tim chose on 22 December
+     2026. The line is where the longest words of every act no longer fit, Remove,
+     Researching and Polishing with Draft's icon at once, with the cross
      and the room round them, about 521 px, so the head never changes
-     while work runs, see the walk of Today. Draft's arrow stays an arrow
-     at every width. No button gives up its width to the others. */
-  .head > button,
-  .head > .split {
+     while work runs, see the walk of Today. No button gives up its width to the others. */
+  .head > button {
     flex: none;
   }
 
-  .head > button:not(.close),
-  .head > .split > button {
+  .head > button:not(.close) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -616,7 +610,6 @@
   }
 
   .head > button:not(.done, .close) > :global(svg),
-  .head > .split > button > :global(svg),
   .head > button > .place {
     display: none;
   }
@@ -634,19 +627,17 @@
   }
 
   @container pane (width < 524px) {
-    .head > button:not(.close),
-    .head > .split > button {
+    .head > button:not(.close) {
       width: var(--control-h);
       padding: 0;
     }
 
     .head > button:not(.done, .close) > :global(svg),
-    .head > .split > button > :global(svg),
     .head > button > .place {
       display: block;
     }
 
-    .word {
+    .head > button .word {
       position: absolute;
       width: 1px;
       height: 1px;

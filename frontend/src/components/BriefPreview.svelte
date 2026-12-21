@@ -15,7 +15,7 @@
   // has the pane, as Tim asked on 11 December 2026. Publish is first in
   // the head, and only there, as Tim asked on 15 December 2026: the brief
   // is sent from where it is read. A test is sent from it, with Send a
-  // test picked on its arrow, see Publish.svelte, and the head says when
+  // test picked on its icon, see Publish.svelte, and the head says when
   // the last went.
   //
   // With Substack switched on in Settings, a copy button shows at the end

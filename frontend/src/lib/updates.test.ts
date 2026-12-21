@@ -168,7 +168,7 @@ describe("the line under the build", () => {
     ["built on this Mac", { channel: "", phase: "" }, {}, "Built on this Mac", "It stays as it is until you choose a channel to follow."],
     ["not checked yet", { phase: "" }, {}, "Not checked yet", "It looks when the app starts and every minute."],
     ["off", { off: "Made by make." }, {}, "This build does not update itself", "Made by make."],
-    // Built on this Mac, the mode the arrow beside Check picks.
+    // Built on this Mac, the mode the icon beside Check picks.
     ["looking on this Mac", { mode: "build", phase: "checking" }, {}, "Looking for a newer commit", "Of PR #400."],
     ["fetching on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "fetch" }, {}, "Building the newest commit here", "0123456. Fetching it from GitHub."],
     ["running make on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "make" }, {}, "Building the newest commit here", "0123456. Running make."],
