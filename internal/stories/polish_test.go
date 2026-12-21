@@ -244,28 +244,68 @@ func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	}
 }
 
-// Only Tim's own wording picked is polished, typed or with sentences
-// dragged in: with a draft of the model's picked, Polish refuses.
-func TestOnlyYourOwnWordingIsPolished(t *testing.T) {
+// Polish is on Draft's arrow on every story, as Tim asked on 21
+// December 2026, so a draft of the model's picked is polished too. It
+// shows Draft first, Polishes false. The round holds the polish, the
+// draft polished beside it, and the draft under his card, which his card
+// moves onto. The model's draft under his card, picked, is in the round
+// once.
+func TestADraftOfTheModelsPickedIsPolished(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		picked int
+		want   []string
+	}{
+		{0, []string{"Rattle checks 570k signatures kept=false", "Foundation backs Rattle kept=false", "Rattle checks 570k signatures kept=true"}},
+		{2, []string{"Rattle checks 570k signatures kept=false", "Rattle checks 570k signatures kept=true"}},
+	} {
+		e, st, id, story := polishing(t)
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			b.Stories[0].Mine, b.Stories[0].Picked = false, c.picked
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := st.Brief(id)
+		if Polishes(b.Stories[0]) {
+			t.Errorf("picked %d: a draft of the model's picked shows Polish first", c.picked)
+		}
+		draft := b.Stories[0].Drafts[c.picked]
+		p := &polisher{answers: []string{keptAll}}
+		e.Model = p.ask
+		if _, _, err := e.Polish(context.Background(), id, story); err != nil {
+			t.Fatalf("picked %d: %v", c.picked, err)
+		}
+		if len(p.polishes) == 0 || !strings.Contains(p.polishes[0].User, draft.Blurb) || strings.Contains(p.polishes[0].User, mineTaken.Blurb) {
+			t.Errorf("picked %d: the polish did not read the draft picked:\n%s", c.picked, p.polishes[0].User)
+		}
+		b, _ = st.Brief(id)
+		var got []string
+		for _, d := range b.Stories[0].Drafts {
+			if d.Round == 1 {
+				got = append(got, fmt.Sprintf("%s kept=%v", d.Headline, d.Kept))
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("picked %d: the polish's round is %q, want %q", c.picked, got, c.want)
+		}
+	}
+}
+
+// A story with no drafts has no card to polish.
+func TestAStoryWithNoDraftsHasNothingToPolish(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
-	b, _ := st.Brief(id)
-	if !Polishes(b.Stories[0]) {
-		t.Errorf("his wording picked does not polish")
-	}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
-		b.Stories[0].Mine = false
+		s := &b.Stories[0]
+		s.Drafts, s.HandEdit, s.EditOf, s.Mine, s.Picked = nil, nil, nil, false, 0
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	b, _ = st.Brief(id)
-	if Polishes(b.Stories[0]) {
-		t.Errorf("a draft of the model's picked polishes")
-	}
 	e.Model = (&polisher{answers: []string{keptAll}}).ask
-	if _, _, err := e.Polish(context.Background(), id, story); !errors.Is(err, ErrNoOwnWording) {
-		t.Errorf("err %v, want ErrNoOwnWording", err)
+	if _, _, err := e.Polish(context.Background(), id, story); !errors.Is(err, ErrNothingToPolish) {
+		t.Errorf("err %v, want ErrNothingToPolish", err)
 	}
 }
 

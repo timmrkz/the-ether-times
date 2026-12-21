@@ -67,12 +67,13 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	return s.draft(id, asked, false)
 }
 
-// Polish asks the model to polish Tim's own wording of a story, the
-// card picked, into one blurb that reads as one piece, every fact kept
-// and none added, and shows it picked, his act, which Z takes back, see
-// stories.Polish. Draft's split button offers it, and shows it first,
-// while his own wording is picked, as he chose on 20 December 2026. It
-// runs as Draft does, on Draft's button.
+// Polish asks the model to polish the card picked of a story, Tim's own
+// wording or a draft, into one blurb that reads as one piece, every fact
+// kept and none added, and shows it picked, his act, which Z takes back,
+// see stories.Polish. Draft's split button offers it on every story, as
+// he asked on 21 December 2026, and shows it first while his own
+// wording is picked, as he chose on 20 December 2026. It runs as Draft
+// does, on Draft's button.
 func (s *EtherTimes) Polish(id string) (review.Today, error) {
 	return s.draft(id, "", true)
 }
@@ -114,7 +115,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the polish failed")
 			if errors.Is(err, stories.ErrNoFit) {
-				return review.Today{}, errors.New("the language model's polish did not keep to the rules. Your card stays as it was. Try Polish again")
+				return review.Today{}, errors.New("the language model's polish did not keep to the rules. The card stays as it was. Try Polish again")
 			}
 			return review.Today{}, err
 		}

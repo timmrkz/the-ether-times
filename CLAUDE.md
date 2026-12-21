@@ -715,10 +715,11 @@ messages, pull request text, code comments and chat replies.
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Draft words it again
   from what research found. A sentence of another draft is dragged into
-  the card picked. With the user's own wording picked, Draft is a split
-  button showing Polish first, which makes that card alone read as one
-  piece, every fact kept and none added, its arrow picking Draft, and R
-  pressing what it shows, as the user chose on 20 December 2026. Undo after Research takes its drafts back
+  the card picked. Draft is a split button on every story, its arrow
+  picking Draft or Polish, which makes the card picked alone read as one
+  piece, every fact kept and none added, as the user asked on 21 December
+  2026. It shows Polish first with the user's own wording picked, and R
+  presses what it shows, as the user chose on 20 December 2026. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back. The
   press itself is an act too, so the next Undo takes back the story's
   place among those worked on.

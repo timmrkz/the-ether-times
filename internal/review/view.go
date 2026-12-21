@@ -390,7 +390,7 @@ type Story struct {
 	// Cards are its drafts as the pane shows them, see Cards.
 	Cards []Card `json:"cards"`
 	// Polishes says Tim's own wording is picked, so Draft's split button
-	// offers Polish and shows it first, see stories.Polishes.
+	// shows Polish first, and Draft on its arrow, see stories.Polishes.
 	Polishes bool `json:"polishes"`
 	// Checks are the checks of a story in the brief that failed or have
 	// not run yet, shown in its pane, where the story is, rather than

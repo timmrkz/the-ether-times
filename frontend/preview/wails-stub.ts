@@ -1021,9 +1021,10 @@ const Answers = {
       case "Polish":
         return stubWorked(() => {
           const st = stubById(String(args[0]));
-          if (!st.mine || !st.own) return;
-          st.drafts = [{ headline: st.own.headline, blurb: st.own.blurb, asked: "polish" }, ...st.drafts];
-          st.ownOf = (st.ownOf ?? 0) + 1;
+          const from = st.mine && st.own ? st.own : st.drafts[st.picked];
+          if (!from) return;
+          st.drafts = [{ headline: from.headline, blurb: from.blurb, asked: "polish" }, ...st.drafts];
+          if (st.ownOf !== undefined) st.ownOf += 1;
           Object.assign(st, { picked: 0, mine: false });
         });
       case "Research":

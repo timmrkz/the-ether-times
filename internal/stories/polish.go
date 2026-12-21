@@ -11,12 +11,14 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Draft on a story whose picked card is Tim's own wording polishes that
-// wording, and only that, as he asked on 20 December 2026: he picks the
-// draft that reads best, drags into it the sentences he wants from the
-// others, see Drafts.svelte, and Draft makes of them one blurb that
-// reads as one piece. It writes one draft, never a round of new ones,
-// keeps every fact of his and adds none.
+// Polish, on Draft's split button, polishes the card picked, and only
+// that, as Tim asked on 20 December 2026: he picks the draft that reads
+// best, drags into it the sentences he wants from the others, see
+// Drafts.svelte, and Polish makes of them one blurb that reads as one
+// piece. It writes one draft, never a round of new ones, keeps every
+// fact of his and adds none. A draft of the model's he picked is
+// polished the same way, since the button splits on every story, as he
+// asked on 21 December 2026.
 //
 // The ask was tried on 12 of his own stories of 10 to 19 December, with
 // Gemma 4 E4B: with no thinking it dropped a record, made up a cause and
@@ -146,16 +148,30 @@ func PolishCheckAsk(mine, d store.Draft) Ask {
 	return Ask{System: polishCheckSystem, User: user, Schema: backedSchema(1), MaxTokens: backedTokens(1), Think: backedThink}
 }
 
-// ErrNoOwnWording is Polish on a story whose picked card is not Tim's
-// own wording: there is nothing of his to polish.
-var ErrNoOwnWording = errors.New("the story's picked card is not your own wording")
+// ErrNothingToPolish is Polish on a story with no card picked yet: it
+// has no drafts, so there is nothing to polish.
+var ErrNothingToPolish = errors.New("the story has no draft to polish yet. Draft writes its first ones")
 
-// Polish writes one draft of the story story of the brief id from Tim's
-// own wording, the picked card, and gives its round, and what it took,
-// its asks and checks, for the log. The round carries the model's draft
-// his card was typed into, at its place after the polish, so his card
-// moves onto it, see review.Polished, which shows the round and picks
-// the polish, Tim's act, which Z takes back. It asks once more, told
+// polishedOf is the card Polish rewrites: Tim's own wording when it is
+// picked, else the model's draft he picked, since Draft is a split
+// button on every story, as he asked on 21 December 2026.
+func polishedOf(s store.Story) (store.Draft, bool) {
+	if Polishes(s) {
+		return *s.HandEdit, true
+	}
+	if s.Picked >= 0 && s.Picked < len(s.Drafts) {
+		return s.Drafts[s.Picked], true
+	}
+	return store.Draft{}, false
+}
+
+// Polish writes one draft of the story story of the brief id from the
+// card picked, Tim's own wording or a draft of the model's, and gives
+// its round, and what it took, its asks and checks, for the log. The
+// round carries the draft polished after the polish, so the two stand
+// side by side, and the model's draft his card was typed into, so his
+// card moves onto it, see review.Polished, which shows the round and
+// picks the polish, Tim's act, which Z takes back. It asks once more, told
 // what was wrong, for a headline too long, hype or a claim his words do
 // not make, and keeps of the two the polish with fewer, the first when
 // they tie, unless the second lost fewer of his numbers. A number of
@@ -176,13 +192,23 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	if s == nil {
 		return 0, Result{}, fmt.Errorf("%s: the brief has no such story", story)
 	}
-	if !Polishes(*s) {
-		return 0, Result{}, ErrNoOwnWording
+	mine, ok := polishedOf(*s)
+	if !ok {
+		return 0, Result{}, ErrNothingToPolish
 	}
 	if e.Model == nil {
 		return 0, Result{}, ErrNoModel
 	}
-	mine := *s.HandEdit
+	// A draft's marks are those of its own round, his card's those of
+	// the round it was typed into.
+	under := s.HandEdit != nil && s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts)
+	round := mine.Round
+	if Polishes(*s) {
+		round = s.Round
+		if under {
+			round = s.Drafts[*s.EditOf].Round
+		}
+	}
 	first := PolishAsk(mine, e.settings().style)
 	ask := first
 	var (
@@ -233,29 +259,33 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 	if len(lostFigures(mine, *got)) > 0 {
 		r.Thin++
 	}
-	// Marked: what it states that his words do not, and what stays of
-	// the numbers marked on the drafts of his card's round, his own and
-	// those he dragged sentences from, see store.Story.MarksOn.
+	// Marked: what it states that the card polished does not, and what
+	// stays of the numbers marked on the drafts of the card's round, the
+	// card's own and those he dragged sentences from, see
+	// store.Story.MarksOn.
 	marks := lines(unstatedRule(mine.Headline + "\n" + mine.Blurb)(*got))
-	if s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
-		for _, n := range lines(s.MarksOn(got.Headline+"\n"+got.Blurb, s.Drafts[*s.EditOf].Round)) {
-			if !slices.Contains(marks, n) {
-				marks = append(marks, n)
-			}
+	for _, n := range lines(s.MarksOn(got.Headline+"\n"+got.Blurb, round)) {
+		if !slices.Contains(marks, n) {
+			marks = append(marks, n)
 		}
 	}
 	if got.Unstated = strings.Join(marks, "\n"); got.Unstated != "" {
 		r.Made++
 	}
 	drafts := []store.Draft{*got}
-	if s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
+	// A draft of the model's polished stands beside the polish, unless
+	// it is the one under his card, which comes next anyway.
+	if !Polishes(*s) && !(under && s.Picked == *s.EditOf) {
+		drafts = append(drafts, store.Draft{Headline: mine.Headline, Blurb: mine.Blurb, Unstated: mine.Unstated})
+	}
+	if under {
 		under := s.Drafts[*s.EditOf]
 		// With its marks, so his card keeps the numbers no source states
 		// marked on the words he took over from it.
 		drafts = append(drafts, store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true, Unstated: under.Unstated})
 	}
-	round, err := e.addRound(id, story, drafts, polishAsked, false)
-	return round, r, err
+	shown, err := e.addRound(id, story, drafts, polishAsked, false)
+	return shown, r, err
 }
 
 // polishAsked is what a polish's round says was asked of it, so the
@@ -271,8 +301,8 @@ func lines(text string) []string {
 	return strings.Split(text, "\n")
 }
 
-// Polishes says Tim's own wording is the card picked, so there is
-// wording of his to polish, and Draft's split button offers Polish
-// first, as he chose on 20 December 2026: dragged sentences or typed
-// words alike.
+// Polishes says Tim's own wording is the card picked, so Draft's split
+// button shows Polish first, as he chose on 20 December 2026: dragged
+// sentences or typed words alike. On any other card it shows Draft
+// first, and Polish is on its arrow.
 func Polishes(s store.Story) bool { return s.Mine && s.HandEdit != nil }
