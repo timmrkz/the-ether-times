@@ -277,28 +277,31 @@
     }
   }
 
+  // Every sentence of every draft is washed in blue under the pointer,
+  // the colour macOS marks text with, and is dragged with Shift held,
+  // the one way to drag a sentence, as Tim asked on 21 December 2026, so
+  // a press without it is a click: on a draft not picked it picks the
+  // card, in the picked card it puts the caret, and the card typed in
+  // reads and washes as the others do.
+  //
   // A sentence of a draft not picked is dragged onto the picked card,
   // which puts it into that card's blurb where it is let go of, before
   // one of its sentences or after the last, as Tim's own wording, Yours,
   // as he asked on 20 December 2026: he picks the draft that reads best
   // and takes the sentences he wants from the others, in the order he
-  // wants them. Z takes it back, as it takes back what he typed. The
-  // sentence under the pointer is washed in blue, the colour macOS marks
-  // text with. Held, it stays in its place, faded, while a copy of it
+  // wants them. Z takes it back, as it takes back what he typed. Held,
+  // it stays in its place, faded, while a copy of it
   // follows the hand, as a source's pill does, and over the picked card
   // a caret stands where it would go, as macOS shows where dragged text
   // goes. Let go of, it is washed in the same blue a moment where it
   // landed, and the wash fades, so it is found among the words that
   // moved. A sentence the picked card holds already stays faded in its
   // draft, and dragged again it moves to where it is let go of, as Tim
-  // asked on 20 December 2026. A press that does not move is a click,
-  // which picks the card, as before.
+  // asked on 20 December 2026.
   //
-  // A sentence of the picked card itself is dragged with Shift held, as
-  // Tim chose on 21 December 2026, so the field is typed into as any
-  // field is and a press puts the caret: with Shift held the sentence
-  // under the pointer is washed, see grip, and pressed it is held, and
-  // let go of in the card it moves there. Let go of anywhere else it is
+  // A sentence of the picked card itself, washed under the pointer as
+  // the field's words lie, see grip, is held the same way, and let go of
+  // in the card it moves there. Let go of anywhere else it is
   // removed: the copy that follows the hand shows the bin while it would
   // be, and fades where it is let go of, so the sentence is seen going.
   // Z brings it back, as it takes back any edit. The keyboard stays in
@@ -307,7 +310,9 @@
   // removed, and Shift with a press that does not move marks the words
   // from the caret to the press, as Shift-click does on the Mac. Escape
   // calls a drag off, as it does on the Mac.
-  type Caret = { at: number; x: number; y: number };
+  // Where a sentence would go: the place in the words of a card, the
+  // card's place among the cards, and where on screen.
+  type Caret = { at: number; x: number; y: number; to?: number };
   type Held = {
     from: number;
     words: string;
@@ -330,7 +335,7 @@
   // nothing is marked in the picked card's field as the hand passes over
   // it. What was typed there is kept first, as leaving the card keeps it.
   function hold(e: PointerEvent, c: DraftCard, words: string) {
-    if (e.button !== 0 || typed === null) return;
+    if (e.button !== 0 || !e.shiftKey || typed === null) return;
     const at = document.activeElement;
     if (at instanceof HTMLElement && root?.contains(at)) at.blur();
     held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: e.currentTarget as HTMLElement };
@@ -344,11 +349,13 @@
     held.moved = true;
     held.x = e.clientX;
     held.y = e.clientY;
-    // Over the picked card, the place in its blurb nearest the pointer,
-    // read from where the words are now, only read, never turned into a
-    // size, see CLAUDE.md.
-    const on = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card.on");
-    held.caret = on && root?.contains(on) && blurb ? nearest(blurb, e.clientX, e.clientY) : null;
+    // Over a card, picked or not, the place in its blurb nearest the
+    // pointer, read from where the words are now, only read, never
+    // turned into a size, see CLAUDE.md.
+    const on = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".card:not(.waiting)");
+    const to = on && root?.contains(on) ? [...root.querySelectorAll(".card")].indexOf(on) : -1;
+    const field = to >= 0 ? on!.querySelector<HTMLElement>(".blurb") : null;
+    held.caret = field && cards[to] ? { ...nearest(field, e.clientX, e.clientY), to: cards[to].at } : null;
     held.out = !!held.own && !held.caret;
   }
   function letGo(e: PointerEvent) {
@@ -359,7 +366,10 @@
     if (!was?.moved) return;
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
-    if (was.caret) take(was.words, was.caret.at, was.start);
+    if (was.caret && was.caret.to !== typed) {
+      const c = cards.find((c) => c.at === was.caret!.to);
+      if (c) void into(c, was.words, was.caret.at);
+    } else if (was.caret) take(was.words, was.caret.at, was.own ? was.start : undefined);
     else if (was.own) remove(was.words, was.x, was.y, was.start);
   }
 
@@ -399,11 +409,9 @@
     return r ? { node: r.startContainer, offset: r.startOffset } : null;
   }
 
-  // The sentence of the picked card under the pointer while Shift is
-  // held, washed as a sentence of another draft is under the pointer.
-  // It is looked for only as the pointer moves with Shift down, or is
-  // pressed, never as Shift alone goes down, so a capital typed in the
-  // field washes nothing.
+  // The sentence of the picked card under the pointer, washed as a
+  // sentence of another draft is under the pointer, by boxes laid over
+  // the words, since the field holds its words whole.
   type Grip = { words: string; start: number; boxes: Box[] };
   let grip = $state<Grip | null>(null);
   function gripAt(px: number, py: number): Grip | null {
@@ -420,23 +428,22 @@
     }
     return null;
   }
-  // Only a hand that moves washes: the webview may send a move of its
-  // own, where the pointer stands, as the words under it change while a
-  // capital is typed.
+  // Only a hand that moves looks again: the webview may send a move of
+  // its own, where the pointer stands, as the words under it change
+  // while Tim types.
   let lastX = NaN;
   let lastY = NaN;
-  function shifted(e: PointerEvent) {
+  function hovered(e: PointerEvent) {
     const same = e.clientX === lastX && e.clientY === lastY;
     lastX = e.clientX;
     lastY = e.clientY;
-    if (held) return;
-    if (!e.shiftKey) {
-      if (grip) grip = null;
-      return;
-    }
-    if (same) return;
+    if (held || same) return;
     grip = gripAt(e.clientX, e.clientY);
   }
+
+  // Whether Shift is down, so a sentence shows the hand that grabs only
+  // while a press would drag it.
+  let shift = $state(false);
   function holdOwn(e: PointerEvent) {
     if (e.button !== 0 || !e.shiftKey || typed === null || !blurb) return;
     const g = gripAt(e.clientX, e.clientY);
@@ -507,6 +514,30 @@
     const length = sentence.trim().length;
     if (blurb) landed(blurb, start, length);
     if (typing) void typeOn(start, start + length);
+  }
+
+  // into puts a sentence into a card not picked, where it is let go of,
+  // which picks that card and keeps its words with the sentence as
+  // Tim's own, as typing into it would, as he asked on 21 December 2026:
+  // whatever is picked, a sentence goes into any card. A story keeps
+  // one card of his own words, so one he made before goes back to the
+  // model's words, as when he types into another card, and Z brings it
+  // back.
+  async function into(c: DraftCard, sentence: string, at: number) {
+    const { text: b, start } = place(c.blurb, at, sentence);
+    if (b === c.blurb) return;
+    if (saving) clearTimeout(saving);
+    saving = null;
+    editing = null;
+    await today.pick(id, c.n);
+    saved = saved
+      .then(() => api.editDraft(id, c.headline, b))
+      .then(() => api.editDone(id))
+      .catch((e) => toasts.say("today", errorText(e), { report: true }));
+    today.notes = saved;
+    await saved;
+    await tick();
+    if (blurb && words(blurb).text === b) landed(blurb, start, sentence.trim().length);
   }
 
   // remove takes a sentence of the picked card out of its blurb, at once
@@ -636,11 +667,22 @@
     held = null;
     grip = null;
   }}
-  onkeyup={(e) => e.key === "Shift" && !held && (grip = null)}
-  onblur={() => !held && (grip = null)}
+  onkeydown={(e) => e.key === "Shift" && (shift = true)}
+  onkeyup={(e) => e.key === "Shift" && (shift = false)}
+  onblur={() => {
+    shift = false;
+    if (!held) grip = null;
+  }}
 />
 
-<div class="cards" role={cards.length > 0 ? "radiogroup" : "group"} aria-label="Drafts" bind:this={root}>
+<div
+  class="cards"
+  class:shift
+  role={cards.length > 0 ? "radiogroup" : "group"}
+  aria-label="Drafts"
+  bind:this={root}
+  onpointermove={(e) => (shift = e.shiftKey)}
+>
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -693,11 +735,11 @@
           use:text={c.blurb}
           use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
-          class:grab={!!grip}
+          class:grab={!!grip && shift}
           class:grabbing={held?.own && held.moved}
           oninput={changed}
           onclick={(e) => !justDragged && clicked(e)}
-          onpointermove={shifted}
+          onpointermove={hovered}
           onpointerleave={() => !held && (grip = null)}
           onpointerdown={holdOwn}
           onmousedown={(e) => e.shiftKey && grip && e.preventDefault()}
@@ -962,7 +1004,6 @@
     padding: 2px 3px;
     margin: 0 -3px;
     border-radius: 2px;
-    cursor: grab;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
@@ -975,6 +1016,12 @@
   .sentence.held {
     cursor: grabbing;
     opacity: var(--dimmed);
+  }
+
+  /* The hand that grabs shows only while Shift is down, when a press
+     drags. */
+  .shift .sentence:not(.held) {
+    cursor: grab;
   }
 
   .sentence.gone {

@@ -719,10 +719,11 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
   the user's Mac, as they chose on 19 December 2026, and Draft words it again
-  from what research found. A sentence of another draft is dragged into
-  the card picked, and one of the card picked itself with Shift held,
-  moved within it or removed when let go of outside it, as the user
-  chose on 21 December 2026. Draft is a split button on every story, its arrow
+  from what research found. Every sentence of a draft is washed under
+  the pointer and dragged with Shift held, the one way, as the user
+  chose on 21 December 2026: one of another draft into the card picked,
+  one of the card picked moved within it or removed when let go of
+  outside it. Draft is a split button on every story, its arrow
   picking Draft or Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. It shows Polish first with the user's own wording picked, and R
