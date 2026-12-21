@@ -871,9 +871,15 @@ fell and grew.
   among them. The share of the target told none: it has not risen to a
   year's high since the forks.
 - Blobscan serves the blobs of each rollup by the day for 180 days at
-  most, too short for the rules of a chart, and the days of six rollups
-  end weeks before 20 December 2026 with no word of why, which a list
-  would tell as a rollup that stopped. growthepie shows two of them,
-  Soneium and Taiko, still posting on 20 December 2026, so the gap is
-  Blobscan's. A list of rollups by blobs would read both sites, each
-  filling the other's gaps. They are named unread for now.
+  most, too short for the rules of a chart, so the rollups are a board
+  of the last 90 days, about 22 KB, the fourth place on every walk: a
+  new leader, a climb, a jump, a week far from the rest. The days of
+  six rollups end weeks before 20 December 2026 with no word of why,
+  and growthepie shows two of them, Soneium and Taiko, still posting
+  that day, so the gap is Blobscan's: it knows a rollup by the
+  addresses it posts from. A rollup whose days end before the newest
+  is left off the board, since the board would tell its fall, and
+  every finding says how Blobscan counts. On the answer of 21 December
+  2026 it tells Ink up 60 % in a week and X Layer down 26 %, each far
+  from the rest. growthepie lists the top seven rollups of each
+  window, which could fill the gaps, a later change.

@@ -11,14 +11,15 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Blobscan is read from one answer, every day of every blob since 13
-// March 2024, for its three places, all visited on every walk. In the
-// answer recorded on 21 December 2026 the blobs of a week fell 22 % to
-// 284k in the week to 11 December, and the ETH blob fees burned rose
-// from 1.26 ETH a week to 10.9 ETH in the 30 days to 5 December, both
-// told in the brief whose window began on 8 December, as stories of the
-// protocol that link Blobscan's statistics. The share of the target
-// used did nothing new, and is told nothing.
+// Blobscan is read from two answers, every day of every blob since 13
+// March 2024 for its three charts, and the blobs of each rollup over 90
+// days for its board, all four places visited on every walk. In the
+// answers recorded on 21 December 2026 the blobs of a week fell 22 % to
+// 284k in the week to 11 December, the ETH blob fees burned rose from
+// 1.26 ETH a week to 10.9 ETH in the 30 days to 5 December, and Ink's
+// blobs rose 60 % in the week to 20 December while X Layer's fell 26 %,
+// each far from the rest of the rollups. The share of the target used
+// did nothing new, and is told nothing.
 func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 	a := serve(t)
 	r := a.reader(1)
@@ -27,23 +28,27 @@ func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.asked) != 1 {
-		t.Errorf("asked %q, want Blobscan's days once", a.asked)
+	slices.Sort(a.asked)
+	if !slices.Equal(a.asked, []string{blobscanRollups, blobscanDays}) {
+		t.Errorf("asked %q, want Blobscan's days and its rollups' once each", a.asked)
 	}
-	if len(res.Map.Places) != 3 {
-		t.Fatalf("the map is %+v, want its three places", res.Map.Places)
+	if len(res.Map.Places) != 4 {
+		t.Fatalf("the map is %+v, want its four places", res.Map.Places)
 	}
 	for _, p := range res.Map.Places {
 		if !p.Visited || p.Failed != "" {
 			t.Errorf("%+v", p)
 		}
 	}
-	if !slices.Contains(res.Map.Unread, "Blobs by rollup") {
+	if slices.Contains(res.Map.Unread, "Blobs by rollup") {
 		t.Errorf("unread %q", res.Map.Unread)
 	}
 	want := map[string]string{
 		"Weekly blobs posted to Ethereum down 22 % in a week": "Weekly blobs posted to Ethereum was 284k on 11 December 2026. A week before: 364k, -22 %.",
 		"Weekly ETH burned by blob fees up 771 % in 30 days":  "Weekly ETH burned by blob fees was 10.9 ETH on 5 December 2026. 30 days before: 1.26 ETH, +771 %.",
+		"Ink up 60 % in a week in blobs posted to Ethereum, far from the rest of the top 16": "Ink: 12,694 in the last 7 days, 7,919 in the 7 days before, +60 %. " +
+			blobscanNote + " The top 5 in the last 7 days: Base 103k, Robinhood Chain 33,922, Optimism 28,977, X Layer 14,449, Ink 12,694.",
+		"X Layer down 26 % in a week in blobs posted to Ethereum, far from the rest of the top 16": "X Layer: 14,449 in the last 7 days, 19,655 in the 7 days before, -26 %.",
 	}
 	if len(res.Items) != len(want) {
 		t.Errorf("%d findings, want %d", len(res.Items), len(want))
@@ -52,6 +57,52 @@ func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 		text, ok := want[it.Title]
 		if !ok || !strings.HasPrefix(it.Text, text) || it.URL != "https://blobscan.com/stats" || it.Section != "protocol" || it.Kind != "finding" {
 			t.Errorf("finding %+v", it)
+		}
+	}
+}
+
+// The board of rollups adds up each rollup's days, newest first: the
+// last 30 against the 30 before, the last 7 against the 7 before, a day
+// of null none. A rollup whose days end before the newest day, which
+// stopped or posts from an address Blobscan lost, is left off, so its
+// fall is never told, and so is one with no days, and every blob
+// together. A rollup is named as Blobscan names it. Values that run past
+// the answer's days are not read.
+func TestBlobscanReadsItsRollups(t *testing.T) {
+	days := make([]string, 60)
+	for i := range days {
+		days[i] = fmt.Sprintf("%q", time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -i).Format(time.RFC3339))
+	}
+	ones := func(n int, v string) string { return strings.TrimSuffix(strings.Repeat(v+",", n), ",") }
+	doc := func(series string) []byte {
+		return []byte(`{"data":{"granularity":"day","timestamps":[` + strings.Join(days, ",") + `],"series":[` + series + `]}}`)
+	}
+	got, err := blobscanBoards(doc(
+		`{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + ones(60, "9") + `]}},` +
+			`{"dimension":{"type":"rollup","name":"xlayer"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + ones(7, "3") + `,` + ones(23, "2") + `,` + ones(30, "1") + `]}},` +
+			`{"dimension":{"type":"rollup","name":"ink"},"startTimestampIdx":0,"metrics":{"totalBlobs":[null,` + ones(9, `"4"`) + `]}},` +
+			`{"dimension":{"type":"rollup","name":"soneium"},"startTimestampIdx":3,"metrics":{"totalBlobs":[` + ones(50, "5") + `]}},` +
+			`{"dimension":{"type":"rollup","name":"aevo"},"metrics":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []row{
+		{Name: "X Layer", Month: 7*3 + 23*2, MonthBefore: 30, Week: 21, WeekBefore: 14},
+		{Name: "Ink", Month: 36, Week: 24, WeekBefore: 12},
+	}
+	if len(got) != 1 || got[0].Key != blobscanBoard || got[0].Unit != Count || !got[0].Flow || !slices.Equal(got[0].Rows, want) {
+		t.Errorf("read %+v, want one board of %+v", got, want)
+	}
+	if blobscanName("base") != "Base" || blobscanName("robinhood") != "Robinhood Chain" {
+		t.Errorf("named %q and %q", blobscanName("base"), blobscanName("robinhood"))
+	}
+	for name, series := range map[string]string{
+		"past its days": `{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + ones(61, "1") + `]}}`,
+		"no number":     `{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":["many"]}}`,
+		"no rollup":     `{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[1]}}`,
+	} {
+		if b, err := blobscanBoards(doc(series)); err == nil {
+			t.Errorf("%s: read %+v", name, b)
 		}
 	}
 }
