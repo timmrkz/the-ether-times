@@ -503,9 +503,9 @@
           top={m.top}
           bottom={m.bottom}
           left={m.left}
-          onopen={(link) => {
+          onopen={(network, handle) => {
             tagMenu = null;
-            api.openLink(link).catch((err) => toasts.say("today", errorText(err), { report: true }));
+            api.openProfile(network, handle).catch((err) => toasts.say("today", errorText(err), { report: true }));
           }}
           onremove={() => void untagStory(m.story, m.tag.handle)}
           onclose={() => (tagMenu = null)}

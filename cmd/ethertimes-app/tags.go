@@ -191,6 +191,19 @@ func (s *EtherTimes) RemoveTag(id int64, never bool) error {
 	return err
 }
 
+// OpenProfile opens the profile of handle on network, PaidX or
+// NetworkFarcaster, in the browser, as a click on an account in a tag's
+// menu or on the Tags page does. It opens a profile on X or Farcaster
+// and nothing else, see store.ProfileOf. OpenLink opens only the links
+// of the email, which a tag in a draft is not yet.
+func (s *EtherTimes) OpenProfile(network, handle string) error {
+	link, err := istore.ProfileOf(network, handle)
+	if err != nil {
+		return err
+	}
+	return s.openWeb(link)
+}
+
 // ForgetTag takes back the check or the cross of a suggestion, so it is
 // suggested again.
 func (s *EtherTimes) ForgetTag(id int64) error {

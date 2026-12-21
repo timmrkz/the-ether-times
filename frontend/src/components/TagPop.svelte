@@ -40,7 +40,7 @@
     left?: number | null;
     narrow?: boolean;
     readonly?: boolean;
-    onopen?: (link: string) => void;
+    onopen?: (network: "x" | "farcaster", handle: string) => void;
     onremove?: () => void;
     onpick?: (t: TagRow) => void;
     onpaste?: (link: string) => void;
@@ -69,8 +69,8 @@
   let field = $state<HTMLInputElement>();
 
   function take(r: Row) {
-    if (r.kind === "x") onopen?.(`https://x.com/${tag!.x}`);
-    else if (r.kind === "farcaster") onopen?.(`https://farcaster.xyz/${tag!.farcaster}`);
+    if (r.kind === "x") onopen?.("x", tag!.x);
+    else if (r.kind === "farcaster") onopen?.("farcaster", tag!.farcaster);
     else if (r.kind === "remove") onremove?.();
     else if (r.kind === "tag") onpick?.(r.tag);
     else field?.focus();

@@ -428,6 +428,9 @@ export const api = {
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openReadPage: (id: string, link: string) => call<void>("OpenReadPage", id, link),
   openLink: (link: string) => call<void>("OpenLink", link),
+  // The profile of a handle on x or farcaster, from a tag's menu or the
+  // Tags page, see tags.go.
+  openProfile: (network: "x" | "farcaster", handle: string) => call<void>("OpenProfile", network, handle),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
   // The browser profile every link opens in, see links.go. The profiles

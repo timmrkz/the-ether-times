@@ -81,6 +81,19 @@ func (t Tag) Profile() string {
 	return "https://farcaster.xyz/" + t.Farcaster
 }
 
+// ProfileOf is the page of handle on network, PaidX or NetworkFarcaster,
+// for a handle that network allows, so it never leads anywhere but to a
+// profile there.
+func ProfileOf(network, handle string) (string, error) {
+	switch {
+	case network == PaidX && xHandle.MatchString(handle):
+		return "https://x.com/" + handle, nil
+	case network == NetworkFarcaster && fcHandle.MatchString(handle):
+		return "https://farcaster.xyz/" + handle, nil
+	}
+	return "", ErrNotProfile
+}
+
 // Key is how a handle is compared: X and Farcaster both take a handle
 // in any case.
 func Key(handle string) string { return strings.ToLower(strings.TrimPrefix(handle, "@")) }

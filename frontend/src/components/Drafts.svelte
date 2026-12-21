@@ -200,7 +200,7 @@
       return;
     }
     const items = offered(tags.kept, t.query);
-    pop = { tag: null, span: null, start: t.start, end: at!, items, ...placed(range, items.length + 1) };
+    pop = { tag: null, span: null, start: t.start, end: t.end, items, ...placed(range, items.length + 1) };
   }
 
   // A click on the tag of the picked draft opens its menu.
@@ -485,7 +485,10 @@
             items={pop.items}
             top={pop.top}
             bottom={pop.bottom}
-            onopen={(link) => void api.openLink(link)}
+            onopen={(network, handle) => {
+              pop = null;
+              api.openProfile(network, handle).catch((e) => toasts.say("tags", errorText(e), { report: true }));
+            }}
             onremove={untag}
             onpick={tagWith}
             onpaste={pasted}

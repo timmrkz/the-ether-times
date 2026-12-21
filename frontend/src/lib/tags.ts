@@ -6,6 +6,7 @@
 // docs/decisions/2026-12-20-tags-in-the-brief.md.
 
 import type { TagRow } from "./api";
+import { matches } from "./match";
 
 // Where a tag's token stands in a text, in UTF-16 units, as the DOM
 // counts.
@@ -47,26 +48,30 @@ export function firstTag(text: string, tags: TagRow[]): TagSpan | null {
   return findTags(text, tags)[0] ?? null;
 }
 
-// The handle being typed at the caret: an @ where a word starts and the
-// letters after it up to the caret, or null when the caret is in no
-// such word.
-export function typing(text: string, caret: number): { start: number; query: string } | null {
+// The handle at the caret: an @ where a word starts and the letters of
+// the handle around the caret, those after it too, so a list opened in
+// the middle of @Arbitrum answers Arbitrum, as Tim asked on 21 December
+// 2026. start is the @ and end where the handle ends, what a pick puts
+// the tag in place of. Null when the caret is in no such word.
+export function typing(text: string, caret: number): { start: number; end: number; query: string } | null {
   const before = text.slice(0, caret);
   const m = /(^|[^\p{L}\p{N}_@./-])@([A-Za-z0-9_.-]*)$/u.exec(before);
   if (!m) return null;
-  return { start: m.index + m[1].length, query: m[2] };
+  const after = /^[A-Za-z0-9_.-]*/.exec(text.slice(caret))![0];
+  return { start: m.index + m[1].length, end: caret + after.length, query: m[2] + after };
 }
 
 // The tags the @ list offers for query: those a draft may tag now, free,
-// whose name or handle holds what was typed, those whose name or handle
-// starts with it first, at most most.
+// whose name or handle answers it as a list's search field does, the
+// letters in order, see match.ts. Those whose name or handle starts
+// with it come first, at most most.
 export function offered(tags: TagRow[], query: string, most = 6): TagRow[] {
   const q = query.toLowerCase();
   const rank = (t: TagRow) => {
-    const words = [t.name, t.x, t.farcaster].map((w) => w.toLowerCase());
+    const words = [t.name, t.x, t.farcaster].filter((w) => w);
     if (!q) return 1;
-    if (words.some((w) => w.startsWith(q) || w.split(/\s+/).some((p) => p.startsWith(q)))) return 0;
-    return words.some((w) => w.includes(q)) ? 1 : -1;
+    if (words.some((w) => w.toLowerCase().startsWith(q) || w.toLowerCase().split(/\s+/).some((p) => p.startsWith(q)))) return 0;
+    return words.some((w) => matches(w, q)) ? 1 : -1;
   };
   return tags
     .filter((t) => t.free && rank(t) >= 0)

@@ -157,6 +157,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"OpenItem":        func() any { return nil },
 		"OpenReadPage":    func() any { return nil },
 		"OpenLink":        func() any { return nil },
+		"OpenProfile":     func() any { return nil },
 		"OpenSource":      func() any { return nil },
 		"OpenReport":      func() any { return nil },
 		"OpenCommit":      func() any { return nil },

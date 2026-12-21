@@ -231,6 +231,26 @@ func TestATagWaitsByEitherHandle(t *testing.T) {
 	}
 }
 
+// A profile opens only on X or Farcaster, for a handle that network
+// allows, so a click in a tag's menu can lead nowhere else.
+func TestAProfileOpensOnlyOnItsNetwork(t *testing.T) {
+	cases := []struct{ network, handle, want string }{
+		{PaidX, "arbitrum", "https://x.com/arbitrum"},
+		{NetworkFarcaster, "vitalik.eth", "https://farcaster.xyz/vitalik.eth"},
+		{PaidX, "evil.com/x", ""},
+		{PaidX, "../settings", ""},
+		{NetworkFarcaster, "Vitalik", ""},
+		{"mail", "arbitrum", ""},
+		{PaidX, "", ""},
+	}
+	for _, c := range cases {
+		got, err := ProfileOf(c.network, c.handle)
+		if got != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%s %q: %q %v, want %q", c.network, c.handle, got, err, c.want)
+		}
+	}
+}
+
 // A pasted link is untrusted: any text reads, and a link it takes names
 // a handle the network allows.
 func FuzzParseProfile(f *testing.F) {

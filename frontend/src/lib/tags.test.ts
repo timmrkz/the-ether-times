@@ -66,10 +66,15 @@ describe("a tag in a draft", () => {
 
 describe("the @ list", () => {
   it("opens on an @ being typed where a word starts", () => {
-    expect(typing("Met @aus", 8)).toEqual({ start: 4, query: "aus" });
-    expect(typing("Met @", 5)).toEqual({ start: 4, query: "" });
+    expect(typing("Met @aus", 8)).toEqual({ start: 4, end: 8, query: "aus" });
+    expect(typing("Met @", 5)).toEqual({ start: 4, end: 5, query: "" });
     expect(typing("mail a@b", 8)).toBeNull();
     expect(typing("Met @aus and", 12)).toBeNull();
+  });
+
+  it("reads the whole handle around the caret, the letters after it too", () => {
+    expect(typing("Weekly operations on @Arbitrum One", 22)).toEqual({ start: 21, end: 30, query: "Arbitrum" });
+    expect(typing("on @Arbi, down", 6)).toEqual({ start: 3, end: 8, query: "Arbi" });
   });
 
   it("offers the tags free now, those that start with the words first", () => {
@@ -77,6 +82,12 @@ describe("the @ list", () => {
     expect(offered(tags, "dan")).toEqual([]);
     expect(offered(tags, "lab").map((t) => t.id)).toEqual([4]);
     expect(offered(tags, "bu").map((t) => t.id)).toEqual([2]);
+  });
+
+  it("offers by the letters typed in order, as a search field does", () => {
+    expect(offered(tags, "agrif").map((t) => t.id)).toEqual([1]);
+    expect(offered(tags, "vbut").map((t) => t.id)).toEqual([2]);
+    expect(offered(tags, "zzz")).toEqual([]);
   });
 });
 

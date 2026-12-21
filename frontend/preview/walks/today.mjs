@@ -1430,7 +1430,7 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026");
+  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026");
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
@@ -1458,6 +1458,12 @@ try {
     const r = [...CSS.highlights.get("tag")][0].getClientRects()[0];
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  // The account's row opens its profile, which the email does not link
+  // to yet, so it is opened by its handle and not as a link of the email.
+  await page.locator(".pane .card.on .pop button", { hasText: "@go_ethereum" }).click();
+  await until(() => window.__calls.some((c) => c.name === "OpenProfile" && c.args?.join() === "x,go_ethereum") && !document.querySelector(".pane .pop"));
   await page.mouse.click(tagAt.x, tagAt.y);
   await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
   await page.locator(".pane .card.on .pop button", { hasText: "Remove tag" }).click();

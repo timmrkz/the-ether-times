@@ -1316,6 +1316,9 @@ const Answers = {
       case "OpenLink":
         (window as any).__openedLink = args[0];
         return null;
+      case "OpenProfile":
+        (window as any).__openedProfile = `${args[0]}:${args[1]}`;
+        return null;
       case "OpenSource":
         (window as any).__openedSource = args[0];
         return null;

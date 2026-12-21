@@ -91,6 +91,10 @@
     toasts.say("tags", errorText(e), { report: true });
   }
 
+  function openProfile(network: "x" | "farcaster", handle: string) {
+    api.openProfile(network, handle).catch(failed);
+  }
+
   // Return in the field adds the profile pasted there. Words alone only
   // find, and say so at the field when Return is pressed.
   function add() {
@@ -263,8 +267,8 @@
                     <td class="name">
                       <span class="line selectable">{r.name}</span>
                     </td>
-                    <td class="muted">{#if r.x}<button class="link" onclick={() => api.openLink(`https://x.com/${r.x}`)}>{handleSaid(r.x)}</button>{:else}—{/if}</td>
-                    <td class="muted">{#if r.farcaster}<button class="link" onclick={() => api.openLink(`https://farcaster.xyz/${r.farcaster}`)}>{handleSaid(r.farcaster)}</button>{:else}—{/if}</td>
+                    <td class="muted">{#if r.x}<button class="link" onclick={() => openProfile("x", r.x)}>{handleSaid(r.x)}</button>{:else}—{/if}</td>
+                    <td class="muted">{#if r.farcaster}<button class="link" onclick={() => openProfile("farcaster", r.farcaster)}>{handleSaid(r.farcaster)}</button>{:else}—{/if}</td>
                     {#if tab === "tags"}
                       <td class="muted num">{taggedSaid(r.tagged)}</td>
                     {:else}
