@@ -72,8 +72,8 @@ var ultrasound = site{
 		{Kind: "supply", Subject: "ethereum", Name: "ETH supply"},
 	},
 	kept: map[string]keep{
-		ultrasoundFees:   {most: sources.MaxAnswer, cut: ultrasoundCut},
-		ultrasoundSupply: {most: sources.MaxAnswer, cut: ultrasoundCut},
+		ultrasoundFees:   {most: sources.MaxAnswer, cut: ultrasoundCut(ultrasoundFee)},
+		ultrasoundSupply: {most: sources.MaxAnswer, cut: ultrasoundCut(ultrasoundSupplied)},
 	},
 	// 1: ETH's supply.
 	version: 1,
@@ -104,62 +104,108 @@ const (
 	ultrasoundSupplied
 )
 
-// ultrasoundCut is what is kept of an answer of ultrasound.money: its
-// list since_burn, each day its time and its value, about 120 KB in
-// December 2026, which the parser reads as it reads the answer. Every
-// day is kept, since a finding names the record of them all. An answer
-// it cannot read is kept by no one.
-func ultrasoundCut(doc []byte) ([]byte, error) {
-	days, err := readUltrasoundDays(doc)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(struct {
-		Days []ultrasoundDay `json:"since_burn"`
-	}{days})
+// ultrasoundLists are the two lists of days of an answer of
+// ultrasound.money the reader reads: since_burn, every day since the
+// burn began, and since_merge, every day since the Merge on 15
+// September 2022. A supply of since_merge is the one at its midnight, as
+// the site's hours say it, where one of since_burn is the supply at some
+// moment of its day, 2,405 ETH more than at its midnight on 20 December
+// 2026, which would date a whole million passed a day early.
+type ultrasoundLists struct {
+	Burn  []ultrasoundDay `json:"since_burn"`
+	Merge []ultrasoundDay `json:"since_merge,omitempty"`
 }
 
-// parseUltrasound reads the days of ultrasound.money's list since_burn,
-// the base fee or the supply by what. A base fee is the average of the
-// day that starts at its midnight, and one that does not start a day,
-// which Daily would take for the day's last, is not read. A supply is
-// what there was at its moment, so one at midnight is the end of the day
-// before, and the last may be now, the day so far. A day with none,
-// null, is left out.
-func parseUltrasound(what int) func(doc []byte) ([]point, error) {
-	return func(doc []byte) ([]point, error) {
-		days, err := readUltrasoundDays(doc)
+// ultrasoundCut is what is kept of an answer of ultrasound.money, by
+// what it holds: each day its time and its value, of since_burn for a
+// base fee, and of since_merge for a supply, with the days of
+// since_burn before it, about 120 KB each in December 2026, which the
+// parser reads as it reads the answer. Every day is kept, since a
+// finding names the record of them all. An answer it cannot read is
+// kept by no one.
+func ultrasoundCut(what int) func(doc []byte) ([]byte, error) {
+	return func(doc []byte) ([]byte, error) {
+		l, err := readUltrasoundLists(doc)
 		if err != nil {
 			return nil, err
 		}
-		out := make([]point, 0, len(days))
-		for _, d := range days {
-			at := d.At.UTC()
-			midnight := at.Equal(day(at))
-			value, scale := d.Wei, 1e-9
-			if what == ultrasoundSupplied {
-				value, scale = d.Supply, 1
-				if midnight {
-					at = at.Add(-time.Second)
-				}
-			} else if !midnight {
-				return nil, fmt.Errorf("a day starts at %s, not at midnight", at.Format(time.TimeOnly))
+		if what == ultrasoundSupplied {
+			if len(l.Merge) == 0 {
+				return nil, errNoSeries
 			}
-			if value != nil {
-				out = append(out, point{At: at, Value: *value * scale})
+			l.Burn = daysBefore(l.Burn, l.Merge[0].At)
+		} else {
+			l.Merge = nil
+		}
+		return json.Marshal(l)
+	}
+}
+
+// daysBefore is the days of days dated before the day of at.
+func daysBefore(days []ultrasoundDay, at time.Time) []ultrasoundDay {
+	var out []ultrasoundDay
+	for _, d := range days {
+		if day(d.At).Before(day(at)) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// parseUltrasound reads the base fee or the supply by what. A base fee
+// is the average of the day of since_burn that starts at its midnight,
+// and one that does not start a day, which Daily would take for the
+// day's last, is not read. A supply since the Merge is the one at its
+// moment in since_merge, so one at midnight is the end of the day
+// before, and the last may be now, the day so far. A supply before the
+// Merge is the one of since_burn at some moment of its day, which no
+// finding is about, but the history its days are held against. An
+// answer with no since_merge holds no supply to date. A day with none,
+// null, is left out.
+func parseUltrasound(what int) func(doc []byte) ([]point, error) {
+	return func(doc []byte) ([]point, error) {
+		l, err := readUltrasoundLists(doc)
+		if err != nil {
+			return nil, err
+		}
+		if what == ultrasoundFee {
+			out := make([]point, 0, len(l.Burn))
+			for _, d := range l.Burn {
+				at := d.At.UTC()
+				if !at.Equal(day(at)) {
+					return nil, fmt.Errorf("a day starts at %s, not at midnight", at.Format(time.TimeOnly))
+				}
+				if d.Wei != nil {
+					out = append(out, point{At: at, Value: *d.Wei * 1e-9})
+				}
+			}
+			return checked(out)
+		}
+		if len(l.Merge) == 0 {
+			return nil, errNoSeries
+		}
+		var out []point
+		for _, d := range daysBefore(l.Burn, l.Merge[0].At) {
+			if d.Supply != nil {
+				out = append(out, point{At: day(d.At), Value: *d.Supply})
+			}
+		}
+		for _, d := range l.Merge {
+			at := d.At.UTC()
+			if at.Equal(day(at)) {
+				at = at.Add(-time.Second)
+			}
+			if d.Supply != nil {
+				out = append(out, point{At: at, Value: *d.Supply})
 			}
 		}
 		return checked(out)
 	}
 }
 
-// readUltrasoundDays reads the days of ultrasound.money's list since_burn.
-func readUltrasoundDays(doc []byte) ([]ultrasoundDay, error) {
-	var v struct {
-		Days []ultrasoundDay `json:"since_burn"`
-	}
-	if err := decode(doc, &v); err != nil {
-		return nil, err
-	}
-	return v.Days, nil
+// readUltrasoundLists reads the lists of days of an answer of ultrasound.money.
+func readUltrasoundLists(doc []byte) (ultrasoundLists, error) {
+	var l ultrasoundLists
+	err := decode(doc, &l)
+	return l, err
 }

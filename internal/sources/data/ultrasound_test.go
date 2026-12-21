@@ -14,29 +14,31 @@ import (
 )
 
 // ultrasoundAsOf is ultrasound.money's recorded answer at address as it
-// was at now: its days up to the one now is in, which is the day so far.
+// was at now: the days of each of its lists up to the one now is in,
+// which is the day so far.
 func ultrasoundAsOf(t *testing.T, address string, now time.Time) string {
 	t.Helper()
-	var v struct {
-		Days []json.RawMessage `json:"since_burn"`
-	}
-	if err := json.Unmarshal(fixture(t, address), &v); err != nil {
+	var lists map[string][]json.RawMessage
+	if err := json.Unmarshal(fixture(t, address), &lists); err != nil {
 		t.Fatal(err)
 	}
-	var kept []json.RawMessage
-	for _, d := range v.Days {
-		var at struct {
-			Timestamp time.Time `json:"timestamp"`
+	for name, days := range lists {
+		var kept []json.RawMessage
+		for _, d := range days {
+			var at struct {
+				Timestamp time.Time `json:"timestamp"`
+			}
+			if err := json.Unmarshal(d, &at); err != nil {
+				t.Fatal(err)
+			}
+			if at.Timestamp.After(now) {
+				break
+			}
+			kept = append(kept, d)
 		}
-		if err := json.Unmarshal(d, &at); err != nil {
-			t.Fatal(err)
-		}
-		if at.Timestamp.After(now) {
-			break
-		}
-		kept = append(kept, d)
+		lists[name] = kept
 	}
-	b, err := json.Marshal(map[string]any{"since_burn": kept})
+	b, err := json.Marshal(lists)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +91,15 @@ func TestUltrasoundTellsTheDaysGasSpiked(t *testing.T) {
 			"Base fee on Ethereum, daily average was 0.7 gwei on 27 September 2026. A day before: 0.080 gwei, +772 %."},
 	} {
 		a, res := readUltrasound(t, tc.day)
-		if len(a.asked) != 2 {
+		if asked := slices.Sorted(slices.Values(a.asked)); !slices.Equal(asked, []string{ultrasoundFees, ultrasoundSupply}) {
 			t.Errorf("%s: asked %q, want the base fee and the supply once each", tc.day.Format(time.DateOnly), a.asked)
 		}
+		if len(res.Map.Places) != 2 {
+			t.Errorf("%s: the map is %+v, want its two places", tc.day.Format(time.DateOnly), res.Map.Places)
+		}
 		for _, p := range res.Map.Places {
-			if !p.Visited || p.Failed != "" || len(res.Map.Places) != 2 {
-				t.Errorf("%s: the map is %+v, want its two places visited", tc.day.Format(time.DateOnly), res.Map.Places)
+			if !p.Visited || p.Failed != "" {
+				t.Errorf("%s: %+v not visited or failed", tc.day.Format(time.DateOnly), p)
 			}
 		}
 		if len(res.Items) != 1 {
@@ -175,7 +180,7 @@ func TestUltrasoundIsAskedOnceADay(t *testing.T) {
 	if err != nil || !slices.Equal(cut, whole) {
 		t.Errorf("what was kept reads %d days, %v, the answer %d", len(cut), err, len(whole))
 	}
-	small, err := ultrasoundCut([]byte(`{"d30":[{"timestamp":"2026-12-03T13:00:00Z","wei":1}],"since_burn":[{"blob_wei":5,"block_number":null,"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46}]}`))
+	small, err := ultrasoundCut(ultrasoundFee)([]byte(`{"d30":[{"timestamp":"2026-12-03T13:00:00Z","wei":1}],"since_burn":[{"blob_wei":5,"block_number":null,"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46}]}`))
 	if err != nil || string(small) != `{"since_burn":[{"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46}]}` {
 		t.Errorf("kept %s, %v, want the day's time and base fee alone", small, err)
 	}
@@ -196,22 +201,23 @@ func TestUltrasoundIsAskedOnceADay(t *testing.T) {
 }
 
 // ETH's supply is told by its level, as the user asked on 21 December
-// 2026: a whole million passed, here 122 million on 31 August 2026, and
-// the day it shrinks over 30 days after growing over every 30 days
-// before, as after the Merge in October 2022, or grows again, as in
-// April 2024 after five months of shrinking. Each says its numbers to
-// the whole ETH, and links ultrasound.money.
+// 2026: a whole million passed, here 122 million on 31 August 2026, a
+// year after 121 million, and the day it shrinks over 30 days after
+// growing over every 30 days before, as after the Merge in October
+// 2022, or grows again, as in April 2024 after five months of
+// shrinking. Each says its numbers to the whole ETH at the end of the
+// day, and links ultrasound.money.
 func TestUltrasoundTellsTheSupplysLevel(t *testing.T) {
 	for _, tc := range []struct {
 		day         time.Time
 		title, text string
 	}{
 		{time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC), "ETH supply passes 122 million ETH for the first time",
-			"ETH supply was 122,004,687 ETH on 31 August 2026. Its record: 122,004,687 ETH on 31 August 2026. It was never over 122 million ETH before."},
-		{time.Date(2022, 10, 14, 0, 0, 0, 0, time.UTC), "ETH supply shrinks over 30 days",
-			"ETH supply was 120,528,717 ETH on 12 October 2022. 30 days before: 120,530,394 ETH, -1,677 ETH. It had grown over every 30 days since 4 September 2021."},
-		{time.Date(2024, 4, 21, 0, 0, 0, 0, time.UTC), "ETH supply grows over 30 days again",
-			"ETH supply was 120,070,983 ETH on 19 April 2024. 30 days before: 120,070,091 ETH, +892 ETH. The first time it grew over 30 days since November 2023."},
+			"ETH supply was 122,002,256 ETH on 31 August 2026. Its record: 122,002,256 ETH on 31 August 2026. It was never over 122 million ETH before. It passed 121 million ETH in August 2025."},
+		{time.Date(2022, 10, 15, 0, 0, 0, 0, time.UTC), "ETH supply shrinks over 30 days",
+			"ETH supply was 120,528,056 ETH on 13 October 2022. 30 days before: 120,530,394 ETH, -2,338 ETH. The first time in the days read, from 6 August 2021."},
+		{time.Date(2024, 4, 22, 0, 0, 0, 0, time.UTC), "ETH supply grows over 30 days again",
+			"ETH supply was 120,071,204 ETH on 20 April 2024. 30 days before: 120,069,499 ETH, +1,705 ETH. The first time it grew over 30 days since November 2023."},
 	} {
 		_, res := readUltrasound(t, tc.day)
 		var told []string
@@ -230,19 +236,51 @@ func TestUltrasoundTellsTheSupplysLevel(t *testing.T) {
 	}
 }
 
-// ETH's supply is what there was at a moment: the one at midnight is
-// the end of the day before, and the last, now, the day so far, which
-// the rules leave out.
+// ETH's supply since the Merge is the one of since_merge at its moment:
+// the one at midnight is the end of the day before, and the last, now,
+// the day so far, which the rules leave out. Before the Merge it is the
+// one of since_burn on its day, and since_burn's days after are not
+// read: their supply is a moment of the day, 2,405 ETH over its
+// midnight on 20 December 2026. An answer with no since_merge is not
+// read, and what is kept of one holds only what is read.
 func TestUltrasoundReadsTheSupplyAtTheEndOfADay(t *testing.T) {
-	got, err := parseUltrasound(ultrasoundSupplied)([]byte(`{"since_burn":[
-		{"timestamp":"2026-12-20T00:00:00Z","supply":122320415.16},
-		{"timestamp":"2026-12-21T00:00:00Z","supply":122322390.0},
-		{"timestamp":"2026-12-21T12:55:59Z","supply":122322601.6}]}`))
+	doc := []byte(`{"d30":[{"timestamp":"2026-12-20T00:00:00Z","supply":1}],
+		"since_burn":[
+		{"timestamp":"2022-09-14T00:00:00Z","supply":120520000.0},
+		{"timestamp":"2022-09-15T00:00:00Z","supply":120521999.0},
+		{"timestamp":"2026-12-20T00:00:00Z","supply":122320415.16}],
+		"since_merge":[
+		{"timestamp":"2022-09-15T00:00:00Z","supply":120521140.92},
+		{"timestamp":"2026-12-20T00:00:00Z","supply":122318010.41},
+		{"timestamp":"2026-12-21T00:00:00Z","supply":122321000.48},
+		{"timestamp":"2026-12-21T12:55:59Z","supply":122322601.6}]}`)
+	got, err := parseUltrasound(ultrasoundSupplied)(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	want := []struct {
+		day   time.Time
+		value float64
+	}{{day(2022, 9, 14), 120521140.92}, {day(2026, 12, 19), 122318010.41}, {day(2026, 12, 20), 122321000.48}, {day(2026, 12, 21), 122322601.6}}
 	s := Daily(got, ETHWhole)
-	if s.First != time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC) || !slices.Equal(s.Values, []float64{122320415.16, 122322390.0, 122322601.6}) {
-		t.Errorf("read %v from %s, want 19 to 21 December, the 21st the day so far", s.Values, s.First)
+	for _, w := range want {
+		if i := int(w.day.Sub(s.First) / (24 * time.Hour)); i < 0 || i >= len(s.Values) || s.Values[i] != w.value {
+			t.Errorf("read %v on %s, want %v", s.Values[max(min(i, len(s.Values)-1), 0)], w.day.Format(time.DateOnly), w.value)
+		}
+	}
+	if s.First != day(2022, 9, 14) {
+		t.Errorf("the series starts on %s, want 14 September 2022 of since_burn", s.First.Format(time.DateOnly))
+	}
+	if _, err := parseUltrasound(ultrasoundSupplied)([]byte(`{"since_burn":[{"timestamp":"2026-12-20T00:00:00Z","supply":1}]}`)); err == nil {
+		t.Error("read a supply with no since_merge")
+	}
+	kept, err := ultrasoundCut(ultrasoundSupplied)(doc)
+	if err != nil || strings.Contains(string(kept), "d30") || strings.Contains(string(kept), "120521999") {
+		t.Errorf("kept %s, %v", kept, err)
+	}
+	again, err := parseUltrasound(ultrasoundSupplied)(kept)
+	if err != nil || !slices.Equal(again, got) {
+		t.Errorf("what was kept reads %v, %v, the answer %v", again, err, got)
 	}
 }

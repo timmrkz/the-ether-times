@@ -777,7 +777,8 @@ func (f Finding) text(name string) string {
 		}
 	}
 	if f.Rule == RuleTurn {
-		fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signedAmount(v[i]-v[i-f.Days], unit))
+		// The difference of the two as said, so the three numbers add up.
+		fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signedAmount(math.Round(v[i])-math.Round(v[i-f.Days]), unit))
 		verb := "shrank"
 		if f.Up {
 			verb = "grew"
@@ -785,11 +786,7 @@ func (f Finding) text(name string) string {
 		if j, ok := lastTurned(v, i, f.Days, !f.Up); ok {
 			fmt.Fprintf(&b, " The first time it %s over %s since %s.", verb, spanName(f.Days), f.Series.Day(j).Format("January 2006"))
 		} else {
-			other := "grown"
-			if f.Up {
-				other = "shrunk"
-			}
-			fmt.Fprintf(&b, " It had %s over every %s since %s.", other, spanName(f.Days), f.Series.Day(f.Days).Format("2 January 2006"))
+			fmt.Fprintf(&b, " The first time in the days read, from %s.", f.Series.First.Format("2 January 2006"))
 		}
 	}
 	calendar := f.Rule == RuleMonth || f.Rule == RuleQuarter
@@ -826,6 +823,14 @@ func (f Finding) text(name string) string {
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
+		// How often a step is passed: the day it passed the one before.
+		if step := f.rules.round; step > 0 {
+			if j := slices.IndexFunc(v[:i], func(x float64) bool { return x >= f.Round-step }); j >= 0 && f.Round-step > 0 {
+				// To the month: a day of the series before ultrasound.money's
+				// Merge is a moment of the day, not its end.
+				fmt.Fprintf(&b, " It passed %s in %s.", amount(f.Round-step, unit), f.Series.Day(j).Format("January 2006"))
+			}
+		}
 	}
 	return b.String()
 }
