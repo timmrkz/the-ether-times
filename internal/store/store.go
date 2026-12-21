@@ -80,6 +80,9 @@
 //     as it writes and reads a brief, see Brief.markQueued.
 //   - What research found on a story, Story.Research: only
 //     internal/review, as Researched keeps what internal/research gave.
+//   - The research a Relaunch ended, Story.Resume: only the bindings,
+//     cmd/ethertimes-app/researching.go, through MarkResume as the app
+//     quits into a new build and TakeResumes as it comes back.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
 //     link, when it goes out and the email as it went out, with the

@@ -204,16 +204,6 @@ func init() {
 	}
 }
 
-// wordsOf are the words of a text that say what it is about, lower case,
-// three letters or more.
-func wordsOf(text string) map[string]bool {
-	out := map[string]bool{}
-	for _, w := range Terms(text) {
-		out[w] = true
-	}
-	return out
-}
-
 // Terms are the words of a text that say what it is about, in their
 // order and as often as they come: lower case, three letters or more,
 // and none of the stop words. Grouping compares items by them, and
@@ -228,14 +218,102 @@ func Terms(text string) []string {
 	return out
 }
 
-// itemWords are the words an item is compared by, none for a finding:
+// A run of runTerms terms in a row that comes in runItems items or more
+// of one source is the source's own, its boilerplate: a disclaimer, a
+// signature, a line on how to subscribe. crypto-economy.com ends its
+// short posts with the same 25 terms of disclaimer, which tied its post
+// on a Dogecoin hack to its post on Bitcoin's quantum risk at 0.38 on
+// 21 December 2026, issue 394, and so the two stories into one. Two
+// items are enough: the text of an item is cut, so a long post never
+// reaches its disclaimer, and two of crypto-economy's nine had it. Eight
+// terms in a row, stop words left out, are no name or number two posts
+// share by chance, and two posts of one site on the same news still
+// share their names and numbers outside it. On the brief of 21
+// December 2026 it took 38 of 412 items' runs, all footers, templates
+// of pull requests and a site's lists of tickers.
+const (
+	runTerms = 8
+	runItems = 2
+)
+
+// itemWords are the words each item is compared by, none for a finding:
 // findings of two places say different numbers in the same words, and
-// join only by their place, see keys.
-func itemWords(it store.Item) map[string]bool {
-	if it.Kind == "finding" {
-		return nil
+// join only by their place, see keys. The runs its source repeats are
+// left out, see runTerms.
+func itemWords(items []store.Item) []map[string]bool {
+	terms := make([][]string, len(items))
+	bySource := map[int64][]int{}
+	for i, it := range items {
+		if it.Kind == "finding" {
+			continue
+		}
+		terms[i] = Terms(textOf(it))
+		if it.Source != 0 {
+			bySource[it.Source] = append(bySource[it.Source], i)
+		}
 	}
-	return wordsOf(textOf(it))
+	own := make([][]bool, len(items))
+	// A run is told by a hash of the numbers of its terms, not by its
+	// words joined: a day of 400 items has some 100,000 runs.
+	number := map[string]uint64{}
+	ids := make([][]uint64, len(items))
+	runOf := func(i, k int) uint64 {
+		h := uint64(14695981039346656037)
+		for _, n := range ids[i][k : k+runTerms] {
+			h = (h ^ n) * 1099511628211
+		}
+		return h
+	}
+	type count struct{ items, last int }
+	for _, at := range bySource {
+		if len(at) < runItems {
+			continue
+		}
+		in := map[uint64]count{}
+		for x, i := range at {
+			ids[i] = make([]uint64, len(terms[i]))
+			for k, w := range terms[i] {
+				n, ok := number[w]
+				if !ok {
+					n = uint64(len(number)) + 1
+					number[w] = n
+				}
+				ids[i][k] = n
+			}
+			for k := 0; k+runTerms <= len(ids[i]); k++ {
+				r := runOf(i, k)
+				if c := in[r]; c.items == 0 || c.last != x {
+					in[r] = count{c.items + 1, x}
+				}
+			}
+		}
+		for _, i := range at {
+			for k := 0; k+runTerms <= len(ids[i]); k++ {
+				if in[runOf(i, k)].items < runItems {
+					continue
+				}
+				if own[i] == nil {
+					own[i] = make([]bool, len(terms[i]))
+				}
+				for y := k; y < k+runTerms; y++ {
+					own[i][y] = true
+				}
+			}
+		}
+	}
+	out := make([]map[string]bool, len(items))
+	for i, t := range terms {
+		if t == nil {
+			continue
+		}
+		out[i] = make(map[string]bool, len(t))
+		for k, w := range t {
+			if own[i] == nil || !own[i][k] {
+				out[i][w] = true
+			}
+		}
+	}
+	return out
 }
 
 // textOf is what an item says, its title and its text.

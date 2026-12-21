@@ -876,17 +876,16 @@ to be gone the moment a newer one began, and for good if that one failed.
 A build that Relaunch or quitting has begun to put in place is never
 removed, whatever arrives after it.
 
-**Relaunch waits for the work running.** Quitting into the new build
-would stop a search, a render or a download half way, so while one runs
-or waits the button is greyed out, and the line under the build says
-Relaunch once the search is done. It comes back by itself when the work
-ends. The Go side holds the same line:
-`Restart` refuses while work runs, and from the moment it finds none, the
-queue takes no new work, see `closeIfIdle` in
-`cmd/ethertimes-app/jobs.go`, so no search starts between the look and
-the quit. Following another channel only downloads, so it stops nothing.
-Quitting stops the work the way any quit does, after asking, and the
-search says Stopped with Continue in the new build.
+**Relaunch carries research over.** Relaunch quits whatever runs. A
+Collect and Find sources stop the way any quit stops them, see
+`closeDown` in `cmd/ethertimes-app/quit.go`. Research, running or waiting its turn, is ended the way Stop ends it,
+keeping what its whole turns found, and its stories are marked on the
+brief, `Story.Resume`. As the window of the new build first asks for
+Today, that research starts again by itself, the user's own ahead of the app's
+own, as the user asked on 21 December 2026, see `relaunched` and
+`researchAtStart` in `cmd/ethertimes-app/researching.go`. A quit with
+Cmd+Q marks nothing, so opening the app after it starts nothing.
+Following another channel only downloads, so it stops nothing.
 
 **Quitting with a build ready puts it in place**, the way Chrome does:
 the next start is the new build, and nothing opens by itself in between.

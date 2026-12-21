@@ -293,6 +293,9 @@ type Story struct {
 	// story that waited FreshDays in Queued back to Rejected, see
 	// review.AutoQueue.
 	QueuedOn string `json:"queued_on,omitempty"`
+	// Resume says a Relaunch ended the story's research, running or
+	// waiting its turn, nil when none did, see Resume.
+	Resume *Resume `json:"resume,omitempty"`
 }
 
 // Wait is what the app found of whether a story could wait a day.

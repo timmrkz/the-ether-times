@@ -36,6 +36,15 @@ func clean(link string) string {
 	if u.Path != "/" {
 		u.Path = strings.TrimSuffix(u.Path, "/")
 	}
+	// A photo or a video of a post on X is the post: its page is the
+	// post's text again. 6 of the 16 pages of one story on 21 December
+	// 2026 were x.com/<name>/status/<id>/photo/1 to 3, issue 395.
+	if u.Host == "x.com" || u.Host == "twitter.com" {
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) > 3 && parts[1] == "status" && (parts[3] == "photo" || parts[3] == "video") {
+			u.Path = "/" + strings.Join(parts[:3], "/")
+		}
+	}
 	return u.String()
 }
 
@@ -44,7 +53,10 @@ func clean(link string) string {
 // from 16 to 19 December 2026 were twitter.com/intent, facebook.com/
 // sharer, t.me/share, wa.me, vk.com/share.php, LinkedIn's share and
 // Pixabay, and none gave a fact, issue 345. A channel on t.me or a post
-// on X is no share button and is read.
+// on X is no share button and is read. Nor is a page to sign up or log
+// in, or a link that carries a referral code: an affiliate link of a
+// news site led research to an exchange's sign-up, log-in and reward
+// pages on 21 December 2026, issue 395.
 func shareLink(link string) bool {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -53,6 +65,15 @@ func shareLink(link string) bool {
 	h, p := u.Host, strings.ToLower(u.Path)
 	if slices.Contains(stockHosts, h) {
 		return true
+	}
+	parts := strings.Split(strings.Trim(p, "/"), "/")
+	if slices.Contains(signUpPages, parts[len(parts)-1]) {
+		return true
+	}
+	for k := range u.Query() {
+		if slices.Contains(referralKeys, strings.ToLower(k)) {
+			return true
+		}
 	}
 	for _, s := range shareButtons {
 		if (h == s.host || strings.HasSuffix(h, "."+s.host)) && (s.path == "" || p == s.path || strings.HasPrefix(p, s.path+"/")) {
@@ -72,6 +93,14 @@ var shareButtons = []struct{ host, path string }{
 	{"vk.com", "/share.php"}, {"reddit.com", "/submit"}, {"pinterest.com", "/pin/create"},
 	{"news.ycombinator.com", "/submitlink"}, {"bsky.app", "/intent"}, {"warpcast.com", "/~/compose"}, {"farcaster.xyz", "/~/compose"},
 }
+
+// signUpPages are the last parts of the paths of pages to sign up or
+// log in, which hold a form and no fact.
+var signUpPages = []string{"register", "signup", "sign-up", "login", "log-in", "signin", "sign-in"}
+
+// referralKeys are the parameters of a link that carry a referral or
+// affiliate code, in lower case.
+var referralKeys = []string{"vipcode", "referral", "referralcode", "refcode", "ref_code", "invitecode", "invite_code", "affiliate", "aff"}
 
 // stockHosts are the sites of stock photos, whose pages are a picture
 // and its licence.

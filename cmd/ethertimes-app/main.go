@@ -348,6 +348,9 @@ type EtherTimes struct {
 	// researchRuns are the research runs takenIn started, which a test
 	// waits for.
 	researchRuns sync.WaitGroup
+	// resuming is the research a Relaunch ended, held until the window
+	// first asks for Today, see researchAtStart.
+	resuming heldForWindow
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding
