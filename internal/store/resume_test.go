@@ -41,3 +41,25 @@ func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 		t.Errorf("given again %v %v, want nothing", ids, err)
 	}
 }
+
+// A brief that went out has no research to start again, and asking
+// is no failure: every start after Publish asks.
+func TestABriefThatWentOutGivesNoResearchBack(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "a"}}
+		b.Order = []string{"a"}
+		b.Step = StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _, err := s.TakeResumes(b.ID); err != nil || len(ids) != 0 {
+		t.Errorf("a brief that went out gave %v, %v, want nothing", ids, err)
+	}
+}

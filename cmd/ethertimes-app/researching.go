@@ -43,7 +43,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	}
 	ctx, done := s.redrafts.begin(brief, id, workAs{research: true})
 	defer done()
-	return s.research(ctx, brief, id, e, true, false)
+	return s.research(ctx, brief, id, e, workAs{research: true})
 }
 
 // research researches the story id of brief and drafts it from what it
@@ -54,8 +54,11 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // The drafts of a pressed research are Tim's act, which Undo takes back
 // with what research found. A story taken in gets its first drafts with
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
-// taking back what Tim did, not work that ended meanwhile.
-func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, pressed, behind bool) (review.Today, error) {
+// taking back what Tim did, not work that ended meanwhile. as says
+// which it is: Research Tim pressed is research that is not taken, and
+// a Research a Relaunch ended is his still, see relaunched.
+func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (review.Today, error) {
+	pressed, behind := as.research && !as.taken, as.byApp
 	// A story of Tim's own with an empty note is said at once, before
 	// it is taken in or waits its turn: it failed only after both, once
 	// after 26 minutes in line, issue 192. Read again once its turn came.
@@ -63,9 +66,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	// Research pressed puts the story among those worked on, in the list
-	// it is in, see review.Work. Research of a story taken in does once
-	// its turn begins, with no act, see review.Began.
-	if pressed {
+	// it is in, see review.Work. Research of a story taken in, or started
+	// again after a Relaunch, does once its turn begins, with no act, see
+	// review.Began.
+	if pressed && !as.resumed {
 		if err := s.work(brief, id); err != nil {
 			return review.Today{}, err
 		}
@@ -108,7 +112,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.stoppedToday()
 	}
 	defer given()
-	if !pressed {
+	if !pressed || as.resumed {
 		s.placed(s.review.Began(brief, id))
 	}
 	story, items, err := s.storyOf(brief, id)
@@ -444,7 +448,7 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(ctx, brief, id, e, false, w.byApp); err != nil {
+			if _, err := s.research(ctx, brief, id, e, w); err != nil {
 				failed(err.Error())
 			}
 		})
@@ -463,25 +467,57 @@ func (s *EtherTimes) researchAtStart() {
 	if brief == "" {
 		return
 	}
-	ids, marks, err := s.store.data.TakeResumes(brief)
-	if err != nil {
-		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
+	// With no language model the marks stay, for a start that has one.
+	var ids []string
+	var marks []istore.Resume
+	if s.editor().Model != nil {
+		var err error
+		if ids, marks, err = s.store.data.TakeResumes(brief); err != nil {
+			theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
+		}
 	}
-	if len(ids) > 0 {
+	if t, err := s.review.Today(brief); err == nil {
+		for _, row := range t.InBrief {
+			if row.ToDraft && !slices.Contains(ids, row.ID) {
+				s.researchAsked.first(brief + "/" + row.ID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	// It starts once the window first asks for Today, so the window
+	// hears each story's place in the line, see resuming.
+	s.resuming.hold(func() {
 		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
 		s.researchAll(brief, ids, func(id string) workAs {
 			m := marks[slices.Index(ids, id)]
-			return workAs{research: true, taken: m.Taken, byApp: m.ByApp}
+			return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
 		})
-	}
-	t, err := s.review.Today(brief)
-	if err != nil {
-		return
-	}
-	for _, row := range t.InBrief {
-		if row.ToDraft {
-			s.researchAsked.first(brief + "/" + row.ID)
-		}
+	})
+}
+
+// heldForWindow is work that waits for the window, run once it first asks.
+type heldForWindow struct {
+	mu sync.Mutex
+	fn func()
+}
+
+// hold keeps fn until run.
+func (h *heldForWindow) hold(fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.fn = fn
+}
+
+// run runs what is held, once.
+func (h *heldForWindow) run() {
+	h.mu.Lock()
+	fn := h.fn
+	h.fn = nil
+	h.mu.Unlock()
+	if fn != nil {
+		fn()
 	}
 }
 

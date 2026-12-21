@@ -121,11 +121,12 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// of five days, Circle's, Solana's and Bitcoin's, made one story of
 	// 147 items on 19 December 2026, issue 331. A story kept from an
 	// earlier Collect is measured by its first item too, so it does not
-	// grow by a theme of its later items every day it is kept. A theme
-	// takes only items in no story: one item of a story near another
-	// story's first item is no reason to join the two, whole. A theme of
-	// 0.71 from a Dogecoin hack's first item to one article on TAC's
-	// bridge joined the hack's story to TAC's in the brief on 21
+	// grow by a theme of its later items every day it is kept. Themes
+	// come last, once every chain is made, and take only an item no
+	// chain reached, alone in its cluster: an item a theme took chains
+	// nothing further. A theme of 0.71 from a Dogecoin hack's first item
+	// to a new article on TAC's bridge, whose same news reached TAC's
+	// story, joined the hack's story to TAC's in the brief on 21
 	// December 2026, issue 394. Stories join by a key, their words or
 	// the same news.
 	//
@@ -185,15 +186,6 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 			clusters = append(clusters, members)
 			continue
 		}
-		if meant != nil {
-			for j := range n {
-				// Two events are two things that happened, see ties.
-				if j != first[u] && unitOf[j] >= stories && b.Items[j].Code == b.Items[first[u]].Code &&
-					(b.Items[j].Kind != "event" || b.Items[first[u]].Kind != "event") && meant(first[u], j) >= meaningTie {
-					reach(j)
-				}
-			}
-		}
 		for len(queue) > 0 {
 			i := queue[0]
 			queue = queue[1:]
@@ -203,6 +195,31 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 		}
 		clusters = append(clusters, members)
 	}
+	// Themes, from each cluster's first item, the earliest cluster first,
+	// to items alone in theirs, see above.
+	if meant != nil {
+		alone := func(c int) bool { return len(clusters[c]) == 1 && clusters[c][0] >= stories }
+		for c := range clusters {
+			if len(clusters[c]) == 0 {
+				continue
+			}
+			u := clusters[c][0]
+			if aged[u] {
+				continue
+			}
+			for j := range n {
+				v := unitOf[j]
+				// Two events are two things that happened, see ties.
+				if cluster[v] == c || !alone(cluster[v]) || code[v] != code[u] ||
+					b.Items[j].Kind == "event" && b.Items[first[u]].Kind == "event" || meant(first[u], j) < meaningTie {
+					continue
+				}
+				clusters[cluster[v]] = nil
+				cluster[v] = c
+				clusters[c] = append(clusters[c], v)
+			}
+		}
+	}
 
 	var out Grouping
 	taken := map[string]bool{}
@@ -210,6 +227,9 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 		taken[s.ID] = true
 	}
 	for _, members := range clusters {
+		if len(members) == 0 {
+			continue
+		}
 		var ids []string
 		var loose []int
 		for _, u := range members {

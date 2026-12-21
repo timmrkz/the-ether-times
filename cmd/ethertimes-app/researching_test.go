@@ -1763,6 +1763,7 @@ func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
 	clear(started)
 	mu.Unlock()
 	s.researchAtStart()
+	mustToday(t, s)
 	s.researchRuns.Wait()
 	for _, id := range []string{mine, apps} {
 		if st, err := s.Story(id); err != nil || len(st.Cards) == 0 {
@@ -1778,12 +1779,112 @@ func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
 			t.Errorf("story %s is still marked %+v", st.ID, st.Resume)
 		}
 	}
+	// Tim's research started again is still his act, which Z takes back
+	// with what it found, and the app's is no act. Neither is a new
+	// press, see review.Work.
+	logged, err := s.store.data.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	acts := map[string][]string{}
+	for _, d := range logged {
+		acts[d.Story] = append(acts[d.Story], string(d.Act))
+	}
+	presses := func(acts []string) int {
+		n := 0
+		for _, a := range acts {
+			if a == string(istore.ActWork) {
+				n++
+			}
+		}
+		return n
+	}
+	if got := acts[mine]; presses(got) != 1 || got[len(got)-1] != string(istore.ActRedraft) {
+		t.Errorf("Tim's story has the acts %v, want his one press, then the drafts", got)
+	}
+	if got := acts[apps]; slices.Contains(got, string(istore.ActRedraft)) || slices.Contains(got, string(istore.ActWork)) {
+		t.Errorf("the app's story has the acts %v, want none of its research", got)
+	}
 	// Opening the app again starts nothing.
 	s.researchAtStart()
+	mustToday(t, s)
 	s.researchRuns.Wait()
 	mu.Lock()
 	defer mu.Unlock()
 	if len(started[mine]) != 1 || len(started[apps]) != 1 || len(started) != 2 {
 		t.Errorf("research started %v, want each story once", started)
+	}
+}
+
+// Only a Relaunch marks the research it ends to start again: Cmd+Q
+// quits as before, and the next start starts nothing, as Tim asked on
+// 11 December 2026. The window hears research started again only once
+// it asks for Today, so it hears every place in the line.
+func TestOnlyARelaunchStartsResearchAgain(t *testing.T) {
+	for _, relaunch := range []bool{false, true} {
+		t.Run(fmt.Sprint("relaunch ", relaunch), func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			s.Collect()
+			ended(t, s, idle)
+			now := mustToday(t, s)
+			id := now.LeftOut[0].ID
+			if relaunch {
+				s.updates = &updating{relaunching: true}
+			}
+			reading := make(chan struct{})
+			var once sync.Once
+			s.pages = func(ctx context.Context, _ string) (istore.Linked, error) {
+				once.Do(func() { close(reading) })
+				<-ctx.Done()
+				return istore.Linked{}, ctx.Err()
+			}
+			done := make(chan error, 1)
+			go func() { _, err := s.Research(id); done <- err }()
+			<-reading
+			s.closeDown()
+			if !relaunch {
+				// Cmd+Q ends the process, here Stop ends the research.
+				if err := s.StopStory(id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			b, err := s.store.data.Brief(now.Brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == id })
+			if marked := b.Stories[i].Resume != nil; marked != relaunch {
+				t.Fatalf("marked %v after a quit, want %v", marked, relaunch)
+			}
+
+			var mu sync.Mutex
+			told := 0
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if _, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+					mu.Lock()
+					told++
+					mu.Unlock()
+				}
+				return true
+			})
+			s.pages = func(context.Context, string) (istore.Linked, error) { return istore.Linked{}, errors.New("not found") }
+			s.researchAtStart()
+			s.researchRuns.Wait()
+			mu.Lock()
+			if told != 0 {
+				t.Errorf("research was told %d times before the window asked for Today", told)
+			}
+			mu.Unlock()
+			mustToday(t, s)
+			s.researchRuns.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			if (told > 0) != relaunch {
+				t.Errorf("after Today research was told %d times, want some only after a Relaunch", told)
+			}
+		})
 	}
 }

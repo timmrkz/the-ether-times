@@ -1,6 +1,9 @@
 package store
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // Resume is research a Relaunch ended, running or waiting its turn,
 // which the app starts again as it comes back, as Tim asked on 21
@@ -34,11 +37,19 @@ func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
 // TakeResumes gives the stories of brief whose research a Relaunch
 // ended, in the brief's order, and takes their marks off, in one write,
 // so they are started again once. A brief with none is not written:
-// every start of the app asks.
+// every start of the app asks, after Publish too, when the newest brief
+// went out and takes no write.
 func (s *Store) TakeResumes(brief string) ([]string, []Resume, error) {
+	b, err := s.Brief(brief)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.ContainsFunc(b.Stories, func(st Story) bool { return st.Resume != nil }) {
+		return nil, nil, nil
+	}
 	var ids []string
 	var marks []Resume
-	err := s.UpdateOpen(brief, func(b *Brief) error {
+	err = s.UpdateOpen(brief, func(b *Brief) error {
 		for i := range b.Stories {
 			if m := b.Stories[i].Resume; m != nil {
 				ids, marks = append(ids, b.Stories[i].ID), append(marks, *m)

@@ -212,12 +212,13 @@ type work struct {
 
 // workAs is what a piece of work on a story is: research or a Draft,
 // the research of a story taken in, which nobody pressed and Undo of
-// the taking in ends, and the app's own after a Collect, which waits
-// behind Tim's.
+// the taking in ends, the app's own after a Collect, which waits behind
+// Tim's, and research a Relaunch ended, started again, see relaunched.
 type workAs struct {
 	research bool
 	taken    bool
 	byApp    bool
+	resumed  bool
 }
 
 // errStopped is why work Tim stopped by hand ended.

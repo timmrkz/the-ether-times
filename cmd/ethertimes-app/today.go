@@ -226,6 +226,9 @@ func (s *EtherTimes) ShowBrief(id string) (review.Today, error) {
 // Today is the brief as Today shows it: the stories in the brief, the
 // queued ones and the rejected, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
+	// The window listens once it asks, so the research a Relaunch ended
+	// starts now, see researchAtStart.
+	s.resuming.run()
 	s.todayMade.mu.Lock()
 	defer s.todayMade.mu.Unlock()
 	id, view := s.shownOf(s.newest())
