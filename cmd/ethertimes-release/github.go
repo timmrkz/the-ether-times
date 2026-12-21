@@ -602,6 +602,9 @@ func (g *restGitHub) upload(name string, data []byte) error {
 // side, so another publish may upload the same file at the same moment:
 // GitHub refuses the second upload of a name, and the file there is the
 // same file, so neither is taken away and the refusal is no failure.
+// Only when the two were packed by different zstd packages is it another
+// size than data. The parts then name a size the release does not have,
+// and an app without the file downloads the build's packed zip instead.
 func (g *restGitHub) uploadNew(name string, data []byte) error {
 	err := g.put(name, data, false)
 	if err == nil {

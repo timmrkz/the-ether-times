@@ -370,6 +370,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("a file at a commit", string(doc), "const Version = \"0.3.0\"\n", err)
 	as, err := gh.assets()
 	check("the release's files", len(as), 1, err)
+	check("the size of a file of the release", as[0].size, int64(8), err)
 	b, err := gh.download(as[0])
 	check("a file of the release, where it is stored", string(b), "an entry", err)
 	js, err := gh.failedJobs(6)
