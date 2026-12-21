@@ -228,7 +228,9 @@ is big is done a bit at each run, never all at once.
 - **The room is worked out, never a number of its own:** from how long
   a run usually takes, how much a source usually gives and what the
   machine offers, so it grows and shrinks with them. A fixed count is a
-  guess that is wrong on the next machine.
+  guess that is wrong on the next machine. A cap on how much of an
+  outside answer is read is no room but a safety bound, and stays, see
+  the security skill.
 - **Every run has a circuit breaker.** No part of a run reads, pays or
   takes far more than it usually does. On a burst it keeps the most
   useful part, leaves the rest, and the next run goes on as usual. A

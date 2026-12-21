@@ -145,7 +145,8 @@ Read the history before the diff.
   the next, a whole history, list or index read or built in one go, or
   built again at every run, a part held to once a day where the product
   runs more often, a part with no bound on what it reads or pays, or a
-  room set as a fixed number. Whole at once passes only where the goal
+  room set as a fixed number, which a cap on how much of an outside
+  answer is read is not. Whole at once passes only where the goal
   needs it whole and the code says why.
 - **What cannot be measured is weighed:** more steps or more to learn for
   a person using the product or the next developer. A should fix when a
