@@ -510,7 +510,7 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 			t.Errorf("the site it found names %q as its search", d.Sources[6].Search)
 		}
 	})
-	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/etheconomiczone", at); !errors.Is(err, ErrThere) {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/etheconomiczone", store.Active, at); !errors.Is(err, ErrThere) {
 		t.Errorf("the account's link added again: %v", err)
 	}
 }
@@ -566,14 +566,14 @@ func TestAForumKeptAsItsFeedBecomesTheForum(t *testing.T) {
 
 func TestASourceIsAddedOnce(t *testing.T) {
 	st, _ := open(t)
-	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/Example_Client", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/Example_Client", store.Active, start)
 	if err != nil || src.ID == 0 || src.State != store.Active || !src.Added.Equal(start) {
 		t.Fatalf("added %+v, %v", src, err)
 	}
-	if _, _, err := kinds.Add(context.Background(), nil, st, "https://twitter.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "x.com/Example_Client") {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://twitter.com/example_client", store.Active, start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "x.com/Example_Client") {
 		t.Fatalf("added twice: %v", err)
 	}
-	if _, _, err := kinds.Add(context.Background(), nil, st, "geth", start); !errors.Is(err, ErrNotASource) {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "geth", store.Active, start); !errors.Is(err, ErrNotASource) {
 		t.Fatalf("words alone: %v", err)
 	}
 }
@@ -582,7 +582,7 @@ func TestASourceIsAddedOnce(t *testing.T) {
 // cursor, rather than a second time.
 func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 	st, _ := open(t)
-	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Active, start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,13 +591,45 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 		_, err := d.RemoveSource(src.ID)
 		return err
 	})
-	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", start.Add(time.Hour))
+	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Active, start.Add(time.Hour))
 	if err != nil || back.ID != src.ID || back.State != store.Active || back.Cursor != `{"user":"1"}` || !back.Added.Equal(start) {
 		t.Fatalf("added again: %+v, %v", back, err)
 	}
 	st.Read(func(d *store.Data) {
 		if len(d.Sources) != 1 {
 			t.Fatalf("the sources are %+v", d.Sources)
+		}
+	})
+}
+
+// A link added as a wire is one from now, however the app knew it: new,
+// suggested, or removed as a source, and one listed already is refused.
+func TestASourceIsAddedAsAWire(t *testing.T) {
+	st, _ := open(t)
+	_ = st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/Talked", State: store.Suggested, Why: "Named by a wire"},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/gone", State: store.Removed, Was: store.Active, Cursor: `{"user":"1"}`},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/read", State: store.Active})
+		return nil
+	})
+	later := start.Add(time.Hour)
+	for _, typed := range []string{"https://x.com/new", "https://x.com/talked", "https://x.com/gone"} {
+		src, _, err := kinds.Add(context.Background(), nil, st, typed, store.Wire, later)
+		if err != nil || src.State != store.Wire || !src.Since.Equal(later) || src.Why != "" {
+			t.Errorf("%s added as a wire: %+v, %v", typed, src, err)
+		}
+	}
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/read", store.Wire, later); !errors.Is(err, ErrThere) {
+		t.Errorf("a source read already, added as a wire: %v", err)
+	}
+	st.Read(func(d *store.Data) {
+		var states []store.SourceState
+		for _, s := range d.Sources {
+			states = append(states, s.State)
+		}
+		if !slices.Equal(states, []store.SourceState{store.Wire, store.Wire, store.Active, store.Wire}) || d.Sources[1].Cursor == "" {
+			t.Errorf("the sources are %v", states)
 		}
 	})
 }
@@ -615,7 +647,7 @@ func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
 	})
 	later := start.Add(time.Hour)
 	for _, typed := range []string{"https://x.com/talked", "x.com/gone"} {
-		src, was, err := kinds.Add(context.Background(), nil, st, typed, later)
+		src, was, err := kinds.Add(context.Background(), nil, st, typed, store.Active, later)
 		if err != nil || src.State != store.Active || !src.Since.Equal(later) || src.Why != "" {
 			t.Errorf("%s typed in: %+v, %v", typed, src, err)
 		}

@@ -158,18 +158,21 @@
   // and adds nothing.
   // A list of links pasted at once adds a source for each, and the links
   // not added stay in the field with why, see AddSources in sources.go.
+  // What is added on Wires is a wire, and its row shows there, as Tim
+  // asked on 21 December 2026. On any other tab it is a source.
   function add() {
     const text = typed.trim();
     if (!text || adding || askedOf(text).kind) return;
     adding = true;
     problem = "";
+    const wire = sourcesShow.tab === "wires";
     api
-      .addSources(text)
+      .addSources(text, wire)
       .then((r) => {
         typed = r.left;
         problem = addedProblem(r);
         pasted = r.ids.length > 1 ? r.ids : [];
-        if (r.added) sourcesShow.tab = "sources";
+        if (r.added) sourcesShow.tab = wire ? "wires" : "sources";
         load();
       })
       .catch((e) => (problem = errorText(e)))
@@ -299,7 +302,7 @@
           bind:value={typed}
           bind:field={search}
           aria-label="Search sources"
-          placeholder="Search, or add links or search: words"
+          placeholder={sourcesShow.tab === "wires" ? "Search, or add links as wires" : "Search, or add links or search: words"}
           readonly={adding}
           oninput={() => ((problem = ""), (pasted = []))}
           onpaste={paste}

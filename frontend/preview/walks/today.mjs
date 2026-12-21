@@ -2650,6 +2650,20 @@ try {
   await page.getByText("count the last 30 days").waitFor();
   await page.keyboard.press("Escape");
 
+  say("A link added on Wires is a wire: the field says so before it is typed, its row shows on Wires, which stays the tab shown, and Sources counts no more than before, as Tim asked on 21 December 2026");
+  const sourcesCount = (tab) => page.evaluate((tab) => Number(document.querySelector(`[aria-label="Sources"] .tabs [data-tab="${tab}"] .count`)?.textContent), tab);
+  const [readBefore, wiresBefore] = [await sourcesCount("sources"), await sourcesCount("wires")];
+  await page.locator('[aria-label="Sources"] .tabs [data-tab="wires"]').click();
+  expect((await sought.getAttribute("placeholder")) === "Search, or add links as wires", `on Wires the field says ${await sought.getAttribute("placeholder")}`);
+  await sought.fill("https://x.com/awire");
+  await page.keyboard.press("Enter");
+  await page.locator('[aria-label="Sources"] tbody tr', { hasText: "x.com/awire" }).waitFor();
+  expect((await sourcesCount("wires")) === wiresBefore + 1, `Wires counts ${await sourcesCount("wires")} after one link was added to ${wiresBefore}`);
+  expect((await sourcesCount("sources")) === readBefore, `Sources counts ${await sourcesCount("sources")}, and ${readBefore} before a wire was added`);
+  await page.locator('[aria-label="Sources"] tbody tr', { hasText: "x.com/awire" }).hover();
+  await page.locator('[aria-label="Sources"] tbody .bin.danger').first().click();
+  await until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="wires"] .count')?.textContent) === n, wiresBefore);
+
   say("Find sources is on every tab of Sources and Collect on none, as Tim asked on 16 December 2026, Find sources says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it on Suggested");
   const find = page.getByRole("button", { name: "Find sources", exact: true });
   for (const tab of ["sources", "failing", "wires", "retired", "suggested"]) {

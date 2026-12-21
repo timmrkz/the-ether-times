@@ -1380,13 +1380,13 @@ const Answers = {
         // there already counts as there, and one refused stays with why.
         const parts = String(args[0]).split(/[\s,;]+/).filter(Boolean);
         if (parts.length < 2 || !parts.every((p) => /^(https?:\/\/)?[^\s/:]+\.[^\s/:]+/i.test(p))) {
-          const row = Answers.ByName("AddSource", args[0]) as { id: number };
+          const row = Answers.ByName("AddSource", args[0], args[1]) as { id: number };
           return { added: 1, ids: [row.id], there: 0, left: "", why: "" };
         }
         const out = { added: 0, ids: [] as number[], there: 0, left: [] as string[], why: [] as string[] };
         for (const p of parts) {
           try {
-            out.ids.push((Answers.ByName("AddSource", p) as { id: number }).id);
+            out.ids.push((Answers.ByName("AddSource", p, args[1]) as { id: number }).id);
             out.added++;
           } catch (e) {
             const why = String((e as Error).message);
@@ -1412,7 +1412,7 @@ const Answers = {
                   ? "Feed"
                   : "";
         if (!kind) throw new Error("this names no source. A search is added as search: and its words");
-        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "New", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
+        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "New", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string, ...(args[1] ? { state: "wire" } : {}) };
         srcRows.push(row);
         return { ...row };
       }

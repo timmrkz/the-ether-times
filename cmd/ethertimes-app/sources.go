@@ -355,11 +355,11 @@ func (s *EtherTimes) OpenNewest(id int64) error {
 	return s.openWeb(link)
 }
 
-// addSource adds what Tim typed or pasted in Sources, see
-// collect.Kinds.Add, and logs it.
-func (s *EtherTimes) addSource(text string) (SourceRow, error) {
+// addSource adds what Tim typed or pasted in Sources in the state as,
+// see collect.Kinds.Add, and logs it.
+func (s *EtherTimes) addSource(text string, as istore.SourceState) (SourceRow, error) {
 	now := s.store.data.Now()
-	src, suggested, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
+	src, suggested, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, as, now)
 	if err != nil {
 		return SourceRow{}, err
 	}
@@ -385,11 +385,16 @@ type AddedSources struct {
 // asked side by side, see collect.Kinds.FindAll, and added in the order
 // they were pasted, at most collect.MaxLinks of them. A link listed
 // already counts as there, and one that cannot be added, or comes after
-// the most, stays in Left, so the field keeps it and says why.
-func (s *EtherTimes) AddSources(text string) (AddedSources, error) {
+// the most, stays in Left, so the field keeps it and says why. wire is
+// the Wires tab, where what is added is a wire from the start.
+func (s *EtherTimes) AddSources(text string, wire bool) (AddedSources, error) {
+	as := istore.Active
+	if wire {
+		as = istore.Wire
+	}
 	links := collect.Links(text)
 	if links == nil {
-		r, err := s.addSource(text)
+		r, err := s.addSource(text, as)
 		if err != nil {
 			return AddedSources{}, err
 		}
@@ -406,7 +411,7 @@ func (s *EtherTimes) AddSources(text string) (AddedSources, error) {
 			now := s.store.data.Now()
 			var src istore.Source
 			var suggested *istore.Source
-			if src, suggested, err = s.kinds.Keep(s.store.data, found[i], now); err == nil {
+			if src, suggested, err = s.kinds.Keep(s.store.data, found[i], as, now); err == nil {
 				s.logSource(src.ID, suggested, &src, "")
 				out.Added++
 				out.IDs = append(out.IDs, src.ID)

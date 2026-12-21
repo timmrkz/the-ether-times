@@ -25,7 +25,7 @@ func sourcesApp() *EtherTimes {
 func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 	s := sourcesApp()
 	for _, typed := range []string{"https://x.com/VitalikButerin", "github.com/ethereum/pm", "https://farcaster.xyz/~/channel/ethereum"} {
-		r, err := s.addSource(typed)
+		r, err := s.addSource(typed, istore.Active)
 		if err != nil {
 			t.Fatalf("%q: %v", typed, err)
 		}
@@ -33,7 +33,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 			t.Fatalf("%q was added as %+v", typed, r)
 		}
 	}
-	if _, err := s.addSource("twitter.com/vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
+	if _, err := s.addSource("twitter.com/vitalikbuterin", istore.Active); !errors.Is(err, collect.ErrThere) {
 		t.Fatalf("the same account again said %v", err)
 	}
 	page, err := s.Sources()
@@ -65,7 +65,7 @@ func TestASourceRemovedIsPutBackWhereItWas(t *testing.T) {
 	s := sourcesApp()
 	var ids []int64
 	for _, typed := range []string{"https://x.com/a", "https://x.com/b", "https://x.com/c"} {
-		r, err := s.addSource(typed)
+		r, err := s.addSource(typed, istore.Active)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -289,7 +289,7 @@ func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 // and the parts of the site no reader reads. Every other row has no map.
 func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 	s := sourcesApp()
-	if _, err := s.addSource("github.com/ethereum/pm"); err != nil {
+	if _, err := s.addSource("github.com/ethereum/pm", istore.Active); err != nil {
 		t.Fatal(err)
 	}
 	var id int64
@@ -354,10 +354,10 @@ func TestALinkTypedInTheSearchNamesItsSource(t *testing.T) {
 // the rest are not held back by it. Text that is no list is one source.
 func TestAPastedListAddsASourceForEachLink(t *testing.T) {
 	s := sourcesApp()
-	if _, err := s.addSource("https://x.com/zachxbt"); err != nil {
+	if _, err := s.addSource("https://x.com/zachxbt", istore.Active); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.AddSources("https://x.com/lookonchain\nhttps://x.com/homehttps://x.com/OnchainLens x.com/zachxbt, https://github.com/ethereum")
+	got, err := s.AddSources("https://x.com/lookonchain\nhttps://x.com/homehttps://x.com/OnchainLens x.com/zachxbt, https://github.com/ethereum", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestAPastedListAddsASourceForEachLink(t *testing.T) {
 	if !slices.Equal(names, []string{"https://x.com/zachxbt", "https://x.com/lookonchain", "https://x.com/OnchainLens"}) {
 		t.Errorf("Sources shows %q", names)
 	}
-	if one, err := s.AddSources("https://x.com/spotonchain"); err != nil || one.Added != 1 || len(one.IDs) != 1 || one.Left != "" {
+	if one, err := s.AddSources("https://x.com/spotonchain", false); err != nil || one.Added != 1 || len(one.IDs) != 1 || one.Left != "" {
 		t.Errorf("one link gave %+v, %v", one, err)
 	}
 	// Undo removes the sources a paste added, by their IDs, and none
@@ -395,8 +395,32 @@ func TestAPastedListAddsASourceForEachLink(t *testing.T) {
 	if !slices.Equal(names, []string{"https://x.com/zachxbt", "https://x.com/spotonchain"}) {
 		t.Errorf("after Undo Sources shows %q", names)
 	}
-	if _, err := s.AddSources("https://x.com/home"); err == nil || !strings.Contains(err.Error(), "is not an X account") {
+	if _, err := s.AddSources("https://x.com/home", false); err == nil || !strings.Contains(err.Error(), "is not an X account") {
 		t.Errorf("one link that cannot be added gave %v, want why", err)
+	}
+}
+
+// What is added on the Wires tab is a wire from the start, one link and
+// a list alike, so it lands on the tab it was added on, as Tim asked on
+// 21 December 2026.
+func TestALinkAddedOnWiresIsAWire(t *testing.T) {
+	s := sourcesApp()
+	for _, typed := range []string{"https://x.com/one", "https://x.com/two https://x.com/three"} {
+		if _, err := s.AddSources(typed, true); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+	}
+	page, err := s.Sources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Sources) != 3 {
+		t.Fatalf("Sources shows %+v", page.Sources)
+	}
+	for _, r := range page.Sources {
+		if r.State != string(istore.Wire) || r.Moved == nil || !strings.HasPrefix(r.Life, "A wire since ") {
+			t.Errorf("%s was added as %+v, want a wire from now", r.Address, r)
+		}
 	}
 }
 
@@ -408,7 +432,7 @@ func TestAPasteOfTooManyLinksKeepsTheRest(t *testing.T) {
 	for i := range collect.MaxLinks + 2 {
 		links = append(links, fmt.Sprintf("https://x.com/account%d", i))
 	}
-	got, err := s.AddSources(strings.Join(links, "\n"))
+	got, err := s.AddSources(strings.Join(links, "\n"), false)
 	if err != nil {
 		t.Fatal(err)
 	}

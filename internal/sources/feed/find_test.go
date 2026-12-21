@@ -27,12 +27,36 @@ func TestNamed(t *testing.T) {
 	}
 }
 
-// Untrusted bytes: a page a link leads to names at most one feed, an
-// https page on the web.
+// A page that names no feed in its head may link to it for its readers:
+// the site's own, never another site's, a section's before the site's or
+// its comments'.
+func TestLinked(t *testing.T) {
+	base, _ := url.Parse("https://example.org/")
+	for page, want := range map[string]string{
+		// As blockchainreporter.net's head does, its RSS mark a picture.
+		`<body><a href="https://example.org/feed/" target="_blank" aria-label="Subscribe to our RSS feed"><img src="rss.svg"></a></body>`: "https://example.org/feed/",
+		`<body><a href="/news/feed/">News</a><a href="/feed">RSS</a><a href="/defi/rss.xml">DeFi</a></body>`:                              "https://example.org/feed",
+		`<body><a href="/comments/feed/">Comments</a></body>`:                                                                             "",
+		`<body><a href="https://other.org/feed/">A friend</a></body>`:                                                                     "",
+		`<body><a href="http://example.org/feed/">RSS</a></body>`:                                                                         "",
+		`<body><a href="/how-we-feed/">Food</a><a href="/feedback">Feedback</a><a href="/rss/about">About</a></body>`:                     "",
+	} {
+		if got := Linked([]byte(page), base); got != want {
+			t.Errorf("%s gave %q, want %q", page, got, want)
+		}
+	}
+}
+
+// Untrusted bytes: a page a link leads to names at most one feed, and
+// links to at most one, an https page on the web.
 func FuzzNamed(f *testing.F) {
 	f.Add([]byte(`<html><head><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head></html>`))
+	f.Add([]byte(`<html><body><a href="/feed/">RSS</a></body></html>`))
 	base, _ := url.Parse("https://example.org/")
 	f.Fuzz(func(t *testing.T, page []byte) {
+		if got := Linked(page, base); got != "" && (!strings.HasPrefix(got, "https://example.org") || len(got) > sources.MaxLink) {
+			t.Fatalf("linked feed %q", got)
+		}
 		if got := Named(page, base); got != "" && (!strings.HasPrefix(got, "https://") || len(got) > sources.MaxLink) {
 			t.Fatalf("feed %q", got)
 		}
@@ -41,8 +65,9 @@ func FuzzNamed(f *testing.F) {
 
 // A link is asked whether it is a feed: one written in Windows-1252 is
 // one, as www.occ.gov's likely was when Sources refused it, issue 114,
-// a feed the app cannot read says why, itself or named by a page, and a
-// page that names no feed is none, with no error.
+// a feed the app cannot read says why, itself or named by a page, a page
+// that only links to its feed gives it, as blockchainreporter.net does,
+// and a page that names no feed is none, with no error.
 func TestProbe(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -52,6 +77,10 @@ func TestProbe(t *testing.T) {
 			_, _ = w.Write([]byte("<rss><channel><item><title>\xff</title></item></channel></rss>"))
 		case "/koi8.xml":
 			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="KOI8-R"?><rss><channel></channel></rss>`))
+		case "/links":
+			_, _ = w.Write([]byte(`<html><head><title>News</title></head><body><a href="/feed/"><img src="rss.svg"></a></body></html>`))
+		case "/feed/":
+			_, _ = w.Write(fixture(t, "ef-blog.rss"))
 		case "/names":
 			_, _ = w.Write([]byte(`<html><head><link rel="alternate" type="application/rss+xml" href="/koi8.xml"></head></html>`))
 		default:
@@ -62,6 +91,9 @@ func TestProbe(t *testing.T) {
 	ctx := context.Background()
 	if got, err := Probe(ctx, srv.Client(), srv.URL+"/occ_news.xml"); err != nil || got != srv.URL+"/occ_news.xml" {
 		t.Errorf("the feed in Windows-1252 gave %q, %v, want it", got, err)
+	}
+	if got, err := Probe(ctx, srv.Client(), srv.URL+"/links"); err != nil || got != srv.URL+"/feed/" {
+		t.Errorf("a page that links to its feed gave %q, %v, want the feed", got, err)
 	}
 	if got, err := Probe(ctx, srv.Client(), srv.URL+"/broken.xml"); err == nil || !strings.Contains(err.Error(), "the feed cannot be read") {
 		t.Errorf("a feed that cannot be read gave %q, %v, want why", got, err)
