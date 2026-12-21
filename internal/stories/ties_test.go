@@ -383,3 +383,76 @@ func TestAStoryFiveDaysOldTakesNoNewItems(t *testing.T) {
 		})
 	}
 }
+
+// The words a source ends every post with tie none of its posts: three
+// posts of one site on three pieces of news, each with the same
+// disclaimer, are three stories, as crypto-economy.com's were not on 21
+// December 2026, issue 394. Two posts of the site on the same news
+// still tie by the news's own words, and so does a post of it from
+// another site.
+func TestTheWordsASourceRepeatsTieNothing(t *testing.T) {
+	t.Parallel()
+	const disclaimer = " Disclaimer: this flash news is provided for information only and does not constitute investment advice or a recommendation, readers are encouraged to verify every factual claim independently before acting."
+	news := []string{
+		"Dogecoin bridge drained of four million dollars after a signer key leaked overnight.",
+		"Bitcoin developers weigh freezing coins exposed to quantum computers in a new proposal.",
+		"Stablecoin issuer pauses minting on three chains while auditors review reserves.",
+	}
+	var items []store.Item
+	for i, text := range news {
+		it := item(fmt.Sprintf("p%d", i), fmt.Sprintf("https://flash.example/%d", i), "", text+disclaimer)
+		it.Source, it.At = 7, day.Add(time.Duration(i)*time.Minute)
+		items = append(items, it)
+	}
+	other := item("q", "https://other.example/1", "", "Dogecoin bridge drained: four million dollars gone after a leaked signer key.")
+	other.Source, other.At = 8, day.Add(time.Hour)
+
+	br := &store.Brief{Items: append(slices.Clone(items), other)}
+	planned(br, nil)
+	if len(br.Stories) != 3 {
+		t.Errorf("stories %+v, want the three posts apart and the other site's with the bridge's", br.Stories)
+	}
+	for _, s := range br.Stories {
+		if slices.Contains(s.Items, "q") && !slices.Contains(s.Items, "p0") {
+			t.Errorf("the other site's post is in %+v, want it with the bridge's", s)
+		}
+	}
+
+	again := item("p3", "https://flash.example/3", "", "Dogecoin bridge: four million dollars drained, the leaked signer key was a deployer's."+disclaimer)
+	again.Source, again.At = 7, day.Add(2*time.Hour)
+	br = &store.Brief{Items: []store.Item{items[0], items[1], again}}
+	planned(br, nil)
+	if len(br.Stories) != 2 || !slices.Contains(br.Stories[0].Items, "p3") {
+		t.Errorf("stories %+v, want the two posts on the bridge together and the quantum one apart", br.Stories)
+	}
+}
+
+// A theme takes items in no story, and joins no two stories: one item
+// of a story near another story's first item is no reason to join the
+// two, issue 394. An item in no story near that first item still joins
+// it.
+func TestAThemeJoinsNoTwoStories(t *testing.T) {
+	t.Parallel()
+	var items []store.Item
+	for i, id := range []string{"tac", "tac2", "doge", "doge2", "loose"} {
+		it := item(id, "https://"+id+".example/1", "", id)
+		it.At = day.Add(time.Duration(i) * time.Minute)
+		items = append(items, it)
+	}
+	near := map[[2]int]bool{{0, 3}: true, {0, 4}: true}
+	meant := func(i, j int) float32 {
+		if near[[2]int{min(i, j), max(i, j)}] {
+			return meaningTie + 0.01
+		}
+		return 0
+	}
+	br := &store.Brief{Items: items, Stories: []store.Story{
+		{ID: "tac", Items: []string{"tac", "tac2"}}, {ID: "doge", Items: []string{"doge", "doge2"}}}}
+	g := Plan(br, nil, meant)
+	if len(g.Joins) != 0 {
+		t.Errorf("joins %+v, want none", g.Joins)
+	}
+	if len(g.Joinings) != 1 || g.Joinings[0] != (Joining{Item: "loose", Story: "tac"}) {
+		t.Errorf("joinings %+v, want loose in tac", g.Joinings)
+	}
+}
