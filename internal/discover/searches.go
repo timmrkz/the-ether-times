@@ -54,7 +54,7 @@ func (f *Finder) Searches() (Listed, error) {
 	stories := kept(briefs, now)
 	in := f.read(sent)
 	_, ask := f.plan(briefs, in, now)
-	said := map[string]store.Search{}
+	said := gapsSaid(stories)
 	for _, k := range stories {
 		if k.first.ID != "" {
 			said[k.story.ID] = store.Search{Words: wordsOf(k.story, k.first), From: headlineOf(k.story, k.first)}
@@ -64,7 +64,7 @@ func (f *Finder) Searches() (Listed, error) {
 	f.Store.Read(func(d *store.Data) {
 		yields := d.SearchYields()
 		row := func(s store.Search, next bool) Row {
-			if s.Way == store.SearchStory && s.Words == "" {
+			if (s.Way == store.SearchStory || s.Way == store.SearchGap) && s.Words == "" {
 				s.Words, s.From = said[s.Key].Words, said[s.Key].From
 			}
 			if b, ok := f.builtIn(s.Key); ok {

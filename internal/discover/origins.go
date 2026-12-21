@@ -198,6 +198,13 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if ctx.Err() != nil || *m == nil {
 			break
 		}
+		if words == "" {
+			// No page would answer it, an opinion or a guess: noted as
+			// asked, unpaid, so it is not asked again. It failed at
+			// nothing, so Searches keeps no row of it.
+			probed[originKey(a.story)] = f.Store.Now()
+			continue
+		}
 		got, paid, err, goes := search(a, words)
 		kept := a.search()
 		kept.Pages = len(got)

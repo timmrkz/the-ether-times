@@ -37,6 +37,9 @@ type modelStandIn struct {
 	origin bool
 	// noCrypto reads every site as not about crypto.
 	noCrypto bool
+	// noPage is a word of a question research could not answer that
+	// the model reads as one no page would answer, see stories.NoPage.
+	noPage string
 	// picks are the words of the links each page cites, by its address,
 	// for the trail question, and chains the other chain each page's
 	// news is about.
@@ -59,6 +62,9 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked = append(m.asked, "opening")
+		if m.noPage != "" && strings.Contains(a.Schema, stories.NoPage) && strings.Contains(a.User, m.noPage) {
+			return answer(map[string]string{"maker": "", "kind": stories.NoPage, "opening": ""})
+		}
 		for word, lines := range m.openings {
 			if strings.Contains(a.User, word) {
 				return answer(map[string]string{"maker": "the team", "kind": "blog post", "opening": lines})
