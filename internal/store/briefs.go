@@ -1327,6 +1327,8 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // its day is what counts, as Tim chose on 19 December 2026 after Kit
 // refused the brief of the 17th and its stories came back the next day.
 // So does one queued after the email it is in was copied, see copied.
+// One taken in after that copy is not in the email, so it is queued in
+// next, whenever Tim marks last sent.
 // The same news keeps one story ID across briefs, so grouping joins the
 // new items of a queued story's news to it, until its news is FreshDays
 // old, see Aged. A story whose news turns that old here is carried once
@@ -1339,9 +1341,11 @@ func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
 	for _, st := range last.Stories {
-		if st.State != StateQueued || last.copied(st) {
+		late := last.Step == StepEmailCopied && last.Sent != nil && len(last.Sent.Order) > 0 && (st.State == StateBrief || st.State == StateAccept)
+		if st.State != StateQueued && !late || last.copied(st) {
 			continue
 		}
+		st.State = StateQueued
 		st.Items = slices.Clone(st.Items)
 		st.Drafts = slices.Clone(st.Drafts)
 		st.Apart = slices.Clone(st.Apart)

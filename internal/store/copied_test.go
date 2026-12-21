@@ -71,6 +71,27 @@ func TestABriefCopiedByAnOlderBuildKeepsItsOrder(t *testing.T) {
 	}
 }
 
+// A story taken in after the copy is not in the email, so it is queued in
+// the next brief also when that starts before the brief is marked sent.
+func TestTheNextBriefStartsWithAStoryTakenInAfterTheCopy(t *testing.T) {
+	t.Parallel()
+	last := copiedBrief([]string{"told"}, Story{ID: "told", State: StateBrief, Items: []string{"1"}}, Story{ID: "late", State: StateBrief, Items: []string{"2"}}, Story{ID: "no", State: StateReject})
+	last.Items = []Item{{ID: "1"}, {ID: "2"}}
+	var next Brief
+	carryQueued(&last, &next)
+	if len(next.Stories) != 1 || next.Stories[0].ID != "late" || next.Stories[0].State != StateQueued || len(next.Items) != 1 {
+		t.Errorf("the next brief starts with %v, want late queued", states(next))
+	}
+	if last.Stories[1].State != StateBrief {
+		t.Error("the brief before changed as the next one started")
+	}
+	// A brief no email of was copied keeps what it took in on its day.
+	last.Step, next = "", Brief{}
+	if carryQueued(&last, &next); len(next.Stories) != 0 {
+		t.Errorf("a brief not copied gave the next one %v", states(next))
+	}
+}
+
 // The day of a brief copied and not marked sent goes by: a story of the
 // email queued after the copy may be out, so the next brief does not
 // start with it, and does not offer its items again.

@@ -127,6 +127,6 @@ as not sent, though it was in the email pasted, so a later brief could
 send it again. The email now keeps the stories in it, `Email.Order`, and
 Mark sent makes the brief hold those, `Brief.WentAsCopied`: one taken out
 in between is in the brief again, and one taken in after the copy is
-queued for the next brief. The other way, closing the brief to acts from
+queued for the next brief, also when that brief starts before Mark sent. The other way, closing the brief to acts from
 the copy on, as `Store.Hold` does for Kit's send, was left out: a mistake
 seen while pasting could then not be put right and copied again.
