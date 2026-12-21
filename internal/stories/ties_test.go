@@ -337,8 +337,8 @@ func TestEachPairsMeaningIsAskedOnce(t *testing.T) {
 // A story whose first item is store.FreshDays days older than the
 // brief's day takes no new item, by any tie to any of its items, and
 // joins no story: the new news starts a story of its own, as Tim asked
-// on 21 December 2026, issue 368. A day younger, it still takes it, and
-// so does a story of Tim's own.
+// on 21 December 2026, issue 368, a story of his own too. A day
+// younger, it still takes it.
 func TestAStoryFiveDaysOldTakesNoNewItems(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -349,7 +349,7 @@ func TestAStoryFiveDaysOldTakesNoNewItems(t *testing.T) {
 	}{
 		{"five days old", "s", store.FreshDays, false},
 		{"four days old", "s", store.FreshDays - 1, true},
-		{"Tim's own", store.OwnPrefix + "s", store.FreshDays, true},
+		{"Tim's own", store.OwnPrefix + "s", store.FreshDays, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

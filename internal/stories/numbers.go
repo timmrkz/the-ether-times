@@ -220,7 +220,8 @@ const (
 // nobody acted on in b, with no finding in acted, the findings of
 // stories Tim or the app acted on before, and about nothing a data story
 // in Queued is about, store.PlaceAbout, the one whose finding stands out
-// most. None while queuedMost of the stories the app queued, byApp,
+// most, and whose numbers are not store.FreshDays old, store.Brief.Aged.
+// None while queuedMost of the stories the app queued, byApp,
 // wait in Queued already: the ones Tim queued himself do not count.
 func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 	items := make(map[string]store.Item, len(b.Items))
@@ -241,10 +242,11 @@ func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 	if queued >= queuedMost {
 		return ""
 	}
+	old := b.Aged()
 	best, most := "", 0.0
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.Score < queueScore || !untouched(b, s, acted) || !DataStory(*s, items) {
+		if s.Score < queueScore || !untouched(b, s, acted) || !DataStory(*s, items) || old[s.ID] {
 			continue
 		}
 		stands, skip := 0.0, false

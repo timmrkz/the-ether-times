@@ -58,7 +58,7 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 		return q, err
 	}
 	app := queuedByApp(&b, all)
-	for _, id := range waited(&b, all) {
+	for _, id := range waited(&b) {
 		if err := r.autoMove(brief, id, store.ActAutoUnqueue, ""); err != nil {
 			return q, err
 		}
@@ -170,41 +170,22 @@ func queuedByApp(b *store.Brief, all []store.Decision) map[string]bool {
 
 // waited is the stories of b in Queued the app takes back to Rejected,
 // in the order of their IDs: one that went into Queued store.FreshDays
-// or more days before the day of b, store.Story.QueuedOn, as Tim asked
-// on 18 December 2026, and one whose news began that long before,
-// store.Brief.Aged, as he asked on 21 December 2026, unless it was
-// queued once its news was that old, which only Tim does, since the
-// app queues no such story. A story of Tim's own stays, since he wrote
-// it and Remove is what takes it away, and so does one he brought back
-// with Z after the app took it to Rejected, as he chose on 16 December
-// 2026: the log, all, names that undo, and no redo since.
-func waited(b *store.Brief, all []store.Decision) []string {
-	unqueued := map[int64]string{}
-	kept := map[string]bool{}
-	for _, d := range all {
-		switch d.Act {
-		case store.ActAutoUnqueue:
-			unqueued[d.Seq] = d.Story
-		case store.ActUndo, store.ActRedo:
-			if id, ok := unqueued[d.Undoes]; ok {
-				kept[id] = d.Act == store.ActUndo
-			}
-		}
-	}
-	const fresh = store.FreshDays * 24 * time.Hour
+// or more days before the day of b, store.Story.QueuedOn, and one whose
+// news began that long before, store.Brief.Aged. None stays, whoever
+// queued or wrote it and however often Z brought it back, as Tim asked
+// on 21 December 2026: after five days it is gone, and news that is
+// still news is found again.
+func waited(b *store.Brief) []string {
 	today := store.DateOf(b.Day())
-	began := b.Began()
+	aged := b.Aged()
 	var out []string
 	for _, s := range b.Stories {
-		if s.State != store.StateQueued || s.Own() || kept[s.ID] {
+		if s.State != store.StateQueued {
 			continue
 		}
 		// A date alone, so a day is always 24 hours from the next.
 		on, err := time.Parse(time.DateOnly, s.QueuedOn)
-		day, told := began[s.ID]
-		waitedThere := err == nil && today.Sub(on) >= fresh
-		aged := told && today.Sub(day) >= fresh && (err != nil || on.Sub(day) < fresh)
-		if waitedThere || aged {
+		if err == nil && today.Sub(on) >= store.FreshDays*24*time.Hour || aged[s.ID] {
 			out = append(out, s.ID)
 		}
 	}

@@ -680,6 +680,11 @@ The user then asked for the next step, the venues beside Derive.
   22:26, for a finding no brief ran to come back for 5 briefs rather
   than 7, since a number goes stale. `store.Carried` is 5, and
   `collect.Carried` is that number.
+- On 21 December 2026 the user asked that nothing comes back after five
+  days, whatever it is about. A finding whose numbers are
+  `store.FreshDays` old, by the day it gives, is no longer carried,
+  `store.Brief.Old`, even within its 5 briefs, and a data story that old
+  goes back from Queued to Rejected after a Collect.
 - The same report showed a number of what a brief had just run come
   back as a story of its own: Aligned ran on 16 December, and its new
   week came in on the 17th at +437 %. A new finding of a place that a

@@ -1043,52 +1043,40 @@ func (b *Brief) Used() map[string]bool {
 func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
 
 // FreshDays is how many days news stays news, as Tim asked on 21
-// December 2026: after that nothing is dragged along. A story whose
-// news began that many days before the brief takes no new items, see
-// stories.Plan, and one in Queued goes back to Rejected after a
-// Collect, as does one that waited that many days there, see
-// review.AutoQueue, unless Tim queued it once it was. See Aged.
+// December 2026: after that nothing is dragged along, whoever made it
+// and whatever it is about. A story whose news began that many days
+// before the brief takes no new items, see stories.Plan, the app picks
+// none, and one in Queued goes back to Rejected after a Collect, as
+// does one that waited that many days there, see review.AutoQueue, so
+// the next brief starts without it. A finding that old is not carried,
+// see collect's carry. See Aged.
 const FreshDays = 5
 
-// Began is the day the news of each story of b began, by its date in
-// Berlin, as midnight UTC, so two such days are always whole days
-// apart: the date of the first of its items somebody told, a post, a
-// cast, an article, a release. A finding and an event are dated by the
-// day their numbers or what happened are about, and a finding comes
-// back by a rule of its own, Carried, so they count for nothing here,
-// and nor does an item with no time. A story with none of them, or of
-// Tim's own, which he wrote and Remove takes away, is not in it.
-func (b *Brief) Began() map[string]time.Time {
-	at := make(map[string]time.Time, len(b.Items))
-	for _, it := range b.Items {
-		if it.Kind != "finding" && it.Kind != "event" && !it.At.IsZero() {
-			at[it.ID] = it.At
-		}
-	}
-	out := map[string]time.Time{}
-	for _, s := range b.Stories {
-		if s.Own() {
-			continue
-		}
-		for _, id := range s.Items {
-			if t, ok := at[id]; ok {
-				if d := DateOf(t); out[s.ID].IsZero() || d.Before(out[s.ID]) {
-					out[s.ID] = d
-				}
-			}
-		}
-	}
-	return out
+// Old says at is FreshDays or more days before the day of b, by their
+// dates in Berlin. A zero time is never old.
+func (b *Brief) Old(at time.Time) bool {
+	return !at.IsZero() && DateOf(b.Day()).Sub(DateOf(at)) >= FreshDays*24*time.Hour
 }
 
 // Aged is the stories of b whose news began FreshDays or more days
-// before the day of b, see Began, as Tim asked on 21 December 2026.
+// before the day of b: one of its items is that old, a post, a release,
+// a finding or an event alike, each by the time it gives, as Tim asked
+// on 21 December 2026. An item with no time says nothing, so a story of
+// Tim's own, whose links are no items, ages only in Queued.
 func (b *Brief) Aged() map[string]bool {
-	today := DateOf(b.Day())
+	old := make(map[string]bool, len(b.Items))
+	for _, it := range b.Items {
+		if b.Old(it.At) {
+			old[it.ID] = true
+		}
+	}
 	out := map[string]bool{}
-	for id, d := range b.Began() {
-		if today.Sub(d) >= FreshDays*24*time.Hour {
-			out[id] = true
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			if old[id] {
+				out[s.ID] = true
+				break
+			}
 		}
 	}
 	return out
@@ -1159,8 +1147,8 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // The same news keeps one story ID across briefs, so grouping joins the
 // new items of a queued story's news to it, until its news is FreshDays
 // old, see Aged. A story whose news turns that old here is carried once
-// more, and the next Collect takes it back to Rejected, where Z keeps
-// it, see review.AutoQueue. Only the store writes it,
+// more, and the next Collect takes it back to Rejected, see
+// review.AutoQueue. Only the store writes it,
 // as it starts next: nothing above it knows a story came from the brief
 // before, as Tim asked on 14 December 2026, see
 // docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.

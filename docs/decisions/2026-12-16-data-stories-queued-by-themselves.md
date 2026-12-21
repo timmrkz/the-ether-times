@@ -92,8 +92,10 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   Changed again on 21 December 2026, when the user asked that nothing
   is dragged along after five days anywhere: a story in Queued whose
   news began five days before the brief goes back too, however lately
-  it was queued, see `store.Brief.Aged`, unless the user queued it once
-  its news was that old. Z still keeps it.
+  it was queued, see `store.Brief.Aged`. A data story counts by the
+  day its numbers give, and a story the user wrote goes back too after
+  five days in Queued. Z brings it back only until the next Collect:
+  after five days it is gone, whoever made it, as the user said.
 
 It is logged as `auto_queue`, `review.QueueByNumbers`, later `review.AutoQueue`, the app's act,
 and the week's end as `auto_unqueue`, the app's too,

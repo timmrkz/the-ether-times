@@ -135,11 +135,15 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   that after five days nothing is dragged along. So a story whose news
   began `store.FreshDays` before the brief, `store.Brief.Aged`, takes no
   new item and joins no story, and its ties lead nowhere: the new news
-  starts a story of its own. A finding and an event are dated by what
-  they are about, so they do not count for when news began, and a
-  story of the user's own never ages. The app takes no such story into
-  the brief or Queued by itself, and one in Queued goes back to
-  Rejected, unless the user queued it once it was that old. Replayed on the brief of 20
+  starts a story of its own. Any item that old makes it so, a finding
+  or an event by the day it gives too, and a story of the user's own
+  alike: after five days it does not matter who made it or what it is
+  about, as the user said. The app takes no such story into the brief
+  or Queued by itself, and one in Queued goes back to Rejected after a
+  Collect, whoever queued it and however often Z brought it back, so the
+  next brief starts without it. News that is still news is found again.
+  A finding carried from brief to brief stops once it is that old.
+  Replayed on the brief of 20
   December, with the cosines its log names at 23:32, the story takes
   none of the 15, which go to stories of their own or join others. A
   limit worked out from a story's size was the first idea, and the
