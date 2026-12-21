@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,5 +144,50 @@ func TestUltrasoundReadsItsDays(t *testing.T) {
 		if _, err := parseUltrasoundFee([]byte(doc)); err == nil {
 			t.Errorf("read %s", doc)
 		}
+	}
+}
+
+// ultrasound.money's answer is read once a day and kept on the map, cut
+// to the time and base fee of each day, which read as the answer does,
+// with none of its other parts. A Collect 6 hours later asks
+// nothing, and one 21 hours later asks again.
+func TestUltrasoundIsAskedOnceADay(t *testing.T) {
+	a := serve(t)
+	at := time.Date(2026, 12, 21, 13, 0, 0, 0, time.UTC)
+	r := a.reader(1)
+	r.Now = func() time.Time { return at }
+	first, err := read(t, r, ultrasound.Address, nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, ok := first.Map.Kept[ultrasoundFees]
+	if len(a.asked) != 1 || !ok {
+		t.Fatalf("the first Collect asked %q and kept %v", a.asked, ok)
+	}
+	whole, err := parseUltrasoundFee(fixture(t, ultrasoundFees))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut, err := parseUltrasoundFee(kept.Body)
+	if err != nil || !slices.Equal(cut, whole) {
+		t.Errorf("what was kept reads %d days, %v, the answer %d", len(cut), err, len(whole))
+	}
+	small, err := ultrasoundCut([]byte(`{"d30":[{"timestamp":"2026-12-03T13:00:00Z","wei":1}],"since_burn":[{"blob_wei":5,"block_number":null,"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46}]}`))
+	if err != nil || string(small) != `{"since_burn":[{"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46}]}` {
+		t.Errorf("kept %s, %v, want the day's time and base fee alone", small, err)
+	}
+	at = at.Add(6 * time.Hour)
+	if _, err := read(t, r, ultrasound.Address, first.Map, 3); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.asked) != 1 {
+		t.Errorf("6 hours later ultrasound.money was asked again: %q", a.asked)
+	}
+	at = at.Add(15 * time.Hour)
+	if _, err := read(t, r, ultrasound.Address, first.Map, 4); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.asked) != 2 {
+		t.Errorf("21 hours later ultrasound.money was asked %d times in all, want 2", len(a.asked))
 	}
 }

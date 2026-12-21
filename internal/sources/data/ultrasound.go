@@ -1,18 +1,23 @@
 package data
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
 // The address of ultrasound.money's answer the reader reads, and its
 // page. The answer holds the average base fee of every day since the
 // burn began on 5 August 2021, in its list since_burn, beside the
-// minutes, hours and days of the last 30 days, about 0.9 MB. The site
+// minutes, hours and days of the last 30 days: 0.86 MB, 0.16 MB as it
+// comes compressed. No smaller answer holds a day's average. The site
 // serves it to its own page with no key and documents no API, so the
-// address is the one its page asks.
+// address is the one its page asks. A day's average changes once a
+// day, so the answer is read about once a day and kept, cut to what
+// the reader reads, see ultrasoundCut.
 const (
 	ultrasoundFees = "https://ultrasound.money/api/v2/fees/base-fee-over-time"
 	ultrasoundPage = "https://ultrasound.money"
@@ -53,6 +58,9 @@ var ultrasound = site{
 	fixed: []store.Place{
 		{Kind: "base_fee", Subject: "ethereum", Name: "Base fee on Ethereum"},
 	},
+	kept: map[string]keep{
+		ultrasoundFees: {most: sources.MaxAnswer, cut: ultrasoundCut},
+	},
 	unread: []string{
 		"ETH burned",
 		"ETH supply",
@@ -63,23 +71,40 @@ var ultrasound = site{
 	},
 }
 
+// ultrasoundDay is a day of ultrasound.money's list since_burn, as the
+// reader reads it and keeps it.
+type ultrasoundDay struct {
+	At  time.Time `json:"timestamp"`
+	Wei *float64  `json:"wei"`
+}
+
+// ultrasoundCut is what is kept of ultrasound.money's answer: its list
+// since_burn, each day its time and its base fee, about 110 KB in
+// December 2026, which parseUltrasoundFee reads as it reads the answer.
+// Every day is kept, since a finding names the record of them all. An
+// answer it cannot read is kept by no one.
+func ultrasoundCut(doc []byte) ([]byte, error) {
+	days, err := readUltrasoundDays(doc)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		Days []ultrasoundDay `json:"since_burn"`
+	}{days})
+}
+
 // parseUltrasoundFee reads the base fee of each day of
 // ultrasound.money's list since_burn, the average of the day that
 // starts at its midnight, in wei a unit of gas, as gwei. A day with
 // none, null, is left out, and a value that does not start a day, which
 // Daily would take for the day's last, is not read.
 func parseUltrasoundFee(doc []byte) ([]point, error) {
-	var v struct {
-		Days []struct {
-			At  time.Time `json:"timestamp"`
-			Wei *float64  `json:"wei"`
-		} `json:"since_burn"`
-	}
-	if err := decode(doc, &v); err != nil {
+	days, err := readUltrasoundDays(doc)
+	if err != nil {
 		return nil, err
 	}
-	out := make([]point, 0, len(v.Days))
-	for _, d := range v.Days {
+	out := make([]point, 0, len(days))
+	for _, d := range days {
 		at := d.At.UTC()
 		if !at.Equal(day(at)) {
 			return nil, fmt.Errorf("a day starts at %s, not at midnight", at.Format(time.TimeOnly))
@@ -89,4 +114,15 @@ func parseUltrasoundFee(doc []byte) ([]point, error) {
 		}
 	}
 	return checked(out)
+}
+
+// readUltrasoundDays reads the days of ultrasound.money's list since_burn.
+func readUltrasoundDays(doc []byte) ([]ultrasoundDay, error) {
+	var v struct {
+		Days []ultrasoundDay `json:"since_burn"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	return v.Days, nil
 }
