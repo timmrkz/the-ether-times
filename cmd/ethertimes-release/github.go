@@ -107,6 +107,7 @@ type pull struct {
 type asset struct {
 	id      int64
 	name    string
+	size    int64
 	created time.Time
 	updated time.Time
 }
@@ -483,6 +484,7 @@ type devRelease struct {
 type devAsset struct {
 	ID      int64     `json:"id"`
 	Name    string    `json:"name"`
+	Size    int64     `json:"size"`
 	Created time.Time `json:"created_at"`
 	Updated time.Time `json:"updated_at"`
 }
@@ -552,7 +554,7 @@ func (g *restGitHub) assets() ([]asset, error) {
 	}
 	all := make([]asset, 0, len(r.Assets))
 	for _, a := range r.Assets {
-		all = append(all, asset{id: a.ID, name: a.Name, created: a.Created, updated: a.Updated})
+		all = append(all, asset{id: a.ID, name: a.Name, size: a.Size, created: a.Created, updated: a.Updated})
 	}
 	return all, nil
 }
