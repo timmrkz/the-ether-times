@@ -49,6 +49,7 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -851,6 +852,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	if r.err == nil && r.skipped == "" {
 		health.Cut, health.More, health.Kept = r.cut, r.res.More, r.kept
 	}
+	health.Visited, health.Missed, health.Misses = w.c.Kinds[src.Kind].missed(src, r.res)
 	if r.err != nil {
 		health.Error = r.err.Error()
 	}
@@ -889,6 +891,41 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
 				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries}})
 	}
+}
+
+// missedMost is how many places that failed a source's health names, with
+// why. The rest are counted, and Places on Sources names every one.
+const missedMost = 3
+
+// missed is how many places the walk in res visited, how many of them
+// could not be read, and the first missedMost of those by the name
+// Sources gives them, with why. A place the site says is not there any
+// more counts as neither.
+func (k Kind) missed(src store.Source, res sources.Result) (visited, missed int, why string) {
+	var said []string
+	for _, v := range res.Walk {
+		if v.Gone {
+			continue
+		}
+		visited++
+		if v.Failed == "" {
+			continue
+		}
+		if missed++; missed > missedMost {
+			continue
+		}
+		name := v.Name
+		if k.PlaceName != nil && res.Map != nil {
+			if i := slices.IndexFunc(res.Map.Places, func(p store.Place) bool { return p.Key() == v.Place }); i >= 0 {
+				name = k.PlaceName(src.Address, res.Map.Places[i])
+			}
+		}
+		said = append(said, name+": "+strings.TrimRight(v.Failed, "."))
+	}
+	if missed > missedMost {
+		said = append(said, fmt.Sprintf("And %d more", missed-missedMost))
+	}
+	return visited, missed, strings.Join(said, ". ")
 }
 
 // fresh is what of r was not seen before, each once, from src, dated

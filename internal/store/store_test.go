@@ -1055,6 +1055,21 @@ func TestASourcesHealth(t *testing.T) {
 	if state, words, _ := src.HealthAt(now); state != HealthGood || words != "OK" {
 		t.Errorf("after a good one: %s, %q", state, words)
 	}
+	// A site read but for some of its places says how many failed, and
+	// which, and the next good read is OK again.
+	src.Collected(Collection{At: now, Found: 1, Visited: 4, Missed: 2, Misses: "Fees of Base: 503. Fees of Ink: 404"})
+	if state, words, why := src.HealthAt(now); state != HealthSome || words != "2 failed" || why != "2 of 4 places failed. Fees of Base: 503. Fees of Ink: 404" || src.Errors != 0 {
+		t.Errorf("some places failed: %s, %q, %q, %d errors", state, words, why, src.Errors)
+	}
+	// A walk that could read none failed.
+	src.Collected(Collection{At: now, Error: "503", Visited: 2, Missed: 2, Misses: "Fees of Base: 503. Fees of Ink: 503"})
+	if state, words, _ := src.HealthAt(now); state != HealthFailed || words != "Failed" {
+		t.Errorf("every place failed: %s, %q", state, words)
+	}
+	src.Collected(Collection{At: now, Visited: 4})
+	if state, words, _ := src.HealthAt(now); state != HealthGood || words != "OK" {
+		t.Errorf("after every place was read: %s, %q", state, words)
+	}
 	if state, words, why := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty" || why != "Nothing new for 15 days" {
 		t.Errorf("quiet: %s, %q, %q", state, words, why)
 	}
@@ -1140,15 +1155,16 @@ func TestRemovedSourcesAndTheTally(t *testing.T) {
 		{ID: 4, State: Active, Added: now, Errors: 1, Health: []Collection{{At: now, Error: "500"}}},
 		{ID: 5, State: Active, Added: now, Health: []Collection{{At: now, Skipped: "No key in Settings"}}},
 		{ID: 6, State: Active, Added: now.Add(-20 * 24 * time.Hour), Health: []Collection{{At: now}}},
+		{ID: 7, State: Active, Added: now, Health: []Collection{{At: now, Found: 1, Visited: 4, Missed: 1, Misses: "Fees of Base: 503"}}},
 	}}
 	d.Sources[0].Collected(Collection{At: now, Found: 1})
 	if _, err := d.RemoveSource(2); err != nil {
 		t.Fatal(err)
 	}
-	if src := d.Source(2); src.State != Removed || src.Due() || src.NeedsLook(now) || len(d.Listed()) != 5 {
+	if src := d.Source(2); src.State != Removed || src.Due() || src.NeedsLook(now) || len(d.Listed()) != 6 {
 		t.Fatalf("removed: %+v, listed %d", src, len(d.Listed()))
 	}
-	want := Tally{Listed: 5, Read: 4, Healthy: 1, Failing: 1, Empty: 1, Waiting: 1, Look: 3, Suggested: 1}
+	want := Tally{Listed: 6, Read: 5, Healthy: 1, Failing: 2, Empty: 1, Waiting: 1, Look: 4, Suggested: 1}
 	if got := d.Tally(now); got != want {
 		t.Fatalf("tally %+v, want %+v", got, want)
 	}
