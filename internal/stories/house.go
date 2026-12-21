@@ -41,7 +41,10 @@ const (
 // parseHouseWords reads the house words of Settings, one a line: the
 // word alone, or the word and after a colon the other ways it is
 // written, separated by commas. A line too long or empty is left out.
+// A byte that is no letter is dropped first: read as a pattern it is
+// the replacement character, which matches every broken byte of a text.
 func parseHouseWords(text string) houseWords {
+	text = strings.ToValidUTF8(text, "")
 	var out houseWords
 	for line := range strings.Lines(text) {
 		if len(out) == houseWordsMost {
