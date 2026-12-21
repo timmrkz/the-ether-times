@@ -528,4 +528,34 @@ func TestAnUpToDateReadAsksOnlyNewHours(t *testing.T) {
 	if len(later.Map.Series) != len(m.Series) {
 		t.Errorf("kept %d series, want %d", len(later.Map.Series), len(m.Series))
 	}
+
+	// An exchange that fails to give an asset's hours keeps those it gave
+	// before, as they were.
+	key := closesKey(&kraken, "ETH-USD")
+	a.mu.Lock()
+	a.instead = func(address string) (int, string, bool) {
+		return http.StatusBadGateway, "", strings.HasPrefix(address, krakenHours("ETH-USD"))
+	}
+	a.mu.Unlock()
+	failed, _ := readKeptAt(t, a, gapsAt.Add(4*time.Hour), later.Map)
+	if was, is := later.Map.Series[key], failed.Map.Series[key]; is.First != was.First || !slices.Equal(is.Values, was.Values) {
+		t.Errorf("with Kraken's ETH hours failing, it kept %d hours from %s, want the %d from %s kept before", len(is.Values), is.First, len(was.Values), was.First)
+	}
+	a.mu.Lock()
+	a.instead = nil
+	a.mu.Unlock()
+
+	// Ten days on, the hours kept start no earlier than the gapHours a
+	// read looks at, so what is kept does not grow with every read.
+	now := gapsAt.Add(240 * time.Hour)
+	far, _ := readKeptAt(t, a, now, failed.Map)
+	oldest := now.Truncate(time.Hour).Add(-gapHours * time.Hour)
+	for k, kept := range far.Map.Series {
+		if strings.HasPrefix(k, "hours:") && len(kept.Values) > 0 && kept.First.Before(oldest) {
+			t.Errorf("ten days on, %s keeps hours from %s, before the first looked at, %s", k, kept.First, oldest)
+		}
+	}
+	if len(far.Map.Series[key].Values) == 0 {
+		t.Errorf("ten days on, Kraken's ETH keeps no hours")
+	}
 }
