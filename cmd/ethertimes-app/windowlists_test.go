@@ -114,6 +114,16 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatalf("Days listed %d briefs, not the one there is", len(days))
 	}
 	sent = append(sent, days)
+	// What adding said, of one source and of a paste of several.
+	one, err := s.AddSources("https://x.com/one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	several, err := s.AddSources("https://x.com/one https://x.com/home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, one, several)
 
 	seen, null := map[string]bool{}, map[string]bool{}
 	for _, v := range sent {
