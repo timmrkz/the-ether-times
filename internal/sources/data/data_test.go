@@ -50,6 +50,10 @@ var recorded = map[string]string{
 	// cut to the days from 13 March 2024 to 17 December, the newest of
 	// the other answers.
 	blobscanDays: "blobscan-days.json",
+	// The base fee's average of every day from 18 December 2023,
+	// recorded on 21 December 2026 at 12:56 UTC and cut to the days the
+	// rules read and the fields the reader reads.
+	ultrasoundFees: "ultrasound-base-fee.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",

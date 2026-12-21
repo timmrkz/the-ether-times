@@ -185,6 +185,12 @@ func TestAmountsAreSaidInWords(t *testing.T) {
 		{0.918, GB, "0.92 GB"},
 		{999.6, GB, "1 TB"},
 		{1520, GB, "1.52 TB"},
+		// A base fee, to two figures under a tenth of a gwei, so a quiet
+		// day never reads 0.
+		{9.6399, Gwei, "9.64 gwei"},
+		{0.1404, Gwei, "0.14 gwei"},
+		{0.05934, Gwei, "0.059 gwei"},
+		{192.34, Gwei, "192 gwei"},
 	} {
 		if got := amount(tc.x, tc.unit); got != tc.want {
 			t.Errorf("amount(%v, %s) = %q, want %q", tc.x, tc.unit, got, tc.want)
@@ -219,6 +225,10 @@ func FuzzParse(f *testing.F) {
 	// given a whole one.
 	for i := range charts {
 		f.Add(i, []byte(`{"data":{"granularity":"day","timestamps":["2026-12-20T00:00:00Z","2026-12-19T00:00:00Z"],"series":[{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[3,null],"totalBlobBaseFee":["18792769068466176","1"],"blobSpaceTargetUtilization":[0.36,0.5]}}]}}`))
+	}
+	// So is ultrasound.money's.
+	for i := range charts {
+		f.Add(i, []byte(`{"since_burn":[{"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46},{"timestamp":"2026-12-04T00:00:00Z","wei":null}]}`))
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		k := charts[uint(which)%uint(len(charts))]

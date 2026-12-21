@@ -1,5 +1,6 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
-// growthepie, ETHBEAT, Ethproofs, validatorqueue.com and Blobscan, Derive's
+// growthepie, ETHBEAT, Ethproofs, validatorqueue.com, Blobscan and
+// ultrasound.money, Derive's
 // options through DefiLlama, the prices of Ethereum's assets on Coinbase,
 // Kraken and Binance, and the gaps between them, each through what it serves
 // anyone with no key, and gives
@@ -87,6 +88,10 @@ const (
 	ETH = "eth"
 	// Percent is a share in percent, 36 for 36 %.
 	Percent = "percent"
+	// Gwei is a price of gas in billionths of an ETH, said to two
+	// figures, 0.12 gwei, since a quiet day's base fee is a fraction of
+	// one.
+	Gwei = "gwei"
 )
 
 // A kind of place is how a place of it is read: the address of its
@@ -214,7 +219,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, derive, coinbase, kraken, binance, venues}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, derive, coinbase, kraken, binance, venues}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.

@@ -877,3 +877,31 @@ fell and grew.
   Soneium and Taiko, still posting on 20 December 2026, so the gap is
   Blobscan's. A list of rollups by blobs would read both sites, each
   filling the other's gaps. They are named unread for now.
+
+## Later: the base fee
+
+- On 21 December 2026 the user asked for stories of the ETH burned and of
+  gas spikes, and for the app to work out by itself why gas spiked. The
+  first part is knowing that it spiked.
+- ultrasound.money, which counts the ETH burned and issued, serves its
+  page the base fee's average of every day since the burn began in
+  August 2021, with no key and no documented API, about 0.9 MB. Its one
+  place, the base fee on Ethereum as an average of the day, in gwei, is
+  visited on every walk. A finding links the site.
+- A spike is a day, so the base fee is read by `feeRules`: a move over a
+  day too, every span weighed, `rules.everySpan`. Only a rise is news,
+  `rules.rises`, since the fall after a spike is the spike passing, and
+  the move a walk brings when nothing stands out is never a fall. A move
+  starts from a tenth of a gwei, `rules.from`: 0.06 to 0.31 gwei is a
+  rise of 419 % that is still cheap gas.
+- In the answer recorded on 21 December 2026, the spike of 3 to 5
+  December is told on 4 December, the day before up 2425 % from 0.14
+  gwei, and on 5 December, 9.64 gwei, up 3383 % in a week and the
+  highest since October 2025. Over the two years to it the rules find a
+  rise about every two weeks.
+- ETH's supply at the end of each day rose a little every day of the
+  1,100 to 20 December 2026, and the rules found nothing in it in two
+  years. It is read later with the ETH burned, which the site serves
+  only as the sums of the last hours and days, and the contracts that
+  burned the most, which it serves only for the last day, week and
+  month, so the app has to keep each Collect's.

@@ -159,11 +159,11 @@ type rules struct {
 }
 
 // moves says the rules r measure a move of v over days ending on i:
-// they have a span to measure it over, and it starts from at least
-// r.from.
+// they have a span to measure it over, it starts from at least r.from,
+// and with r.rises it rose.
 func (r rules) moves(v []float64, i, days int) bool {
-	_, ok := r.change(v, i, days)
-	return len(r.spans) > 0 && ok
+	c, ok := r.change(v, i, days)
+	return len(r.spans) > 0 && ok && (!r.rises || c > 0)
 }
 
 // history is the fewest of a series' own moves a move is held against
@@ -810,9 +810,14 @@ func amount(x float64, unit string) string {
 		}
 		if x > 0 && x < 0.01 {
 			// Two figures, 0.0043 ETH, so a quiet week never reads 0.
-			return strconv.FormatFloat(x, 'f', 1-int(math.Floor(math.Log10(x))), 64) + " ETH"
+			return twoFigures(x) + " ETH"
 		}
 		return num.Figures(x) + " ETH"
+	case Gwei:
+		if x > 0 && x < 0.1 {
+			return twoFigures(x) + " gwei"
+		}
+		return num.Figures(x) + " gwei"
 	case Percent:
 		return num.Figures(x) + " %"
 	}
@@ -821,6 +826,11 @@ func amount(x float64, unit string) string {
 		sign = "$"
 	}
 	return sign + num.Words(x)
+}
+
+// twoFigures says x, between 0 and 1, to two figures, 0.0043.
+func twoFigures(x float64) string {
+	return strconv.FormatFloat(x, 'f', 1-int(math.Floor(math.Log10(x))), 64)
 }
 
 // price says a price in dollars to the cent, $2,931.50, and one under a
