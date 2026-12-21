@@ -7,7 +7,7 @@
 //
 // The app holds the cycle and the model only reads a page, sorts its
 // facts into the file and asks. Every fact names the page that states
-// it, in the page's own words, and progress is counted by the facts and the answers a turn
+// it, in the page's own words, the whole sentence, see sentenceOf, and progress is counted by the facts and the answers a turn
 // adds, never judged by the model.
 package research
 
@@ -308,17 +308,26 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		}
 		facts := make([]store.Fact, 0, len(note.Facts))
 		for _, f := range note.Facts {
-			if !quoted(page.Text, f.Quote) {
+			// A fact is the whole sentence its quote stands in, so it
+			// keeps what it is about, issue 397. Two quotes of one
+			// sentence are one fact.
+			quote, ok := sentenceOf(page.Text, f.Quote)
+			if !ok {
 				continue
 			}
-			id := st.nextID()
-			facts = append(facts, store.Fact{ID: id, Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			at := slices.IndexFunc(facts, func(o store.Fact) bool { return o.Quote == quote })
+			if at < 0 {
+				facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+				at = len(facts) - 1
+			}
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
 			// once.
 			for _, q := range f.Answers {
-				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], qq.Subject) {
-					answers[q] = append(answers[q], id)
+				if qq := st.question(q); qq != nil && st.about(facts[at], qq.Subject) {
+					if !slices.Contains(answers[q], facts[at].ID) {
+						answers[q] = append(answers[q], facts[at].ID)
+					}
 					break
 				}
 			}

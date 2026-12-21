@@ -62,7 +62,8 @@ type Ran struct {
 }
 
 // Fact is one thing a page states, in the page's own words, Quote,
-// which the page holds, so no fact is made up. A fact noted by an
+// which the page holds, so no fact is made up. Since 21 December 2026
+// the quote is the whole sentence, so it keeps what it is about. A fact noted by an
 // earlier build also says it in the model's words, Says. The model now
 // writes only the quote, the half of a note it wrote twice, as the user
 // chose on 19 December 2026. Read it through Words.

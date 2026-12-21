@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"ethertimes/internal/stories"
 )
@@ -199,6 +201,117 @@ func quoted(text, quote string) bool {
 	}
 	return strings.Contains(" "+strings.Join(stories.Words(text), " ")+" ", " "+strings.Join(q, " ")+" ")
 }
+
+// sentenceMost is the longest a fact may be, in letters, once its quote
+// is widened to its whole sentence, see sentenceOf.
+const sentenceMost = 400
+
+// sentenceOf is the whole sentence of text that holds quote, in the
+// page's own words, and whether the page holds quote at all. The model
+// copies a clause, and a clause can lose what it is about: "which
+// Sepolia and Hoodi have and mainnet gets on 26 January 2027" kept of
+// "every fork from Frontier to Amsterdam, which ...", and the drafts
+// said the client reaches mainnet then, report of 21 December 2026,
+// issue 397. A quote that runs over a sentence's end keeps every
+// sentence it touches. A sentence longer than sentenceMost is kept from
+// its start to the quote's end, where the subject usually stands, and
+// a fact still longer is none: a fact missing is better than a fact
+// wrong, as Tim said on 20 December 2026.
+func sentenceOf(text, quote string) (string, bool) {
+	q := spans(quote)
+	if len(q) < 3 {
+		return "", false
+	}
+	words := spans(text)
+	at := -1
+	for i := 0; i+len(q) <= len(words) && at < 0; i++ {
+		if slices.EqualFunc(words[i:i+len(q)], q, func(a, b span) bool { return a.word == b.word }) {
+			at = i
+		}
+	}
+	if at < 0 {
+		return "", false
+	}
+	from, to := words[at].from, words[at+len(q)-1].to
+	for from > 0 && !sentenceEnds(text, from) {
+		from--
+	}
+	end := to
+	for end < len(text) && !sentenceEnds(text, end) {
+		end++
+	}
+	if out := oneLine(text[from:end], sentenceMost+1); utf8.RuneCountInString(out) <= sentenceMost {
+		return out, true
+	}
+	if out := oneLine(text[from:to], sentenceMost+1); utf8.RuneCountInString(out) <= sentenceMost {
+		return out, true
+	}
+	return "", false
+}
+
+// span is one word of a text, in lower case, and where it stands: the
+// words stories.Words reads, letters and digits.
+type span struct {
+	word     string
+	from, to int
+}
+
+// spans is the words of s, each with where it stands in s.
+func spans(s string) []span {
+	var out []span
+	start := -1
+	for i, r := range s {
+		in := unicode.IsLetter(r) || unicode.IsDigit(r)
+		switch {
+		case in && start < 0:
+			start = i
+		case !in && start >= 0:
+			out = append(out, span{word: strings.ToLower(s[start:i]), from: start, to: i})
+			start = -1
+		}
+	}
+	if start >= 0 {
+		out = append(out, span{word: strings.ToLower(s[start:]), from: start, to: len(s)})
+	}
+	return out
+}
+
+// sentenceEnds says a sentence of text ends right before i, or starts
+// at i: after a full stop, a question or an exclamation mark that a
+// space and no small letter follow, and not after a single letter or a
+// short title, U.S. or Dr., after a line's end, and after a mark that
+// lists, a dot in the middle or a bullet, as a page's menu has.
+func sentenceEnds(text string, i int) bool {
+	r, n := utf8.DecodeLastRuneInString(text[:i])
+	switch {
+	case n == 0:
+		return true
+	case r == '\n' || r == '·' || r == '•' || r == '|':
+		return true
+	case !unicode.IsSpace(r):
+		return false
+	}
+	before := strings.TrimRightFunc(text[:i], unicode.IsSpace)
+	mark, _ := utf8.DecodeLastRuneInString(before)
+	if mark != '.' && mark != '!' && mark != '?' {
+		return false
+	}
+	if next, _ := utf8.DecodeRuneInString(text[i:]); unicode.IsLower(next) {
+		return false
+	}
+	if mark == '.' {
+		word := before[:len(before)-1]
+		word = word[strings.LastIndexFunc(word, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' })+1:]
+		letters := []rune(strings.ReplaceAll(word, ".", ""))
+		if (len(letters) == 1 && unicode.IsLetter(letters[0])) || slices.Contains(titles, strings.ToLower(word)) {
+			return false
+		}
+	}
+	return true
+}
+
+// titles are the short words a full stop follows inside a sentence.
+var titles = []string{"mr", "mrs", "ms", "dr", "st", "jr", "sr", "inc", "ltd", "co", "corp", "vs", "no", "approx", "e.g", "i.e", "etc", "u.s", "u.k"}
 
 // alike says two questions share most of their words: their words in
 // common are at least 60 % of the words of either, the shorter one.

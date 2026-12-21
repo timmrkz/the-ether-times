@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -106,7 +107,7 @@ func TestAFactNeedsThePagesOwnWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Facts) != 1 || res.Facts[0].Quote != "started devnet 3 on Monday" || res.Facts[0].Says != "" || res.Facts[0].Page != "https://news.example/devnet" || res.Facts[0].Kind != KindNews {
+	if len(res.Facts) != 1 || res.Facts[0].Quote != "Client teams started devnet 3 on Monday with every change of the fork." || res.Facts[0].Says != "" || res.Facts[0].Page != "https://news.example/devnet" || res.Facts[0].Kind != KindNews {
 		t.Fatalf("facts %+v, want only the one the page states, with its page", res.Facts)
 	}
 	// One retelling is not enough to stop looking: the question keeps
@@ -320,6 +321,55 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 	if !quoted("It ships, on Monday: nine EIPs.", "ships on monday nine") || quoted("It ships on Monday", "ships Tuesday") || quoted("a b c", "a b") {
 		t.Error("quoted reads words wrong")
 	}
+}
+
+// A fact is the whole sentence its quote stands in, so it keeps what it
+// is about. On Tim's Mac research kept "which Sepolia and Hoodi have and
+// mainnet gets on 26 January 2027" of the Rattle client's page, and its
+// drafts said the client reaches mainnet then, when Amsterdam does,
+// report of 21 December 2026, issue 397.
+func TestAFactIsTheWholeSentenceOfItsQuote(t *testing.T) {
+	t.Parallel()
+	rattle := "Quickstart · How it works · Contributing eth-rattle runs Ethereum blocks and checks them against their headers, under the rules of every fork from Frontier to Amsterdam, which Sepolia and Hoodi have and mainnet gets on 26 January 2027. For test networks of the Hegotá upgrade, it also has Bogota."
+	long := strings.Repeat("word ", 90)
+	for _, c := range []struct{ text, quote, want string }{
+		{rattle, "which Sepolia and Hoodi have and mainnet gets on 26 January 2027",
+			"Contributing eth-rattle runs Ethereum blocks and checks them against their headers, under the rules of every fork from Frontier to Amsterdam, which Sepolia and Hoodi have and mainnet gets on 26 January 2027."},
+		{"The U.S. Treasury said on Monday that the pool held approximately $4.28 million in liquidity. Then it fell.",
+			"held approximately $4.28 million in liquidity", "The U.S. Treasury said on Monday that the pool held approximately $4.28 million in liquidity."},
+		{"Clients, e.g. Reth and Besu, ship it on Monday! Others wait.", "Reth and Besu, ship it", "Clients, e.g. Reth and Besu, ship it on Monday!"},
+		{"Devnet 3 starts. It runs nine EIPs. Testing ends\nin May.", "starts it runs nine", "Devnet 3 starts. It runs nine EIPs."},
+		{"Testing ends\nin May with all of the clients.", "with all of the clients", "in May with all of the clients."},
+		{"Docs | Blog • Aave v4 goes live on mainnet today. Read more", "goes live on mainnet", "Aave v4 goes live on mainnet today."},
+		// A sentence too long is kept from its start to the quote's end,
+		// and none is kept when that too is too long.
+		{"Aave v4 goes live on mainnet today, " + long + ".", "goes live on mainnet", "Aave v4 goes live on mainnet"},
+		{long + "Aave v4 goes live on mainnet today.", "goes live on mainnet", ""},
+		{rattle, "mainnet gets on 27 January", ""},
+		{rattle, "mainnet gets", ""},
+	} {
+		got, ok := sentenceOf(c.text, c.quote)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("sentenceOf(%q) = %q, %v, want %q", c.quote, got, ok, c.want)
+		}
+	}
+}
+
+// Whatever a page and the model's quote say, the fact kept is no longer
+// than a fact may be and holds the quote's words, as the page states
+// them.
+func FuzzSentenceOf(f *testing.F) {
+	f.Add("Docs · The U.S. pool held $4.28 million. Then it fell.\nNext", "pool held 4.28")
+	f.Add("a. b! c? d\ne · f • g | h", "b c d")
+	f.Fuzz(func(t *testing.T, text, quote string) {
+		got, ok := sentenceOf(text, quote)
+		if !ok {
+			return
+		}
+		if utf8.RuneCountInString(got) > sentenceMost || !quoted(got, quote) || !quoted(text, got) {
+			t.Errorf("sentenceOf(%q, %q) = %q", text, quote, got)
+		}
+	})
 }
 
 // Whatever the model answers, a run ends without a panic, and every fact
@@ -845,7 +895,7 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	if res.Core != "A devnet started" || res.Background != "Client teams test a fork on a devnet." {
 		t.Errorf("core %q, background %q, want them without the fact ids", res.Core, res.Background)
 	}
-	if len(res.Facts) != 1 || res.Facts[0].Words() != "started devnet 3 on Monday" {
+	if len(res.Facts) != 1 || res.Facts[0].Words() != "Client teams started devnet 3 on Monday with every change of the fork." {
 		t.Errorf("facts %+v, want the page's own words, with no id", res.Facts)
 	}
 	if len(res.Sides) != 1 || res.Sides[0].Says != "Devnet 3 runs every change." || fmt.Sprint(res.Sides[0].Facts) != "[1]" {
@@ -1202,7 +1252,7 @@ func TestANoteWritesQuotesAndThePlanSeesWhatALinkMayAnswer(t *testing.T) {
 	// A fact with no retelling is sorted and planned by its quote, never
 	// as an empty line.
 	for name, users := range map[string][]string{"narrowing": narrows, "plan": plans} {
-		if len(users) == 0 || !strings.Contains(users[len(users)-1], ". devnet 3 runs the fork\n") {
+		if len(users) == 0 || !strings.Contains(users[len(users)-1], ". On the call: devnet 3 runs the fork.\n") {
 			t.Errorf("the %s was not shown the fact's quote: %q", name, users)
 		}
 	}
