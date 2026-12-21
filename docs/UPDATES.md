@@ -456,6 +456,14 @@ the job `published` of `ci.yml`, `make published`, which downloads it
 the way the app does and verifies its entry and its SHA-256 first. A
 refusal there names main's build and what was found, before the merge.
 
+The step that checks holds no key and no token, but that is no wall.
+GitHub hands a job's secrets to its runner when the job starts, not to
+one step, and `harden` and `sign` read the zip again while they hold
+the keys, so a zip that took over the reader could reach them. What
+keeps them is who can make a build at all: a push to a branch of this
+repository, never a fork's. A job of its own for the check would not
+change that, since signing has to read the app it signs.
+
 What it cannot catch is code that hides the name it looks up, built from
 pieces while it runs. Then macOS is the wall: none of these inputs works
 until the person allows it in System Settings. The check makes sure the
