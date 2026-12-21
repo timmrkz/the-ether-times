@@ -25,6 +25,10 @@ import (
 type Page struct {
 	Link, Title, Text string
 	Links             []string
+	// Profiles is the accounts on X and Farcaster the page links to, or
+	// its source gives it, see store.Profiles, kept on the trail of a
+	// page that gave a fact.
+	Profiles []string
 }
 
 // Read reads the page a link leads to, the app's page reader.
@@ -329,7 +333,13 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			st.lead(store.Lead{Link: st.shown[l.N-1], From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
-		r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
+		read := store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()}
+		if !dead {
+			// Only a page that gave a fact is about the story, and so are
+			// the accounts it links to.
+			read.Profiles = page.Profiles
+		}
+		r.keep(st, read)
 		if q := st.question(p.question); q != nil {
 			q.Pages++
 			if dead {

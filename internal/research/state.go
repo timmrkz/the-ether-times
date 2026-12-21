@@ -175,10 +175,11 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 		// breakdown's own: it is read with the finding's numbers, then
 		// what the protocol is, then the page.
 		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
+		p.Profiles = store.Profiles(append(p.Profiles, l.Profiles...))
 		st.items[link] = p
 		return
 	}
-	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text}
+	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles}
 	st.given[link] = true
 	st.lead(store.Lead{Link: link, Why: "what the dashboard's own numbers say behind the finding", Step: 0})
 }
@@ -506,6 +507,9 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page, finding boo
 			web.Links = append(web.Links, l)
 		}
 	}
+	// The accounts the item's source gave it, DefiLlama's of a protocol,
+	// first.
+	web.Profiles = store.Profiles(append(slices.Clone(item.Profiles), web.Profiles...))
 	return web
 }
 

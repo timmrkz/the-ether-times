@@ -106,6 +106,7 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		for i, c := range cites {
 			l.Links[i] = c.Link
 		}
+		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
 	default:
@@ -184,6 +185,7 @@ func Parse(doc []byte) store.Linked {
 	for i, c := range cites {
 		l.Links[i] = c.Link
 	}
+	l.Profiles = store.Profiles(l.Links)
 	return l
 }
 

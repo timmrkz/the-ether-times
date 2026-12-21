@@ -37,7 +37,7 @@ func Readers(client *http.Client) Kinds {
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
-		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page,
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page, Account: x.Account,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: picked(store.KindX)},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Older: farcaster.Older, Page: farcaster.Page},
@@ -114,6 +114,23 @@ func (k Kinds) Title(s store.Source) string {
 		return title(s.Address)
 	}
 	return strings.TrimPrefix(cmp.Or(k.Page(s), s.Address), "https://")
+}
+
+// Accounts is the accounts on X and Farcaster of the sources the app
+// reads or read, those it only suggested or Tim removed left out, for
+// Tags to suggest where a story names them, see store.Suggest.
+func (k Kinds) Accounts(srcs []*store.Source) []store.Account {
+	var out []store.Account
+	for _, s := range srcs {
+		fn := k[s.Kind].Account
+		if fn == nil || s.State == store.Suggested || s.State == store.Removed {
+			continue
+		}
+		if a, ok := fn(*s); ok {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Page is where a person looks at s on the web, as its name in Sources

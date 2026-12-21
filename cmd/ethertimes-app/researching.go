@@ -693,7 +693,7 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 	if err != nil {
 		return research.Page{}, err
 	}
-	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links}, nil
+	return research.Page{Link: link, Title: l.Title, Text: l.Text, Links: l.Links, Profiles: l.Profiles}, nil
 }
 
 // placed tells the window a place the app gave a story by itself, see

@@ -266,7 +266,7 @@
   async function pasted(link: string) {
     const at = pop;
     try {
-      const t = await api.addTag(link, false);
+      const t = await api.addTag(link, "", false);
       await tags.load();
       pop = at;
       tagWith(t);

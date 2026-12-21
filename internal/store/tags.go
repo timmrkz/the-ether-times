@@ -83,10 +83,11 @@ func (t Tag) Profile() string {
 
 // ProfileOf is the page of handle on network, PaidX or NetworkFarcaster,
 // for a handle that network allows, so it never leads anywhere but to a
-// profile there.
+// profile there: x.com/i or x.com/home is X's own page, no account's,
+// and "@i" in a post no mention, as ParseProfile reads them.
 func ProfileOf(network, handle string) (string, error) {
 	switch {
-	case network == PaidX && xHandle.MatchString(handle):
+	case network == PaidX && xHandle.MatchString(handle) && !slices.Contains(notAccounts, strings.ToLower(handle)):
 		return "https://x.com/" + handle, nil
 	case network == NetworkFarcaster && fcHandle.MatchString(handle):
 		return "https://farcaster.xyz/" + handle, nil
@@ -341,6 +342,13 @@ func (d *Data) Tag(id int64) *Tag {
 // or as one he rejected, never, named by its handle until he names it.
 // An account he removed or rejected before is taken back.
 func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
+	return d.AddNamedTag(link, "", never, now)
+}
+
+// AddNamedTag is AddTag naming the tag name, the account's own name a
+// suggestion shows, see AccountName, or its handle when name is empty
+// or no name a tag may have.
+func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, error) {
 	network, handle, err := ParseProfile(link)
 	if err != nil {
 		return Tag{}, err
@@ -352,7 +360,10 @@ func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
 		t.Never = never
 		return *t, nil
 	}
-	t := &Tag{ID: d.NewID(), Name: handle, Never: never, Added: now}
+	if name = AccountName(name); name == "" || strings.ContainsRune(name, '@') {
+		name = handle
+	}
+	t := &Tag{ID: d.NewID(), Name: name, Never: never, Added: now}
 	if network == PaidX {
 		t.X = handle
 	} else {

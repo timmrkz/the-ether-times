@@ -1,9 +1,8 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -14,9 +13,8 @@ import (
 // TagsPage is what the Tags page shows, and what Today's drafts and
 // their @ list read: the tags Tim keeps, with when a brief last tagged
 // each and whether a draft may tag them now, and the accounts the app
-// suggests, the authors of the posts and casts of the stories in the
-// newest brief that no tag has, see
-// docs/decisions/2026-12-20-tags-in-the-brief.md.
+// suggests, those it met in the stories of the newest brief that no tag
+// has, see docs/decisions/2026-12-20-tags-in-the-brief.md.
 type TagsPage struct {
 	Tags      []TagRow `json:"tags"`
 	Suggested []TagRow `json:"suggested"`
@@ -37,9 +35,10 @@ type TagRow struct {
 	// before, and Free whether a draft may tag them now.
 	Tagged *time.Time `json:"tagged"`
 	Free   bool       `json:"free"`
-	// From is the headline of the story whose post or cast a suggestion
-	// comes from.
+	// From is the headline of the story a suggestion came up in, and
+	// Met how, a store.Met word: Posted, Mentioned, Linked or Named.
 	From string `json:"from"`
+	Met  string `json:"met"`
 }
 
 // Tags is the Tags page.
@@ -77,10 +76,11 @@ func tagRow(t istore.Tag) TagRow {
 	return TagRow{ID: t.ID, Name: t.Name, X: t.X, Farcaster: t.Farcaster, Handle: t.Handle(), Link: t.Profile()}
 }
 
-// suggestedTags is the authors of the posts on X and the casts of the
-// stories in the newest brief, in its order, each once, that no tag
-// has, Tim's removed and rejected ones too. An item names its author
-// by handle alone, so a suggestion is named by it until Tim names it.
+// suggestedTags is the accounts on X and Farcaster the app met in the
+// stories of the newest brief that no tag has, see store.Suggest and
+// docs/decisions/2026-12-21-tags-suggested-from-what-the-app-reads.md,
+// named by the account's own name where the app knows it, by its handle
+// until Tim names it.
 func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 	out := []TagRow{}
 	id := s.newest()
@@ -91,46 +91,16 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 	if err != nil {
 		return out, err
 	}
-	items := map[string]istore.Item{}
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
-	seen := map[string]bool{}
-	for _, sid := range b.Order {
-		i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == sid })
-		if i < 0 {
-			continue
+	var accounts []istore.Account
+	s.store.data.Read(func(d *istore.Data) { accounts = s.kinds.Accounts(d.Sources) })
+	for _, g := range istore.Suggest(&b, tags, accounts) {
+		row := TagRow{Name: cmp.Or(g.Name, g.Handle), Handle: g.Handle, Link: g.Link, Free: true, From: g.From, Met: g.How}
+		if g.Network == istore.PaidX {
+			row.X = g.Handle
+		} else {
+			row.Farcaster = g.Handle
 		}
-		story := b.Stories[i]
-		headline := story.Headline
-		if d, ok := story.Wording(); ok {
-			headline = d.Headline
-		}
-		for _, item := range story.Items {
-			it := items[item]
-			link := ""
-			switch it.Kind {
-			case "post":
-				link = "https://x.com/" + strings.TrimPrefix(it.Author, "@")
-			case "cast":
-				link = "https://farcaster.xyz/" + strings.TrimPrefix(it.Author, "@")
-			}
-			network, handle, err := istore.ParseProfile(link)
-			if link == "" || err != nil || seen[istore.Key(handle)] {
-				continue
-			}
-			seen[istore.Key(handle)] = true
-			if _, ok := tags.Of(handle); ok {
-				continue
-			}
-			row := TagRow{Name: handle, Handle: handle, Link: link, Free: true, From: headline}
-			if network == istore.PaidX {
-				row.X = handle
-			} else {
-				row.Farcaster = handle
-			}
-			out = append(out, row)
-		}
+		out = append(out, row)
 	}
 	return out, nil
 }
@@ -138,7 +108,9 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 // AddTag adds the account of a profile link as a tag Tim keeps, from
 // the field on Tags, the @ list of a draft or a suggestion's check, or
 // one he never wants suggested, never true, from a suggestion's cross.
-func (s *EtherTimes) AddTag(link string, never bool) (TagRow, error) {
+// A suggestion gives the name it shows, the account's own, which the
+// tag keeps, and the field and the @ list none.
+func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
 	var added istore.Tag
 	var before *istore.Tag
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
@@ -147,7 +119,7 @@ func (s *EtherTimes) AddTag(link string, never bool) (TagRow, error) {
 				before = new(*t)
 			}
 		}
-		added, err = d.AddTag(link, never, s.store.data.Now())
+		added, err = d.AddNamedTag(link, name, never, s.store.data.Now())
 		return err
 	})
 	if err != nil {

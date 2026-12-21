@@ -230,10 +230,13 @@ type llamaSummary struct {
 	Parent      string   `json:"parentProtocol"`
 	Chains      []string `json:"chains"`
 	Total7d     *float64 `json:"total7d"`
+	// Twitter is the protocol's account on X, as DefiLlama names it.
+	Twitter string `json:"twitter"`
 }
 
 // protocolBreakdown is what a protocol is, as DefiLlama's summary says:
-// its description, category, whose it is and the chains it runs on.
+// its description, category, whose it is and the chains it runs on, and
+// its account on X among the page's profiles, for Tags to suggest.
 func protocolBreakdown(body []byte, subject string) (store.Linked, bool) {
 	var s llamaSummary
 	if json.Unmarshal(body, &s) != nil {
@@ -269,10 +272,15 @@ func protocolBreakdown(body []byte, subject string) (store.Linked, bool) {
 		}
 		b.WriteString(".")
 	}
+	var profiles []string
+	if link, err := store.ProfileOf(store.PaidX, s.Twitter); err == nil {
+		profiles = []string{link}
+	}
 	return store.Linked{
-		URL:   llamaProtocolPage(subject),
-		Title: "What " + name + " is, on DefiLlama",
-		Text:  b.String(),
+		URL:      llamaProtocolPage(subject),
+		Title:    "What " + name + " is, on DefiLlama",
+		Text:     b.String(),
+		Profiles: profiles,
 	}, true
 }
 
