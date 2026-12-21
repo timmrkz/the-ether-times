@@ -417,11 +417,14 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		d := s.Drafts[i]
 		fmt.Fprintf(&user, "- %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 	}
-	if s.HandEdit != nil {
-		fmt.Fprintf(&user, "\nTim's own: %s: %s\n", cut(s.HandEdit.Headline, headlineMost), cut(s.HandEdit.Blurb, blurbsShown))
-		// His card stays, and what he changed is the clearest word
+	if own := s.Worded(); len(own) > 0 {
+		user.WriteString("\n")
+		for _, d := range own {
+			fmt.Fprintf(&user, "Tim's own: %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
+		}
+		// His cards stay, and what he changed is the clearest word
 		// of what he wants, as he asked on 12 December 2026.
-		user.WriteString("Tim rewrote a draft himself, the one marked Tim's own, and keeps it. It shows what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
+		user.WriteString("Tim rewrote drafts himself, those marked Tim's own, and keeps them. They show what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
 	}
 	user.WriteString(anglesAsked(angles))
 	// His note comes last, after everything it speaks of, so it is the
@@ -899,6 +902,11 @@ func named(s store.Story, tags store.Tags) store.Story {
 		own.Headline, own.Blurb = tags.Named(own.Headline), tags.Named(own.Blurb)
 		s.HandEdit = &own
 	}
+	s.Edits = slices.Clone(s.Edits)
+	for i := range s.Edits {
+		d := &s.Edits[i].Draft
+		d.Headline, d.Blurb = tags.Named(d.Headline), tags.Named(d.Blurb)
+	}
 	return s
 }
 
@@ -976,18 +984,11 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 			asked = "other words"
 		}
 	}
-	want, at := set.variants, -1
-	var under store.Draft
-	if s.HandEdit != nil && s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
-		under = s.Drafts[*s.EditOf]
-		at = 0
-		for _, d := range s.Drafts[:*s.EditOf] {
-			if d.Round == under.Round {
-				at++
-			}
-		}
-		want = max(want-1, 1)
-	}
+	// Every card Tim typed into stays, at its place, the model's draft
+	// under his words carried into the new round, so his words stay on
+	// it, see review.shown, as he asked on 21 December 2026.
+	under := typedInto(*s)
+	want := max(set.variants-len(under), 1)
 	var r Result
 	read := named(*s, in.tags)
 	drafts, err := e.checked(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
@@ -1004,11 +1005,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if ctx.Err() != nil {
 		return 0, unread, r, context.Cause(ctx)
 	}
-	if at >= 0 {
-		// With its marks, so Tim's card keeps the numbers no source
-		// states marked after R, issue 363.
-		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true, Unstated: under.Unstated})
-	}
+	// With their marks, so Tim's cards keep the numbers no source
+	// states marked after R, issue 363.
+	drafts = carry(drafts, under)
 	if len(unread) > 0 {
 		said := make([]string, len(unread))
 		for i, u := range unread {
@@ -1192,4 +1191,33 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 	}
 	return drafts, nil
+}
+
+// keep is a draft of the round shown that Tim typed into, and its place
+// among the round's drafts.
+type keep struct {
+	at    int
+	draft store.Draft
+}
+
+// typedInto is every draft of the round shown that Tim's wording stands on,
+// in their order, see store.Story.Edited.
+func typedInto(s store.Story) []keep {
+	var out []keep
+	edited := s.Edited()
+	for at, i := range s.Shown() {
+		if slices.Contains(edited, i) {
+			out = append(out, keep{at, s.Drafts[i]})
+		}
+	}
+	return out
+}
+
+// carry puts each draft of under into drafts at its place, as Kept.
+func carry(drafts []store.Draft, under []keep) []store.Draft {
+	for _, k := range under {
+		d := k.draft
+		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated})
+	}
+	return drafts
 }

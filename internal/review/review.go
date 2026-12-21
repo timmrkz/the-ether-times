@@ -220,6 +220,28 @@ type handMark struct {
 type editMark struct {
 	D  *store.Draft `json:"d"`
 	Of *int         `json:"of,omitempty"`
+	// Edits is his wording on every other card, store.Story.Edits, nil
+	// on a line written before a story kept more than one.
+	Edits *[]store.Edit `json:"edits,omitempty"`
+}
+
+// editNow is Tim's wording on the cards of s as it stands, every card's,
+// for a mark.
+func editNow(s *store.Story) *editMark {
+	edits := slices.Clone(s.Edits)
+	if edits == nil {
+		edits = []store.Edit{}
+	}
+	m := &editMark{Edits: &edits}
+	if s.HandEdit != nil {
+		d := *s.HandEdit
+		m.D = &d
+	}
+	if s.EditOf != nil {
+		of := *s.EditOf
+		m.Of = &of
+	}
+	return m
 }
 
 // proposed is what the app proposed of a story at the moment of an act:
@@ -303,6 +325,12 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Edit != nil {
 		s.HandEdit, s.EditOf = m.Edit.D, m.Edit.Of
+		if m.Edit.Edits != nil {
+			s.Edits = slices.Clone(*m.Edit.Edits)
+			if len(s.Edits) == 0 {
+				s.Edits = nil
+			}
+		}
 	}
 	if m.State != nil {
 		s.State = *m.State

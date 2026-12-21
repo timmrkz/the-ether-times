@@ -1029,3 +1029,38 @@ func TestKindsCitedAreTakenOffADraft(t *testing.T) {
 		}
 	}
 }
+
+// A redraft carries the draft under every card Tim typed into, each at
+// its place among the cards, so each keeps his words, as he asked on 21
+// December 2026.
+func TestARedraftCarriesEveryCardTypedInto(t *testing.T) {
+	t.Parallel()
+	zero := 0
+	s := store.Story{
+		Drafts: []store.Draft{
+			{Headline: "Old", Blurb: "A round before."},
+			{Headline: "One", Blurb: "First.", Round: 1},
+			{Headline: "Two", Blurb: "Second.", Round: 1},
+			{Headline: "Three", Blurb: "Third.", Round: 1, Unstated: "40,000"},
+		},
+		Round:    1,
+		HandEdit: &store.Draft{Headline: "Mine"},
+		EditOf:   new(3),
+		Edits:    []store.Edit{{Of: 1, Draft: store.Draft{Headline: "Also mine"}}, {Of: zero, Draft: store.Draft{Headline: "Of a round before"}}},
+	}
+	fresh := []store.Draft{{Headline: "New"}, {Headline: "Newer"}}
+	var got []string
+	for _, d := range carry(fresh, typedInto(s)) {
+		w := d.Headline
+		if d.Kept {
+			w += " kept"
+		}
+		if d.Unstated != "" {
+			w += " marked"
+		}
+		got = append(got, w)
+	}
+	if want := "One kept, New, Three kept marked, Newer"; strings.Join(got, ", ") != want {
+		t.Errorf("drafts %s, want %s", strings.Join(got, ", "), want)
+	}
+}

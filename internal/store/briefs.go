@@ -174,6 +174,74 @@ type Draft struct {
 	Unstated string `json:"unstated,omitempty"`
 }
 
+// Edit is Tim's wording on a card other than the one in hand, see
+// Story.Edits.
+type Edit struct {
+	Of    int   `json:"of"`
+	Draft Draft `json:"draft"`
+}
+
+// Hand makes the card of draft at, -1 for wording of Tim's own that
+// stands on its own, the card in hand: the wording in hand before goes
+// to Edits, and his wording of the card at, if he edited it, comes out
+// of Edits into HandEdit. A card he never edited leaves no HandEdit.
+// Nothing is lost on the way, so his words on every card stay.
+func (s *Story) Hand(at int) {
+	if s.HandEdit != nil {
+		of := -1
+		if s.EditOf != nil {
+			of = *s.EditOf
+		}
+		if of == at {
+			return
+		}
+		s.Edits = append(s.Edits, Edit{Of: of, Draft: *s.HandEdit})
+	}
+	s.HandEdit, s.EditOf = nil, nil
+	for i, e := range s.Edits {
+		if e.Of == at {
+			d := e.Draft
+			s.HandEdit = &d
+			if at >= 0 {
+				s.EditOf = &at
+			}
+			s.Edits = slices.Delete(slices.Clone(s.Edits), i, i+1)
+			break
+		}
+	}
+	if len(s.Edits) == 0 {
+		s.Edits = nil
+	}
+}
+
+// Edited is every draft of Drafts Tim's wording stands on: the one in
+// hand and every other he edited, each once.
+func (s *Story) Edited() []int {
+	var out []int
+	if s.HandEdit != nil && s.EditOf != nil {
+		out = append(out, *s.EditOf)
+	}
+	for _, e := range s.Edits {
+		if e.Of >= 0 && !slices.Contains(out, e.Of) {
+			out = append(out, e.Of)
+		}
+	}
+	return out
+}
+
+// Worded is every wording of Tim's on the story, the card in hand first,
+// then every other card he edited.
+func (s *Story) Worded() []Draft {
+	var out []Draft
+	if s.HandEdit != nil {
+		out = append(out, *s.HandEdit)
+	}
+	for _, e := range s.Edits {
+		out = append(out, e.Draft)
+	}
+	return out
+}
+
 // MarksOn is the numbers of the drafts of round no source states, see
 // Draft's Unstated, that text still says, each once, one a line: what
 // stays marked on Tim's words typed into a draft, or sentences he
@@ -258,7 +326,14 @@ type Story struct {
 	// card it takes the place of, nil when it stands on its own.
 	HandEdit *Draft `json:"hand_edit,omitempty"`
 	EditOf   *int   `json:"edit_of,omitempty"`
-	Note     string `json:"note,omitempty"`
+	// Edits is Tim's wording on every other card he edited, each on the
+	// draft it was typed into, Of, or -1 for wording that stands on its
+	// own. HandEdit is the one card in hand, the card he types into or
+	// picked, and every card keeps his words until he changes them, as
+	// he asked on 21 December 2026: picking or typing into another card
+	// never puts one back to the model's words. See Hand.
+	Edits []Edit `json:"edits,omitempty"`
+	Note  string `json:"note,omitempty"`
 	// Main is the item the story's headline links to, chosen by hand,
 	// empty for the one brief.Main picks: the original before posts
 	// about it.
@@ -330,7 +405,7 @@ func (b *Brief) Touched(id string) bool {
 	for i := range b.Stories {
 		s := &b.Stories[i]
 		if s.ID == id {
-			return s.State != "" || s.Began > 0 || s.Landed > 0 || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
+			return s.State != "" || s.Began > 0 || s.Landed > 0 || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || len(s.Edits) > 0 || s.Main != "" ||
 				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}

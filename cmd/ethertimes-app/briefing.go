@@ -33,9 +33,9 @@ import (
 // on, as today.go does.
 
 // PickDraft puts the draft n of a story into the brief, -1 for Tim's own
-// wording.
-func (s *EtherTimes) PickDraft(id string, n int) (review.Today, error) {
-	return s.acted(s.review.Pick(s.shown(), id, n))
+// wording on the card at, see review.Card.
+func (s *EtherTimes) PickDraft(id string, n, at int) (review.Today, error) {
+	return s.acted(s.review.Pick(s.shown(), id, n, at))
 }
 
 // NextDraft puts the next draft of a story into the brief, as V does.

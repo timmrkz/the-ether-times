@@ -446,7 +446,7 @@ export const api = {
   noteDone: (brief: string, id: string) => call<void>("NoteDone", brief, id),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
-  pickDraft: (id: string, n: number) => call<Today>("PickDraft", id, n),
+  pickDraft: (id: string, n: number, at: number) => call<Today>("PickDraft", id, n, at),
   nextDraft: (id: string) => call<Today>("NextDraft", id),
   editDraft: (id: string, headline: string, blurb: string) =>
     call<void>("EditDraft", id, headline, blurb),
