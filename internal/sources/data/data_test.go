@@ -50,6 +50,9 @@ var recorded = map[string]string{
 	// cut to the days from 13 March 2024 to 17 December, the newest of
 	// the other answers.
 	blobscanDays: "blobscan-days.json",
+	// The blobs of each rollup a day, from 22 September to 20 December
+	// 2026, recorded on 21 December 2026.
+	blobscanRollups: "blobscan-rollups.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",
