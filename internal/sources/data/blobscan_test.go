@@ -15,11 +15,13 @@ import (
 // March 2024 for its three charts, and the blobs of each rollup over 90
 // days for its board, all four places visited on every walk. In the
 // answers recorded on 21 December 2026 the blobs of a week fell 22 % to
-// 284k in the week to 11 December, the ETH blob fees burned rose from
-// 1.26 ETH a week to 10.9 ETH in the 30 days to 5 December, and Ink's
-// blobs rose 60 % in the week to 20 December while X Layer's fell 26 %,
-// each far from the rest of the rollups. The share of the target used
-// did nothing new, and is told nothing.
+// 284k in the week to 11 December, and the ETH blob fees burned rose
+// from 1.26 ETH a week to 10.9 ETH in the 30 days to 5 December. Ink's
+// blobs rose 60 % in the week to 20 December and X Layer's fell 26 %,
+// each far from the rest of the rollups, but a rollup's week swings
+// that much often, so neither reaches the board's bar, and the walk
+// brings no move of a rollup. The share of the target used did nothing
+// new, and is told nothing.
 func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 	a := serve(t)
 	r := a.reader(1)
@@ -46,9 +48,6 @@ func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 	want := map[string]string{
 		"Weekly blobs posted to Ethereum down 22 % in a week": "Weekly blobs posted to Ethereum was 284k on 11 December 2026. A week before: 364k, -22 %.",
 		"Weekly ETH burned by blob fees up 771 % in 30 days":  "Weekly ETH burned by blob fees was 10.9 ETH on 5 December 2026. 30 days before: 1.26 ETH, +771 %.",
-		"Ink up 60 % in a week in blobs posted to Ethereum, far from the rest of the top 16": "Ink: 12,694 in the last 7 days, 7,919 in the 7 days before, +60 %. " +
-			blobscanNote + " The top 5 in the last 7 days: Base 103k, Robinhood Chain 33,922, Optimism 28,977, X Layer 14,449, Ink 12,694.",
-		"X Layer down 26 % in a week in blobs posted to Ethereum, far from the rest of the top 16": "X Layer: 14,449 in the last 7 days, 19,655 in the 7 days before, -26 %.",
 	}
 	if len(res.Items) != len(want) {
 		t.Errorf("%d findings, want %d", len(res.Items), len(want))
@@ -90,8 +89,9 @@ func TestBlobscanReadsItsRollups(t *testing.T) {
 		{Name: "X Layer", Month: 7*3 + 23*2, MonthBefore: 30, Week: 21, WeekBefore: 14},
 		{Name: "Ink", Month: 36, Week: 24, WeekBefore: 12},
 	}
-	if len(got) != 1 || got[0].Key != blobscanBoard || got[0].Unit != Count || !got[0].Flow || !slices.Equal(got[0].Rows, want) {
-		t.Errorf("read %+v, want one board of %+v", got, want)
+	if len(got) != 1 || got[0].Key != blobscanBoard || got[0].Unit != Count || !got[0].Flow || !slices.Equal(got[0].Rows, want) ||
+		!strings.HasSuffix(got[0].Note, "here to the end of 20 December 2026.") {
+		t.Errorf("read %+v, want one board of %+v to 20 December", got, want)
 	}
 	if blobscanName("base") != "Base" || blobscanName("robinhood") != "Robinhood Chain" {
 		t.Errorf("named %q and %q", blobscanName("base"), blobscanName("robinhood"))
@@ -250,6 +250,40 @@ func TestAWalkBringsNoMoveItsRulesWouldNotMeasure(t *testing.T) {
 		if (mv != nil) != tc.moved {
 			t.Errorf("%s brings %+v, want a move %v", tc.kind, mv, tc.moved)
 		}
+	}
+}
+
+// A rollup that passes the leader is told, at the board's bar, with
+// the day Blobscan's days end, and the walk brings no move of the week
+// of a rollup, which swings too often to tell.
+func TestARollupThatLeadsIsTold(t *testing.T) {
+	days := make([]string, 60)
+	base, robinhood, steady := make([]string, 60), make([]string, 60), make([]string, 60)
+	for i := range days {
+		days[i] = fmt.Sprintf("%q", time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -i).Format(time.RFC3339))
+		base[i], robinhood[i], steady[i] = "1000", "1500", "1400"
+		if i < 30 {
+			base[i] = "2000"
+		}
+	}
+	series := []string{
+		`{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + strings.Join(base, ",") + `]}}`,
+		`{"dimension":{"type":"rollup","name":"robinhood"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + strings.Join(robinhood, ",") + `]}}`,
+	}
+	// Six rollups that hold their blobs, so the leader's change moves no
+	// other share of the top far.
+	for _, name := range []string{"ink", "katana", "lighter", "optimism", "unichain", "xlayer"} {
+		series = append(series, `{"dimension":{"type":"rollup","name":"`+name+`"},"startTimestampIdx":0,"metrics":{"totalBlobs":[`+strings.Join(steady, ",")+`]}}`)
+	}
+	doc := []byte(`{"data":{"granularity":"day","timestamps":[` + strings.Join(days, ",") + `],"series":[` + strings.Join(series, ",") + `]}}`)
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	got, mv, err := blobscan.visit(func(string) ([]byte, error) { return doc, nil }, store.Place{Kind: "da_consumers", Subject: blobscanLayer}, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].item.Title != "Base passes Robinhood Chain to lead blobs posted to Ethereum" || got[0].item.Stands < blobscanBar ||
+		!strings.Contains(got[0].item.Text, "here to the end of 20 December 2026.") || mv != nil {
+		t.Errorf("told %+v, bringing %+v", got, mv)
 	}
 }
 

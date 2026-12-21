@@ -80,7 +80,7 @@ var blobscan = site{
 		"da_target_used": blobscanRead(shareRules, "blobSpaceTargetUtilization", 100, Percent, Mean, 1,
 			"Share of the blob target used, weekly average"),
 		"da_consumers": {address: fixedAddress(blobscanRollups), boards: blobscanBoards,
-			board: func(string) string { return blobscanBoard }},
+			board: func(string) string { return blobscanBoard }, bar: blobscanBar},
 	},
 	fixed: []store.Place{
 		{Kind: "da_blob_count", Subject: blobscanLayer, Name: "Blobs posted to Ethereum"},
@@ -143,12 +143,21 @@ func readBlobscan(doc []byte) (blobscanAnswer, error) {
 	return v, nil
 }
 
-// blobscanDaily is the values of metric of a series of v, from the day
-// start names on, older day by older day, a day of null 0, or an error
-// when it holds none or they run past v's days.
+// blobscanSpan says whether n values from the day start names run past
+// v's days.
+func blobscanSpan(v blobscanAnswer, start, n int) error {
+	if start < 0 || start > len(v.Data.Timestamps)-n {
+		return fmt.Errorf("its %d values from day %d run past its %d days", n, start, len(v.Data.Timestamps))
+	}
+	return nil
+}
+
+// blobscanDaily is values, a series of v from the day start names on,
+// older day by older day, each times scale, a day of null 0, or an
+// error when they run past v's days or one is no number.
 func blobscanDaily(v blobscanAnswer, start int, values []json.RawMessage, scale float64) ([]float64, error) {
-	if start < 0 || start > len(v.Data.Timestamps)-len(values) {
-		return nil, fmt.Errorf("its %d values from day %d run past its %d days", len(values), start, len(v.Data.Timestamps))
+	if err := blobscanSpan(v, start, len(values)); err != nil {
+		return nil, err
 	}
 	out := make([]float64, len(values))
 	for i, raw := range values {
@@ -179,12 +188,16 @@ func parseBlobscan(metric string, scale float64) func(doc []byte) ([]point, erro
 			if !ok {
 				return nil, fmt.Errorf("it holds no %s", metric)
 			}
-			if _, err := blobscanDaily(v, s.Start, values, scale); err != nil {
+			if err := blobscanSpan(v, s.Start, len(values)); err != nil {
 				return nil, err
 			}
 			out := make([]point, 0, len(values))
 			for i, raw := range values {
-				if x, ok, _ := blobscanValue(raw); ok {
+				x, ok, err := blobscanValue(raw)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
 					out = append(out, point{At: v.Data.Timestamps[s.Start+i].UTC(), Value: x * scale})
 				}
 			}
@@ -219,13 +232,25 @@ func blobscanValue(raw json.RawMessage) (float64, bool, error) {
 const blobscanBoard = "blobscan:rollups"
 
 // blobscanJump is the least week of blobs a rollup's jump is told at:
-// Base posted about 111,000 in the week to 20 December 2026, the tenth
-// rollup about 3,000.
+// Base posted 102,880 in the 7 days to 20 December 2026, the tenth
+// rollup 2,769.
 const blobscanJump = 5_000
 
+// blobscanBar is the bar of the board, see kind.bar. A rollup's week
+// swings by a third or more, so the rules alone told 227 things over
+// the 101 days to 20 December 2026, replayed on Blobscan's answer of
+// 180 days, a share of the top on 35 of them, the kind of story Tim
+// never takes, issue 380. At the bar 43 are told, about six stories as
+// each holds for days: Base passing Robinhood Chain to lead in October,
+// and a rollup's week that more than doubled far from the rest, like
+// Optimism's up 218 % on 11 September. A new rollup in the top 10 and a
+// jump stand at it too, and a share only once it moves by 20 points.
+const blobscanBar = 1.5
+
 // blobscanNote says how Blobscan knows a rollup's blobs, so a draft does
-// not tell a rollup's fall as its own when Blobscan lost its address.
-const blobscanNote = "Blobscan counts a rollup's blobs by the addresses it knows the rollup posts from."
+// not tell a rollup's fall as its own when Blobscan lost its address,
+// and the day its days end, since Blobscan's own page counts today too.
+const blobscanNote = "Blobscan counts a rollup's blobs by the addresses it knows the rollup posts from, here to the end of %s."
 
 // blobscanBoards is the board of the rollups by the blobs they posted
 // to Ethereum, from the days of each over the last 90: the last 30 days
@@ -264,8 +289,9 @@ func blobscanBoards(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
+	note := fmt.Sprintf(blobscanNote, v.Data.Timestamps[0].UTC().Format("2 January 2006"))
 	return []board{{Key: blobscanBoard, Name: "blobs posted to Ethereum", Of: "rollups", Page: blobscanPage,
-		Unit: Count, Flow: true, Jump: blobscanJump, Note: blobscanNote, Rows: rows}}, nil
+		Unit: Count, Flow: true, Jump: blobscanJump, Note: note, Rows: rows}}, nil
 }
 
 // blobscanName is the name Blobscan gives the rollup of its key, from
