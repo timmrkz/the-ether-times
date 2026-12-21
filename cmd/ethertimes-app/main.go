@@ -140,7 +140,8 @@ func main() {
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
-	svc.collecting.ahead = svc.store.machine.Ahead
+	svc.holdBehind = svc.store.machine.HoldBehind
+	svc.collecting.ahead = svc.holdBehind
 	svc.collecting.queue = svc.afterCollect
 	svc.collecting.changed = svc.storiesChanged
 	svc.collecting.handed = svc.sentFromSubstack
@@ -378,6 +379,11 @@ type EtherTimes struct {
 	// askModel stands in for the local model when a test sets it, so the
 	// stories are judged without one, see editor.
 	askModel stories.Model
+	// holdBehind holds research's asks of the language model back while
+	// a run the user waits on goes, a Draft they pressed or the work
+	// after a collection, see engine.Machine.HoldBehind. Nil holds
+	// nothing back.
+	holdBehind func() (done func())
 	// embed stands in for the embedding model when a test sets it, nil
 	// for none.
 	embed stories.Embed

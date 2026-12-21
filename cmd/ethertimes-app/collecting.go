@@ -86,7 +86,7 @@ type collecting struct {
 	editor func() *stories.Editor
 	// ahead holds research's asks of the language model back while the
 	// work after a collection runs, so judging does not wait behind
-	// them, see engine.Machine.Ahead. Nil holds nothing back.
+	// them, see engine.Machine.HoldBehind. Nil holds nothing back.
 	ahead func() (done func())
 	// ager moves the sources on by their yield after each collection,
 	// see discover.Finder.Age. Nil moves none.

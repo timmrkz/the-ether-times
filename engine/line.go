@@ -11,15 +11,15 @@ import (
 // ---------------------------------------------------------------------------
 // The line to the language model's slots
 //
-// llama-server answers as many asks at once as it has slots, two on Tim's
+// llama-server answers as many asks at once as it has slots, two on the user's
 // Mac, and takes the others in the order they came. Research asks for 10
 // to 20 seconds at a time, two runs at once, so a Collect's judging waited
 // behind it: on 21 December 2026 its median ask took 5.1 s against 0.7 s
 // with nothing else running, and the stories 470 s against 62, issue 393.
 // So the program keeps its own line in front of the slots, and an ask
 // marked Behind, research's, waits while any other waits, and while a run
-// Tim waits on is under way, Machine.Ahead: a Collect's work on the
-// stories, a Draft he pressed. Such a run asks one thing after another,
+// the user waits on is under way, Machine.HoldBehind: a Collect's work on the
+// stories, a Draft they pressed. Such a run asks one thing after another,
 // and a slot freed between two of its asks would go to research again, so
 // the run holds research back for as long as it lasts, not only while one
 // of its asks waits. An ask already answering is never cut short.
@@ -30,7 +30,7 @@ type askLine struct {
 	// slots is how many asks the server answers at once, as the last ask
 	// said, and held how many it answers now.
 	slots, held int
-	// ahead is how many runs Tim waits on are under way.
+	// ahead is how many runs the user waits on are under way.
 	ahead   int
 	waiting []*askTurn
 	// news is told when an ask joins the line or leaves it, for a test.
@@ -47,23 +47,23 @@ type askTurn struct {
 type behindKey struct{}
 
 // Behind is ctx with its asks of the language model behind every other
-// ask, and behind every run Machine.Ahead holds: research's, which
+// ask, and behind every run Machine.HoldBehind holds: research's, which
 // nobody waits on ask by ask.
 func Behind(ctx context.Context) context.Context {
 	return context.WithValue(ctx, behindKey{}, true)
 }
 
-// isBehind says ctx's asks give way, see Behind.
-func isBehind(ctx context.Context) bool {
+// IsBehind says ctx's asks give way, see Behind.
+func IsBehind(ctx context.Context) bool {
 	b, _ := ctx.Value(behindKey{}).(bool)
 	return b
 }
 
-// Ahead holds every ask Behind back until done is called: a run of asks
-// Tim waits on, one after another, like the judging of a Collect, so a
+// HoldBehind holds every ask Behind back until done is called: a run of asks
+// the user waits on, one after another, like the judging of a Collect, so a
 // slot freed between two of them is not taken by research. Asks already
 // answering go on.
-func (m *Machine) Ahead() (done func()) {
+func (m *Machine) HoldBehind() (done func()) {
 	l := &m.line
 	l.mu.Lock()
 	l.ahead++
@@ -133,7 +133,7 @@ func (l *askLine) free() {
 }
 
 // handLocked gives each free slot to the next ask that may have it: the
-// first not behind, or else the first behind while no run Tim waits on
+// first not behind, or else the first behind while no run the user waits on
 // is under way. l.mu is held.
 func (l *askLine) handLocked() {
 	for l.held < l.slots {

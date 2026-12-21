@@ -141,7 +141,7 @@ const askKeep = time.Minute
 // the wait is said with the answer.
 func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer, error) {
 	queued := e.Clock.Now()
-	free, err := e.line.take(ctx, isBehind(ctx), e.Slots(m.Model))
+	free, err := e.line.take(ctx, IsBehind(ctx), e.Slots(m.Model))
 	if err != nil {
 		return Answer{}, err
 	}

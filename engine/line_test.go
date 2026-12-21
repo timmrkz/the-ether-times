@@ -42,7 +42,7 @@ func TestJudgingGoesBeforeResearch(t *testing.T) {
 	if !has(l.join(true, 2)) || !has(l.join(true, 2)) {
 		t.Fatal("two asks of research did not both have a slot of two")
 	}
-	done := m.Ahead()
+	done := m.HoldBehind()
 	research := l.join(true, 2)
 	judge := l.join(false, 2)
 	if has(judge) || has(research) {
@@ -143,7 +143,7 @@ func TestTheLineFromManyGoroutinesAtOnce(t *testing.T) {
 			r := rand.New(rand.NewPCG(uint64(g), 393))
 			for range 200 {
 				if r.IntN(10) == 0 {
-					m.Ahead()()
+					m.HoldBehind()()
 					continue
 				}
 				ctx, cancel := context.WithCancel(context.Background())
@@ -215,13 +215,13 @@ func TestJudgingTakesAsLongAsAloneButOneAskOfResearch(t *testing.T) {
 		}
 		// The Collect's work starts while research holds both slots.
 		time.Sleep(time.Second) //nolint:forbidigo // synctest bubble
-		started := time.Now()
-		done := m.Ahead()
+		started := time.Now()   //nolint:forbidigo // synctest bubble
+		done := m.HoldBehind()
 		for range asks {
 			ask(context.Background(), false, judge)
 		}
 		done()
-		took := time.Since(started)
+		took := time.Since(started) //nolint:forbidigo // synctest bubble
 		cancel()
 		researching.Wait()
 		if most := asks*judge + research; took > most {
@@ -248,7 +248,7 @@ func TestAskOfResearchWaitsWhileARunTimWaitsOnGoes(t *testing.T) {
 	}
 	s.machine.slotsOf.Store(gemma.Model, 2)
 	q := Question{Messages: []Message{{Role: "user", Content: "What is new?"}}, MaxTokens: 20}
-	done := s.machine.Ahead()
+	done := s.machine.HoldBehind()
 	held, waiting, changed := lineState(&s.machine.line)
 	answered := make(chan error, 1)
 	go func() {
