@@ -3,6 +3,8 @@ package discover
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -96,6 +98,16 @@ func FuzzParseField(f *testing.F) {
 // app reads Aave's forum already. asked counts the calls to each host.
 func makers(t *testing.T) (*http.Client, func(host string) int) {
 	t.Helper()
+	list, err := testdata.ReadFile("testdata/protocols2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return makersOf(t, list)
+}
+
+// makersOf is makers with a list of its own.
+func makersOf(t *testing.T, list []byte) (*http.Client, func(host string) int) {
+	t.Helper()
 	read := func(name string) []byte {
 		b, err := testdata.ReadFile(name)
 		if err != nil {
@@ -103,7 +115,7 @@ func makers(t *testing.T) (*http.Client, func(host string) int) {
 		}
 		return b
 	}
-	list, page, feed, forum := read("testdata/protocols2.json"), read("testdata/post.html"), read("testdata/feed.xml"), read("testdata/forum-latest.json")
+	page, feed, forum := read("testdata/post.html"), read("testdata/feed.xml"), read("testdata/forum-latest.json")
 	var mu sync.Mutex
 	asked := map[string]int{}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +209,7 @@ func TestAfterACollectTheHomesOfTheBiggestMakersNotReadAreAdded(t *testing.T) {
 	}
 }
 
-func TestTheFieldIsLookedAtOnceADayAndAMakerAskedOnceInAWhile(t *testing.T) {
+func TestTheListIsReadOnceADayAndAMakerAskedOnceInAWhile(t *testing.T) {
 	t.Parallel()
 	client, asked := makers(t)
 	st, at := fieldStore(t)
@@ -206,23 +218,20 @@ func TestTheFieldIsLookedAtOnceADayAndAMakerAskedOnceInAWhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	sky, list := asked("sky.money"), asked("api.llama.fi")
-	if sky == 0 {
-		t.Fatal("Sky's site was not asked")
+	if sky == 0 || list != 1 {
+		t.Fatalf("Sky's site was asked %d times and the list read %d, want both", sky, list)
 	}
-	// A second collection the same day looks at nothing.
+	// A second collection the same day reads the list it has, and asks
+	// no name again: Lido is read now, and Sky had no home.
 	*at = at.Add(time.Hour)
-	if res, err := f.Field(context.Background()); err != nil || res.Looked {
-		t.Fatalf("a look an hour later looked %v, err %v, want none", res.Looked, err)
-	}
-	// The next day the list is read again, Sky, which had no home, waits
-	// its HomeAgain, and Lido is read now, so it is not asked again.
-	*at = at.Add(FieldEvery)
 	res, err := f.Field(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !res.Looked || res.Asked != 0 || asked("api.llama.fi") != list || asked("sky.money") != sky {
+		t.Fatalf("an hour later the look asked %d names, read the list %d more times and Sky's site %d, err %v, want nothing read", res.Asked, asked("api.llama.fi")-list, asked("sky.money")-sky, err)
 	}
-	if asked("api.llama.fi") != list+1 || asked("sky.money") != sky || res.Asked != 0 {
-		t.Errorf("the next day the list was read %d more times, Sky's site %d, %d asked, want 1, 0 and none", asked("api.llama.fi")-list, asked("sky.money")-sky, res.Asked)
+	// The next day the list is read again, and Sky waits its HomeAgain.
+	*at = at.Add(FieldEvery)
+	if res, err := f.Field(context.Background()); err != nil || asked("api.llama.fi") != list+1 || res.Asked != 0 {
+		t.Errorf("the next day the list was read %d more times and %d asked, err %v, want 1 and none", asked("api.llama.fi")-list, res.Asked, err)
 	}
 	// Once HomeAgain has passed, Sky is asked again.
 	*at = at.Add(HomeAgain)
@@ -327,26 +336,71 @@ func TestALookStoppedHalfwayAsksTheNameNotDoneAgainAtOnce(t *testing.T) {
 		t.Error("a look stopped while Sky was asked says it looked")
 	}
 	st.Read(func(d *store.Data) {
-		if _, ok := d.Looked[fieldKey]; ok {
-			t.Error("a stopped look was noted as the day's look")
-		}
 		if _, ok := d.Looked[homeKey("sky.money")]; ok {
 			t.Error("Sky, stopped while asked, was noted as asked")
 		}
 	})
-	// The next collection, the same hour, looks again and asks Sky.
-	list := asked("api.llama.fi")
+	// The next collection, the same hour, asks Sky again.
 	f = &Finder{Store: st, Kinds: collect.Readers(client), Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
 	res, err := f.Field(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Looked || asked("api.llama.fi") != list+1 || res.Asked == 0 {
-		t.Errorf("the next look looked %v, read the list %d more times and asked %d, want a look that asks Sky", res.Looked, asked("api.llama.fi")-list, res.Asked)
+	if !res.Looked || res.Asked == 0 || asked("sky.money") < 2 {
+		t.Errorf("the next look looked %v and asked %d, Sky's site %d times in all, want a look that asks Sky again", res.Looked, res.Asked, asked("sky.money"))
 	}
 	st.Read(func(d *store.Data) {
 		if _, ok := d.Looked[homeKey("sky.money")]; !ok {
 			t.Error("Sky was not asked on the look after the stop")
 		}
 	})
+}
+
+func TestEachCollectAsksTheNextNamesOfTheFieldTheBiggestFirst(t *testing.T) {
+	t.Parallel()
+	// Two batches and some, each name on a domain of its own, maker N
+	// holding more the higher its N.
+	type tvl struct {
+		TVL float64 `json:"tvl"`
+	}
+	var list struct {
+		Protocols []map[string]any `json:"protocols"`
+		Parents   []map[string]any `json:"parentProtocols"`
+	}
+	list.Parents = []map[string]any{}
+	names := 2*FieldHomes + 5
+	for i := range names {
+		list.Protocols = append(list.Protocols, map[string]any{
+			"name": fmt.Sprintf("Maker %d", i), "url": fmt.Sprintf("https://maker%d.example", i), "category": "Lending",
+			"chainTvls": map[string]tvl{"Ethereum": {TVL: float64(FieldLeast + i)}},
+		})
+	}
+	body, err := json.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, asked := makersOf(t, body)
+	st, at := fieldStore(t)
+	f := &Finder{Store: st, Kinds: collect.Readers(client), Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
+	res, err := f.Field(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Names != names || res.Asked != FieldHomes {
+		t.Errorf("the first look knew %d names and asked %d, want %d and %d", res.Names, res.Asked, names, FieldHomes)
+	}
+	if asked(fmt.Sprintf("maker%d.example", names-1)) == 0 || asked("maker0.example") != 0 {
+		t.Error("the first look did not ask the biggest maker first, and the smallest last")
+	}
+	// The collections after it ask the rest, a batch each, on the list
+	// read once.
+	for _, want := range []int{FieldHomes, 5, 0} {
+		*at = at.Add(time.Hour)
+		if res, err := f.Field(context.Background()); err != nil || res.Asked != want {
+			t.Errorf("a later look asked %d, err %v, want %d", res.Asked, err, want)
+		}
+	}
+	if asked("maker0.example") == 0 || asked("api.llama.fi") != 1 {
+		t.Errorf("the smallest maker was asked %d times and the list read %d, want both once", asked("maker0.example"), asked("api.llama.fi"))
+	}
 }

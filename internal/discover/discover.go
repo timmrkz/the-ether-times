@@ -79,6 +79,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/collect"
@@ -136,6 +137,11 @@ type Finder struct {
 	// FieldList is where the field is read, FieldList when "", so a
 	// test serves its own, see Field.
 	FieldList string
+	// fieldMu holds field, the field as the list said it when it was
+	// last read, at fieldRead, see Finder.theField.
+	fieldMu   sync.Mutex
+	field     []Actor
+	fieldRead time.Time
 }
 
 // model is the language model for a run, nil when there is none.

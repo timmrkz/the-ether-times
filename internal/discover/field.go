@@ -17,7 +17,6 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	"ethertimes/engine/num"
-	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -43,24 +42,25 @@ const FieldList = "https://api.llama.fi/lite/protocols2"
 // taken together.
 const FieldLeast = 10_000_000
 
-// FieldEvery is how often the list is read, and the field looked at:
-// once a day, like DefiLlama's own list of new protocols, see
-// events.Relist, so a day of several collections looks once.
+// FieldEvery is how often the list is read: once a day, like
+// DefiLlama's own list of new protocols, see events.Relist. The app
+// keeps the field it read until then, and reads it again after a
+// restart.
 const FieldEvery = 20 * time.Hour
 
-// FieldHomes is how many names of the field one look asks for their
-// homes, the biggest first, so the field fills a little each day, as
-// Tim asked of every large first read on 19 December 2026.
-const FieldHomes = 10
+// FieldHomes is how many names of the field each collection asks for
+// their homes, the biggest first, side by side. The field fills a batch
+// at every Collect, starting with the first, as Tim asked on 21 December
+// 2026: the app is used several times a day, so no Collect has to do it
+// all, and none has to wait for another day. 182 names take about 10
+// collections.
+const FieldHomes = 20
 
 // HomeAgain is how long a name asked for its homes waits to be asked
 // again, so one with none is not asked every day.
 const HomeAgain = 90 * 24 * time.Hour
 
-// fieldKey is how Data.Looked notes when the field was last looked at,
-// and homeKey a name's site asked for its homes.
-const fieldKey = "field"
-
+// homeKey is how Data.Looked notes a name's domain asked for its homes.
 func homeKey(site string) string { return "home of " + site }
 
 // maxField is the most protocols the list may name, and maxFieldBytes
@@ -220,8 +220,8 @@ func homePages(d string) []string {
 
 // FieldResult is what one look at the field did.
 type FieldResult struct {
-	// Looked says the field was read: false when it was read less than
-	// FieldEvery ago, or the look was stopped.
+	// Looked says the field was looked at: false when the look was
+	// stopped.
 	Looked bool
 	// Names is how many names the field has, Asked how many of them were
 	// asked for their homes, and Added the homes found and added.
@@ -232,9 +232,9 @@ type FieldResult struct {
 	LeftOut []store.Source
 }
 
-// Field looks at the field after a collection: at most once in
-// FieldEvery, it reads the list, and asks the FieldHomes biggest names
-// the app reads nothing of on their own domain, and has not asked within
+// Field looks at the field after a collection: it reads the list, at
+// most once in FieldEvery, and asks the FieldHomes biggest names the app
+// reads nothing of on their own domain, and has not asked within
 // HomeAgain, for their homes, side by side. Every home that gave an item
 // in the last Read is added on probation, ByField, with why. A home of a
 // domain the app has any source of, removed ones too, is never added, so
@@ -259,14 +259,7 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 			}
 		}
 	})
-	if at, ok := looked[fieldKey]; ok && now.Sub(at) < FieldEvery {
-		return res, nil
-	}
-	answer, err := sources.Fetch(ctx, f.Client, sources.Call{Address: f.fieldList(), Most: maxFieldBytes})
-	if err != nil {
-		return res, fmt.Errorf("DefiLlama's list of protocols could not be read: %w", err)
-	}
-	field, err := ParseField(answer.Body)
+	field, err := f.theField(ctx, now)
 	if err != nil {
 		return res, err
 	}
@@ -291,7 +284,7 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 	done := make([]bool, len(ask))
 	var wg sync.WaitGroup
 	next := make(chan int)
-	for range min(collect.Parallel(), max(len(ask), 1)) {
+	for range max(len(ask), 1) {
 		wg.Go(func() {
 			for i := range next {
 				found[i], done[i] = f.homesOf(ctx, ask[i])
@@ -337,14 +330,32 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 				res.Added = append(res.Added, src)
 			}
 		}
-		if !stopped {
-			d.Looked[fieldKey] = now
-		}
 		forget(d.Looked, now)
 		return nil
 	})
 	res.Looked = !stopped
 	return res, err
+}
+
+// theField is the field as the list said it at most FieldEvery ago,
+// read again when older, or when the app has not read it since it
+// started.
+func (f *Finder) theField(ctx context.Context, now time.Time) ([]Actor, error) {
+	f.fieldMu.Lock()
+	defer f.fieldMu.Unlock()
+	if f.field != nil && now.Sub(f.fieldRead) < FieldEvery {
+		return f.field, nil
+	}
+	answer, err := sources.Fetch(ctx, f.Client, sources.Call{Address: f.fieldList(), Most: maxFieldBytes})
+	if err != nil {
+		return nil, fmt.Errorf("DefiLlama's list of protocols could not be read: %w", err)
+	}
+	field, err := ParseField(answer.Body)
+	if err != nil {
+		return nil, err
+	}
+	f.field, f.fieldRead = field, now
+	return field, nil
 }
 
 // fieldList is the address of the list, FieldList unless a test serves

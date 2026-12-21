@@ -66,10 +66,10 @@ it has. Dropped.
 was asked, kept in `ethertimes.json`. It would let Sources show the
 field and what of it is read. But the interface rules say the
 machinery is not shown, and the list changes every day, so a kept copy
-is stale by the next Collect. What has to last is only when the list was
-read and when each name was asked, two kinds of note in
-`Data.Looked`, which already notes when a site was asked. Kept: the
-notes. Dropped: the copy.
+is stale by the next Collect. What has to last is only when each name
+was asked, a note in `Data.Looked`, which already notes when a site was
+asked. The list read is kept in memory for a day, and read again after
+a restart. Kept: the notes. Dropped: the copy.
 
 ### 4. What runs together: beside the work on the stories
 
@@ -101,7 +101,7 @@ store and a server. Kept: its own read, once in `FieldEvery`.
 The field lives in `discover`, which writes sources already (1, 2). It
 keeps only notes, in `Data.Looked` (3). It runs beside the stories,
 after a collection the user pressed Collect for, never on opening the app
-(4). It reads the list itself, once a day (5).
+(4). It reads the list itself, at most once a day (5).
 
 ## The decision
 
@@ -112,16 +112,17 @@ internal/discover    field.go: ParseField, Finder.Field, homePages
         |                uses Finder.ask, Finder.newest, kinds.known
 internal/collect     the table of kinds: feed.Probe, forum.Probe, readers
         |
-internal/store       Data.Looked notes "field" and "home of <domain>",
+internal/store       Data.Looked notes "home of <domain>",
                      a found home is a Source on Probation, By "Field"
 ```
 
-After each collection, at most once in 20 hours, the app reads
+After each collection, the app reads, at most once in 20 hours,
 DefiLlama's list of every protocol and takes the makers that hold
 $10 million or more on Ethereum, the protocols of one maker together,
 the biggest first: 182 names on 21 December 2026. Of those whose
 domain the app has no source of, in any state, removed ones too, the
-10 biggest not asked in 90 days are asked side by side: their site's
+20 biggest not asked in 90 days are asked side by side, a batch at
+every Collect from the first, as the user asked on 21 December 2026: their site's
 page for the feed it names, their /blog and blog. host, and their
 forum., gov., governance., research. and community. hosts for a
 Discourse forum. Each source found that gave an item in the last 90
@@ -134,10 +135,10 @@ which holds $14.3 billion on Ethereum". X is never asked: it costs money.
   state. `discover` gains one file and one more caller, the collection.
 - A home the app added is retired when its stories are weak, not read
   as a wire, since it is a maker's own site the user never took in.
-
-- It costs no money. It reads one list a day and asks about 80 pages
-  a day, beside the stories.
-- The field fills in about 19 days at 10 names a day.
+- It costs no money. It reads one list a day and asks up to 160 pages
+  a Collect, beside the stories.
+- The field fills in about 10 collections, 20 names each, a few days
+  at several a day.
 - Each source added is read by every Collect, so Today has more items.
   Its probation retires it after 20 briefs with none of its stories in
   one, and its stories are judged like every other's.
