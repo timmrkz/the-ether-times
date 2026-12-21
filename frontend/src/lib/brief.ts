@@ -99,17 +99,10 @@ export function slots(blurb: string): number[] {
 // it, see Drafts.
 export function place(blurb: string, at: number, sentence: string): { text: string; start: number } {
   const s = sentence.trim();
-  const i = s ? blurb.indexOf(s) : -1;
-  if (i >= 0) {
-    // It goes with the spaces after it, or before it where a line or
-    // the blurb ends after it.
-    const space = (c: string | undefined) => c === " " || c === "\t";
-    let from = i;
-    let end = i + s.length;
-    while (space(blurb[end])) end++;
-    if (end === blurb.length || blurb[end] === "\n") while (space(blurb[from - 1])) from--;
-    const shift = at > from ? Math.min(at, end) - from : 0;
-    return place(blurb.slice(0, from) + blurb.slice(end), at - shift, s);
+  const cut = cutOf(blurb, s);
+  if (cut) {
+    const shift = at > cut.from ? Math.min(at, cut.end) - cut.from : 0;
+    return place(blurb.slice(0, cut.from) + blurb.slice(cut.end), at - shift, s);
   }
   const head = blurb.slice(0, at);
   const tail = blurb.slice(at).trimEnd();
@@ -120,6 +113,29 @@ export function place(blurb: string, at: number, sentence: string): { text: stri
   if (!head.trim()) return { text: `${s} ${tail.trimStart()}`, start: 0 };
   const lead = /\s$/.test(head) ? head : `${head} `;
   return { text: `${lead}${s} ${tail}`, start: lead.length };
+}
+
+// without is the blurb with the sentence taken out, as a sentence of
+// the card written in, dragged out of the card, leaves it, see Drafts.
+// A blurb that does not hold the sentence stays as it is.
+export function without(blurb: string, sentence: string): string {
+  const cut = cutOf(blurb, sentence.trim());
+  return cut ? blurb.slice(0, cut.from) + blurb.slice(cut.end) : blurb;
+}
+
+// cutOf is where the sentence sits in the blurb with the spaces that go
+// with it: those after it, or those before it where a line or the blurb
+// ends after it, so what is left reads with one space between
+// sentences. null where the blurb does not hold it.
+function cutOf(blurb: string, s: string): { from: number; end: number } | null {
+  const i = s ? blurb.indexOf(s) : -1;
+  if (i < 0) return null;
+  const space = (c: string | undefined) => c === " " || c === "\t";
+  let from = i;
+  let end = i + s.length;
+  while (space(blurb[end])) end++;
+  if (end === blurb.length || blurb[end] === "\n") while (space(blurb[from - 1])) from--;
+  return { from, end };
 }
 
 // taken says the blurb holds the sentence already, however the spaces

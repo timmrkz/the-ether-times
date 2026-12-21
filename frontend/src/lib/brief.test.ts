@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, joined, numberedCard, place, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, joined, numberedCard, place, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [] });
 
@@ -315,5 +315,17 @@ describe("sentences of a draft", () => {
     expect(place(blurb, 5, "Two.").text).toBe(blurb);
     expect(place(blurb, 10, "Two.").text).toBe(blurb);
     expect(place("One. Two.\nThree.", 0, "Two.").text).toBe("Two. One.\nThree.");
+  });
+
+  // A sentence of the card written in, dragged out of the card, leaves
+  // it with one space between the sentences left, and a line kept.
+  test("remove a sentence the blurb holds", () => {
+    expect(without("One. Two. Three.", "Two.")).toBe("One. Three.");
+    expect(without("One. Two. Three.", " One. ")).toBe("Two. Three.");
+    expect(without("One. Two. Three.", "Three.")).toBe("One. Two.");
+    expect(without("One. Two.\nThree.", "Two.")).toBe("One.\nThree.");
+    expect(without("One.", "One.")).toBe("");
+    expect(without("One. Two.", "Four.")).toBe("One. Two.");
+    expect(without("One. Two.", " ")).toBe("One. Two.");
   });
 });
