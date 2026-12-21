@@ -11,7 +11,7 @@
 # Dependabot moves packages this check does not read.
 #
 # Every Monday also scripts/upstream.sh, which compares llama.cpp, the
-# speech library, Node and the checkers CI runs with
+# speech library and the checkers CI runs by a pin of their own with
 # their newest releases. While anything is behind, one issue says so and
 # is kept up to date, and it is closed once everything is current. An issue is
 # what reaches Tim: GitHub tells whoever watches the repository.
@@ -127,9 +127,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
+      - uses: ./.github/actions/node
       # Everything, not only what ships: the build tools make the bundle
       # that does. Every warning fails, low ones too, but for the ones
       # audit-ci.jsonc lets through by number and path, each with why.

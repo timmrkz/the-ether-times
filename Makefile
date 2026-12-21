@@ -240,8 +240,8 @@ frontend/node_modules/.package-lock.json: frontend/package-lock.json
 	@out=$$(cd frontend && $(NPM) ci --no-audit --no-fund --loglevel=error 2>&1) || { echo "$$out"; exit 1; }
 
 # The interface, built from frontend/ into cmd/ethertimes-app/dist/app/, which
-# is not in the repository. It needs the Node .node-version names, which
-# the release tool checks, see toolchain.go in internal/appbuild.
+# is not in the repository. It needs the Node major the CI image pins,
+# which the release tool checks, see toolchain.go in internal/appbuild.
 $(UI_BUILT): $(UI_SOURCES)
 	@$(RELEASE) toolchain -interface
 	@$(MAKE) -s --no-print-directory frontend/node_modules/.package-lock.json

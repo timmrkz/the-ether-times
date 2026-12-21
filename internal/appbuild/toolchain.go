@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 )
@@ -143,27 +144,36 @@ func building(m machine) []tool {
 }
 
 // interfaceNode is the Node the app's interface is built with: the major
-// .node-version names, the Node CI and the builds to update to are made
-// with. Any other Node builds an app nobody tested, so a build stops on
-// it. Only the major is held: a patch of the same line changes nothing
-// the interface uses.
+// of the Node the CI image pins, the Node CI and the builds to update to
+// are made with. Any other Node builds an app nobody tested, so a build
+// stops on it. Only the major is held: a patch of the same line changes
+// nothing the interface uses, and Dependabot moves the pin within it.
 func interfaceNode(m machine) tool {
-	want, err := m.read(".node-version")
-	if err != nil || want == "" {
-		return tool{what: ".node-version, which names the Node the interface is built with", fix: "run make from the top of the checkout"}
+	docker, err := m.read(nodePin)
+	major := ""
+	if found := nodeLine.FindStringSubmatch(docker); err == nil && found != nil {
+		major = found[1]
 	}
-	major := strings.SplitN(want, ".", 2)[0]
+	if major == "" {
+		return tool{what: nodePin + ", whose FROM node: line names the Node the interface is built with", fix: "run make from the top of the checkout"}
+	}
 	fix := m.hint("brew upgrade node, until node --version says v"+major,
-		"Node "+major+" from https://nodejs.org, or fnm, which reads .node-version",
+		"Node "+major+" from https://nodejs.org",
 		"winget install OpenJS.NodeJS, until node --version says v"+major)
 	have, err := m.output("node", "--version")
 	if err != nil || have == "" {
 		return tool{what: "Node.js " + major + ", for the app's interface", fix: fix}
 	}
 	have = strings.TrimPrefix(have, "v")
-	return tool{what: "Node.js " + major + ", for the app's interface, as .node-version says, not " + have,
+	return tool{what: "Node.js " + major + ", for the app's interface, as the CI image pins, not " + have,
 		ok: strings.SplitN(have, ".", 2)[0] == major, fix: fix}
 }
+
+// nodePin is the file that pins Node, by its FROM node: line, which
+// nodeLine reads the major of.
+const nodePin = "docker/ci/Dockerfile"
+
+var nodeLine = regexp.MustCompile(`(?m)^FROM node:(\d+)\.\d+\.\d+-`)
 
 // besideOrPath is a program beside the programs make builds, or on the
 // search path, in the order the programs look, and whose it is: which
@@ -232,7 +242,7 @@ func toolchainCommand(args []string, m machine, out io.Writer) error {
 	fs := flag.NewFlagSet("toolchain", flag.ContinueOnError)
 	all := fs.Bool("all", false, "say everything found, for building and for running")
 	run := fs.Bool("running", false, "say only what running the programs is missing, and never fail")
-	ui := fs.Bool("interface", false, "say whether the Node the interface is built with is the one .node-version names")
+	ui := fs.Bool("interface", false, "say whether the Node the interface is built with is the major the CI image pins")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

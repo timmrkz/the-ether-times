@@ -110,7 +110,7 @@ whose code it changed, by the filters of the job `changes` in `ci.yml`:
 | --- | --- |
 | Go: any file outside `frontend/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `frontend/` a Go test reads, the filter `goread` | `linux` and `fuzz` |
 | code only a Mac builds, a `*_darwin*.go` file, or `go.mod` or `go.sum`, which bring the modules' own, the filter `mac` | `macos` too |
-| the interface: `frontend/`, the Makefile, `.github/workflows/`, `.github/actions/` and `.node-version` | `interface` |
+| the interface: `frontend/`, the Makefile, `.github/workflows/`, `.github/actions/` and `docker/ci/Dockerfile`, which pins Node | `interface` |
 | Go or the interface | `walks` |
 | only the docs, `docs/`, any `.md`, `.claude/` | only `build` |
 
@@ -369,8 +369,8 @@ fetches none. A Mac runs in no image, so a Mac job that builds the app
 asks `.github/actions/prepare` for `speech: true`, which keeps the
 archive in the Actions cache. Node is in none: setup-node finds it in
 the runner's tool cache at once. The walks' image only borrows Node to
-install Chromium, from the `node` image the Dockerfile pins to the
-version `.node-version` names.
+install Chromium, from the `node` image the Dockerfile pins, the one
+pin of Node.
 
 `.github/workflows/ci-image.yml` names the image by a sum of the
 Dockerfile, as `ghcr.io/timmrkz/the-ether-times-ci:<sum>`, and the one
@@ -525,7 +525,7 @@ scan made once is out of date the week after.
   and
   [2026-11-25-the-release-tool-keys-itself.md](decisions/2026-11-25-the-release-tool-keys-itself.md).
 - **The tools we build ourselves**, and the pins Dependabot cannot move,
-  which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library, Node,
+  which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library,
   and the checkers CI runs by a pin of its own, golangci-lint and
   osv-scanner, and rcodesign, which signs every published
   build and is pinned in `cmd/ethertimes-release/rcodesign.go` by its
@@ -537,12 +537,14 @@ scan made once is out of date the week after.
   younger than that waits in the issue. llama.cpp makes about thirty
   builds a day, so it counts only once it is 900 builds, about a month,
   behind.
-- **One pin for each tool CI installs.** Node is `.node-version`,
-  which every `setup-node` reads with `node-version-file` and the CI
-  image's `node:` tag and `scripts/cloud-setup.sh` repeat. Dependabot cannot move a `.node-version`,
-  so it leaves the image's Node alone too, `scripts/upstream.sh` says
-  when a newer Node of the same major is out, and `internal/workflows` fails
-  when the three differ or a workflow names a Node of its own. make
+- **One pin for each tool CI installs.** Node is the `FROM node:` line
+  of `docker/ci/Dockerfile`, which every job takes through
+  `.github/actions/node`. Dependabot moves it within its major, and a
+  new major is raised there by hand once it is the long-term support
+  line. `scripts/cloud-setup.sh` keeps a release of the same major with
+  its sum, and `internal/workflows` fails when the majors differ or a
+  workflow sets up Node another way. `.node-version` was the pin until
+  21 December 2026, which Dependabot cannot move. make
   builds the interface only with that major, `toolchain -interface`, so
   a Mac builds the app with the Node it was tested with. The CI
   image's packages come from Ubuntu's archive of the day it is built,

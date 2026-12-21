@@ -5,7 +5,7 @@
 #
 # It installs, side by side:
 # - Go 1.27, downloaded from the Go module proxy, so no Go needs to be there
-# - Node, the version .node-version names, which make builds the interface
+# - Node, of the major docker/ci/Dockerfile pins, which make builds the interface
 #   with, ahead of the Node the machine came with on the search path
 # - GTK 4 and WebKitGTK 6, for compiling the app, and patchelf, which make
 #   looks for before it builds
@@ -25,8 +25,9 @@ GO_SHA256=4759eb3a2fe575e774414e1d470f4ba6306dabcd41721064d788ef09836a1476
 
 NODE_VERSION=26.15.0
 # The SHA-256 of node-v$NODE_VERSION-linux-x64.tar.xz, from the
-# SHASUMS256.txt beside it on nodejs.org. It is .node-version's, and
-# internal/workflows fails when the two part.
+# SHASUMS256.txt beside it on nodejs.org. Of the major the CI image's
+# FROM node: line names, and internal/workflows fails when the majors
+# part. A newer release of that major in the image needs nothing here.
 NODE_SHA256=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
 
 # Each line is a repository on GitHub and the commit its skills are taken

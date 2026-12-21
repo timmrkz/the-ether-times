@@ -90,7 +90,7 @@ jobs:
               - 'frontend/src/lib/api.ts'
             # The tag token cases are read by the interface's tests too.
             interface:
-              - '{frontend/**,.github/workflows/**,.github/actions/**,.node-version,Makefile,internal/store/testdata/tag-tokens.json}'
+              - '{frontend/**,.github/workflows/**,.github/actions/**,docker/ci/Dockerfile,Makefile,internal/store/testdata/tag-tokens.json}'
             # One line: with predicate-quantifier every, two lines must
             # both match.
             mac:
@@ -115,11 +115,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node
         with:
-          node-version-file: .node-version
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - run: make interface
 
   # make lint, then the programs and the interface built, which proves they

@@ -148,7 +148,7 @@ func TestOursAreFoundOnWindowsByTheirNames(t *testing.T) {
 	}
 }
 
-// The interface is built only with the Node major .node-version names,
+// The interface is built only with the Node major the CI image pins,
 // the one CI and the builds to update to are made with, so a Mac with
 // another builds nothing and says how to get the right one.
 func TestTheInterfaceIsBuiltWithTheNodeItIsTestedWith(t *testing.T) {
@@ -161,10 +161,10 @@ func TestTheInterfaceIsBuiltWithTheNodeItIsTestedWith(t *testing.T) {
 	}{
 		{"the same major", "v26.17.2", true, ""},
 		{"the same release", "v26.15.0", true, ""},
-		{"an older major", "v22.23.5", true, "missing  Node.js 26, for the app's interface, as .node-version says, not 22.23.5\n           brew upgrade node, until node --version says v26\n"},
+		{"an older major", "v22.23.5", true, "missing  Node.js 26, for the app's interface, as the CI image pins, not 22.23.5\n           brew upgrade node, until node --version says v26\n"},
 		{"a newer major", "v27.0.0", true, "not 27.0.0"},
 		{"no Node", "", true, "missing  Node.js 26, for the app's interface\n"},
-		{"no .node-version", "v26.15.0", false, "missing  .node-version"},
+		{"no pin", "v26.15.0", false, "missing  docker/ci/Dockerfile, whose FROM node: line"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -175,10 +175,10 @@ func TestTheInterfaceIsBuiltWithTheNodeItIsTestedWith(t *testing.T) {
 			m := fakeMachine("darwin", []string{"node", "npm"}, answers)
 			if c.pinned {
 				m.read = func(p string) (string, error) {
-					if p != ".node-version" {
+					if p != "docker/ci/Dockerfile" {
 						return "", errors.New("no such file")
 					}
-					return "26.15.0", nil
+					return "FROM golang:1.27.5-bookworm@sha256:d4 AS go\n\nFROM node:26.15.0-bookworm-slim@sha256:4a AS node", nil
 				}
 			}
 			var out strings.Builder

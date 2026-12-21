@@ -19,7 +19,9 @@
 # and Dependabot moves them once a week, see .github/dependabot.yml.
 FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go
 
-# Node, the version .node-version names, lent to the walks' machine
+# Node, the one pin of it. Every job that needs Node takes this version,
+# see .github/actions/node, and make builds the interface only with its
+# major. Dependabot moves it within the major. Lent to the walks' machine
 # below for the steps that install Playwright's browser, and nowhere else.
 FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
 

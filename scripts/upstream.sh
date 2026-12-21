@@ -15,10 +15,9 @@
 # anything else counts the day it comes out, but a pin is raised only to
 # a release a week old, the week Dependabot waits, see
 # .github/dependabot.yml: a release hijacked is usually found and pulled
-# by then. Node is here too, since
-# Dependabot does not move it, and so are golangci-lint, which make lint
-# runs, and osv-scanner, which security.yml runs: Dependabot moves
-# neither. govulncheck is a tool of go.mod and zizmor a package of
+# by then. Node is not here: Dependabot moves the CI image's Node, its
+# one pin. golangci-lint, which make lint runs, and osv-scanner, which
+# security.yml runs, are here: Dependabot moves neither. govulncheck is a tool of go.mod and zizmor a package of
 # requirements.txt, which Dependabot moves. The CI image carries
 # golangci-lint and osv-scanner at these versions. rcodesign,
 # which signs every published build with the Developer ID, is pinned in
@@ -40,7 +39,6 @@ newest() {
 }
 
 llama=$(pinned LLAMA_VERSION scripts/build-llama.sh)
-node=$(cat .node-version)
 sherpa=$(awk '/k2-fsa\/sherpa-onnx-go(\/v[0-9]+)? /{ print $2; exit }' go.mod | sed 's/^v//')
 made() { awk -v k="$1" '$1 == k && $2 == ":=" { print $3; exit }' Makefile; }
 golangci=$(made GOLANGCI_LINT_VERSION)
@@ -70,9 +68,6 @@ check() {
 }
 
 check sherpa "$sherpa" "$(newest https://github.com/k2-fsa/sherpa-onnx '^v[0-9]+(\.[0-9]+)+$' '^v')"
-# Node within its major, the long-term support line the interface is
-# built on. A new major is a choice of its own, not a fix to catch up on.
-check node "$node" "$(newest https://github.com/nodejs/node "^v${node%%.*}\\.[0-9]+\\.[0-9]+\$" '^v')"
 check golangci-lint "$golangci" "$(newest https://github.com/golangci/golangci-lint '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check osv-scanner "$osv" "$(newest https://github.com/google/osv-scanner '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check rcodesign "$rcodesign" "$(newest https://github.com/indygreg/apple-platform-rs '^apple-codesign/[0-9]+(\.[0-9]+)+$' '^apple-codesign.')"
