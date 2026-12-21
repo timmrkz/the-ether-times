@@ -1,0 +1,430 @@
+package research
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// questionOf is the number the ask user shows the open question holding
+// words, 0 when it shows none.
+func questionOf(user, words string) int {
+	for _, line := range strings.Split(user, "\n") {
+		if m := regexp.MustCompile(`^(\d+)\. (.*)$`).FindStringSubmatch(line); m != nil && strings.Contains(m[2], words) {
+			n, _ := strconv.Atoi(m[1])
+			return n
+		}
+	}
+	return 0
+}
+
+func noteQuestions(res store.Research) []store.Question {
+	var out []store.Question
+	for _, q := range res.Questions {
+		if q.Note && q.State != store.QuestionAside {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// Tim's note is split into the questions it asks, first in the file,
+// each with what it is about. Its wording for the draft asks nothing, a
+// subject the note does not hold is dropped, and Research again on the
+// same note asks the model nothing more.
+func TestANoteIsSplitIntoTheQuestionsItAsks(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Is Goliath a prop-AMM? How much did it trade in its first week? Keep it short."
+	var asked string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }, split: func(user string) string {
+		asked = user
+		return `{"questions":[` +
+			`{"question":"Is Goliath a prop AMM, quoting its own prices?","subject":["Goliath","prop AMM"]},` +
+			`{"question":"How much did Goliath trade in its first week?","subject":["Goliath","Uniswap"]},` +
+			`{"question":"How much did Goliath trade in its first week?","subject":["Goliath"]}]}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(asked, "Headline: Devnet 3 starts") || !strings.Contains(asked, "Keep it short.") {
+		t.Errorf("the split was asked %q, want the headline and the whole note", asked)
+	}
+	got := noteQuestions(res)
+	if len(got) != 2 || res.Questions[0].ID != got[0].ID || res.Questions[1].ID != got[1].ID {
+		t.Fatalf("questions %+v, want the note's two first", res.Questions)
+	}
+	if !slices.Equal(got[0].Subject, []string{"Goliath", "prop AMM"}) || !slices.Equal(got[1].Subject, []string{"Goliath"}) {
+		t.Errorf("subjects %v and %v, want what the note says, never Uniswap", got[0].Subject, got[1].Subject)
+	}
+	if res.Note != noteKey(s.Note) {
+		t.Errorf("the note split is kept as %q", res.Note)
+	}
+	s.Research = &res
+	if _, _, err := run.Research(context.Background(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if m.asks["split"] != 1 {
+		t.Errorf("the same note was split %d times, want once", m.asks["split"])
+	}
+}
+
+// A question of the note is answered only by a fact that names what it
+// is about. On 19 December 2026 a fact about Bebop's bopAMM closed Tim's
+// question on prop AMMs, so the draft told what he had not asked.
+func TestANoteQuestionClosesOnlyOnAFactAboutItsSubject(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "What is a prop AMM?"
+	items[0].Links = []string{"https://github.com/bebop-dex/docs", "https://github.com/goliath-xyz/docs"}
+	read := pages{
+		"https://github.com/bebop-dex/docs":   {Title: "Bebop", Text: "Bebop said bopAMM was unaffected by the exploit of its settlement contract."},
+		"https://github.com/goliath-xyz/docs": {Title: "Goliath", Text: "Goliath is a prop-AMM that quotes its own prices onchain."},
+	}
+	m := &model{narrow: keepAll, plan: noPlan, split: func(string) string {
+		return `{"questions":[{"question":"What is a prop AMM?","subject":["prop AMM"]}]}`
+	}}
+	m.note = func(user string) string {
+		q := questionOf(user, "prop AMM")
+		switch {
+		case strings.Contains(user, "Page: https://github.com/bebop-dex/docs"):
+			return `{"facts":[{"quote":"bopAMM was unaffected by the exploit","answers":[` + strconv.Itoa(q) + `]}],"links":[],"note":"x"}`
+		case strings.Contains(user, "Page: https://github.com/goliath-xyz/docs"):
+			return `{"facts":[{"quote":"Goliath is a prop-AMM that quotes its own prices onchain","answers":[` + strconv.Itoa(q) + `]}],"links":[],"note":"x"}`
+		}
+		return `{"facts":[],"links":[],"note":"x"}`
+	}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := noteQuestions(res)
+	if len(q) != 1 {
+		t.Fatalf("questions %+v, want the note's one", res.Questions)
+	}
+	var quotes []string
+	for _, f := range res.Facts {
+		if slices.Contains(q[0].Answer, f.ID) {
+			quotes = append(quotes, f.Quote)
+		}
+	}
+	if q[0].State != store.QuestionAnswered || len(quotes) != 1 || !strings.Contains(quotes[0], "Goliath") {
+		t.Errorf("the note's question is %s on %q, want answered by Goliath's page alone", q[0].State, quotes)
+	}
+}
+
+// A note that only says how to write the story asks research nothing,
+// and the run goes on with the questions of Settings.
+func TestANoteForTheDraftAloneAsksNothing(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Shorter, and lead with the date."
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` },
+		split: func(string) string { return `{"questions":[]}` }}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := noteQuestions(res); len(got) != 0 || res.Note != noteKey(s.Note) || len(res.Trail) == 0 {
+		t.Errorf("note questions %+v, note %q, %d pages, want none, the note kept and the run read on", got, res.Note, len(res.Trail))
+	}
+}
+
+// When the model cannot split the note, the whole note is one question,
+// as it was before, and the next run tries the split again.
+func TestANoteTheModelCannotSplitIsOneQuestion(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Which clients are ready? See https://forkcast.example/devnet-3"
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := noteQuestions(res)
+	if len(got) != 1 || got[0].Text != s.Note || got[0].Subject != nil || res.Note != "" {
+		t.Errorf("note questions %+v, note %q, want the whole note with no subject, to be split next run", got, res.Note)
+	}
+	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://forkcast.example/devnet-3" }) &&
+		!slices.ContainsFunc(res.Frontier, func(l store.Lead) bool {
+			return l.Link == "https://forkcast.example/devnet-3" && slices.Contains(l.For, got[0].ID)
+		}) {
+		t.Errorf("the note's link is neither read nor a lead for its question: trail %+v", res.Trail)
+	}
+}
+
+// A note changed while research runs is split again before the next
+// turn, and its questions of before are set aside.
+func TestANoteChangedWhileResearchRunsIsSplitAgain(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Which clients are ready?"
+	for i := range 6 {
+		link := "https://client" + strconv.Itoa(i) + ".example/devnet"
+		items[0].Links = append(items[0].Links, link)
+	}
+	read := pages{}
+	for _, l := range items[0].Links {
+		read[l] = Page{Text: "Client teams started devnet 3 on Monday."}
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+	}, split: func(user string) string {
+		if strings.Contains(user, "Prysm") {
+			return `{"questions":[{"question":"Is Prysm ready for devnet 3?","subject":["Prysm"]}]}`
+		}
+		return `{"questions":[{"question":"Which clients are ready for devnet 3?","subject":["clients"]}]}`
+	}}
+	note := s.Note
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"},
+		Note: func() string { return note }, Told: func(Turn) { note = "Is Prysm ready?" }}
+	res, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := noteQuestions(res)
+	if c.Turns < 2 || m.asks["split"] != 2 || len(got) != 1 || got[0].Text != "Is Prysm ready for devnet 3?" {
+		t.Errorf("turns %d, splits %d, note questions %+v, want Prysm's question alone from the second turn", c.Turns, m.asks["split"], got)
+	}
+}
+
+// Go keeps of a split what the note holds: a question once, at most
+// three, and of a subject only the terms the note or headline says, as
+// written or with its spaces and hyphens gone.
+func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
+	t.Parallel()
+	got := held([]noteQuestion{
+		{Question: "  Is it a  prop AMM? ", Subject: []string{"prop-AMM", "Solana", "A"}},
+		{Question: "Is it a prop AMM?", Subject: []string{"prop AMM"}},
+		{Question: "", Subject: []string{"Goliath"}},
+		{Question: "Who runs Goliath?", Subject: []string{"Goliath", "Goliath"}},
+		{Question: "When?", Subject: nil},
+		{Question: "Why?", Subject: []string{"Goliath"}},
+	}, "Is Goliath a propAMM? Goliath goes live")
+	want := []noteQuestion{
+		{Question: "Is it a prop AMM?", Subject: []string{"prop-AMM"}},
+		{Question: "Who runs Goliath?", Subject: []string{"Goliath"}},
+		{Question: "When?"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("held %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i].Question != want[i].Question || !slices.Equal(got[i].Subject, want[i].Subject) {
+			t.Errorf("question %d is %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// FuzzANoteOnAnySplit runs research on any note and any answer of the
+// split: no panic, at most three questions of the note open, each term
+// of its subject a name the note or the headline holds, and the note's
+// link read or waiting, whatever the split said.
+func FuzzANoteOnAnySplit(f *testing.F) {
+	f.Add("Is Goliath a prop AMM? See https://goliath.example/docs", `{"questions":[{"question":"Is Goliath a prop AMM?","subject":["prop AMM","Uniswap","is"]}]}`)
+	f.Add("Shorter. https://goliath.example/docs", `{"questions":[]}`)
+	f.Add("Why? https://goliath.example/docs", `{"chain":"","score":5}`)
+	f.Add("", "null")
+	f.Add("See https://goliath.example/docs2 and https://goliath.example/docs.", `{"questions":[]}`)
+	f.Add("a b c https://goliath.example/docs", `{"questions":[{"question":"x","subject":["a","b","c","d"]},{"question":"y","subject":[]},{"question":"z","subject":null},{"question":"w","subject":["c"]}]}`)
+	f.Fuzz(func(t *testing.T, note, answer string) {
+		s, items := story()
+		s.Note = note
+		m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }, split: func(string) string { return answer }}
+		read := pages{"https://goliath.example/docs": {Text: "Goliath quotes its own prices."}}
+		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open := 0
+		for _, q := range res.Questions {
+			if !q.Note {
+				continue
+			}
+			if q.State != store.QuestionAside {
+				open++
+			}
+			if len(q.Subject) > subjectsMost {
+				t.Fatalf("question %+v is about more than %d terms", q, subjectsMost)
+			}
+			for _, term := range q.Subject {
+				if !names(noteKey(note)+" "+s.Headline, term) {
+					t.Fatalf("the term %q of %+v is not in the note or the headline", term, q)
+				}
+			}
+		}
+		if open > 3 {
+			t.Fatalf("%d questions of the note, want 3 at most: %+v", open, res.Questions)
+		}
+		for _, l := range stories.NoteLinks(note) {
+			if l = clean(l); l == "" || shareLink(l) {
+				continue
+			}
+			if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == l }) && !slices.ContainsFunc(res.Frontier, func(f store.Lead) bool { return f.Link == l }) {
+				t.Fatalf("the note's link %s is neither read nor waiting: trail %+v", l, res.Trail)
+			}
+		}
+	})
+}
+
+// A story of Tim's own whose note asks research nothing still reads the
+// links of its note, which are its sources, and a link added to a note
+// whose question keeps its words is read too.
+func TestTheNotesLinksAreReadWhateverItAsks(t *testing.T) {
+	t.Parallel()
+	own := store.Story{ID: store.OwnPrefix + "1", Headline: "Grants round", Note: "The EF opened a new grants round. https://grants.example/round"}
+	read := pages{"https://grants.example/round": {Text: "The round opens on Monday."}, "https://goliath.example/docs": {Text: "Goliath is a prop AMM."}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` },
+		split: func(user string) string {
+			if strings.Contains(user, "Goliath") {
+				return `{"questions":[{"question":"Is Goliath a prop AMM?","subject":["Goliath"]}]}`
+			}
+			return `{"questions":[]}`
+		}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), own, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://grants.example/round" }) {
+		t.Errorf("trail %+v, want the note's link read", res.Trail)
+	}
+	s, items := story()
+	s.Note = "Is Goliath a prop AMM?"
+	first, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Research = &first
+	s.Note = "Is Goliath a prop AMM? https://goliath.example/docs"
+	again, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(again.Trail, func(r store.Read) bool { return r.Link == "https://goliath.example/docs" }) {
+		t.Errorf("trail %+v, want the link added to the note read", again.Trail)
+	}
+}
+
+// A fact the plan ties to a question of the note that does not name its
+// subject stays tied, so the file keeps it, but never closes it, and a
+// page's fact the model ties to the note's question and to one of
+// Settings counts for the one of Settings when it is not about the
+// note's.
+func TestAFactOffTheSubjectNeverClosesTheNotesQuestion(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "What is a prop AMM?"
+	items[0].Links = []string{"https://defillama.com/protocol/bebop"}
+	read := pages{"https://defillama.com/protocol/bebop": {Title: "Bebop", Text: "Bebop said bopAMM was unaffected by the exploit."}}
+	plan := func(user string) string {
+		return `{"answered":[{"question":` + strconv.Itoa(questionOf(user, "prop AMM")) + `,"facts":[1,2,3]}],"leads":[],"own":[]}`
+	}
+	m := &model{narrow: keepAll, plan: plan, split: func(string) string {
+		return `{"questions":[{"question":"What is a prop AMM?","subject":["prop AMM"]}]}`
+	}}
+	m.note = func(user string) string {
+		if strings.Contains(user, "Page: https://defillama.com/protocol/bebop") {
+			return `{"facts":[{"quote":"bopAMM was unaffected by the exploit","answers":[` + strconv.Itoa(questionOf(user, "prop AMM")) + `,` + strconv.Itoa(questionOf(user, "What exactly happened?")) + `]}],"links":[],"note":"x"}`
+		}
+		return `{"facts":[],"links":[],"note":"x"}`
+	}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := noteQuestions(res)
+	if len(note) != 1 || note[0].State == store.QuestionAnswered || len(note[0].Answer) == 0 {
+		t.Errorf("the note's question is %+v, want the dashboard's bopAMM fact tied to it by the plan and the question still open", note)
+	}
+	if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == "What exactly happened?" }); i < 0 || res.Questions[i].State != store.QuestionAnswered {
+		t.Errorf("questions %+v, want Settings' question answered by the dashboard's fact", res.Questions)
+	}
+}
+
+// A split that fails is asked once a run, not once a turn, though the
+// note is read before every turn.
+func TestAFailedSplitIsAskedOnceARun(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Which clients are ready?"
+	read := pages{}
+	for i := range 8 {
+		link := "https://client" + strconv.Itoa(i) + ".example/devnet"
+		items[0].Links = append(items[0].Links, link)
+		read[link] = Page{Text: "Client " + strconv.Itoa(i) + " started devnet 3 on Monday."}
+	}
+	failed := 0
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+	}, split: func(string) string { failed++; return `not json` }}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Note: func() string { return s.Note }}
+	_, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Turns < 2 || failed != tries || c.NoteFailed != 1 {
+		t.Errorf("%d turns, the split asked %d times and failed %d, want it asked %d times once in the run", c.Turns, failed, c.NoteFailed, tries)
+	}
+}
+
+// An answered question of the note, closed before by a fact about
+// something else, is opened again once the split gives its subject.
+func TestAnAnswerOffTheSubjectOpensTheNotesQuestionAgain(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "What is a prop AMM?"
+	s.Research = &store.Research{
+		Facts:     []store.Fact{{ID: 1, Quote: "Bebop said bopAMM was unaffected", Page: "https://github.com/bebop-dex/docs", Kind: KindCode}},
+		Questions: []store.Question{{ID: 1, Text: "What is a prop AMM?", Note: true, State: store.QuestionAnswered, Answer: []int{1}}},
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` },
+		split: func(string) string {
+			return `{"questions":[{"question":"What is a prop AMM?","subject":["prop AMM"]}]}`
+		}}
+	res, _, err := Run{Model: m.ask, Read: pages{}.read}.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := noteQuestions(res); len(q) != 1 || q[0].State == store.QuestionAnswered {
+		t.Errorf("the note's question is %+v, want it opened again", q)
+	}
+}
+
+// names finds a term only as whole words of the text.
+func TestANameIsFoundOnlyAsWholeWords(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text, term string
+		want       bool
+	}{
+		{"Goliath is a prop-AMM", "prop AMM", true},
+		{"two propAMMs went live", "prop AMM", true},
+		{"prop AMMs quote their own prices", "prop AMM", true},
+		{"Bebop said bopAMM was unaffected", "prop AMM", false},
+		{"based on a database", "Base", false},
+		{"https://www.coinbase.com/blog", "Base", false},
+		{"Fees on Base fell", "Base", true},
+		{"https://base.org/blog", "Base", true},
+		{"Fees skyrocketed, risky yields", "Sky", false},
+		{"valid odds", "Lido", false},
+		{"EIP-7732 enshrines it", "EIP 7732", true},
+		{"anything", "", false},
+	} {
+		if got := names(c.text, c.term); got != c.want {
+			t.Errorf("names(%q, %q) is %v, want %v", c.text, c.term, got, c.want)
+		}
+	}
+}

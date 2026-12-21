@@ -708,8 +708,10 @@ messages, pull request text, code comments and chat replies.
   itself on a story taken in places it in Brief the same way when its
   turn begins and when its drafts land, with no act, as the user asked
   on 19 December 2026. Research on the
-  pane, or S, reads further than the story's items, the note its first
-  question, keeps what it found on the story and drafts it from that.
+  pane, or S, reads further than the story's items, the questions the
+  note asks first, each closed only by a fact that names what it is
+  about where research could say what that is, keeps what it found on
+  the story and drafts it from that.
   A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on

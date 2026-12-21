@@ -13,6 +13,9 @@
 //   - briefs/<id>/points.bin holds what the embedding model said of the
 //     open brief's texts, see points.go. Only internal/stories writes
 //     it, and the next brief removes it.
+//   - briefs/<id>/pages/<story>.json holds the pages research gave the
+//     model for a story, see pages.go, written as each turn of research
+//     ends and removed by Forget with the words of the brief's items.
 //   - decisions.jsonl is the decision log, one line per act, only ever
 //     appended to, see decisions.go.
 //

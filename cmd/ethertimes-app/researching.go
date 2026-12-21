@@ -154,6 +154,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			s.reads.kept(brief, id, r.Link)
 			tell(live.fraction)
 		},
+		KeepPages: func(pages []istore.ResearchPage) {
+			if err := s.store.data.AddPages(brief, id, pages); err != nil {
+				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
+			}
+		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
@@ -177,7 +182,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", time.Since(built).Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
 	if err != nil {
-		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).Msg("research failed")
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
+			Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).Msg("research failed")
 		// What the whole turns before found is kept, so Research again
 		// goes on from there, after a stop by hand too.
 		if c.Turns > 0 {
@@ -201,7 +207,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Int("frontier", len(res.Frontier)).
-		Str("stopped", c.Stopped).Msg("research ended")
+		Str("stopped", c.Stopped).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
+		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
 	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}

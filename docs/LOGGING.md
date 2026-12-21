@@ -50,13 +50,16 @@ shown in Finder:
   the sites left out and how its last run ended, `sources.json`
 - every brief, as the store keeps it, `briefs/2026-12-14.json` and on,
   and `about.json` names the one Today shows
+- the pages research gave the model for the stories of the last seven
+  briefs, `pages/2026-12-14/<story>.json` and on, so a way of asking
+  can be tried again on them
 
 Every name inside the zip is written one way, in small letters with a
 hyphen between words. Only the zip and the folder in it are called
 `The Ether Times report` and the time, the way macOS names a screenshot,
 since that is the name a person sees on the Desktop.
 
-The briefs are the one part of a report that holds the text of items,
+The briefs and the pages are the parts of a report that hold the text of items, pages,
 stories, notes and drafts, other people's words and the user's. The
 log never holds them. The user chose on 14 December 2026 that every
 report carries them, so a fault in judging or drafting can be read from

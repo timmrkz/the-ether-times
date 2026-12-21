@@ -104,6 +104,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.data.AddPages(b.ID, "s1", []istore.ResearchPage{{Link: "https://blog.example.org/epbs", Text: "ePBS moves block building into the protocol", At: st.data.Now()}}); err != nil {
+		t.Fatal(err)
+	}
 	newer, err := st.data.NewBrief(st.data.Now().Add(48*time.Hour), st.data.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -193,6 +196,11 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 		got.Stories[0].Drafts[0].Asked != "Shorter, and name the fork" {
 		t.Errorf("the report does not hold the earlier brief with its item, note and draft:\n%s", later[earlier])
 	}
+	// And the pages research read for its story, so a way of asking can
+	// be tried again on them.
+	if pages := later["pages/"+b.ID+"/s1.json"]; !strings.Contains(pages, "ePBS moves block building into the protocol") {
+		t.Errorf("the report does not hold the pages research read for the story:\n%s", pages)
+	}
 	if err := json.Unmarshal([]byte(later["briefs/"+newer.ID+".json"]), &newest); err != nil || !newest.Window.To.Equal(newer.Window.To) {
 		t.Errorf("the report does not hold the newest brief, err %v", err)
 	}
@@ -208,5 +216,19 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 		if strings.Contains(text, home) {
 			t.Errorf("%s names the home folder", name)
 		}
+	}
+}
+
+// A report carries the pages research read for the last seven briefs
+// alone, a week of them, and every brief's when there are fewer.
+func TestAReportCarriesTheLastWeeksPages(t *testing.T) {
+	t.Parallel()
+	briefs := []string{"2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"}
+	got := pagesOf(briefs)
+	if len(got) != 7 || got["2026-12-12"] || !got["2026-12-13"] || !got["2026-12-19"] {
+		t.Errorf("pages of %v, want the last seven briefs", got)
+	}
+	if got := pagesOf(briefs[:2]); len(got) != 2 {
+		t.Errorf("pages of %v, want both briefs", got)
 	}
 }

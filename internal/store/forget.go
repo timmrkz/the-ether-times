@@ -1,8 +1,11 @@
 package store
 
 import (
+	"errors"
 	"slices"
 	"time"
+
+	"github.com/spf13/afero"
 )
 
 // Posts are public, but their authors are people, so the words of an
@@ -15,7 +18,8 @@ import (
 // it and what they lead to, and the numbers of a finding, and the
 // headline of a story it did not run, which grouping took from its
 // items' words, see stories.Head, and what research found for
-// a story it did not run, which quotes the pages it read. A story of
+// a story it did not run, which quotes the pages it read, and the pages
+// research read, see PagesDir. A story of
 // Tim's own keeps
 // its headline, and every story keeps its note and drafts. What is left
 // is the app's own count of it, its ID, so a later collection still
@@ -26,7 +30,7 @@ import (
 // see briefIndex.words, so a collection pays for this only once a brief
 // is old. It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
-	old, err := s.toForget(before)
+	old, pages, err := s.toForget(before)
 	if err != nil {
 		return 0, err
 	}
@@ -40,32 +44,54 @@ func (s *Store) Forget(before time.Time) (int, error) {
 			return n, err
 		}
 	}
-	return n, nil
+	// The pages go after the words, so a folder that cannot be removed
+	// keeps no item's words, and is tried again on the next Collect.
+	var errs []error
+	for _, id := range pages {
+		errs = append(errs, s.forgetPages(id))
+	}
+	return n, errors.Join(errs...)
 }
 
-// toForget is the briefs with words of an item Forget takes out.
-func (s *Store) toForget(before time.Time) ([]string, error) {
+// forgetPages takes the pages research read for brief away.
+func (s *Store) forgetPages(brief string) error {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.removePages(brief)
+}
+
+// toForget is the briefs with words of an item Forget takes out, and
+// those with pages research read, which a brief whose items an older
+// build emptied, or that holds only stories of Tim's own, may keep
+// though no item has words left.
+func (s *Store) toForget(before time.Time) (words, pages []string, err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	ids, err := s.briefIDs()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []string
 	for i, id := range ids {
 		x, ok := s.index[id]
 		if !ok {
 			if _, err := s.readBrief(id); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			x = s.index[id]
 		}
-		if !x.to.Before(before) || !x.words || (i == len(ids)-1 && !x.out) {
+		if !x.to.Before(before) || (i == len(ids)-1 && !x.out) {
 			continue
 		}
-		out = append(out, id)
+		if x.words {
+			words = append(words, id)
+		}
+		if dir, err := s.pagesDir(id); err == nil {
+			if has, _ := afero.DirExists(s.files, dir); has {
+				pages = append(pages, id)
+			}
+		}
 	}
-	return out, nil
+	return words, pages, nil
 }
 
 // ran is the items of the stories b ran, see Brief.Ran.
