@@ -73,6 +73,13 @@ type Today struct {
 	// them, so a glance says whether it has enough.
 	Least int `json:"least"`
 	Most  int `json:"most"`
+	// Tagging is the handle each story's tag goes out with, by story,
+	// see brief.Tagging, and TagsABrief how many a brief sends: a tag
+	// in a draft that would not go out shows in red, and the @ list
+	// offers no names once the brief has them all. Empty once the brief
+	// went out.
+	Tagging    map[string]string `json:"tagging"`
+	TagsABrief int               `json:"tags_a_brief"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the
 	// brief on the web once it is out.
 	Step string `json:"step"`
@@ -144,16 +151,18 @@ type Row struct {
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
 	if brief == "" {
-		return Today{InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}, nil
+		return Today{InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}, Tagging: map[string]string{}, TagsABrief: store.TagsABrief}, nil
 	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return Today{}, err
 	}
 	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Step: b.Step, Link: b.Link,
-		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}
+		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}, Tagging: map[string]string{}, TagsABrief: store.TagsABrief}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
+	} else if t.Tagging, err = thebrief.Tagging(r.Store, &b); err != nil {
+		return Today{}, err
 	}
 	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
 		return Today{}, err
@@ -615,10 +624,33 @@ type Preview struct {
 	// on them alone, with no email, see publish.PostOnly.
 	Threads []PreviewThread `json:"threads"`
 	NoEmail bool            `json:"no_email"`
+	// Tags is whom the email tags, each with the story whose blurb tags
+	// them, so the menu of a tag in the preview takes it out of that
+	// story's draft. Empty once the brief went out, since what went out
+	// stays as it went.
+	Tags []PreviewTag `json:"tags"`
 	// Made counts the previews the app made for Preview to read or be
 	// told, in order, so the window keeps the newest, as Today's Made.
 	// The app sets it, and 0 is a preview another act answered with.
 	Made int64 `json:"made"`
+}
+
+// PreviewTag is a tag of the email: the story whose blurb tags whom,
+// by the handle the email names them by.
+type PreviewTag struct {
+	Story  string `json:"story"`
+	Handle string `json:"handle"`
+}
+
+// previewTags is whom the brief b tags, in its order.
+func previewTags(b *thebrief.Brief) []PreviewTag {
+	out := []PreviewTag{}
+	for _, e := range b.Stories() {
+		if e.Tag != nil {
+			out = append(out, PreviewTag{Story: e.Story, Handle: e.Tag.Handle})
+		}
+	}
+	return out
 }
 
 // PreviewThread is how the brief's thread on one network stands: each
@@ -711,7 +743,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -730,7 +762,8 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail}, nil
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
+		Tags: previewTags(&out)}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

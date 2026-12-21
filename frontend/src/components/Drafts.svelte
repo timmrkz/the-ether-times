@@ -1,9 +1,13 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api, errorText, type DraftCard } from "../lib/api";
+  import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, taken } from "../lib/brief";
   import { afterRest } from "../lib/rest";
+  import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
+  import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
+  import { tags } from "../lib/tags.svelte";
   import { lifted } from "../lib/today";
+  import TagPop from "./TagPop.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import { unstated } from "../lib/unstated";
@@ -70,6 +74,9 @@
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
   function changed() {
+    if (blurb) mark(blurb, tags.kept, out);
+    if (pop?.tag) pop = null;
+    listAtCaret();
     if (editing === null) editing = typed;
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
@@ -104,6 +111,11 @@
   // the blurb, as Tim asked on 19 December 2026, issue 322, and in the
   // headline goes on to the blurb too: a headline is one line.
   function key(e: KeyboardEvent, where: "headline" | "blurb") {
+    if (pop && where === "blurb" && panel?.key(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.key === "Enter" && (!e.shiftKey || where === "headline")) {
       e.preventDefault();
       if (where === "headline") caretAtEnd(blurb);
@@ -144,6 +156,123 @@
   export function pickAt(n: number) {
     const c = numberedCard(cards, n);
     if (c) pick(c);
+  }
+
+  // A tag in the picked draft, as Tim chose on 20 December 2026: a click
+  // on it opens its menu, and an @ typed where a word starts opens the
+  // list of the names free to tag, both lying over the card, see
+  // TagPop. Both are put in by the field's own editing, insertText, so
+  // Cmd+Z takes them back like anything typed, and the input it sends
+  // saves them as typed.
+  type Pop = { tag: TagRow | null; span: TagSpan | null; start: number; end: number; items: TagRow[]; full: boolean; top: number | null; bottom: number | null };
+  // Where the story stands among the tags of its brief, as Today tells
+  // it: a tag that would go out as its name is red, and the @ list
+  // offers no more names once the brief has all it sends, see
+  // lib/tags.ts.
+  const tagging = $derived(taggingOf(today.now, id));
+  const out = $derived((t: TagRow) => staysOut(t, tagging));
+  $effect(() => {
+    const goes = out;
+    if (blurb) untrack(() => mark(blurb!, tags.kept, goes));
+  });
+  let pop = $state<Pop | null>(null);
+  let panel = $state<ReturnType<typeof TagPop>>();
+
+  // Where the panel lies, under the words at the range or over them when
+  // the window has no room under them, in the card's own pixels.
+  function placed(range: Range, rows: number): { top: number | null; bottom: number | null } {
+    const card = blurb?.closest(".card");
+    const at = range.getClientRects()[0] ?? range.getBoundingClientRect();
+    if (!card) return { top: 0, bottom: null };
+    const box = card.getBoundingClientRect();
+    const tall = 48 + rows * 28;
+    if (innerHeight - at.bottom < tall + 8 && at.top > tall + 8) return { top: null, bottom: Math.round(box.bottom - at.top + 4) };
+    return { top: Math.round(at.bottom - box.top + 4), bottom: null };
+  }
+
+  // The caret's place in the blurb, counted as its text is, or null.
+  function caret(): number | null {
+    const sel = getSelection();
+    if (!blurb || !sel || !sel.isCollapsed || !sel.focusNode || !blurb.contains(sel.focusNode)) return null;
+    const r = document.createRange();
+    r.selectNodeContents(blurb);
+    r.setEnd(sel.focusNode, sel.focusOffset);
+    return r.toString().length;
+  }
+
+  // The @ list for the handle typed at the caret, or none.
+  function listAtCaret() {
+    const at = caret();
+    const t = at === null || !blurb ? null : typing(blurb.textContent ?? "", at);
+    const range = t && blurb ? rangeOf(blurb, t.start, at!) : null;
+    if (!t || !range) {
+      pop = null;
+      return;
+    }
+    const items = offeredIn(tags.kept, t.query, tagging);
+    const full = tagsFull(tagging);
+    pop = { tag: null, span: null, start: t.start, end: t.end, items, full, ...placed(range, full ? 1 : items.length + 1) };
+  }
+
+  // A click on the tag of the picked draft opens its menu.
+  function clicked(e: MouseEvent) {
+    if (!blurb) return;
+    const span = tagIn(blurb, tags.kept);
+    const range = span && rangeOf(blurb, span.start, span.end);
+    const hit = range && [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+    if (!span || !hit) {
+      if (pop?.tag) pop = null;
+      listAtCaret();
+      return;
+    }
+    const rows = (span.tag.x ? 1 : 0) + (span.tag.farcaster ? 1 : 0) + 1;
+    pop = { tag: span.tag, span, start: span.start, end: span.end, items: [], full: false, ...placed(range, rows) };
+  }
+
+  // replace puts words in place of the blurb's text from start to end,
+  // as the field's own typing would.
+  function replace(start: number, end: number, words: string) {
+    if (!blurb) return;
+    const range = rangeOf(blurb, start, end);
+    if (!range) return;
+    blurb.focus();
+    const sel = getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    document.execCommand("insertText", false, words);
+  }
+
+  // A name picked from the @ list: its token in place of what was typed,
+  // and the draft's tag before, if it had one, back to its name, since a
+  // draft tags one.
+  function tagWith(t: TagRow) {
+    if (!pop || !blurb) return;
+    const { edits, caret: at } = tagEdits(blurb.textContent ?? "", pop.start, pop.end, t, tags.kept);
+    pop = null;
+    for (const e of edits) replace(e.start, e.end, e.words);
+    const r = rangeOf(blurb, at, at);
+    if (r) (getSelection()?.removeAllRanges(), getSelection()?.addRange(r));
+  }
+
+  function untag() {
+    if (!pop?.span || !blurb) return;
+    const span = pop.span;
+    pop = null;
+    replace(span.start, span.end, span.tag.name);
+  }
+
+  // A profile link pasted in the list: its account is kept as a tag and
+  // tags the draft at once.
+  async function pasted(link: string) {
+    const at = pop;
+    try {
+      const t = await api.addTag(link, false);
+      await tags.load();
+      pop = at;
+      tagWith(t);
+    } catch (e) {
+      toasts.say("tags", errorText(e), { report: true });
+    }
   }
 
   // A sentence of a draft not picked is dragged onto the picked card,
@@ -258,6 +387,7 @@
     const { text: b, start } = place(blurb ? words(blurb).text : c.blurb, at, sentence);
     if (blurb) {
       blurb.textContent = b;
+      mark(blurb, tags.kept, out);
       landed(blurb, start, sentence.trim().length);
     }
     saved = saved
@@ -351,10 +481,32 @@
           spellcheck="true"
           bind:this={blurb}
           use:text={c.blurb}
+          use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           oninput={changed}
+          onclick={clicked}
+          onkeyup={(e) => (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) && !pop?.tag ? listAtCaret() : undefined)}
           onkeydown={(e) => key(e, "blurb")}
+          onblur={(e) => !(e.currentTarget as HTMLElement).closest(".card")?.contains(e.relatedTarget as Node | null) && (pop = null)}
         ></span>
+        {#if pop}
+          <TagPop
+            bind:this={panel}
+            tag={pop.tag}
+            items={pop.items}
+            full={pop.full ? tagging.most : 0}
+            top={pop.top}
+            bottom={pop.bottom}
+            onopen={(network, handle) => {
+              pop = null;
+              api.openProfile(network, handle).catch((e) => toasts.say("tags", errorText(e), { report: true }));
+            }}
+            onremove={untag}
+            onpick={tagWith}
+            onpaste={pasted}
+            onclose={() => (pop = null)}
+          />
+        {/if}
         {#if flash}
           {#key flash.n}
             {#each flash.boxes as b, k (k)}
@@ -371,7 +523,10 @@
         {/if}
       {:else}
         <span class="headline" use:unstated={{ numbers: c.unstated, text: c.headline }}>{c.headline}</span>
-        <span class="blurb" use:unstated={{ numbers: c.unstated, text: c.blurb }}
+        <span
+          class="blurb"
+          use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
               class="sentence"
               class:gone
@@ -424,8 +579,12 @@
 
   /* A card as the mockup draws it: its name and reading time on top, the
      headline in the face of the headlines, the blurb under it. The one
-     in the brief has an edge of ink, 1.5 px, the others a line. */
+     in the brief has an edge of ink, 1.5 px, the others a line. The
+     tag's menu and the @ list hang over the card's foot onto what is
+     under it, so a draft card does not clip as app.css's cards do. */
   .card {
+    position: relative;
+    overflow: visible;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -439,7 +598,6 @@
   }
 
   .card.on {
-    position: relative;
     border-color: var(--text);
     box-shadow: 0 0 0 0.5px var(--text);
     cursor: default;
@@ -454,7 +612,6 @@
      its middle, with no dot and no name, since there is nothing to pick
      yet, as Tim asked on 15 December 2026. */
   .card.waiting {
-    position: relative;
     min-height: 110px;
     border-style: dashed;
     background: none;

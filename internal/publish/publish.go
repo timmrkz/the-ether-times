@@ -280,7 +280,7 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// The email as it goes, kept with the brief, so Today shows what went
 	// out and not what today's Settings would make of it, the cap of its
 	// reading time too.
-	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Tags: out.Tagged()}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	// The threads too, as they are now, so what is posted once the email
 	// went out is what Tim saw when he pressed Publish. A send asked for

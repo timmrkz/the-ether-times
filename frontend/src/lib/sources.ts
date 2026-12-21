@@ -321,8 +321,8 @@ export const numbersSaid = "Items and In briefs count the last 30 days. Cost is 
 // it holds, and none less than its floor, and last the buttons, as wide
 // as the widest row of them needs. A window too narrow for every floor scrolls the
 // table sideways rather than cut a column, see Sources.svelte.
-export function tracks(columns: Column[]): string {
-  const floor = (c: Column) => (c.fit ? "max-content" : c.least ? `${c.least}em` : "0");
+export function tracks(columns: Pick<Column, "share" | "least" | "fit">[]): string {
+  const floor = (c: Pick<Column, "least" | "fit">) => (c.fit ? "max-content" : c.least ? `${c.least}em` : "0");
   return [...columns.map((c) => `minmax(${floor(c)}, ${c.share}fr)`), "max-content"].join(" ");
 }
 

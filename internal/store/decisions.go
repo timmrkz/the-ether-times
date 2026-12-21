@@ -59,6 +59,9 @@ const (
 	// leave out, its Before and After the site, see searches.go.
 	ActSearch   = "search"
 	ActExcluded = "excluded"
+	// ActTag is an act on a tag on Tags, its Before and After the tag,
+	// nothing for one added or taken out, see tags.go of the app.
+	ActTag = "tag"
 	// ActAddStory adds a story of Tim's own, see Story.Own, and
 	// ActRemoveStory takes one away, to no list, StateRemoved.
 	ActAddStory    = "add_story"

@@ -18,8 +18,11 @@ const threadHeadlines = 3
 // when fits, the network's own measure, says it is too long with three,
 // so where the newsletter is always stays in it. nil fits any post. A
 // brief with no stories has no thread.
+// A story that tags somebody tags them as network knows them, PaidX or
+// store.NetworkFarcaster, @ and their handle there, or names them where
+// they have none, see Tagged.On.
 // See docs/decisions/2026-12-18-each-brief-a-thread-on-x.md.
-func Thread(b Brief, fits func(string) bool) []string {
+func Thread(b Brief, network string, fits func(string) bool) []string {
 	all := b.Stories()
 	if len(all) == 0 {
 		return nil
@@ -47,7 +50,11 @@ func Thread(b Brief, fits func(string) bool) []string {
 	posts := []string{first}
 	for _, e := range all {
 		post := oneLine(e.Headline)
-		if blurb := Lines(e.Blurb); blurb != "" {
+		blurb := Lines(e.Blurb)
+		if e.Tag != nil {
+			blurb = strings.Replace(blurb, "@"+e.Tag.Handle, e.Tag.On(network), 1)
+		}
+		if blurb != "" {
 			post += "\n\n" + blurb
 		}
 		posts = append(posts, post)

@@ -27,14 +27,17 @@
   // Everything here is what the brief says, so the pane is data-private.
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
-  import { api, errorText } from "../lib/api";
-  import { out, places, stepWords, wentWords, type Place } from "../lib/brief";
+  import { api, errorText, type TagRow } from "../lib/api";
+  import { live, out, places, stepWords, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
+  import { findTags, tagOf, withoutTag } from "../lib/tags";
+  import { tags } from "../lib/tags.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+  import TagPop from "./TagPop.svelte";
   import Publish from "./Publish.svelte";
   import ReadingTime from "./ReadingTime.svelte";
 
@@ -160,11 +163,17 @@
   const OPEN = "ethertimes-open";
   const CLICKED = "ethertimes-clicked";
   const POINTER = "ethertimes-pointer";
+  const TAG = "ethertimes-tag";
   let onMail = $state(false);
   function heard(e: MessageEvent) {
     if (!frame || e.source !== frame.contentWindow) return;
-    const d = e.data as { kind?: unknown; link?: unknown; on?: unknown } | null;
+    const d = e.data as { kind?: unknown; link?: unknown; on?: unknown; handle?: unknown; x?: unknown; y?: unknown } | null;
+    if (d?.kind === TAG && typeof d.handle === "string" && typeof d.link === "string" && typeof d.x === "number" && typeof d.y === "number") {
+      tagAt(d.handle, d.link, d.x, d.y);
+      return;
+    }
     if (d?.kind === CLICKED) {
+      tagMenu = null;
       // blur lets go of the frame by the standard. Should an engine keep
       // the keyboard there all the same, the app's window takes it.
       if (document.activeElement === frame) frame.blur();
@@ -182,7 +191,7 @@
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
-  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a){e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")}var s=getSelection();if(!s||s.isCollapsed)parent.postMessage({kind:"${CLICKED}"},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
+  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a&&a.dataset.tag){e.preventDefault();parent.postMessage({kind:"${TAG}",handle:a.dataset.tag,link:a.getAttribute("href"),x:e.clientX,y:e.clientY},"*");return}if(a){e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")}var s=getSelection();if(!s||s.isCollapsed)parent.postMessage({kind:"${CLICKED}"},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
   // The email as a page of the pane, not a box in it, as Tim asked, 12
   // December 2026: no frame round it, the pane's own colour under it, no
   // room of its own round it, and its column the width of the pane, so
@@ -220,7 +229,59 @@
   // went out before 13 December 2026 still has the dark greys it went out
   // with, so in the dark theme its words, too, take the page's colour, as
   // Mail shows an email in dark mode, and its light grey lines turn dark.
-  const darkStyle = `<style>body *{color:inherit!important}body [style*="#e3e3df"]{border-color:#34353a!important}</style>`;
+  // A tag keeps X's blue, which the email gives it, in the dark too.
+  const darkStyle = `<style>body *{color:inherit!important}body [style*="#e3e3df"]{border-color:#34353a!important}body a[data-tag]{color:#1d9bf0!important}</style>`;
+
+  // A click on a tag in the email opens the menu a tag has in a draft,
+  // narrower, by where the click was, as Tim chose on 20 December 2026:
+  // whom it tags, their accounts, each opening the profile, and Remove
+  // tag, which puts the name back in the draft that tags them. A brief
+  // that went out keeps its tags, so its menu has no Remove tag.
+  let mail = $state<HTMLElement>();
+  let tagMenu = $state<{ tag: TagRow; story: string; top: number | null; bottom: number | null; left: number } | null>(null);
+  const handleKey = (h: string) => h.toLowerCase();
+  function tagAt(handle: string, link: string, x: number, y: number) {
+    if (!frame || !mail) return;
+    const known = tagOf(tags.kept, handle);
+    const onX = /^https:\/\/x\.com\//.test(link);
+    const tag: TagRow = known ?? { id: 0, name: `@${handle}`, x: onX ? handle : "", farcaster: onX ? "" : handle, handle, link, tagged: null, free: false, from: "" };
+    const story = today.readOnly ? "" : (preview.now?.tags?.find((t) => handleKey(t.handle) === handleKey(handle))?.story ?? "");
+    const box = mail.getBoundingClientRect();
+    const at = frame.getBoundingClientRect();
+    const px = at.left - box.left + x;
+    const py = at.top - box.top + y;
+    const tall = 48 + 28 * ((tag.x ? 1 : 0) + (tag.farcaster ? 1 : 0) + (story ? 1 : 0));
+    const left = Math.round(Math.max(0, Math.min(px - 16, box.width - 260)));
+    tagMenu = box.height - py < tall + 24 && py > tall + 24 ? { tag, story, top: null, bottom: Math.round(box.height - py + 12), left } : { tag, story, top: Math.round(py + 14), bottom: null, left };
+  }
+  // Remove tag in the email takes the tag out of the words of the draft
+  // in the brief, as Remove tag on its card does, and Z takes it back.
+  async function untagStory(story: string, handle: string) {
+    tagMenu = null;
+    try {
+      const s = await api.story(story);
+      const at = live(s.cards, null);
+      const c = s.cards.find((c) => c.at === at);
+      const span = c && findTags(c.blurb, tags.kept).find((t) => handleKey(t.tag.handle) === handleKey(handle));
+      if (!c || !span) return;
+      await api.editDraft(story, c.headline, withoutTag(c.blurb, span));
+      await api.editDone(story);
+      today.load();
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+  // The menu closes on a press anywhere but on it, and on Escape.
+  function away(e: PointerEvent) {
+    if (tagMenu && !(e.target as Element | null)?.closest?.(".pop")) tagMenu = null;
+  }
+  function escape(e: KeyboardEvent) {
+    if (tagMenu && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      tagMenu = null;
+    }
+  }
   const page = (html: string, dark: boolean, paper: string, ink: string, faces: string, edge: string) =>
     `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
@@ -305,7 +366,7 @@
   const email = $derived(!p || p.no_email ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
 </script>
 
-<svelte:window onmessage={heard} />
+<svelte:window onmessage={heard} onpointerdowncapture={away} onkeydowncapture={escape} />
 
 <div class="head">
   <!-- Publish first, where the pane's head starts, the only place it is,
@@ -431,8 +492,25 @@
     {/if}
   </div>
   {#if p && faces}
-    <div class="mail">
+    <div class="mail" bind:this={mail}>
       <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge)}></iframe>
+      {#if tagMenu}
+        {@const m = tagMenu}
+        <TagPop
+          tag={m.tag}
+          narrow
+          readonly={!m.story}
+          top={m.top}
+          bottom={m.bottom}
+          left={m.left}
+          onopen={(network, handle) => {
+            tagMenu = null;
+            api.openProfile(network, handle).catch((err) => toasts.say("today", errorText(err), { report: true }));
+          }}
+          onremove={() => void untagStory(m.story, m.tag.handle)}
+          onclose={() => (tagMenu = null)}
+        />
+      {/if}
       {#if substack}
         <!-- The same button as the subject's, a copy icon that turns
              into a check, with no words, as Tim asked on 18 December 2026. -->

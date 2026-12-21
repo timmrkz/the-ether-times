@@ -3,6 +3,7 @@ package review
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -463,5 +464,77 @@ func TestACardMarksTheModelsUnstatedNumbers(t *testing.T) {
 	s.Drafts = s.Drafts[2:]
 	if c = Cards(s); len(c) != 2 || c[0].N != -1 || c[0].At != -1 || c[0].Unstated == nil || len(c[0].Unstated) != 0 {
 		t.Errorf("cards %+v, want none on a card of Tim's words alone", c)
+	}
+}
+
+// The preview says whom the email tags and which story's blurb tags
+// them, so the menu of a tag in the preview takes it out of that draft,
+// and says nobody once the brief went out.
+func TestThePreviewSaysWhomTheEmailTags(t *testing.T) {
+	t.Parallel()
+	s := drafted("a")
+	s.Drafts[0].Blurb = "@aave pauses a market."
+	r, brief := briefOf(t, s, drafted("b"))
+	if err := r.Store.Update(func(d *store.Data) error {
+		_, err := d.AddTag("https://x.com/aave", false, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Preview(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []PreviewTag{{Story: "a", Handle: "aave"}}; !slices.Equal(p.Tags, want) {
+		t.Errorf("tags %v, want %v", p.Tags, want)
+	}
+	if !strings.Contains(p.HTML, `data-tag="aave"`) {
+		t.Error("the email does not tag aave")
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went", HTML: p.HTML}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = r.Preview(brief); err != nil || p.Tags == nil || len(p.Tags) != 0 {
+		t.Errorf("a brief that went out tags %v, %v, want none to take out", p.Tags, err)
+	}
+}
+
+// Today says whom each story of the brief tags, as the email will, so
+// a tag past the two a brief sends shows in red, and says nothing of a
+// brief that went out.
+func TestTodaySaysWhomEachStoryTags(t *testing.T) {
+	t.Parallel()
+	a, b, c := drafted("a"), drafted("b"), drafted("c")
+	a.Drafts[0].Blurb, b.Drafts[0].Blurb, c.Drafts[0].Blurb = "@aave pauses a market.", "@lido stakes more.", "@base grows."
+	r, brief := briefOf(t, a, b, c)
+	td := today(t, r, brief)
+	if len(td.Tagging) != 0 || td.TagsABrief != store.TagsABrief {
+		t.Errorf("no tags kept, tagging %v of %d", td.Tagging, td.TagsABrief)
+	}
+	if err := r.Store.Update(func(d *store.Data) error {
+		for _, h := range []string{"aave", "lido", "base"} {
+			if _, err := d.AddTag("https://x.com/"+h, false, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	td = today(t, r, brief)
+	if want := map[string]string{"a": "aave", "b": "lido"}; !maps.Equal(td.Tagging, want) {
+		t.Errorf("tagging %v, want %v", td.Tagging, want)
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if td = today(t, r, brief); len(td.Tagging) != 0 {
+		t.Errorf("a brief that went out tags %v", td.Tagging)
 	}
 }

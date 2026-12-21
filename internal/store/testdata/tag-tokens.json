@@ -1,0 +1,29 @@
+{
+  "_": "What a tag's token is, read by internal/store's tags_test.go and frontend/src/lib/tags.test.ts alike, so Go and the interface read a draft the same: each case's text and the tokens in it of the tags kept, in order, as they stand in the text.",
+  "tags": [
+    { "name": "Austin Griffith", "x": "austingriffith", "farcaster": "" },
+    { "name": "Vitalik Buterin", "x": "VitalikButerin", "farcaster": "vitalik.eth" },
+    { "name": "Dan Romero", "x": "", "farcaster": "dwr" },
+    { "name": "Uniswap", "x": "Uniswap", "farcaster": "", "never": true },
+    { "name": "Uniswap Labs", "x": "Uniswap_Labs", "farcaster": "" },
+    { "name": "Base", "x": "base", "farcaster": "base-chain" }
+  ],
+  "cases": [
+    { "text": "@austingriffith shipped it.", "want": ["@austingriffith"] },
+    { "text": "As @AustinGriffith said, and @dwr.", "want": ["@AustinGriffith", "@dwr"] },
+    { "text": "Mail austin@austingriffith.com", "want": [] },
+    { "text": "@vitalik.eth wrote", "want": [] },
+    { "text": "@VitalikButerin wrote", "want": ["@VitalikButerin"] },
+    { "text": "@Uniswap is never", "want": [] },
+    { "text": "@Uniswap_Labs ships", "want": ["@Uniswap_Labs"] },
+    { "text": "@nobody here", "want": [] },
+    { "text": "(@dwr)", "want": ["@dwr"] },
+    { "text": "@dwr- and @dwr... and @dwr's", "want": ["@dwr", "@dwr", "@dwr"] },
+    { "text": "x.com/@dwr and _@dwr and é@dwr and 1@dwr", "want": [] },
+    { "text": "@@dwr and @-dwr", "want": [] },
+    { "text": "„@dwr“ – @base", "want": ["@dwr", "@base"] },
+    { "text": "@base-chain is not Base's handle", "want": [] },
+    { "text": "Line one\n@dwr on line two", "want": ["@dwr"] },
+    { "text": "🙂@dwr and 🙂 @austingriffith", "want": ["@dwr", "@austingriffith"] }
+  ]
+}

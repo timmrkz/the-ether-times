@@ -8,6 +8,7 @@
 
 import { api, errorText, onPreview, type Preview } from "./api";
 import { threadState, type ThreadState } from "./brief";
+import { tags } from "./tags.svelte";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
@@ -134,6 +135,8 @@ class PreviewState {
       const m = await api.markSent(true);
       this.now = m.preview;
       today.load();
+      // A brief gone out makes whom it tagged wait ten days.
+      void tags.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
       void this.load();
@@ -223,6 +226,7 @@ class PreviewState {
       // which may come before this answer.
       if (ticket === this.asked) this.now = p;
       today.load();
+      void tags.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
       void this.load();
