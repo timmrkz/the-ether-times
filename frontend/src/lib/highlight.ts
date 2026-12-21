@@ -42,21 +42,24 @@ export function highlighter<T extends { text: string }>(name: string, at: (text:
 // rangesIn is the ranges of el's text that at names, across the text
 // nodes it is made of.
 function rangesIn(el: HTMLElement, at: (text: string) => [number, number][]): Range[] {
+  // Most cards have nothing to mark, and end here.
+  const spots = at(el.textContent ?? "");
+  if (spots.length === 0) return [];
   const nodes: Text[] = [];
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n as Text);
   const starts: number[] = [];
-  let text = "";
+  let length = 0;
   for (const n of nodes) {
-    starts.push(text.length);
-    text += n.data;
+    starts.push(length);
+    length += n.data.length;
   }
   const place = (at: number): [Text, number] => {
     let i = nodes.length - 1;
     while (i > 0 && starts[i] > at) i--;
     return [nodes[i], at - starts[i]];
   };
-  return at(text).map(([s, e]) => {
+  return spots.map(([s, e]) => {
     const r = document.createRange();
     r.setStart(...place(s));
     r.setEnd(...place(e));
