@@ -355,8 +355,9 @@ run in a container, the CI image, built from `docker/ci/Dockerfile`: Ubuntu
 24.04, the runners' own system, with every package the Go side compiles
 against, cmake and patchelf beside them, and Go, the version `go.mod`
 names. A second image of the same file adds the checkers,
-golangci-lint, zizmor and osv-scanner, each checked against its sha256,
-for the two jobs that run them, `build` and govulncheck's. A third adds
+golangci-lint and osv-scanner, each checked against its sha256, and
+zizmor, installed from `requirements.txt` with its hashes and tagged by
+that file too, for the two jobs that run them, `build` and govulncheck's. A third adds
 Chromium's headless shell, of the Playwright version
 `frontend/package-lock.json` pins, with the libraries and fonts it
 needs, for `walks`.
@@ -525,8 +526,8 @@ scan made once is out of date the week after.
   [2026-11-25-the-release-tool-keys-itself.md](decisions/2026-11-25-the-release-tool-keys-itself.md).
 - **The tools we build ourselves**, and the pins Dependabot cannot move,
   which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library, Node,
-  and the checkers CI runs by a pin of its own, golangci-lint, zizmor
-  and osv-scanner, and rcodesign, which signs every published
+  and the checkers CI runs by a pin of its own, golangci-lint and
+  osv-scanner, and rcodesign, which signs every published
   build and is pinned in `cmd/ethertimes-release/rcodesign.go` by its
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
@@ -553,7 +554,7 @@ scan made once is out of date the week after.
   November, which held every change to the image. The
   Python packages CI and make install are in `requirements.txt`, each
   with the hashes of its files, and Dependabot moves them: cmake, which builds
-  llama-server on a Mac. Homebrew installs only its newest
+  llama-server on a Mac, and zizmor, which `make lint` runs. Homebrew installs only its newest
   version, so those came from it as they were on the day, and now
   `scripts/build-tools.sh` puts them in an environment of their own.
 - **GitHub's own alerts**, switched on in the settings: Dependabot

@@ -244,7 +244,6 @@ func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 	}
 	for _, need := range []struct{ tool, where, version string }{
 		{"golangci-lint", "the Makefile", find(makefile, `(?m)^GOLANGCI_LINT_VERSION := (\S+)$`)},
-		{"zizmor", "the Makefile", find(makefile, `(?m)^ZIZMOR_VERSION := (\S+)$`)},
 		{"osv-scanner", "security.yml", find(security, `osv-scanner-(\d+\.\d+\.\d+)/osv-scanner`)},
 	} {
 		if got, ok := carries[need.tool]; !ok || got != need.version {
@@ -252,6 +251,71 @@ func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 				got = "none"
 			}
 			t.Errorf("%s needs %s %s, and the CI image carries %s", need.where, need.tool, need.version, got)
+		}
+	}
+}
+
+// A file of the checkout the CI image reads while it is built, like
+// requirements.txt, which zizmor is installed from, joins the sum the
+// checkers' image is tagged by and the sparse checkout of ci-image.yml.
+// Otherwise a zizmor Dependabot raises would find the old image under
+// the old tag, and make lint would refuse it for the version it lacks,
+// or the build would find no file to read at all.
+//
+// On the real disk: what is read is the repository's own CI image and
+// its workflow.
+func TestWhatTheCIImageReadsIsInItsTag(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	docker, err := os.ReadFile(filepath.Join(root, "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	for _, m := range regexp.MustCompile(`--mount=type=bind,(?:from=\S+,)?source=([^,\s]+)`).FindAllStringSubmatch(string(docker), -1) {
+		if !strings.Contains(m[0], "from=") {
+			reads = append(reads, m[1])
+		}
+	}
+	if !slices.Contains(reads, "requirements.txt") {
+		t.Fatalf("the CI image reads %v of the checkout, not requirements.txt, so this test reads it wrong", reads)
+	}
+	var image struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID   string `yaml:"id"`
+				Run  string `yaml:"run"`
+				With struct {
+					Sparse string `yaml:"sparse-checkout"`
+				} `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join(root, ".github", "workflows", "ci-image.yml"), &image)
+	var sparse []string
+	summed := ""
+	for _, job := range image.Jobs {
+		for _, s := range job.Steps {
+			sparse = append(sparse, strings.Fields(s.With.Sparse)...)
+			if s.ID != "tag" {
+				continue
+			}
+			for line := range strings.Lines(s.Run) {
+				if strings.HasPrefix(strings.TrimSpace(line), "checkers=") {
+					summed = line
+				}
+			}
+		}
+	}
+	if summed == "" {
+		t.Fatal("ci-image.yml's tag step sets no checkers= sum")
+	}
+	for _, f := range append(reads, "docker/ci/Dockerfile") {
+		if !slices.Contains(sparse, f) {
+			t.Errorf("the CI image reads %s, and ci-image.yml does not check it out", f)
+		}
+		if !slices.Contains(strings.Fields(summed), f) {
+			t.Errorf("the CI image reads %s, and the checkers' tag is not summed from it: %s", f, strings.TrimSpace(summed))
 		}
 	}
 }

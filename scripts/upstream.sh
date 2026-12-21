@@ -16,11 +16,11 @@
 # a release a week old, the week Dependabot waits, see
 # .github/dependabot.yml: a release hijacked is usually found and pulled
 # by then. Node is here too, since
-# Dependabot does not move it, and so are golangci-lint and zizmor,
-# which make lint runs, and osv-scanner, which security.yml runs:
-# Dependabot moves none of them. govulncheck is a tool of go.mod, which
-# Dependabot moves. The CI image carries
-# golangci-lint, zizmor and osv-scanner at these versions. rcodesign,
+# Dependabot does not move it, and so are golangci-lint, which make lint
+# runs, and osv-scanner, which security.yml runs: Dependabot moves
+# neither. govulncheck is a tool of go.mod and zizmor a package of
+# requirements.txt, which Dependabot moves. The CI image carries
+# golangci-lint and osv-scanner at these versions. rcodesign,
 # which signs every published build with the Developer ID, is pinned in
 # cmd/ethertimes-release/rcodesign.go by its SHA-256, which nothing else
 # watches either.
@@ -44,7 +44,6 @@ node=$(cat .node-version)
 sherpa=$(awk '/k2-fsa\/sherpa-onnx-go(\/v[0-9]+)? /{ print $2; exit }' go.mod | sed 's/^v//')
 made() { awk -v k="$1" '$1 == k && $2 == ":=" { print $3; exit }' Makefile; }
 golangci=$(made GOLANGCI_LINT_VERSION)
-zizmor=$(made ZIZMOR_VERSION)
 osv=$(sed -n 's/.*osv-scanner-\([0-9.]*\)\/osv-scanner$/\1/p' .github/workflows/security.yml | head -1)
 rcodesign=$(sed -n 's/^const rcodesignVersion = "\([0-9.]*\)"$/\1/p' cmd/ethertimes-release/rcodesign.go)
 
@@ -75,7 +74,6 @@ check sherpa "$sherpa" "$(newest https://github.com/k2-fsa/sherpa-onnx '^v[0-9]+
 # built on. A new major is a choice of its own, not a fix to catch up on.
 check node "$node" "$(newest https://github.com/nodejs/node "^v${node%%.*}\\.[0-9]+\\.[0-9]+\$" '^v')"
 check golangci-lint "$golangci" "$(newest https://github.com/golangci/golangci-lint '^v[0-9]+(\.[0-9]+)+$' '^v')"
-check zizmor "$zizmor" "$(newest https://github.com/zizmorcore/zizmor '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check osv-scanner "$osv" "$(newest https://github.com/google/osv-scanner '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check rcodesign "$rcodesign" "$(newest https://github.com/indygreg/apple-platform-rs '^apple-codesign/[0-9]+(\.[0-9]+)+$' '^apple-codesign.')"
 latest=$(newest https://github.com/ggml-org/llama.cpp '^b[0-9]+$' '^b')

@@ -563,26 +563,18 @@ $(GOLANGCI_LINT):
 			tar -xzf $$name.tar.gz) && mkdir -p $(@D) && mv $$tmp/$$name/golangci-lint $@; \
 		status=$$?; rm -rf $$tmp; exit $$status
 
-# zizmor's release lists no checksums, so each machine's archive is
-# checked against the sha256 pinned here, taken when the version was
-# raised. Fetched into the build folder like golangci-lint above.
-ZIZMOR_VERSION := 1.33.1
-ZIZMOR := $(or $(CITOOLS),$(STAMPS))/zizmor-$(ZIZMOR_VERSION)/zizmor
+# zizmor is a Python package of requirements.txt, pinned there with the
+# hashes of its files, so Dependabot raises it with cmake. Installed by
+# scripts/build-tools.sh into a folder of its own in the build folder,
+# named for its version, so a version raised installs anew. It needs a
+# Python of 3.11 or newer. CI takes it from its image, see above.
+ZIZMOR_VERSION := $(shell sed -n 's/^zizmor==\([0-9.]*\).*/\1/p' requirements.txt)
+ZIZMOR := $(or $(CITOOLS),$(STAMPS))/zizmor-$(ZIZMOR_VERSION)/bin/zizmor
 zizmor: $(ZIZMOR)
 $(ZIZMOR):
-	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "zizmor $(ZIZMOR_VERSION) is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; fi
-	@echo "Fetching zizmor $(ZIZMOR_VERSION)"
-	@case $$(uname -s)-$$(uname -m) in \
-		Darwin-arm64) target=aarch64-apple-darwin sum=68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011 ;; \
-		Linux-x86_64) target=x86_64-unknown-linux-gnu sum=3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 ;; \
-		Linux-aarch64) target=aarch64-unknown-linux-gnu sum=aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35 ;; \
-		*) echo "zizmor $(ZIZMOR_VERSION) has no sum pinned for $$(uname -sm)"; exit 1 ;; \
-	esac; \
-		tmp=$$(mktemp -d); \
-		(cd $$tmp && curl -sSfLO https://github.com/zizmorcore/zizmor/releases/download/v$(ZIZMOR_VERSION)/zizmor-$$target.tar.gz && \
-			echo "$$sum  zizmor-$$target.tar.gz" | shasum -a 256 -c - >/dev/null && \
-			tar -xzf zizmor-$$target.tar.gz) && mkdir -p $(@D) && mv $$tmp/zizmor $@; \
-		status=$$?; rm -rf $$tmp; exit $$status
+	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "zizmor $(ZIZMOR_VERSION) is not in the CI image, which installs what requirements.txt pins"; exit 1; fi
+	@echo "Installing zizmor $(ZIZMOR_VERSION)"
+	@sh scripts/build-tools.sh $(STAMPS)/zizmor-$(ZIZMOR_VERSION) zizmor
 
 check: has-go
 	@$(RELEASE) toolchain -all || true

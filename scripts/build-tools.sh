@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs what builds the llama-server we ship, cmake, at the version
 # requirements.txt pins with the hashes of its files, into a Python
-# environment of its own.
+# environment of its own. make lint asks it for zizmor by name the same
+# way, and so does the CI image.
 #
 #   sh scripts/build-tools.sh [DIR [PACKAGE...]]
 #   sh scripts/build-tools.sh --recipe
