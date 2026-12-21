@@ -31,14 +31,14 @@ import (
 // under internal/sources and a line here.
 func Readers(client *http.Client) Kinds {
 	return Kinds{
-		store.KindFeed: {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Page: feed.Page, Suggest: 2, Starting: found(store.KindFeed)},
+		store.KindFeed: {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Page: feed.Page, Suggest: 2, Starting: picked(store.KindFeed)},
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Recognise: forum.Recognise, Probe: forum.Probe, Page: forum.Page, Suggest: 1,
-			Starting: found(store.KindForum)},
+			Starting: picked(store.KindForum)},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page,
-			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: found(store.KindX)},
+			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: picked(store.KindX)},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Older: farcaster.Older, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,

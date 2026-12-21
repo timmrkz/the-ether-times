@@ -15,7 +15,8 @@ import (
 // Farcaster ethereum channel. The app adds them the first time it opens,
 // so its first collection reads something before Tim has added anything.
 // X accounts and searches cost money and are Tim's to choose, so none are
-// among them.
+// among them. The X accounts Tim took on 21 December 2026 are among the
+// starting sources of their kind, see Picked.
 var Starting = []store.Source{
 	{Kind: store.KindForum, Address: "https://ethresear.ch"},
 	{Kind: store.KindForum, Address: "https://ethereum-magicians.org"},

@@ -11,12 +11,12 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Each source found is written as Sources would write it when typed: an
+// Each source picked is written as Sources would write it when typed: an
 // X account as its kind's Recognise gives it, a feed or forum as the link
 // Sources then asks, and none is listed twice.
-func TestTheFoundSourcesAreWrittenAsSourcesWouldAddThem(t *testing.T) {
+func TestThePickedSourcesAreWrittenAsSourcesWouldAddThem(t *testing.T) {
 	seen := map[string]bool{}
-	for _, src := range Found {
+	for _, src := range Picked {
 		key := string(src.Kind) + " " + strings.ToLower(src.Address)
 		if seen[key] {
 			t.Errorf("%s is listed twice", src.Address)
@@ -37,14 +37,14 @@ func TestTheFoundSourcesAreWrittenAsSourcesWouldAddThem(t *testing.T) {
 	}
 }
 
-// The sources found are added to a folder that has none of them, once,
+// The sources picked are added to a folder that has none of them, once,
 // and one Tim removed stays removed.
-func TestTheFoundSourcesAreAddedOnceAndStayRemoved(t *testing.T) {
+func TestThePickedSourcesAreAddedOnceAndStayRemoved(t *testing.T) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone := Found[0]
+	gone := Picked[0]
 	err = st.Update(func(d *store.Data) error {
 		d.Started = true
 		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: gone.Kind, Address: gone.Address, State: store.Removed})
@@ -60,7 +60,7 @@ func TestTheFoundSourcesAreAddedOnceAndStayRemoved(t *testing.T) {
 		}
 	}
 	st.Read(func(d *store.Data) {
-		for _, src := range Found {
+		for _, src := range Picked {
 			n := 0
 			for _, s := range d.Sources {
 				if s.Kind != src.Kind || s.Address != src.Address {
