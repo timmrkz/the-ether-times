@@ -218,9 +218,11 @@ func (st *state) search(a *Archive) int {
 	if a.Len() == 0 {
 		return 0
 	}
-	skip := func(p Page) bool { return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(p.Link, p) }
 	n := 0
 	give := func(query string, questions []int) {
+		skip := func(p Page) bool {
+			return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
+		}
 		for _, p := range a.Search(query, archivePerQuestion, skip) {
 			if _, ok := st.items[p.Link]; !ok {
 				st.items[p.Link] = p
@@ -352,19 +354,33 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 	return out
 }
 
-// aboutStory says the page is about the story: its title, its link or
-// its text names the story's subject, or what a question of the note
-// still open asks about. The pages the story, its items or its note lead
-// to are about it whatever they name, and every page is about a story
-// with no subject.
-func (st *state) aboutStory(link string, page Page) bool {
-	if st.subject.none() || st.given[link] || st.near[link] {
+// aboutStory says the page of lead is about the story: its title, its
+// link or its text names the story's subject, or what a question of the
+// note still open asks about. One read for a question of the note that
+// names no subject counts too, since nothing says what it is about. The
+// pages the story, its items or its note lead to are about it whatever
+// they name, see cited, and every page is about a story with no subject.
+func (st *state) aboutStory(lead store.Lead, page Page) bool {
+	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.cited(lead) {
 		return true
 	}
-	text := page.Title + " " + link + " " + page.Text
+	text := page.Title + " " + lead.Link + " " + page.Text
 	return st.subject.in(text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
-		return q.Note && q.State == store.QuestionOpen && slices.ContainsFunc(q.Subject, func(term string) bool { return mentions(text, term) })
+		if !q.Note || q.State != store.QuestionOpen {
+			return false
+		}
+		return len(q.Subject) == 0 && slices.Contains(lead.For, q.ID) || slices.ContainsFunc(q.Subject, func(term string) bool { return mentions(text, term) })
 	})
+}
+
+// cited says an item's own page links to the lead and it is at the
+// source, a repository, a specification, a forum or a dashboard: a
+// source rarely names the story told of it. Its links to other news are
+// what the site wants read next. The links of a finding's dashboard are
+// the other rows of its lists, and cite nothing.
+func (st *state) cited(lead store.Lead) bool {
+	near := closeness(KindOf(lead.Link))
+	return st.own[lead.From] && !st.findings[lead.From] && (near == 4 || near == 5)
 }
 
 // names says text names term: the term's words stand in text as whole

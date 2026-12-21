@@ -387,12 +387,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			findings = findingsOf(s, items)
 		}
 		if Hack(s, items) {
-			chains = HackedOn(s, items)
-			for _, c := range ChainsNamed(ResearchFile(s.Found())) {
-				if !slices.ContainsFunc(chains, func(o string) bool { return strings.EqualFold(o, c) }) {
-					chains = append(chains, c)
-				}
-			}
+			chains = hackOn(s, items)
 			user.WriteString(hackRule(chains))
 		}
 	}

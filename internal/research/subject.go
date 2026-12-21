@@ -74,10 +74,14 @@ func namesOf(headline, text string, finding bool) []string {
 	named := properNames(text + "\n" + headline)
 	fields := strings.Fields(headline)
 	// The first word has its capital either way: it is a name when the
-	// items never write it small.
+	// items never write it small, but a guess, so never the only one.
+	guess := ""
 	if i := slices.IndexFunc(fields, func(w string) bool { return bareWord(w) != "" }); i >= 0 {
 		first := bareWord(fields[i])
 		if r, _ := utf8.DecodeRuneInString(first); unicode.IsUpper(r) && !small(text)[strings.ToLower(first)] {
+			if !named[first] {
+				guess = first
+			}
 			named[first] = true
 		}
 	}
@@ -116,6 +120,9 @@ func namesOf(headline, text string, finding bool) []string {
 		}
 	}
 	end()
+	if len(out) == 1 && out[0] == guess {
+		return nil
+	}
 	// What a finding counts, weekly transactions, is counted of every
 	// chain, so it is no topic.
 	if len(out) > 0 && !finding {

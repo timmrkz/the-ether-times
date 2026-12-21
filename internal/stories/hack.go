@@ -14,31 +14,32 @@ import (
 // fact, as Tim put it on 20 December 2026: the app had taken a flaw in
 // Black Check's contract into the brief by itself, and neither its item,
 // the 13 pages research read nor any of its four drafts named a chain.
-// So research asks for the chain where the items name none, see
-// HackQuestion, a draft that leaves out a chain its sources name is
+// So research asks for the chain where the items tie none to the hack,
+// see HackQuestion, a draft that leaves out a chain its sources name is
 // asked for again, see round, and the app takes no hack into the brief
 // whose chain nothing names, see ToTakeIn. All of it is told in Go, from
 // the words of the items, so it costs the model nothing.
 
-// HackQuestion is what research asks of a hack whose items name no
-// chain, beside the questions of Settings. Only a fact that names a
+// HackQuestion is what research asks of a hack whose items tie no
+// chain to it, see HackedOn, beside the questions of Settings. Only a fact that names a
 // chain answers it.
 const HackQuestion = "On which chain did the hack happen?"
 
 // loss is what news of a hack says happened, and onchain what it
-// happened to, so a break-in at a company or a phone is no hack here:
-// it happened on no chain.
+// happened to, so a break-in at a company or a phone is no hack here: it
+// happened on no chain. inTitle are the words that say so too in a title
+// that tells of a hack, and say little in any other text. Hackers and theft
+// are no loss: they stand in news of arrests and yearly sums, which
+// happened on no one chain.
 var (
-	loss    = regexp.MustCompile(`(?i)\b(hacks?|hacked|exploit(s|ed)?|drain(s|ed)?|attackers?|stole|stolen|heist)\b`)
+	loss    = regexp.MustCompile(`(?i)\b(hacks?|hacked|exploit(s|ed|ers?|ing)?|drain(s|ed|ing)?|attackers?|stole|stolen|heist)\b`)
 	onchain = regexp.MustCompile(`(?i)\b((smart )?contracts?|pools?|bridges?|vaults?|mint(s|ed)?|liquidity|on-?chain|nfts?|flash loans?)\b`)
+	inTitle = regexp.MustCompile(`(?i)\b(protocols?|defi)\b`)
 )
 
-// A story is of a hack when a title of it says so and its text names
-// what was hit hackNamed times, or when its text speaks of one, lossSaid
-// times and once in lossOf words, and names what was hit hackSpoken times.
-// Of the 2,379 stories of 11 to 21 December 2026 these find 37, all but a
-// few of them hacks, and Black Check by its text alone, since its
-// headline says only that a flaw mints tokens.
+// A story is of a hack when its headline says so and names what was hit,
+// or its text does hackNamed times, or when its text speaks of one, lossSaid times
+// and once in lossOf words, and names what was hit hackSpoken times.
 const (
 	hackNamed  = 2
 	hackSpoken = 5
@@ -47,23 +48,23 @@ const (
 )
 
 // Hack says s is news of a hack on a chain: a contract, a pool or a
-// bridge drained. DefiLlama's list of hacks says so itself, in the title
-// of its items.
+// bridge drained. It reads the item that heads the story alone: one of
+// many that recalls an old hack makes a whale's liquidation none.
+// DefiLlama's list of hacks says so itself, in the title of its items.
 func Hack(s store.Story, items map[string]store.Item) bool {
-	titles, text := s.Headline, ""
-	for _, id := range s.Items {
-		it, ok := items[id]
-		if !ok || it.Code || it.Kind == "finding" {
-			continue
-		}
-		if listed(it) {
-			return true
-		}
-		titles += "\n" + it.Title
-		text += "\n" + textOf(it)
+	if len(s.Items) == 0 {
+		return false
 	}
+	it, ok := items[s.Items[0]]
+	if !ok || it.Code || it.Kind == "finding" {
+		return false
+	}
+	if listed(it) {
+		return true
+	}
+	title, text := Headline(it), textOf(it)
 	said, hit := len(loss.FindAllString(text, -1)), len(onchain.FindAllString(text, -1))
-	return hit >= hackNamed && loss.MatchString(titles) ||
+	return loss.MatchString(title) && (onchain.MatchString(title) || hit+len(inTitle.FindAllString(title, -1)) >= hackNamed) ||
 		hit >= hackSpoken && said >= lossSaid && said*lossOf >= len(strings.Fields(text))
 }
 
@@ -81,11 +82,12 @@ const (
 )
 
 // onChain is a chain named as the place something is: on Base, a Solana
-// pool. The Ethereum Foundation and a price of Ethereum name none.
+// pool, the Ethereum-based Panoptic. The Ethereum Foundation and a price
+// of Ethereum name none.
 var onChain = func() *regexp.Regexp {
 	name := `((?i:` + plainChains + `)|` + wordChains + `)`
 	return regexp.MustCompile(`\b(?i:on|across|between) (?:(?i:the|both) )?` + name + `\b|\b` + name +
-		`(?:['’]s|-based)? (?i:chain|mainnet|network|blockchain|bridge|contracts?|pools?|protocol|tokens?|wallets?|nfts?|amm|l2|defi|dex)\b`)
+		`(?:-based\b|(?:['’]s|-based)? (?i:chain|mainnet|network|blockchain|bridge|contracts?|pools?|protocol|tokens?|wallets?|nfts?|amm|l2|defi|dex)\b)`)
 }()
 
 // ChainsNamed is the chains text names as the place something is, in
@@ -101,34 +103,85 @@ func ChainsNamed(text string) []string {
 	return out
 }
 
-// HackedOn is the chains the items of s name. A hack DefiLlama lists
-// names its own at the end of its title, one of a small chain too.
+// HackedOn is the chains the items of s say the hack happened on: those
+// DefiLlama lists it on, a small chain the app knows no name of too, or
+// those the item that heads it names in its title or in a sentence that
+// tells of the loss. A chain named anywhere else is only mentioned: an
+// item on Binance's loss of October recalled BNB Chain's of 2022. nil
+// when none says it.
 func HackedOn(s store.Story, items map[string]store.Item) []string {
-	var text strings.Builder
+	if len(s.Items) == 0 {
+		return nil
+	}
+	first := items[s.Items[0]]
+	head := textOf(first)
 	for _, id := range s.Items {
-		it := items[id]
-		if listed(it) {
-			if i := strings.LastIndex(it.Title, " on "); i >= 0 {
-				return strings.Split(it.Title[i+len(" on "):], " and ")
-			}
+		what, on, ok := listedOn(items[id])
+		// Another hack than the story's may have been joined to it.
+		if ok && strings.Contains(head, what) {
+			return on
 		}
-		text.WriteString(textOf(it) + "\n")
-		for _, l := range it.Linked {
-			text.WriteString(l.Title + "\n" + l.Text + "\n")
+	}
+	var told strings.Builder
+	for sentence := range strings.SplitSeq(sentenceEnd.ReplaceAllString(first.Title+"\n"+first.Text, "\n"), "\n") {
+		if loss.MatchString(sentence) {
+			told.WriteString(sentence + "\n")
+		}
+	}
+	return ChainsNamed(told.String())
+}
+
+// sentenceEnd is where one sentence ends and the next begins.
+var sentenceEnd = regexp.MustCompile(`[.!?]["”’)]*\s+`)
+
+// listedOn is the first word of what was hacked and the chains of a hack
+// DefiLlama lists, which its title ends on.
+func listedOn(it store.Item) (what string, on []string, ok bool) {
+	i := strings.LastIndex(it.Title, " on ")
+	if !listed(it) || i < 0 {
+		return "", nil, false
+	}
+	return strings.Fields(it.Title)[0], strings.Split(it.Title[i+len(" on "):], " and "), true
+}
+
+// FoundOn is the chains research found the hack happened on, in the facts
+// that answer HackQuestion once it is answered.
+func FoundOn(res *store.Research) []string {
+	if res == nil {
+		return nil
+	}
+	var text strings.Builder
+	for _, q := range res.Questions {
+		if q.Text != HackQuestion || q.State != store.QuestionAnswered {
+			continue
+		}
+		for _, f := range res.Facts {
+			if slices.Contains(q.Answer, f.ID) {
+				text.WriteString(f.Words() + "\n")
+			}
 		}
 	}
 	return ChainsNamed(text.String())
 }
 
+// hackOn is the chains the sources of the hack s say it happened on, its
+// items' or else those research found.
+func hackOn(s store.Story, items map[string]store.Item) []string {
+	if on := HackedOn(s, items); len(on) > 0 {
+		return on
+	}
+	return FoundOn(s.Found())
+}
+
 // hackText is what the drafting and the fact check of a hack read after
-// its sources: the chains its items name, which the facts research kept
+// its sources: the chains it happened on, which the facts research kept
 // may leave out. "" for any other story.
 func hackText(s store.Story, items map[string]store.Item) string {
 	if !Hack(s, items) {
 		return ""
 	}
-	if on := HackedOn(s, items); len(on) > 0 {
-		return "\nThe chains the items of this hack name: " + cut(strings.Join(on, ", "), chainsMost) + ".\n"
+	if on := hackOn(s, items); len(on) > 0 {
+		return "\nThe sources say this hack happened on: " + cut(strings.Join(on, ", "), chainsMost) + ".\n"
 	}
 	return ""
 }
@@ -136,32 +189,41 @@ func hackText(s store.Story, items map[string]store.Item) string {
 // chainsMost is how long the list of a hack's chains may be, in letters.
 const chainsMost = 200
 
-// hackRule is what the drafting of a hack is told, after its sources,
-// which name the chains on: that every draft says which one it happened
-// on, or, where none is named, that no draft guesses one.
+// hackRule is what the drafting of a hack is told, after its sources:
+// that every draft says on which chain it happened, on, or, where no
+// source ties a chain to it, that no draft guesses one.
 func hackRule(on []string) string {
 	if len(on) == 0 {
-		return "\nThis is news of a hack, and no source says on which chain it happened. Never name one as if it were known.\n"
+		return "\nThis is news of a hack. Say on which chain it happened only where a source says this hack happened there. A chain a source only mentions is not it, and where none says it, name none.\n"
 	}
-	return "\nThis is news of a hack. Every draft says on which chain it happened, by name, in its headline or its blurb, as the sources state it. " +
-		"Where they name several chains, it is the one the money was taken on, never one they only mention.\n"
+	return "\nThis is news of a hack. Every draft says on which chain it happened, by name, in its headline or its blurb, as the sources state it.\n"
 }
 
 // chainMissing is what an ask again adds when a draft of a hack named
 // none of the chains on.
 func chainMissing(on []string) string {
-	return "\n\nA draft you wrote does not say on which chain the hack happened. Every draft says it. The sources name " + cut(strings.Join(on, ", "), chainsMost) + "."
+	return "\n\nA draft you wrote does not say on which chain the hack happened. Every draft says it. The sources say " + cut(strings.Join(on, ", "), chainsMost) + "."
 }
 
-// saysWhere says d names the chain its hack happened on, one of on in
-// the sources' words, or a chain in words of its own, BNB Chain for
-// their BSC. Whether it is the right one is the fact check's to say. A
-// story that is no hack, or whose chain nothing names, has no on, and
-// every draft passes.
+// aliases are the names one chain has, in small letters.
+var aliases = [][]string{{"bnb chain", "bnb smart chain", "bsc", "bnb", "binance"}, {"optimism", "op mainnet"}, {"arbitrum one", "arbitrum"}}
+
+// saysWhere says d names one of on, the chains its hack happened on, by
+// any of its names. A story that is no hack, or whose chain no source
+// says, has no on, and every draft passes.
 func saysWhere(d store.Draft, on []string) bool {
 	text := d.Headline + "\n" + d.Blurb
-	return len(on) == 0 || len(ChainsNamed(text)) > 0 ||
-		slices.ContainsFunc(on, func(c string) bool { return holdsWord(text, c) })
+	return len(on) == 0 || slices.ContainsFunc(on, func(c string) bool {
+		if holdsWord(text, c) {
+			return true
+		}
+		low := strings.ToLower(c)
+		if i := slices.IndexFunc(aliases, func(names []string) bool { return slices.Contains(names, low) }); i >= 0 {
+			return slices.ContainsFunc(aliases[i], func(n string) bool { return holdsWord(strings.ToLower(text), n) })
+		}
+		// Written small by a post, on ethereum, and large by the draft.
+		return c == low && holdsWord(strings.ToLower(text), c)
+	})
 }
 
 // holdsWord says word stands in text by itself, with its own capitals.
@@ -183,8 +245,13 @@ func holdsWord(text, word string) bool {
 
 func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// chainlessHack says s is a hack no source of it, its items or what
-// research found, names the chain of.
+// chainlessHack says s is a hack of which nothing names a chain as a
+// place, no item of it and nothing research found. It asks less than
+// hackOn: a chain only mentioned is enough for the app to take the hack
+// in, and its research then asks which it was.
 func chainlessHack(s store.Story, items map[string]store.Item) bool {
-	return Hack(s, items) && len(HackedOn(s, items)) == 0 && len(ChainsNamed(ResearchFile(s.Found()))) == 0
+	if !Hack(s, items) || len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
+		return false
+	}
+	return !slices.ContainsFunc(s.Items, func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
 }

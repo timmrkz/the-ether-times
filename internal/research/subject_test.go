@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +44,8 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 		{headline: "Weekly transactions on Ink up 30 % in a week",
 			text: "The weekly transactions on Ink rose. No other weekly transactions did.", finding: true, want: []string{"Ink"}},
 		{headline: "UK stablecoin rules cap issuance", text: "The stablecoin rules of the UK are out.", want: nil},
+		// A first word is a guess, so it is never the only name.
+		{headline: "Paying the validators costs more than it brings", text: "The validators are paid more.", want: nil},
 		{headline: "", text: "", want: nil},
 	} {
 		if got := subjectOf(c.headline, c.text, c.finding); !slices.Equal(got.names, c.want) || got.none() != (c.want == nil) {
@@ -56,6 +59,17 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 // the links the model was given.
 func about(t *testing.T, s store.Story, items []store.Item, read pages, split func(string) string) (store.Research, []string) {
 	t.Helper()
+	return aboutLinks(t, s, items, read, split, 4)
+}
+
+// aboutLinks is about with the model picking the first links of every
+// page.
+func aboutLinks(t *testing.T, s store.Story, items []store.Item, read pages, split func(string) string, links int) (store.Research, []string) {
+	t.Helper()
+	var picked []string
+	for n := range links {
+		picked = append(picked, fmt.Sprintf(`{"n":%d,"for":[1]}`, n+1))
+	}
 	var given []string
 	m := &model{narrow: keepAll, plan: noPlan, split: split, note: func(user string) string {
 		_, rest, _ := strings.Cut(user, "\nPage: ")
@@ -63,7 +77,7 @@ func about(t *testing.T, s store.Story, items []store.Item, read pages, split fu
 		given = append(given, link)
 		_, text, _ := strings.Cut(user, "Text:\n")
 		text, _, _ = strings.Cut(text, "\n")
-		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[{"n":1,"for":[1]},{"n":2,"for":[1]},{"n":3,"for":[1]},{"n":4,"for":[1]}],"note":"a page"}`
+		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[` + strings.Join(picked, ",") + `],"note":"a page"}`
 	}}
 	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}}
 	res, _, err := run.Research(context.Background(), s, items)
@@ -79,7 +93,7 @@ func kleros() (store.Story, []store.Item) {
 	return store.Story{ID: "s", Items: []string{"a"}, Headline: "Kleros to put half its work into AI"}, []store.Item{it}
 }
 
-// A page that names nothing the story is about is dead before the model
+// A page that names nothing the story is about is left out before the model
 // reads it: none of its facts can reach a draft, and none of its links
 // is followed. Research read 16 pages of other AI news for one story of
 // Kleros, and its drafts told them.
@@ -103,11 +117,109 @@ func TestAPageAboutOtherNewsIsNeverNoted(t *testing.T) {
 		t.Errorf("facts %+v, want one of each page about Kleros and none of Coinbase", res.Facts)
 	}
 	i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://news.example/coinbase" })
-	if i < 0 || !res.Trail[i].Dead || res.Trail[i].Note == "" {
-		t.Errorf("trail %+v, want the page on it, dead with why", res.Trail)
+	if i < 0 || !res.Trail[i].Other || res.Trail[i].Dead || res.Trail[i].Note == "" {
+		t.Errorf("trail %+v, want the page on it, left out with why", res.Trail)
 	}
 	if slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://news.example/more" }) {
 		t.Error("a link of a page about other news was followed")
+	}
+}
+
+// Pages left out as other news say nothing of the question they were
+// read for, nor of their site: two dead pages close a question, and two
+// turns that add nothing end a run.
+func TestPagesOfOtherNewsCloseNoQuestion(t *testing.T) {
+	t.Parallel()
+	s, items := kleros()
+	read := pages{"https://news.example/kleros": {Text: "The cooperative of Kleros voted to put half its work into AI."}}
+	first := read["https://news.example/kleros"]
+	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		first.Links = append(first.Links, "https://news.example/"+n)
+		read["https://news.example/"+n] = Page{Text: "Coinbase lets agent " + n + " trade."}
+	}
+	first.Links = append(first.Links, "https://news.example/court")
+	read["https://news.example/kleros"] = first
+	read["https://news.example/court"] = Page{Text: "A juror of Kleros earns PNK for a ruling."}
+	res, given := aboutLinks(t, s, items, read, nil, 9)
+	if !slices.Contains(given, "https://news.example/court") {
+		t.Errorf("the model read %q, want the page about Kleros after two turns of other news", given)
+	}
+	other := 0
+	for _, r := range res.Trail {
+		if r.Other {
+			other++
+		}
+	}
+	if other != 8 {
+		t.Errorf("%d pages left out, want 8", other)
+	}
+	for _, q := range res.Questions {
+		if q.Dead != 0 {
+			t.Errorf("%q counts %d dead pages, want none", q.Text, q.Dead)
+		}
+	}
+}
+
+// A question of the note that names no subject says not what it is
+// about, so the pages read for it are kept.
+func TestANoteQuestionWithNoSubjectKeepsItsPages(t *testing.T) {
+	t.Parallel()
+	s, items := kleros()
+	st := newState(&store.Research{Questions: []store.Question{
+		{ID: 1, Text: "How do others do it?", Note: true, State: store.QuestionOpen},
+		{ID: 2, Text: "And before?", Note: true, State: store.QuestionAside},
+		{ID: 3, Text: "Compared to what?", State: store.QuestionOpen},
+	}}, s, items, []string{"Compared to what?"})
+	page := Page{Text: "Coinbase lets AI agents trade."}
+	for _, c := range []struct {
+		asked []int
+		want  bool
+	}{{[]int{1}, true}, {[]int{2}, false}, {[]int{3}, false}, {nil, false}} {
+		if got := st.aboutStory(store.Lead{Link: "https://news.example/coinbase", For: c.asked}, page); got != c.want {
+			t.Errorf("a page read for %v is the story's: %v, want %v", c.asked, got, c.want)
+		}
+	}
+	// So the archive may give one for that question.
+	for _, l := range slices.Clone(st.res.Frontier) {
+		st.drop(l.Link)
+	}
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://news.example/aragon", Title: "How others do it", Text: "Aragon settles disputes in a court."}})), nil)
+	if n := st.search(a); n != 1 {
+		t.Errorf("%d leads from the archive for the note's question, want 1", n)
+	}
+}
+
+// What an item's own page cites at the source is read whatever it names,
+// and what it links to at a news site is not, nor are the other rows of
+// a finding's dashboard.
+func TestWhatTheStorysPageCitesIsRead(t *testing.T) {
+	t.Parallel()
+	s, items := kleros()
+	finding := store.Item{ID: "f", Kind: "finding", URL: "https://defillama.com/protocol/kleros", Title: "Kleros up 30 %"}
+	s.Items = append(s.Items, "f")
+	st := newState(&store.Research{}, s, append(items, finding), nil)
+	for _, c := range []struct {
+		from, link string
+		want       bool
+	}{
+		{"https://news.example/kleros", "https://github.com/court/contracts", true},
+		{"https://news.example/kleros", "https://eips.ethereum.org/EIPS/eip-7702", true},
+		{"https://news.example/kleros", "https://news.example/coinbase", false},
+		{"https://news.example/other", "https://github.com/court/contracts", false},
+		{"https://defillama.com/protocol/kleros", "https://defillama.com/protocol/aero", false},
+	} {
+		if got := st.aboutStory(store.Lead{Link: c.link, From: c.from}, Page{Text: "A contract."}); got != c.want {
+			t.Errorf("%s linked from %s is the story's: %v, want %v", c.link, c.from, got, c.want)
+		}
+	}
+	// What the dashboard's own numbers say behind a finding.
+	st.given["https://api.defillama.com/overview/dexs"] = true
+	if !st.aboutStory(store.Lead{Link: "https://api.defillama.com/overview/dexs"}, Page{Text: "Fees rose 141 %."}) {
+		t.Error("the numbers behind the finding are other news")
+	}
+	// The story's own pages, whatever they say.
+	if !st.aboutStory(store.Lead{Link: "https://news.example/kleros"}, Page{Text: "Sign in to read."}) {
+		t.Error("the story's own page is other news")
 	}
 }
 
@@ -200,4 +312,19 @@ func TestResearchOfAHackAsksForItsChain(t *testing.T) {
 	if q := hack("The attacker emptied the contract on Ethereum and its pool.", "The contract has no administrator."); q.Text != "" {
 		t.Errorf("%+v, want no question, the item names the chain", q)
 	}
+}
+
+// A headline and an item are anyone's words: whatever they are, no name
+// found in them is empty, which every page would hold.
+func FuzzSubject(f *testing.F) {
+	f.Add("57.76%: Kleros to put half its work into AI from 2027", "The vote of Kleros passed.", false)
+	f.Add("bopAMM up 289 % in a week", "Volume of bopAMM rose.", true)
+	f.Add("Sky\u2019s vault lost $2.66B", "\xff\u0130 -- \u2019", false)
+	f.Fuzz(func(t *testing.T, headline, text string, finding bool) {
+		s := subjectOf(headline, text, finding)
+		if slices.Contains(s.names, "") || slices.Contains(s.beside, "") {
+			t.Errorf("%q is about nothing named, %q beside %q", headline, s.names, s.beside)
+		}
+		s.in(text)
+	})
 }
