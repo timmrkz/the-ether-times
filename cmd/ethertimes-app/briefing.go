@@ -93,6 +93,11 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// leaves the story to this Draft while it runs, see redrafts.
 	ctx, done := s.redrafts.begin(brief, id, workAs{})
 	defer done()
+	// The user waits on the Draft they pressed, so research's asks wait
+	// while it runs, see engine.Machine.HoldBehind.
+	if s.holdBehind != nil {
+		defer s.holdBehind()()
+	}
 	if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
 	}

@@ -43,9 +43,10 @@ type Map struct {
 	// Series is what a site of prices keeps of each place, by its key:
 	// an asset's daily closes since it was listed, grown by the days it
 	// lacks at each collection, and by "hours:" and its key its hourly
-	// closes of the last year, where the exchange gives them. See the
-	// decision record
-	// 2026-12-18-prices-read-from-exchanges.md.
+	// closes of the last year, where the exchange gives them. The gaps
+	// between exchanges keep by "hours:", the product and the exchange's
+	// address each exchange's hourly closes of 30 days. See the decision
+	// record 2026-12-18-prices-read-from-exchanges.md.
 	Series map[string]Series `json:"series,omitempty"`
 	// Ranges is, for a site of prices that keeps only an exchange's
 	// recent hours, the lowest and highest each place traded at since

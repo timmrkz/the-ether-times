@@ -956,3 +956,33 @@ also get an issue for stablecoin DPEGs".
 - A coin is one story on every exchange, `price:usdt-usd`, and no gap.
 - Dropped: (1), which never says off, (2), no exchange, (4), a bar
   that fits no coin, and (5), two pegs at once.
+
+## Later: the gaps keep their hours
+
+Built on 21 December 2026, after the batching rule of the maintenance
+skill.
+
+- Each Collect asked every exchange for all 720 hours of each asset
+  again, three calls to Coinbase an asset and one each to Kraken and
+  Binance, and USDT's three. Now the gaps' map keeps each exchange's
+  hours of each asset it compared, `store.Map.Series` under
+  `hours:<product> <exchange>`, `keptCloses` in `venues.go`, and asks
+  only those after the last kept: one call to Coinbase, Kraken by
+  `since`, Binance from its start. A Collect in the same hour asks
+  none.
+- The hours are its own, not the exchanges' sites': those fill an
+  hour with no trade with the close before, which a gap must not
+  compare, and no reader reads another's map. An hour with no trade is
+  kept as 0. The window stays the 720 hours before the open one, so a
+  gap's rarity still counts 30 days.
+- What is kept is the hours of the exchanges asked this time. One
+  whose call for an asset's hours failed keeps those it had for the
+  next. One not asked, since it no longer lists the asset or trades too
+  little of it, or an asset no longer traded enough on two, is dropped,
+  and read whole if it comes back.
+- The last hour kept is not asked again. Only closed hours are kept,
+  those before the open one, and asking it again would make every
+  Collect in the same hour ask all the calls it saves.
+- Kraken's second between calls still sets the read, one call an
+  asset, so the gaps take as long alone. The calls to Coinbase, a
+  third, leave its pace to Coinbase's own site read beside them.

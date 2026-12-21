@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -842,6 +843,70 @@ func TestDraftSaysHowFarItHasCome(t *testing.T) {
 	}
 }
 
+// Research's asks of the language model give way, and the asks of a
+// Collect's judging and of a pressed Draft go while research is held
+// back, so the user never waits behind research, see
+// engine.Machine.HoldBehind.
+func TestOnlyResearchGivesWayToTheModel(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	var held atomic.Int32
+	hold := func() func() {
+		held.Add(1)
+		var once sync.Once
+		return func() { once.Do(func() { held.Add(-1) }) }
+	}
+	s.holdBehind = hold
+	s.collecting.ahead = hold
+	// phase is what the test runs: the Collect, the research of a story
+	// taken in, or a pressed Draft.
+	var phase atomic.Value
+	type asked struct {
+		phase        string
+		behind, held bool
+	}
+	var mu sync.Mutex
+	var asks []asked
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		mu.Lock()
+		asks = append(asks, asked{phase.Load().(string), engine.IsBehind(ctx), held.Load() > 0})
+		mu.Unlock()
+		return standInModel(ctx, a)
+	}
+	phase.Store("collect")
+	s.Collect()
+	if end := ended(t, s, idle); end.Last == nil || end.Last.Error != "" {
+		t.Fatalf("ended %+v", end.Last)
+	}
+	phase.Store("research")
+	in := mustToday(t, s).LeftOut[0].ID
+	if _, err := s.TakeIn(in); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	phase.Store("draft")
+	if _, err := s.Redraft(in, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := held.Load(); n != 0 {
+		t.Errorf("%d holds are left once the work is done, want none", n)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	seen := map[string]int{}
+	for _, a := range asks {
+		seen[a.phase]++
+		want := asked{a.phase, a.phase == "research", a.phase != "research"}
+		if a != want {
+			t.Errorf("an ask of the %s was %+v, want %+v", a.phase, a, want)
+		}
+	}
+	for _, p := range []string{"collect", "research", "draft"} {
+		if seen[p] == 0 {
+			t.Errorf("the %s asked the model nothing, asks %+v", p, asks)
+		}
+	}
+}
+
 // Research searches the items of every brief the app keeps, each link
 // as the newest brief kept it.
 func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
@@ -861,7 +926,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, err := s.archive(nil)
+	_, a, err := s.shelf.For(s.store.data, s.current())
 	if err != nil {
 		t.Fatal(err)
 	}
