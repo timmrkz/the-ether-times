@@ -22,11 +22,14 @@ type Network interface {
 	// Fits says whether text is one post as it is, and Fit cuts text to
 	// one post: short, as every post may be, or long, as the account may
 	// post when the network takes it, X Premium's or any account's long
-	// cast on Farcaster. A long post refused is posted again short. Fit
-	// also takes out what the network refuses in a post, X a second
-	// cashtag, and gives a text it gave before back as it is.
+	// cast on Farcaster. A long post refused is posted again short.
 	Fits(text string, long bool) bool
 	Fit(text string, long bool) string
+	// Takes says why the network refuses text whatever its length, nil
+	// when it takes it: X a second cashtag. The app never changes the
+	// words for it, as the user asked on 21 December 2026. It publishes
+	// nothing until they did, see threadsOf.
+	Takes(text string) error
 	// Cost is what posting text costs, and FindCost the most looking a
 	// post up costs, in millionths of a dollar.
 	Cost(text string) int64
@@ -122,7 +125,10 @@ func (p *Publisher) PostOnly(id, want string) (store.Brief, error) {
 	if want != "" && Version(post) != want {
 		return b, ErrChanged
 	}
-	threads := p.threadsOf(out)
+	threads, err := p.threadsOf(out)
+	if err != nil {
+		return b, err
+	}
 	if len(threads) == 0 {
 		return b, ErrNoNetwork
 	}
@@ -149,10 +155,11 @@ func spent(n Network) error {
 // threadsOf is the brief out as a thread on each network the app is
 // signed in to, every post fitted to it: long, as the user's account
 // pays for, X Premium since 19 December 2026, and short beside it, for
-// when the network refuses the long one.
-func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
+// when the network refuses the long one. A post a network does not take,
+// see Network.Takes, is an error, before anything goes out.
+func (p *Publisher) threadsOf(out brief.Brief) ([]store.Thread, error) {
 	if p.Networks == nil {
-		return nil
+		return nil, nil
 	}
 	var threads []store.Thread
 	for _, n := range p.Networks() {
@@ -163,6 +170,9 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 		}
 		t := store.Thread{Network: n.Name()}
 		for j, text := range long {
+			if err := n.Takes(text); err != nil {
+				return nil, err
+			}
 			post := store.ThreadPost{Text: n.Fit(text, true)}
 			if cut := n.Fit(short[j], false); cut != post.Text {
 				post.Short = cut
@@ -171,7 +181,7 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 		}
 		threads = append(threads, t)
 	}
-	return threads
+	return threads, nil
 }
 
 // Share posts the threads of the brief id, once the newsletter service
@@ -245,9 +255,7 @@ func (p *Publisher) failed(id string, i int, err error) error {
 // thread posts what is left of the thread i of the brief id on n. Once
 // n refuses a post as too long, it and the posts after it are posted
 // short, each Short written over its Text first, so the thread keeps
-// what was posted. Every post is fitted anew before it is made, after
-// it was looked for as it was asked, so a thread n stopped for a rule
-// the app has learnt since goes out by Post again.
+// what was posted.
 func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -269,16 +277,8 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 			}
 		}
 		for got == "" {
-			fitted := post
 			if short && post.Short != "" {
-				fitted.Text, fitted.Short = post.Short, ""
-			}
-			fitted.Text = n.Fit(fitted.Text, true)
-			if fitted.Short != "" {
-				fitted.Short = n.Fit(fitted.Short, false)
-			}
-			if fitted != post {
-				post = fitted
+				post.Text, post.Short = post.Short, ""
 				if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j] = post }); err != nil {
 					return err
 				}

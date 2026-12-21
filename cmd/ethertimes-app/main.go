@@ -138,7 +138,7 @@ func main() {
 	svc.collecting.fielder = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
-	svc.review = &review.Review{Store: st.data}
+	svc.review = &review.Review{Store: st.data, OnX: svc.xOn}
 	svc.collecting.editor = svc.editor
 	svc.holdBehind = svc.store.machine.HoldBehind
 	svc.collecting.ahead = svc.holdBehind

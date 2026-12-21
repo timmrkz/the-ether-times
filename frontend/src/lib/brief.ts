@@ -276,6 +276,7 @@ const kinds: Record<Finding["kind"], string> = {
   links: "A link does not work",
   length: "Length",
   credits: "No source to link",
+  cashtags: "Too many cashtags",
 };
 
 // paneChecks are the checks a story's pane lists: only what was found
@@ -285,9 +286,9 @@ const kinds: Record<Finding["kind"], string> = {
 // Tim found both of no use in red, 14 December 2026. A story of Tim's
 // own leaves out too that it has no source to link yet: he is writing
 // it, and the links of its note give it, 13 December 2026. Publish still
-// asks.
+// asks. Cashtags too many are red in the cards themselves.
 export function paneChecks(checks: Finding[], own: boolean): Finding[] {
-  return checks.filter((f) => !f.waiting && f.kind !== "drafts" && !(own && f.kind === "credits"));
+  return checks.filter((f) => !f.waiting && f.kind !== "drafts" && f.kind !== "cashtags" && !(own && f.kind === "credits"));
 }
 
 export function kindWords(k: Finding["kind"]): string {
@@ -324,6 +325,15 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
     lines.push({ headline: fs[0].headline ?? "", wrong });
   }
   return lines;
+}
+
+// Whether a story of the brief, or its subject, holds more cashtags than
+// X takes in a post, so nothing is published until Tim took the $ off
+// those the preview shows in red, as he asked on 21 December 2026. A
+// brief whose email was copied goes out as it was copied, which held
+// none.
+export function cashtagsHold(p: Preview | null): boolean {
+  return !!p && p.step !== "email copied" && p.findings.some((f) => f.kind === "cashtags");
 }
 
 // The checks that failed, and those still running, of a preview.

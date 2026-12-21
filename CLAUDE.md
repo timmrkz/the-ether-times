@@ -692,7 +692,12 @@ messages, pull request text, code comments and chat replies.
   on a copy button shows on the subject and the email while the pointer
   is on them, and with Kit off Publish marks the brief sent. With no
   place that emails switched on, Publish posts the brief now on the
-  social networks alone, as the user chose on 19 December 2026. The space bar marks the story open done, and pressed again
+  social networks alone, as the user chose on 19 December 2026. The app
+  never changes the words of a draft for a network. A story's cashtags,
+  `$ETH`, are coloured as its tag is, on its cards and in the preview,
+  and X takes one in a post, so with X on those past the first are red
+  and Publish cannot be pressed while one is, as the user asked on 21
+  December 2026. The space bar marks the story open done, and pressed again
   takes the mark off and leaves the story in its list, under the lowest
   story still done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and

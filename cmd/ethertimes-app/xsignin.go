@@ -142,6 +142,8 @@ func (s *EtherTimes) ConnectX(clientID string) error {
 	}
 	s.xSign.mu.Unlock()
 	keysEvent.to(s.tell, s.Keys())
+	// What X takes holds the brief from now on, see Review.OnX.
+	s.storiesChanged()
 	return err
 }
 
@@ -207,6 +209,7 @@ func (s *EtherTimes) removeX() error {
 		return err
 	}
 	keysEvent.to(s.tell, s.Keys())
+	s.storiesChanged()
 	if readErr != nil {
 		return nil
 	}
@@ -328,7 +331,6 @@ func (s *EtherTimes) previewOf(id string) (review.Preview, error) {
 	if err != nil {
 		return p, err
 	}
-	p.Places.X = p.Places.X && s.xOn()
 	p.Places.Farcaster = p.Places.Farcaster && s.farcasterOn()
 	if slices.ContainsFunc(p.Threads, func(t review.PreviewThread) bool {
 		return slices.ContainsFunc(t.Posts, func(post review.PreviewPost) bool { return !post.Posted })

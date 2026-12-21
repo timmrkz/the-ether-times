@@ -45,7 +45,10 @@ import (
 // so an undo always finds the act it takes back as it was written.
 type Review struct {
 	Store *store.Store
-	mu    sync.Mutex
+	// OnX says whether the brief is posted on X, switched on in Settings
+	// and connected, which the app knows. nil goes by the switch alone.
+	OnX func() bool
+	mu  sync.Mutex
 	// books is what Undo and Redo of each brief take from, read from the
 	// log once and then kept as this writes the log, so a key on Today
 	// does not read the whole log. Review is the one writer of the acts

@@ -43,6 +43,18 @@ export function findTags(text: string, tags: TagRow[]): TagSpan[] {
   return out;
 }
 
+// A cashtag, $ETH, which X makes a link of: a $ with a letter right after
+// it, after no letter, digit, _ or $, as Go's store.Cashtags.
+const cashtag = /(^|[^\p{L}\p{N}_$])(\$[A-Za-z][A-Za-z0-9]*)/gu;
+
+// Where every cashtag of text stands, in order.
+export function findCashtags(text: string): { start: number; end: number }[] {
+  return [...text.matchAll(cashtag)].map((m) => {
+    const start = (m.index ?? 0) + m[1].length;
+    return { start, end: start + m[2].length };
+  });
+}
+
 // The one tag a draft has, its first.
 export function firstTag(text: string, tags: TagRow[]): TagSpan | null {
   return findTags(text, tags)[0] ?? null;
@@ -149,21 +161,23 @@ export const handleSaid = (h: string) => (h ? `@${h}` : "—");
 
 // Where a draft's story stands among the tags of its brief: whether it
 // is in the brief, which is still to go out, the handles the brief's
-// other stories tag, as Go's brief.Tagging reads them, and how many a
-// brief sends.
+// other stories tag, as Go's brief.Tagging reads them, how many a brief
+// sends, and how many cashtags its post may hold, 0 for as many as it
+// likes.
 export interface Tagging {
   inBrief: boolean;
   others: string[];
   most: number;
+  cashtags: number;
 }
 
 // The tagging of the story id as Today tells it.
-export function taggingOf(t: { in_brief: { id: string }[]; tagging: Record<string, string>; tags_a_brief: number; went: string } | null, id: string): Tagging {
+export function taggingOf(t: { in_brief: { id: string }[]; tagging: Record<string, string>; tags_a_brief: number; cashtags_a_post: number; went: string } | null, id: string): Tagging {
   const inBrief = !!t && !t.went && t.in_brief.some((r) => r.id === id);
   const others = Object.entries(t?.tagging ?? {})
     .filter(([s]) => s !== id)
     .map(([, h]) => h.toLowerCase());
-  return { inBrief, others, most: t?.tags_a_brief ?? 2 };
+  return { inBrief, others, most: t?.tags_a_brief ?? 2, cashtags: inBrief ? (t?.cashtags_a_post ?? 0) : 0 };
 }
 
 // Whether the brief is full of tags for this story: its other stories

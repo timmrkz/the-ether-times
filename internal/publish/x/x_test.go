@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"ethertimes/internal/brief"
 )
 
 // A post is counted as X counts it, or more, never less, so a post the
@@ -74,30 +76,23 @@ func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
 	}
 }
 
-// X refuses a post with more than one cashtag, so a post keeps its first
-// and writes every later one without its $, the same ticker named again
-// too. Money is no cashtag, and neither is a $ inside a word.
-func TestAPostKeepsOneCashtag(t *testing.T) {
+// X takes one cashtag in a post, so one with more is no post as it is,
+// however short, and its words are never changed for it. A thread's first
+// post then names fewer headlines.
+func TestAPostWithTwoCashtagsIsNotTaken(t *testing.T) {
 	t.Parallel()
 	x := &X{}
-	for _, c := range []struct{ text, want string }{
-		{"Fees fall on rollups.", "Fees fall on rollups."},
-		{"Binance recovered $12.61 million in $ETH and $7.9 million in $ARB.", "Binance recovered $12.61 million in $ETH and $7.9 million in ARB."},
-		{"$ONDO falls\n\nThe DAO uses $ONDO, and $eth too.", "$ONDO falls\n\nThe DAO uses ONDO, and eth too."},
-		{"($ETH/$ARB) $BRK.B", "($ETH/ARB) BRK.B"},
-		{"A$AP and US$5 for $ETH", "A$AP and US$5 for $ETH"},
-		{"$A $B $C", "$A B C"},
-	} {
-		for _, long := range []bool{true, false} {
-			if got := x.Fit(c.text, long); got != c.want {
-				t.Errorf("Fit(%q, %v) = %q, want %q", c.text, long, got, c.want)
-			}
-		}
+	one, two := "It lost $12 million in $ETH.", "It lost $ETH and $ARB."
+	if x.Takes(one) != nil || !x.Fits(one, false) {
+		t.Errorf("one cashtag is refused: %v", x.Takes(one))
 	}
-	// What fits once its cashtags are written plain is not cut.
-	full := "$ETH $ARB " + strings.Repeat("a", 271)
-	if !x.Fits(full, false) || x.Fit(full, false) != "$ETH ARB "+strings.Repeat("a", 271) {
-		t.Errorf("a post of 280 without its second $ fits %v and is %q", x.Fits(full, false), x.Fit(full, false))
+	if !errors.Is(x.Takes(two), ErrCashtags) || x.Fits(two, true) || x.Fit(two, true) != two {
+		t.Errorf("two cashtags: takes %v, fits %v, as %q", x.Takes(two), x.Fits(two, true), x.Fit(two, true))
+	}
+	b := brief.Brief{Title: "Monday", Sections: []brief.Section{{Entries: []brief.Entry{{Headline: "$ETH falls"}, {Headline: "Fees fall"}, {Headline: "$ARB too"}}}}}
+	first := brief.Thread(b, x.Name(), func(p string) bool { return x.Fits(p, true) })[0]
+	if want := "Monday\n\n$ETH falls\nFees fall\n\n3 stories below. Full newsletter: link in bio."; first != want {
+		t.Errorf("the first post is %q, want %q", first, want)
 	}
 }
 
