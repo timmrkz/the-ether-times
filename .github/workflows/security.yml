@@ -87,10 +87,12 @@ jobs:
       # The interface is embedded in the app, and Go wants the folder.
       - name: An interface to embed
         run: mkdir -p cmd/ethertimes-app/dist/app && touch cmd/ethertimes-app/dist/app/index.html
-      # Pinned like everything else here. Raising it is a line in a pull
-      # request, where it can be read first.
+      # A tool of go.mod, pinned there with go.sum's hashes, so
+      # Dependabot raises it with the Go modules, see .github/dependabot.yml.
+      # None of the app's packages imports it, so the app is built from
+      # the same modules as before.
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        run: go tool govulncheck ./...
       # OSV's database lists the packages known to be malicious, the MAL
       # entries, which govulncheck and npm audit do not read. osv-scanner
       # reads it over the Go modules and the interface's packages, after

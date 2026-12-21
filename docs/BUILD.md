@@ -436,7 +436,9 @@ scan made once is out of date the week after.
   every pull request that changes the Go modules, the interface's
   packages or the Python packages, and on main every Monday. govulncheck
   reports only what the code really calls, so a module that is listed
-  and never compiled in, of which Wails brings several, is not a finding. npm audit runs through
+  and never compiled in, of which Wails brings several, is not a finding.
+  govulncheck itself is a `tool` line of `go.mod`, so Dependabot raises
+  it with the Go modules. None of the app's packages imports it. npm audit runs through
   audit-ci, one of the interface's own packages, so
   `frontend/package-lock.json` locks it with everything it brings and
   Dependabot keeps it current like the rest. It fails on every warning, low ones too, in what ships and
@@ -523,8 +525,8 @@ scan made once is out of date the week after.
   [2026-11-25-the-release-tool-keys-itself.md](decisions/2026-11-25-the-release-tool-keys-itself.md).
 - **The tools we build ourselves**, and the pins Dependabot cannot move,
   which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library, Node,
-  and the checkers CI runs by a pin of its own, golangci-lint, zizmor,
-  govulncheck and osv-scanner, and rcodesign, which signs every published
+  and the checkers CI runs by a pin of its own, golangci-lint, zizmor
+  and osv-scanner, and rcodesign, which signs every published
   build and is pinned in `cmd/ethertimes-release/rcodesign.go` by its
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
