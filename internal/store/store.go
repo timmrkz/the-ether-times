@@ -144,7 +144,9 @@ type Data struct {
 	// one name, so a site is asked again only once ProbationBriefs briefs
 	// went out, however often stories link to it, and each story of a
 	// brief where it started, "origin ", once, which goes once it no
-	// longer counts.
+	// longer counts. After a collection the field of Ethereum's makers
+	// notes there when it was last read, "field", and each maker's
+	// domain asked for its homes, "home of ", see discover.Finder.Field.
 	Looked map[string]time.Time `json:"looked,omitempty"`
 	// Shortcuts are the keys Tim gave the acts of Today in place of the
 	// ones they came with, act to key, see shortcuts.go. Empty, every act

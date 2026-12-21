@@ -1,5 +1,8 @@
 // Package discover finds new sources when the user presses Find sources,
-// and moves the sources on by their yield after each collection, see the
+// adds the homes of the biggest makers on Ethereum it reads nothing of
+// after each collection, see Field in field.go and
+// docs/decisions/2026-12-21-the-field-mapped.md, and moves the sources
+// on by their yield after each collection, see the
 // spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md,
 // docs/decisions/2026-12-12-finding-sources-on-demand.md and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
@@ -130,6 +133,9 @@ type Finder struct {
 	// story's headline, and takes the earliest page. See
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md.
 	Model func() stories.Model
+	// FieldList is where the field is read, FieldList when "", so a
+	// test serves its own, see Field.
+	FieldList string
 }
 
 // model is the language model for a run, nil when there is none.
@@ -166,6 +172,8 @@ const (
 	// ByResearch is a page research on a kept story found a fact on,
 	// close to where news starts, see researched.
 	ByResearch = "Research"
+	// ByField is a home of a maker on the field, see Field.
+	ByField = "Field"
 	// ByModel is the local language model, named when asking it failed.
 	ByModel = "the language model"
 )

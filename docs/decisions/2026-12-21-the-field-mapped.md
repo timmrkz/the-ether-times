@@ -1,0 +1,141 @@
+# The field mapped: the homes of Ethereum's biggest makers, added after each Collect
+
+21 December 2026, after
+[the engine for primary sources](2026-12-12-an-engine-for-primary-sources.md)
+and [the homes of those who make the news](2026-12-14-the-homes-of-those-who-make-the-news.md).
+
+## The problem
+
+The user, 21 December 2026: "one big problem is that the app itself is not
+good at finding new sources by itself. The app needs to be smarter, more
+dynamic, and more autonomous in its own capabilities to find new
+sources", and "we need more sources that we are not paying for".
+
+Measured on the user's report of 21 December, 10:39 Berlin, the 12 briefs of
+10 to 21 December, and every Find sources run in the user's reports since 12
+December, 35 runs:
+
+- Find sources suggested about 75 sources. Of the brief places their
+  stories took, 28 of 34 came from four news wires. The rest of what it
+  found fed 3 stories into a brief, once each.
+- Every candidate is one link from what the app already reads, or an
+  Exa search seeded by a story already kept. What the sources read never
+  mention, it never sees, and what they mention is mostly wires, X and
+  other chains.
+- The sources that do work, 11 governance forums and 5 clients on 15
+  December and 36 sources on 21 December, came from chat research over
+  public lists of who exists in Ethereum, DefiLlama's above all, not
+  from the app.
+- It runs only when pressed: the last run was 19 December.
+
+The design was put to the user in the doc "Make the app find new sources by
+itself": map who exists from free lists, find their free homes, try
+them, add what proves itself, a little after every Collect. The user chose it
+on 21 December 2026 with one change: no hidden trial. "If it's already
+collected, if it's already judged ... why not just try it and not hide
+it? ... if I find the story and pick it, well, then we know it's good."
+A home found is read from the next Collect on, on probation like every
+source, and their picks for the brief are the test.
+
+## Five simulations
+
+### 1. Who may know about whom: the field in `internal/discover`
+
+`discover` is already the one writer of a source the app finds, and has
+what the field needs: `Finder.ask` turns a link into a feed or a forum
+through each kind's probe, and `Finder.newest` reads a source once. A
+file of its own, `field.go`, reads the list, picks the names, asks their
+homes and writes each found source on probation. Names that cross a
+line: `discover.FieldResult` to the app, which logs it, and
+`store.Data.Looked` keys. Nothing new in `store`, `collect` or the
+interface. Next changes, the people behind kept stories or rising
+names, are more lists in the same file.
+
+### 2. What changes together: the field as a kind of source
+
+The list as a source in the table of kinds, whose reader gives sources
+instead of items. It would be read with every collection, logged and
+shown on Sources like any. But a reader gives items, everywhere else:
+a reader that gives sources is a second meaning of the one primitive,
+and every place that handles a source's items would need to know which
+it has. Dropped.
+
+### 3. Where state lives: the field kept in the store
+
+`store.Data.Field`, the list of names with their homes and when each
+was asked, kept in `ethertimes.json`. It would let Sources show the
+field and what of it is read. But the interface rules say the
+machinery is not shown, and the list changes every day, so a kept copy
+is stale by the next Collect. What has to last is only when the list was
+read and when each name was asked, two kinds of note in
+`Data.Looked`, which already notes when a site was asked. Kept: the
+notes. Dropped: the copy.
+
+### 4. What runs together: beside the work on the stories
+
+The look could run on Find sources, as everything that finds sources
+does now, or after the work on the stories, or beside it. On Find
+sources it is not autonomous, and the user asked that it be. After the
+stories, Collect would say it runs for up to a minute more. Beside them
+it asks only the network, and the stories only the model, so Today waits
+for none of it, and the collection ends once both are through, so
+Sources lists what was added when Collect stops. A look that panics
+ends with its reason in the log and the collection carries on, behind
+a recover of its own. Kept: beside.
+
+### 5. What a test has to build: one read of DefiLlama's list, shared
+
+The data reader already reads DefiLlama's `/lite/protocols2` once in 20
+hours, and keeps a cut of it without the sites. Sharing that read would
+make the field read the data reader's private cache, or make the cut
+keep every site, and a test of the field would build the data reader's
+cache. The field's own read costs one more download a day, 1.45 MB as it
+comes, 7.2 MB whole, measured on 21 December 2026, and a test builds a
+store and a server. Kept: its own read, once in `FieldEvery`.
+
+## What converges
+
+The field lives in `discover`, which writes sources already (1, 2). It
+keeps only notes, in `Data.Looked` (3). It runs beside the stories,
+after a collection the user pressed Collect for, never on opening the app
+(4). It reads the list itself, once a day (5).
+
+## The decision
+
+```
+cmd/ethertimes-app   collecting.run: age, then field beside edit
+        |
+internal/discover    field.go: ParseField, Finder.Field, homePages
+        |                uses Finder.ask, Finder.newest, kinds.known
+internal/collect     the table of kinds: feed.Probe, forum.Probe, readers
+        |
+internal/store       Data.Looked notes "field" and "home of <domain>",
+                     a found home is a Source on Probation, By "Field"
+```
+
+After each collection, at most once in 20 hours, the app reads
+DefiLlama's list of every protocol and takes the makers that hold
+$10 million or more on Ethereum, the protocols of one maker together,
+the biggest first: 182 names on 21 December 2026. Of those whose
+domain the app has no source of, in any state, removed ones too, the
+10 biggest not asked in 90 days are asked side by side: their site's
+page for the feed it names, their /blog and blog. host, and their
+forum., gov., governance., research. and community. hosts for a
+Discourse forum. Each source found that gave an item in the last 90
+days is added on probation, with why, "Home of Lido Liquid Staking,
+which holds $14.3 billion on Ethereum". X is never asked: it costs money.
+
+## What follows
+
+- It costs no money. It reads one list a day and asks about 80 pages
+  a day, beside the stories.
+- The field fills in about 19 days at 10 names a day.
+- Each source added is read by every Collect, so Today has more items.
+  Its probation retires it after 20 briefs with none of its stories in
+  one, and its stories are judged like every other's.
+- It would be wrong if the homes it adds are mostly quiet or weak:
+  then probation retires them and the log shows "a home on the field
+  was added" with nothing in briefs after. The next step, if it works,
+  is more lists: Snapshot's DAOs, ETHBEAT's layer 2s, and the people
+  behind the stories the user keeps. GitHub organisations wait for a way to
+  read an organisation's releases.
