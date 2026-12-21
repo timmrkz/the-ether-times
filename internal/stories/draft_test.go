@@ -1074,7 +1074,7 @@ func TestAPolishIsNoWayToWriteForNewDrafts(t *testing.T) {
 	t.Parallel()
 	polish := store.Draft{Headline: "Polished", Blurb: "As one.", From: store.Words{Headline: "Draft"}}
 	ask := func(s store.Story) string {
-		return DraftAsk(s, "", "", "", Angles[:1], 40, time.Time{}, nil, nil, "", nil).User
+		return DraftAsk(s, "", "", "", Angles[:1], 40, time.Time{}, nil, nil, "shorter", nil).User
 	}
 	alone := ask(store.Story{Mine: true, HandEdit: &polish})
 	if !strings.Contains(alone, "Polished for Tim: Polished: As one.") || strings.Contains(alone, "Tim's own") || strings.Contains(alone, "the way he wrote his") {
