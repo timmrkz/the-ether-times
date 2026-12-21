@@ -269,6 +269,9 @@ type Store struct {
 	// is read or written so a brief is parsed once while the app runs.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
+	// writes counts the writes of each brief while the app runs, see
+	// Writes, under briefs.
+	writes map[string]uint64
 	// held is the briefs Publish is sending, which take no act, see
 	// Hold. It is kept only in memory: a send cut off by a quit is no
 	// send in hand when the app starts again.

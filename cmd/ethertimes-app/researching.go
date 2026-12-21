@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"iter"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -171,17 +170,16 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
-	earlier, err := s.earlierStories(brief)
+	// The other briefs come from the shelf, so the run reads only its
+	// own brief from disk, issue 400.
+	built := time.Now()
+	earlier, archive, err := s.shelf.For(s.store.data, brief)
 	if err != nil {
 		return review.Today{}, err
 	}
+	run.Archive = archive
 	var best []float64
 	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
-	built := time.Now()
-	run.Archive, err = s.archive(earlier)
-	if err != nil {
-		return review.Today{}, err
-	}
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
@@ -699,48 +697,6 @@ func runsOf(story istore.Story) int {
 // after it the rest: a run of 16 pages reads for about 3 minutes and
 // drafts for about 40 s, by the times in the log of 15 December 2026.
 const researchShare = 0.8
-
-// earlierStories is the stories the briefs before brief ran, sent or
-// not, see research.EarlierFrom, each brief read from disk only as it is
-// reached.
-func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
-	ids, err := s.store.data.Briefs()
-	if err != nil {
-		return nil, err
-	}
-	at := slices.Index(ids, brief)
-	if at < 0 {
-		at = len(ids)
-	}
-	return research.EarlierFrom(s.briefsBefore(ids, at)), nil
-}
-
-// briefsBefore is the briefs of ids before at, newest first, each read
-// from disk only as it is reached, one that cannot be read left out.
-func (s *EtherTimes) briefsBefore(ids []string, at int) iter.Seq[istore.Brief] {
-	return func(yield func(istore.Brief) bool) {
-		for i := at - 1; i >= 0; i-- {
-			b, err := s.store.data.Brief(ids[i])
-			if err != nil {
-				continue
-			}
-			if !yield(b) {
-				return
-			}
-		}
-	}
-}
-
-// archive is every item the app keeps, in every brief, newest first,
-// and the stories of earlier, the briefs before the run's, for research
-// to search, see research.Archive: built for one run.
-func (s *EtherTimes) archive(earlier []research.Earlier) (*research.Archive, error) {
-	ids, err := s.store.data.Briefs()
-	if err != nil {
-		return nil, err
-	}
-	return research.ArchiveFrom(s.briefsBefore(ids, len(ids)), earlier), nil
-}
 
 // researchable refuses research of the story id of brief that nothing
 // could draft, see stories.Empty.

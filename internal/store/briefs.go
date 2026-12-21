@@ -975,7 +975,20 @@ func (s *Store) writeBrief(b Brief) error {
 		return err
 	}
 	s.keepIndex(&b)
+	if s.writes == nil {
+		s.writes = map[string]uint64{}
+	}
+	s.writes[b.ID]++
 	return nil
+}
+
+// Writes is how often the brief id was written since the app started,
+// so what is made from a brief and kept in memory, research's archive,
+// knows to make it again when it changed.
+func (s *Store) Writes(id string) uint64 {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.writes[id]
 }
 
 // briefIndex is what the counts read of a brief: who gave each item and

@@ -57,7 +57,7 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 		if read == EarlierBriefs {
 			break
 		}
-		ran := storiesRan(b)
+		ran := StoriesRan(b)
 		if len(ran) == 0 {
 			continue
 		}
@@ -67,11 +67,11 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 	return out
 }
 
-// storiesRan is the stories b ran, in its order, each in the draft it
+// StoriesRan is the stories b ran, in its order, each in the draft it
 // ran in, see store.Story.Chosen: Tim's pick, his own words for a story
 // of his, or the first draft when he picked none. A story with no draft
 // told nobody anything.
-func storiesRan(b store.Brief) []Earlier {
+func StoriesRan(b store.Brief) []Earlier {
 	var out []Earlier
 	for _, st := range b.Stories {
 		d, ok := st.Chosen()

@@ -29,6 +29,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/publish"
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
@@ -341,6 +342,9 @@ type EtherTimes struct {
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.
 	earlierPoints stories.Memo
+	// shelf keeps the parts of research's archive of every brief but the
+	// one researched, so a run reads only its own, see research.Shelf.
+	shelf research.Shelf
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was

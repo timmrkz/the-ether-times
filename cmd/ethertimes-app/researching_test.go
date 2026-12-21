@@ -861,7 +861,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, err := s.archive(nil)
+	_, a, err := s.shelf.For(s.store.data, s.current())
 	if err != nil {
 		t.Fatal(err)
 	}

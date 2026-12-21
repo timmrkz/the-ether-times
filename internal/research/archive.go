@@ -20,14 +20,32 @@ import (
 // a thing in its own names, and words found the answer more often than
 // the embedding model on 28 questions of the user's, see
 // docs/decisions/2026-12-16-research-searches-the-archive.md. It is
-// built for one run and kept nowhere.
+// joined for one run from Parts, each of one brief, which the app keeps
+// between runs, so a run reads and indexes no brief but its own, see
+// docs/decisions/2026-12-21-the-archive-kept-a-brief-at-a-time.md.
 type Archive struct {
+	parts []*Part
+	// hidden says, for each part, which of its pages an earlier part
+	// holds the link of, nil for none: each link is searched once, as
+	// the first part that has it kept it.
+	hidden [][]bool
+	// n is the pages searched, avg their mean words.
+	n   int
+	avg float64
+}
+
+// A Part is the pages of one piece of the archive, the items of one
+// brief or the stories it ran, indexed by their words.
+type Part struct {
 	pages []Page
 	// terms holds, for each word, the pages it is in and how often.
 	terms map[string][]posting
-	// lens are the words of each page, avg their mean.
-	lens []int
-	avg  float64
+	// lens are the words of each page, total their sum.
+	lens  []int
+	total int
+	// links is every link the part has, the first time each, a page of
+	// no words too, so a later part's page of the same link is hidden.
+	links []string
 }
 
 // posting is one page a word is in, and how often it is there.
@@ -42,56 +60,107 @@ const (
 	bm25B  = 0.75
 )
 
-// ArchiveFrom is the archive of the items of briefs, given newest
-// first, and of the earlier briefs' stories: each link once, as the
-// newest brief that has it kept it. An item whose words Forget took out
-// has no link, so it is not in it. A story is read as research reads an
-// earlier brief's, see Earlier.page. Only earlier briefs give stories,
-// as EarlierFrom bounds them, so the brief being worked on, its drafts
-// not yet read by Tim, never tells research what readers were told.
-func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
-	a := &Archive{terms: map[string][]posting{}}
+// partOf indexes pages, each link once, as the first page that has it,
+// and a page of no words not at all, though its link still hides a later
+// part's.
+func partOf(pages iter.Seq[Page]) *Part {
+	p := &Part{terms: map[string][]posting{}}
 	seen := map[string]bool{}
 	// counts is one page's words, emptied for the next, so a build of
 	// 15,000 items makes one map rather than one each.
 	counts := map[string]int{}
-	total := 0
-	add := func(p Page) {
-		if p.Link == "" || seen[p.Link] {
-			return
+	for pg := range pages {
+		if pg.Link == "" || seen[pg.Link] {
+			continue
 		}
-		seen[p.Link] = true
+		seen[pg.Link] = true
+		p.links = append(p.links, pg.Link)
 		clear(counts)
 		n := 0
-		for _, part := range [...]string{p.Title, p.Text} {
+		for _, part := range [...]string{pg.Title, pg.Text} {
 			for _, w := range stories.Terms(part) {
 				counts[w]++
 				n++
 			}
 		}
 		if n == 0 {
-			return
+			continue
 		}
-		at := len(a.pages)
-		a.pages = append(a.pages, p)
-		a.lens = append(a.lens, n)
-		total += n
+		at := len(p.pages)
+		p.pages = append(p.pages, pg)
+		p.lens = append(p.lens, n)
+		p.total += n
 		for w, c := range counts {
-			a.terms[w] = append(a.terms[w], posting{page: at, count: c})
+			p.terms[w] = append(p.terms[w], posting{page: at, count: c})
 		}
 	}
-	for _, e := range earlier {
-		add(e.page())
-	}
-	for b := range briefs {
+	return p
+}
+
+// ItemsOf is the part of the items of b. An item whose words Forget took
+// out has no link, so it is not in it.
+func ItemsOf(b store.Brief) *Part {
+	return partOf(func(yield func(Page) bool) {
 		for _, it := range b.Items {
-			add(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links})
+			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links}) {
+				return
+			}
+		}
+	})
+}
+
+// StoriesOf is the part of earlier stories, each read as research reads
+// an earlier brief's, see Earlier.page.
+func StoriesOf(earlier []Earlier) *Part {
+	return partOf(func(yield func(Page) bool) {
+		for _, e := range earlier {
+			if !yield(e.page()) {
+				return
+			}
+		}
+	})
+}
+
+// Join is the archive of parts, searched in their order, each link as
+// the first part that has it kept it: the earlier briefs' stories, then
+// the items of each brief, the newest first.
+func Join(parts ...*Part) *Archive {
+	a := &Archive{parts: parts, hidden: make([][]bool, len(parts))}
+	seen := map[string]bool{}
+	total := 0
+	for i, p := range parts {
+		for j, pg := range p.pages {
+			if !seen[pg.Link] {
+				a.n++
+				total += p.lens[j]
+				continue
+			}
+			if a.hidden[i] == nil {
+				a.hidden[i] = make([]bool, len(p.pages))
+			}
+			a.hidden[i][j] = true
+		}
+		for _, l := range p.links {
+			seen[l] = true
 		}
 	}
-	if len(a.pages) > 0 {
-		a.avg = float64(total) / float64(len(a.pages))
+	if a.n > 0 {
+		a.avg = float64(total) / float64(a.n)
 	}
 	return a
+}
+
+// ArchiveFrom is the archive of the items of briefs, given newest
+// first, and of the earlier briefs' stories: each link once, as the
+// newest brief that has it kept it. Only earlier briefs give stories,
+// as EarlierFrom bounds them, so the brief being worked on, its drafts
+// not yet read by Tim, never tells research what readers were told.
+func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
+	parts := []*Part{StoriesOf(earlier)}
+	for b := range briefs {
+		parts = append(parts, ItemsOf(b))
+	}
+	return Join(parts...)
 }
 
 // Len is how many pages the archive holds.
@@ -99,8 +168,11 @@ func (a *Archive) Len() int {
 	if a == nil {
 		return 0
 	}
-	return len(a.pages)
+	return a.n
 }
+
+// at is the place of page j of part i in the archive's order.
+func at(i, j int) int64 { return int64(i)<<32 | int64(j) }
 
 // Search gives the n pages whose words best meet query's, the best
 // first, leaving out those skip says. A page that shares no word with
@@ -110,45 +182,58 @@ func (a *Archive) Search(query string, n int, skip func(link string) bool) []Pag
 	if a.Len() == 0 || n <= 0 {
 		return nil
 	}
-	all := float64(len(a.pages))
-	score := map[int]float64{}
+	all := float64(a.n)
+	score := map[int64]float64{}
 	asked := map[string]bool{}
 	for _, w := range stories.Terms(query) {
 		if asked[w] {
 			continue
 		}
 		asked[w] = true
-		in := a.terms[w]
-		if len(in) == 0 {
+		in := 0
+		for i, p := range a.parts {
+			for _, ps := range p.terms[w] {
+				if a.hidden[i] == nil || !a.hidden[i][ps.page] {
+					in++
+				}
+			}
+		}
+		if in == 0 {
 			continue
 		}
-		idf := math.Log(1 + (all-float64(len(in))+0.5)/(float64(len(in))+0.5))
-		for _, p := range in {
-			f := float64(p.count)
-			score[p.page] += idf * f * (bm25K1 + 1) / (f + bm25K1*(1-bm25B+bm25B*float64(a.lens[p.page])/a.avg))
+		idf := math.Log(1 + (all-float64(in)+0.5)/(float64(in)+0.5))
+		for i, p := range a.parts {
+			for _, ps := range p.terms[w] {
+				if a.hidden[i] != nil && a.hidden[i][ps.page] {
+					continue
+				}
+				f := float64(ps.count)
+				score[at(i, ps.page)] += idf * f * (bm25K1 + 1) / (f + bm25K1*(1-bm25B+bm25B*float64(p.lens[ps.page])/a.avg))
+			}
 		}
 	}
-	found := make([]int, 0, len(score))
-	for at := range score {
-		found = append(found, at)
+	found := make([]int64, 0, len(score))
+	for k := range score {
+		found = append(found, k)
 	}
 	// The page found first in the archive, the newest, wins a tie, so
 	// the order never depends on the map's.
-	slices.SortFunc(found, func(x, y int) int {
+	slices.SortFunc(found, func(x, y int64) int {
 		if c := cmp.Compare(score[y], score[x]); c != 0 {
 			return c
 		}
 		return cmp.Compare(x, y)
 	})
 	var out []Page
-	for _, at := range found {
+	for _, k := range found {
 		if len(out) == n {
 			break
 		}
-		if skip != nil && skip(a.pages[at].Link) {
+		pg := a.parts[k>>32].pages[k&(1<<32-1)]
+		if skip != nil && skip(pg.Link) {
 			continue
 		}
-		out = append(out, a.pages[at])
+		out = append(out, pg)
 	}
 	return out
 }

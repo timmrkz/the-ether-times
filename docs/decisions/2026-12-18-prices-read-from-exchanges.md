@@ -959,8 +959,8 @@ also get an issue for stablecoin DPEGs".
 
 ## Later: the gaps keep their hours
 
-Built on 21 December 2026, issue 399, after the batching rule of the
-maintenance skill.
+Built on 21 December 2026, after the batching rule of the maintenance
+skill.
 
 - Each Collect asked every exchange for all 720 hours of each asset
   again, three calls to Coinbase an asset and one each to Kraken and
