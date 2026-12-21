@@ -202,3 +202,32 @@ internal/store          Story.Research, written whole in brief.json
   items alone retell one source. Research of a story taken in runs on
   its own after the act, in the same turn as a pressed one, and Draft
   stays to word a story again from what research found.
+
+## Later: a page about other news is not read by the model
+
+In the user's report of 21 December 2026, research read AI news of
+Coinbase and Vitalik Buterin for a story of Kleros, and Solana's revenue
+for one of Ink, and the drafts told them. A page was dead only once the
+model had read it and found no fact, and a page about other news gives
+facts.
+
+What a story is about is now worked out in Go, `subject.go` in
+`internal/research/`: the names its headline holds that its items write
+as names, and the other names its items write often. A page that names
+none of them in its title, its link or its text is dead before the model
+reads it, so its facts reach no draft and its links are not followed.
+
+- One of the story's own names is enough, and of the other names it
+  takes two, since one exchange or judge is in many stories.
+- What the items and the note link to is always read, and so is what a
+  question of the note asks about.
+- A headline with no name, like one of rules in the UK, lets every page
+  through. A name too many costs a page of the model's time, one missed
+  costs a source, so what is in doubt counts as a name.
+- The model was not asked whether a page fits, because that costs the
+  very read this saves. The maker it names was not used either, since it
+  named Anthropic for a client written by an engineer.
+- Tried on the 173 pages of that report, 50 are left out, 20 of which had
+  given nothing. By their titles and notes all 50 were about other news.
+
+Facts a story holds from before stay with it until it leaves the brief.

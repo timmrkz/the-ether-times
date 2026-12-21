@@ -297,9 +297,13 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			continue
 		}
 		st.titles[p.lead.Link] = page.Title
-		note, err := r.note(ctx, st, page)
-		if err != nil {
-			return t, err
+		// A page about other news gave facts the drafts then told as the
+		// story's, so it is dead before the model reads it.
+		note := noted{Note: "names nothing the story is about"}
+		if st.aboutStory(p.lead.Link, page) {
+			if note, err = r.note(ctx, st, page); err != nil {
+				return t, err
+			}
 		}
 		t.Pages++
 		st.pages++
