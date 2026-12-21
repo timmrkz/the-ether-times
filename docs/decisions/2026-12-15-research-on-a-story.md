@@ -221,6 +221,9 @@ reads it, so its facts reach no draft and its links are not followed.
   takes two, since one exchange or judge is in many stories.
 - What the items and the note link to is always read, and so is what a
   question of the note asks about.
+- The app's archive gives only pages about the story too, and the next
+  best takes the place of one that is not. Of the 141 pages it and the
+  earlier briefs gave from 18 to 21 December, 68 were not.
 - A headline with no name, like one of rules in the UK, lets every page
   through. A name too many costs a page of the model's time, one missed
   costs a source, so what is in doubt counts as a name.

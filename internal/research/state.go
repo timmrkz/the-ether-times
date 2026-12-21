@@ -211,12 +211,14 @@ const FromArchive = "found in the app's archive"
 // headline, the words that found most on the user's questions. The
 // questions of Settings name nothing of their own, so they share one
 // search in the headline's words, which finds the same news told in
-// other briefs. It says how many leads it put on the frontier.
+// other briefs. Only a page about the story is given, see aboutStory:
+// words shared are no news shared, and "up in 30 days" is said of every
+// chain. It says how many leads it put on the frontier.
 func (st *state) search(a *Archive) int {
 	if a.Len() == 0 {
 		return 0
 	}
-	skip := func(link string) bool { return st.own[link] || st.read(link) }
+	skip := func(p Page) bool { return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(p.Link, p) }
 	n := 0
 	give := func(query string, questions []int) {
 		for _, p := range a.Search(query, archivePerQuestion, skip) {
