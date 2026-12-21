@@ -17,7 +17,9 @@ zip that stores its files as they are, and beside it the build publishes
 its parts: that zip in order, as its few bytes of headers and each file
 named by its SHA-256. Every file is also published on its own, packed
 with zstd, as a piece named by that SHA-256, once, whichever build holds
-it. The app puts the stored zip together from the files it already has
+it. A piece published by an earlier build may have been packed by an
+older zstd package into another size, so the parts name the size the
+release holds. The app puts the stored zip together from the files it already has
 with the same bytes and the pieces it downloads for the rest, and Wails'
 updater checks that zip against its own signature as it checks any. A
 usual update is the app program alone, about 7 MB of the 67.5 the whole

@@ -362,3 +362,58 @@ func TestQuitWhileFindSourcesIsPressedFromSeveralAtOnce(t *testing.T) {
 		t.Errorf("pressed after Quit, Find sources says %+v, want no run", st)
 	}
 }
+
+// The batch a collection ends with runs as Find sources does, says it
+// runs and how it ended, and starts nothing while a run the user pressed
+// goes, which carries on.
+func TestTheBatchAfterACollectionRunsAsFindSourcesDoes(t *testing.T) {
+	w := newWaiting()
+	s, idle := findingWith(t, w)
+	batched := newWaiting()
+	s.finding.batch = batched.Find
+	s.finding.after()
+	<-batched.began
+	if st := s.finding.now(); !st.Running || st.Step != discover.StepSites {
+		t.Errorf("the batch runs as %+v, want Find sources told it runs", st)
+	}
+	close(batched.let)
+	if st := over(t, s, idle); st.Last.Suggested != 2 {
+		t.Errorf("the batch ended as %+v, want its two sources", st.Last)
+	}
+	s.FindSources()
+	<-w.began
+	s.finding.after()
+	close(w.let)
+	over(t, s, idle)
+	if n := len(batched.began); n != 0 {
+		t.Errorf("the batch began %d more times while a press ran, want none", n)
+	}
+}
+
+// Continue after a batch stopped by hand carries on the batch, not a
+// whole press, and the running state says it is the batch.
+func TestContinueAfterAStoppedBatchRunsTheBatch(t *testing.T) {
+	press := newWaiting()
+	s, idle := findingWith(t, press)
+	batched := newWaiting()
+	s.finding.batch = batched.Find
+	s.finding.after()
+	<-batched.began
+	if st := s.finding.now(); !st.After {
+		t.Errorf("the batch runs as %+v, want it said as after a collection", st)
+	}
+	s.StopFinding()
+	<-batched.cut
+	if st := over(t, s, idle); !st.Last.Stopped || !st.Last.After {
+		t.Fatalf("the batch stopped as %+v, want stopped after a collection", st.Last)
+	}
+	if st := s.FindSources(); !st.After {
+		t.Errorf("Continue started %+v, want the batch", st)
+	}
+	<-batched.began
+	close(batched.let)
+	over(t, s, idle)
+	if n := len(press.began); n != 0 {
+		t.Errorf("Continue began a press %d times, want the batch alone", n)
+	}
+}

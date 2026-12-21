@@ -718,7 +718,7 @@ func TestFindingAndACollectionHoldOneMonth(t *testing.T) {
 			b.Spend(held, held)
 			return []sources.Origin{{Link: "https://example.org/a"}}, nil
 		}}}
-	got, cost, err := origins.Origins(context.Background(), keyring{keys.X: "t"}, col.Budgets, "words", start, start, nil)
+	got, cost, err := origins.Origins(context.Background(), keyring{keys.X: "t"}, col.Budgets, false, "words", start, start, nil)
 	if err != nil || len(got) != 1 || cost != each {
 		t.Fatalf("origins %v, cost %d, error %v", got, cost, err)
 	}
@@ -742,7 +742,7 @@ func TestOriginsWithoutTheirKeyAskNobody(t *testing.T) {
 			asked = true
 			return nil, nil
 		}}}
-	if _, _, err := k.Origins(context.Background(), keyring{}, &Budgets{Store: st}, "words", start, start, nil); !errors.Is(err, ErrNoOrigins) || asked {
+	if _, _, err := k.Origins(context.Background(), keyring{}, &Budgets{Store: st}, false, "words", start, start, nil); !errors.Is(err, ErrNoOrigins) || asked {
 		t.Errorf("error %v, asked %v: want ErrNoOrigins and nobody asked", err, asked)
 	}
 }

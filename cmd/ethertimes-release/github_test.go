@@ -131,7 +131,7 @@ func (f *fakeGitHub) put(name string, data []byte, at time.Time) {
 		f.release, f.data = map[string]asset{}, map[string][]byte{}
 	}
 	f.ids++
-	f.release[name] = asset{id: f.ids, name: name, created: at, updated: at}
+	f.release[name] = asset{id: f.ids, name: name, size: int64(len(data)), created: at, updated: at}
 	f.data[name] = data
 }
 
@@ -294,7 +294,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 				`{"number":9,"title":"G","head":{"ref":"g","sha":"g","repo":null}}]`,
 			"/repos/o/r/actions/runs/5/artifacts": `{"artifacts":[{"name":"build","expired":false},{"name":"build","expired":true},{"name":"logs","expired":false}]}`,
 			"/repos/o/r/contents/engine/doc.go":   `{"encoding":"base64","content":"Y29uc3QgVmVyc2lv\nbiA9ICIwLjMuMCIK\n"}`,
-			"/repos/o/r/releases/tags/dev":        `{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channel-main.json","created_at":"2026-11-14T10:00:00Z","updated_at":"2026-11-14T11:00:00Z"}]}`,
+			"/repos/o/r/releases/tags/dev":        `{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channel-main.json","size":8,"created_at":"2026-11-14T10:00:00Z","updated_at":"2026-11-14T11:00:00Z"}]}`,
 			"/repos/o/r/actions/runs/6/jobs": `{"jobs":[{"name":"unit","conclusion":"failure","html_url":"u"},{"name":"outside","conclusion":"timed_out","html_url":"o"},` +
 				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},` +
 				`{"name":"stopped","conclusion":"cancelled","html_url":"s","runner_id":1000090812,"steps":[{"name":"Set up job"}]},` +
@@ -370,6 +370,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("a file at a commit", string(doc), "const Version = \"0.3.0\"\n", err)
 	as, err := gh.assets()
 	check("the release's files", len(as), 1, err)
+	check("the size of a file of the release", as[0].size, int64(8), err)
 	b, err := gh.download(as[0])
 	check("a file of the release, where it is stored", string(b), "an entry", err)
 	js, err := gh.failedJobs(6)

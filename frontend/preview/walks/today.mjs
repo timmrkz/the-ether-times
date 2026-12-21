@@ -2682,6 +2682,10 @@ try {
     await find.waitFor();
     expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, `Collect is still on ${tab} of Sources`);
   }
+  // The Collects of this walk each ran Find sources' batch after them,
+  // which Suggested says, so Tim knows the line is not his press.
+  const batchLine = await page.evaluate(() => document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? "");
+  expect(/after Collect at \d\d:\d\d/.test(batchLine), `before a press, Suggested says ${JSON.stringify(batchLine)}, want the batch after Collect`);
   const finding = await pressRun("Find sources");
   expect(finding.words === "Finding" && finding.done && !finding.waiting, `pressed, Find sources showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
