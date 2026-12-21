@@ -1684,3 +1684,106 @@ func TestTurnPutsTimsWorkAheadOfTheAppsOwn(t *testing.T) {
 		t.Errorf("the turn went %v, want %v", order, want)
 	}
 }
+
+// A Relaunch ends the research running and the research waiting its
+// turn the way Stop does, with no toast, marks their stories, and the
+// app starts both again as it comes back, each as it was, and only
+// once, as Tim asked on 21 December 2026, issue 392: the Relaunch at
+// 11:31 that day cut one research in an ask and dropped six that
+// waited, and nothing started them again.
+func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	if len(now.LeftOut) < 2 {
+		t.Fatalf("Rejected holds %+v, want two stories", now.LeftOut)
+	}
+	mine, apps := now.LeftOut[0].ID, now.LeftOut[1].ID
+	var mu sync.Mutex
+	// Each run is told with when it started, so the runs of a story are
+	// its starts told.
+	started := map[string]map[time.Time]bool{}
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.Error != "" {
+				t.Errorf("the research of %s says %q", r.Story, r.Error)
+			}
+			if r.Run != nil {
+				if started[r.Story] == nil {
+					started[r.Story] = map[time.Time]bool{}
+				}
+				started[r.Story][r.Run.Start] = true
+			}
+		}
+		return true
+	})
+	reading := make(chan struct{})
+	var once sync.Once
+	s.pages = func(ctx context.Context, _ string) (istore.Linked, error) {
+		once.Do(func() { close(reading) })
+		<-ctx.Done()
+		return istore.Linked{}, ctx.Err()
+	}
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(mine); done <- err }()
+	<-reading
+	s.takenIn(now.Brief, []string{apps}, true)
+	<-waits
+	s.researchTurn.waits = nil
+
+	s.relaunched(nil)
+	if err := <-done; err != nil {
+		t.Fatalf("Research ended by the Relaunch failed with %v, want Today as it is", err)
+	}
+	s.researchRuns.Wait()
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := map[string]*istore.Resume{}
+	for _, st := range b.Stories {
+		marked[st.ID] = st.Resume
+	}
+	if m := marked[mine]; m == nil || *m != (istore.Resume{}) {
+		t.Errorf("Tim's research is marked %+v, want his own", m)
+	}
+	if m := marked[apps]; m == nil || *m != (istore.Resume{Taken: true, ByApp: true}) {
+		t.Errorf("the app's research is marked %+v, want the app's own", m)
+	}
+
+	// The app comes back: what was asked before is not known.
+	s.researchAsked.forget(now.Brief + "/" + apps)
+	s.pages = func(context.Context, string) (istore.Linked, error) { return istore.Linked{}, errors.New("not found") }
+	mu.Lock()
+	clear(started)
+	mu.Unlock()
+	s.researchAtStart()
+	s.researchRuns.Wait()
+	for _, id := range []string{mine, apps} {
+		if st, err := s.Story(id); err != nil || len(st.Cards) == 0 {
+			t.Errorf("story %s has %d cards after the app came back, %v", id, len(st.Cards), err)
+		}
+	}
+	b, err = s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range b.Stories {
+		if st.Resume != nil {
+			t.Errorf("story %s is still marked %+v", st.ID, st.Resume)
+		}
+	}
+	// Opening the app again starts nothing.
+	s.researchAtStart()
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(started[mine]) != 1 || len(started[apps]) != 1 || len(started) != 2 {
+		t.Errorf("research started %v, want each story once", started)
+	}
+}

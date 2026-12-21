@@ -41,7 +41,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
-	ctx, done := s.redrafts.begin(brief, id, false)
+	ctx, done := s.redrafts.begin(brief, id, workAs{research: true})
 	defer done()
 	return s.research(ctx, brief, id, e, true, false)
 }
@@ -412,6 +412,13 @@ func (t *turn) moved() {
 // a toast, and Research or Draft on its pane, or the next collection,
 // drafts it.
 func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
+	as := workAs{research: true, taken: true, byApp: byApp}
+	s.researchAll(brief, ids, func(string) workAs { return as })
+}
+
+// researchAll researches each story of ids that no act asked for
+// before, see researchAsked, as what as says it is, see takenIn.
+func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
 	e := s.editor()
 	if e.Model == nil {
 		return
@@ -420,9 +427,10 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
+		w := as(id)
 		// The work is begun before its goroutine, so an act right after
 		// this one finds it, see redrafts.left and gone.
-		ctx, done := s.redrafts.begin(brief, id, true)
+		ctx, done := s.redrafts.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
 			defer s.storiesChanged()
@@ -436,7 +444,7 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(ctx, brief, id, e, false, byApp); err != nil {
+			if _, err := s.research(ctx, brief, id, e, false, w.byApp); err != nil {
 				failed(err.Error())
 			}
 		})
@@ -447,11 +455,24 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 // as researched already, as the app starts, so the first act after a
 // restart starts no research of stories Tim did not take in this time,
 // which would run for minutes he never asked for. Research or Draft on
-// a story's pane drafts it.
+// a story's pane drafts it. Only the research a Relaunch ended starts
+// again, as it was, Tim's ahead of the app's own, as he asked on 21
+// December 2026, issue 392, see relaunched.
 func (s *EtherTimes) researchAtStart() {
 	brief := s.newest()
 	if brief == "" {
 		return
+	}
+	ids, marks, err := s.store.data.TakeResumes(brief)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
+	}
+	if len(ids) > 0 {
+		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
+		s.researchAll(brief, ids, func(id string) workAs {
+			m := marks[slices.Index(ids, id)]
+			return workAs{research: true, taken: m.Taken, byApp: m.ByApp}
+		})
 	}
 	t, err := s.review.Today(brief)
 	if err != nil {
@@ -463,6 +484,35 @@ func (s *EtherTimes) researchAtStart() {
 		}
 	}
 }
+
+// relaunched ends every research as the app quits into a new build,
+// the way Stop does, keeping what its whole turns found, and marks its
+// stories to start again as the app comes back, see researchAtStart: a
+// Relaunch on 21 December 2026 cut one research in the middle of an ask
+// and dropped the six waiting, issue 392. It waits for each to end, so
+// what it found is written before the models go, at most relaunchWait.
+func (s *EtherTimes) relaunched(wait <-chan time.Time) {
+	cut, ended := s.redrafts.relaunch()
+	for brief, marks := range cut {
+		if err := s.store.data.MarkResume(brief, marks); err != nil {
+			theLog.line(zerolog.WarnLevel, "research").Err(err).Int("stories", len(marks)).Msg("the research a Relaunch ends could not be marked to start again")
+			continue
+		}
+		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(marks)).Msg("the research a Relaunch ends starts again as the app comes back")
+	}
+	for _, e := range ended {
+		select {
+		case <-e:
+		case <-wait:
+			theLog.line(zerolog.WarnLevel, "research").Msg("a research did not end in time for the Relaunch")
+			return
+		}
+	}
+}
+
+// relaunchWait is the longest a Relaunch waits for the research it ends
+// to write what it found. Each ends at its next step, a page or an ask.
+const relaunchWait = 10 * time.Second
 
 // onToday says whether story id is on one of t's lists: in the brief,
 // Queued or Rejected, and not removed.

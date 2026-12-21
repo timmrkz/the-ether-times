@@ -501,7 +501,10 @@ messages, pull request text, code comments and chat replies.
   drafting in the background. Opening the app starts
   nothing, so a restart or an update costs nothing and runs nothing the
   user did not ask for, and every collection in the log is one they
-  started, as they asked on 11 December 2026. Nothing runs on a timer,
+  started, as they asked on 11 December 2026. The one exception is
+  research a Relaunch ended, running or waiting its turn: it stops the
+  way Stop does and starts again as the app comes back, as the user
+  asked on 21 December 2026. Nothing runs on a timer,
   on wake or at login. A state every day passes through, like no brief
   yet, is never reported as a failure.
 - **One space between two things.** Every gap on a screen is `--gap`
