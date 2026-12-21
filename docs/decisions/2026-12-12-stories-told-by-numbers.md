@@ -891,14 +891,20 @@ fell and grew.
 - A spike is a day, so the base fee is read by `feeRules`: a move over a
   day too, every span weighed, `rules.everySpan`. Only a rise is news,
   `rules.rises`, since the fall after a spike is the spike passing, and
-  the move a walk brings when nothing stands out is never a fall. A move
-  starts from a tenth of a gwei, `rules.from`: 0.06 to 0.31 gwei is a
-  rise of 419 % that is still cheap gas.
+  a walk brings no move of its week, which is no spike either. A rise is
+  news only to a fee among the highest tenth of the year before,
+  `rules.top`, not from a floor in gwei: the base fee fell about 400
+  times from December 2023 to December 2025, so a fixed floor would be
+  too high one year and too low the next. 0.06 to 0.31 gwei on 13
+  December 2026, a rise of 419 % to a fee paid on many days of that
+  year, is no news.
 - In the answer recorded on 21 December 2026, the spike of 3 to 5
   December is told on 4 December, the day before up 2425 % from 0.14
-  gwei, and on 5 December, 9.64 gwei, up 3383 % in a week and the
-  highest since October 2025. Over the two years to it the rules find a
-  rise about every two weeks.
+  gwei, and on 5 December, 9.64 gwei, the highest since October 2025.
+  Read at noon every day from 1 January 2025 to 21 December 2026, keeping
+  what was told, it tells 11 stories, each a spike. With a floor of 0.1
+  gwei and the walk's move of a week it told 162, 98 of them that move,
+  "up 4 % in a week" among them.
 - ETH's supply at the end of each day rose a little every day of the
   1,100 to 20 December 2026, and the rules found nothing in it in two
   years. It is read later with the ETH burned, which the site serves

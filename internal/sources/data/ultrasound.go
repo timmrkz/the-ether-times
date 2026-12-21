@@ -22,9 +22,13 @@ const (
 // move over a day too, the one of each span that stands out most, so
 // the day gas spikes is told as the day, not as a week that rose. Only
 // a rise is news, a spike, since the fall after one is the spike
-// passing. A move starts from a tenth of a gwei: from 0.06 gwei, 0.31
-// the next day is a rise of 419 % that is still cheap gas.
-var feeRules = rules{spans: []int{1, 7, 30}, everySpan: true, from: 0.1, rises: true}
+// passing, and a walk brings no move of a week. A rise is news only to
+// a fee among the highest tenth of the year before: the base fee fell
+// about 400 times from December 2023 to December 2025, so a floor in
+// gwei would be too high one year and too low the next, and 0.06 to
+// 0.31 gwei on 13 December 2026 was a rise of 419 % to a fee paid on
+// many days of that year.
+var feeRules = rules{spans: []int{1, 7, 30}, everySpan: true, rises: true, top: 0.1}
 
 // ultrasound is ultrasound.money, which counts the ETH burned and
 // issued: the base fee a block's gas paid, which is burned, as an
@@ -40,8 +44,8 @@ var ultrasound = site{
 	Name:    "ultrasound.money",
 	Section: "protocol",
 	kinds: map[string]kind{
-		// The base fee was 0.07 to 0.2 gwei a day in December 2026, and
-		// 9.64 on 4 December, when ETH fell 6 % in an hour.
+		// The base fee was 0.06 to 0.3 gwei on a quiet day of December
+		// 2026, and 9.64 on 4 December, when ETH fell 6 % in an hour.
 		"base_fee": {address: fixedAddress(ultrasoundFees), page: fixedAddress(ultrasoundPage),
 			name: named("Base fee on Ethereum, daily average"), unit: Gwei, least: 0.01,
 			parse: parseUltrasoundFee, rules: &feeRules},
@@ -59,10 +63,6 @@ var ultrasound = site{
 	},
 }
 
-// ultrasoundMost is the most days an answer may hold: the burn began in
-// August 2021, so a hundred years of days is a broken answer.
-const ultrasoundMost = 366 * 100
-
 // parseUltrasoundFee reads the base fee of each day of
 // ultrasound.money's list since_burn, the average of the day that
 // starts at its midnight, in wei a unit of gas, as gwei. A day with
@@ -77,9 +77,6 @@ func parseUltrasoundFee(doc []byte) ([]point, error) {
 	}
 	if err := decode(doc, &v); err != nil {
 		return nil, err
-	}
-	if len(v.Days) > ultrasoundMost {
-		return nil, fmt.Errorf("it holds %d days, more than %d", len(v.Days), ultrasoundMost)
 	}
 	out := make([]point, 0, len(v.Days))
 	for _, d := range v.Days {

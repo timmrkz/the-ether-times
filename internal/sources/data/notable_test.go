@@ -362,3 +362,23 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 		})
 	}
 }
+
+// With top, a move counts only to a value among the highest share top
+// of the year before it: of the values 1 to 10, 10 is in the top tenth
+// and 9 is not. Without top, any value is.
+func TestAMoveReachesTheTopOfItsYear(t *testing.T) {
+	v := []float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0}
+	r := rules{top: 0.1}
+	for _, tc := range []struct {
+		x    float64
+		want bool
+	}{{10, true}, {11, true}, {9, false}, {0.5, false}} {
+		v[len(v)-1] = tc.x
+		if got := r.reached(v, len(v)-1); got != tc.want {
+			t.Errorf("%v reached the top tenth: %v, want %v", tc.x, got, tc.want)
+		}
+	}
+	if !(rules{}).reached(v, len(v)-1) || !r.reached(v, 0) {
+		t.Error("without top, or with no year before, a value did not count")
+	}
+}

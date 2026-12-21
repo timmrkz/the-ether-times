@@ -768,7 +768,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	// visited stands out, see RuleWeek.
 	var mv *mover
 	floor := s.floor()
-	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 && r.moves(f.Series.Values, f.At, f.Days) {
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 && !r.rises && r.moves(f.Series.Values, f.At, f.Days) {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
 		}}

@@ -42,12 +42,11 @@ func ultrasoundAsOf(t *testing.T, now time.Time) string {
 	return string(b)
 }
 
-// readUltrasound reads ultrasound.money at noon on day of December
-// 2026, for the brief whose window began a day before, from its answer
-// as it was then.
-func readUltrasound(t *testing.T, day int) (*apis, sources.Result) {
+// readUltrasound reads ultrasound.money at noon on day, for the brief
+// whose window began a day before, from its answer as it was then.
+func readUltrasound(t *testing.T, day time.Time) (*apis, sources.Result) {
 	t.Helper()
-	now := time.Date(2026, 12, day, 12, 0, 0, 0, time.UTC)
+	now := day.Add(12 * time.Hour)
 	a := serve(t)
 	asOf := ultrasoundAsOf(t, now)
 	a.instead = func(address string) (int, string, bool) {
@@ -66,50 +65,55 @@ func readUltrasound(t *testing.T, day int) (*apis, sources.Result) {
 	return a, res
 }
 
+func december(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+
 // The base fee of 3 to 5 December 2026, when gas spiked and ETH fell 6
 // % in an hour, is told on the two days after it began: on 4 December
-// the day before rose 2425 % from 0.14 gwei, the third rise as large in
-// two years, and on 5 December the day before stood 3383 % over its
-// week before, at 9.64 gwei, the highest since October 2025. Each is a
-// story of the protocol that links ultrasound.money, read from one
-// answer.
+// the day before rose 2425 % from 0.14 gwei, and on 5 December the day
+// before was 9.64 gwei, the highest since October 2025. A rise to a fee
+// among the highest tenth of the year before is told from however low
+// it started: 0.080 to 0.70 gwei on 27 September 2026. Each is a story of
+// the protocol that links ultrasound.money, read from one answer.
 func TestUltrasoundTellsTheDaysGasSpiked(t *testing.T) {
 	for _, tc := range []struct {
-		day         int
+		day         time.Time
 		title, text string
 	}{
-		{4, "Base fee on Ethereum, daily average up 2425 % in a day",
+		{december(4), "Base fee on Ethereum, daily average up 2425 % in a day",
 			"Base fee on Ethereum, daily average was 3.54 gwei on 3 December 2026. A day before: 0.14 gwei, +2425 %."},
-		{5, "Base fee on Ethereum, daily average up 3383 % in a week",
-			"Base fee on Ethereum, daily average was 9.64 gwei on 4 December 2026. A week before: 0.28 gwei, +3383 %. The highest since October 2025."},
+		{december(5), "Base fee on Ethereum, daily average at its highest in a year, 9.64 gwei",
+			"Base fee on Ethereum, daily average was 9.64 gwei on 4 December 2026. The highest since October 2025."},
+		{time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC), "Base fee on Ethereum, daily average up 772 % in a day",
+			"Base fee on Ethereum, daily average was 0.7 gwei on 27 September 2026. A day before: 0.080 gwei, +772 %."},
 	} {
 		a, res := readUltrasound(t, tc.day)
 		if len(a.asked) != 1 || a.asked[0] != ultrasoundFees {
-			t.Errorf("%d December: asked %q, want the base fee once", tc.day, a.asked)
+			t.Errorf("%s: asked %q, want the base fee once", tc.day.Format(time.DateOnly), a.asked)
 		}
 		if len(res.Map.Places) != 1 || !res.Map.Places[0].Visited || res.Map.Places[0].Failed != "" {
-			t.Errorf("%d December: the map is %+v, want its one place visited", tc.day, res.Map.Places)
+			t.Errorf("%s: the map is %+v, want its one place visited", tc.day.Format(time.DateOnly), res.Map.Places)
 		}
 		if len(res.Items) != 1 {
-			t.Fatalf("%d December: %d findings, want 1: %+v", tc.day, len(res.Items), res.Items)
+			t.Fatalf("%s: %d findings, want 1: %+v", tc.day.Format(time.DateOnly), len(res.Items), res.Items)
 		}
 		it := res.Items[0]
 		if it.Title != tc.title || !strings.HasPrefix(it.Text, tc.text) || it.URL != "https://ultrasound.money" || it.Section != "protocol" || it.Kind != "finding" {
-			t.Errorf("%d December: finding %+v", tc.day, it)
+			t.Errorf("%s: finding %+v", tc.day.Format(time.DateOnly), it)
 		}
 	}
 }
 
-// Only a base fee that rose is news. The week after the spike it fell
-// back, 78 % by 20 December, and nothing is told of it, neither as a
-// fall nor as the move of a week a walk brings when nothing stands out.
-// The rise from 0.059 to 0.31 gwei on 13 December started under a tenth
-// of a gwei, and is no move either.
-func TestUltrasoundTellsNoFallNorARiseFromNothing(t *testing.T) {
-	for _, day := range []int{14, 21} {
+// Only a spike is news. The week after the one of December 2026 the
+// base fee fell back, 78 % by 20 December, and nothing is told of it.
+// The rise from 0.059 to 0.31 gwei on 13 December ended at a fee paid
+// on many days of the year before, and is no news either. A walk brings
+// no move of the base fee's week when nothing stands out, as it did "up
+// 4 % in a week" on 19 July 2025.
+func TestUltrasoundTellsNoFallNorAnEverydayRise(t *testing.T) {
+	for _, day := range []time.Time{december(14), december(21), time.Date(2025, 7, 20, 0, 0, 0, 0, time.UTC)} {
 		_, res := readUltrasound(t, day)
 		for _, it := range res.Items {
-			t.Errorf("%d December: told %q", day, it.Title)
+			t.Errorf("%s: told %q", day.Format(time.DateOnly), it.Title)
 		}
 	}
 }

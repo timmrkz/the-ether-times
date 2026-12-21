@@ -153,17 +153,24 @@ type rules struct {
 	// was near nothing does not rise by millions of percent. 0 for any.
 	from float64
 	// rises says only a number that rose is news: a record high, a
-	// year's high, a round number passed. A share of a target falls the
-	// day a fork raises the target, which says nothing of demand.
+	// year's high, a round number passed, a rise. A share of a target
+	// falls the day a fork raises the target, which says nothing of
+	// demand, and a base fee falls as a spike passes. A walk brings no
+	// move of its week, which is no spike either.
 	rises bool
+	// top is the share of the year before a move whose highest values
+	// the value it reached must be among, so a rise that ends where the
+	// number often stood is no news. 0 for any. It follows the level
+	// the number keeps, where from is a fixed number.
+	top float64
 }
 
 // moves says the rules r measure a move of v over days ending on i:
-// they have a span to measure it over, it starts from at least r.from,
-// and with r.rises it rose.
+// they have a span to measure it over, and it starts from at least
+// r.from.
 func (r rules) moves(v []float64, i, days int) bool {
-	c, ok := r.change(v, i, days)
-	return len(r.spans) > 0 && ok && (!r.rises || c > 0)
+	_, ok := r.change(v, i, days)
+	return len(r.spans) > 0 && ok
 }
 
 // history is the fewest of a series' own moves a move is held against
@@ -371,6 +378,9 @@ func moveOver(v []float64, i, days int, r rules) (Finding, bool) {
 // dashboard takes the longest.
 func moveOn(s store.Series, i int, r rules) (Finding, bool) {
 	v := s.Values
+	if !r.reached(v, i) {
+		return Finding{}, false
+	}
 	if !r.everySpan {
 		if f, ok := move(v, i, r); ok && !moveIn(v, i, f, r) {
 			return f, true
@@ -403,6 +413,18 @@ func moveOn(s store.Series, i int, r rules) (Finding, bool) {
 		}
 	}
 	return best, found
+}
+
+// reached says v[i] is among the highest share r.top of the values of
+// the year before it, or r.top is 0.
+func (r rules) reached(v []float64, i int) bool {
+	before := v[max(i-year, 0):i]
+	if r.top <= 0 || len(before) == 0 {
+		return true
+	}
+	sorted := slices.Sorted(slices.Values(before))
+	highest := max(1, int(float64(len(sorted))*r.top))
+	return v[i] >= sorted[len(sorted)-min(highest, len(sorted))]
 }
 
 // calendarMove is the move of s over the calendar month, or quarter, by
