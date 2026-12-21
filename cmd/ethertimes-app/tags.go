@@ -3,12 +3,10 @@ package main
 import (
 	"cmp"
 	"encoding/json"
-	"slices"
 	"time"
 
 	"github.com/rs/zerolog"
 
-	"ethertimes/internal/sources/x"
 	istore "ethertimes/internal/store"
 )
 
@@ -79,11 +77,10 @@ func tagRow(t istore.Tag) TagRow {
 }
 
 // suggestedTags is the accounts on X and Farcaster the app met in the
-// stories of the newest brief's Brief, in its order, each once, that no
-// tag has, Tim's removed and rejected ones too, see store.MetIn and
-// docs/decisions/2026-12-21-tags-suggested-from-what-the-app-reads.md.
-// A suggestion is named by the account's own name where the app knows
-// it, by its handle until Tim names it.
+// stories of the newest brief that no tag has, see store.Suggest and
+// docs/decisions/2026-12-21-tags-suggested-from-what-the-app-reads.md,
+// named by the account's own name where the app knows it, by its handle
+// until Tim names it.
 func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 	out := []TagRow{}
 	id := s.newest()
@@ -95,48 +92,15 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 		return out, err
 	}
 	var accounts []istore.Account
-	s.store.data.Read(func(d *istore.Data) {
-		for _, src := range d.Sources {
-			if src.Kind != istore.KindX || src.State == istore.Suggested || src.State == istore.Removed {
-				continue
-			}
-			if h, err := x.Handle(src.Address); err == nil {
-				accounts = append(accounts, istore.Account{Handle: h, Name: x.NameOf(src.Cursor)})
-			}
+	s.store.data.Read(func(d *istore.Data) { accounts = s.kinds.Accounts(d.Sources) })
+	for _, g := range istore.Suggest(&b, tags, accounts) {
+		row := TagRow{Name: cmp.Or(g.Name, g.Handle), Handle: g.Handle, Link: g.Link, Free: true, From: g.From, Met: g.How}
+		if g.Network == istore.PaidX {
+			row.X = g.Handle
+		} else {
+			row.Farcaster = g.Handle
 		}
-	})
-	items := make(map[string]istore.Item, len(b.Items))
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
-	seen := map[string]bool{}
-	for _, sid := range b.Order {
-		i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == sid })
-		if i < 0 {
-			continue
-		}
-		story := b.Stories[i]
-		headline := story.Headline
-		if d, ok := story.Wording(); ok {
-			headline = d.Headline
-		}
-		for _, m := range istore.MetIn(story, items, accounts) {
-			network, handle, err := istore.ParseProfile(m.Link)
-			if err != nil || seen[network+istore.Key(handle)] {
-				continue
-			}
-			seen[network+istore.Key(handle)] = true
-			if _, ok := tags.Of(handle); ok {
-				continue
-			}
-			row := TagRow{Name: cmp.Or(m.Name, handle), Handle: handle, Link: m.Link, Free: true, From: headline, Met: m.How}
-			if network == istore.PaidX {
-				row.X = handle
-			} else {
-				row.Farcaster = handle
-			}
-			out = append(out, row)
-		}
+		out = append(out, row)
 	}
 	return out, nil
 }
@@ -144,7 +108,9 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 // AddTag adds the account of a profile link as a tag Tim keeps, from
 // the field on Tags, the @ list of a draft or a suggestion's check, or
 // one he never wants suggested, never true, from a suggestion's cross.
-func (s *EtherTimes) AddTag(link string, never bool) (TagRow, error) {
+// A suggestion gives the name it shows, the account's own, which the
+// tag keeps, and the field and the @ list none.
+func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
 	var added istore.Tag
 	var before *istore.Tag
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
@@ -153,7 +119,7 @@ func (s *EtherTimes) AddTag(link string, never bool) (TagRow, error) {
 				before = new(*t)
 			}
 		}
-		added, err = d.AddTag(link, never, s.store.data.Now())
+		added, err = d.AddNamedTag(link, name, never, s.store.data.Now())
 		return err
 	})
 	if err != nil {

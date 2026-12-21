@@ -193,9 +193,15 @@ func parseCursor(s string) cursor {
 	return c
 }
 
-// NameOf is the account's own name an X source's cursor keeps, empty
-// for one looked up before names were kept, see cursor.
-func NameOf(cursor string) string { return parseCursor(cursor).Name }
+// Account is the account an X source reads, with the name its cursor
+// keeps, empty for one looked up before names were kept, see cursor.
+func Account(s store.Source) (store.Account, bool) {
+	h, err := Handle(s.Address)
+	if err != nil {
+		return store.Account{}, false
+	}
+	return store.Account{Network: store.PaidX, Handle: h, Name: parseCursor(s.Cursor).Name}, true
+}
 
 func (c cursor) String() string {
 	if c == (cursor{}) {

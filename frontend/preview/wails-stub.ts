@@ -1313,9 +1313,9 @@ const Answers = {
         const m = /^(?:https?:\/\/)?(?:www\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)/i.exec(link);
         if (!m) throw new Error("paste a link to a profile on X or Farcaster, like x.com/name or farcaster.xyz/name");
         const onX = /x\.com|twitter\.com/i.test(m[1]);
-        const t: TagRow = { id: ++stubTagID, name: m[2], x: onX ? m[2] : "", farcaster: onX ? "" : m[2].toLowerCase(), handle: m[2], link: onX ? `https://x.com/${m[2]}` : `https://farcaster.xyz/${m[2]}`, tagged: null, free: true, from: "", met: "" };
+        const t: TagRow = { id: ++stubTagID, name: String(args[1] || m[2]), x: onX ? m[2] : "", farcaster: onX ? "" : m[2].toLowerCase(), handle: m[2], link: onX ? `https://x.com/${m[2]}` : `https://farcaster.xyz/${m[2]}`, tagged: null, free: true, from: "", met: "" };
         if (stubTags.some((o) => o.handle.toLowerCase() === t.handle.toLowerCase())) throw new Error("that account is tagged already");
-        (args[1] ? stubNever : stubTags).push(t);
+        (args[2] ? stubNever : stubTags).push(t);
         return t;
       }
       case "EditTag": {

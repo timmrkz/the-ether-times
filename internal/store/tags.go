@@ -341,6 +341,13 @@ func (d *Data) Tag(id int64) *Tag {
 // or as one he rejected, never, named by its handle until he names it.
 // An account he removed or rejected before is taken back.
 func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
+	return d.AddNamedTag(link, "", never, now)
+}
+
+// AddNamedTag is AddTag naming the tag name, the account's own name a
+// suggestion shows, see AccountName, or its handle when name is empty
+// or no name a tag may have.
+func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, error) {
 	network, handle, err := ParseProfile(link)
 	if err != nil {
 		return Tag{}, err
@@ -352,7 +359,10 @@ func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
 		t.Never = never
 		return *t, nil
 	}
-	t := &Tag{ID: d.NewID(), Name: handle, Never: never, Added: now}
+	if name = AccountName(name); name == "" || strings.ContainsRune(name, '@') {
+		name = handle
+	}
+	t := &Tag{ID: d.NewID(), Name: name, Never: never, Added: now}
 	if network == PaidX {
 		t.X = handle
 	} else {

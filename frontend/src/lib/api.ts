@@ -375,7 +375,7 @@ export const api = {
   // renamed, removed and put back, and a suggestion's check or cross
   // taken back by forgetTag.
   tags: () => call<TagsPage>("Tags"),
-  addTag: (link: string, never: boolean) => call<TagRow>("AddTag", link, never),
+  addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
   editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),

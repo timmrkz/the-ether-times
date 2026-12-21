@@ -83,20 +83,30 @@ func TestAnAccountsNameIsWhatAStorySays(t *testing.T) {
 }
 
 // A source is named by its name as whole words in its own case, or its
-// handle in any case, never inside another word.
+// handle in any case, never inside another word. A name of one word and
+// a handle count only in what the story itself says, its headline and
+// draft, since an article says "base fees" of no Base, and a name of
+// words in the titles of its items too, never in their texts. Ethereum
+// names no story.
 func TestASourceIsNamedByWholeWords(t *testing.T) {
 	t.Parallel()
-	story := Story{ID: "s", Headline: "Lido's stake grows", Items: []string{"i"}}
-	items := map[string]Item{"i": {ID: "i", Kind: "article", Text: "An audit by openzeppelin. Lidocaine is no Lido."}}
+	story := Story{ID: "s", Headline: "Ethereum: Lido's stake grows after an openzeppelin audit", Items: []string{"i"}}
+	items := map[string]Item{"i": {ID: "i", Kind: "article", Title: "As Danny Ryan said", Text: "Base fees fall. Lidocaine is no drug of Aztec's. Vitalik Buterin agrees."}}
+	x := func(handle, name string) Account { return Account{Network: PaidX, Handle: handle, Name: name} }
 	got := MetIn(story, items, []Account{
-		{Handle: "LidoFinance", Name: "Lido"},
-		{Handle: "OpenZeppelin"},
-		{Handle: "Lidocaine_", Name: "Lido Caine"},
-		{Handle: "aztecnetwork", Name: "Aztec"},
+		x("LidoFinance", "Lido"),
+		x("OpenZeppelin", ""),
+		x("Lidocaine_", "Lido Caine"),
+		x("base", "Base"),
+		x("ethereum", "Ethereum"),
+		x("aztecnetwork", "Aztec"),
+		x("dannyryan", "Danny Ryan 🦇"),
+		x("VitalikButerin", "Vitalik Buterin"),
 	})
 	want := []Met{
 		{Link: "https://x.com/LidoFinance", Name: "Lido", How: MetNamed},
 		{Link: "https://x.com/OpenZeppelin", How: MetNamed},
+		{Link: "https://x.com/dannyryan", Name: "Danny Ryan 🦇", How: MetNamed},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("met %+v, want %+v", got, want)

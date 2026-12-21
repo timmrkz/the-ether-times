@@ -106,7 +106,7 @@
     }
     adding = true;
     api
-      .addTag(typed, false)
+      .addTag(typed, "", false)
       .then(() => {
         typed = "";
         tab = "tags";
@@ -132,7 +132,7 @@
   // Undo forgets, so it is suggested again.
   function decide(r: TagRow, never: boolean) {
     let id = 0;
-    const act = api.addTag(r.link, never).then((t) => {
+    const act = api.addTag(r.link, r.name, never).then((t) => {
       id = t.id;
       if (!never && editing && keyOf(editing.row) === keyOf(r)) return api.editTag(t.id, editing.name, editing.x, editing.farcaster);
     });

@@ -3,7 +3,8 @@
 ## The problem
 
 Tags > Suggested listed only the authors of the posts and casts of the
-brief's stories. On 21 December 2026 that was 2 of the 9 stories in the
+brief's stories, as [Tags in the brief](2026-12-20-tags-in-the-brief.md)
+decided, which this record changes. On 21 December 2026 that was 2 of the 9 stories in the
 brief: most stories are articles, findings and releases, and their
 people and organisations came up in other ways the app threw away. The
 user asked on 21 December 2026 that the app keep every account on X and
@@ -83,8 +84,9 @@ things the app already keeps, forgotten with them after 60 days.
 
 ## The decision
 
-5. Suggested lists, for each story of the newest brief's Brief, in its
-order, the accounts met in it, the surest first:
+5. Suggested lists, for each story the newest brief tracks, Brief in its
+order and then Queued, the accounts met in it, the surest first,
+`store.Suggest`:
 
 1. Posted: the authors of its posts and casts, by their own names.
 2. Mentioned: the accounts its posts and casts mention.
@@ -92,9 +94,15 @@ order, the accounts met in it, the surest first:
    to, DefiLlama gives its protocol, and the pages research took a fact
    from link to. A page that gave no fact was not about the story, so
    its accounts are not kept.
-4. Named: X sources whose own name its words say in that name's case, or
-   whose handle of 5 letters or more they say in any case. A name every
-   story says, Ethereum, names nothing.
+4. Named: sources whose own name the story says in that name's case, or
+   whose handle of 5 letters or more it says in any case. A name of one
+   word and a handle count only in the story's headline and draft, since
+   an article says "base fees" of no Base, and a name of several words,
+   Danny Ryan, in the titles of its items too. The texts of its items
+   are not read for names: an article names many in passing, and
+   reading every text for every source cost 3 ms on a large brief. A name every story says,
+   Ethereum, names nothing. Which sources read an account is the kinds'
+   table's to say, `collect.Kind.Account`, so the binding names no kind.
 
 Each account once, none that is a tag or that the user rejected, named by
 its own name where the app knows it. The row says how it came up and in
@@ -104,7 +112,8 @@ which story, "Mentioned in Aztec's Alpha goes live".
 
 - The 53 X sources looked up before 21 December 2026 have no name until
   they are looked up again, $0.01 each. The app does not spend that by
-  itself.
+  itself. X's oEmbed answer for any of their posts carries the author's
+  name for free, which `x.Embed` already reads, a way left for later.
 - A profile link research shows the model is still a link it may read.
   Whether it should skip them is research's question, not this one.
 - Drafting meets no account of its own: what it writes from is what

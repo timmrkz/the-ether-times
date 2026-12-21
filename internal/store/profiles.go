@@ -45,8 +45,15 @@ func Profiles(links []string) []string {
 // the network does not allow is words.
 func Mentions(text, network string) []string {
 	var out []string
+	// A post says one handle many times: each is read once.
+	seen := map[string]bool{}
 	for _, tok := range tokens(text) {
-		out = addProfile(out, network, text[tok.Start+1:tok.End])
+		h := text[tok.Start+1 : tok.End]
+		if seen[Key(h)] {
+			continue
+		}
+		seen[Key(h)] = true
+		out = addProfile(out, network, h)
 		if len(out) == MaxProfiles {
 			break
 		}
@@ -103,10 +110,60 @@ const (
 	MetNamed     = "Named"
 )
 
-// Account is an account on X the app reads as a source, its handle and
-// its own name, empty when the app knows none.
+// Account is an account the app reads as a source: its network, PaidX
+// or NetworkFarcaster, its handle, and its own name, empty when the app
+// knows none. collect.Kinds.Accounts gives them.
 type Account struct {
-	Handle, Name string
+	Network, Handle, Name string
+}
+
+// Suggestion is an account met in a story of a brief that no tag has:
+// how it was met, its network and handle, and the headline of the story.
+type Suggestion struct {
+	Met
+	Network, Handle, From string
+}
+
+// Suggest is the accounts met in the stories of b being tracked, those
+// of Brief in its order and then those Queued, see MetIn, each once,
+// none that tags has, Tim's removed and rejected ones too. accounts are
+// the sources whose name or handle a story may say.
+func Suggest(b *Brief, tags Tags, accounts []Account) []Suggestion {
+	items := make(map[string]Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	var tracked []Story
+	for _, id := range b.Order {
+		if i := slices.IndexFunc(b.Stories, func(st Story) bool { return st.ID == id }); i >= 0 {
+			tracked = append(tracked, b.Stories[i])
+		}
+	}
+	for _, st := range b.Stories {
+		if st.State == StateQueued && !slices.Contains(b.Order, st.ID) {
+			tracked = append(tracked, st)
+		}
+	}
+	var out []Suggestion
+	seen := map[string]bool{}
+	for _, story := range tracked {
+		headline := story.Headline
+		if d, ok := story.Wording(); ok {
+			headline = d.Headline
+		}
+		for _, m := range MetIn(story, items, accounts) {
+			network, handle, err := ParseProfile(m.Link)
+			if err != nil || seen[network+" "+Key(handle)] {
+				continue
+			}
+			seen[network+" "+Key(handle)] = true
+			if _, ok := tags.Of(handle); ok {
+				continue
+			}
+			out = append(out, Suggestion{Met: m, Network: network, Handle: handle, From: headline})
+		}
+	}
+	return out
 }
 
 // MetIn is every account the app met in story, an item of items by its
@@ -114,23 +171,28 @@ type Account struct {
 // items: the authors of its posts and casts, those its posts and casts
 // mention, those its items, the pages they link to and the pages
 // research read and took a fact from link to, and the accounts of
-// sources whose name or handle its words say. A source's name names it
-// where the account met has none.
+// sources the story names, see named. A source's name names it where
+// the account met has none.
 func MetIn(story Story, items map[string]Item, sources []Account) []Met {
 	names := map[string]string{}
 	for _, a := range sources {
 		if a.Name != "" {
-			names[Key(a.Handle)] = a.Name
+			names[a.Network+" "+Key(a.Handle)] = a.Name
 		}
 	}
 	var out []Met
+	seen := map[string]bool{}
 	add := func(link, name, how string) {
-		network, handle, err := ParseProfile(link)
-		if err != nil || slices.ContainsFunc(out, func(m Met) bool { return strings.EqualFold(m.Link, link) }) {
+		if seen[strings.ToLower(link)] {
 			return
 		}
-		if name == "" && network == PaidX {
-			name = names[Key(handle)]
+		seen[strings.ToLower(link)] = true
+		network, handle, err := ParseProfile(link)
+		if err != nil {
+			return
+		}
+		if name == "" {
+			name = names[network+" "+Key(handle)]
 		}
 		out = append(out, Met{Link: link, Name: name, How: how})
 	}
@@ -171,18 +233,9 @@ func MetIn(story Story, items map[string]Item, sources []Account) []Met {
 			}
 		}
 	}
-	words := storyWords(story, said)
-	lower := strings.ToLower(words)
+	w := wordsOf(story, said)
 	for _, a := range sources {
-		link, err := ProfileOf(PaidX, a.Handle)
-		if err != nil {
-			continue
-		}
-		// A handle is said in any case, OpenZeppelin as the account
-		// writes it or not, and only a handle long enough to be no
-		// common word.
-		byHandle := utf8.RuneCountInString(a.Handle) >= 5 && says(lower, strings.ToLower(a.Handle))
-		if byHandle || says(words, NameSaid(a.Name)) {
+		if link, err := ProfileOf(a.Network, a.Handle); err == nil && w.name(a) {
 			add(link, a.Name, MetNamed)
 		}
 	}
@@ -202,25 +255,62 @@ func authorNetwork(kind string) string {
 	return ""
 }
 
-// storyWords is what story says: its headline, the headline and blurb
-// of the draft picked, and the titles and texts of its items.
-func storyWords(story Story, items []Item) string {
+// storyWords is what a story says, read once for the names of every
+// source: head its headline and the headline and blurb of the draft
+// picked, and all those with the titles of its items. The texts of its
+// items are left out: an article names many in passing, and reading
+// them for every source cost the Tags page 3 ms on a large brief,
+// review finding 4.
+type storyWords struct {
+	head, headLower, all string
+}
+
+func wordsOf(story Story, items []Item) storyWords {
 	var b strings.Builder
 	b.WriteString(story.Headline)
 	if d, ok := story.Wording(); ok {
 		b.WriteString("\n" + d.Headline + "\n" + d.Blurb)
 	}
+	w := storyWords{head: b.String()}
 	for _, it := range items {
-		b.WriteString("\n" + it.Title + "\n" + it.Text)
+		b.WriteString("\n" + it.Title)
 	}
-	return b.String()
+	w.all = b.String()
+	w.headLower = strings.ToLower(w.head)
+	return w
+}
+
+// name says whether the story names the account a. A name of words,
+// "Danny Ryan", may stand in any of its words, the titles of its items
+// too, in its own case. A name of one
+// word, "Base", and a handle, in any case, only in what the story itself
+// says, its headline and its draft, since one word like Base or Optimism
+// is also a word an article says of something else, "base fees". A
+// handle shorter than 5 letters and a name every story says, Ethereum,
+// name nothing, see NameSaid.
+func (w storyWords) name(a Account) bool {
+	if n := NameSaid(a.Name); n != "" {
+		if strings.ContainsRune(n, ' ') {
+			if says(w.all, n) {
+				return true
+			}
+		} else if says(w.head, n) {
+			return true
+		}
+	}
+	h := strings.ToLower(a.Handle)
+	return utf8.RuneCountInString(h) >= 5 && !everyStory(h) && says(w.headLower, h)
+}
+
+// everyStory says a name is one every story of the brief says.
+func everyStory(name string) bool {
+	return slices.Contains([]string{"ethereum", "eth", "ether"}, strings.ToLower(name))
 }
 
 // NameSaid is the part of an account's own name a story's words would
 // say: up to the first letter that is no letter, digit, space, point,
 // dash, apostrophe or ampersand, "Lido" of "Lido 🏝️", and nothing for a
-// name of fewer than 3 letters or one that is Ethereum itself, which
-// every story says.
+// name of fewer than 3 letters or one that every story says.
 func NameSaid(name string) string {
 	end := strings.IndexFunc(name, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" .-'&", r)
@@ -229,7 +319,7 @@ func NameSaid(name string) string {
 		name = name[:end]
 	}
 	name = strings.TrimRight(strings.TrimSpace(name), ".-'&")
-	if utf8.RuneCountInString(name) < 3 || slices.Contains([]string{"ethereum", "eth", "ether"}, strings.ToLower(name)) {
+	if utf8.RuneCountInString(name) < 3 || everyStory(name) {
 		return ""
 	}
 	return name

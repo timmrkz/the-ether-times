@@ -1247,3 +1247,31 @@ func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
 		t.Errorf("the trail keeps the accounts %q, want only the page with a fact's", kept)
 	}
 }
+
+// The account DefiLlama gives a protocol reaches the trail with the
+// page its numbers are read on, whether that is the finding's own page
+// or a page of its own, review finding 6.
+func TestTheAccountOfADataStorysProtocolIsKept(t *testing.T) {
+	t.Parallel()
+	const own, other = "https://defillama.com/protocol/compound-v3", "https://defillama.com/chain/Fraxtal"
+	for _, link := range []string{own, other} {
+		items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-fees/compound-v3", URL: own, Title: "Compound's fees up", At: day, Text: "Fees of Compound V3: $1.2 million, +61 %."}}
+		s := store.Story{ID: "d", Items: []string{"f"}, Headline: "Compound's fees up"}
+		numbers := func(context.Context, store.Item) (store.Linked, bool) {
+			return store.Linked{URL: link, Title: "What Compound V3 is, on DefiLlama", Text: "Compound V3 lends.", Profiles: []string{"https://x.com/Compound_xyz"}}, true
+		}
+		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+			return `{"facts":[{"quote":"Compound V3 lends.","answers":[1]}],"links":[],"note":"what it is"}`
+		}}
+		run := Run{Model: m.ask, Questions: []string{"What is it?"}, Now: func() time.Time { return day }, Numbers: numbers,
+			Read: func(_ context.Context, l string) (Page, error) { return Page{Link: l, Text: "A dashboard."}, nil }}
+		res, _, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == link })
+		if i < 0 || !slices.Equal(res.Trail[i].Profiles, []string{"https://x.com/Compound_xyz"}) {
+			t.Errorf("read on %s, the trail is %+v, want Compound's account on its page", link, res.Trail)
+		}
+	}
+}

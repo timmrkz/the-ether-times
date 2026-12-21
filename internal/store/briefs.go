@@ -125,7 +125,8 @@ type Linked struct {
 	// with the same link takes it and the link is not read again.
 	Followed bool `json:"followed,omitempty"`
 	// Links is what the page links to, for research to follow, never
-	// written: a brief keeps what a page says, not where it leads.
+	// written: a brief keeps what a page says, not where it leads, but
+	// for the accounts it links to, Profiles.
 	Links []string `json:"-"`
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// that its source gives it, kept so Tags can suggest them, see
