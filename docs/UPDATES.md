@@ -455,14 +455,20 @@ release tool runs its own check on the build main published last, in
 the job `published` of `ci.yml`, `make published`, which downloads it
 the way the app does and verifies its entry and its SHA-256 first. A
 refusal there names main's build and what was found, before the merge.
+It judges main's build, not the pull request's own, so a pull request
+that makes the check stricter and changes the app to pass it, or adds a
+library to the list with the app that links it, is passed or refused for
+main's build. Such a change is two pull requests, the app first.
 
 The step that checks holds no key and no token, but that is no wall.
 GitHub hands a job's secrets to its runner when the job starts, not to
 one step, and `harden` and `sign` read the zip again while they hold
 the keys, so a zip that took over the reader could reach them. What
 keeps them is who can make a build at all: a push to a branch of this
-repository, never a fork's. A job of its own for the check would not
-change that, since signing has to read the app it signs.
+repository, never a fork's. That includes the pull requests Dependabot
+opens, whose new modules are code their authors wrote. A job of its own
+for the check would keep the keys from the first read only, since
+`harden` and `sign` have to read the app they sign.
 
 What it cannot catch is code that hides the name it looks up, built from
 pieces while it runs. Then macOS is the wall: none of these inputs works

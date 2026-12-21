@@ -203,7 +203,9 @@ jobs:
       # not to one step, and harden and sign read the zip again while they
       # hold the keys, so a zip that took over a step could reach them.
       # What keeps them is who can make a build at all: only a push to a
-      # branch of this repository, never a fork's, see plan, #142.
+      # branch of this repository, never a fork's, see plan. That
+      # includes Dependabot's, whose new modules are their authors' code,
+      # #142.
       - id: check
         if: steps.which.outputs.run == 'true'
         name: Check what it could reach

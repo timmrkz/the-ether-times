@@ -129,7 +129,12 @@ updates:
       # cannot tell what kind of update 24.04 to 26.04 is, so a range.
       - dependency-name: ubuntu
         versions: [">24.04"]
+    # Node comes in a pull request of its own, so a minor that breaks the
+    # interface holds back no fix of Ubuntu's or Go's beside it. A
+    # dependency goes to the first group that matches it.
     groups:
+      node:
+        patterns: ["node"]
       ci-image:
         patterns: ["*"]
   # The Python packages CI installs, requirements.txt, with their hashes.

@@ -97,9 +97,10 @@ jobs:
             mac:
               - '{**/*_darwin*.go,go.mod,go.sum}'
             # The release tool, whose check publish.yml runs before it
-            # signs a build, see the job published.
+            # signs a build, and updates/, which downloads main's build
+            # for it, see the job published.
             release:
-              - 'cmd/ethertimes-release/**'
+              - '{cmd/ethertimes-release/**,updates/**}'
 
   # The machine the Linux jobs run on, with every system package they use,
   # so none waits on the Ubuntu mirror, see ci-image.yml.

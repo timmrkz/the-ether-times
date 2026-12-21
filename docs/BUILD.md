@@ -100,7 +100,9 @@ Empty, the default, builds for the machine make runs on.
 interface`, `make unit`, `make fuzz` and `make walks`, and each part runs on its own
 too. CI runs the same parts with the same commands, a job for each, see
 [CI](#ci), so a test runs the same on a Mac, in a cloud session and in
-CI. No script picks, runs or reports a test.
+CI. No script picks, runs or reports a test. One job runs no part of
+it, `published`, which reads main's build from the network and so is no
+test, see [CI](#ci).
 
 Every pull request runs `make lint` and the build, in the job `build`,
 whatever it changed, because the repository's own rules read the docs
@@ -113,6 +115,7 @@ whose code it changed, by the filters of the job `changes` in `ci.yml`:
 | code only a Mac builds, a `*_darwin*.go` file, or `go.mod` or `go.sum`, which bring the modules' own, the filter `mac` | `macos` too |
 | the interface: `frontend/`, the Makefile, `.github/workflows/`, `.github/actions/` and `docker/ci/Dockerfile`, which pins Node | `interface` |
 | Go or the interface | `walks` |
+| the release tool or the updates it reads with, `cmd/ethertimes-release/` and `updates/`, the filter `release` | `published` |
 | only the docs, `docs/`, any `.md`, `.claude/` | only `build` |
 
 Whether a push to a pull request needs a build to update to is worked
@@ -123,7 +126,8 @@ ship takes no Mac. See
 [the decision record](decisions/2026-11-25-the-release-tool-knows-what-the-app-is-built-from.md).
 
 A push to main starts every job but `macos`, which runs on main every
-night instead, see [On a Mac](#on-a-mac). Inside a Go job Go's own test
+night instead, see [On a Mac](#on-a-mac), and `published`, since
+`publish.yml` runs main's check on every build of main anyway. Inside a Go job Go's own test
 cache picks the packages: CI restores it from main, so `go test ./...`
 runs again only the packages whose code or test files changed since, and
 says `(cached)` for the rest. The Mac's Go job keeps no results,
@@ -246,7 +250,8 @@ Tests live next to what they test, so `store.go` is tested by
 `.github/workflows/ci.yml` runs on every pull request and on every push
 to main. Its first job, `changes`, reads which files the pull request
 changed, and every other job starts only when what it tests changed, see
-[One way to test](#one-way-to-test). A push to main starts them all. The
+[One way to test](#one-way-to-test). A push to main starts all but
+`macos` and `published`. The
 jobs run all at once, after `image`, which the jobs in the CI image wait
 for. A job is its machine, the checkout, the setup every job shares,
 `.github/actions/prepare`, and one make command, the one a person runs:

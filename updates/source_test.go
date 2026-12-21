@@ -288,7 +288,10 @@ func TestThePublishedZipIsTheOneItsEntryNames(t *testing.T) {
 		t.Error("the zip handed over is not the one published")
 	}
 
-	r.set("/app-main.zip", appZip(t, "another"))
+	// The same size, one byte other, so only the SHA-256 tells them apart.
+	tampered := slices.Clone(zip)
+	tampered[len(tampered)/2] ^= 1
+	r.set("/app-main.zip", tampered)
 	if _, err := src.PublishedZip(context.Background(), "main", io.Discard); err == nil {
 		t.Error("a zip that is not the one the entry names was taken")
 	}
