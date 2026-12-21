@@ -104,7 +104,7 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 // wording and the round before. His card moves onto the round, at the
 // model's draft he typed into, as after a Redraft, and keeps its switch
 // to the Original. Like Draft, the polish landing puts the story under
-// those finished since it began, see landed.
+// those done, see landed.
 func (r *Review) Polished(brief, id string, round int) error {
 	return r.act(brief, id, ptr(store.ActPolish), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before, after, err := shown(s, round)
