@@ -1825,6 +1825,38 @@ try {
   await until((t) => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours" && document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
   expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "Z did not bring the cards back as they were");
 
+  say("A sentence of a draft not picked, dragged with Shift out of every card, shows the bin and is removed from its draft, which is picked with the rest of its words, as Tim asked on 21 December 2026, and Z takes back the removing and then the pick");
+  const other = page.locator(".pane .card:not(.on) .sentence").first();
+  const otherWords = (await other.textContent()).trim();
+  const otherWas = await page.locator(".pane .card:not(.on) .blurb").textContent();
+  const otherFrom = await other.evaluate((s) => {
+    const r = s.getClientRects()[0];
+    return { x: r.left + 12, y: (r.top + r.bottom) / 2 };
+  });
+  const under = await page.locator(".pane .cards").boundingBox();
+  const removeOtherEdits = await ownEdits();
+  await page.mouse.move(otherFrom.x, otherFrom.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.move(under.x + under.width / 2, under.y + under.height + 6, { steps: 6 });
+  expect(await page.evaluate(() => !!document.querySelector(".pane .cards ~ .lifted .bin") && !document.querySelector(".pane .cards ~ .caret")), "out of every card the copy of a sentence of a draft not picked shows no bin");
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, removeOtherEdits);
+  await settled();
+  await until(
+    ([w, was]) => {
+      const on = document.querySelector(".pane .card.on");
+      const b = on?.querySelector(".blurb")?.textContent ?? "";
+      return on === document.querySelectorAll(".pane .card")[1] && !b.includes(w) && b.length < was.length;
+    },
+    [otherWords, otherWas],
+  );
+  await press("z");
+  await press("z");
+  await until((t) => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours" && document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+  expect((await page.locator(".pane .card:not(.on) .blurb").textContent()) === otherWas, "Z did not bring back the draft's sentence");
+
   say("With your own card picked, Draft's split button shows Polish first, as Tim chose on 20 December 2026: R polishes your card alone, the polish is picked, your card stays beside it, the button shows Draft first again, and Z takes the polish back, then the story's place");
   const mineBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   // The button says what it will do, its arrow beside it.

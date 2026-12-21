@@ -301,10 +301,11 @@
   //
   // A sentence of the picked card itself, washed under the pointer as
   // the field's words lie, see grip, is held the same way, and let go of
-  // in the card it moves there. Let go of anywhere else it is
-  // removed: the copy that follows the hand shows the bin while it would
-  // be, and fades where it is let go of, so the sentence is seen going.
-  // Z brings it back, as it takes back any edit. The keyboard stays in
+  // in the card it moves there. Any sentence, of any card, let go of
+  // outside every card is removed from its card: the copy that follows
+  // the hand shows the bin while it would be, and fades where it is let
+  // go of, so the sentence is seen going. Z brings it back, as it takes
+  // back any edit. The keyboard stays in
   // the field it was in: a sentence moved there is selected, as macOS
   // selects text dragged within a field, the caret stands where one was
   // removed, and Shift with a press that does not move marks the words
@@ -321,8 +322,8 @@
     moved: boolean;
     caret: Caret | null;
     el: HTMLElement;
-    // A sentence of the picked card itself, where its words start in the
-    // blurb, and whether letting go now would remove it.
+    // A sentence of the picked card itself, where its words start in its
+    // card's blurb, and whether letting go now would remove it.
     own?: boolean;
     start?: number;
     out?: boolean;
@@ -334,11 +335,13 @@
   // The press neither selects words nor puts the keyboard anywhere, so
   // nothing is marked in the picked card's field as the hand passes over
   // it. What was typed there is kept first, as leaving the card keeps it.
-  function hold(e: PointerEvent, c: DraftCard, words: string) {
+  function hold(e: PointerEvent, c: DraftCard, words: string, k: number) {
     if (e.button !== 0 || !e.shiftKey || typed === null) return;
     const at = document.activeElement;
     if (at instanceof HTMLElement && root?.contains(at)) at.blur();
-    held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: e.currentTarget as HTMLElement };
+    // Where its words start in its card's blurb, the k-th sentence.
+    const start = sentences(c.blurb).slice(0, k).join("").length + words.length - words.trimStart().length;
+    held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: e.currentTarget as HTMLElement, start };
   }
   function move(e: PointerEvent) {
     if (!held) return;
@@ -356,7 +359,7 @@
     const to = on && root?.contains(on) ? [...root.querySelectorAll(".card")].indexOf(on) : -1;
     const field = to >= 0 ? on!.querySelector<HTMLElement>(".blurb") : null;
     held.caret = field && cards[to] ? { ...nearest(field, e.clientX, e.clientY), to: cards[to].at } : null;
-    held.out = !!held.own && !held.caret;
+    held.out = !held.caret;
   }
   function letGo(e: PointerEvent) {
     const was = held;
@@ -366,11 +369,17 @@
     if (!was?.moved) return;
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
+    // Where it came from, its place counts only in its own card.
+    const here = was.caret?.to === was.from ? was.start : undefined;
     if (was.caret && was.caret.to !== typed) {
       const c = cards.find((c) => c.at === was.caret!.to);
-      if (c) void into(c, was.words, was.caret.at);
-    } else if (was.caret) take(was.words, was.caret.at, was.own ? was.start : undefined);
+      if (c) void into(c, was.words, was.caret.at, here);
+    } else if (was.caret) take(was.words, was.caret.at, here);
     else if (was.own) remove(was.words, was.x, was.y, was.start);
+    else {
+      const c = cards.find((c) => c.at === was.from);
+      if (c) void removeFrom(c, was.words, was.x, was.y, was.start);
+    }
   }
 
   // Escape calls a drag off with nothing changed, before Today reads the
@@ -517,15 +526,26 @@
   }
 
   // into puts a sentence into a card not picked, where it is let go of,
-  // which picks that card and keeps its words with the sentence as
-  // Tim's own, as typing into it would, as he asked on 21 December 2026:
-  // whatever is picked, a sentence goes into any card. A story keeps
-  // one card of his own words, so one he made before goes back to the
-  // model's words, as when he types into another card, and Z brings it
-  // back.
-  async function into(c: DraftCard, sentence: string, at: number) {
-    const { text: b, start } = place(c.blurb, at, sentence);
+  // or moves it there within that card, and removeFrom takes one out of
+  // a card not picked, let go of outside every card. Either picks that
+  // card and keeps its words as Tim's own, as typing into it would, as
+  // he asked on 21 December 2026: whatever is picked, every card works
+  // the same. A story keeps one card of his own words, so one he made
+  // before goes back to the model's words, as when he types into
+  // another card, and Z brings it back.
+  async function into(c: DraftCard, sentence: string, at: number, from?: number) {
+    const { text: b, start } = place(c.blurb, at, sentence, from);
     if (b === c.blurb) return;
+    await rewrite(c, b);
+    if (blurb && words(blurb).text === b) landed(blurb, start, sentence.trim().length);
+  }
+  async function removeFrom(c: DraftCard, sentence: string, x: number, y: number, from?: number) {
+    const b = without(c.blurb, sentence, from);
+    if (b === c.blurb) return;
+    if (!still) going = { n: (going?.n ?? 0) + 1, words: sentence.trim(), x, y };
+    await rewrite(c, b);
+  }
+  async function rewrite(c: DraftCard, b: string) {
     if (saving) clearTimeout(saving);
     saving = null;
     editing = null;
@@ -537,7 +557,6 @@
     today.notes = saved;
     await saved;
     await tick();
-    if (blurb && words(blurb).text === b) landed(blurb, start, sentence.trim().length);
   }
 
   // remove takes a sentence of the picked card out of its blurb, at once
@@ -803,7 +822,7 @@
               class:held={held?.moved && held.from === c.at && held.words === words}
               role="presentation"
               onmousedown={(e) => e.preventDefault()}
-              onpointerdown={(e) => hold(e, c, words)}>{said}</span
+              onpointerdown={(e) => hold(e, c, words, k)}>{said}</span
             >{words.slice(said.length)}{/each}</span
         >
       {/if}
@@ -824,8 +843,8 @@
   <!-- The copy of the sentence held, which follows the hand. -->
   <!-- It hangs right of the hand, kept inside the window by its own
        width, so a sentence taken near the app's right edge stays whole. -->
-  <!-- Out of the picked card, a sentence of its own shows the bin:
-       let go of there, it is removed. -->
+  <!-- Out of every card, a sentence shows the bin: let go of there, it
+       is removed from its card. -->
   <div
     class="lifted"
     class:out={held.out}
@@ -1084,7 +1103,7 @@
     pointer-events: none;
   }
 
-  /* Out of the picked card, a sentence of its own would be removed: the
+  /* Out of every card, a sentence would be removed from its card: the
      bin before its words, in the colour of a warning, as the bin of a
      model in Settings wears it, and the words faded, as they will go. */
   .lifted.out {
