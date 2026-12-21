@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,7 +24,7 @@ func sourcesApp() *EtherTimes {
 func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 	s := sourcesApp()
 	for _, typed := range []string{"https://x.com/VitalikButerin", "github.com/ethereum/pm", "https://farcaster.xyz/~/channel/ethereum"} {
-		r, err := s.AddSource(typed)
+		r, err := s.addSource(typed)
 		if err != nil {
 			t.Fatalf("%q: %v", typed, err)
 		}
@@ -31,7 +32,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 			t.Fatalf("%q was added as %+v", typed, r)
 		}
 	}
-	if _, err := s.AddSource("twitter.com/vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
+	if _, err := s.addSource("twitter.com/vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
 		t.Fatalf("the same account again said %v", err)
 	}
 	page, err := s.Sources()
@@ -63,7 +64,7 @@ func TestASourceRemovedIsPutBackWhereItWas(t *testing.T) {
 	s := sourcesApp()
 	var ids []int64
 	for _, typed := range []string{"https://x.com/a", "https://x.com/b", "https://x.com/c"} {
-		r, err := s.AddSource(typed)
+		r, err := s.addSource(typed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -284,7 +285,7 @@ func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 // and the parts of the site no reader reads. Every other row has no map.
 func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 	s := sourcesApp()
-	if _, err := s.AddSource("github.com/ethereum/pm"); err != nil {
+	if _, err := s.addSource("github.com/ethereum/pm"); err != nil {
 		t.Fatal(err)
 	}
 	var id int64
@@ -340,5 +341,75 @@ func TestALinkTypedInTheSearchNamesItsSource(t *testing.T) {
 		if got := s.SourceAddress(typed); got != want {
 			t.Errorf("%q names %q, want %q", typed, got, want)
 		}
+	}
+}
+
+// A list of links pasted at once adds a source for each, as Tim asked on
+// 21 December 2026 for a list of X accounts. One there already counts as
+// there, and one that cannot be added stays in the field with why, so
+// the rest are not held back by it. Text that is no list is one source.
+func TestAPastedListAddsASourceForEachLink(t *testing.T) {
+	s := sourcesApp()
+	if _, err := s.addSource("https://x.com/zachxbt"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AddSources("https://x.com/lookonchain\nhttps://x.com/homehttps://x.com/OnchainLens x.com/zachxbt, https://github.com/ethereum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := AddedSources{Added: 2, There: 1, Left: "https://x.com/home https://github.com/ethereum",
+		Why: `https://x.com/home: "https://x.com/home" is not an X account. https://github.com/ethereum: "https://github.com/ethereum" is not a repository on github.com.`}
+	if got.Added != want.Added || got.There != want.There || got.Left != want.Left || got.Why != want.Why || len(got.IDs) != 2 {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	page, err := s.Sources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range page.Sources {
+		names = append(names, r.Address)
+	}
+	if !slices.Equal(names, []string{"https://x.com/zachxbt", "https://x.com/lookonchain", "https://x.com/OnchainLens"}) {
+		t.Errorf("Sources shows %q", names)
+	}
+	if one, err := s.AddSources("https://x.com/spotonchain"); err != nil || one.Added != 1 || len(one.IDs) != 1 || one.Left != "" {
+		t.Errorf("one link gave %+v, %v", one, err)
+	}
+	// Undo removes the sources a paste added, by their IDs, and none
+	// that was there before it.
+	for _, id := range got.IDs {
+		if err := s.RemoveSource(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, _ = s.Sources()
+	names = names[:0]
+	for _, r := range page.Sources {
+		names = append(names, r.Address)
+	}
+	if !slices.Equal(names, []string{"https://x.com/zachxbt", "https://x.com/spotonchain"}) {
+		t.Errorf("after Undo Sources shows %q", names)
+	}
+	if _, err := s.AddSources("https://x.com/home"); err == nil || !strings.Contains(err.Error(), "is not an X account") {
+		t.Errorf("one link that cannot be added gave %v, want why", err)
+	}
+}
+
+// A paste of more links than one paste adds keeps the rest in the field,
+// saying so, rather than drop them unsaid.
+func TestAPasteOfTooManyLinksKeepsTheRest(t *testing.T) {
+	s := sourcesApp()
+	var links []string
+	for i := range collect.MaxLinks + 2 {
+		links = append(links, fmt.Sprintf("https://x.com/account%d", i))
+	}
+	got, err := s.AddSources(strings.Join(links, "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Added != collect.MaxLinks || got.Left != links[collect.MaxLinks]+" "+links[collect.MaxLinks+1] ||
+		got.Why != fmt.Sprintf("One paste adds at most %d links, so the last 2 are left to add.", collect.MaxLinks) {
+		t.Errorf("got %+v", got)
 	}
 }

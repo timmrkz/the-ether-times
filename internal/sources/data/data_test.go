@@ -51,7 +51,9 @@ var recorded = map[string]string{
 	deriveOIV2:     "derive-oi-v2.json",
 	deriveOIV3:     "derive-oi-v3.json",
 	// Recorded on 17 December 2026, at 16:09 UTC, and cut to the
-	// protocols with a tag and their name and tags, from about 7 MB.
+	// protocols with a tag and their name and tags, from about 7 MB, with
+	// what each protocol held on Ethereum on 21 December 2026 at 10:35
+	// UTC added, as llamaTaggedCut keeps it.
 	llamaTagged: "llama-tagged.json",
 	// Recorded on 17 December 2026: the overview of options at 17:49 UTC,
 	// cut to its venues and the fields the reader reads, and the index of
@@ -76,7 +78,8 @@ var recorded = map[string]string{
 	// Recorded on 20 December 2026, at 11:45 UTC: DefiLlama's overviews
 	// of Fraxtal's fees and trades, cut to the 8 apps with the most of
 	// the week and the fields Breakdown reads, and its summary of
-	// Compound V3, cut to those fields.
+	// Compound V3, cut to those fields, with the chart of its fees to 12
+	// December, recorded on 21 December, so a walk that draws it reads it.
 	fmt.Sprintf(llamaChainFees, "fraxtal"): "llama-chain-fees-fraxtal.json",
 	fmt.Sprintf(llamaChainDexs, "fraxtal"): "llama-chain-dexs-fraxtal.json",
 	protocolAddress("fees", "compound-v3"): "llama-summary-compound-v3.json",

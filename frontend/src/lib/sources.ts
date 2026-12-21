@@ -1,7 +1,7 @@
 // How Sources says its numbers, and which rows it shows, see the spec's
 // Sources and Sources.svelte.
 
-import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
+import type { AddedSources, Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
@@ -48,6 +48,21 @@ export function withKind(typed: string, kind: string): string {
   const rest = around(typed);
   if (asked(typed).kind === kind.toLowerCase()) return rest;
   return [`kind:${kind.toLowerCase()}`, rest].filter(Boolean).join(" ");
+}
+
+// A paste into the field on one line, its lines parted by a space: a
+// text field takes line breaks out and joins the lines, so a list of links
+// pasted, as Tim asked to add on 21 December 2026, would run together.
+export function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+}
+
+// What adding left for the field to say: why the links not added were
+// not, or that every link was a source already.
+export function addedProblem(r: AddedSources): string {
+  if (r.left) return r.why;
+  if (!r.added && r.there) return r.there === 1 ? "this source is there already" : "these sources are there already";
+  return "";
 }
 
 // The rows of a tab whose name, kind or address holds what was typed,

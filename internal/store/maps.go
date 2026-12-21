@@ -64,11 +64,14 @@ type Range struct {
 	High float64   `json:"high"`
 }
 
-// Kept is one answer kept on a map: when it was read, and what the
-// reader keeps of it, a JSON document.
+// Kept is one answer kept on a map: when it was read, what the reader
+// keeps of it, a JSON document, and the version of the site's kinds of
+// place that cut it, so a build that reads more of the answer than the
+// build that cut it asks for it again.
 type Kept struct {
-	At   time.Time       `json:"at"`
-	Body json.RawMessage `json:"body"`
+	At      time.Time       `json:"at"`
+	Body    json.RawMessage `json:"body"`
+	Version int             `json:"version,omitempty"`
 }
 
 // Place is one chart or list of a site. Kind is the kind of place, which

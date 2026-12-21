@@ -1,7 +1,9 @@
-// Package chain reads what happened on Ethereum's chains, one event an
+// Package events reads what happened on Ethereum's chains, one event an
 // item, the news that starts on chain rather than in somebody's words:
-// for now the hacks and exploits DefiLlama lists on Ethereum and the
-// chains that run on it, each with what was lost, where and how. A list of events is a source of its own,
+// the hacks and exploits DefiLlama lists on Ethereum and the chains that
+// run on it, each with what was lost, where and how, and the protocols
+// DefiLlama lists anew there with real money in them, see listings.go.
+// A list of events is a source of its own,
 // store.KindEvents, which the app adds by itself and Tim can remove. It
 // is one more kind read through sources.Reader, as the decision record
 // 2026-12-09-sources-read-through-one-interface.md lays a kind out.
@@ -19,14 +21,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -40,12 +43,12 @@ const (
 )
 
 // lists are the lists of events the reader knows, by their address.
-var lists = map[string]string{Hacks: "DefiLlama hacks"}
+var lists = map[string]string{Hacks: "DefiLlama hacks", Listings: "DefiLlama new listings"}
 
 // Starting is the lists of events the app reads from its first
-// collection on.
+// collection on. One the app did not read before is added by itself.
 func Starting() []store.Source {
-	return []store.Source{{Kind: store.KindEvents, Address: Hacks}}
+	return []store.Source{{Kind: store.KindEvents, Address: Hacks}, {Kind: store.KindEvents, Address: Listings}}
 }
 
 // Known says the reader knows the list at address.
@@ -120,13 +123,15 @@ type cursor struct {
 	sources.Validators
 	Chains []string  `json:"chains,omitempty"`
 	Asked  time.Time `json:"asked,omitzero"`
+	// Listed is when the list of protocols was last read, see Relist.
+	Listed time.Time `json:"listed,omitzero"`
 }
 
 func parseCursor(s string) cursor {
 	c := cursor{Validators: sources.ParseValidators(s)}
 	var raw cursor
 	if s != "" && json.Unmarshal([]byte(s), &raw) == nil && len(raw.Chains) <= sources.MaxChains {
-		c.Chains, c.Asked = raw.Chains, raw.Asked
+		c.Chains, c.Asked, c.Listed = raw.Chains, raw.Asked, raw.Listed
 	}
 	return c
 }
@@ -136,14 +141,19 @@ func (c cursor) String() string {
 	return string(b)
 }
 
-// Read reads the hacks DefiLlama listed from the window's first day, less
-// Lag days, the newest first: only those on Ethereum, its layer 2s and
-// the chains on them, and none under Floor. An unchanged list costs
+// Read reads a list of events, see hackItems and listedItems. Both hold only
+// what happened on Ethereum, its layer 2s and the chains on them, and
+// start Lag days before the window's first day. An unchanged list costs
 // nothing. The chains on Ethereum are asked for once in Remap. A read that
 // cannot learn them uses those it learned before, and with none it fails,
-// since a hack is news only on Ethereum.
+// since an event is news only on Ethereum.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
-	if req.Source.Address != Hacks {
+	call := sources.Call{Address: hacksAPI}
+	switch req.Source.Address {
+	case Hacks:
+	case Listings:
+		call = sources.Call{Address: protocolsAPI, Most: maxIndex}
+	default:
 		return sources.Result{}, fmt.Errorf("the app does not read %q", req.Source.Address)
 	}
 	cur := parseCursor(req.Source.Cursor)
@@ -152,40 +162,66 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		chains, err := r.chains(ctx)
 		switch {
 		case err == nil:
-			// Hacks left out before may be on a chain that is new to the
+			// Events left out before may be on a chain that is new to the
 			// list, so the whole list is read again.
 			cur = cursor{Chains: chains, Asked: now}
 		case len(cur.Chains) == 0:
 			return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("the app could not learn which chains run on Ethereum: %w", err)
 		}
 	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: hacksAPI, Validators: cur.Validators})
+	if req.Source.Address == Listings {
+		// The list of every protocol is one answer of about 10 MB that
+		// cannot be asked in parts, so it is read once in Relist, not at
+		// every collection, see Relist.
+		if !cur.Listed.IsZero() && !cur.Listed.After(now) && now.Sub(cur.Listed) < Relist {
+			return sources.Result{Cursor: cur.String(), Unchanged: true}, nil
+		}
+		cur.Listed = now
+	}
+	call.Validators = cur.Validators
+	ans, err := sources.Fetch(ctx, r.Client, call)
 	if err != nil {
 		return sources.Result{Cursor: req.Source.Cursor}, err
 	}
 	if ans.Unchanged {
 		return sources.Result{Cursor: cur.String(), Unchanged: true}, nil
 	}
-	hacks, err := ParseHacks(ans.Body)
-	if err != nil {
-		return sources.Result{Cursor: req.Source.Cursor}, err
-	}
 	since := req.Since.UTC()
 	from := time.Date(since.Year(), since.Month(), since.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -Lag)
 	var items []store.Item
-	for _, h := range hacks {
-		if h.At.Before(from) || h.Lost != nil && *h.Lost < Floor || !slices.ContainsFunc(h.Chains, func(c string) bool { return slices.Contains(cur.Chains, c) }) {
-			continue
-		}
-		items = append(items, h.Item())
+	if req.Source.Address == Listings {
+		items, err = listedItems(ans.Body, cur.Chains, from)
+	} else {
+		items, err = hackItems(ans.Body, cur.Chains, from)
+	}
+	if err != nil {
+		return sources.Result{Cursor: req.Source.Cursor}, err
 	}
 	cur.Validators = ans.Validators
 	return sources.Result{Items: items, Cursor: cur.String()}, nil
 }
 
+// hackItems are the hacks DefiLlama listed from the day from on, the newest
+// first, on the chains on Ethereum and none under Floor.
+func hackItems(doc []byte, chains []string, from time.Time) ([]store.Item, error) {
+	all, err := ParseHacks(doc)
+	if err != nil {
+		return nil, err
+	}
+	var items []store.Item
+	for _, h := range all {
+		if h.At.Before(from) || h.Lost != nil && *h.Lost < Floor || !slices.ContainsFunc(h.Chains, func(c string) bool { return slices.Contains(chains, c) }) {
+			continue
+		}
+		items = append(items, h.Item())
+	}
+	return items, nil
+}
+
 // chainsAPI is DefiLlama's index of everything it lists, which says of
 // each chain the chain it runs on, open to anyone with no key. It is
-// about 9 MB, so it is read once in Remap, and up to maxIndex.
+// about 9 MB, so it is read once in Remap, and up to maxIndex, which
+// also holds its list of every protocol, about 10 MB.
 const (
 	chainsAPI = "https://api.llama.fi/config"
 	maxIndex  = 32 << 20
@@ -374,14 +410,4 @@ func (h Hack) Item() store.Item {
 }
 
 // Money is an amount in dollars as a person reads it, "$157,000".
-func Money(x float64) string {
-	s := strconv.FormatFloat(x, 'f', 0, 64)
-	var b strings.Builder
-	for i, r := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(r)
-	}
-	return "$" + b.String()
-}
+func Money(x float64) string { return "$" + num.Thousands(int(math.Round(x))) }

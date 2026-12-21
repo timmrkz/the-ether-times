@@ -2360,7 +2360,7 @@ try {
   // and a source removed twice, see the step on a remove Go refuses.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSource" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)))
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)))
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

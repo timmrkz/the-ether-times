@@ -124,3 +124,16 @@ more than now and then, or if news a pull request tells first, a fix
 for a flaw, waits there unseen. The log at Publish that says where the
 user's picks stood in Rejected, the next part of this work, will show
 both.
+
+## Later: a repository reads no code at all
+
+On 20 December 2026 the user found the changes to code useless: "Most of
+the GitHub stuff is completely useless." On 21 December they chose that
+a repository reads them no more. On the report of the night between,
+1,215 items from GitHub in ten briefs led to one story of a brief, and
+the brief of 20 December held 104 stories of code. A repository read
+whole now reads its releases and its security advisories, which are
+news, and no issue or merged pull request. A page of one list the user
+named, like ethereum/EIPs/pulls or ethereum/pm/issues, still reads what
+it names, as news. No new item is code from then on, and what this record
+built stays for the briefs that hold code already.

@@ -74,14 +74,16 @@ func serve(t testing.TB) *api {
 		case "/repos/ethereum/go-ethereum/pulls":
 			_, _ = w.Write(fixture(t, "go-ethereum-pulls.json"))
 			return
-		case "/repos/example/quiet/issues":
-			http.Error(w, `{"message":"Issues are disabled for this repo"}`, http.StatusGone)
+		case "/repos/example/refused/security-advisories":
+			http.Error(w, `{"message":"Resource not accessible by personal access token"}`, http.StatusForbidden)
 			return
-		case "/repos/example/broken/issues":
+		case "/repos/example/broken/releases":
 			http.Error(w, `{"message":"Server Error"}`, http.StatusInternalServerError)
 			return
 		}
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/security-advisories"):
+			_, _ = w.Write(fixture(t, "advisories.json"))
 		case strings.HasSuffix(r.URL.Path, "/releases"):
 			_, _ = w.Write(fixture(t, "releases.json"))
 		case strings.HasSuffix(r.URL.Path, "/issues"):
@@ -160,15 +162,16 @@ func TestASecondReadFindsNothingNew(t *testing.T) {
 	}
 }
 
-// Tim adds a repository by its address and it brings its releases, its
-// issues and its merged pull requests, each list asked once, oldest
-// first, with one cursor for each. Its issues and pull requests are
-// changes to its code, its releases news.
-func TestARepositoryReadsItsReleasesIssuesAndPullRequests(t *testing.T) {
+// Tim adds a repository by its address and it brings its releases and
+// its security advisories, each list asked once, oldest first, with one
+// cursor for each, and none of its issues or merged pull requests, which
+// Tim found useless on 21 December 2026: 1,215 of them in ten briefs
+// led to one story of a brief.
+func TestARepositoryReadsItsReleasesAndAdvisories(t *testing.T) {
 	a := serve(t)
 	res := read(t, a, "https://github.com/ethereum/go-ethereum", "")
 	want := "release ethereum/go-ethereum: v1.17.1 | release ethereum/go-ethereum: Bucharest Rotor (v1.17.2) | " +
-		"merged code ethereum/go-ethereum: core: lower the default gas limit target | issue code ethereum/go-ethereum: Snap sync stalls after the Fusaka fork block"
+		"advisory ethereum/go-ethereum: Remote crash of a node through a crafted blob transaction"
 	var got []string
 	for _, it := range res.Items {
 		kind := it.Kind
@@ -188,19 +191,45 @@ func TestARepositoryReadsItsReleasesIssuesAndPullRequests(t *testing.T) {
 		paths = append(paths, r.URL.Path)
 	}
 	slices.Sort(paths)
-	if strings.Join(paths, " ") != "/repos/ethereum/go-ethereum/issues /repos/ethereum/go-ethereum/pulls /repos/ethereum/go-ethereum/releases" {
+	if strings.Join(paths, " ") != "/repos/ethereum/go-ethereum/releases /repos/ethereum/go-ethereum/security-advisories" {
 		t.Errorf("asked %v, want each list once", paths)
 	}
-	for _, what := range []string{`"releases":`, `"issues":`, `"pulls":`} {
+	for _, what := range []string{`"releases":`, `"advisories":`} {
 		if !strings.Contains(res.Cursor, what) {
 			t.Errorf("cursor %s has no %s", res.Cursor, what)
 		}
 	}
 }
 
+// An advisory is news with its link, its severity and its CVE, dated
+// when it was published, and one withdrawn or older than the window is
+// left out.
+func TestAnAdvisory(t *testing.T) {
+	a := serve(t)
+	res := read(t, a, "https://github.com/ethereum/go-ethereum", "")
+	i := slices.IndexFunc(res.Items, func(it store.Item) bool { return it.Kind == "advisory" })
+	if i < 0 {
+		t.Fatalf("items %q: no advisory", titles(res.Items))
+	}
+	it := res.Items[i]
+	if it.URL != "https://github.com/ethereum/go-ethereum/security/advisories/GHSA-9wv6-jhgh-q8mx" || it.Code || it.Author != "fjl" ||
+		!it.At.Equal(time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)) {
+		t.Errorf("advisory %+v", it)
+	}
+	if want := "Severity: high. CVE-2026-41877. A peer can send a blob transaction whose proofs make the node run out of memory. ### Patches Fixed in v1.17.2."; it.Text != want {
+		t.Errorf("text %q,\nwant %q", it.Text, want)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.Kind != "advisory" })); n != 1 {
+		t.Errorf("items %q: want the one advisory published in the window, not withdrawn", titles(res.Items))
+	}
+	j := slices.IndexFunc(a.asked, func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/security-advisories") })
+	if q := a.asked[j].URL.Query(); q.Get("state") != "published" || q.Get("sort") != "published" || q.Get("direction") != "desc" {
+		t.Errorf("asked %s, want the published ones, the newest first", a.asked[j].URL)
+	}
+}
+
 // A repository that read only its releases before keeps their cursor, so
-// they are not brought again, and its issues and pull requests start
-// from the window.
+// they are not brought again, and its advisories start from the window.
 func TestACursorOfItsReleasesCarriesOver(t *testing.T) {
 	a := serve(t)
 	old := sources.Cursor{Validators: sources.Validators{ETag: `"g1"`}, After: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)}
@@ -210,8 +239,8 @@ func TestACursorOfItsReleasesCarriesOver(t *testing.T) {
 			t.Errorf("release %q brought again", it.Title)
 		}
 	}
-	if len(res.Items) != 2 || res.Unchanged {
-		t.Errorf("items %q, want the issue and the merged pull request", titles(res.Items))
+	if len(res.Items) != 1 || res.Items[0].Kind != "advisory" || res.Unchanged {
+		t.Errorf("items %q, want the advisory", titles(res.Items))
 	}
 	for _, r := range a.asked {
 		if strings.HasSuffix(r.URL.Path, "/releases") && r.Header.Get("If-None-Match") != `"g1"` {
@@ -220,22 +249,50 @@ func TestACursorOfItsReleasesCarriesOver(t *testing.T) {
 	}
 }
 
-// A repository with its issues turned off still brings its releases and
-// pull requests, and forgets the cursor of its issues, and a list that
-// fails fails the read and says which.
-func TestAListAway(t *testing.T) {
+// GitHub refusing a repository's advisories, as it may a token made
+// before they were read, leaves their cursor as it was and the releases
+// are read all the same, while releases that fail fail the read and say
+// so.
+func TestAdvisoriesRefused(t *testing.T) {
 	a := serve(t)
-	res := read(t, a, "https://github.com/example/quiet", `{"issues":{"etag":"\"i0\""}}`)
-	if strings.Contains(res.Cursor, `"issues"`) {
-		t.Errorf("cursor %s keeps the issues, which are not there", res.Cursor)
+	res := read(t, a, "https://github.com/example/refused", `{"advisories":{"etag":"\"a0\""}}`)
+	if !strings.Contains(res.Cursor, `"advisories":{"etag":"\"a0\""}`) || !strings.Contains(res.Cursor, `"releases"`) {
+		t.Errorf("cursor %s, want the advisories' as it was beside the releases'", res.Cursor)
 	}
-	if len(a.asked) != 3 {
-		t.Errorf("asked %d times, want all three lists", len(a.asked))
+	if !slices.ContainsFunc(a.asked, func(r *http.Request) bool { return r.URL.Path == "/repos/example/refused/releases" }) {
+		t.Error("its releases were not asked")
 	}
 	src := store.Source{ID: 4, Kind: store.KindGitHub, Address: "https://github.com/example/broken"}
 	_, err := a.reader().Read(context.Background(), sources.Request{Source: src, Key: "secret-token", Since: since})
-	if !errors.Is(err, sources.ErrStatus) || !strings.Contains(err.Error(), "issues") {
-		t.Errorf("error %v, want one that names the issues", err)
+	if !errors.Is(err, sources.ErrStatus) || !strings.Contains(err.Error(), "releases") {
+		t.Errorf("error %v, want one that names the releases", err)
+	}
+}
+
+// The cursor an older build kept, which held a repository's issues and
+// pull requests, is read as a repository's: its releases carry on from
+// where they were, and the issues and pull requests are no longer asked
+// or kept.
+func TestACursorOfAnOlderBuild(t *testing.T) {
+	a := serve(t)
+	old := `{"issues":{"etag":"\"i0\""},"pulls":{"etag":"\"p0\""},"releases":{"etag":"\"g1\""}}`
+	res := read(t, a, "https://github.com/ethereum/go-ethereum", old)
+	if strings.Contains(res.Cursor, `"issues"`) || strings.Contains(res.Cursor, `"pulls"`) {
+		t.Errorf("cursor %s keeps lists no longer read", res.Cursor)
+	}
+	for _, r := range a.asked {
+		if strings.HasSuffix(r.URL.Path, "/issues") || strings.HasSuffix(r.URL.Path, "/pulls") {
+			t.Errorf("asked %s", r.URL.Path)
+		}
+		if strings.HasSuffix(r.URL.Path, "/releases") && r.Header.Get("If-None-Match") != `"g1"` {
+			t.Errorf("releases asked with %q, want the old cursor's ETag", r.Header.Get("If-None-Match"))
+		}
+	}
+	// Only the issues and pull requests: still a repository's cursor,
+	// so its releases are read from the window and none taken for its
+	// releases' own.
+	if got := parseCursors(`{"issues":{"etag":"\"i0\""}}`); len(got) != 0 {
+		t.Errorf("cursors %v, want none", got)
 	}
 }
 
@@ -244,11 +301,11 @@ func TestAListAway(t *testing.T) {
 func TestAListThatPanicsFailsOnlyTheRead(t *testing.T) {
 	a := serve(t)
 	r := a.reader()
-	r.Client.Transport = panicking{on: "/issues", next: r.Client.Transport}
+	r.Client.Transport = panicking{on: "/security-advisories", next: r.Client.Transport}
 	src := store.Source{ID: 4, Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}
 	_, err := r.Read(context.Background(), sources.Request{Source: src, Key: "secret-token", Since: since})
-	if !errors.Is(err, ErrFault) || !strings.Contains(err.Error(), "issues") {
-		t.Errorf("error %v, want ErrFault for the issues", err)
+	if !errors.Is(err, ErrFault) || !strings.Contains(err.Error(), "advisories") {
+		t.Errorf("error %v, want ErrFault for the advisories", err)
 	}
 }
 
@@ -314,12 +371,13 @@ func TestTheTokenStaysInItsHeader(t *testing.T) {
 
 func TestParseAddress(t *testing.T) {
 	for in, want := range map[string]Repo{
-		"ethereum/go-ethereum":                                 {"ethereum", "go-ethereum", Everything},
-		"https://github.com/ethereum/go-ethereum":              {"ethereum", "go-ethereum", Everything},
-		"https://github.com/ethereum/go-ethereum.git":          {"ethereum", "go-ethereum", Everything},
-		"https://github.com/ethereum/consensus-specs/releases": {"ethereum", "consensus-specs", Everything},
-		"https://github.com/ethereum/pm/issues":                {"ethereum", "pm", Issues},
-		"https://github.com/ethereum/ERCs/pulls":               {"ethereum", "ERCs", Merged},
+		"ethereum/go-ethereum":                                   {"ethereum", "go-ethereum", Everything},
+		"https://github.com/ethereum/go-ethereum":                {"ethereum", "go-ethereum", Everything},
+		"https://github.com/ethereum/go-ethereum.git":            {"ethereum", "go-ethereum", Everything},
+		"https://github.com/ethereum/consensus-specs/releases":   {"ethereum", "consensus-specs", Everything},
+		"https://github.com/sigp/lighthouse/security/advisories": {"sigp", "lighthouse", Everything},
+		"https://github.com/ethereum/pm/issues":                  {"ethereum", "pm", Issues},
+		"https://github.com/ethereum/ERCs/pulls":                 {"ethereum", "ERCs", Merged},
 	} {
 		got, err := ParseAddress(in)
 		if err != nil || got != want {
@@ -337,10 +395,11 @@ func TestParseAddress(t *testing.T) {
 // repository itself, after the cursor, with plain text of a bounded
 // length.
 func FuzzParse(f *testing.F) {
-	for _, n := range []string{"releases.json", "issues.json", "pulls.json"} {
-		f.Add(fixture(f, n), uint8(0))
+	// Each recorded answer is read as the list it is.
+	whats := []string{Releases, Issues, Merged, Advisories}
+	for i, n := range []string{"releases.json", "issues.json", "pulls.json", "advisories.json"} {
+		f.Add(fixture(f, n), uint8(i))
 	}
-	whats := []string{Releases, Issues, Merged}
 	f.Fuzz(func(t *testing.T, doc []byte, what uint8) {
 		repo := Repo{"ethereum", "pm", whats[int(what)%len(whats)]}
 		items, err := Parse(doc, repo, since)

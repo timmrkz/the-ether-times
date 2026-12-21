@@ -617,7 +617,9 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *s
 	mu.Lock()
 	old, have := m.Kept[address]
 	mu.Unlock()
-	if have && !old.At.After(now) && now.Sub(old.At) < keptFor {
+	// An answer cut by another version of the site's kinds may lack what
+	// this one reads, after an update or a switch back to main.
+	if have && old.Version == st.version && !old.At.After(now) && now.Sub(old.At) < keptFor {
 		return old.Body, nil
 	}
 	ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: k.most})
@@ -628,7 +630,7 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *s
 			if m.Kept == nil {
 				m.Kept = map[string]store.Kept{}
 			}
-			m.Kept[address] = store.Kept{At: now, Body: body}
+			m.Kept[address] = store.Kept{At: now, Body: body, Version: st.version}
 			mu.Unlock()
 			return body, nil
 		}

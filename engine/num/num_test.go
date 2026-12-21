@@ -208,3 +208,22 @@ func TestInK(t *testing.T) {
 		}
 	}
 }
+
+// A number is said in words from a million on, to three figures, so
+// $229,300,000 reads 229 million and 999,600 reads 1 million, and under
+// a million as InK or with commas.
+func TestWords(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		x    float64
+		want string
+	}{
+		{229_312_345, "229 million"}, {12_400_000, "12.4 million"}, {1_420_000, "1.42 million"}, {999_600, "1 million"},
+		{129_600_000_000, "130 billion"}, {1_200_000_000_000, "1.2 trillion"}, {-3_100_000, "-3.1 million"},
+		{334_536, "335k"}, {12_345.4, "12,345"}, {0, "0"},
+	} {
+		if got := Words(tc.x); got != tc.want {
+			t.Errorf("Words(%v) = %q, want %q", tc.x, got, tc.want)
+		}
+	}
+}

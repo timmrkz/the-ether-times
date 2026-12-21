@@ -799,3 +799,34 @@ fell and grew.
   Ethereum's calldata, `growthepieLayers`, so a title reads "Weekly
   blobs posted to Ethereum".
 - growthepie's other chain metrics and its apps are still named unread.
+
+## Later: what each protocol holds, and what DefiLlama lists anew
+
+- On 20 December 2026 the user found that Collect brings few stories of
+  what happens on chain, and on 21 December chose to read two more
+  parts of DefiLlama.
+- What each protocol holds on Ethereum is a list of its own, `tvl-list`,
+  "TVL on Ethereum by protocol", read from the list of every protocol the
+  map already keeps for the kinds of DEX, `llamaTagged`, which gives each
+  protocol's value on each chain now, a week and a month before. Its cut
+  keeps the protocols that hold $1 million or more on Ethereum, 388 of
+  9,137 on 21 December, beside the tagged ones, about 200 KB. An
+  exchange's own wallets are left out, as DefiLlama's page of Ethereum
+  leaves them out, and a finding links that page, since a protocol's own
+  counts every chain. The walk visits it like any place, nobody follows
+  it. It was named unread until then.
+- An answer the map keeps carries the version of the site's kinds that
+  cut it, `store.Kept.Version`, and one cut by another version is asked
+  for again, so after an update, or a switch to main and back, the new
+  list does not read a cut that lacks its numbers for a day.
+- What DefiLlama lists anew is not a number that moves but an event, so
+  it is a list of events, `https://defillama.com/recent`, beside the
+  hacks, in `internal/sources/events`, and the app adds it by itself. It
+  reads DefiLlama's list of every protocol, about 10 MB, which comes in
+  no parts, so it is read once a day, not at each Collect, as the user
+  asked on 21 December, `Relist`. It keeps a protocol listed in the
+  window, or up to 7 days before it,
+  that holds $10 million or more on Ethereum and the chains on it. Of 111
+  protocols listed from 7 to 21 December 2026, two pass, Obex with $229
+  million and Native's bridge with $12.5 million. A day of listing is
+  DefiLlama's, not the protocol's: Obex ran from March.

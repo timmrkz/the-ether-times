@@ -747,31 +747,17 @@ func amount(x float64, unit string) string {
 		return pricePeg(x)
 	case GB:
 		if math.Abs(x) >= 999.5 {
-			return trim(x/1000) + " TB"
+			return num.Figures(x/1000) + " TB"
 		}
-		return trim(x) + " GB"
+		return num.Figures(x) + " GB"
 	case MGas:
-		return trim(x) + " Mgas/s"
+		return num.Figures(x) + " Mgas/s"
 	}
-	x = math.Round(x)
 	sign := ""
 	if unit == USD {
 		sign = "$"
 	}
-	for _, s := range []struct {
-		at   float64
-		name string
-	}{{1e12, "trillion"}, {1e9, "billion"}, {1e6, "million"}} {
-		// From where three figures round up to it, so 999,600 is 1
-		// million and never 1,000k or 999,600.
-		if math.Abs(x) >= s.at*0.9995 {
-			return sign + trim(x/s.at) + " " + s.name
-		}
-	}
-	if k, ok := num.InK(x); ok {
-		return sign + k
-	}
-	return sign + thousands(x)
+	return sign + num.Words(x)
 }
 
 // price says a price in dollars to the cent, $2,931.50, and one under a
@@ -780,45 +766,12 @@ func amount(x float64, unit string) string {
 func price(x float64) string {
 	if x >= 1 {
 		cents := math.Round(x * 100)
-		return "$" + thousands(math.Floor(cents/100)) + fmt.Sprintf(".%02.0f", math.Mod(cents, 100))
+		return "$" + num.Thousands(int(math.Floor(cents/100))) + fmt.Sprintf(".%02.0f", math.Mod(cents, 100))
 	}
 	if x <= 0 {
 		return "$0"
 	}
 	return "$" + strconv.FormatFloat(x, 'f', 3-int(math.Floor(math.Log10(x))), 64)
-}
-
-// trim gives three figures, at most two of them after the point, and
-// none that end it in a nought.
-func trim(x float64) string {
-	digits := 2
-	switch {
-	case math.Abs(x) >= 100:
-		digits = 0
-	case math.Abs(x) >= 10:
-		digits = 1
-	}
-	s := fmt.Sprintf("%.*f", digits, x)
-	if digits > 0 {
-		s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
-	}
-	return s
-}
-
-// thousands writes a whole number with commas between its thousands.
-func thousands(x float64) string {
-	s := fmt.Sprintf("%.0f", math.Abs(x))
-	var b strings.Builder
-	if x < 0 {
-		b.WriteByte('-')
-	}
-	for i, r := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }
 
 // percent is a share as a whole percent, and signed the same with its

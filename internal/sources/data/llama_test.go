@@ -276,7 +276,7 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 	var big bytes.Buffer
 	big.WriteString(`{"protocols":[`)
 	for big.Len() <= sources.MaxAnswer {
-		big.WriteString(`{"name":"A protocol of no tag","category":"Lending","chains":["Ethereum"],"tvl":1000000},`)
+		big.WriteString(`{"name":"A protocol of no tag","category":"Lending","chains":["Ethereum","Arbitrum","Base"],"tvl":1000000,"tvlPrevDay":1000000,"tvlPrevWeek":1000000},`)
 	}
 	tagged := fixture(t, llamaTagged)
 	big.Write(tagged[len(`{"protocols":[`):])
@@ -377,5 +377,64 @@ func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
 		if p.Kind == "fees-categories" {
 			t.Errorf("the map has a place of every category, %+v", p)
 		}
+	}
+}
+
+// What each protocol holds on Ethereum is a board of its own, from the
+// list of every protocol the map keeps, as Tim chose on 21 December
+// 2026: the recorded list of that day has Sky Lending at $4.34 billion,
+// up from $2.31 billion a month before, into the top 10. Its finding
+// links DefiLlama's page of Ethereum, since a protocol's own page counts
+// every chain it runs on. No exchange is on the board.
+func TestWhatEachProtocolHoldsOnEthereumIsABoard(t *testing.T) {
+	a := serve(t)
+	m := &store.Map{Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"}}}
+	src := store.Source{Kind: store.KindData, Address: llama.Address}
+	res, err := a.reader(1).Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+		t.Fatalf("the place %+v", p)
+	}
+	if len(res.Items) != 1 || res.Items[0].Title != "Sky Lending enters the top 10 of value locked on Ethereum, from 14th" ||
+		res.Items[0].URL != llamaTVLPage || !strings.HasPrefix(res.Items[0].Text, "Sky Lending: $4.34 billion now, 7th of 388 protocols on the board. A month before: $2.31 billion, 14th.") {
+		t.Errorf("the board told %+v", res.Items)
+	}
+	boards, err := llamaTVLs(fixture(t, llamaTagged))
+	if err != nil || len(boards) != 1 {
+		t.Fatalf("boards %+v, %v", boards, err)
+	}
+	for _, r := range boards[0].Rows {
+		if r.Name == "Binance CEX" || r.Week < tvlLeast {
+			t.Errorf("row %+v", r)
+		}
+	}
+}
+
+// The list the map kept is cut to what a version of the app reads, so a
+// list cut by another version is asked for again, after an update or a
+// switch back to main and here again, rather than give the board of what
+// each protocol holds on Ethereum nothing to read for a day.
+func TestAListKeptByAnotherVersionIsAskedForAgain(t *testing.T) {
+	a := serve(t)
+	m := &store.Map{Mapped: 1, Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"}},
+		Kept: map[string]store.Kept{llamaTagged: {At: recordedAt, Version: llama.version - 1, Body: []byte(`{"protocols":[{"name":"Uniswap V3","tags":["CLMM"]}]}`)}}}
+	src := store.Source{Kind: store.KindData, Address: llama.Address}
+	res, err := a.reader(1).Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	asked := slices.Contains(a.asked, llamaTagged)
+	a.mu.Unlock()
+	if !asked {
+		t.Error("the list kept by an older version was not asked for again")
+	}
+	if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+		t.Errorf("the place %+v", p)
+	}
+	if k := res.Map.Kept[llamaTagged]; k.Version != llama.version {
+		t.Errorf("the list was kept again as of version %d, want %d", k.Version, llama.version)
 	}
 }

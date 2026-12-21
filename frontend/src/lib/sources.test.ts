@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { addedProblem, oneLine, wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -385,5 +385,23 @@ describe("readsWhen", () => {
     expect(readsWhen(told({ running: false }), finding(false))).not.toBe(at);
     expect(readsWhen(told({}), finding(true))).not.toBe(at);
     expect(readsWhen(null, null)).not.toBe(at);
+  });
+});
+
+// A list of links pasted into the field stays one link a line apart, as
+// Tim asked to add a list of X accounts at once on 21 December 2026: a
+// text field joins the lines of a paste, which ran the links together.
+describe("a paste of links", () => {
+  test("lands on one line, its lines parted by a space", () => {
+    expect(oneLine("https://x.com/lookonchain\nhttps://x.com/OnchainLens\r\n  https://x.com/zachxbt\n")).toBe(
+      "https://x.com/lookonchain https://x.com/OnchainLens https://x.com/zachxbt",
+    );
+    expect(oneLine("one line")).toBe("one line");
+  });
+  test("says why the links left were not added, or that all were there", () => {
+    expect(addedProblem({ added: 2, ids: [1, 2], there: 1, left: "https://x.com/home", why: "https://x.com/home: not an X account." })).toBe("https://x.com/home: not an X account.");
+    expect(addedProblem({ added: 0, ids: [], there: 3, left: "", why: "" })).toBe("these sources are there already");
+    expect(addedProblem({ added: 0, ids: [], there: 1, left: "", why: "" })).toBe("this source is there already");
+    expect(addedProblem({ added: 2, ids: [1, 2], there: 1, left: "", why: "" })).toBe("");
   });
 });
