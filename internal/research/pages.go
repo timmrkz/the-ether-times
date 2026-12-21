@@ -85,6 +85,29 @@ func shareLink(link string) bool {
 	return false
 }
 
+// listPage says a cleaned link leads to a site's list of headlines, those
+// of a tag, a category or an author. Of the 230 pages research read by
+// the report of 21 December 2026, 29 were tag lists of one wire, and
+// what they gave was the first lines of other news, issue 396. A
+// repository's tag is a release, not a list.
+func listPage(link string) bool {
+	switch KindOf(link) {
+	case KindNews, KindBlog:
+	default:
+		return false
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	parts := strings.Split(strings.Trim(strings.ToLower(u.Path), "/"), "/")
+	return slices.ContainsFunc(parts[:len(parts)-1], func(p string) bool { return slices.Contains(listPaths, p) })
+}
+
+// listPaths are the parts of a path the name of a tag, a category or an
+// author follows.
+var listPaths = []string{"tag", "tags", "category", "categories", "author", "authors"}
+
 // shareButtons are the hosts and paths of the buttons that share a
 // page, a path empty for a host that is nothing else.
 var shareButtons = []struct{ host, path string }{

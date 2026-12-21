@@ -175,10 +175,10 @@ func (a *Archive) Len() int {
 func at(i, j int) int64 { return int64(i)<<32 | int64(j) }
 
 // Search gives the n pages whose words best meet query's, the best
-// first, leaving out those skip says. A page that shares no word with
+// first, leaving out those skip says, whose place the next best takes. A page that shares no word with
 // the query is never given, so a question in words no item has finds
 // nothing rather than the nearest of nothing.
-func (a *Archive) Search(query string, n int, skip func(link string) bool) []Page {
+func (a *Archive) Search(query string, n int, skip func(Page) bool) []Page {
 	if a.Len() == 0 || n <= 0 {
 		return nil
 	}
@@ -230,7 +230,7 @@ func (a *Archive) Search(query string, n int, skip func(link string) bool) []Pag
 			break
 		}
 		pg := a.parts[k>>32].pages[k&(1<<32-1)]
-		if skip != nil && skip(pg.Link) {
+		if skip != nil && skip(pg) {
 			continue
 		}
 		out = append(out, pg)
