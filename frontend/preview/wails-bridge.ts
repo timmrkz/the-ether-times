@@ -37,7 +37,11 @@ const heard: Record<string, number> = {};
 // still to change, issue 367.
 let out = 0;
 let idle: (() => void)[] = [];
-(window as any).__settled = () => new Promise<void>((done) => (out === 0 ? done() : idle.push(done)));
+(window as any).__settled = () =>
+  new Promise<void>((done) => {
+    idle.push(done);
+    if (out === 0) requestAnimationFrame(drawn);
+  });
 function drawn() {
   if (out > 0) return;
   const now = idle;

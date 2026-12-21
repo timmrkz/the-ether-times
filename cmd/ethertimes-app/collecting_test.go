@@ -106,6 +106,11 @@ func TestCollectSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	if got.Running || got.Last == nil || got.Last.Found != 1 || got.Last.Sources != 1 || got.Last.Stopped || got.Last.Error != "" {
 		t.Fatalf("after the collection it says %+v, last %+v", got, got.Last)
 	}
+	// Its end is dated by the clock its store goes by, as the end kept
+	// there is.
+	if !got.Last.At.Equal(testNow) {
+		t.Errorf("the collection ended at %s, want %s, its store's time", got.Last.At, testNow)
+	}
 	// How long the reading took is said and kept, for the next run's rule.
 	var kept istore.Took
 	s.store.data.Read(func(d *istore.Data) { kept = d.Collected.Took })

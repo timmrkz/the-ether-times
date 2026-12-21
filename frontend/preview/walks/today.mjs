@@ -1117,15 +1117,19 @@ try {
     window.__hold("UndoAct");
     window.__hold("Story");
   });
-  const readsBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Story").length);
+  // Counted, since the window's own log goes out as a call at any time.
+  const callsOf = (name) => page.evaluate((name) => window.__calls.filter((c) => c.name === name).length, name);
+  const calledAgain = (name, before) => until(([name, n]) => window.__calls.filter((c) => c.name === name).length > n, [name, before]);
+  const undosBefore = await callsOf("UndoAct");
+  const readsBefore = await callsOf("Story");
   await page.keyboard.press("z");
-  await until(() => window.__calls.at(-1)?.name === "UndoAct");
+  await calledAgain("UndoAct", undosBefore);
   await page.evaluate(() => {
     window.__early = false;
     window.__afterZ = window.__settled().then(() => (window.__early = true));
     window.__release("UndoAct");
   });
-  await until((n) => window.__calls.filter((c) => c.name === "Story").length > n, readsBefore);
+  await calledAgain("Story", readsBefore);
   const early = await page.evaluate(async () => {
     for (let i = 0; i < 3; i++) await new Promise((frame) => requestAnimationFrame(frame));
     const early = window.__early;
