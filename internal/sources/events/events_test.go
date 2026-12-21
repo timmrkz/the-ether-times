@@ -29,9 +29,10 @@ func fixture(t testing.TB, name string) []byte {
 }
 
 // llama answers as DefiLlama's API did on 16 December 2026: its list of
-// hacks from 1 December on, with a 304 when asked for the version the app
-// has, and its index of chains, cut to which chain each runs on. A path
-// in down answers 503.
+// hacks from 1 December on, and its index of chains, cut to which chain
+// each runs on, and on 21 December its list of protocols, cut to 11 of
+// them. The hacks and the protocols answer 304 when asked for the version
+// the app has. A path in down answers 503.
 type llama struct {
 	*httptest.Server
 	mu    sync.Mutex
@@ -44,7 +45,7 @@ const etag = `W/"6b2293ca-cd0d6"`
 func serve(t testing.TB) *llama {
 	t.Helper()
 	l := &llama{down: map[string]bool{}}
-	docs := map[string][]byte{"/hacks": fixture(t, "llama-hacks.json"), "/config": fixture(t, "llama-config.json")}
+	docs := map[string][]byte{"/hacks": fixture(t, "llama-hacks.json"), "/config": fixture(t, "llama-config.json"), "/protocols": fixture(t, "llama-protocols.json")}
 	l.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		l.mu.Lock()
 		l.asked = append(l.asked, "https://"+r.Header.Get("X-Asked-Host")+r.URL.RequestURI())
@@ -58,7 +59,7 @@ func serve(t testing.TB) *llama {
 		case !ok:
 			w.WriteHeader(http.StatusNotFound)
 			return
-		case r.URL.Path == "/hacks":
+		case r.URL.Path == "/hacks" || r.URL.Path == "/protocols":
 			w.Header().Set("ETag", etag)
 			if r.Header.Get("If-None-Match") == etag {
 				w.WriteHeader(http.StatusNotModified)
@@ -243,6 +244,7 @@ func TestOnlyTheListsTheReaderKnows(t *testing.T) {
 		"https://www.defillama.com/hacks/": Hacks,
 		"https://defillama.com":            "",
 		"https://defillama.com/hacks?a=1":  "",
+		"https://defillama.com/recent":     Listings,
 		"http://defillama.com/hacks":       "",
 		"https://example.org/hacks":        "",
 	} {

@@ -78,3 +78,41 @@ func before(s string) bool {
 }
 
 func isDigit(c byte) bool { return '0' <= c && c <= '9' }
+
+// Words says a whole number in words a reader takes in at once: 129.6
+// billion, 1.42 million, a number in the hundreds of thousands as InK
+// says it, 335k, and a smaller one with commas, 12,345.
+func Words(x float64) string {
+	x = math.Round(x)
+	for _, s := range []struct {
+		at   float64
+		name string
+	}{{1e12, "trillion"}, {1e9, "billion"}, {1e6, "million"}} {
+		// From where three figures round up to it, so 999,600 is 1
+		// million and never 1,000k or 999,600.
+		if math.Abs(x) >= s.at*0.9995 {
+			return Figures(x/s.at) + " " + s.name
+		}
+	}
+	if k, ok := InK(x); ok {
+		return k
+	}
+	return Thousands(int(x))
+}
+
+// Figures gives three figures, at most two of them after the point, and
+// none that end it in a nought.
+func Figures(x float64) string {
+	digits := 2
+	switch {
+	case math.Abs(x) >= 100:
+		digits = 0
+	case math.Abs(x) >= 10:
+		digits = 1
+	}
+	s := strconv.FormatFloat(x, 'f', digits, 64)
+	if digits > 0 {
+		s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+	}
+	return s
+}
