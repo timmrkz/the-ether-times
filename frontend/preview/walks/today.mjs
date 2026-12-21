@@ -1644,8 +1644,9 @@ try {
     "the sentence dragged again was put in twice",
   );
 
-  say("A sentence of the picked card itself drags with Shift held, as Tim chose on 21 December 2026: Shift alone washes nothing, Shift with the pointer moving washes the sentence under it, held and let go of in the card it moves there with no words marked, let go of outside the card it is removed, the copy showing the bin only while outside, and Z brings back each");
-  // Where words of the picked blurb stand on screen, its first line.
+  say("A sentence of the picked card itself drags with Shift held, as Tim chose on 21 December 2026: Shift alone or a pointer that stays washes nothing, Shift with the pointer moving washes the sentence under it, a press with Shift that does not move marks the words from the caret, held and let go of in the card it moves there and is selected with the keyboard still in the field, let go of outside the card it is removed, the copy showing the bin only while outside, the caret left where it was, Escape calls a drag off, and Z brings back each");
+  // Where words of the picked blurb stand on screen, the middle of their
+  // first letter.
   const ownAt = (words) =>
     page.locator(".pane .card.on .blurb").evaluate((el, w) => {
       const text = el.firstChild;
@@ -1654,48 +1655,78 @@ try {
       r.setStart(text, at);
       r.setEnd(text, at + 1);
       const box = r.getClientRects()[0];
-      return { x: box.left, y: (box.top + box.bottom) / 2 };
+      return { x: box.left + box.width / 2, y: (box.top + box.bottom) / 2 };
     }, words);
   const washes = () => page.evaluate(() => document.querySelectorAll(".pane .card.on .wash").length);
+  const ownText = () => page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  const inBlurb = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  const marked = () => page.evaluate(() => getSelection()?.toString() ?? "");
+  const ownEdits = () => page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  const ownWas = await ownText();
+  // The keyboard in the blurb, its caret before its first word.
+  const ownFirst = await ownAt(ownWas.slice(0, 6));
+  await page.mouse.click(ownFirst.x - 3, ownFirst.y);
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
   const ownFrom = await ownAt("Readers who run");
   const ownTo = await ownAt("Nodes that");
   await page.mouse.move(ownFrom.x + 20, ownFrom.y);
   await page.keyboard.down("Shift");
   expect((await washes()) === 0, "Shift alone washed a sentence, as a capital typed would");
+  await page.mouse.move(ownFrom.x + 20, ownFrom.y);
+  expect((await washes()) === 0, "a pointer that did not move washed a sentence");
   await page.mouse.move(ownFrom.x + 24, ownFrom.y);
   expect((await washes()) >= 1, "the sentence under the pointer with Shift held is not washed");
-  const ownEdits = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  // A press with Shift that does not move marks from the caret to it.
+  const clickEdits = await ownEdits();
+  await page.mouse.down();
+  await page.mouse.up();
+  const shiftClicked = await marked();
+  expect(ownWas.startsWith(shiftClicked) && shiftClicked.length > 20 && (await inBlurb()), `Shift and a press marked "${shiftClicked}", the keyboard in the blurb ${await inBlurb()}`);
+  expect((await ownEdits()) === clickEdits, "Shift and a press kept an edit");
+  // Held and moved in the card.
+  const moveEdits = await ownEdits();
+  await page.mouse.move(ownFrom.x + 20, ownFrom.y);
   await page.mouse.down();
   const ownSteps = [];
   for (let i = 1; i <= 6; i++) {
-    await page.mouse.move(ownFrom.x + 24 + ((ownTo.x + 3 - ownFrom.x - 24) * i) / 6, ownFrom.y + ((ownTo.y - ownFrom.y) * i) / 6);
+    await page.mouse.move(ownFrom.x + 20 + ((ownTo.x - ownFrom.x - 20) * i) / 6, ownFrom.y + ((ownTo.y - ownFrom.y) * i) / 6);
     ownSteps.push(
       await page.evaluate(() => ({
         says: document.querySelector(".pane .cards ~ .lifted")?.textContent.trim() ?? "",
         bin: !!document.querySelector(".pane .cards ~ .lifted .bin"),
         caret: !!document.querySelector(".pane .cards ~ .caret"),
-        marked: getSelection()?.toString() ?? "",
-        typing: document.activeElement?.getAttribute("aria-label") === "Blurb",
+        washed: document.querySelectorAll(".pane .card.on .wash.held").length,
       })),
     );
   }
   for (const [i, m] of ownSteps.entries()) {
-    expect(
-      m.says === taken && !m.bin && m.caret && m.marked === "" && !m.typing,
-      `at move ${i + 1} in the card, the copy says "${m.says}", the bin ${m.bin}, the caret ${m.caret}, marked "${m.marked}", the keyboard in the blurb ${m.typing}`,
-    );
+    expect(m.says === taken && !m.bin && m.caret && m.washed >= 1, `at move ${i + 1} in the card, the copy says "${m.says}", the bin ${m.bin}, the caret ${m.caret}, the sentence held washed ${m.washed}`);
   }
   await page.mouse.up();
-  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, ownEdits);
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, moveEdits);
   await settled();
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
-  expect(await page.evaluate((t) => document.querySelector(".pane .card.on .blurb").textContent.split(t).length === 2, taken), "the sentence moved in its card is there twice");
+  expect((await ownText()).split(taken).length === 2, "the sentence moved in its card is there twice");
+  await until((t) => document.activeElement?.getAttribute("aria-label") === "Blurb" && getSelection()?.toString() === t, taken);
+  // Dragged out and called off with Escape, nothing changes.
+  const offEdits = await ownEdits();
+  const ownOff = await ownAt("Readers who run");
+  const beside = await page.locator(".pane .card:not(.on)").boundingBox();
+  await page.mouse.move(ownOff.x + 20, ownOff.y);
+  await page.mouse.down();
+  await page.mouse.move(beside.x + beside.width / 2, beside.y + beside.height / 2, { steps: 6 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await settled();
+  expect(
+    (await ownEdits()) === offEdits && (await ownText()).includes(` effect. ${taken} Nodes that`) && (await page.evaluate(() => !document.querySelector(".pane .cards ~ .lifted") && !!document.querySelector(".pane .card.on"))),
+    "Escape did not call the drag off with nothing changed and the story open",
+  );
   // Out of the card, onto the draft beside it, it shows the bin, and let
   // go of there it is removed and its copy fades away.
   const ownAgain = await ownAt("Readers who run");
-  const beside = await page.locator(".pane .card:not(.on)").boundingBox();
-  const removeEdits = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
-  await page.mouse.move(ownAgain.x + 24, ownAgain.y);
+  const removeEdits = await ownEdits();
+  await page.mouse.move(ownAgain.x + 20, ownAgain.y);
   await page.mouse.down();
   await page.mouse.move(beside.x + beside.width / 2, beside.y + beside.height / 2, { steps: 6 });
   const outside = await page.evaluate(() => ({
@@ -1709,11 +1740,23 @@ try {
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, removeEdits);
   await settled();
   await until((t) => !document.querySelector(".pane .card.on .blurb")?.textContent.includes(t), taken);
-  const ownLeft = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  const ownLeft = await ownText();
   expect(ownLeft.includes(" effect. Nodes that") && !/ {2}/.test(ownLeft), `what is left of the blurb reads "${ownLeft}"`);
+  // The keyboard stays in the field, its caret where the sentence was.
+  await until(() => {
+    const sel = getSelection();
+    const el = document.querySelector(".pane .card.on .blurb");
+    if (document.activeElement !== el || !sel?.isCollapsed) return false;
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(sel.focusNode, sel.focusOffset);
+    return el.textContent.slice(r.toString().length).startsWith("Nodes that");
+  });
   await until(() => !document.querySelector(".pane .cards ~ .lifted"));
   expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "the drag out picked another card");
   expect((await washes()) === 0, "the wash stayed once Shift was let go of");
+  await press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Blurb");
   await press("z");
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
   await press("z");

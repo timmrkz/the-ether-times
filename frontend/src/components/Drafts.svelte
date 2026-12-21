@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
-  import { cardNames, live, numberedCard, place, sentences, slots, taken, without } from "../lib/brief";
+  import { cardNames, live, numberedCard, place, sentences, slots, spans, taken, without } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
@@ -301,7 +301,12 @@
   // let go of in the card it moves there. Let go of anywhere else it is
   // removed: the copy that follows the hand shows the bin while it would
   // be, and fades where it is let go of, so the sentence is seen going.
-  // Z brings it back, as it takes back any edit.
+  // Z brings it back, as it takes back any edit. The keyboard stays in
+  // the field it was in: a sentence moved there is selected, as macOS
+  // selects text dragged within a field, the caret stands where one was
+  // removed, and Shift with a press that does not move marks the words
+  // from the caret to the press, as Shift-click does on the Mac. Escape
+  // calls a drag off, as it does on the Mac.
   type Caret = { at: number; x: number; y: number };
   type Held = {
     from: number;
@@ -311,9 +316,10 @@
     moved: boolean;
     caret: Caret | null;
     el: HTMLElement;
-    // A sentence of the picked card itself, and whether letting go now
-    // would remove it.
+    // A sentence of the picked card itself, where its words start in the
+    // blurb, and whether letting go now would remove it.
     own?: boolean;
+    start?: number;
     out?: boolean;
   };
   let held = $state<Held | null>(null);
@@ -345,15 +351,52 @@
     held.caret = on && root?.contains(on) && blurb ? nearest(blurb, e.clientX, e.clientY) : null;
     held.out = !!held.own && !held.caret;
   }
-  function letGo() {
+  function letGo(e: PointerEvent) {
     const was = held;
     held = null;
     if (was?.own) grip = null;
+    if (was?.own && !was.moved) return extend(e.clientX, e.clientY);
     if (!was?.moved) return;
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
-    if (was.caret) take(was.words, was.caret.at);
-    else if (was.own) remove(was.words, was.x, was.y);
+    if (was.caret) take(was.words, was.caret.at, was.start);
+    else if (was.own) remove(was.words, was.x, was.y, was.start);
+  }
+
+  // Escape calls a drag off with nothing changed, before Today reads the
+  // key, which would close the story.
+  onMount(() => {
+    const off = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !held?.moved) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      held = null;
+      grip = null;
+    };
+    window.addEventListener("keydown", off, true);
+    return () => window.removeEventListener("keydown", off, true);
+  });
+
+  // extend marks the words of the blurb from the caret to a press with
+  // Shift that did not move, as Shift-click does in a field on the Mac,
+  // or puts the caret there with the keyboard elsewhere.
+  function extend(px: number, py: number) {
+    if (!blurb) return;
+    const to = pointIn(px, py);
+    if (!to) return;
+    const sel = getSelection();
+    const typing = document.activeElement === blurb && sel?.anchorNode && blurb.contains(sel.anchorNode);
+    if (!typing) blurb.focus();
+    if (typing) sel!.extend(to.node, to.offset);
+    else sel?.collapse(to.node, to.offset);
+  }
+
+  // The place in the text under a point, by the call the webview has.
+  function pointIn(px: number, py: number): { node: Node; offset: number } | null {
+    const p = document.caretPositionFromPoint?.(px, py);
+    if (p) return { node: p.offsetNode, offset: p.offset };
+    const r = document.caretRangeFromPoint?.(px, py);
+    return r ? { node: r.startContainer, offset: r.startOffset } : null;
   }
 
   // The sentence of the picked card under the pointer while Shift is
@@ -361,44 +404,50 @@
   // It is looked for only as the pointer moves with Shift down, or is
   // pressed, never as Shift alone goes down, so a capital typed in the
   // field washes nothing.
-  type Grip = { words: string; boxes: Box[] };
+  type Grip = { words: string; start: number; boxes: Box[] };
   let grip = $state<Grip | null>(null);
   function gripAt(px: number, py: number): Grip | null {
     const card = blurb?.closest<HTMLElement>(".card");
     if (!blurb || !card) return null;
     const { text, parts } = words(blurb);
-    let start = 0;
-    for (const s of sentences(text)) {
-      const said = s.trim();
-      const from = start + s.indexOf(said);
-      start += s.length;
-      if (!said) continue;
-      const rects = [...(spanOf(parts, from, from + said.length)?.getClientRects() ?? [])];
+    for (const s of spans(text)) {
+      const rects = [...(spanOf(parts, s.start, s.end)?.getClientRects() ?? [])];
       // The wash reaches 3 px beside the words and 2 px over and under
       // them, as a sentence of another draft does, and so does the press.
       if (rects.some((r) => px >= r.left - 3 && px <= r.right + 3 && py >= r.top - 2 && py <= r.bottom + 2)) {
-        return { words: said, boxes: boxesOver(card, rects) };
+        return { words: s.words, start: s.start, boxes: boxesOver(card, rects) };
       }
     }
     return null;
   }
+  // Only a hand that moves washes: the webview may send a move of its
+  // own, where the pointer stands, as the words under it change while a
+  // capital is typed.
+  let lastX = NaN;
+  let lastY = NaN;
   function shifted(e: PointerEvent) {
+    const same = e.clientX === lastX && e.clientY === lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
     if (held) return;
-    grip = e.shiftKey ? gripAt(e.clientX, e.clientY) : null;
+    if (!e.shiftKey) {
+      if (grip) grip = null;
+      return;
+    }
+    if (same) return;
+    grip = gripAt(e.clientX, e.clientY);
   }
   function holdOwn(e: PointerEvent) {
     if (e.button !== 0 || !e.shiftKey || typed === null || !blurb) return;
     const g = gripAt(e.clientX, e.clientY);
     if (!g) return;
-    // Shift and a press would mark words from the caret to here, and the
-    // press would put the keyboard in the field: it does neither, see
-    // the field's mousedown. What was typed is kept first, as leaving
-    // the card keeps it.
+    // The press neither marks words nor moves the keyboard, see the
+    // field's mousedown, so the field keeps the keyboard and its caret
+    // through the drag. A press that does not move marks the words to it
+    // when let go of, see extend.
     e.preventDefault();
-    const at = document.activeElement;
-    if (at instanceof HTMLElement && root?.contains(at)) at.blur();
     grip = g;
-    held = { from: typed, words: g.words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: blurb, own: true, out: false };
+    held = { from: typed, words: g.words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: blurb, own: true, start: g.start, out: false };
   }
 
   // The words of a field as it holds them, a line the webview broke with
@@ -449,25 +498,55 @@
 
   // take puts a sentence into the picked card's blurb at a place, or
   // moves it there, at once in its field, and keeps it as Tim's edit.
-  function take(sentence: string, at: number) {
+  function take(sentence: string, at: number, from?: number) {
     const was = blurbNow();
     if (was === null) return;
-    const { text: b, start } = place(was, at, sentence);
+    const { text: b, start } = place(was, at, sentence, from);
     if (b === was) return;
-    keep(b);
-    if (blurb) landed(blurb, start, sentence.trim().length);
+    const typing = keep(b);
+    const length = sentence.trim().length;
+    if (blurb) landed(blurb, start, length);
+    if (typing) void typeOn(start, start + length);
   }
 
   // remove takes a sentence of the picked card out of its blurb, at once
   // in its field, and keeps that as Tim's edit. Its copy fades where it
   // was let go of, see .going.
-  function remove(sentence: string, x: number, y: number) {
+  function remove(sentence: string, x: number, y: number, from?: number) {
     const was = blurbNow();
     if (was === null) return;
-    const b = without(was, sentence);
+    const b = without(was, sentence, from);
     if (b === was) return;
-    keep(b);
-    going = { n: (going?.n ?? 0) + 1, words: sentence.trim(), x, y };
+    const typing = keep(b);
+    if (!still) going = { n: (going?.n ?? 0) + 1, words: sentence.trim(), x, y };
+    let at = 0;
+    while (at < b.length && b[at] === was[at]) at++;
+    if (typing) void typeOn(at, at);
+  }
+
+  // Reduce Motion shows neither the wash fading where a sentence landed
+  // nor the copy of one removed fading, since a stilled animation never
+  // ends, see app.css.
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // typeOn gives the keyboard back to the blurb, the words from start to
+  // end marked, once the cards show the edit.
+  async function typeOn(start: number, end: number) {
+    await saved;
+    await tick();
+    if (!blurb) return;
+    const parts = words(blurb).parts;
+    let r = spanOf(parts, start, end);
+    if (start === end) {
+      const p = parts.findLast((p) => p.start <= start);
+      r = p ? document.createRange() : null;
+      r?.setStart(p!.node, Math.min(start - p!.start, (p!.node as Text).data.length));
+    }
+    blurb.focus();
+    if (!r) return;
+    const sel = getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
   }
   let going = $state<{ n: number; words: string; x: number; y: number } | null>(null);
 
@@ -480,12 +559,16 @@
   }
 
   // keep puts a blurb in the picked card's field and keeps it, with the
-  // headline as it stands, as Tim's edit, which Z takes back.
-  function keep(b: string) {
+  // headline as it stands, as Tim's edit, which Z takes back. What was
+  // typed is kept with it, so leaving the field later keeps nothing
+  // again. It says whether the keyboard was in the field.
+  function keep(b: string): boolean {
     const c = cards.find((c) => c.at === typed);
-    if (!c) return;
+    if (!c) return false;
+    const typing = document.activeElement === blurb;
     if (saving) clearTimeout(saving);
     saving = null;
+    editing = null;
     const h = headline ? oneLine(headline.textContent ?? "") : c.headline;
     if (blurb) {
       blurb.textContent = b;
@@ -496,6 +579,7 @@
       .then(() => api.editDone(id))
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
+    return typing;
   }
 
   // spanOf is the range over a field's words from start to end, counted
@@ -532,7 +616,7 @@
   function landed(el: HTMLElement, start: number, length: number) {
     const card = el.closest<HTMLElement>(".card");
     const r = spanOf(words(el).parts, start, start + length);
-    if (!card || !r) return;
+    if (!card || !r || still) return;
     flash = { n: (flash?.n ?? 0) + 1, boxes: boxesOver(card, [...r.getClientRects()]) };
   }
 
@@ -954,8 +1038,8 @@
   }
 
   /* Out of the picked card, a sentence of its own would be removed: the
-     bin before its words, in the colour of a warning, as what cannot be
-     typed back wears it, and the words faded, as they will go. */
+     bin before its words, in the colour of a warning, as the bin of a
+     model in Settings wears it, and the words faded, as they will go. */
   .lifted.out {
     display: flex;
     gap: 8px;

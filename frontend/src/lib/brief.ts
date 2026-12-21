@@ -68,6 +68,23 @@ export function sentences(text: string): string[] {
   return out;
 }
 
+// spans are the sentences of a text as sentences cuts them, each with
+// where its words start and end, the spaces around it left out, and
+// none for a sentence of spaces alone.
+export function spans(text: string): { words: string; start: number; end: number }[] {
+  const out: { words: string; start: number; end: number }[] = [];
+  let at = 0;
+  for (const s of sentences(text)) {
+    const words = s.trim();
+    if (words) {
+      const start = at + s.indexOf(words);
+      out.push({ words, start, end: start + words.length });
+    }
+    at += s.length;
+  }
+  return out;
+}
+
 // The words before a full stop that ends no sentence: an initial, and
 // the short forms of countries, companies, months, titles and numbers.
 const SHORT = /(?:^|[\s(“"])(?:\p{Lu}|(?:\p{Lu}\.)+\p{Lu}|Inc|Ltd|Corp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mr|Mrs|Ms|Dr|Prof|Sen|Rep|Gov|Gen|Jr|Sr|St|No|[Aa]pprox|vs|e\.g|i\.e)$/u;
@@ -97,13 +114,19 @@ export function slots(blurb: string): number[] {
 // where it was. A sentence the blurb holds already moves there from
 // where it stood. It gives the blurb and where the sentence starts in
 // it, see Drafts.
-export function place(blurb: string, at: number, sentence: string): { text: string; start: number } {
+export function place(blurb: string, at: number, sentence: string, from?: number): { text: string; start: number } {
   const s = sentence.trim();
-  const cut = cutOf(blurb, s);
+  const cut = cutOf(blurb, s, from);
   if (cut) {
     const shift = at > cut.from ? Math.min(at, cut.end) - cut.from : 0;
-    return place(blurb.slice(0, cut.from) + blurb.slice(cut.end), at - shift, s);
+    return insert(blurb.slice(0, cut.from) + blurb.slice(cut.end), at - shift, s);
   }
+  return insert(blurb, at, s);
+}
+
+// insert puts the sentence s into the blurb at a place, with one space
+// on either side of it, see place.
+function insert(blurb: string, at: number, s: string): { text: string; start: number } {
   const head = blurb.slice(0, at);
   const tail = blurb.slice(at).trimEnd();
   if (!tail.trim()) {
@@ -118,21 +141,27 @@ export function place(blurb: string, at: number, sentence: string): { text: stri
 // without is the blurb with the sentence taken out, as a sentence of
 // the card written in, dragged out of the card, leaves it, see Drafts.
 // A blurb that does not hold the sentence stays as it is.
-export function without(blurb: string, sentence: string): string {
-  const cut = cutOf(blurb, sentence.trim());
+export function without(blurb: string, sentence: string, from?: number): string {
+  const cut = cutOf(blurb, sentence.trim(), from);
   return cut ? blurb.slice(0, cut.from) + blurb.slice(cut.end) : blurb;
 }
 
 // cutOf is where the sentence sits in the blurb with the spaces that go
 // with it: those after it, or those before it where a line or the blurb
 // ends after it, so what is left reads with one space between
-// sentences. null where the blurb does not hold it.
-function cutOf(blurb: string, s: string): { from: number; end: number } | null {
-  const i = s ? blurb.indexOf(s) : -1;
-  if (i < 0) return null;
+// sentences. null where the blurb does not hold it. It sits at held,
+// where the sentence was held, when its words still stand there, and
+// otherwise at the first sentence of the blurb with its words, however
+// the spaces between them run, never inside another sentence: the same
+// words may end another, "Staked ETH rose 4%." before "ETH rose 4%.".
+function cutOf(blurb: string, s: string, held?: number): { from: number; end: number } | null {
+  if (!s) return null;
+  const words = (t: string) => t.replace(/\s+/g, " ");
+  const at = held !== undefined && blurb.startsWith(s, held) ? { start: held, end: held + s.length } : spans(blurb).find((p) => words(p.words) === words(s));
+  if (!at) return null;
   const space = (c: string | undefined) => c === " " || c === "\t";
-  let from = i;
-  let end = i + s.length;
+  let from = at.start;
+  let end = at.end;
   while (space(blurb[end])) end++;
   if (end === blurb.length || blurb[end] === "\n") while (space(blurb[from - 1])) from--;
   return { from, end };
