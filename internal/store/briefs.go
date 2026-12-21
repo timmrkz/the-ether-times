@@ -27,14 +27,17 @@ const BriefFile = "brief.json"
 // release, an issue, an article, or a number that stands out in a
 // series, a finding. Batch 1 fills them in.
 type Item struct {
-	ID     string    `json:"id"`
-	Source int64     `json:"source"`
-	Author string    `json:"author,omitempty"`
-	At     time.Time `json:"at"`
-	URL    string    `json:"url"`
-	Title  string    `json:"title,omitempty"`
-	Text   string    `json:"text,omitempty"`
-	Links  []string  `json:"links,omitempty"`
+	ID     string `json:"id"`
+	Source int64  `json:"source"`
+	Author string `json:"author,omitempty"`
+	// Name is the author's own name for their account, as the source
+	// gave it, "Lido" for @LidoFinance, empty when it gave none.
+	Name  string    `json:"name,omitempty"`
+	At    time.Time `json:"at"`
+	URL   string    `json:"url"`
+	Title string    `json:"title,omitempty"`
+	Text  string    `json:"text,omitempty"`
+	Links []string  `json:"links,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long
@@ -124,6 +127,10 @@ type Linked struct {
 	// Links is what the page links to, for research to follow, never
 	// written: a brief keeps what a page says, not where it leads.
 	Links []string `json:"-"`
+	// Profiles is the accounts on X and Farcaster the page links to, or
+	// that its source gives it, kept so Tags can suggest them, see
+	// Profiles.
+	Profiles []string `json:"profiles,omitempty"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.

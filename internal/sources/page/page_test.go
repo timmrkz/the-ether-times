@@ -203,6 +203,18 @@ func TestAPageKeepsTheLinksOfItsText(t *testing.T) {
 	}
 }
 
+// The accounts on X and Farcaster a page's text links to are kept as its
+// profiles, for Tags to suggest, a share button and the menu's not.
+func TestAPageKeepsTheAccountsItLinksTo(t *testing.T) {
+	t.Parallel()
+	doc := `<html><body><nav><a href="https://x.com/newsdesk">Follow us</a></nav><article><p>` + strings.Repeat("The fork moves the gas limit for every client team. ", 6) +
+		`Said <a href="https://twitter.com/LidoFinance">Lido</a>, and <a href="https://warpcast.com/dwr.eth">dwr</a> <a href="https://x.com/intent/tweet?text=fork">Share</a> <a href="/about">about</a></p></article></body></html>`
+	want := []string{"https://x.com/LidoFinance", "https://farcaster.xyz/dwr.eth"}
+	if got := Parse([]byte(doc)).Profiles; !slices.Equal(got, want) {
+		t.Errorf("profiles %q, want %q", got, want)
+	}
+}
+
 // Each link keeps what the page says where it stands, the words before
 // it and its own in brackets, as a person reads it, so the model can
 // tell a link an article cites from an advertisement or a menu.

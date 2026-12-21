@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +66,10 @@ func TestAProtocolsFindingIsReadWithWhatItIs(t *testing.T) {
 		"DefiLlama counts it as Lending. It is part of Compound Finance. It runs on Polygon, Scroll, Mantle, OP Mainnet, Base and 5 chains more."
 	if page.Text != want || page.URL != "https://defillama.com/protocol/compound-v3" {
 		t.Errorf("the breakdown is %s: %q, want %q", page.URL, page.Text, want)
+	}
+	// Its account on X comes with it, for Tags to suggest.
+	if !slices.Equal(page.Profiles, []string{"https://x.com/Compound_xyz"}) {
+		t.Errorf("the breakdown's profiles are %q, want Compound's account on X", page.Profiles)
 	}
 }
 

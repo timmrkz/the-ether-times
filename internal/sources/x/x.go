@@ -152,9 +152,13 @@ func onX(text string) bool {
 // Gone is the account a paid lookup found X has none of, in the month
 // GoneIn, in Berlin: it is looked up again only in another month or by
 // another name, so a suspended or renamed account does not cost a cent
-// every Collect, issue 218.
+// every Collect, issue 218. Name is the account's own name, which the
+// lookup gave with its user ID, kept so its posts carry it and Tags can
+// suggest the account by it. An account looked up before 21 December
+// 2026 has none until it is looked up again.
 type cursor struct {
 	User   string `json:"user,omitempty"`
+	Name   string `json:"name,omitempty"`
 	Since  string `json:"since,omitempty"`
 	Upto   string `json:"upto,omitempty"`
 	Newest string `json:"newest,omitempty"`
@@ -185,8 +189,13 @@ func parseCursor(s string) cursor {
 	if !handle.MatchString(c.Gone) || !monthName.MatchString(c.GoneIn) {
 		c.Gone, c.GoneIn = "", ""
 	}
+	c.Name = store.AccountName(c.Name)
 	return c
 }
+
+// NameOf is the account's own name an X source's cursor keeps, empty
+// for one looked up before names were kept, see cursor.
+func NameOf(cursor string) string { return parseCursor(cursor).Name }
 
 func (c cursor) String() string {
 	if c == (cursor{}) {
@@ -236,7 +245,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		// Paid once: the user ID is kept in the cursor.
 		req.Budget.Once(held, LookupCost)
-		id, err := ParseUser(ans.Body)
+		id, named, err := ParseUser(ans.Body)
 		if errors.Is(err, ErrNoAccount) {
 			cur.Gone, cur.GoneIn = name, month
 			return sources.Result{Cursor: cur.String()}, err
@@ -244,7 +253,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if err != nil {
 			return sources.Result{}, err
 		}
-		cur.User, cur.Gone, cur.GoneIn = id, "", ""
+		cur.User, cur.Name, cur.Gone, cur.GoneIn = id, named, "", ""
 	}
 
 	var items []store.Item
@@ -374,6 +383,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	for i := range items {
 		items[i].Source = req.Source.ID
+		items[i].Name = cur.Name
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return sources.Result{Items: items, Cursor: cur.String(), More: more}, nil
@@ -396,26 +406,27 @@ var ErrNotX = errors.New("X did not answer as its API does")
 var ErrNoAccount = errors.New("X has no such account")
 
 // ParseUser reads X's answer to a lookup by username and gives the
-// account's user ID.
-func ParseUser(doc []byte) (string, error) {
+// account's user ID and its own name, see store.AccountName.
+func ParseUser(doc []byte) (id, name string, err error) {
 	var u struct {
 		Data *struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
 		} `json:"data"`
 		Errors []struct {
 			Detail string `json:"detail"`
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(doc, &u); err != nil {
-		return "", ErrNotX
+		return "", "", ErrNotX
 	}
 	if u.Data == nil || !number.MatchString(u.Data.ID) {
 		if len(u.Errors) > 0 {
-			return "", fmt.Errorf("%w: %s", ErrNoAccount, sources.Plain(u.Errors[0].Detail, 200))
+			return "", "", fmt.Errorf("%w: %s", ErrNoAccount, sources.Plain(u.Errors[0].Detail, 200))
 		}
-		return "", ErrNotX
+		return "", "", ErrNotX
 	}
-	return u.Data.ID, nil
+	return u.Data.ID, store.AccountName(u.Data.Name), nil
 }
 
 // Posts is one page of X's answer of an account's posts: the posts,

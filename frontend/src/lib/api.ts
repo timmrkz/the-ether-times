@@ -954,7 +954,10 @@ export interface TagRow {
   link: string;
   tagged: string | null;
   free: boolean;
+  // The headline of the story a suggestion came up in, and how: Posted,
+  // Mentioned, Linked or Named, see store.Met in Go. Both empty on a tag.
   from: string;
+  met: string;
 }
 
 // A site the searches leave out, and how many stories of the last run

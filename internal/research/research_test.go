@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -208,7 +209,7 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(kept) == 0 || !slices.Equal(kept, first.Trail) || len(reading) != len(kept) || reading[0] != kept[0].Link {
+	if len(kept) == 0 || !reflect.DeepEqual(kept, first.Trail) || len(reading) != len(kept) || reading[0] != kept[0].Link {
 		t.Errorf("heard reading %q and kept %+v, the trail is %+v", reading, kept, first.Trail)
 	}
 	if i := slices.Index(steps, StepSorting); i < 1 || steps[i-1] != StepReading || i+1 >= len(steps) || steps[i+1] != StepPlanning {
@@ -1207,5 +1208,42 @@ func TestKeepPagesIsGivenEveryPageTheModelIsGiven(t *testing.T) {
 	}
 	if slices.Contains(links, "https://copy.example/fork") || slices.Contains(links, "https://gone.example/") {
 		t.Errorf("kept %v, a copy or a page that could not be read", links)
+	}
+}
+
+// A page research took a fact from keeps the accounts it links to on the
+// trail, for Tags to suggest, and a page that gave none keeps none: it
+// was not about the story, and neither are its accounts.
+func TestAPageWithAFactKeepsTheAccountsItLinksTo(t *testing.T) {
+	t.Parallel()
+	const one, two = "https://a.example/one", "https://b.example/two"
+	items := []store.Item{{ID: "i", Kind: "article", URL: one, Title: "A fork", At: day, Text: "A fork is coming."}}
+	s := store.Story{ID: "s", Items: []string{"i"}, Headline: "A fork is coming"}
+	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+		if strings.Contains(user, "Page: "+one) {
+			return `{"facts":[{"quote":"The fork ships on 3 March.","answers":[1]}],"links":[{"n":1,"for":[2]}],"note":"the date"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Questions: []string{"When?", "Who?"}, Now: func() time.Time { return day },
+		Read: func(_ context.Context, link string) (Page, error) {
+			if link == one {
+				return Page{Link: one, Text: "The fork ships on 3 March. It is a long page about the fork and when it ships.", Links: []string{two}, Profiles: []string{"https://x.com/forkteam"}}, nil
+			}
+			return Page{Link: link, Text: "Something else entirely, on another page.", Profiles: []string{"https://x.com/publisher"}}, nil
+		}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := map[string][]string{}
+	for _, r := range res.Trail {
+		kept[r.Link] = r.Profiles
+	}
+	if _, ok := kept[two]; !ok {
+		t.Fatalf("the second page was not read: %+v", res.Trail)
+	}
+	if !slices.Equal(kept[one], []string{"https://x.com/forkteam"}) || kept[two] != nil {
+		t.Errorf("the trail keeps the accounts %q, want only the page with a fact's", kept)
 	}
 }

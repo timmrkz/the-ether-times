@@ -4,9 +4,10 @@
   // life than a source, as Tim asked on 20 December 2026. It is drawn as
   // Sources is, its bar, tabs and table from listing.css, as he asked:
   // Tags, each a name, its account on X and on Farcaster and when a brief
-  // last tagged it, and Suggested, the authors of the posts and casts of
-  // the stories in the brief that no tag has yet, with the story they
-  // came from. See docs/decisions/2026-12-20-tags-in-the-brief.md.
+  // last tagged it, and Suggested, the accounts the app met in the
+  // stories of the brief that no tag has yet, with how each came up and
+  // in which story. See docs/decisions/2026-12-20-tags-in-the-brief.md
+  // and docs/decisions/2026-12-21-tags-suggested-from-what-the-app-reads.md.
   //
   // A row's acts are marks alone, as he asked, the pencil to edit, the
   // cross to remove, and on a suggestion the check to take it, the check
@@ -25,7 +26,7 @@
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
   import { tracks } from "../lib/sources";
-  import { handleSaid, profileLink, taggedSaid } from "../lib/tags";
+  import { handleSaid, metSaid, profileLink, taggedSaid } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { toasts } from "../lib/toast.svelte";
 
@@ -216,7 +217,7 @@
     {#if tab === "tags"}
       <Empty head="No tags yet" line="Take one from Suggested, or paste a link to a profile on X or Farcaster into the field above." />
     {:else}
-      <Empty head="Nothing suggested" line="The authors of the posts and casts in the brief's stories show here." />
+      <Empty head="Nothing suggested" line="Accounts that post, are mentioned, linked or named in the brief's stories show here." />
     {/if}
   {:else if tags.now}
     <div class="body">
@@ -272,7 +273,7 @@
                     {#if tab === "tags"}
                       <td class="muted num">{taggedSaid(r.tagged)}</td>
                     {:else}
-                      <td class="muted"><span class="line">{r.from}</span></td>
+                      <td class="muted"><span class="line">{metSaid(r)}</span></td>
                     {/if}
                     <td class="act">
                       <div class="acts">

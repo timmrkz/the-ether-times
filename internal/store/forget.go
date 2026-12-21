@@ -156,7 +156,7 @@ func (it Item) Forgotten() bool { return !it.words() }
 
 // words says the item holds anything Forget takes out.
 func (it Item) words() bool {
-	return it.Title != "" || it.Text != "" || it.Author != "" || it.URL != "" || len(it.Links) > 0 || len(it.Linked) > 0 || it.Series != nil
+	return it.Title != "" || it.Text != "" || it.Author != "" || it.Name != "" || it.URL != "" || len(it.Links) > 0 || len(it.Linked) > 0 || it.Series != nil
 }
 
 // unforgotten says b has an item with words Forget would take out.

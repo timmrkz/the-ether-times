@@ -321,6 +321,7 @@ func parseCasts(doc []byte, after time.Time) ([]store.Item, sources.Paged, strin
 		items = append(items, store.Item{
 			ID:     sources.ItemID("farcaster", h),
 			Author: author,
+			Name:   store.AccountName(c.Author.DisplayName),
 			At:     c.Timestamp.UTC(),
 			URL:    Explorer + h,
 			Text:   text,
