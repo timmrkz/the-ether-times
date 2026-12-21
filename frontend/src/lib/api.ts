@@ -869,6 +869,8 @@ export interface SourceFindingEnd {
   searched?: number;
   // No language model was there, so it asked nothing.
   unjudged?: boolean;
+  // Started by the app after a collection, a few searches only.
+  after?: boolean;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
   // Why Exa was not asked where the stories started, absent when it was

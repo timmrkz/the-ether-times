@@ -223,6 +223,9 @@ type FindEnd struct {
 	// restart too. What failed is asked again by the next run.
 	Failed []string `json:"failed,omitempty"`
 	Why    string   `json:"why,omitempty"`
+	// After is a run the app started by itself after a collection, a
+	// batch of a few searches, not one the user pressed.
+	After bool `json:"after,omitempty"`
 	// Took is how long each step of it took, see Took.
 	Took Took `json:"took,omitempty"`
 	// Traced is how many of the stories the user kept their own links

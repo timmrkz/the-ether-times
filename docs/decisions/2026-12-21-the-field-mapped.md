@@ -177,3 +177,35 @@ No new state: a gap is read from the story's research each run, and
 when it was asked is a note in `Data.Looked`, as every search's is.
 Research reading the page a gap's search found, and data gaps listed as
 wanted, come later: a page found is only a site suggested so far.
+
+## Later: Find sources after each Collect
+
+Find sources ran only when pressed, and the user pressed it 3 times in
+the 16 Collects of 17 to 21 December 2026, so the gaps above waited for
+a press. The plan of this record runs the finding a bit at every
+Collect, as the user chose on 21 December 2026. Five ways were weighed:
+
+1. Who may know about whom: the collection tells the run of Find
+   sources to start, a function handed to it in `main`, so neither runner
+   names the other. Cost: one field each.
+2. What changes together: the run a stage of Collect, as before 12
+   December. Collect would say Finding, Continue would mean either, and
+   a stopped find would stop the collection, which is why the record of
+   12 December took it out.
+3. Where state lives: one `FindEnd`, with `After` saying the app
+   started the run, so Sources says "after Collect" in the line under
+   Find sources and nothing else is kept.
+4. What runs together: the batch starts once the judge is done with the
+   stories, so its questions to the model come after theirs and it works
+   from the stories as judged. It runs beside research and the next
+   Collect, and a run going, the user's above all, is never stopped for
+   it: the press covers it.
+5. What a test has to build: one run, `Finder.find`, with the room of
+   Exa searches its only difference, so a test of the press tests the
+   batch, and the order of the batch's searches is one test.
+
+They converge: the same run of Find sources, `finding.after` started by
+`collecting.find` once the stories are worked on, asking Exa at most
+`AfterSearches` searches, the gaps first and the user's own after, about
+2 cents a Collect within the Exa budget of Settings. The press still
+asks up to `MaxOrigins`. Sources found still wait on Suggested.

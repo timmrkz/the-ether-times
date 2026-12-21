@@ -117,7 +117,8 @@ func main() {
 	budgets := &collect.Budgets{Store: st.data}
 	svc.budgets = budgets
 	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets, Wait: collect.Sleep}
-	// New sources are found when Find sources is pressed, asking Exa
+	// New sources are found when Find sources is pressed, and a few
+	// after each collection by themselves, asking Exa
 	// where the stories of the briefs started, and only sites on the
 	// internet, since the links come from other people's posts, see
 	// finding.go. The collection moves the sources on by their yield
@@ -128,6 +129,8 @@ func main() {
 	// one as it starts, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
 	finder.Model = func() stories.Model { return svc.editor().Model }
 	svc.finding.finder = finder
+	svc.finding.batch = finder.AfterCollect
+	svc.collecting.find = svc.finding.after
 	svc.searches = finder.Searches
 	// The links of Tim's note are read for a redraft by the kind that
 	// knows them, and any other page only on the internet, see

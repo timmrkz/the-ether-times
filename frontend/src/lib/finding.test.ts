@@ -76,6 +76,14 @@ describe("Find sources", () => {
     expect(failed.info).toBe("Exa answered 401.");
   });
 
+  // A run the app started after a collection says so, since nobody
+  // pressed Find sources for it, as Tim chose on 21 December 2026.
+  test("says a run started after Collect was", () => {
+    expect(findView(idle(end({ suggested: 2, spent: 21000, searched: 3, after: true })), now).status).toBe("2 found from 3 searches after Collect at 14:02, Exa $0.02");
+    expect(findView(idle(end({ suggested: 0, nothing: true, after: true })), now).status).toBe("Nothing new to ask after Collect at 14:02");
+    expect(findView(idle(end({ suggested: 0, after: true })), now).button).toBe("Find sources");
+  });
+
   // A run that fails says why once, as it ends, in a toast with Report,
   // and nothing for a run that ended well or one that was not running.
   test("says a failure once, as the run ends", () => {

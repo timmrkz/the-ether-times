@@ -55,7 +55,11 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // The last run is kept over a restart, so one from another day says
   // its day rather than a time that reads as today.
   const at = new Date(last.at);
-  const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  // A run the app started after a collection says so, since nobody
+  // pressed Find sources for it.
+  const when =
+    (last.after ? "after Collect " : "") +
+    (at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
   // What it cost is the app's count against the price list, said only
   // when it cost something, and Exa not asked is said with why.
   // A way in that failed is said too, with its reason behind the info

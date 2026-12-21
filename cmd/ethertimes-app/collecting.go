@@ -91,11 +91,13 @@ type collecting struct {
 	}
 	// fielder adds the free homes of the biggest makers on Ethereum the
 	// app reads nothing of, a few after each collection, see
-	// discover.Finder.Field. Nil adds none. The rest of the new sources
-	// are found when Find sources is pressed, see finding.go.
+	// discover.Finder.Field. Nil adds none.
 	fielder interface {
 		Field(ctx context.Context) (discover.FieldResult, error)
 	}
+	// find starts the batch of Find sources a collection ends with, once
+	// the stories are judged, see finding.after. Nil starts none.
+	find func()
 	// queue puts the data story that stands out most and the best
 	// stories that can wait in Queued after a Collect, takes back to
 	// Rejected those that waited five days in Queued, takes the judge's
@@ -282,6 +284,13 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	}
 	c.edit(ctx, &end, &laps)
 	edited = time.Now()
+	// Find sources runs a batch of its own after a collection, once the
+	// judge is done with the stories, so it asks the model after them and
+	// works from the stories as judged. It runs beside the next Collect
+	// and Today, and Stop on Sources ends it.
+	if collecting && ctx.Err() == nil && c.find != nil {
+		c.find()
+	}
 }
 
 // field adds the homes of the field's biggest makers the app reads

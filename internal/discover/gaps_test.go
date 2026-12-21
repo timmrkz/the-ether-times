@@ -166,3 +166,62 @@ func TestTheFieldAsksTheMakersWithOpenQuestionsFirst(t *testing.T) {
 		t.Errorf("makers with gaps %v, want Lido alone", got)
 	}
 }
+
+// The batch Find runs after a collection asks Exa at most AfterSearches
+// searches, the questions research could not answer first and the
+// user's own searches after them, and its end says the app started it.
+func TestTheRunAfterACollectionAsksAFewSearchesGapsFirst(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
+	f.Model = func() stories.Model { return m.ask }
+	const share = "What share of blobs do rollups post?"
+	shareQ := store.Question{ID: 1, Text: share, State: store.QuestionUnfound, Own: true}
+	briefs, err := st.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == "sy0" {
+				b.Stories[i].Research = &store.Research{Questions: []store.Question{shareQ}}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mine = "Restaking slashing on mainnet"
+	err = st.Update(func(d *store.Data) error {
+		d.Searches = append(d.Searches, &store.Search{Key: "yours 1", Words: mine, Way: store.SearchYours})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.AfterCollect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != AfterSearches || e.asked[0] != share || e.asked[1] != mine {
+		t.Fatalf("Exa was asked %q, want %d searches, the gap first and your search next", e.asked, AfterSearches)
+	}
+	if res.End == nil || !res.End.After || res.End.Searched != AfterSearches {
+		t.Errorf("the run ended as %+v, want it said as after a collection with %d searches", res.End, AfterSearches)
+	}
+	// A press of Find sources asks the rest, up to MaxOrigins, and its
+	// end is the user's.
+	asked := len(e.asked)
+	res, err = f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.End == nil || res.End.After {
+		t.Errorf("the press ended as %+v, want it the user's", res.End)
+	}
+	if slices.ContainsFunc(e.asked[asked:], func(w string) bool { return w == share || w == mine }) {
+		t.Errorf("the press asked %q again", e.asked[asked:])
+	}
+}

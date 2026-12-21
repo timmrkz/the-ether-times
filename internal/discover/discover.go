@@ -315,8 +315,26 @@ func (f *Finder) Age() ([]store.Moved, error) {
 
 // Find finds the sources the briefs point at, asks the sites among them
 // what they are, and writes what it found as suggested. told hears how
-// far it came. It runs only when the user presses Find sources.
+// far it came. It is the run the user starts with Find sources, which
+// asks Exa up to MaxOrigins searches.
 func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) {
+	return f.find(ctx, false, tell)
+}
+
+// AfterCollect is Find as it runs by itself after each collection, a
+// batch of the same run: it asks Exa at most AfterSearches searches, the
+// questions research could not answer first, so the app finds sources
+// a bit at every Collect, as the user asked on 21 December 2026, see
+// docs/decisions/2026-12-21-the-field-mapped.md.
+func (f *Finder) AfterCollect(ctx context.Context, tell func(Progress)) (Result, error) {
+	return f.find(ctx, true, tell)
+}
+
+// AfterSearches is how many Exa searches Find asks after a collection,
+// about 2 cents, so three Collects a day cost about $2 a month.
+const AfterSearches = MaxGaps
+
+func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Result, error) {
 	var res Result
 	now := f.Store.Now()
 	// Each step is timed as it is told, and kept with how the run ended.
@@ -345,7 +363,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	m := f.model()
 	if m == nil {
 		return res, f.Store.Update(func(d *store.Data) error {
-			d.Found = &store.FindEnd{At: now, Unjudged: true, Took: laps.End(f.Store.Now())}
+			d.Found = &store.FindEnd{At: now, Unjudged: true, After: after, Took: laps.End(f.Store.Now())}
 			end := *d.Found
 			res.End = &end
 			return nil
@@ -356,7 +374,11 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	}
 	trailed := f.trails(ctx, &m, briefs, have, in.leave, looked, probed, now, &res, told)
 	found := Candidates(f.Kinds, have, briefs, in.leave, now)
-	traced, ask := f.plan(briefs, in, now)
+	room := MaxOrigins
+	if after {
+		room = AfterSearches
+	}
+	traced, ask := f.plan(briefs, in, now, room)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
@@ -471,7 +493,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, After: after, Took: laps.End(f.Store.Now()),
 			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
 			Nothing: !stopped && res.Searched+res.Asked+res.Read+res.TrailPages == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
@@ -522,7 +544,12 @@ func (f *Finder) read(sent []time.Time) held {
 // trace with the searches. It asks the makers' homes too, one before the
 // stories, so a month of many stories still asks one, and the rest
 // after them, see homeAsk.
-func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []asking) {
+//
+// room is how many searches the run asks, MaxOrigins when the user
+// pressed Find sources. A smaller room, the batch after a collection,
+// asks the questions research could not answer first, since each is a
+// source the app is known to lack, and the user's own searches after.
+func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
 		if s.Paused {
@@ -531,18 +558,27 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	}
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
-	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
+	gaps := func(ask []asking) []asking {
+		return gapAsk(stories, in.looked, paused, now, min(MaxGaps, room-len(ask)))
+	}
+	var ask []asking
+	if room < MaxOrigins {
+		ask = gaps(ask)
+	}
+	ask = append(ask, yoursAsk(in.searches, in.looked, in.sent, now, room-len(ask))...)
 	// The questions research could not answer come next: each is a
 	// source the app is known to lack, see gapAsk.
-	ask = append(ask, gapAsk(stories, in.looked, paused, now, min(MaxGaps, MaxOrigins-len(ask)))...)
-	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
-	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
-	if len(homes) > 0 && len(ask) < MaxOrigins {
+	if room == MaxOrigins {
+		ask = append(ask, gaps(ask)...)
+	}
+	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, room-len(ask))...)
+	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, in.sent, paused, room-len(ask))
+	if len(homes) > 0 && len(ask) < room {
 		ask, homes = append(ask, homes[0]), homes[1:]
 	}
-	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
-	ask = append(ask, homes[:min(len(homes), max(MaxOrigins-len(ask), 0))]...)
-	ask = append(ask, f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
+	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, room-len(ask))...)
+	ask = append(ask, homes[:min(len(homes), max(room-len(ask), 0))]...)
+	ask = append(ask, f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, room-len(ask))...)
 	return traced, ask
 }
 

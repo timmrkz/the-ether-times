@@ -14,9 +14,10 @@ import (
 
 // SourceFinding is Find sources as Sources shows it on Suggested: whether a run
 // goes, what it is doing and how far it came, and how the last one
-// ended. A run starts only when Find sources is pressed, never after a
-// collection, as the app starts or on a timer, as Tim asked on 12
-// December 2026, see docs/decisions/2026-12-12-finding-sources-on-demand.md.
+// ended. A run starts when Find sources is pressed, and a smaller one by
+// itself after each collection, as Tim chose on 21 December 2026, never
+// as the app starts or on a timer, see
+// docs/decisions/2026-12-21-the-field-mapped.md.
 type SourceFinding struct {
 	Running bool `json:"running"`
 	// Stopping is a run asked to stop that has not yet.
@@ -49,6 +50,9 @@ type finding struct {
 	finder interface {
 		Find(context.Context, func(discover.Progress)) (discover.Result, error)
 	}
+	// batch is the run after a collection, a few searches only,
+	// discover.Finder.AfterCollect in the app. Nil runs none.
+	batch func(context.Context, func(discover.Progress)) (discover.Result, error)
 	// running is closed once the run going has ended and written what it
 	// found, nil when none runs, under mu, see ended.
 	running chan struct{}
@@ -89,8 +93,23 @@ func (f SourceFinding) stopping() SourceFinding {
 // start begins a run unless one goes, and says the state at once, so
 // Find sources shows it in the frame it was pressed in.
 func (f *finding) start() SourceFinding {
+	if f.finder == nil {
+		return f.now()
+	}
+	return f.begin(f.finder.Find)
+}
+
+// after begins the batch a collection ends with, unless a run goes: one
+// the user pressed is never stopped for it, and covers it.
+func (f *finding) after() {
+	if f.batch != nil {
+		f.begin(f.batch)
+	}
+}
+
+func (f *finding) begin(find func(context.Context, func(discover.Progress)) (discover.Result, error)) SourceFinding {
 	f.mu.Lock()
-	if f.state.Running || f.finder == nil || f.closed {
+	if f.state.Running || f.closed {
 		st := f.state
 		f.mu.Unlock()
 		return st
@@ -99,13 +118,13 @@ func (f *finding) start() SourceFinding {
 	f.running = running
 	return f.launch(SourceFinding{Running: true, Last: f.state.Last}, func(ctx context.Context, cancel context.CancelFunc) {
 		defer close(running)
-		f.run(ctx, cancel)
+		f.run(ctx, cancel, find)
 	})
 }
 
 // run is one search, behind a recover: a run that panics ends with its
 // reason, and the app carries on.
-func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
+func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error)) {
 	started := time.Now()
 	end := SourceFindingEnd{}
 	defer f.runs.Done()
@@ -125,7 +144,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		f.unlockTell()
 	}()
 	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources starts")
-	res, err := f.finder.Find(ctx, func(p discover.Progress) {
+	res, err := find(ctx, func(p discover.Progress) {
 		f.mu.Lock()
 		f.state.Step, f.state.Done, f.state.Total = p.Step, p.Done, p.Total
 		f.unlockTell()
