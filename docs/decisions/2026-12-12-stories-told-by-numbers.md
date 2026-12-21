@@ -830,3 +830,50 @@ fell and grew.
   protocols listed from 7 to 21 December 2026, two pass, Obex with $229
   million and Native's bridge with $12.5 million. A day of listing is
   DefiLlama's, not the protocol's: Obex ran from March.
+
+## Later: blobs
+
+- On 21 December 2026 the user asked for the blobs as a measure of what
+  Ethereum is asked to do: how many are posted, the ETH their fees burn,
+  how much of the room for them is used, and whether they go over it.
+- Blobscan, which indexes every blob, answers all of it with no key, in
+  one answer of every day since blobs began on 13 March 2024, about 70
+  KB. Its three places, the blobs of a week, the ETH blob fees burned in
+  a week, and the share of the target used as a week's average, are
+  visited on every walk and read that answer once. A finding links its
+  statistics page.
+- growthepie reads Ethereum's blobs and their fees too, a week at a
+  time, and both sites stay, as the user asked the same day: two sources
+  saying the same number confirm it, and a model drafting the story has
+  two to hold it to. Blobscan's places are named as growthepie's are,
+  `da_blob_count` and `da_fees_paid` on `da_ethereum_blobs`, and a
+  finding of a place of data availability joins the same place on any
+  site, the key `measure:` in `internal/stories`, so the same week is
+  one story with both numbers in it, the way a price joins on every
+  exchange. A place of any other kind stays its own site's. For a few
+  hours growthepie's two places were left to Blobscan instead, which
+  growthepie's version 4 undoes.
+- A kind of place may be read by rules of its own, `kind.rules`, and
+  a walk brings no move of the week its rules would not measure. The
+  ETH burned sat near a billionth of an ETH for months, so any week
+  after was a rise of billions of percent: a move of it starts from
+  half an ETH a week, `rules.from`, and its history counts only the
+  moves from as much, at least 90 days of them, which its text says,
+  "since December 2024, in the 281 days it started from 0.5 ETH or
+  more". The share of the target halves the day a fork raises the
+  target, and every low it set in the history came right after a fork,
+  while the blobs a day held. So it is read by `shareRules`, only where
+  it rose to, `rules.rises`: a record high, a year's high or a round
+  number passed, never a move or a low. A week over 100 % after a year
+  under it is its highest in a year.
+- Over the 641 days the rules can read, the blobs tell 21 findings and
+  the ETH burned 8, the rise to 10.9 ETH a week by 5 December 2026
+  among them. The share of the target told none: it has not risen to a
+  year's high since the forks.
+- Blobscan serves the blobs of each rollup by the day for 180 days at
+  most, too short for the rules of a chart, and the days of six rollups
+  end weeks before 20 December 2026 with no word of why, which a list
+  would tell as a rollup that stopped. growthepie shows two of them,
+  Soneium and Taiko, still posting on 20 December 2026, so the gap is
+  Blobscan's. A list of rollups by blobs would read both sites, each
+  filling the other's gaps. They are named unread for now.

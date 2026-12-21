@@ -128,8 +128,10 @@ var growthepie = site{
 	kinds:   joined(growthepieKinds, growthepieDAKinds),
 	index:   []index{{address: growthepieMaster, read: growthepieMap}},
 	// 1: the layers of data availability. 2: transaction costs and
-	// throughput.
-	version: 2,
+	// throughput. 3: Ethereum's blobs and their fees left to Blobscan,
+	// for a few hours of 21 December 2026. 4: both read again, as the
+	// user asked, so two sources confirm one number.
+	version: 4,
 }
 
 // joined is the kinds of every map in one.

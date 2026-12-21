@@ -733,13 +733,13 @@ func TestACalendarMonthIsAsRareAsEverySpanOfItsDays(t *testing.T) {
 		t.Fatal("October 2026 is no month's move")
 	}
 	f.Series, f.rules, f.Day = s, prices, s.Day(i)
-	if n, _ := times(s.Values, i, f.Days, f.Change, true); n != 1 {
+	if n, _ := times(s.Values, i, f.Days, f.Change, prices); n != 1 {
 		t.Errorf("a fall as large came %d times, want once", n)
 	}
 	if x := f.stands(0); x >= priceBar {
 		t.Errorf("a fall that came once before stands %.2f, over the bar %.1f", x, priceBar)
 	}
-	if n, _ := times(s.Values, i, f.Days, 0.25, true); n != 1 {
+	if n, _ := times(s.Values, i, f.Days, 0.25, prices); n != 1 {
 		t.Errorf("the rise of November 2025 counts %d times for a rise of 25 %%", n)
 	}
 }
@@ -760,7 +760,7 @@ func TestACalendarMonthInsideItsRangeIsNotTold(t *testing.T) {
 		t.Fatal("October 2026 is no month's move")
 	}
 	f.Series, f.rules, f.Day = s, prices, s.Day(i)
-	if n, _ := times(s.Values, i, f.Days, f.Change, true); n != 0 {
+	if n, _ := times(s.Values, i, f.Days, f.Change, prices); n != 0 {
 		t.Fatalf("a fall as large came %d times before", n)
 	}
 	if x, half := f.stands(0), -math.Log10(rarest)/2+0.25; math.Abs(x-half) > 0.001 || x >= priceBar {
@@ -814,7 +814,7 @@ func TestETHsQuarterIsHeldAgainstEvery92Days(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is no move", tc.day.Format(time.DateOnly))
 		}
-		if n, _ := times(all.Values, i, f.Days, f.Change, true); n == 0 || f.stands(0) >= priceBar {
+		if n, _ := times(all.Values, i, f.Days, f.Change, prices); n == 0 || f.stands(0) >= priceBar {
 			t.Errorf("%s %+.0f %% came %d times before and stands %.2f", tc.day.Format(time.DateOnly), f.Change*100, n, f.stands(0))
 		}
 	}
