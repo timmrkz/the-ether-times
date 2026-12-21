@@ -73,6 +73,13 @@ type Today struct {
 	// them, so a glance says whether it has enough.
 	Least int `json:"least"`
 	Most  int `json:"most"`
+	// Tagging is the handle each story's tag goes out with, by story,
+	// see brief.Tagging, and TagsABrief how many a brief sends: a tag
+	// in a draft that would not go out shows in red, and the @ list
+	// offers no names once the brief has them all. Empty once the brief
+	// went out.
+	Tagging    map[string]string `json:"tagging"`
+	TagsABrief int               `json:"tags_a_brief"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the
 	// brief on the web once it is out.
 	Step string `json:"step"`
@@ -144,16 +151,18 @@ type Row struct {
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
 	if brief == "" {
-		return Today{InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}, nil
+		return Today{InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}, Tagging: map[string]string{}, TagsABrief: store.TagsABrief}, nil
 	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return Today{}, err
 	}
 	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Step: b.Step, Link: b.Link,
-		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}
+		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}, Tagging: map[string]string{}, TagsABrief: store.TagsABrief}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
+	} else if t.Tagging, err = thebrief.Tagging(r.Store, &b); err != nil {
+		return Today{}, err
 	}
 	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
 		return Today{}, err

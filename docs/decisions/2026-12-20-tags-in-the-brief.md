@@ -140,7 +140,14 @@ It costs one list in `ethertimes.json`, one field on the sent email,
 and a read of the briefs' index of the last ten days when a draft lands
 and when the brief is drawn, which the index answers from memory after
 the first read. The Tags page reads the index of every brief, to say
-when each tag last went out, once each time the page opens. A suggestion is named by its handle until the user names it,
+when each tag last went out, once each time the page opens.
+
+Today tells the drafts whom each story tags, `brief.Tagging`, by the
+same rule `Of` sends them by, as the user asked on 21 December 2026: a
+tag that would go out as the name shows in red, and once the other
+stories of the brief tag two, the @ list of a story in the brief offers
+no more names and says so. A story outside the brief tags as it likes
+until it is taken in. A suggestion is named by its handle until the user names it,
 since an item carries no display name. It buys tags that never go out
 more than twice a brief or twice in ten days, by one rule in one place.
 

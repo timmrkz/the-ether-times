@@ -527,6 +527,7 @@ var filledWhereBuilt = map[string]bool{
 	"review.Today.in_brief":      true,
 	"review.Today.queued":        true,
 	"review.Today.left_out":      true,
+	"review.Today.tagging":       true,
 	"review.Story.items":         true,
 	"review.Story.cards":         true,
 	"review.Card.unstated":       true,

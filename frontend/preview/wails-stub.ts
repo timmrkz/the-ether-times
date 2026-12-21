@@ -492,6 +492,16 @@ const stubTagged = (text: string, shown: { n: number; tags?: { story: string; ha
     return `${before}<a href="${t.link}" style="color:#1d9bf0;text-decoration:none" data-tag="${t.handle}">@${t.handle}</a>`;
   });
 
+// Whom each story of the brief tags, as review.Today says it.
+function stubTagging(): Record<string, string> {
+  const shown: { n: number; tags: { story: string; handle: string }[]; story?: string } = { n: 0, tags: [] };
+  for (const id of stubInOrder()) {
+    shown.story = id;
+    stubTagged(stubChosen(stubById(id))?.blurb ?? "", shown);
+  }
+  return Object.fromEntries(shown.tags.map((t) => [t.story, t.handle]));
+}
+
 function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
   const words = headline.split(" ");
   const who = headline.startsWith("Execution clients") ? "@go_ethereum and the other client teams ship it. " : headline.startsWith("Research post") ? "@VitalikButerin weighs it. " : headline.startsWith("Lending market") ? "@aave pauses a market. " : "";
@@ -727,7 +737,7 @@ let stubViewing = "";
 let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
+    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, tagging: {}, tags_a_brief: 2, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
   const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
@@ -747,6 +757,8 @@ function todayNow() {
       drafts: 4,
       least: 8,
       most: 12,
+      tagging: {},
+      tags_a_brief: 2,
       step: "sent",
       link: `https://example.kit.com/posts/the-ether-times-${day.date.slice(8)}`,
       went: day.id,
@@ -770,6 +782,8 @@ function todayNow() {
     drafts: 4,
     least: 8,
     most: 12,
+    tagging: stubBrief.step ? {} : stubTagging(),
+    tags_a_brief: 2,
     step: stubBrief.step,
     link: stubBrief.link,
     // Sent, or on its way, the brief stays on Today, read only, as

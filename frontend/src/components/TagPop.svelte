@@ -10,7 +10,9 @@
   // the name back. No Change: to tag someone else, remove it and type @.
   // The list, while a handle is typed after an @: the names free to tag,
   // each with its handle, and last a field a profile link is pasted
-  // into, which adds the account as a tag. The keyboard stays where it
+  // into, which adds the account as a tag. Once the brief tags full, as
+  // many as it sends, the list says so and offers nothing, as Tim asked
+  // on 21 December 2026. The keyboard stays where it
   // types, and the arrow keys, Return and Escape reach the panel through
   // key, which the field calls.
   import Icon from "./Icon.svelte";
@@ -27,6 +29,7 @@
     left = null,
     narrow = false,
     readonly = false,
+    full = 0,
     onopen,
     onremove,
     onpick,
@@ -40,6 +43,7 @@
     left?: number | null;
     narrow?: boolean;
     readonly?: boolean;
+    full?: number;
     onopen?: (network: "x" | "farcaster", handle: string) => void;
     onremove?: () => void;
     onpick?: (t: TagRow) => void;
@@ -55,6 +59,9 @@
       if (!readonly) r.push({ kind: "remove" });
       return r;
     }
+    // A brief that tags all it sends takes no more, by a name or by a
+    // link pasted, and the list says so in place of them.
+    if (full) return [];
     return [...items.map((t) => ({ kind: "tag" as const, tag: t })), { kind: "paste" as const }];
   });
   // The row the keyboard is on: the first of the list, and none of the
@@ -79,6 +86,7 @@
   // key takes the arrow keys, Return, Tab and Escape while the panel is
   // open, and says whether it took the key.
   export function key(e: KeyboardEvent): boolean {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && rows.length === 0) return true;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const from = active < 0 ? (e.key === "ArrowDown" ? -1 : 0) : active;
       active = (from + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
@@ -127,6 +135,9 @@
 >
   {#if tag}
     <div class="head">{tag.name}</div>
+  {/if}
+  {#if !tag && full}
+    <div class="row full">The brief tags {full} already</div>
   {/if}
   {#each rows as r, i (i)}
     {#if r.kind === "paste"}
@@ -213,6 +224,10 @@
 
   .row.remove {
     border-top: var(--line-w) solid var(--line);
+  }
+
+  .row.full {
+    color: var(--muted);
   }
 
   .what {

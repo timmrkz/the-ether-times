@@ -482,14 +482,7 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	}
 	is := Issue{Number: before + 1, Day: day, Sources: map[int64]store.Source{}, Tagged: tagged}
 	st.Read(func(d *store.Data) {
-		live := d.Tags.Live()
-		// One copy of them all, not one each: the preview reads them
-		// every time it is drawn.
-		copied := make([]store.Tag, len(live))
-		for i, t := range live {
-			copied[i] = *t
-			is.Tags = append(is.Tags, &copied[i])
-		}
+		is.Tags = liveTags(d)
 		is.Footer, is.Cap = d.Text(FooterSetting), CapOf(d, b)
 		is.Subject, is.Masthead, is.Dateline = d.Text(SubjectSetting), d.Text(MastheadSetting), d.Text(DatelineSetting)
 		for _, s := range d.Sources {
@@ -497,6 +490,54 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 		}
 	})
 	return is, nil
+}
+
+// liveTags is a copy of the tags kept, for a read outside the store's
+// lock. One copy of them all, not one each: the preview and Today read
+// them every time they are drawn.
+func liveTags(d *store.Data) store.Tags {
+	live := d.Tags.Live()
+	copied := make([]store.Tag, len(live))
+	out := make(store.Tags, len(live))
+	for i, t := range live {
+		copied[i] = *t
+		out[i] = &copied[i]
+	}
+	return out
+}
+
+// Tagging is whom the brief b tags, as Of tags them when it goes out:
+// the handle of each story's tag, by the story's ID. Today reads it to
+// show a tag that will not go out in red, and to offer no more names
+// once the brief tags store.TagsABrief, as Tim asked on 21 December
+// 2026.
+func Tagging(st *store.Store, b *store.Brief) (map[string]string, error) {
+	out := map[string]string{}
+	var is Issue
+	st.Read(func(d *store.Data) { is.Tags = liveTags(d) })
+	if len(is.Tags) == 0 {
+		return out, nil
+	}
+	is.Day = SendDay(st, b)
+	tagged, err := st.Tagged(is.Day.AddDate(0, 0, -store.TagDays), b.ID)
+	if err != nil {
+		return nil, err
+	}
+	is.Tagged = tagged
+	seen := map[string]bool{}
+	for _, id := range InOrder(b) {
+		i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
+		if i < 0 {
+			continue
+		}
+		d, _ := b.Stories[i].Wording()
+		e := Entry{Blurb: d.Blurb}
+		tag(&e, is, seen)
+		if e.Tag != nil {
+			out[id] = e.Tag.Handle
+		}
+	}
+	return out, nil
 }
 
 // SendDay is when the brief b goes out, in Berlin: when it was sent or

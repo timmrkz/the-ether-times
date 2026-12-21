@@ -1250,3 +1250,9 @@ mark {
 ::highlight(tag) {
   color: var(--tag);
 }
+
+/* A tag that would go out as the name, past the two a brief sends, in
+   the red of what went wrong, as unstated numbers are. */
+::highlight(tag-out) {
+  color: var(--err);
+}

@@ -3,18 +3,25 @@
 // the CSS Custom Highlight API colours the tag's token over them, so
 // no element is put into a field being typed into. One highlight, tag,
 // for every element that shows a draft, each with the ranges of its own
-// text, see ::highlight(tag) in app.css.
+// text, see ::highlight(tag) in app.css. A tag that would go out as
+// its name, see staysOut in lib/tags.ts, is in the red of what went
+// wrong, the highlight tag-out, as Tim asked on 21 December 2026.
 
 import { firstTag, type TagSpan } from "./tags";
 import type { TagRow } from "./api";
 
-const marked = new Map<Element, Range[]>();
+const marked = new Map<Element, { range: Range; out: boolean }>();
 
 function paint() {
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
-  const all = [...marked.values()].flat();
-  if (all.length === 0) CSS.highlights.delete("tag");
-  else CSS.highlights.set("tag", new Highlight(...all));
+  for (const [name, out] of [
+    ["tag", false],
+    ["tag-out", true],
+  ] as const) {
+    const all = [...marked.values()].filter((m) => m.out === out).map((m) => m.range);
+    if (all.length === 0) CSS.highlights.delete(name);
+    else CSS.highlights.set(name, new Highlight(...all));
+  }
 }
 
 // rangeOf is the range of the text from start to end in el, counted in
@@ -44,12 +51,13 @@ export function tagIn(el: Element, tags: TagRow[]): TagSpan | null {
   return firstTag(el.textContent ?? "", tags);
 }
 
-// mark colours the tag of el's text, and again whenever refresh is
-// called, as Tim types, or the text or the tags change.
-export function mark(el: Element, tags: TagRow[]) {
+// mark colours the tag of el's text, red when out says it would not go
+// out, and again whenever it is called, as Tim types, or the text, the
+// tags or the brief change.
+export function mark(el: Element, tags: TagRow[], out: (t: TagRow) => boolean = () => false) {
   const span = tagIn(el, tags);
   const range = span && rangeOf(el, span.start, span.end);
-  if (range) marked.set(el, [range]);
+  if (range) marked.set(el, { range, out: out(span.tag) });
   else marked.delete(el);
   paint();
 }
@@ -58,14 +66,16 @@ export function unmark(el: Element) {
   if (marked.delete(el)) paint();
 }
 
-// The action: use:tagged={{ text, tags }} on an element that shows a
-// blurb. The text is given so the action runs again when it changes.
-export function tagged(el: HTMLElement, p: { text: string; tags: TagRow[] }) {
-  queueMicrotask(() => mark(el, p.tags));
+// The action: use:tagged={{ text, tags, out }} on an element that
+// shows a blurb. The text is given so the action runs again when it
+// changes.
+type Tagged = { text: string; tags: TagRow[]; out?: (t: TagRow) => boolean };
+export function tagged(el: HTMLElement, p: Tagged) {
+  queueMicrotask(() => mark(el, p.tags, p.out));
   return {
-    update(next: { text: string; tags: TagRow[] }) {
+    update(next: Tagged) {
       p = next;
-      queueMicrotask(() => mark(el, p.tags));
+      queueMicrotask(() => mark(el, p.tags, p.out));
     },
     destroy() {
       unmark(el);

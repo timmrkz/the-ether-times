@@ -139,3 +139,47 @@ export function taggedSaid(at: string | null): string {
 
 // A tag's handle on X and on Farcaster, as a row and the menu say them.
 export const handleSaid = (h: string) => (h ? `@${h}` : "—");
+
+// Where a draft's story stands among the tags of its brief: whether it
+// is in the brief, which is still to go out, the handles the brief's
+// other stories tag, as Go's brief.Tagging reads them, and how many a
+// brief sends.
+export interface Tagging {
+  inBrief: boolean;
+  others: string[];
+  most: number;
+}
+
+// The tagging of the story id as Today tells it.
+export function taggingOf(t: { in_brief: { id: string }[]; tagging: Record<string, string>; tags_a_brief: number; went: string } | null, id: string): Tagging {
+  const inBrief = !!t && !t.went && t.in_brief.some((r) => r.id === id);
+  const others = Object.entries(t?.tagging ?? {})
+    .filter(([s]) => s !== id)
+    .map(([, h]) => h.toLowerCase());
+  return { inBrief, others, most: t?.tags_a_brief ?? 2 };
+}
+
+// Whether the brief is full of tags for this story: its other stories
+// tag as many as a brief sends, so the @ list offers no more names, as
+// Tim asked on 21 December 2026.
+export function tagsFull(g: Tagging): boolean {
+  return g.inBrief && g.others.length >= g.most;
+}
+
+// Whether the tag tag in a draft of the story would go out as its name,
+// not tagged: the brief is full, another story tags them, or a brief
+// tagged them in the last ten days. Today shows it in red. A story
+// outside the brief tags as it likes until it is taken in.
+export function staysOut(tag: TagRow, g: Tagging): boolean {
+  return g.inBrief && (tagsFull(g) || g.others.includes(tag.handle.toLowerCase()) || !tag.free);
+}
+
+// The tags the @ list of the story offers for query: none once the
+// brief is full, and none another story of the brief tags.
+export function offeredIn(tags: TagRow[], query: string, g: Tagging): TagRow[] {
+  if (tagsFull(g)) return [];
+  return offered(
+    tags.filter((t) => !g.inBrief || !g.others.includes(t.handle.toLowerCase())),
+    query,
+  );
+}

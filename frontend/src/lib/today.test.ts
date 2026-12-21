@@ -34,6 +34,8 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
   drafts: 4,
   least: 8,
   most: 12,
+  tagging: {},
+  tags_a_brief: 2,
   step: "",
   link: "",
   went: "",

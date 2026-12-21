@@ -4,7 +4,7 @@
   import { cardNames, live, numberedCard, place, sentences, slots, taken } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
-  import { offered, tagEdits, typing, type TagSpan } from "../lib/tags";
+  import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { lifted } from "../lib/today";
   import TagPop from "./TagPop.svelte";
@@ -74,7 +74,7 @@
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
   function changed() {
-    if (blurb) mark(blurb, tags.kept);
+    if (blurb) mark(blurb, tags.kept, out);
     if (pop?.tag) pop = null;
     listAtCaret();
     if (editing === null) editing = typed;
@@ -164,7 +164,17 @@
   // TagPop. Both are put in by the field's own editing, insertText, so
   // Cmd+Z takes them back like anything typed, and the input it sends
   // saves them as typed.
-  type Pop = { tag: TagRow | null; span: TagSpan | null; start: number; end: number; items: TagRow[]; top: number | null; bottom: number | null };
+  type Pop = { tag: TagRow | null; span: TagSpan | null; start: number; end: number; items: TagRow[]; full: boolean; top: number | null; bottom: number | null };
+  // Where the story stands among the tags of its brief, as Today tells
+  // it: a tag that would go out as its name is red, and the @ list
+  // offers no more names once the brief has all it sends, see
+  // lib/tags.ts.
+  const tagging = $derived(taggingOf(today.now, id));
+  const out = $derived((t: TagRow) => staysOut(t, tagging));
+  $effect(() => {
+    const goes = out;
+    if (blurb) untrack(() => mark(blurb!, tags.kept, goes));
+  });
   let pop = $state<Pop | null>(null);
   let panel = $state<ReturnType<typeof TagPop>>();
 
@@ -199,8 +209,9 @@
       pop = null;
       return;
     }
-    const items = offered(tags.kept, t.query);
-    pop = { tag: null, span: null, start: t.start, end: t.end, items, ...placed(range, items.length + 1) };
+    const items = offeredIn(tags.kept, t.query, tagging);
+    const full = tagsFull(tagging);
+    pop = { tag: null, span: null, start: t.start, end: t.end, items, full, ...placed(range, full ? 1 : items.length + 1) };
   }
 
   // A click on the tag of the picked draft opens its menu.
@@ -215,7 +226,7 @@
       return;
     }
     const rows = (span.tag.x ? 1 : 0) + (span.tag.farcaster ? 1 : 0) + 1;
-    pop = { tag: span.tag, span, start: span.start, end: span.end, items: [], ...placed(range, rows) };
+    pop = { tag: span.tag, span, start: span.start, end: span.end, items: [], full: false, ...placed(range, rows) };
   }
 
   // replace puts words in place of the blurb's text from start to end,
@@ -376,7 +387,7 @@
     const { text: b, start } = place(blurb ? words(blurb).text : c.blurb, at, sentence);
     if (blurb) {
       blurb.textContent = b;
-      mark(blurb, tags.kept);
+      mark(blurb, tags.kept, out);
       landed(blurb, start, sentence.trim().length);
     }
     saved = saved
@@ -470,7 +481,7 @@
           spellcheck="true"
           bind:this={blurb}
           use:text={c.blurb}
-          use:tagged={{ text: c.blurb, tags: tags.kept }}
+          use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           oninput={changed}
           onclick={clicked}
@@ -483,6 +494,7 @@
             bind:this={panel}
             tag={pop.tag}
             items={pop.items}
+            full={pop.full ? tagging.most : 0}
             top={pop.top}
             bottom={pop.bottom}
             onopen={(network, handle) => {
@@ -514,7 +526,7 @@
         <span
           class="blurb"
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
-          use:tagged={{ text: c.blurb, tags: tags.kept }}
+          use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
               class="sentence"
               class:gone

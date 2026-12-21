@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { edited, findTags, firstTag, offered, profileLink, tagEdits, typing, withoutTag } from "./tags";
+import { edited, findTags, firstTag, offered, offeredIn, profileLink, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
 
@@ -96,4 +96,36 @@ it("knows a profile link from other words", () => {
   expect(profileLink("farcaster.xyz/dwr")).toBe("farcaster.xyz/dwr");
   expect(profileLink("austin griffith")).toBeNull();
   expect(profileLink("https://example.com/a")).toBeNull();
+});
+
+describe("the tags of a brief", () => {
+  const today = (tagging: Record<string, string>, went = "") => ({
+    in_brief: [{ id: "a" }, { id: "b" }, { id: "c" }],
+    tagging,
+    tags_a_brief: 2,
+    went,
+  });
+
+  it("offers no more names once the other stories tag as many as a brief sends", () => {
+    const full = taggingOf(today({ a: "austingriffith", b: "VitalikButerin" }), "c");
+    expect(tagsFull(full)).toBe(true);
+    expect(offeredIn(tags, "", full)).toEqual([]);
+    const room = taggingOf(today({ a: "austingriffith", c: "Uniswap_Labs" }), "c");
+    expect(tagsFull(room)).toBe(false);
+    expect(offeredIn(tags, "", room).map((t) => t.id)).toEqual([4, 2]);
+  });
+
+  it("marks red a tag that would go out as the name, in the brief only", () => {
+    const [austin, vitalik, dan] = [tags[0], tags[1], tags[2]];
+    const full = taggingOf(today({ a: "austingriffith", b: "VitalikButerin" }), "c");
+    expect(staysOut(vitalik, full)).toBe(true);
+    const first = taggingOf(today({ a: "austingriffith", b: "VitalikButerin" }), "a");
+    expect(staysOut(austin, first)).toBe(false);
+    expect(staysOut(vitalik, first)).toBe(true);
+    expect(staysOut(dan, first)).toBe(true);
+    const queued = taggingOf(today({ a: "austingriffith", b: "VitalikButerin" }), "q");
+    expect(staysOut(dan, queued)).toBe(false);
+    const sent = taggingOf(today({}, "2026-12-21"), "a");
+    expect(staysOut(dan, sent)).toBe(false);
+  });
 });

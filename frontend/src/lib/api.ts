@@ -1069,6 +1069,11 @@ export interface Today {
   // the list of the brief breaks after them, see cards in lib/today.ts.
   least: number;
   most: number;
+  // The handle each story's tag goes out with, by story, as the email
+  // will tag them, and how many a brief sends, see review.Today and
+  // lib/tags.ts's staysOut. Empty once the brief went out.
+  tagging: Record<string, string>;
+  tags_a_brief: number;
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;

@@ -1478,6 +1478,63 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
+  say("Once the other stories of the brief tag two, as many as a brief sends, the @ list of a third offers no more names and says so, and a tag there shows in red, since it would go out as the name, as Tim asked on 21 December 2026");
+  // The tag typed into the picked blurb of the story h, by its list:
+  // a name it offers, or a profile link pasted.
+  const tagIn = async (h, typed, link) => {
+    await page.locator(".today .rows .row", { hasText: h }).click();
+    await openIs(h);
+    await press("e");
+    await page.keyboard.press("Enter");
+    await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(` @${typed}`);
+    await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+    if (link) {
+      await page.locator(".pane .card.on .pop input").click();
+      await page.keyboard.type(link);
+    }
+    await page.keyboard.press("Enter");
+    await until((t) => /@\S+$/.test(document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd() ?? "") && !document.querySelector(".pane .pop"), typed);
+    await page.keyboard.press("Escape");
+    await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+    await settled();
+  };
+  const wasOpen = await page.evaluate(() => document.querySelector(".today .row.open .headline")?.textContent);
+  const editsBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  await tagIn(first[0], "go_e");
+  await tagIn(first[1], "", "https://x.com/lido_finance");
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length >= n + 2, editsBefore);
+  await page.locator(".today .rows .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @");
+  await until(() => document.querySelector(".pane .card.on .pop[role=listbox]")?.textContent.includes("The brief tags 2 already"));
+  expect(
+    await page.evaluate(() => !document.querySelector(".pane .card.on .pop [role=option], .pane .card.on .pop input")),
+    "a full brief still offers names to tag",
+  );
+  await page.keyboard.type("lido_finance");
+  await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@lido_finance");
+  // The first Escape closes the list, the second leaves the words.
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".pane .pop"));
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await settled();
+  for (const h of [first[2], first[1], first[0]]) {
+    await press("z");
+    await page.locator(".today .rows .row", { hasText: h }).click();
+    await openIs(h);
+    await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  }
+  await briefIs(first);
+  await page.locator(".today .rows .row", { hasText: wasOpen }).click();
+  await openIs(wasOpen);
+
   say("A sentence of another draft dragged onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence stays faded once taken and takes no second drag, and Z takes it back");
   const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
   const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });
