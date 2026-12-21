@@ -150,7 +150,7 @@
   // on it.
   function pick(c: DraftCard) {
     if (c.at === typed) return;
-    void today.pick(id, c.n);
+    void today.pick(id, c.n, c.at);
   }
 
   // pickAt picks the card of number n, the way a click on it does, as
@@ -549,7 +549,7 @@
     if (saving) clearTimeout(saving);
     saving = null;
     editing = null;
-    await today.pick(id, c.n);
+    await today.pick(id, c.n, c.at);
     saved = saved
       .then(() => api.editDraft(id, c.headline, b))
       .then(() => api.editDone(id))
@@ -674,7 +674,7 @@
   // what it shows goes in.
   function swap(e: MouseEvent, c: DraftCard) {
     e.stopPropagation();
-    void today.pick(id, c.n === -1 ? c.at : -1);
+    void today.pick(id, c.n === -1 ? c.at : -1, c.at);
   }
 </script>
 

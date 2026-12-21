@@ -49,7 +49,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 		name, act, want string
 		do              func() error
 	}{
-		{"pick", store.ActVariant, "Two", func() error { return r.Pick(brief, "a", 1) }},
+		{"pick", store.ActVariant, "Two", func() error { return r.Pick(brief, "a", 1, 1) }},
 		{"next", store.ActVariant, "One", func() error { return r.Next(brief, "a") }},
 		{"own wording", store.ActHandEdit, "Mine", func() error {
 			if err := r.Edit(brief, "a", "Mi", "As"); err != nil {
@@ -62,7 +62,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 		}},
 		// Tim's own wording stays in through a redraft, see Redrafted.
 		{"redraft", store.ActRedraft, "Mine", func() error { return r.Redrafted(brief, "a", 1, "shorter") }},
-		{"pick from the redraft", store.ActVariant, "Three", func() error { return r.Pick(brief, "a", 2) }},
+		{"pick from the redraft", store.ActVariant, "Three", func() error { return r.Pick(brief, "a", 2, 2) }},
 	}
 	for _, s := range steps {
 		was := chosen(t, r, brief, "a")
@@ -151,7 +151,7 @@ func TestTheTitleAsTyped(t *testing.T) {
 func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, drafted("a"))
-	if err := r.Pick(brief, "a", 1); err != nil {
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Edit(brief, "a", "Mine", "As I typed it."); err != nil {
@@ -173,7 +173,7 @@ func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
 		t.Fatalf("cards %+v, want the first draft, then yours in the second's place, picked", c)
 	}
 	// The switch to the model's words puts them in, on the same card.
-	if err := r.Pick(brief, "a", 1); err != nil {
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	c = cards()
@@ -181,7 +181,7 @@ func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
 		t.Errorf("switched to the original, cards %+v", c)
 	}
 	// Another draft picked, the card shows his words again, not picked.
-	if err := r.Pick(brief, "a", 0); err != nil {
+	if err := r.Pick(brief, "a", 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	if c = cards(); c[1].N != -1 || c[1].Picked || !c[0].Picked {
@@ -244,7 +244,7 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := r.Pick(brief, "a", 1); err != nil {
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	edit("Mine")
@@ -258,19 +258,23 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 		t.Errorf("the redraft put the model's words in place of his")
 	}
 	// The switch puts the model's Original in, on the same card.
-	if err := r.Pick(brief, "a", 4); err != nil {
+	if err := r.Pick(brief, "a", 4, 4); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := cards(), "3:3:Four, 4:4:Two edited picked, 5:5:Five"; got != want {
 		t.Errorf("switched to the original, cards %s, want %s", got, want)
 	}
-	// Typed into a card of the new round, his words move there and the
-	// story still has three cards.
-	if err := r.Pick(brief, "a", 5); err != nil {
+	// Typed into another card of the new round, his words stand there
+	// too and the story still has three cards: the card he typed into
+	// before keeps his words, as he asked on 21 December 2026.
+	if err := r.Pick(brief, "a", 5, 5); err != nil {
 		t.Fatal(err)
 	}
+	if got, want := cards(), "3:3:Four, -1:4:Mine edited, 5:5:Five picked"; got != want {
+		t.Errorf("picked another card, cards %s, want %s", got, want)
+	}
 	edit("Again")
-	if got, want := cards(), "3:3:Four, 4:4:Two, -1:5:Again edited picked"; got != want {
+	if got, want := cards(), "3:3:Four, -1:4:Mine edited, -1:5:Again edited picked"; got != want {
 		t.Errorf("typed into a new card, cards %s, want %s", got, want)
 	}
 	for range 4 {
@@ -289,6 +293,92 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 	}
 }
 
+// Every card Tim typed into keeps his words, whichever he picks or types
+// into after, and a redraft carries each of them, as he asked on 21
+// December 2026: "Nothing should go back unless I say so." Z takes back
+// each act in turn.
+func TestEveryCardKeepsHisWords(t *testing.T) {
+	t.Parallel()
+	s := picked("a", "protocol")
+	s.Drafts = []store.Draft{
+		{Headline: "One", Blurb: "The first draft."},
+		{Headline: "Two", Blurb: "The second draft."},
+		{Headline: "Three", Blurb: "The third draft."},
+		// A redraft carries each draft under a card of his into its
+		// round, at its place, see stories.Redraft.
+		{Headline: "One", Blurb: "The first draft.", Round: 1, Asked: "simpler", Kept: true},
+		{Headline: "Four", Blurb: "A draft of the redraft.", Round: 1, Asked: "simpler"},
+		{Headline: "Three", Blurb: "The third draft.", Round: 1, Asked: "simpler", Kept: true},
+	}
+	r, brief := briefOf(t, s)
+	cards := func() string {
+		t.Helper()
+		st, err := r.Story(brief, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range st.Cards {
+			w := fmt.Sprintf("%d:%d:%s", c.N, c.At, c.Headline)
+			if c.Picked {
+				w += " picked"
+			}
+			out = append(out, w)
+		}
+		return strings.Join(out, ", ")
+	}
+	edit := func(n int, words string) {
+		t.Helper()
+		if err := r.Pick(brief, "a", n, n); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Edit(brief, "a", words, "As I typed it."); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.EditDone(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit(0, "Mine")
+	edit(2, "Also mine")
+	if got, want := cards(), "-1:0:Mine, 1:1:Two, -1:2:Also mine picked"; got != want {
+		t.Fatalf("typed into two cards, cards %s, want %s", got, want)
+	}
+	// Picking his first card again, or a draft he never typed into,
+	// leaves his words on both.
+	if err := r.Pick(brief, "a", -1, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cards(), "-1:0:Mine picked, 1:1:Two, -1:2:Also mine"; got != want {
+		t.Errorf("picked his first card, cards %s, want %s", got, want)
+	}
+	if chosen(t, r, brief, "a") != "Mine" {
+		t.Errorf("his first card picked put %q in", chosen(t, r, brief, "a"))
+	}
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cards(), "-1:0:Mine, 1:1:Two picked, -1:2:Also mine"; got != want {
+		t.Errorf("picked a draft of the model's, cards %s, want %s", got, want)
+	}
+	if err := r.Redrafted(brief, "a", 1, "simpler"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cards(), "-1:3:Mine, 4:4:Four picked, -1:5:Also mine"; got != want {
+		t.Errorf("after a redraft, cards %s, want %s", got, want)
+	}
+	// Z takes back the redraft, the picks, then the second card's words,
+	// and the first card keeps its own.
+	for range 4 {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+			t.Fatalf("undo %v %v", ok, err)
+		}
+	}
+	if got, want := cards(), "-1:0:Mine, 1:1:Two, 2:2:Three picked"; got != want {
+		t.Errorf("undone to the first card typed into, cards %s, want %s", got, want)
+	}
+}
+
 // A redraft while Tim's card shows the model's Original keeps that card
 // the one picked: the one he chose stays as it is.
 func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
@@ -301,7 +391,7 @@ func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
 		{Headline: "Two", Blurb: "The second draft of the first round.", Round: 1, Kept: true},
 	}
 	r, brief := briefOf(t, s)
-	if err := r.Pick(brief, "a", 1); err != nil {
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Edit(brief, "a", "Mine", "As I typed it."); err != nil {
@@ -310,7 +400,7 @@ func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
 	if err := r.EditDone(brief, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Pick(brief, "a", 1); err != nil {
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Redrafted(brief, "a", 1, ""); err != nil {
@@ -476,7 +566,7 @@ func TestAPolishGoesInBesideYourCard(t *testing.T) {
 		}
 		return strings.Join(out, ", ")
 	}
-	if err := r.Pick(brief, "a", 1); err != nil {
+	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Edit(brief, "a", "Mine", "The second draft, and a sentence of the first."); err != nil {
@@ -532,7 +622,7 @@ func TestAPolishLandsPickedOverAPickMadeMeanwhile(t *testing.T) {
 	s.HandEdit, s.EditOf = &store.Draft{Headline: "Mine", Blurb: "The second draft. The first draft."}, &one
 	r, brief := briefOf(t, s)
 	// Picked while the polish ran.
-	if err := r.Pick(brief, "a", 0); err != nil {
+	if err := r.Pick(brief, "a", 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Polished(brief, "a", 1); err != nil {
@@ -593,7 +683,7 @@ func TestACardMarksTheModelsUnstatedNumbers(t *testing.T) {
 		t.Errorf("cards %+v, want the first draft's two numbers, the second's on Tim's words typed into it, and an empty list on the third", c)
 	}
 	s.Drafts = s.Drafts[2:]
-	if c = Cards(s); len(c) != 2 || c[0].N != -1 || c[0].At != -1 || c[0].Unstated == nil || len(c[0].Unstated) != 0 {
+	if c = Cards(s); len(c) != 2 || c[0].N != -1 || c[0].At >= 0 || c[0].Unstated == nil || len(c[0].Unstated) != 0 {
 		t.Errorf("cards %+v, want none on a card of Tim's words alone", c)
 	}
 }

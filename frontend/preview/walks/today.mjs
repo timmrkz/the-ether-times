@@ -1792,7 +1792,7 @@ try {
   await press("z");
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
 
-  say("A sentence goes into any card, whatever is picked, as Tim asked on 21 December 2026: one of the card picked, dragged with Shift onto the draft beside it, goes in where it is let go of, the caret standing there on the way, and that draft is picked with the sentence, and Z takes back the sentence and then the pick");
+  say("A sentence goes into any card, whatever is picked, as Tim asked on 21 December 2026: one of the card picked, dragged with Shift onto the draft beside it, goes in where it is let go of, the caret standing there on the way, and that draft is picked with the sentence, the card typed into before keeping his words, and Z takes back the sentence and then the pick");
   const intoEdits = await ownEdits();
   const intoFrom = await ownAt("Readers who run");
   const intoTo = await page.locator(".pane .card:not(.on) .blurb").evaluate((el) => {
@@ -1818,6 +1818,15 @@ try {
       return on === document.querySelectorAll(".pane .card")[1] && on.querySelector(".blurb")?.textContent.startsWith(`${t} `);
     },
     taken,
+  );
+  // The card typed into before keeps his words, as Tim asked on 21
+  // December 2026: nothing goes back to the model's words by itself.
+  expect(
+    await page.evaluate((t) => {
+      const first = document.querySelectorAll(".pane .card")[0];
+      return first.getAttribute("aria-label") === "Yours" && first.querySelector(".blurb")?.textContent.endsWith(` first. ${t}`);
+    }, taken),
+    "the card typed into before went back to the model's words",
   );
   await press("z");
   await until((t) => !document.querySelector(".pane .card.on .blurb")?.textContent.startsWith(`${t} `), taken);
@@ -1851,6 +1860,10 @@ try {
       return on === document.querySelectorAll(".pane .card")[1] && !b.includes(w) && b.length < was.length;
     },
     [otherWords, otherWas],
+  );
+  expect(
+    await page.evaluate((t) => document.querySelectorAll(".pane .card")[0].querySelector(".blurb")?.textContent.endsWith(` first. ${t}`), taken),
+    "removing from a draft not picked took his words off the card typed into before",
   );
   await press("z");
   await press("z");

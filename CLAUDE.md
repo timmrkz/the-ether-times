@@ -721,9 +721,10 @@ messages, pull request text, code comments and chat replies.
   the user's Mac, as they chose on 19 December 2026, and Draft words it again
   from what research found. Every sentence of a draft is washed under
   the pointer and dragged with Shift held, the one way, as the user
-  chose on 21 December 2026: one of another draft into the card picked,
-  one of the card picked moved within it or removed when let go of
-  outside it. Draft is a split button on every story, its arrow
+  chose on 21 December 2026, on every card alike, whichever is picked:
+  into any card, where it is let go of, or out of every card to remove
+  it. Every card the user typed or dropped into keeps their words until
+  they change them, and picking another never puts one back. Draft is a split button on every story, its arrow
   picking Draft or Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. It shows Polish first with the user's own wording picked, and R
