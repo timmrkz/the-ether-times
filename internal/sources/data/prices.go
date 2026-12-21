@@ -903,7 +903,8 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	v := st.venue
 	// The map, its remap and the tickers were read in the room too, so
 	// what they took is not the fill's.
-	left := v.room(m.Places, m.Series, today, req.Room.Left())
+	keep := v.keep(m.Places, m.Series, m.Ranges, now)
+	left := v.room(m.Places, m.Series, today, req.Room.Left(), len(keep))
 	type read struct {
 		series, hours store.Series
 		// hoursRead says the hours of a venue that gives only its recent
@@ -953,7 +954,8 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		s, err := v.grow(fetch, k, p.Subject, kept, known, today, 0)
 		got[i] = read{series: s, hours: h, err: err}
 	})
-	// Then what is missing, as many calls as fit in the room, planned
+	// Then the recent hours a venue will not give for long, see keep, and
+	// what is missing, as many calls as fit in the room, planned
 	// again with the calls a round left, since an asset's history may
 	// end before the calls planned for it. What failed, or read nothing
 	// new, is not asked again at this collection, so a round always
@@ -971,6 +973,44 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			skip[p.Key()], skip[hoursKey(p)] = true, true
 		}
 	}
+	var mu sync.Mutex
+	// ask reads what plan has for each asset, back or on from what was
+	// read of it, through get.
+	ask := func(plan map[string]fill, get func(address string) ([]byte, error)) {
+		each(func(i int, p store.Place) {
+			k := st.kinds[p.Kind]
+			f := plan[p.Key()]
+			done := func(key string, before, after store.Series, err error) {
+				if err != nil || !grew(before, after) {
+					mu.Lock()
+					skip[key] = true
+					mu.Unlock()
+				}
+			}
+			if f.hours > 0 {
+				// What a failed call left read is kept, and the next
+				// collection goes on from it.
+				grown, err := v.growHours(get, k, p.Subject, got[i].hours, now, f.hours)
+				done(hoursKey(p), got[i].hours, grown, err)
+				if len(grown.Values) > 0 {
+					got[i].hours, got[i].hoursRead = grown, v.recent
+				}
+			}
+			if f.days > 0 {
+				s, err := v.grow(get, k, p.Subject, got[i].series, nil, today, f.days)
+				done(p.Key(), got[i].series, s, err)
+				if len(s.Values) > 0 {
+					got[i].series = s
+				} else if err != nil && !errors.Is(err, sources.ErrRoomOver) && len(got[i].series.Values) == 0 {
+					got[i].err = err
+				}
+			}
+		})
+	}
+	// The recent hours that would be lost are no work that can wait, so
+	// they are read before the room is filled.
+	maps.DeleteFunc(keep, func(key string, _ fill) bool { return skip[key] })
+	ask(keep, fetch)
 	req.Room.Fill(func() {
 		for first := true; ctx.Err() == nil && (first || req.Room.Left() > 0); first = false {
 			held := maps.Clone(m.Series)
@@ -982,42 +1022,12 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 				break
 			}
 			var used atomic.Int64
-			counted := func(address string) ([]byte, error) {
+			ask(plan, func(address string) ([]byte, error) {
 				if !req.Room.Take() {
 					return nil, sources.ErrRoomOver
 				}
 				used.Add(1)
 				return fetch(address)
-			}
-			var mu sync.Mutex
-			each(func(i int, p store.Place) {
-				k := st.kinds[p.Kind]
-				f := plan[p.Key()]
-				done := func(key string, before, after store.Series, err error) {
-					if err != nil || !grew(before, after) {
-						mu.Lock()
-						skip[key] = true
-						mu.Unlock()
-					}
-				}
-				if f.hours > 0 {
-					// What a failed call left read is kept, and the next
-					// collection goes on from it.
-					grown, err := v.growHours(counted, k, p.Subject, got[i].hours, now, f.hours)
-					done(hoursKey(p), got[i].hours, grown, err)
-					if len(grown.Values) > 0 {
-						got[i].hours, got[i].hoursRead = grown, v.recent
-					}
-				}
-				if f.days > 0 {
-					s, err := v.grow(counted, k, p.Subject, got[i].series, nil, today, f.days)
-					done(p.Key(), got[i].series, s, err)
-					if len(s.Values) > 0 {
-						got[i].series = s
-					} else if err != nil && !errors.Is(err, sources.ErrRoomOver) && len(got[i].series.Values) == 0 {
-						got[i].err = err
-					}
-				}
 			})
 			if left -= int(used.Load()); left <= 0 {
 				break

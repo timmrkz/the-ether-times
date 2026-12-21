@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -168,10 +169,16 @@ func TestTheRoomEndsTheFill(t *testing.T) {
 	}
 	a.mu.Unlock()
 	clock := func() time.Time { return binanceAt.Add(time.Duration(calls.Load()) * time.Second) }
-	const room = 10 * time.Second
-	res, asked, _ := readClock(t, a, binance, clock, nil, nil, room)
-	if n := candleCalls(asked); n == 0 || n > int(room/time.Second)+1+pricesAtOnce {
-		t.Errorf("with %v of room and a second a call, Binance was asked %d calls of candles", room, n)
+	const lasts = 10 * time.Second
+	room := sources.NewRoom(lasts, clock)
+	res, asked, _ := readIn(t, a, binance, clock, nil, nil, room)
+	if n := candleCalls(asked); n == 0 || n > int(lasts/time.Second)+1+pricesAtOnce {
+		t.Errorf("with %v of room and a second a call, Binance was asked %d calls of candles", lasts, n)
+	}
+	// All the time went into the history, and the room says so: the
+	// collection gives no other source room for it.
+	if want := time.Duration(calls.Load()) * time.Second; room.Filled() != want {
+		t.Errorf("the room was filled for %s, want %s", room.Filled(), want)
 	}
 	for _, v := range res.Walk {
 		if v.Failed != "" {

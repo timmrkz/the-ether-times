@@ -77,10 +77,10 @@ func (r *Room) Fill(work func()) {
 }
 
 // Filled is how long the work that could wait took. Room is given by
-// what the other sources have to do, so two sources that fill never
-// give each other their room: four exchanges each filled for as long as
-// the others had, and every Collect took the 20 s one first read had
-// set, 20 and 21 December 2026.
+// what the other sources have to do, so two sources on hosts of their
+// own that fill never give each other room for it: four exchanges each
+// filled for as long as the others had, and every Collect took the 20 s
+// one first read had set, 20 and 21 December 2026.
 func (r *Room) Filled() time.Duration {
 	if r == nil {
 		return 0

@@ -63,6 +63,12 @@ func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen 
 // readClock is readRoom with a clock of the test's, now.
 func readClock(t *testing.T, a *apis, st site, now func() time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readIn(t, a, st, now, m, seen, sources.NewRoom(room, now))
+}
+
+// readIn is readClock in a room of the test's, which it can then ask.
+func readIn(t *testing.T, a *apis, st site, now func() time.Time, m *store.Map, seen func(id string) bool, room *sources.Room) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
@@ -77,7 +83,7 @@ func readClock(t *testing.T, a *apis, st site, now func() time.Time, m *store.Ma
 	a.mu.Lock()
 	before := len(a.asked)
 	a.mu.Unlock()
-	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Seen: seen, Room: sources.NewRoom(room, now)}
+	req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Seen: seen, Room: room}
 	res, err := r.Read(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
@@ -620,6 +626,14 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 	_, asked, _ = readRoom(t, a, kraken, next, day.Map, nil, 4*kraken.venue.every)
 	if hourCalls(asked) != 3 || len(asked) != 4 {
 		t.Errorf("with room for 4, the next day asked %v", asked)
+	}
+
+	// 25 days on, the hours kept run out in 5. With no room they are read
+	// all the same, two days' share of the assets, and the one call the
+	// history gets with no room is one more.
+	_, late, _ := readRoom(t, a, kraken, pricesAt.AddDate(0, 0, 25), m, nil, 0)
+	if share := (len(m.Places) + 22) / 23; hourCalls(late) != 2*share+1 {
+		t.Errorf("25 days on, with no room, %d assets' hours asked, want %d", hourCalls(late), 2*share+1)
 	}
 
 	a.mu.Lock()

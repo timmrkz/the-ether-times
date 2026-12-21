@@ -99,6 +99,17 @@ rows. Kept, as the check on 3 and 4.
   (3, 5).
 - One type hands out the time and counts it, for every reader and for the
   links (4).
+- 3, 4 and 5 are the field, the type and the check of one design, and all
+  three are kept. 1 and 2 are the two it was chosen over.
+
+None of the five asks about work that can wait only until a date, and the
+review of this change found where that breaks. Kraken gives an hour for
+30 days. Its room is what the slowest source elsewhere has to take less
+what the gaps, on the same host, do, and by the new rule that is 0 s. At
+one call a Collect, played forward over 90 days with 61 assets and two
+Collects a day, 33 assets lose hours that can never be read again. So
+work with a date is upkeep, not work that can wait: the reader does it
+before `Fill`, as late as it can be done in time, `venue.keep`.
 
 ## The decision
 
@@ -110,7 +121,8 @@ collect    rooms, usualTook     what each source has to take, and so how
 sources    Room                 Take before each piece, Fill around them,
   |                             Filled for the collection
   v
-data       venue.plan           which calls are worth most, as before
+data       venue.keep           the hours that would be lost, no room asked
+           venue.plan           which calls are worth most, as before
   |
   v
 store      Collection.Filled    in each source's health
@@ -119,11 +131,17 @@ store      Collection.Filled    in each source's health
 
 - `sources.Request.Room` is a `*sources.Room` for every kind, not only
   those that walk a site.
-- A reader does what keeps its source up to date first, outside `Fill`.
+- A reader does what keeps its source up to date first, outside `Fill`,
+  and so what can be done only until a date.
+- Kraken's hours are read once in 23 days an asset, a week before they
+  would be lost, 3 assets a day of 61, and at most 6 at once after days
+  with no Collect. Once 90 days are kept, in March, up to 3 a Collect
+  that could hold news come with them, the most first.
 - A link is left over when the most of a collection was read, when
   GitHub said its limit is spent, or when Stop cut it. One that cannot be
   read is not asked again. The next collection reads those left first,
-  the newest item's before the rest, within the same most, so a day with
+  the newest item's before the rest, within the same most, whose reads
+  for them are set aside before the first source is read. So a day with
   many links never asks GitHub for more than before.
 - An item in a brief that is over and whose story was not carried loses
   its links left over, since nobody reads them there.
@@ -133,19 +151,23 @@ store      Collection.Filled    in each source's health
 
 ## What follows
 
-- **It buys** a Collect as long as what its sources have to read. For the
-  user's sources that is Kraken's gaps, 9.0 to 15.7 s in these reports,
-  at a call a second, and less since they ask only the hours that are
-  new.
-- **It costs** time until the history is whole: the exchanges have about
-  half the seconds a Collect they had, so what is missing of Coinbase's
-  hours takes about twice as many Collects. What a data story needs now
-  is asked first, as before.
+- **It buys** a reading of the sources as long as what they have to read.
+  For the user's sources that is Kraken's gaps, 9.0 s at least in these
+  reports, at a call a second. The reading is the first of a Collect's
+  steps: grouping and judging took another minute.
+- **It costs** time until the history is whole: Coinbase and Binance have
+  about half the seconds a Collect they had, so what is missing of their
+  hours takes about twice as many Collects. Kraken's oldest hours cost up
+  to 3 s in the first Collect of a day, since they share its pace with
+  the gaps.
+- A piece begun as the room ends is finished, so a link can hold a
+  Collect up by its own read, at most the 30 s a request may take.
 - Health kept before this change does not say what was filled, so the
   usual times come down over the first Collects. Played forward on the
-  health of the report of 21 December, 16.4 s a Collect stays 16.4 s with
-  the rule before and is 9.0 s from the fourth on with this one.
-- **It would be wrong** if Collect stayed at 20 s after five Collects,
+  health of the report of 21 December, reading stays at 16.4 s with the
+  rule before and is 9.0 s from the fifth Collect on with this one, 12 s
+  with Kraken's oldest hours. That is worked out, not timed.
+- **It would be wrong** if Collecting stayed at 20 s after five Collects,
   or if a source's `filled_ms` in the log were 0 for days while its
   history is not whole. Then what it has to do is what is long, and how
   much a data source may read is where to look.

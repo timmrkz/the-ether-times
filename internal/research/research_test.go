@@ -1288,6 +1288,19 @@ func TestAListOfHeadlinesIsReadLast(t *testing.T) {
 		t.Errorf("the question is %s with a list left to read", st.question(1).State)
 	}
 
+	// Nor is a list read, or shown to the plan, before articles that lie
+	// farther from the story, all for one question.
+	far := newState(&store.Research{}, store.Story{}, nil, []string{"What exactly happened?"})
+	far.lead(store.Lead{Link: list, Step: 1, For: []int{1}})
+	for i := range 3 {
+		far.lead(store.Lead{Link: fmt.Sprintf("https://wire.example/news-%d", i), Step: 2, For: []int{1}})
+	}
+	for _, p := range far.pick(3, false) {
+		if p.lead.Link == list {
+			t.Error("the list was read before an article two links away")
+		}
+	}
+
 	st.setNote("See "+list, nil)
 	if got, want := links(st.pick(2, false)), list+" "+news; got != want {
 		t.Errorf("with the list in the note it reads %s, want %s", got, want)

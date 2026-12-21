@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -48,7 +49,7 @@ func (p *pages) startedChan() chan struct{} {
 
 func (p *pages) Follows(link string) bool { return strings.HasPrefix(link, "https://github.com/") }
 
-func (p *pages) Follow(_ context.Context, link, key string) (store.Linked, error) {
+func (p *pages) Follow(ctx context.Context, link, key string) (store.Linked, error) {
 	p.mu.Lock()
 	if p.asked == nil {
 		p.asked = map[string]int{}
@@ -62,7 +63,11 @@ func (p *pages) Follow(_ context.Context, link, key string) (store.Linked, error
 	p.mu.Unlock()
 	if hold != nil {
 		p.startedChan() <- struct{}{}
-		<-hold
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return store.Linked{}, ctx.Err()
+		}
 	}
 	switch {
 	case p.limited[link]:
@@ -311,8 +316,8 @@ func TestASecondAskerWaitsForTheFirstRead(t *testing.T) {
 	<-waits
 	stop()
 	<-done
-	if len(stopped[0].Linked) != 1 || stopped[0].Linked[0].Followed {
-		t.Errorf("an item whose wait was stopped has %+v, want only its card", stopped[0].Linked)
+	if len(stopped[0].Linked) != 1 || stopped[0].Linked[0].Followed || !slices.Equal(stopped[0].Later, []string{other}) {
+		t.Errorf("an item whose wait was stopped has %+v and waits for %v, want only its card and its link for later", stopped[0].Linked, stopped[0].Later)
 	}
 	close(held)
 	<-thirdDone
@@ -402,6 +407,117 @@ func TestALinkLeftOverIsReadFirstByTheNextCollection(t *testing.T) {
 	}
 	if res, err = col.Collect(context.Background(), nil); err != nil || res.Followed != (Following{}) {
 		t.Errorf("with none left over, %+v, %v", res.Followed, err)
+	}
+}
+
+// leftOver is a brief that waits for the page of each of links, and the
+// collector that reads them with a source of its own, whose usual time
+// gives them room.
+func leftOver(t *testing.T, st *store.Store, p *pages, links ...string) (*Collector, string) {
+	t.Helper()
+	b, err := st.OpenBrief(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		for i, l := range links {
+			it := post(fmt.Sprintf("late-%d", i), l)
+			it.Later = []string{l}
+			b.Items = append(b.Items, it)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := add(t, st, store.KindX, "https://x.com/a")[0]
+	if err := st.Update(func(d *store.Data) error {
+		for range 3 {
+			d.Source(id).Collected(store.Collection{At: start, Took: time.Minute})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	col := following(st, p, 1)
+	col.Kinds[store.KindX] = Kind{Reader: reader(func(context.Context, sources.Request) (sources.Result, error) { return sources.Result{}, nil })}
+	return col, b.ID
+}
+
+// The new items' links take none of the reads kept for the links left
+// over, however many there are of them and whichever is asked first:
+// without a key a collection reads 8, and 3 wait. What those did not
+// need goes to the new.
+func TestNewLinksTakeNoneOfTheReadsOfThoseLeftOver(t *testing.T) {
+	st, _ := open(t)
+	p := &pages{}
+	col, id := leftOver(t, st, p, "https://github.com/a/late1", "https://github.com/a/late2", "https://github.com/a/late3")
+	col.Keys = keyring{}
+	b, err := st.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFollower(col, b)
+	never := func(string) bool { return false }
+	var fresh []store.Item
+	for i := range FollowWithoutKey {
+		fresh = append(fresh, post(fmt.Sprint(i), fmt.Sprintf("https://github.com/a/new%d", i)))
+	}
+	f.follow(context.Background(), fresh, never)
+	if want := (Following{Read: FollowWithoutKey - 3, Left: 3}); f.following() != want {
+		t.Errorf("the new items' links: %+v, want %+v", f.following(), want)
+	}
+	// The room has time for one of the three.
+	f.followLate(context.Background(), b.Items, sources.NewRoom(0, st.Now), 1)
+	if want := (Following{Read: FollowWithoutKey - 2, Late: 1, Left: 5}); f.following() != want {
+		t.Errorf("then those left over: %+v, want %+v", f.following(), want)
+	}
+	f.follow(context.Background(), []store.Item{post("9", "https://github.com/a/new9")}, never)
+	if n := p.times("https://github.com/a/new9"); n != 1 {
+		t.Errorf("a new link was read %d times with 2 reads left, want once", n)
+	}
+}
+
+// Stop while a link left over is read leaves it and those after it for
+// the next collection, and none is said to be unreadable.
+func TestAStopKeepsTheLinksLeftOver(t *testing.T) {
+	st, _ := open(t)
+	p := &pages{hold: make(chan struct{})}
+	links := []string{"https://github.com/a/1", "https://github.com/a/2"}
+	col, id := leftOver(t, st, p, links...)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() {
+		<-p.startedChan()
+		stop()
+	}()
+	res, err := col.Collect(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := waitingFor(t, st, id); res.Followed != (Following{Left: 2}) || !slices.Equal(got, links) || p.times(links[1]) != 0 {
+		t.Errorf("a stop followed %+v and leaves %v, want both links left", res.Followed, got)
+	}
+}
+
+// A brief that goes out while a link left over is read stays as it went
+// out, and the collection fails for nothing.
+func TestABriefThatGoesOutKeepsItsItemsAsTheyWere(t *testing.T) {
+	st, _ := open(t)
+	p := &pages{hold: make(chan struct{})}
+	col, id := leftOver(t, st, p, "https://github.com/a/1")
+	sent := make(chan error, 1)
+	go func() {
+		<-p.startedChan()
+		sent <- st.UpdateBrief(id, func(b *store.Brief) error { b.Step = store.StepSent; return nil })
+		close(p.hold)
+	}()
+	res, err := col.Collect(context.Background(), nil)
+	if e := <-sent; e != nil || err != nil {
+		t.Fatal(e, err)
+	}
+	it := items(t, st, id)[0]
+	if res.Followed.Late != 1 || len(it.Later) != 1 || len(it.Linked) != 1 || it.Linked[0].Followed {
+		t.Errorf("followed %+v, and the brief that went out has %+v, waiting for %v", res.Followed, it.Linked, it.Later)
 	}
 }
 
