@@ -840,11 +840,10 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 // first draft picked at once, a story with drafts already keeps what it
 // shows, which Tim's Redraft changes, see review.Redrafted.
 //
-// Each draft tags whom it names first of the tags that are free, see
-// store.Tags.Mark, as Tim chose on 20 December 2026.
+// A draft tags nobody by itself: Tim tags by hand, with @, as he chose
+// on 21 December 2026, until the drafts are good enough to tag well.
 func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
 	round := -1
-	tags, free := e.tagsNow(id)
 	err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
@@ -864,7 +863,6 @@ func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, 
 			}
 			for _, d := range drafts {
 				d.Round, d.Asked = round, asked
-				d.Blurb = tags.Mark(d.Blurb, free)
 				s.Drafts = append(s.Drafts, d)
 			}
 			return nil
@@ -872,16 +870,6 @@ func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, 
 		return fmt.Errorf("%s: the brief has no such story", story)
 	})
 	return round, err
-}
-
-// tagsNow is the tags Tim keeps, and which of them a draft of the brief
-// id may tag now: those no other brief tagged in the last
-// store.TagDays. When that cannot be read, none.
-func (e *Editor) tagsNow(id string) (store.Tags, func(store.Tag) bool) {
-	tags := e.tags()
-	now := e.Store.Now()
-	tagged, err := e.Store.Tagged(now.AddDate(0, 0, -store.TagDays), id)
-	return tags, func(t store.Tag) bool { return err == nil && store.Free(t, tagged, now) }
 }
 
 // tags is the tags Tim keeps, a copy.

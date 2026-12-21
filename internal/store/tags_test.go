@@ -117,29 +117,6 @@ func TestATokenGoesOutInItsTagsCaseOrAsAWord(t *testing.T) {
 	}
 }
 
-// A draft tags the free tag it names first, once, as whole words, and
-// a draft with a tag already keeps it.
-func TestADraftTagsWhomItNamesFirst(t *testing.T) {
-	ts := tagsOf()
-	all := func(Tag) bool { return true }
-	cases := []struct{ blurb, want string }{
-		{"Dan Romero and Austin Griffith met. Austin Griffith spoke.", "@dwr and Austin Griffith met. Austin Griffith spoke."},
-		{"Uniswap Labs ships v5.", "@Uniswap_Labs ships v5."},
-		{"Uniswap ships v5.", "Uniswap ships v5."},
-		{"Dan Romeros", "Dan Romeros"},
-		{"@austingriffith met Dan Romero.", "@austingriffith met Dan Romero."},
-	}
-	for _, c := range cases {
-		if got := ts.Mark(c.blurb, all); got != c.want {
-			t.Errorf("%q: %q, want %q", c.blurb, got, c.want)
-		}
-	}
-	notDan := func(t Tag) bool { return t.ID != 3 }
-	if got, want := ts.Mark("Dan Romero and Austin Griffith met.", notDan), "Dan Romero and @austingriffith met."; got != want {
-		t.Errorf("Dan tagged lately: %q, want %q", got, want)
-	}
-}
-
 // A tag is free again TagDays after a brief tagged it.
 func TestATagWaitsItsDays(t *testing.T) {
 	now := time.Date(2026, 12, 20, 13, 0, 0, 0, time.UTC)

@@ -11,9 +11,10 @@ import (
 	"ethertimes/internal/store"
 )
 
-// A draft tags whom it names first, of the tags Tim keeps, and the
-// model never reads a tag: Tim's own words reach it with the name.
-func TestADraftTagsWhomItNamesAndTheModelReadsNames(t *testing.T) {
+// A draft tags nobody by itself, though it names a tag Tim keeps, as
+// he chose on 21 December 2026, and the model never reads a tag: Tim's
+// own words reach it with the name.
+func TestADraftTagsNobodyAndTheModelReadsNames(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
@@ -51,8 +52,8 @@ func TestADraftTagsWhomItNamesAndTheModelReadsNames(t *testing.T) {
 		t.Fatalf("%d drafts", len(s.Drafts))
 	}
 	for _, d := range s.Drafts {
-		if !strings.HasPrefix(d.Blurb, "@austingriffith ") || strings.Contains(d.Headline, "@") {
-			t.Errorf("draft %q: %q, want the blurb to tag", d.Headline, d.Blurb)
+		if !strings.HasPrefix(d.Blurb, "Austin Griffith ") || strings.Contains(d.Blurb+d.Headline, "@") {
+			t.Errorf("draft %q: %q, want it to name and tag nobody", d.Headline, d.Blurb)
 		}
 	}
 	mine := store.Draft{Headline: "My words", Blurb: "@austingriffith wrote this, as I typed it."}

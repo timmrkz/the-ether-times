@@ -53,7 +53,7 @@ Removing one keeps it as never, so it is not suggested again. When it
 was last tagged is not kept on the tag: it is read from the briefs that
 went out, each keeping the handles it tagged on its sent email,
 `Email.Tags`, through the index the store keeps of every brief. The
-names that cross: `store.Tag`, `Tags.Find`, `Named`, `Mark`, `Free`,
+names that cross: `store.Tag`, `Tags.Find`, `Named`, `Free`,
 `Store.Tagged`. Next changes, a tag found on DefiLlama or a check of an
 account on X, touch `internal/discover` and `Data.AddTag` alone.
 
@@ -97,11 +97,14 @@ Candidate 2, in layers, each using only those under it:
 
 1. `internal/store`: `Tag`, `Data.Tags` with `AddTag`, `EditTag`,
    `NeverTag` and `ForgetTag`, which hold the rules, `ParseProfile` for
-   a pasted link, `Tags.Find`, `First`, `Named` and `Mark` for a tag in
+   a pasted link, `Tags.Find`, `First`, `Named` and `Out` for a tag in
    a text, `Free` for the ten days, `Email.Tags` and `Store.Tagged`.
-2. `internal/stories` tags the drafts as they land, the first free name
-   each blurb says, and gives the model every draft with the names,
-   `named`. `internal/brief` tags at most two a brief, `brief.tag`, each
+2. `internal/stories` gives the model every draft with the names,
+   `named`, and tags nobody: the user tags by hand, with @, as they
+   chose on 21 December 2026, until the drafts are good enough to tag
+   well. A first build tagged each draft's first free name as it
+   landed, `Tags.Mark`, taken out that day.
+   `internal/brief` tags at most two a brief, `brief.tag`, each
    free and none twice, and names the rest. The email links a tag in
    X's blue, a thread says @ and the handle that network knows or the
    name. `internal/publish` keeps the handles on the sent email.

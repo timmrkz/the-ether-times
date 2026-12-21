@@ -296,53 +296,6 @@ func (ts Tags) Out(text string, keep func(Tag) bool) (string, *Tag) {
 	return b.String(), kept
 }
 
-// Mark is a blurb the model wrote with its first name of a tag that is
-// free put as the tag's token, the first time it is named, as Tim chose
-// on 20 December 2026: a draft tags whom it names first. A blurb with a
-// token already, or naming no free tag, stays as it is. A name counts
-// only as whole words, in its case.
-func (ts Tags) Mark(blurb string, free func(Tag) bool) string {
-	if _, ok := ts.First(blurb); ok {
-		return blurb
-	}
-	best, at := (*Tag)(nil), -1
-	for _, t := range ts {
-		if t.Never || strings.TrimSpace(t.Name) == "" || !free(*t) {
-			continue
-		}
-		if i := wordAt(blurb, t.Name); i >= 0 && (at < 0 || i < at || i == at && len(t.Name) > len(best.Name)) {
-			best, at = t, i
-		}
-	}
-	if best == nil {
-		return blurb
-	}
-	return blurb[:at] + best.Token() + blurb[at+len(best.Name):]
-}
-
-// wordAt is where name first stands in text as whole words, -1 for
-// nowhere.
-func wordAt(text, name string) int {
-	for from := 0; from <= len(text); {
-		i := strings.Index(text[from:], name)
-		if i < 0 {
-			return -1
-		}
-		i += from
-		before, _ := utf8.DecodeLastRuneInString(text[:i])
-		after, _ := utf8.DecodeRuneInString(text[i+len(name):])
-		if !wordRune(before) && !wordRune(after) {
-			return i
-		}
-		from = i + 1
-	}
-	return -1
-}
-
-func wordRune(r rune) bool {
-	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '@')
-}
-
 // Free says a tag may be tagged now: Tim keeps it and no brief tagged it
 // in the TagDays before now, by either of its handles, so a tag that
 // gained an X handle since still waits. tagged is when each handle was
