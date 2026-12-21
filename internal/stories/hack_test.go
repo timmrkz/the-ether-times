@@ -1,7 +1,6 @@
 package stories
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -102,42 +101,6 @@ func TestADraftingOfAHackAsksForItsChain(t *testing.T) {
 	}
 }
 
-// A draft of a hack that does not say where it happened is asked for
-// again, with the chains to say, and stands in only for a place nothing
-// else fills.
-func TestADraftOfAHackSaysItsChain(t *testing.T) {
-	t.Parallel()
-	bare := `{"angle":"change","headline":"TokenWorks loses its NFTs","blurb":"` + told(aBlurb, "bare") + ` in a database"}`
-	for _, c := range []struct {
-		name, again   string
-		want          string
-		asks, nowhere int
-	}{
-		{"named on the second ask", `{"angle":"change","headline":"TokenWorks hacked on Base","blurb":"` + told(aBlurb, "own") + `"}`, "TokenWorks hacked on Base", 2, 1},
-		{"never named", bare, "TokenWorks loses its NFTs", draftAsks, draftAsks},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			var asks []string
-			e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
-				asks = append(asks, a.User)
-				if len(asks) == 1 {
-					return `{"drafts":[` + bare + `]}`, nil
-				}
-				return `{"drafts":[` + c.again + `]}`, nil
-			}}
-			r := &Result{}
-			drafts, err := e.round(context.Background(), settings{words: 40}, 1, r, nil, func([]Angle) Ask { return Ask{chains: []string{"Base"}} })
-			if err != nil || len(drafts) != 1 || drafts[0].Headline != c.want {
-				t.Fatalf("drafts %+v, %v, want %q", drafts, err, c.want)
-			}
-			if len(asks) != c.asks || r.Nowhere != c.nowhere || !strings.Contains(asks[1], "The sources say Base.") {
-				t.Errorf("%d asks, %d drafts on no chain, the second ask %q", len(asks), r.Nowhere, asks[1:])
-			}
-		})
-	}
-}
-
 // An item that recalls another hack, joined to a story that is none,
 // makes it no hack. Of a hack it does not say the chain.
 func TestAHackIsReadFromTheItemThatHeadsTheStory(t *testing.T) {
@@ -163,27 +126,6 @@ func TestAHackIsReadFromTheItemThatHeadsTheStory(t *testing.T) {
 		items := map[string]store.Item{"a": {ID: "a", Title: title, Text: "The contract too."}, "b": listed}
 		if got := HackedOn(s, items); len(got) != want {
 			t.Errorf("%q happened on %q, want %d chains", title, got, want)
-		}
-	}
-}
-
-// A draft may call the chain by another of its names.
-func TestAHacksChainIsKnownByAnyOfItsNames(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		blurb, on string
-		want      bool
-	}{
-		{"It happened on BNB Chain.", "BSC", true},
-		{"It happened on Arbitrum.", "Arbitrum One", true},
-		{"It happened on Optimism.", "OP Mainnet", true},
-		{"It happened on Ethereum.", "ethereum", true},
-		{"It happened in a database.", "Base", false},
-		{"The base of the pool moved.", "Base", false},
-		{"It happened on Solana.", "Ethereum", false},
-	} {
-		if got := saysWhere(store.Draft{Blurb: c.blurb}, []string{c.on}); got != c.want {
-			t.Errorf("%q says %s: %v, want %v", c.blurb, c.on, got, c.want)
 		}
 	}
 }
@@ -223,7 +165,6 @@ func FuzzHack(f *testing.F) {
 			if !strings.Contains(title+"\n"+text, c) {
 				t.Errorf("happened on %q, which %q and %q do not say", c, title, text)
 			}
-			saysWhere(store.Draft{Headline: title, Blurb: text}, []string{c})
 		}
 	})
 }

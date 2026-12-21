@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"ethertimes/internal/store"
 )
@@ -15,9 +13,10 @@ import (
 // Black Check's contract into the brief by itself, and neither its item,
 // the 13 pages research read nor any of its four drafts named a chain.
 // So research asks for the chain where the items tie none to the hack,
-// see HackQuestion, a draft that leaves out a chain its sources name is
-// asked for again, see round, and the app takes no hack into the brief
-// whose chain nothing names, see ToTakeIn. All of it is told in Go, from
+// see HackQuestion, the drafting is told to say it, see hackRule, and the
+// app takes no hack into the brief whose chain nothing names, see
+// ToTakeIn. A draft that still leaves it out is not asked for again: Tim
+// wants no retries in drafting. All of it is told in Go, from
 // the words of the items, so it costs the model nothing.
 
 // HackQuestion is what research asks of a hack whose items tie no
@@ -198,52 +197,6 @@ func hackRule(on []string) string {
 	}
 	return "\nThis is news of a hack. Every draft says on which chain it happened, by name, in its headline or its blurb, as the sources state it.\n"
 }
-
-// chainMissing is what an ask again adds when a draft of a hack named
-// none of the chains on.
-func chainMissing(on []string) string {
-	return "\n\nA draft you wrote does not say on which chain the hack happened. Every draft says it. The sources say " + cut(strings.Join(on, ", "), chainsMost) + "."
-}
-
-// aliases are the names one chain has, in small letters.
-var aliases = [][]string{{"bnb chain", "bnb smart chain", "bsc", "bnb", "binance"}, {"optimism", "op mainnet"}, {"arbitrum one", "arbitrum"}}
-
-// saysWhere says d names one of on, the chains its hack happened on, by
-// any of its names. A story that is no hack, or whose chain no source
-// says, has no on, and every draft passes.
-func saysWhere(d store.Draft, on []string) bool {
-	text := d.Headline + "\n" + d.Blurb
-	return len(on) == 0 || slices.ContainsFunc(on, func(c string) bool {
-		if holdsWord(text, c) {
-			return true
-		}
-		low := strings.ToLower(c)
-		if i := slices.IndexFunc(aliases, func(names []string) bool { return slices.Contains(names, low) }); i >= 0 {
-			return slices.ContainsFunc(aliases[i], func(n string) bool { return holdsWord(strings.ToLower(text), n) })
-		}
-		// Written small by a post, on ethereum, and large by the draft.
-		return c == low && holdsWord(strings.ToLower(text), c)
-	})
-}
-
-// holdsWord says word stands in text by itself, with its own capitals.
-func holdsWord(text, word string) bool {
-	for i := 0; ; {
-		j := strings.Index(text[i:], word)
-		if j < 0 || word == "" {
-			return false
-		}
-		start, end := i+j, i+j+len(word)
-		before, _ := utf8.DecodeLastRuneInString(text[:start])
-		after, _ := utf8.DecodeRuneInString(text[end:])
-		if !inWord(before) && !inWord(after) {
-			return true
-		}
-		i = end
-	}
-}
-
-func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // chainlessHack says s is a hack of which nothing names a chain as a
 // place, no item of it and nothing research found. It asks less than

@@ -262,10 +262,10 @@ pages of research nor 4 drafts named a chain. Nothing had asked.
 - Research of a hack with no such chain, 13 of the 31, asks for it beside
   the questions of Settings, and only a fact that names a chain answers
   it.
-- Drafts of a hack with a chain are told to say it, by any of its names.
-  One that does not is asked for again, and kept only where nothing else
-  fills its place. With no chain, the drafts name one only where a source
-  says the hack happened there, and none is asked for again.
+- Drafts of a hack with a chain are told to say it. With no chain, they
+  name one only where a source says the hack happened there. A draft that
+  still leaves it out is kept as it is: the user wants no retries in
+  drafting, and a missing fact is better than a wrong one.
 - The app takes no hack into the brief by itself of which nothing names
   a chain at all, 8 of the 31, 2 of them scored high enough. The user
   still can.

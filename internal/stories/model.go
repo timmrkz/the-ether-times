@@ -40,9 +40,7 @@ type Ask struct {
 	// core holds a drafting's core to its sources, see coreRule: what
 	// the core named misses, "" when nothing. unstated is the numbers of
 	// a draft no source states, see unstatedRule. Nil for every other
-	// ask. chains is the chains the sources of a hack name, one of which
-	// every draft of it names, see hackRule, nil for any other story.
-	chains   []string
+	// ask.
 	core     func(core []string) string
 	unstated func(d store.Draft) string
 }
