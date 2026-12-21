@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 
@@ -356,6 +358,48 @@ func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	}
 	s.logSource(src.ID, suggested, &src, "")
 	return s.row(src, istore.SourceCount{}, now), nil
+}
+
+// AddedSources is how adding a paste of links went: how many were added
+// and how many were there already, the links not added, parted by
+// spaces, to stay in the field, and why each was not, one sentence for
+// each.
+type AddedSources struct {
+	Added int    `json:"added"`
+	There int    `json:"there"`
+	Left  string `json:"left"`
+	Why   string `json:"why"`
+}
+
+// AddSources adds what Tim typed or pasted in Sources: a list of links,
+// see collect.Links, one source for each, as Tim asked on 21 December
+// 2026, and any other text as one source, see AddSource. A link listed
+// already counts as there, and one that cannot be added stays in Left,
+// so the field keeps it and says why.
+func (s *EtherTimes) AddSources(text string) (AddedSources, error) {
+	links := collect.Links(text)
+	if links == nil {
+		if _, err := s.AddSource(text); err != nil {
+			return AddedSources{}, err
+		}
+		return AddedSources{Added: 1}, nil
+	}
+	var out AddedSources
+	var left, why []string
+	for _, link := range links {
+		_, err := s.AddSource(link)
+		switch {
+		case err == nil:
+			out.Added++
+		case errors.Is(err, collect.ErrThere):
+			out.There++
+		default:
+			left = append(left, link)
+			why = append(why, link+": "+err.Error()+".")
+		}
+	}
+	out.Left, out.Why = strings.Join(left, " "), strings.Join(why, " ")
+	return out, nil
 }
 
 // SourceAddress is the address of the source what is typed in Sources'

@@ -8,8 +8,8 @@
   // here, under the bar, with the sources that failed.
   //
   // Typing narrows the rows, and Enter adds what was typed: a link, to an
-  // account, a channel, a feed or a site, or search: and words for the
-  // Exa scout. A source is a link, never an @account, as Tim asked on 17
+  // account, a channel, a feed or a site, a list of them pasted at once,
+  // or search: and words for the Exa scout. A source is a link, never an @account, as Tim asked on 17
   // December 2026.
   // Words alone only narrow the rows, since a search costs money each
   // time it runs. What cannot be added says why at the field. Why a
@@ -47,7 +47,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, readsWhen, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, addedProblem, oneLine, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, readsWhen, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -151,20 +151,35 @@
 
   // A search for a kind, kind:forum, only narrows the rows, as words do,
   // and adds nothing.
+  // A list of links pasted at once adds a source for each, and the links
+  // not added stay in the field with why, see AddSources in sources.go.
   function add() {
     const text = typed.trim();
     if (!text || adding || askedOf(text).kind) return;
     adding = true;
     problem = "";
     api
-      .addSource(text)
-      .then(() => {
-        typed = "";
-        sourcesShow.tab = "sources";
+      .addSources(text)
+      .then((r) => {
+        typed = r.left;
+        problem = addedProblem(r);
+        if (r.added) sourcesShow.tab = "sources";
         load();
       })
       .catch((e) => (problem = errorText(e)))
       .finally(() => (adding = false));
+  }
+
+  // A paste of several lines lands on one line, its lines parted by a
+  // space, see oneLine.
+  function paste(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const field = e.currentTarget as HTMLInputElement;
+    if (!/[\r\n]/.test(text)) return;
+    e.preventDefault();
+    field.setRangeText(oneLine(text), field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, "end");
+    typed = field.value;
+    problem = "";
   }
 
   // The page is read again once Go has answered, so the row is gone from
@@ -268,9 +283,10 @@
           bind:value={typed}
           bind:field={search}
           aria-label="Search sources"
-          placeholder="Search, or add a link or search: words"
+          placeholder="Search, or add links or search: words"
           readonly={adding}
           oninput={() => (problem = "")}
+          onpaste={paste}
           onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
         >
           {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}

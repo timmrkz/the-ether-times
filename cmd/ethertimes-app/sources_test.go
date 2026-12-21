@@ -342,3 +342,40 @@ func TestALinkTypedInTheSearchNamesItsSource(t *testing.T) {
 		}
 	}
 }
+
+// A list of links pasted at once adds a source for each, as Tim asked on
+// 21 December 2026 for a list of X accounts. One there already counts as
+// there, and one that cannot be added stays in the field with why, so
+// the rest are not held back by it. Text that is no list is one source.
+func TestAPastedListAddsASourceForEachLink(t *testing.T) {
+	s := sourcesApp()
+	if _, err := s.AddSource("https://x.com/zachxbt"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AddSources("https://x.com/lookonchain\nhttps://x.com/homehttps://x.com/OnchainLens x.com/zachxbt, https://github.com/ethereum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := AddedSources{Added: 2, There: 1, Left: "https://x.com/home https://github.com/ethereum",
+		Why: `https://x.com/home: "https://x.com/home" is not an X account. https://github.com/ethereum: "https://github.com/ethereum" is not a repository on github.com.`}
+	if got != want {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	page, err := s.Sources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range page.Sources {
+		names = append(names, r.Address)
+	}
+	if !slices.Equal(names, []string{"https://x.com/zachxbt", "https://x.com/lookonchain", "https://x.com/OnchainLens"}) {
+		t.Errorf("Sources shows %q", names)
+	}
+	if one, err := s.AddSources("https://x.com/spotonchain"); err != nil || one != (AddedSources{Added: 1}) {
+		t.Errorf("one link gave %+v, %v", one, err)
+	}
+	if _, err := s.AddSources("https://x.com/home"); err == nil || !strings.Contains(err.Error(), "is not an X account") {
+		t.Errorf("one link that cannot be added gave %v, want why", err)
+	}
+}

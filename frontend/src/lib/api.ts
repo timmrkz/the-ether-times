@@ -354,7 +354,7 @@ export const api = {
   stopFinding: () => call<SourceFinding>("StopFinding"),
   sourceFinding: () => call<SourceFinding>("SourceFinding"),
   sources: () => call<SourcesPage>("Sources"),
-  addSource: (text: string) => call<SourceRow>("AddSource", text),
+  addSources: (text: string) => call<AddedSources>("AddSources", text),
   sourceAddress: (text: string) => call<string>("SourceAddress", text),
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
@@ -943,6 +943,15 @@ export interface LinksWhere {
   folder: string;
   known: boolean;
   browsers: { app: string; profiles: { folder: string; name: string }[] }[];
+}
+
+// How adding a paste of links went, see AddSources in sources.go: the
+// links not added stay in the field, with why.
+export interface AddedSources {
+  added: number;
+  there: number;
+  left: string;
+  why: string;
 }
 
 export interface SourceRow {

@@ -1276,6 +1276,27 @@ const Answers = {
         const m = /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/(\w{1,15})/i.exec(String(args[0]).trim());
         return m ? `https://x.com/${m[1]}` : "";
       }
+      case "AddSources": {
+        // A list of links adds each, as AddSources in sources.go does: one
+        // there already counts as there, and one refused stays with why.
+        const parts = String(args[0]).split(/[\s,;]+/).filter(Boolean);
+        if (parts.length < 2 || !parts.every((p) => /^(https?:\/\/)?[^\s/:]+\.[^\s/:]+/i.test(p))) {
+          Answers.ByName("AddSource", args[0]);
+          return { added: 1, there: 0, left: "", why: "" };
+        }
+        const out = { added: 0, there: 0, left: [] as string[], why: [] as string[] };
+        for (const p of parts) {
+          try {
+            Answers.ByName("AddSource", p);
+            out.added++;
+          } catch (e) {
+            const why = String((e as Error).message);
+            if (why.endsWith("there already")) out.there++;
+            else (out.left.push(p), out.why.push(`${p}: ${why}.`));
+          }
+        }
+        return { added: out.added, there: out.there, left: out.left.join(" "), why: out.why.join(" ") };
+      }
       case "AddSource": {
         const text = String(args[0]).trim();
         if (srcRows.some((r) => r.name.toLowerCase() === text.toLowerCase())) throw new Error(`${text}: this source is there already`);
