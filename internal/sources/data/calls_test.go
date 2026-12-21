@@ -2,7 +2,6 @@ package data
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"math/rand/v2"
 	"reflect"
@@ -16,8 +15,8 @@ import (
 )
 
 // readHeld reads st at now from the map m with a cut-off of most calls
-// and no room for a history.
-func readHeld(t *testing.T, a *apis, st site, now time.Time, m *store.Map, most int) (sources.Result, []string) {
+// and room for a history.
+func readHeld(t *testing.T, a *apis, st site, now time.Time, m *store.Map, most int, room time.Duration) (sources.Result, []string) {
 	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
@@ -26,7 +25,7 @@ func readHeld(t *testing.T, a *apis, st site, now time.Time, m *store.Map, most 
 	before := len(a.asked)
 	a.mu.Unlock()
 	res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address},
-		Since: pricesSince, Map: m, Briefs: 3, Calls: most})
+		Since: pricesSince, Map: m, Briefs: 3, Calls: most, Room: room})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,66 +60,65 @@ func visitedBy(res sources.Result) []string {
 	return out
 }
 
-// A walk that found nothing goes on into the rest of the site, and stops
-// at its cut-off: what it read counts, the rest waits for the next
-// Collect, and the result says so. An ordinary walk of a site is never
-// cut, however low the cut-off.
-func TestAWalkStopsAtItsCutOff(t *testing.T) {
+// A map read again from the site's index is not counted, so the brief a
+// site is mapped anew never looks like a burst, which would leave it
+// unmapped for good. And an ordinary day's work, a call for each asset
+// of an exchange and for each asset on each exchange compared, is read
+// whole however low the cut-off.
+func TestTheIndexIsNotCountedAndADaysWorkIsNeverCut(t *testing.T) {
+	t.Parallel()
 	a := serve(t)
-	m := store.Map{Mapped: 0, Version: growthepie.version}
-	for i := range 20 {
-		// Ethereum's transactions, given for every chain, in which
-		// nothing stands out, see TestASmallMapIsWalkedWhole.
-		m.Places = append(m.Places, store.Place{Kind: "txcount", Subject: fmt.Sprintf("chain-%d", i), Name: fmt.Sprintf("Chain %d", i)})
-	}
 	for _, tc := range []struct {
-		name       string
-		most, want int
-		more       bool
-	}{
-		{"no cut-off, the walk and two rounds more", 0, 12, false},
-		{"a cut-off it never reaches", 13, 12, false},
-		{"a cut-off in the last round", 10, 10, true},
-		{"under an ordinary walk, 4 places of 2 calls", 1, 8, true},
-	} {
-		r := a.reader(5)
-		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: growthepie.Address},
-			Since: since, Map: &m, Briefs: 1, Calls: tc.most})
-		if err != nil {
-			t.Fatal(err)
+		st  site
+		now time.Time
+	}{{growthepie, recordedAt}, {coinbase, pricesAt}, {venues, gapsAt}} {
+		whole, _ := readHeld(t, a, tc.st, tc.now, nil, 0, plenty)
+		m := behind(whole.Map, 24)
+		plain, _ := readHeld(t, a, tc.st, tc.now, m, 1, 0)
+		m.Mapped = -1
+		again, asked := readHeld(t, a, tc.st, tc.now, m, 1, 0)
+		if again.Map.Mapped == -1 || len(asked) <= again.Calls {
+			t.Errorf("%s was not mapped again: %d calls, %d counted", tc.st.Name, len(asked), again.Calls)
 		}
-		visited := 0
-		for _, p := range res.Map.Places {
-			if p.Visited {
-				visited++
-			}
+		if plain.Calls == 0 || again.Calls != plain.Calls {
+			t.Errorf("%s counts %d calls with its index read and %d without", tc.st.Name, again.Calls, plain.Calls)
 		}
-		if len(res.Walk) != tc.want || res.Calls != tc.want || visited != tc.want || res.More != tc.more {
-			t.Errorf("%s: %d places walked, %d calls, %d marked visited, more left %v, want %d and %v", tc.name, len(res.Walk), res.Calls, visited, res.More, tc.want, tc.more)
+		if plain.More || again.More {
+			t.Errorf("%s left some of a day's work: %d places read", tc.st.Name, len(plain.Walk))
 		}
 	}
 }
 
-// A map read again from the site's index is not counted, so the brief a
-// site is mapped anew never looks like a burst, which would leave it
-// unmapped for good.
-func TestAMapReadAgainIsNotCounted(t *testing.T) {
+// The history of assets new to an exchange is filled in the room, past
+// the cut-off, which it neither ends at nor counts in.
+func TestTheHistoryIsNoPartOfTheCutOff(t *testing.T) {
+	t.Parallel()
 	a := serve(t)
-	r := a.reader(5)
-	r.Now = func() time.Time { return recordedAt }
-	res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: growthepie.Address}, Since: since, Calls: 1})
-	if err != nil {
-		t.Fatal(err)
+	whole, _ := readHeld(t, a, coinbase, pricesAt, few(), 0, plenty)
+	m := behind(whole.Map, 24)
+	for _, p := range m.Places[:len(m.Places)/2] {
+		delete(m.Series, p.Key())
+		delete(m.Series, hoursKey(p))
 	}
-	if len(res.Map.Places) < 20 {
-		t.Fatalf("the site has %d places mapped", len(res.Map.Places))
+	const most = 14
+	res, asked := readHeld(t, a, coinbase, pricesAt, m, most, plenty)
+	if res.More || res.Calls > most || len(asked) < 2*most {
+		t.Errorf("%d calls of the network, %d counted, more left %v, with a cut-off of %d", len(asked), res.Calls, res.More, most)
 	}
-	a.mu.Lock()
-	index := len(a.asked) - res.Calls
-	a.mu.Unlock()
-	if res.Calls == 0 || res.Calls > 2*walkSize || index < 1 {
-		t.Errorf("%d calls counted and %d of the index: want the walk's alone", res.Calls, index)
+	for key, want := range whole.Map.Series {
+		if got := res.Map.Series[key]; len(got.Values) != len(want.Values) || got.Whole != want.Whole {
+			t.Errorf("%s keeps %d values, whole %v, want %d and %v", key, len(got.Values), got.Whole, len(want.Values), want.Whole)
+		}
 	}
+}
+
+// few is a map of twelve assets of Coinbase with nothing read of them.
+func few() *store.Map {
+	m := store.Map{Mapped: 3, Version: coinbase.version}
+	for _, name := range []string{"AAVE", "ARB", "COMP", "CRV", "ENA", "ETH", "LDO", "OP", "PENDLE", "SKY", "UNI", "ZK"} {
+		m.Places = append(m.Places, store.Place{Kind: "price", Subject: name + "-USD", Name: name})
+	}
+	return &m
 }
 
 // After 40 days with no Collect every asset of an exchange lacks days
@@ -130,11 +128,7 @@ func TestAMapReadAgainIsNotCounted(t *testing.T) {
 func TestAnExchangeCatchesUpOverTheCollects(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
-	few := store.Map{Mapped: 3, Version: coinbase.version}
-	for _, name := range []string{"AAVE", "ARB", "COMP", "CRV", "ENA", "ETH", "LDO", "OP", "PENDLE", "SKY", "UNI", "ZK"} {
-		few.Places = append(few.Places, store.Place{Kind: "price", Subject: name + "-USD", Name: name})
-	}
-	whole, _, _ := readSeen(t, a, coinbase, pricesAt, &few, nil)
+	whole, _ := readHeld(t, a, coinbase, pricesAt, few(), 0, plenty)
 	m := behind(whole.Map, 40*24)
 	assets := len(m.Places)
 	const most = 16
@@ -144,7 +138,7 @@ func TestAnExchangeCatchesUpOverTheCollects(t *testing.T) {
 			t.Fatalf("%d of %d assets are still behind after %d Collects", left, assets, n-1)
 		}
 		before := m
-		res, asked := readHeld(t, a, coinbase, pricesAt, m, most)
+		res, asked := readHeld(t, a, coinbase, pricesAt, m, most, 0)
 		m = res.Map
 		// The assets begun when the cut-off was spent are read to their
 		// end, at most pricesAtOnce of them, of 4 calls each.
@@ -179,6 +173,9 @@ func TestAnExchangeCatchesUpOverTheCollects(t *testing.T) {
 		if n == 1 && (left == 0 || left == assets) {
 			t.Fatalf("the first Collect read %d of %d assets, want some of them", assets-left, assets)
 		}
+		if n == 1 && !slices.Contains(read, "price/ETH-USD") {
+			t.Errorf("the first Collect left ether and read %v", read)
+		}
 	}
 }
 
@@ -188,16 +185,19 @@ func TestAnExchangeCatchesUpOverTheCollects(t *testing.T) {
 func TestTheGapsCatchUpOverTheCollects(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
-	whole, _ := readHeld(t, a, venues, gapsAt, nil, 0)
+	whole, _ := readHeld(t, a, venues, gapsAt, nil, 0, 0)
 	m := behind(whole.Map, 25*24)
 	// The day's upkeep, never cut, is a call for each asset on each of
 	// its exchanges, 17, for USDT, and for each of the 3 tickers. The 25
 	// days take one more for each of 6 assets on Coinbase.
-	first, _ := readHeld(t, a, venues, gapsAt, m, 1)
+	first, _ := readHeld(t, a, venues, gapsAt, m, 1, 0)
 	if n := len(first.Walk); !first.More || n == 0 || n >= 6 {
 		t.Fatalf("the first Collect compared %d of 6 assets, more left %v", n, first.More)
 	}
 	read := visitedBy(first)
+	if !slices.Contains(read, "gap/ETH-USD") {
+		t.Errorf("the first Collect left ether and compared %v", read)
+	}
 	for key, got := range first.Map.Series {
 		product, _, _ := strings.Cut(strings.TrimPrefix(key, "hours:"), " ")
 		want := m.Series[key]
@@ -208,7 +208,7 @@ func TestTheGapsCatchUpOverTheCollects(t *testing.T) {
 			t.Errorf("%s keeps %d hours, want %d", key, len(got.Values), len(want.Values))
 		}
 	}
-	second, _ := readHeld(t, a, venues, gapsAt, first.Map, 1)
+	second, _ := readHeld(t, a, venues, gapsAt, first.Map, 1, 0)
 	if second.More || len(second.Walk) != 6 || !reflect.DeepEqual(second.Map.Series, whole.Map.Series) {
 		t.Errorf("the second Collect compared %d of 6 assets, more left %v, and keeps %d series, want the whole read's %d", len(second.Walk), second.More, len(second.Map.Series), len(whole.Map.Series))
 	}

@@ -410,14 +410,8 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// that stands out most and was not brought before is brought when
 	// nothing new stands out.
 	var moves []placed
-	// cut says the walk left places it drew, its cut-off spent.
-	cut := false
 	visitAll := func(picks []int) error {
 		for _, i := range picks {
-			if asked.spent() {
-				cut = true
-				return nil
-			}
 			visited[i] = true
 			p := &m.Places[i]
 			got, mv, err := st.visit(fetch, *p, from, now)
@@ -473,10 +467,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			follow = append(follow, i)
 		}
 	}
-	// An ordinary walk, the places followed and walkSize more, of two
-	// calls each at the most, is never cut.
-	asked.start(req.Calls)
-	asked.atLeast(2 * (len(follow) + walkSize))
+	// The walk is its own cut-off: the places followed and at most
+	// further+1 rounds of walkSize, a call or two each. Its calls are
+	// counted for the log.
+	asked.start(0)
 	if err := visitAll(follow); err != nil {
 		return sources.Result{}, err
 	}
@@ -487,7 +481,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// rest of the site, as Tim asked on 16 December 2026, a few places
 	// more at a time, so a quiet corner of the forest is no quiet day.
 	for range further {
-		if cut || news() {
+		if news() {
 			break
 		}
 		if _, _, ok := brought(); ok {
@@ -511,7 +505,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		m.Places = kept
 	}
 	if len(failed) > 0 && len(failed) == len(visited)-len(gone) {
-		return sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load()), More: cut}, errors.Join(failed...)
+		return sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load())}, errors.Join(failed...)
 	}
 	if !news() {
 		if f, mv, ok := brought(); ok {
@@ -524,7 +518,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
-	res := sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load()), More: cut}
+	res := sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load())}
 	for _, f := range all {
 		res.Items = append(res.Items, f.item)
 	}

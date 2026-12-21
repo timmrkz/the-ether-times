@@ -923,15 +923,15 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		err       error
 	}
 	got := make([]read, len(m.Places))
-	// each does work for every place, pricesAtOnce at a time.
+	// each does work for every place in its turn, pricesAtOnce at a time.
 	each := func(work func(i int, p store.Place)) {
 		var wg sync.WaitGroup
 		at := make(chan struct{}, pricesAtOnce)
-		for i, p := range m.Places {
+		for _, i := range turns(m.Places) {
+			at <- struct{}{}
 			wg.Go(func() {
-				at <- struct{}{}
 				defer func() { <-at }()
-				work(i, p)
+				work(i, m.Places[i])
 			})
 		}
 		wg.Wait()
@@ -967,6 +967,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		s, err := v.grow(fetch, k, p.Subject, kept, known, today, 0)
 		got[i] = read{series: s, hours: h, err: err}
 	})
+	// The history filled below is neither counted nor cut: its bound is
+	// the room, time the slowest source takes anyway, and counted it
+	// would raise what the exchange usually asks.
+	calls := int(asked.made.Load())
 	// Then what is missing, as many calls as fit in the room, planned
 	// again with the calls a round left, since an asset's history may
 	// end before the calls planned for it. What failed, or read nothing
@@ -978,11 +982,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// is over is not made, but for the first, so the history fills with
 	// no room as well. The calls of one asset are asked one after
 	// another, so once few assets are left to fill they take the time
-	// the exchange takes to answer, longer than its pace. It ends with
-	// the read's cut-off too, which it is no part of the usual to pass.
+	// the exchange takes to answer, longer than its pace.
 	end := now.Add(req.Room)
 	var made atomic.Int64
-	over := func() bool { return asked.spent() || made.Load() > 0 && r.now().After(end) }
+	over := func() bool { return made.Load() > 0 && r.now().After(end) }
 	skip := map[string]bool{}
 	for i, p := range m.Places {
 		if got[i].err != nil {
@@ -1113,10 +1116,10 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		visits = append(visits, v)
 	}
 	if len(failed) > 0 && len(failed) == len(visits) {
-		return sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load())}, errors.Join(failed...)
+		return sources.Result{Map: &m, Walk: visits, Calls: calls}, errors.Join(failed...)
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.item.Stands, a.item.Stands) })
-	res := sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load()), More: cut}
+	res := sources.Result{Map: &m, Walk: visits, Calls: calls, More: cut}
 	for _, f := range all {
 		res.Items = append(res.Items, f.item)
 	}

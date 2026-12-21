@@ -156,8 +156,8 @@ type Collection struct {
 	Visited int    `json:"visited,omitempty"`
 	Missed  int    `json:"missed,omitempty"`
 	Misses  string `json:"misses,omitempty"`
-	// Calls is how many calls that walk asked, but for the site's index,
-	// what the cut-off on them is worked out from. More says it left
+	// Calls is how many calls that walk asked, but for the site's index
+	// and a history filled in the room, what the cut-off on them is worked out from. More says it left
 	// places for the next collection there.
 	Calls int `json:"calls,omitempty"`
 }

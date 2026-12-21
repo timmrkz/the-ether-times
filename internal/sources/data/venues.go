@@ -580,7 +580,8 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	var wg sync.WaitGroup
 	// Every asset is asked at once: the exchanges' pacers keep the calls
 	// apart, so none waits on another asset's turn at another exchange.
-	for i, p := range m.Places {
+	for _, i := range turns(m.Places) {
+		p := m.Places[i]
 		if len(got[i].on) < 2 {
 			continue
 		}

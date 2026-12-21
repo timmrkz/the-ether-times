@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
 )
 
 // calls counts what one read asks the network for, and is the reader's
@@ -54,6 +55,24 @@ func (c *calls) fits(planned, n int) bool { return c.most == 0 || int64(planned+
 func (c *calls) fetch(ctx context.Context, client *http.Client, call sources.Call) (sources.Answer, error) {
 	c.made.Add(1)
 	return sources.Fetch(ctx, client, call)
+}
+
+// turns is the order the places are read in, so which of them a cut-off
+// leaves is no chance: ether first, whose moves matter most to the
+// brief, then the rest as they stand on the map.
+func turns(places []store.Place) []int {
+	out := make([]int, 0, len(places))
+	for i, p := range places {
+		if p.Name == "ETH" {
+			out = append(out, i)
+		}
+	}
+	for i, p := range places {
+		if p.Name != "ETH" {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // begun is fetch for one place: its first call is refused with

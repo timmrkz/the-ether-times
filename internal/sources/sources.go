@@ -85,7 +85,8 @@ type Request struct {
 	// network this read may ask before it begins no more places, worked
 	// out from what its reads usually ask, 0 for no limit, see collect's
 	// cut-off. What it leaves it says by Result.More, and the next
-	// collection goes on with it.
+	// collection goes on with it. A walk with a bound of its own, or a
+	// history filled in Room, needs no other.
 	Calls int
 }
 
@@ -135,7 +136,7 @@ type Result struct {
 	// says the read left places at Request.Calls, for the next collection.
 	More bool
 	// Calls is how many calls of the network a walk asked, but for the
-	// site's index, what its cut-off is worked out from.
+	// site's index and what it filled in Room, what its cut-off is worked out from.
 	Calls int
 }
 
