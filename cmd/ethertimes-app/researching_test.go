@@ -1645,6 +1645,122 @@ func TestTheAppsPickIsResearchedBehindTimsOwn(t *testing.T) {
 	}
 }
 
+// Rejecting a story the app took in by itself after a Collect ends the
+// research and drafting the app started on it, at once and quietly,
+// running or waiting its turn, as Tim asked on the brief of 20
+// December 2026, issue 378. Z brings it back into the brief, and it is
+// researched again. Before, the research ran on for minutes on the one
+// model and drafted the story he threw out. Work he started himself runs
+// on, see TestResearchRunsOnWhenItsStoryMoves.
+func TestRejectingTheAppsPickEndsItsResearch(t *testing.T) {
+	for _, waiting := range []bool{false, true} {
+		t.Run(map[bool]string{false: "running", true: "waiting its turn"}[waiting], func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			s.Collect()
+			ended(t, s, idle)
+			now := mustToday(t, s)
+			devnet := now.LeftOut[0].ID
+			if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+				for i := range b.Stories {
+					b.Stories[i].Score = map[bool]int{true: 5, false: 2}[b.Stories[i].ID == devnet]
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.store.data.Update(func(d *istore.Data) error {
+				return d.SetSetting(stories.StoryCountMin, json.RawMessage("1"), time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			var heard []Researching
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+					mu.Lock()
+					heard = append(heard, r)
+					mu.Unlock()
+				}
+				return true
+			})
+			// Running: the first ask holds the model until the story is
+			// rejected, as a run of minutes on Tim's Mac does. A research
+			// ended meanwhile hears it at once.
+			asks, first, rejected := 0, make(chan struct{}), make(chan struct{})
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				if strings.Contains(a.Schema, `"quote"`) {
+					mu.Lock()
+					asks++
+					n := asks
+					mu.Unlock()
+					if n == 1 && !waiting {
+						close(first)
+						select {
+						case <-rejected:
+						case <-ctx.Done():
+							return "", context.Cause(ctx)
+						}
+					}
+					return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+				}
+				return standInModel(ctx, a)
+			}
+			// Waiting its turn: another research holds the turn until the
+			// story is rejected.
+			hold, holding, waits := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
+			if waiting {
+				s.researchTurn.waits = func() { waits <- struct{}{} }
+				go func() {
+					unlock, _ := s.researchTurn.take(context.Background(), func(int) {})
+					close(holding)
+					<-hold
+					unlock()
+				}()
+				<-holding
+			}
+			if q, err := s.afterCollect(now.Brief); err != nil || !slices.Equal(q.Brief, []string{devnet}) {
+				t.Fatalf("the app took in %v, %v, want the devnet story", q.Brief, err)
+			}
+			if waiting {
+				<-waits
+			} else {
+				<-first
+			}
+			if _, err := s.Reject(devnet); err != nil {
+				t.Fatal(err)
+			}
+			close(rejected)
+			close(hold)
+			s.researchRuns.Wait()
+			mu.Lock()
+			if waiting && asks != 0 {
+				t.Errorf("the rejected story still asked the model %d times once its turn came", asks)
+			}
+			for _, r := range heard {
+				if r.Error != "" {
+					t.Errorf("the research ended by the reject said %q", r.Error)
+				}
+			}
+			mu.Unlock()
+			if st, err := s.Story(devnet); err != nil || len(st.Cards) != 0 {
+				t.Fatalf("the rejected story got %d cards, %v", len(st.Cards), err)
+			}
+			// Z takes the reject back, and the story in the brief is
+			// researched and drafted again.
+			if _, err := s.UndoAct(); err != nil {
+				t.Fatal(err)
+			}
+			s.researchRuns.Wait()
+			if !slices.ContainsFunc(mustToday(t, s).InBrief, func(r review.Row) bool { return r.ID == devnet }) {
+				t.Fatal("Z did not bring the rejected story back into the brief")
+			}
+			if st, err := s.Story(devnet); err != nil || len(st.Cards) == 0 {
+				t.Errorf("the story Z brought back has %d cards, %v", len(st.Cards), err)
+			}
+		})
+	}
+}
+
 // Work Tim starts goes ahead of the app's own that waits, and behind
 // his own that waited before it. The app's own keeps its order.
 func TestTurnPutsTimsWorkAheadOfTheAppsOwn(t *testing.T) {

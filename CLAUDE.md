@@ -743,8 +743,9 @@ messages, pull request text, code comments and chat replies.
   in its finished rounds, as the user asked on 16 December 2026. A story
   moved to Brief, Queued or Rejected keeps its research and drafting
   going, waiting or running, as the user asked on 18 December 2026.
-  Besides Stop, only Remove, a merge, or Z taking back the taking in
-  that started a research ends that work. The
+  Besides Stop, only Remove, a merge, Z taking back the taking in
+  that started a research, or Reject of a story the app took in by
+  itself ends that work, as the user asked on 21 December 2026. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the

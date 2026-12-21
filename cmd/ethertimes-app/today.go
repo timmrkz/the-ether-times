@@ -306,9 +306,17 @@ func (s *EtherTimes) TakeIn(id string) (review.Today, error) {
 	return s.acted(s.review.TakeIn(s.shown(), id))
 }
 
-// Reject leaves a story out of the brief.
+// Reject leaves a story out of the brief, and ends the research the app
+// started by itself on it, see redrafts.rejected. Z, bringing it back
+// into the brief, researches it again.
 func (s *EtherTimes) Reject(id string) (review.Today, error) {
-	return s.acted(s.review.Reject(s.shown(), id))
+	brief := s.shown()
+	err := s.review.Reject(brief, id)
+	if err == nil && s.redrafts.rejected(brief, id) {
+		s.researchAsked.forget(brief + "/" + id)
+		theLog.line(zerolog.InfoLevel, "research").Msg("the research the app started by itself ended, as its story was rejected")
+	}
+	return s.acted(err)
 }
 
 // RemoveStory takes a story of Tim's own away, see review.Remove.
