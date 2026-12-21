@@ -301,22 +301,21 @@ func (s *EtherTimes) Accept(id string) (review.Today, error) {
 }
 
 // TakeIn takes a story into the brief, keeping its Done, as a drop on
-// Brief's tab and A do.
+// Brief's tab and A do. A story the app took in before is Tim's from
+// then on, see appPicks.
 func (s *EtherTimes) TakeIn(id string) (review.Today, error) {
-	return s.acted(s.review.TakeIn(s.shown(), id))
-}
-
-// Reject leaves a story out of the brief, and ends the research the app
-// started by itself on it, see redrafts.rejected. Z, bringing it back
-// into the brief, researches it again.
-func (s *EtherTimes) Reject(id string) (review.Today, error) {
 	brief := s.shown()
-	err := s.review.Reject(brief, id)
-	if err == nil && s.redrafts.rejected(brief, id) {
-		s.researchAsked.forget(brief + "/" + id)
-		theLog.line(zerolog.InfoLevel, "research").Msg("the research the app started by itself ended, as its story was rejected")
+	err := s.review.TakeIn(brief, id)
+	if err == nil {
+		s.appPicks.forget(brief + "/" + id)
 	}
 	return s.acted(err)
+}
+
+// Reject leaves a story out of the brief. The research the app started
+// by itself on a story it took in ends with it, see afterAct.
+func (s *EtherTimes) Reject(id string) (review.Today, error) {
+	return s.acted(s.review.Reject(s.shown(), id))
 }
 
 // RemoveStory takes a story of Tim's own away, see review.Remove.
