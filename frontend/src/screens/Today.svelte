@@ -32,7 +32,8 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, cards, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { Drag, type Hand } from "../lib/drag.svelte";
+  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -62,25 +63,14 @@
   // A story dragged: from its tab, where the pointer went, and the tab it
   // is over, if any. In the brief, with no search, the rows make room for
   // it as the pointer passes them.
-  // dy is where in the row it was held, and top where the lifted story
-  // stands in the list, read as the pointer moves. into is the story open
+  // top is where the lifted story stands in the list, read as the pointer
+  // moves. into is the story open
   // on the pane when the pointer is anywhere over the pane, which the
   // story held merges into once let go of, as Tim asked on 15 December
   // 2026: the whole pane is the place to throw it, not only its sources.
-  type Drag = {
-    id: string;
-    from: Group;
-    x: number;
-    y: number;
-    dy: number;
-    top: number;
-    to: number;
-    moved: boolean;
-    row: HTMLElement;
-    over: Group | null;
-    into: string | null;
-  };
-  let drag = $state<Drag | null>(null);
+  type Lifted = { id: string; from: Group; top: number; to: number; over: Group | null; into: string | null };
+  const rowDrag = new Drag<Lifted>({ follow: dragMove, drop: letGo });
+  const drag = $derived(rowDrag.held);
   // Brief and Queued are sorted by a drag, Tim's ask, 13 December 2026.
   // Rejected is in the order of the judge's score under the stories
   // moved there, as he asked on 14 and 17 December 2026, so a story
@@ -129,7 +119,6 @@
     void today.add(today.tab);
   }
   function pointerMoved(e: PointerEvent) {
-    dragMove(e);
     if (handMoved(e)) onSlot = !!(e.target as Element | null)?.closest?.(".slot");
   }
 
@@ -159,7 +148,7 @@
   }
 
   function choose(row: StoryRow) {
-    if (justDragged) return;
+    if (rowDrag.dropped) return;
     today.show(row.id);
   }
 
@@ -338,35 +327,14 @@
   // pointer passes them, and it is placed where it is let go of. Over a
   // tab it goes to that list once let go of, as Tim asked, 11 December
   // 2026: Brief takes it in, Queued queues it for the next brief,
-  // Rejected rejects it. A press that does not move is a click.
-  let justDragged = false;
+  // Rejected rejects it.
   function grab(e: PointerEvent, row: StoryRow) {
     // On a brief that went out, a story it did not send is still dragged
     // between Queued and Rejected, see unsent.
-    if (e.button !== 0 || (today.readOnly && !unsent(row))) return;
-    drag = {
-      id: row.id,
-      from: today.tab,
-      x: e.clientX,
-      y: e.clientY,
-      dy: e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top,
-      top: 0,
-      to: shown.findIndex((r) => r.id === row.id),
-      moved: false,
-      row: e.currentTarget as HTMLElement,
-      over: null,
-      into: null,
-    };
+    if (today.readOnly && !unsent(row)) return;
+    rowDrag.start(e, { id: row.id, from: today.tab, top: 0, to: shown.findIndex((r) => r.id === row.id), over: null, into: null });
   }
-  function dragMove(e: PointerEvent) {
-    if (!drag) return;
-    if (!drag.moved && !lifted(drag.x, drag.y, e)) return;
-    // The row held takes the pointer, so it keeps the drag wherever the
-    // pointer goes.
-    if (!drag.moved) drag.row.setPointerCapture?.(e.pointerId);
-    drag.moved = true;
-    drag.x = e.clientX;
-    drag.y = e.clientY;
+  function dragMove(drag: Lifted & Hand, e: PointerEvent) {
     // Which tab and which row the pointer is over, read from where they
     // are now. Only read, never turned into a size, see CLAUDE.md.
     const at = document.elementFromPoint(e.clientX, e.clientY);
@@ -386,15 +354,11 @@
       const box = r.getBoundingClientRect();
       if (e.clientY > box.top + box.height / 2) to = i + (r.dataset.id === drag.id ? 0 : 1);
     }
-    const from = shown.findIndex((r) => r.id === drag!.id);
+    const from = shown.findIndex((r) => r.id === drag.id);
     drag.to = to > from ? to - 1 : to;
   }
-  function letGo() {
-    const d = drag;
-    drag = null;
-    if (!d?.moved || !t) return;
-    justDragged = true;
-    requestAnimationFrame(() => (justDragged = false));
+  function letGo(d: Lifted & Hand) {
+    if (!t) return;
     if (d.into) {
       void today.merge(d.into, d.id);
       return;
@@ -465,10 +429,7 @@
 
 </script>
 
-<!-- A drag is followed on the window: the row held moves in the list as
-     the others make room, which lets go of the pointer it captured, and
-     it is let go of over a tab, outside the list. -->
-<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={() => (onSlot = false)} onpointerup={letGo} onpointercancel={() => (drag = null)} />
+<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={() => (onSlot = false)} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
