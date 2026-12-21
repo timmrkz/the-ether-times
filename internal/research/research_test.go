@@ -892,9 +892,9 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 
 // Sorting new facts into the file answers only what changes, issue 188:
 // the facts that leave and the new ones that repeat another, old or new.
-// The facts that stay keep the words of their page's note, a repeat adds
-// its page to the fact it repeats and answers by it, and a repeat of a
-// fact that leaves, or a fact that leaves, is no repeat.
+// The facts that stay keep the words of their page's note, and a repeat
+// adds its page to the fact it repeats and answers by it. A file with
+// room loses nothing the model drops, issue 369.
 func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -922,19 +922,52 @@ func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(asked, "1. Devnet 3 started on Monday") || !strings.Contains(asked, "4. It holds nine EIPs") ||
-		!strings.Contains(asked, "hold 8 facts") || !strings.Contains(asked, "Drop at least 0.") {
+		!strings.Contains(asked, "hold 8 facts") || !strings.Contains(asked, "Drop exactly 0.") {
 		t.Errorf("the model was not shown the old and the new facts by id, and how many to drop: %q", asked)
 	}
 	want := fmt.Sprint([]store.Fact{
 		{ID: 1, Says: "Devnet 3 started on Monday", Page: "https://a.example", Also: []string{"https://b.example"}},
+		{ID: 2, Says: "The call was long", Page: "https://a.example", Also: []string{"https://c.example"}},
 		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example", Also: []string{"https://c.example"}},
-		{ID: 7, Says: "The call ran long", Page: "https://c.example"},
+		{ID: 5, Says: "Lunch was served", Page: "https://b.example"},
 	})
-	if fmt.Sprint(res.Facts) != want || got != (sorted{added: 2, dropped: 2}) {
-		t.Errorf("facts %v, %+v, want %s, 2 added, 2 dropped", res.Facts, got, want)
+	if fmt.Sprint(res.Facts) != want || got != (sorted{added: 2}) {
+		t.Errorf("facts %v, %+v, want %s, 2 added, none dropped", res.Facts, got, want)
 	}
 	if fmt.Sprint(answers) != "map[1:[1]]" {
 		t.Errorf("the repeat answers %v, want by the fact it repeats", answers)
+	}
+}
+
+// A second Research keeps the facts the first one noted while the file
+// has room, whatever the model drops. On 20 December 2026 the third
+// Research on Fraxtal dropped the 8 facts the second had read on
+// DefiLlama's page of the chain, so the numbers the second's drafts told
+// had no source left and were marked as made up, issue 369.
+func TestASecondRunKeepsTheFactsTheFirstNoted(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	res := store.Research{Facts: []store.Fact{
+		{ID: 24, Says: "DEX volume on Fraxtal was $18.1 million in a week", Page: "https://defillama.com/chain/Fraxtal"},
+		{ID: 25, Says: "Frax Swap volume rose 1021 % to $16.5 million", Page: "https://defillama.com/chain/Fraxtal"},
+	}}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: func(string) string {
+		return `{"core":"Fraxtal's transactions rose","background":"","drop":[24,25,26],"same":[],"sides":[],"maker":""}`
+	}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: 26, Says: "Abstract's fees rose", Page: "https://abs.example"}}, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.schemas["narrow"], `"drop":{"type":"array","minItems":0,"maxItems":0,`) {
+		t.Errorf("the model may drop facts from a file with room: %s", m.schemas["narrow"])
+	}
+	var ids []int
+	for _, f := range res.Facts {
+		ids = append(ids, f.ID)
+	}
+	if fmt.Sprint(ids) != "[24 25 26]" || got != (sorted{added: 1}) {
+		t.Errorf("the file holds facts %v, %+v, want [24 25 26], 1 added, none dropped", ids, got)
 	}
 }
 
@@ -955,7 +988,7 @@ func TestAFullFileCutsWhatAnswersNothingFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(m.schemas["narrow"], `"drop":{"type":"array","minItems":1,`) {
+	if !strings.Contains(m.schemas["narrow"], `"drop":{"type":"array","minItems":1,"maxItems":1,`) {
 		t.Errorf("the model is not held to dropping one fact: %s", m.schemas["narrow"])
 	}
 	last := full.Facts[len(full.Facts)-1].ID

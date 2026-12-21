@@ -121,13 +121,14 @@ type narrowed struct {
 
 const narrowSystem = `You keep the research file of a news story about Ethereum, for readers who do not follow Ethereum every day.
 The file has its old facts, and the last pages gave new ones, each by its id. Every fact stays in the file in its own words, unless you list its id in drop.
-The file holds at most 30 facts and 1200 words. Drop, old or new, what such a reader needs least, at least as many as you are told. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. A new fact that only repeats another fact, old or new, goes in same, with the id of the fact it repeats as as.
+The file holds at most 30 facts. Only when the file and the new facts hold more, drop exactly as many as you are told, old or new, those such a reader needs least. Otherwise drop is empty. Keep what they need most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. A new fact that only repeats another fact, old or new, goes in same, with the id of the fact it repeats as as.
 Core is the story in one sentence. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
-// narrowSchema is the answer of a sorting that has to drop at least
-// least facts to keep the file within maxFacts.
+// narrowSchema is the answer of a sorting that has to drop exactly
+// least facts to keep the file within maxFacts, and none when the file
+// has room, issue 369.
 func narrowSchema(least int) string {
-	return `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"drop":{"type":"array","minItems":` + strconv.Itoa(least) + `,"items":{"type":"integer"}},"same":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","drop","same","sides","maker"]}`
+	return `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"drop":{"type":"array","minItems":` + strconv.Itoa(least) + `,"maxItems":` + strconv.Itoa(least) + `,"items":{"type":"integer"}},"same":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","drop","same","sides","maker"]}`
 }
 
 // sorted is what a sorting did to the file: the new facts that entered
@@ -140,7 +141,10 @@ type sorted struct{ added, dropped, cut int }
 // another, and the core, the background and the sides, which it writes
 // again from all of them. It no longer writes the file's facts out again
 // each turn, about 1,000 tokens, issue 188. It is told how many facts
-// the file holds and how many it has to drop, and when it drops too few
+// the file holds and how many it has to drop, and drops no more: with
+// leave to drop what it liked, it dropped 352 facts while 392 came in on 20
+// December 2026 while the files had room, and a second Research lost
+// the numbers the first one's drafts told, issue 369. When it drops too few
 // the app cuts the newest of those that answer no question and back no
 // side first, so the facts read for a question still open stay. A fact
 // enters only from the pool, so none comes without its page. answers
@@ -167,7 +171,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	}
 	n := len(st.res.Facts) + len(pool)
 	least := max(n-maxFacts, 0)
-	fmt.Fprintf(&w, "\nThe file and the new facts hold %d facts and %d words, of at most %d and %d. Drop at least %d.\n", n, words, maxFacts, maxWords, least)
+	fmt.Fprintf(&w, "\nThe file and the new facts hold %d facts and %d words, of at most %d and %d. Drop exactly %d.\n", n, words, maxFacts, maxWords, least)
 	got, err := ask[narrowed](ctx, r.Model, stories.Ask{System: narrowSystem, User: w.String(), Schema: narrowSchema(least), MaxTokens: 1500})
 	if err != nil {
 		return sorted{}, err
@@ -177,9 +181,11 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, f := range pool {
 		isNew[f.ID] = true
 	}
+	// The answer is untrusted: past the least the file needs, a drop is
+	// left out, so a fact leaves only for room.
 	drop := map[int]bool{}
 	for _, id := range got.Drop {
-		if slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id }) {
+		if len(drop) < least && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id }) {
 			drop[id] = true
 		}
 	}
