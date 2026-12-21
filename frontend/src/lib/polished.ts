@@ -1,20 +1,18 @@
 // What a polish changed on its card, washed in the blue a sentence wears
 // where it landed, so Tim sees what it did without comparing by heart, as
-// he asked on 21 December 2026, issue 417. It stays until he changes the
-// card or leaves the story, since a polish takes seconds and he may look
-// elsewhere meanwhile, see today.polished.
+// he asked on 21 December 2026, issue 417. The Go side says which card
+// shows a polish and what it read before, DraftCard's was, so no words
+// of his are ever marked. The marks stay until he changes the card or
+// leaves the story, since a polish takes seconds and he may look
+// elsewhere meanwhile, see today.seen.
 
 import type { DraftCard } from "./api";
 import { highlighter } from "./highlight";
 
-// Words is a card as it read before its polish: the draft it stands for,
-// its headline and its blurb.
-export type Words = { at: number; headline: string; blurb: string };
-
-// before is what card c read before the polish on it, null when what it
-// shows is no polish: another card, or its Original.
-export function before(c: DraftCard, was: Words | undefined): Words | null {
-  return was && c.at === was.at && c.n === -1 ? was : null;
+// polishOf names the polish card c of story id shows, for its marks to
+// be put away once, whatever comes onto the card later.
+export function polishOf(id: string, c: DraftCard): string {
+  return JSON.stringify([id, c.at, c.headline, c.blurb]);
 }
 
 // Kept words fewer than this between two changes are marked with them,

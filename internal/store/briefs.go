@@ -173,6 +173,17 @@ type Draft struct {
 	// as he asked on 20 December 2026. On his own wording, those a polish
 	// of it states and his words before did not. Text, as Unread is.
 	Unstated string `json:"unstated,omitempty"`
+	// From is what the card read before the polish this wording is, see
+	// stories.Polish, zero for every other: so its card shows what the
+	// polish changed, and nothing reads it as words Tim wrote. Typing
+	// into the card makes the words his and leaves it empty.
+	From Words `json:"from,omitzero"`
+}
+
+// Words is a headline and a blurb, and nothing of where they came from.
+type Words struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
 }
 
 // Edit is Tim's wording on a card other than the one in hand, see
@@ -341,9 +352,11 @@ type Story struct {
 	Round  int  `json:"round,omitempty"`
 	Picked int  `json:"picked,omitempty"`
 	Mine   bool `json:"mine,omitempty"`
-	// HandEdit is the draft as Tim typed it, which the model never
-	// overwrites, and EditOf the draft of Drafts it started from, whose
-	// card it takes the place of, nil when it stands on its own.
+	// HandEdit is the draft as Tim typed it, or a polish of the card he
+	// asked for, see Draft's From. The model overwrites it only when he
+	// presses Polish, and Z brings it back. EditOf is the draft of Drafts
+	// it started from, whose card it takes the place of, nil when it
+	// stands on its own.
 	HandEdit *Draft `json:"hand_edit,omitempty"`
 	EditOf   *int   `json:"edit_of,omitempty"`
 	// Edits is Tim's wording on every other card he edited, each on the

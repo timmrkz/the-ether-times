@@ -1903,6 +1903,8 @@ try {
   await press("z");
   await press("z");
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
+  await settled();
+  expect((await polishMarks()).length === 0, "your words from before the polish are marked as if it had changed them");
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await until(() => !document.querySelector(".pane .sentence.gone"));

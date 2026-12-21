@@ -1214,6 +1214,9 @@ export interface DraftCard {
   // The numbers of the model's draft no source states, as it writes
   // them, which the card marks in red, see lib/unstated.ts.
   unstated: string[];
+  // What the card read before the polish it shows, null when its words
+  // are no polish, see lib/polished.ts.
+  was: { headline: string; blurb: string } | null;
 }
 
 // The brief as Preview shows it, see review.Preview.

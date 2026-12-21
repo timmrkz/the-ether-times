@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DraftCard } from "./api";
-import { before, changedAt } from "./polished";
+import { changedAt } from "./polished";
 
 const marked = (was: string, now: string) => changedAt(was, now).map(([s, e]) => now.slice(s, e));
 
@@ -35,17 +34,5 @@ describe("changedAt", () => {
 
   it("marks every word of a text that was empty", () => {
     expect(marked("", "One two three four.")).toEqual(["One two three four."]);
-  });
-});
-
-// Which card shows the marks: the one polished, while it shows the polish.
-describe("before", () => {
-  const card = (n: number, at: number) => ({ n, at }) as DraftCard;
-  const was = { at: 1, headline: "H", blurb: "B" };
-  it("is for the card polished alone, and not for its Original", () => {
-    expect(before(card(-1, 1), was)).toBe(was);
-    expect(before(card(1, 1), was)).toBeNull();
-    expect(before(card(-1, 0), was)).toBeNull();
-    expect(before(card(-1, 1), undefined)).toBeNull();
   });
 });

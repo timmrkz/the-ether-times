@@ -546,6 +546,9 @@ func told(t *testing.T, r *Review, brief string) string {
 		if c.Edited {
 			w += " edited"
 		}
+		if c.Was != nil {
+			w += " from " + c.Was.Headline
+		}
 		if c.Picked {
 			w += " picked"
 		}
@@ -592,7 +595,7 @@ func his(t *testing.T, r *Review, brief string, at int) *store.Draft {
 	return b.Stories[0].On(at)
 }
 
-var polish = store.Draft{Headline: "Polished", Blurb: "His own words, as one."}
+var polish = store.Draft{Headline: "Polished", Blurb: "His own words, as one.", From: store.Words{Headline: "Before", Blurb: "His own words. As two."}}
 
 // A polish takes the place of the words of the card it was made from, and
 // all four cards stay, as Tim asked on 21 December 2026, issue 417: two
@@ -606,9 +609,9 @@ func TestAPolishTakesThePlaceOfItsCardAlone(t *testing.T) {
 		before, now string
 		in          string
 	}{
-		{"his own words", -1, "0:0:One, -1:1:My second edited picked, -1:2:My third edited, 3:3:Four", "0:0:One, -1:1:Polished edited picked, -1:2:My third edited, 3:3:Four", "My second"},
-		{"a draft of the model's", 3, "0:0:One, -1:1:My second edited, -1:2:My third edited, 3:3:Four picked", "0:0:One, -1:1:My second edited, -1:2:My third edited, -1:3:Polished edited picked", "Four"},
-		{"the original under his words", 1, "0:0:One, 1:1:Two edited picked, -1:2:My third edited, 3:3:Four", "0:0:One, -1:1:Polished edited picked, -1:2:My third edited, 3:3:Four", "Two"},
+		{"his own words", -1, "0:0:One, -1:1:My second edited picked, -1:2:My third edited, 3:3:Four", "0:0:One, -1:1:Polished edited from Before picked, -1:2:My third edited, 3:3:Four", "My second"},
+		{"a draft of the model's", 3, "0:0:One, -1:1:My second edited, -1:2:My third edited, 3:3:Four picked", "0:0:One, -1:1:My second edited, -1:2:My third edited, -1:3:Polished edited from Before picked", "Four"},
+		{"the original under his words", 1, "0:0:One, 1:1:Two edited picked, -1:2:My third edited, 3:3:Four", "0:0:One, -1:1:Polished edited from Before picked, -1:2:My third edited, 3:3:Four", "Two"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -665,8 +668,8 @@ func TestAPolishLeavesACardPickedMeanwhile(t *testing.T) {
 		n, at    int
 		in, want string
 	}{
-		{0, 0, "One", "0:0:One picked, -1:1:Polished edited, -1:2:My third edited, 3:3:Four"},
-		{-1, 2, "My third", "0:0:One, -1:1:Polished edited, -1:2:My third edited picked, 3:3:Four"},
+		{0, 0, "One", "0:0:One picked, -1:1:Polished edited from Before, -1:2:My third edited, 3:3:Four"},
+		{-1, 2, "My third", "0:0:One, -1:1:Polished edited from Before, -1:2:My third edited picked, 3:3:Four"},
 	} {
 		r, brief := fourDrafts(t)
 		p := stories.Polished{At: 1, His: his(t, r, brief, 1), Draft: polish}
@@ -731,8 +734,71 @@ func TestAPolishFindsItsCardOnANewRound(t *testing.T) {
 	if err := r.Polished(brief, "a", p); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := told(t, r, brief), "4:4:New, -1:5:Polished edited picked, -1:6:My third edited"; got != want {
+	if got, want := told(t, r, brief), "4:4:New, -1:5:Polished edited from Before picked, -1:6:My third edited"; got != want {
 		t.Errorf("cards %s, want %s", got, want)
+	}
+}
+
+// Only a card that shows a polish says what it read before, so no words
+// of Tim's own are marked as the polish's: not his wording from before
+// two polishes, not what he types into one, and a second card's polish
+// leaves the first's as it is.
+func TestOnlyAPolishSaysWhatItsCardReadBefore(t *testing.T) {
+	t.Parallel()
+	r, brief := fourDrafts(t)
+	step := func(what, want string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if got := told(t, r, brief); got != want {
+			t.Fatalf("%s, cards %s, want %s", what, got, want)
+		}
+	}
+	back := func() error { _, err := r.Undo(brief); return err }
+	step("polished", "0:0:One, -1:1:Polished edited from Before picked, -1:2:My third edited, 3:3:Four",
+		r.Polished(brief, "a", stories.Polished{At: 1, His: his(t, r, brief, 1), Draft: polish}))
+	step("another card polished", "0:0:One, -1:1:Polished edited from Before picked, -1:2:Polished edited from Before, 3:3:Four",
+		r.Polished(brief, "a", stories.Polished{At: 2, His: his(t, r, brief, 2), Draft: polish}))
+	step("typed into", "0:0:One, -1:1:Typed edited picked, -1:2:Polished edited from Before, 3:3:Four",
+		errors.Join(r.Edit(brief, "a", "Typed", "His."), r.EditDone(brief, "a")))
+	step("undone once", "0:0:One, -1:1:Polished edited from Before picked, -1:2:Polished edited from Before, 3:3:Four", back())
+	step("undone twice", "0:0:One, -1:1:Polished edited from Before picked, -1:2:My third edited, 3:3:Four", back())
+	step("undone to his words", "0:0:One, -1:1:My second edited picked, -1:2:My third edited, 3:3:Four", back())
+}
+
+// A polish landing ends the work on its story, as drafts landing do.
+func TestAPolishLandingEndsTheWork(t *testing.T) {
+	t.Parallel()
+	r, brief := fourDrafts(t)
+	if _, err := r.Work(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	works := func() bool {
+		b, err := r.Store.Brief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Stories[0].Began > b.Stories[0].Landed
+	}
+	if !works() {
+		t.Fatal("pressed, the story is not worked on")
+	}
+	if err := r.Polished(brief, "a", stories.Polished{At: 1, His: his(t, r, brief, 1), Draft: polish}); err != nil {
+		t.Fatal(err)
+	}
+	if works() {
+		t.Error("the polish landed and the story is still worked on")
+	}
+}
+
+// A polish of Tim's words on a card of their own marks the number it made
+// up, as one on a draft's card does.
+func TestAPolishOnACardOfItsOwnMarksItsNumber(t *testing.T) {
+	t.Parallel()
+	c := Cards(&store.Story{Mine: true, HandEdit: &store.Draft{Headline: "Polished", Blurb: "Up from 400k.", Unstated: "400k"}})
+	if len(c) != 1 || !slices.Equal(c[0].Unstated, []string{"400k"}) {
+		t.Errorf("cards %+v, want one marking 400k", c)
 	}
 }
 

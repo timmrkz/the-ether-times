@@ -294,6 +294,7 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (Polished, Result
 	if got.Unstated = s.MarksOn(*got, round); got.Unstated != "" {
 		r.Made++
 	}
+	got.From = store.Words{Headline: mine.Headline, Blurb: mine.Blurb}
 	p.Draft = *got
 	return p, r, nil
 }

@@ -2,9 +2,9 @@
 // them, on the today event and in the answer to every act, the story
 // open in the pane, see lib/today.ts.
 
-import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
+import { api, errorText, onDrafting, onPreview, onResearch, onToday, type DraftCard, type Researching, type StoryView, type Today } from "./api";
 import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, storyKey, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
-import type { Words } from "./polished";
+import { polishOf } from "./polished";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -40,10 +40,8 @@ class TodayState {
   // drafted is how far each Draft running has come, from 0 to 1, by
   // story, see draftDone.
   drafted = $state<Record<string, number>>({});
-  // What the card polished read before, by story, so it shows what the
-  // polish changed, see lib/polished.ts, until Tim changes the card or
-  // leaves the story, see Drafts.svelte.
-  polished = $state<Record<string, Words>>({});
+  // The polishes whose marks were put away, see seen.
+  private away = $state<string[]>([]);
   // The stories Research was pressed for, the same way.
   pressed = $state<string[]>([]);
   // What the window heard of the research running, a story taken into
@@ -412,8 +410,8 @@ class TodayState {
   // told by the Go side before the drafts land, so the list as it stood
   // is kept from the press: J and K go on from its place, see stepTo.
   // With polish it polishes the card picked instead, on the same button
-  // and rule, see api.polish, was the card as it read at the press.
-  async redraft(id: string, asked: string, polish = false, was: Words | null = null) {
+  // and rule, see api.polish.
+  async redraft(id: string, asked: string, polish = false) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
@@ -421,7 +419,6 @@ class TodayState {
     try {
       await this.notes;
       const t = polish ? await api.polish(id) : await api.redraft(id, asked);
-      if (polish && was) this.polished = { ...this.polished, [id]: was };
       this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -434,12 +431,14 @@ class TodayState {
     }
   }
 
-  // seen takes the marks of what a polish changed off story id.
-  seen(id: string) {
-    if (!this.polished[id]) return;
-    const left = { ...this.polished };
-    delete left[id];
-    this.polished = left;
+  // seen puts away the marks of what the polish on card c of story id
+  // changed, once Tim changes the card or leaves the story, and before is
+  // what the card read before that polish while they show, or null.
+  seen(id: string, c: DraftCard | undefined) {
+    if (c && this.before(id, c)) this.away = [...this.away, polishOf(id, c)];
+  }
+  before(id: string, c: DraftCard): DraftCard["was"] {
+    return c.was && !this.away.includes(polishOf(id, c)) ? c.was : null;
   }
 
   // draftDone is how far the Draft of story has come, -1, the rule's

@@ -405,7 +405,7 @@ function findStart() {
 // Today, the way internal/review tells it: stories in the brief, queued
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
-type StubDraft = { headline: string; blurb: string; asked: string; unstated?: string[] };
+type StubDraft = { headline: string; blurb: string; asked: string; unstated?: string[]; was?: { headline: string; blurb: string } };
 type StubStory = {
   id: string;
   headline: string;
@@ -599,12 +599,12 @@ function stubItems(s: StubStory) {
 function stubCards(s: StubStory) {
   const cards = [];
   const at = s.own && s.ownOf !== undefined && s.ownOf < s.drafts.length ? s.ownOf : -1;
-  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, unstated: [], seconds: stubWords(s.own), picked: s.mine });
+  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, unstated: [], was: s.own.was ?? null, seconds: stubWords(s.own), picked: s.mine });
   s.drafts.forEach((d, n) => {
     if (s.own && n === at && (s.mine || s.picked !== n)) {
-      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, unstated: d.unstated ?? [], seconds: stubWords(s.own), picked: s.mine });
+      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, unstated: d.unstated ?? [], was: s.own.was ?? null, seconds: stubWords(s.own), picked: s.mine });
     } else {
-      cards.push({ n, at: n, edited: n === at, ...d, unstated: d.unstated ?? [], seconds: stubWords(d), picked: !s.mine && s.picked === n });
+      cards.push({ n, at: n, edited: n === at, ...d, unstated: d.unstated ?? [], was: null, seconds: stubWords(d), picked: !s.mine && s.picked === n });
     }
   });
   return cards;
@@ -1076,7 +1076,7 @@ const Answers = {
           const from = st.mine && st.own ? st.own : st.drafts[st.picked];
           if (!from) return;
           if (!st.mine) st.ownOf = st.picked;
-          st.own = { headline: from.headline, blurb: stubPolish(from.blurb), asked: "" };
+          st.own = { headline: from.headline, blurb: stubPolish(from.blurb), asked: "", was: { headline: from.headline, blurb: from.blurb } };
           st.mine = true;
         });
       case "Research":

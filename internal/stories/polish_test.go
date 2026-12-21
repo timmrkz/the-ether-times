@@ -120,6 +120,9 @@ func TestDraftPolishesYourOwnWording(t *testing.T) {
 	if got.At != 2 || got.His == nil || *got.His != mineTaken || !strings.HasPrefix(got.Draft.Blurb, "The Ethereum Foundation supports") {
 		t.Errorf("the polish is %+v, want the model's words for his card on the third draft", got)
 	}
+	if got.Draft.From != (store.Words{Headline: mineTaken.Headline, Blurb: mineTaken.Blurb}) {
+		t.Errorf("the polish says it is from %+v, want his words before", got.Draft.From)
+	}
 	if now, _ := st.Brief(id); !reflect.DeepEqual(now.Stories, was.Stories) {
 		t.Errorf("the polish changed the story before it was put on its card:\n%+v\nwas\n%+v", now.Stories, was.Stories)
 	}

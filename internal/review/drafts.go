@@ -447,6 +447,10 @@ type Card struct {
 	// store.Story.MarksOn, and so do those a polish of his words made
 	// up. A card of his words alone has only the last.
 	Unstated []string `json:"unstated"`
+	// Was is what the card read before the polish it shows, so it marks
+	// what the polish changed, nil for words that are no polish, see
+	// store.Draft's From.
+	Was *store.Words `json:"was"`
 }
 
 // noRound is the round of no draft: his words on a card of their own keep
@@ -489,19 +493,28 @@ func Cards(s *store.Story) []Card {
 	}
 	for _, w := range his {
 		if !slices.Contains(shown, w.of) {
-			out = append(out, Card{N: -1, At: -2 - w.of, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Unstated: lines(s.MarksOn(w.d, noRound))})
+			out = append(out, Card{N: -1, At: -2 - w.of, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Unstated: lines(s.MarksOn(w.d, noRound)), Was: was(w.d)})
 		}
 	}
 	for _, i := range shown {
 		d := s.Drafts[i]
 		w := on(i)
 		if w != nil && (!w.hand || s.Mine || s.Picked != i) {
-			out = append(out, Card{N: -1, At: i, Edited: true, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(w.d, d.Round))})
+			out = append(out, Card{N: -1, At: i, Edited: true, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(w.d, d.Round)), Was: was(w.d)})
 			continue
 		}
 		out = append(out, Card{N: i, At: i, Edited: w != nil, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked, Unstated: lines(d.Unstated)})
 	}
 	return out
+}
+
+// was is what a card of the wording d read before its polish, nil when d
+// is none.
+func was(d store.Draft) *store.Words {
+	if d.From == (store.Words{}) {
+		return nil
+	}
+	return &d.From
 }
 
 // lines is text cut at its line breaks, never nil, so the card always

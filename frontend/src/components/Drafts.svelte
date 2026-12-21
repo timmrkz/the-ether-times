@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, taken, without } from "../lib/brief";
-  import { before, polished, type Words } from "../lib/polished";
+  import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
@@ -79,7 +79,7 @@
   let saved: Promise<unknown> = Promise.resolve();
   function changed() {
     grip = null;
-    today.seen(id);
+    today.seen(id, cards.find((c) => c.at === typed));
     if (blurb) mark(blurb, tags.kept, out);
     if (pop?.tag) pop = null;
     listAtCaret();
@@ -148,14 +148,6 @@
   // E does.
   export function edit() {
     caretAtEnd(headline);
-  }
-
-  // reads is the picked card as it reads now, for Polish to show what it
-  // changed, null with no card picked.
-  export function reads(): Words | null {
-    const c = cards.find((c) => c.at === typed);
-    const b = blurbNow();
-    return c && b !== null ? { at: c.at, headline: headline?.textContent ?? c.headline, blurb: b } : null;
   }
 
   // A card not picked is picked by a click or by Enter and the space bar
@@ -394,6 +386,13 @@
     }
   }
 
+  // The cards as they last stood, since the pane has none left by the
+  // time it goes, whose polishes Tim has then seen.
+  let last: DraftCard[] = [];
+  $effect(() => {
+    if (cards.length > 0) last = cards;
+  });
+
   // Escape calls a drag off with nothing changed, before Today reads the
   // key, which would close the story.
   onMount(() => {
@@ -407,7 +406,7 @@
     window.addEventListener("keydown", off, true);
     return () => {
       window.removeEventListener("keydown", off, true);
-      today.seen(id);
+      for (const c of last) today.seen(id, c);
     };
   });
 
@@ -561,7 +560,7 @@
     await rewrite(c, b);
   }
   async function rewrite(c: DraftCard, b: string) {
-    today.seen(id);
+    today.seen(id, c);
     if (saving) clearTimeout(saving);
     saving = null;
     editing = null;
@@ -631,7 +630,7 @@
   function keep(b: string): boolean {
     const c = cards.find((c) => c.at === typed);
     if (!c) return false;
-    today.seen(id);
+    today.seen(id, c);
     const typing = document.activeElement === blurb;
     if (saving) clearTimeout(saving);
     saving = null;
@@ -721,7 +720,7 @@
 >
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
-    {@const was = before(c, today.polished[id])}
+    {@const was = today.before(id, c)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="card"
