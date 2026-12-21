@@ -107,6 +107,7 @@ type pull struct {
 type asset struct {
 	id      int64
 	name    string
+	size    int64
 	created time.Time
 	updated time.Time
 }
@@ -483,6 +484,7 @@ type devRelease struct {
 type devAsset struct {
 	ID      int64     `json:"id"`
 	Name    string    `json:"name"`
+	Size    int64     `json:"size"`
 	Created time.Time `json:"created_at"`
 	Updated time.Time `json:"updated_at"`
 }
@@ -552,7 +554,7 @@ func (g *restGitHub) assets() ([]asset, error) {
 	}
 	all := make([]asset, 0, len(r.Assets))
 	for _, a := range r.Assets {
-		all = append(all, asset{id: a.ID, name: a.Name, created: a.Created, updated: a.Updated})
+		all = append(all, asset{id: a.ID, name: a.Name, size: a.Size, created: a.Created, updated: a.Updated})
 	}
 	return all, nil
 }
@@ -600,6 +602,9 @@ func (g *restGitHub) upload(name string, data []byte) error {
 // side, so another publish may upload the same file at the same moment:
 // GitHub refuses the second upload of a name, and the file there is the
 // same file, so neither is taken away and the refusal is no failure.
+// Only when the two were packed by different zstd packages is it another
+// size than data. The parts then name a size the release does not have,
+// and an app without the file downloads the build's packed zip instead.
 func (g *restGitHub) uploadNew(name string, data []byte) error {
 	err := g.put(name, data, false)
 	if err == nil {
