@@ -73,8 +73,10 @@ var llama = site{
 	Name:    "DefiLlama",
 	Section: "defi",
 	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026. 2: the
-	// options venues, the same day.
-	version: 2,
+	// options venues, the same day. 3: what each protocol holds on
+	// Ethereum, 21 December 2026, which the kept list of every protocol
+	// did not hold before.
+	version: 3,
 	kept: map[string]keep{
 		llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut},
 		llamaChains: {most: llamaChainsMost, cut: llamaChainsCut},
@@ -104,6 +106,8 @@ var llama = site{
 			board: func(t string) string { return "llama-dexs:" + t }},
 		"options-list": {address: fixedAddress(llamaOptionsOverview), with: fixedAddress(llamaChains), pair: llamaOptions,
 			board: func(string) string { return "llama-options" }, bar: llamaOptionsBar},
+		"tvl-list": {address: fixedAddress(llamaTagged), boards: llamaTVLs,
+			board: func(string) string { return "llama-tvl" }},
 		"stablecoin-list": {address: fixedAddress(llamaStableList), boards: llamaStablecoins,
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
@@ -118,6 +122,7 @@ var llama = site{
 		{Kind: "stablecoins", Name: "Stablecoins on Ethereum"},
 		{Kind: "fees", Name: "Fees paid on Ethereum"},
 		{Kind: "dexs", Name: "DEX volume on Ethereum"},
+		{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"},
 		{Kind: "fees-list", Name: "Fees on Ethereum by protocol"},
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
 		{Kind: "dexs-kinds", Name: "DEX volume on Ethereum by kind of DEX"},
@@ -126,7 +131,7 @@ var llama = site{
 	},
 	// DefiLlama has no index of its own parts. These are the sections of
 	// its site no kind of place reads yet, as its menu names them.
-	unread: []string{"TVL by protocol", "Yields", "Lending and borrowing", "Perps", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
+	unread: []string{"Yields", "Lending and borrowing", "Perps", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
 	index: []index{
 		{address: llamaFeesOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-fees", true) }},
 		{address: llamaDexsOverview, with: llamaTagged, pair: llamaDexPlaces,
@@ -344,8 +349,22 @@ type tagged struct {
 }
 
 type taggedProtocol struct {
-	Name string   `json:"name"`
-	Tags []string `json:"tags,omitempty"`
+	Name     string   `json:"name"`
+	Tags     []string `json:"tags,omitempty"`
+	Category string   `json:"category,omitempty"`
+	// Chains is what the protocol holds on Ethereum, now, a week and a
+	// month before, which llamaTVLs reads.
+	Chains struct {
+		Ethereum *locked `json:"Ethereum,omitempty"`
+	} `json:"chainTvls,omitzero"`
+}
+
+// locked is what a protocol holds on one chain, in dollars, now, a week
+// and a month before, as DefiLlama's list of every protocol gives it.
+type locked struct {
+	Now   *float64 `json:"tvl"`
+	Week  *float64 `json:"tvlPrevWeek"`
+	Month *float64 `json:"tvlPrevMonth"`
 }
 
 func readTagged(doc []byte) (tagged, error) {
@@ -360,23 +379,66 @@ func readTagged(doc []byte) (tagged, error) {
 }
 
 // llamaTaggedCut is what the reader keeps of DefiLlama's list of every
-// protocol: the protocols with a tag, by their name and tags, about 120
-// KB of the 7 MB, which llamaTags reads as it reads the whole.
+// protocol: the protocols with a tag, by their name and tags, and those
+// that hold tvlLeast or more on Ethereum, by their name, category and
+// what they hold there, about 200 KB of the 7 MB, which llamaTags and
+// llamaTVLs read as they read the whole.
 func llamaTaggedCut(doc []byte) ([]byte, error) {
 	v, err := readTagged(doc)
 	if err != nil {
 		return nil, err
 	}
 	out := tagged{Protocols: []taggedProtocol{}}
+	tags := 0
 	for _, p := range v.Protocols {
+		if e := p.Chains.Ethereum; e == nil || e.Now == nil || *e.Now < tvlLeast || p.Category == "CEX" {
+			p.Chains.Ethereum, p.Category = nil, ""
+		}
 		if len(p.Tags) > 0 {
+			tags++
+		}
+		if len(p.Tags) > 0 || p.Chains.Ethereum != nil {
 			out.Protocols = append(out.Protocols, p)
 		}
 	}
-	if len(out.Protocols) == 0 {
+	if tags == 0 {
 		return nil, errors.New("it tags no protocol")
 	}
 	return json.Marshal(out)
+}
+
+// tvlLeast is the least a protocol holds on Ethereum for the reader to
+// keep it for llamaTVLs, the least a level is told at, see least: 388
+// protocols of 9,137 on 21 December 2026.
+const tvlLeast = 1_000_000
+
+// llamaTVLPage is DefiLlama's page of Ethereum, which lists every
+// protocol by what it holds there.
+const llamaTVLPage = "https://defillama.com/chain/ethereum"
+
+// llamaTVLs is the board of the protocols by what they hold on Ethereum,
+// from DefiLlama's list of every protocol, tagged: now against a week and
+// a month before. An exchange's own wallets are no protocol on chain, and
+// DefiLlama's page of Ethereum leaves them out too. A protocol's own page
+// counts every chain it runs on, so a finding links to Ethereum's.
+func llamaTVLs(doc []byte) ([]board, error) {
+	v, err := readTagged(doc)
+	if err != nil {
+		return nil, err
+	}
+	var rows []row
+	for _, p := range v.Protocols {
+		e := p.Chains.Ethereum
+		if e == nil || e.Now == nil || p.Category == "CEX" {
+			continue
+		}
+		rows = append(rows, row{Name: p.Name, Group: p.Category, Month: *e.Now, MonthBefore: or0(e.Month), Week: *e.Now, WeekBefore: or0(e.Week)})
+	}
+	rows, err = checkedRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return []board{{Key: "llama-tvl", Name: "value locked on Ethereum", Of: "protocols", Page: llamaTVLPage, Unit: USD, Rows: rows}}, nil
 }
 
 // llamaTags reads DefiLlama's list of every protocol, /lite/protocols2,

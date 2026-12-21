@@ -360,6 +360,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		mu.Unlock()
 		return body, nil
 	}
+	if m.Version < st.version {
+		// A map of an older version kept its large answers cut to what
+		// that version read, so they are asked again.
+		m.Kept = nil
+	}
 	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
