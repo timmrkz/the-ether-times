@@ -149,13 +149,48 @@ type rules struct {
 	// quarter, its move from the last day of the one before, as Tim
 	// asked of prices on 18 December 2026, spans "to a quarter".
 	calendar bool
+	// from is the least number a move may start from, so a series that
+	// was near nothing does not rise by millions of percent. 0 for any.
+	from float64
+}
+
+// moves says the rules r measure a move of v over days ending on i:
+// they have a span to measure it over, and it starts from at least
+// r.from.
+func (r rules) moves(v []float64, i, days int) bool {
+	_, ok := r.change(v, i, days)
+	return len(r.spans) > 0 && ok
+}
+
+// history is the fewest of a series' own moves a move is held against
+// by the rules r: a year's, or with r.from as few as historyLeast, since
+// a series that sat under r.from for months has no moves in them.
+func (r rules) history() int {
+	if r.from > 0 {
+		return historyLeast
+	}
+	return year
+}
+
+// change is change by the rules r: none from a number under r.from,
+// neither a move nor a move of the history it is held against.
+func (r rules) change(v []float64, i, days int) (float64, bool) {
+	if i-days >= 0 && v[i-days] < r.from {
+		return 0, false
+	}
+	return change(v, i, days)
 }
 
 // dashboard is how the rules read a dashboard's numbers, and prices how
 // they read an asset's daily closes on an exchange, see the decision
 // record 2026-12-18-prices-read-from-exchanges.md.
+//
+// levels is how they read a chart whose moves say nothing, only where
+// its number stands, a record, a round number or a year's high or low:
+// with no span, no move is measured.
 var (
 	dashboard = rules{spans: []int{7, 30}}
+	levels    = rules{}
 	prices    = rules{spans: []int{1, 7, 30}, apart: true, settled: true, unweighed: true, everySpan: true, calendar: true}
 )
 
@@ -300,20 +335,20 @@ func move(v []float64, i int, r rules) (Finding, bool) {
 
 // moveOver is move over the span of days alone.
 func moveOver(v []float64, i, days int, r rules) (Finding, bool) {
-	c, ok := change(v, i, days)
+	c, ok := r.change(v, i, days)
 	if !ok || math.Abs(c) < leastMove {
 		return Finding{}, false
 	}
 	var past []float64
 	for j := max(i-moveBack, days); j < i; j++ {
-		if p, ok := change(v, j, days); ok {
+		if p, ok := r.change(v, j, days); ok {
 			if r.apart && (p > 0) != (c > 0) {
 				p = 0
 			}
 			past = append(past, math.Abs(p))
 		}
 	}
-	if len(past) < year {
+	if len(past) < r.history() {
 		return Finding{}, false
 	}
 	slices.Sort(past)
@@ -547,7 +582,7 @@ func (f Finding) stands(floor float64) float64 {
 		// its days before, not only the months or quarters, so it is
 		// as rare as a rolling move would be.
 		moved = min(math.Abs(f.Change), 1)
-		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
+		n, of := times(v, i, f.Days, f.Change, f.rules)
 		if of < historyLeast {
 			// Too young to say how rare: the move alone counts.
 			return moved
@@ -578,20 +613,22 @@ func weigh(x, floor float64) float64 {
 
 // times is how many times a move over days as large as change came in
 // the days of v before i's own span, up to moveBack of them, and in how
-// many days. With apart, only a move the same way as change counts. A move is counted once, however many days it stayed as
-// large, so a step seen once a year counts once a year, and the days of
-// the move at i are none of its past, so a move stands the same on
-// whichever day of its span it is read.
-func times(v []float64, i, days int, c float64, apart bool) (n, of int) {
+// many days, by the rules r. With r.apart, only a move the same way as
+// change counts, and none starts under r.from. A move is counted once,
+// however many days it stayed as large, so a step seen once a year
+// counts once a year, and the days of the move at i are none of its
+// past, so a move stands the same on whichever day of its span it is
+// read.
+func times(v []float64, i, days int, c float64, r rules) (n, of int) {
 	was := false
 	for j := max(i-moveBack, days); j <= i-days; j++ {
-		p, ok := change(v, j, days)
+		p, ok := r.change(v, j, days)
 		if !ok {
 			was = false
 			continue
 		}
 		of++
-		large := math.Abs(p) >= math.Abs(c) && (!apart || (p > 0) == (c > 0))
+		large := math.Abs(p) >= math.Abs(c) && (!r.apart || (p > 0) == (c > 0))
 		if large && !was {
 			n++
 		}
@@ -676,7 +713,7 @@ func (f Finding) text(name string) string {
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
 	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
 	if f.Rule == RuleMove || f.Rule == RuleWeek || calendar {
-		n, of := times(v, i, f.Days, f.Change, f.rules.apart)
+		n, of := times(v, i, f.Days, f.Change, f.rules)
 		what := "move"
 		switch {
 		case f.rules.apart && f.Up:
@@ -752,6 +789,17 @@ func amount(x float64, unit string) string {
 		return num.Figures(x) + " GB"
 	case MGas:
 		return num.Figures(x) + " Mgas/s"
+	case ETH:
+		if math.Abs(x) >= 999.5 {
+			return num.Words(x) + " ETH"
+		}
+		if x > 0 && x < 0.01 {
+			// Two figures, 0.0043 ETH, so a quiet week never reads 0.
+			return strconv.FormatFloat(x, 'f', 1-int(math.Floor(math.Log10(x))), 64) + " ETH"
+		}
+		return num.Figures(x) + " ETH"
+	case Percent:
+		return num.Figures(x) + " %"
 	}
 	sign := ""
 	if unit == USD {

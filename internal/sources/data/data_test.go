@@ -46,6 +46,10 @@ var recorded = map[string]string{
 	ethproofsFortnight: "ethproofs-fortnight.json",
 	// Recorded on 15 December 2026, at 21:40 UTC.
 	validatorqueueData: "validatorqueue.html",
+	// Every day of every blob together, recorded on 21 December 2026 and
+	// cut to the days from 13 March 2024 to 17 December, the newest of
+	// the other answers.
+	blobscanDays: "blobscan-days.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",
@@ -422,7 +426,7 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 		least  map[string]int
 		unread []string
 	}{
-		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5, "da_blob_count": 3, "da_data_posted": 4},
+		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5, "da_blob_count": 2, "da_data_posted": 4},
 			[]string{"Onchain Profit", "Apps: "}},
 		{ethbeat, map[string]int{"project-tvs": 60, "project-activity": 60, "projects": 2, "tvs": 1}, []string{"List DeFi protocols", "List interop data per chain"}},
 	} {
@@ -461,15 +465,24 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 		}
 	}
 	// Ethereum shows no rent it paid to itself. Every metric of data
-	// availability is read, on Ethereum's blobs by Ethereum's name.
+	// availability is read, on Ethereum's blobs by Ethereum's name, but
+	// for the blobs and their fees, which Blobscan tells a day at a time.
 	got, err := growthepieMap(fixture(t, growthepieMaster))
 	if err != nil || slices.ContainsFunc(got.places, func(p store.Place) bool { return p.Key() == "rent_paid/ethereum" }) {
 		t.Errorf("growthepie's map %v, %v", got.places, err)
 	}
 	if !slices.ContainsFunc(got.places, func(p store.Place) bool {
-		return p.Key() == "da_blob_count/da_ethereum_blobs" && p.Name == "Ethereum"
+		return p.Key() == "da_data_posted/da_ethereum_blobs" && p.Name == "Ethereum"
 	}) {
 		t.Errorf("growthepie's map has no place for Ethereum's blobs: %v", got.places)
+	}
+	for _, key := range []string{"da_blob_count/da_ethereum_blobs", "da_fees_paid/da_ethereum_blobs"} {
+		if slices.ContainsFunc(got.places, func(p store.Place) bool { return p.Key() == key }) {
+			t.Errorf("growthepie's map has %s, which Blobscan tells", key)
+		}
+	}
+	if !slices.ContainsFunc(got.places, func(p store.Place) bool { return p.Key() == "da_blob_count/da_celestia" }) {
+		t.Errorf("growthepie's map has no blobs of Celestia: %v", got.places)
 	}
 	for _, u := range got.unread {
 		if strings.HasPrefix(u, "Data availability: ") {

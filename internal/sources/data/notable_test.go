@@ -215,6 +215,11 @@ func FuzzParse(f *testing.F) {
 		f.Add(i, []byte(`<script>const historical_data = [{"date": "2026-01-01", "entry_queue": 5, "exit_queue": null, "staked_amount": 3e7}];</script>`))
 	}
 	f.Add(0, []byte(`[{"date":1506470400,"tvl":1e308},{"date":"1506556800","tvl":5}]`))
+	// Blobscan's answer is cut far before its end, so each chart is also
+	// given a whole one.
+	for i := range charts {
+		f.Add(i, []byte(`{"data":{"granularity":"day","timestamps":["2026-12-20T00:00:00Z","2026-12-19T00:00:00Z"],"series":[{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[3,null],"totalBlobBaseFee":["18792769068466176","1"],"blobSpaceTargetUtilization":[0.36,0.5]}}]}}`))
+	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		k := charts[uint(which)%uint(len(charts))]
 		points, err := k.parse(doc)
@@ -231,7 +236,7 @@ func FuzzParse(f *testing.F) {
 				t.Fatalf("value %v", v)
 			}
 		}
-		if f, ok := Notable(ser, firstDay); ok {
+		if f, ok := notable(ser, firstDay, k.chartRules()); ok {
 			it := f.Item(s)
 			if it.Title == "" || it.Series == nil || len(it.Series.Values) > Kept {
 				t.Fatalf("item %+v", it)

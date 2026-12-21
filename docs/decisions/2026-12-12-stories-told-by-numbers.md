@@ -830,3 +830,33 @@ fell and grew.
   protocols listed from 7 to 21 December 2026, two pass, Obex with $229
   million and Native's bridge with $12.5 million. A day of listing is
   DefiLlama's, not the protocol's: Obex ran from March.
+
+## Later: blobs
+
+- On 21 December 2026 the user asked for the blobs as a measure of what
+  Ethereum is asked to do: how many are posted, the ETH their fees burn,
+  how much of the room for them is used, and whether they go over it.
+- Blobscan, which indexes every blob, answers all of it with no key, in
+  one answer of every day since blobs began on 13 March 2024, about 70
+  KB. Its three places, the blobs of a week, the ETH blob fees burned in
+  a week, and the share of the target used as a week's average, are
+  visited on every walk and read that answer once. A finding links its
+  statistics page.
+- growthepie's blobs and fees of Ethereum are left to Blobscan, so the
+  same week is never two stories, `growthepieByBlobscan`. Its data, its
+  fees per MB and its chains posting stay.
+- A kind of place may be read by rules of its own, `kind.rules`. The
+  ETH burned sat near a billionth of an ETH for months, so any week
+  after was a rise of billions of percent: a move of it starts from
+  half an ETH a week, `rules.from`, and its history counts only the
+  moves from as much, at least 90 days of them. The share of the target
+  halves the day a fork raises the target, so it is read by `levels`,
+  only where it stands: a record, a round number, a year's high or low.
+  A week over 100 % after a year under it is its highest in a year.
+- Over the 641 days the rules can read, the blobs tell 21 findings, the
+  ETH burned 8, the rise to 10.9 ETH a week by 5 December 2026 among
+  them, and the share of the target 3.
+- Blobscan serves the blobs of each rollup by the day for 180 days at
+  most, too short for the rules of a chart, and the days of six rollups
+  end weeks before 20 December 2026 with no word of why, which a list
+  would tell as a rollup that stopped. They are named unread for now.

@@ -1,5 +1,5 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
-// growthepie, ETHBEAT, Ethproofs and validatorqueue.com, Derive's
+// growthepie, ETHBEAT, Ethproofs, validatorqueue.com and Blobscan, Derive's
 // options through DefiLlama, the prices of Ethereum's assets on Coinbase,
 // Kraken and Binance, and the gaps between them, each through what it serves
 // anyone with no key, and gives
@@ -82,6 +82,11 @@ const (
 	// the hundredth of a cent, $1.0078, so a close a fraction of a cent
 	// off never reads $1.01 or $1.00.
 	PricePeg = "price-peg"
+	// ETH is an amount of ether, said to three figures, 0.43 ETH, since
+	// a week of blob fees can be a fraction of one.
+	ETH = "eth"
+	// Percent is a share in percent, 36 for 36 %.
+	Percent = "percent"
 )
 
 // A kind of place is how a place of it is read: the address of its
@@ -114,6 +119,17 @@ type kind struct {
 	// week would be told again on every day of a surge. 0 leaves it to
 	// the rules and moveLeast.
 	bar float64
+	// rules is how the rules read a chart of this kind, dashboard when
+	// nil.
+	rules *rules
+}
+
+// chartRules is how the rules read a chart of the kind.
+func (k kind) chartRules() rules {
+	if k.rules != nil {
+		return *k.rules
+	}
+	return dashboard
 }
 
 // chart says the kind is a chart.
@@ -198,7 +214,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, derive, coinbase, kraken, binance, venues}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, derive, coinbase, kraken, binance, venues}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -742,16 +758,17 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		}
 	}
 	whole := s.series(points)
+	r := k.chartRules()
 	// The move of its last week, which the walk brings when nothing it
 	// visited stands out, see RuleWeek.
 	var mv *mover
 	floor := s.floor()
-	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 {
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 && r.moves(f.Series.Values, f.At, f.Days) {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
 		}}
 	}
-	f, ok := Notable(whole, from)
+	f, ok := notable(whole, from, r)
 	if !ok || f.Series.Values[f.At] < floor || f.stands(floor) < k.bar {
 		return nil, mv, nil
 	}

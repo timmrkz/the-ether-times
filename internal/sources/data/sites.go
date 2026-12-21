@@ -118,6 +118,12 @@ var growthepieLayers = map[string]string{
 	"da_ethereum_calldata": "Ethereum's calldata",
 }
 
+// growthepieByBlobscan is the metrics of data availability growthepie
+// shows of Ethereum's blobs that Blobscan tells, a day at a time since
+// blobs began, so the same week of blobs is never two stories. Its
+// data, its fees per MB and its chains posting are still growthepie's.
+var growthepieByBlobscan = map[string]bool{"blob_count": true, "fees_paid": true}
+
 // growthepie is growthepie: every fundamental it shows of Ethereum and of
 // each layer 2 it follows, and of the layers they post their data to,
 // mapped from its master.json.
@@ -128,8 +134,8 @@ var growthepie = site{
 	kinds:   joined(growthepieKinds, growthepieDAKinds),
 	index:   []index{{address: growthepieMaster, read: growthepieMap}},
 	// 1: the layers of data availability. 2: transaction costs and
-	// throughput.
-	version: 2,
+	// throughput. 3: Ethereum's blobs and their fees left to Blobscan.
+	version: 3,
 }
 
 // joined is the kinds of every map in one.
@@ -196,7 +202,7 @@ func growthepieMap(doc []byte) (listed, error) {
 		}
 		for _, id := range metric.Supported {
 			layer, ok := v.Layers[id]
-			if !ok || !slug.MatchString(id) {
+			if !ok || !slug.MatchString(id) || id == "da_ethereum_blobs" && growthepieByBlobscan[key] {
 				continue
 			}
 			name := cmp.Or(growthepieLayers[id], layer.Name)
