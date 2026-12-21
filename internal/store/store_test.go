@@ -1350,3 +1350,43 @@ func TestAStoryWithNoItemsIsWrittenWithAnEmptyList(t *testing.T) {
 		t.Errorf("a story with no items was written with null:\n%s", raw)
 	}
 }
+
+// A story is aged when an item of it is FreshDays days before the
+// brief, by dates in Berlin: a brief at 00:30 on the 20th in Berlin,
+// still the 19th in UTC, is five days after a post of the 15th. A
+// finding and an event count by the day they give, and so does an item
+// of a story of Tim's own: after five days nothing stays, as Tim asked on
+// 21 December 2026, issue 368. An item with no time says nothing.
+func TestAStoryIsAgedFiveDaysAfterItsNewsBegan(t *testing.T) {
+	t.Parallel()
+	// 20 December, 00:30 in Berlin.
+	to := time.Date(2026, 12, 19, 23, 30, 0, 0, time.UTC)
+	item := func(id, kind string, at time.Time) Item { return Item{ID: id, Kind: kind, At: at} }
+	b := Brief{
+		Window: Window{To: to},
+		Items: []Item{
+			item("late", "post", time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)),
+			item("night", "post", time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)),
+			item("now", "post", to),
+			item("finding", "finding", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)),
+			item("event", "event", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)),
+			item("timeless", "post", time.Time{}),
+		},
+		Stories: []Story{
+			{ID: "four", Items: []string{"now", "late"}},
+			{ID: "five", Items: []string{"now", "night"}},
+			{ID: "numbers", Items: []string{"finding", "now"}},
+			{ID: "hack", Items: []string{"event"}},
+			{ID: "timeless", Items: []string{"timeless", "now"}},
+			{ID: OwnPrefix + "mine", Items: []string{"night"}},
+			{ID: OwnPrefix + "note"},
+		},
+	}
+	got := b.Aged()
+	if want := map[string]bool{"five": true, "numbers": true, "hack": true, OwnPrefix + "mine": true}; !maps.Equal(got, want) {
+		t.Errorf("aged %v, want %v", got, want)
+	}
+	if got := (&Brief{Items: b.Items, Stories: b.Stories}).Aged(); len(got) != 0 {
+		t.Errorf("with no collection yet aged %v, want none", got)
+	}
+}
