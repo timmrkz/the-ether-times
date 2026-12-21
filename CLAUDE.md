@@ -936,7 +936,8 @@ messages, pull request text, code comments and chat replies.
 - **One way to test, everywhere.** `make test` is every test there is,
   in five parts, `make lint`, `make interface`, `make unit`, `make
   fuzz` and `make walks`, the same commands on a Mac, in a cloud session and in CI. Every
-  CI job runs one of them, with only what its machine needs around it:
+  CI job runs one of them, or `make published`, which judges main's
+  build with a changed release tool, with only what its machine needs around it:
   the checkout and `.github/actions/prepare`. A pull request starts only
   the jobs whose code it changed, and the Go tests on a Mac only for code
   only a Mac builds. Every pull request runs `make lint` and the build,

@@ -81,6 +81,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make interface` | a type check of the interface, its own tests, and ESLint. Needs only Node |
 | `make walks` | the walks: the interface built for the bridge, then every walk in `frontend/preview/walks` in Chromium against the real Go side, see [The walks](TESTING.md#the-walks). `WALKBROWSER=webkit` walks in WebKit, `WALKEXECUTABLE` names a browser of another Playwright build, and without it `make walks` installs Playwright's browser the first time, `WALKTIMEOUT` is how long the walks may take, 4m |
 | `make check` | what this machine has and what it still needs, with the command for each |
+| `make published` | this checkout's build check, the one `publish.yml` runs before it signs, on the build main published last, see [Updates](UPDATES.md) |
 | `make tools` | the installing part of `make` and nothing else |
 | `make models` | downloads the speech model and the language model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
 | `make clean` | removes `bin/`, `.build/`, `frontend/node_modules/` and the preview builds |
@@ -99,7 +100,9 @@ Empty, the default, builds for the machine make runs on.
 interface`, `make unit`, `make fuzz` and `make walks`, and each part runs on its own
 too. CI runs the same parts with the same commands, a job for each, see
 [CI](#ci), so a test runs the same on a Mac, in a cloud session and in
-CI. No script picks, runs or reports a test.
+CI. No script picks, runs or reports a test. One job runs no part of
+it, `published`, which reads main's build from the network and so is no
+test, see [CI](#ci).
 
 Every pull request runs `make lint` and the build, in the job `build`,
 whatever it changed, because the repository's own rules read the docs
@@ -110,8 +113,9 @@ whose code it changed, by the filters of the job `changes` in `ci.yml`:
 | --- | --- |
 | Go: any file outside `frontend/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `frontend/` a Go test reads, the filter `goread` | `linux` and `fuzz` |
 | code only a Mac builds, a `*_darwin*.go` file, or `go.mod` or `go.sum`, which bring the modules' own, the filter `mac` | `macos` too |
-| the interface: `frontend/`, the Makefile, `.github/workflows/`, `.github/actions/` and `.node-version` | `interface` |
+| the interface: `frontend/`, the Makefile, `.github/workflows/`, `.github/actions/` and `docker/ci/Dockerfile`, which pins Node | `interface` |
 | Go or the interface | `walks` |
+| the release tool or the updates it reads with, `cmd/ethertimes-release/` and `updates/`, the filter `release` | `published` |
 | only the docs, `docs/`, any `.md`, `.claude/` | only `build` |
 
 Whether a push to a pull request needs a build to update to is worked
@@ -122,7 +126,8 @@ ship takes no Mac. See
 [the decision record](decisions/2026-11-25-the-release-tool-knows-what-the-app-is-built-from.md).
 
 A push to main starts every job but `macos`, which runs on main every
-night instead, see [On a Mac](#on-a-mac). Inside a Go job Go's own test
+night instead, see [On a Mac](#on-a-mac), and `published`, since
+`publish.yml` runs main's check on every build of main anyway. Inside a Go job Go's own test
 cache picks the packages: CI restores it from main, so `go test ./...`
 runs again only the packages whose code or test files changed since, and
 says `(cached)` for the rest. The Mac's Go job keeps no results,
@@ -245,7 +250,8 @@ Tests live next to what they test, so `store.go` is tested by
 `.github/workflows/ci.yml` runs on every pull request and on every push
 to main. Its first job, `changes`, reads which files the pull request
 changed, and every other job starts only when what it tests changed, see
-[One way to test](#one-way-to-test). A push to main starts them all. The
+[One way to test](#one-way-to-test). A push to main starts all but
+`macos` and `published`. The
 jobs run all at once, after `image`, which the jobs in the CI image wait
 for. A job is its machine, the checkout, the setup every job shares,
 `.github/actions/prepare`, and one make command, the one a person runs:
@@ -259,6 +265,7 @@ for. A job is its machine, the checkout, the setup every job shares,
 | `linux (1/3)` to `linux (3/3)` | Linux, in the CI image | Go | `make unit UNITSHARD=1/3` to `3/3`, a third of the tests each by the first letters of their names |
 | `fuzz` | Linux, in the CI image | Go | `make fuzz`, from the fuzz cache main left, see [Tests](#tests) |
 | `walks` | Linux, in the CI image with Chromium | Go or the interface | `make walks`, see [The walks](TESTING.md#the-walks) |
+| `published` | Linux, in the CI image | the release tool | `make published`, the pull request's build check on main's newest build, since `publish.yml` runs main's check and one made stricter would refuse every build after its merge |
 | `macos` | macOS | code only a Mac builds | `make unit`, without the race detector, which Linux runs |
 
 ### On a Mac
@@ -355,8 +362,9 @@ run in a container, the CI image, built from `docker/ci/Dockerfile`: Ubuntu
 24.04, the runners' own system, with every package the Go side compiles
 against, cmake and patchelf beside them, and Go, the version `go.mod`
 names. A second image of the same file adds the checkers,
-golangci-lint, zizmor and osv-scanner, each checked against its sha256,
-for the two jobs that run them, `build` and govulncheck's. A third adds
+golangci-lint and osv-scanner, each checked against its sha256, and
+zizmor, installed from `requirements.txt` with its hashes and tagged by
+that file too, for the two jobs that run them, `build` and govulncheck's. A third adds
 Chromium's headless shell, of the Playwright version
 `frontend/package-lock.json` pins, with the libraries and fonts it
 needs, for `walks`.
@@ -368,8 +376,8 @@ fetches none. A Mac runs in no image, so a Mac job that builds the app
 asks `.github/actions/prepare` for `speech: true`, which keeps the
 archive in the Actions cache. Node is in none: setup-node finds it in
 the runner's tool cache at once. The walks' image only borrows Node to
-install Chromium, from the `node` image the Dockerfile pins to the
-version `.node-version` names.
+install Chromium, from the `node` image the Dockerfile pins, the one
+pin of Node.
 
 `.github/workflows/ci-image.yml` names the image by a sum of the
 Dockerfile, as `ghcr.io/timmrkz/the-ether-times-ci:<sum>`, and the one
@@ -436,7 +444,9 @@ scan made once is out of date the week after.
   every pull request that changes the Go modules, the interface's
   packages or the Python packages, and on main every Monday. govulncheck
   reports only what the code really calls, so a module that is listed
-  and never compiled in, of which Wails brings several, is not a finding. npm audit runs through
+  and never compiled in, of which Wails brings several, is not a finding.
+  govulncheck itself is a `tool` line of `go.mod`, so Dependabot raises
+  it with the Go modules. None of the app's packages imports it. npm audit runs through
   audit-ci, one of the interface's own packages, so
   `frontend/package-lock.json` locks it with everything it brings and
   Dependabot keeps it current like the rest. It fails on every warning, low ones too, in what ships and
@@ -522,9 +532,9 @@ scan made once is out of date the week after.
   and
   [2026-11-25-the-release-tool-keys-itself.md](decisions/2026-11-25-the-release-tool-keys-itself.md).
 - **The tools we build ourselves**, and the pins Dependabot cannot move,
-  which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library, Node,
-  and the checkers CI runs by a pin of its own, golangci-lint, zizmor,
-  govulncheck and osv-scanner, and rcodesign, which signs every published
+  which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library,
+  and the checkers CI runs by a pin of its own, golangci-lint and
+  osv-scanner, and rcodesign, which signs every published
   build and is pinned in `cmd/ethertimes-release/rcodesign.go` by its
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
@@ -534,12 +544,14 @@ scan made once is out of date the week after.
   younger than that waits in the issue. llama.cpp makes about thirty
   builds a day, so it counts only once it is 900 builds, about a month,
   behind.
-- **One pin for each tool CI installs.** Node is `.node-version`,
-  which every `setup-node` reads with `node-version-file` and the CI
-  image's `node:` tag and `scripts/cloud-setup.sh` repeat. Dependabot cannot move a `.node-version`,
-  so it leaves the image's Node alone too, `scripts/upstream.sh` says
-  when a newer Node of the same major is out, and `internal/workflows` fails
-  when the three differ or a workflow names a Node of its own. make
+- **One pin for each tool CI installs.** Node is the `FROM node:` line
+  of `docker/ci/Dockerfile`, which every job takes through
+  `.github/actions/node`. Dependabot moves it within its major, and a
+  new major is raised there by hand once it is the long-term support
+  line. `scripts/cloud-setup.sh` keeps a release of the same major with
+  its sum, and `internal/workflows` fails when the majors differ or a
+  workflow sets up Node another way. `.node-version` was the pin until
+  21 December 2026, which Dependabot cannot move. make
   builds the interface only with that major, `toolchain -interface`, so
   a Mac builds the app with the Node it was tested with. The CI
   image's packages come from Ubuntu's archive of the day it is built,
@@ -551,7 +563,7 @@ scan made once is out of date the week after.
   November, which held every change to the image. The
   Python packages CI and make install are in `requirements.txt`, each
   with the hashes of its files, and Dependabot moves them: cmake, which builds
-  llama-server on a Mac. Homebrew installs only its newest
+  llama-server on a Mac, and zizmor, which `make lint` runs. Homebrew installs only its newest
   version, so those came from it as they were on the day, and now
   `scripts/build-tools.sh` puts them in an environment of their own.
 - **GitHub's own alerts**, switched on in the settings: Dependabot

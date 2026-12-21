@@ -448,6 +448,28 @@ the interface's scripts open no microphone, camera or screen and read no
 clipboard by themselves. And a change to the bundle, `bundle.go` in `internal/appbuild`,
 runs the signer's own test of the Info.plist it writes.
 
+A list made stricter would judge no build until its merge, and if it
+refused main's own build it would refuse every build after, so nobody
+got an update until it was fixed. So a pull request that changes the
+release tool runs its own check on the build main published last, in
+the job `published` of `ci.yml`, `make published`, which downloads it
+the way the app does and verifies its entry and its SHA-256 first. A
+refusal there names main's build and what was found, before the merge.
+It judges main's build, not the pull request's own, so a pull request
+that makes the check stricter and changes the app to pass it, or adds a
+library to the list with the app that links it, is passed or refused for
+main's build. Such a change is two pull requests, the app first.
+
+The step that checks holds no key and no token, but that is no wall.
+GitHub hands a job's secrets to its runner when the job starts, not to
+one step, and `harden` and `sign` read the zip again while they hold
+the keys, so a zip that took over the reader could reach them. What
+keeps them is who can make a build at all: a push to a branch of this
+repository, never a fork's. That includes the pull requests Dependabot
+opens, whose new modules are code their authors wrote. A job of its own
+for the check would keep the keys from the first read only, since
+`harden` and `sign` have to read the app they sign.
+
 What it cannot catch is code that hides the name it looks up, built from
 pieces while it runs. Then macOS is the wall: none of these inputs works
 until the person allows it in System Settings. The check makes sure the
@@ -1120,7 +1142,8 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   again with each file stored as it is, its parts, its pieces, its
   patches against the builds `publish-next` named and the zip packed
   with zstd, `check` refuses a build that could reach past the app,
-  before the key is there, `sign` signs a build `check` passed, and the
+  before the key is there, and with `-channel` judges the build a
+  channel published, `sign` signs a build `check` passed, and the
   stored zip `pack` wrote beside it, and refuses a key that is not the
   app's, `publish` uploads the pieces and patches the release lacks, the
   zip, the stored zip packed, its parts, then its entry, then marks the

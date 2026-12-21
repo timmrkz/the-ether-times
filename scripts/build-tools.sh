@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs what builds the llama-server we ship, cmake, at the version
 # requirements.txt pins with the hashes of its files, into a Python
-# environment of its own.
+# environment of its own. make lint asks it for zizmor by name the same
+# way, and so does the CI image.
 #
 #   sh scripts/build-tools.sh [DIR [PACKAGE...]]
 #   sh scripts/build-tools.sh --recipe
@@ -69,17 +70,18 @@ if [ -x "$dir/bin/python" ] && [ "$(cat "$dir/built" 2>/dev/null)" = "$recipe" ]
 	exit 0
 fi
 
-# The environment is made with a Python of 3.10 or newer. The one macOS
+# The environment is made with a Python of 3.11 or newer, which zizmor
+# needs. The one macOS
 # brings is 3.9, so Homebrew's goes first where there is one.
 python=""
 for p in /opt/homebrew/bin/python3 /usr/local/bin/python3 python3; do
-	if "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+	if "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
 		python=$p
 		break
 	fi
 done
 if [ -z "$python" ]; then
-	echo "build-tools.sh: the tools need a Python of 3.10 or newer. On macOS: make tools." >&2
+	echo "build-tools.sh: the tools need a Python of 3.11 or newer. On macOS: make tools." >&2
 	exit 1
 fi
 rm -rf "$dir"
