@@ -765,7 +765,10 @@ messages, pull request text, code comments and chat replies.
   stories it took in stay on its day, since what was in the brief on
   its day is what counts, as the user chose on 19 December 2026. A story moved to Brief, Queued or Rejected, by a key,
   a button or a drop on a tab, goes on top of it, whatever its score,
-  as the user asked on 17 December 2026, and New story adds at the
+  as the user asked on 17 December 2026, but under the lowest story
+  done, and so does what the app puts there: the stories done stand on
+  top of every list, and only a drag or Shift J and K put another over
+  them, as the user asked on 21 December 2026. New story adds at the
   end. Rejected holds under the stories moved there the rest in the
   order of the judge's score, the best on top and the worst at the
   foot, and takes no drag.
@@ -775,7 +778,7 @@ messages, pull request text, code comments and chat replies.
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
   After each Collect the app takes the news the judge scored best into
-  the brief, the best on top, up to the least Settings asks for, and Z
+  the brief, the best first, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as

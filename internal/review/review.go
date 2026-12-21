@@ -20,9 +20,9 @@
 // Preview the email, and Days the calendar in the head of Today.
 // A story of the user's own, Add, has no items and its links are those
 // of its note, and it is taken back when it is left empty, Leave. The
-// rule of the order is stories.Order, only adding on top and taking
-// out, and a story moved into Queued or Rejected goes on top of it,
-// arrived. Done, Research and Draft put a story under the stories done
+// rule of the order is stories.Order, only adding under the stories done
+// and taking out, and a story moved into Queued or Rejected goes under
+// those done there, arrived. Done, Research and Draft put a story under the stories done
 // or worked on now in its list, and its drafts landing under those done
 // or finished since its work began, under and landed. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
@@ -399,7 +399,7 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 			return err
 		}
 		before, after = pruned(b, hands, before, after)
-		if !appAct(*act) {
+		if !appAct(*act) || s.Done {
 			before, after = arrived(b, id, from, hands, before, after)
 		}
 		stories.Order(b)
@@ -476,7 +476,7 @@ func (r *Review) Accept(brief, id string) error {
 		before := stand(b, s)
 		var was, now *handMark
 		if !s.Done {
-			was, now = under(b, s, done)
+			was, now = under(b, s, stories.Done)
 		}
 		s.Done = true
 		if stories.InBrief(*s) {
@@ -583,7 +583,7 @@ func (r *Review) Began(brief, id string) (bool, error) {
 // no act, see Began, and says whether it changed anything.
 func (r *Review) Ended(brief, id string) (bool, error) {
 	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
-		if !running(*s) || s.Done {
+		if !running(*s) {
 			return false
 		}
 		if Group(*s) != GroupBrief {
@@ -643,7 +643,7 @@ func (r *Review) Queue(brief, id string) error {
 }
 
 // Reopen takes back a Reject or a Queue pressed again. It leaves the
-// story in Rejected, on top when it comes from Queued, see arrived,
+// story in Rejected, under those done when it comes from Queued, see arrived,
 // where nothing is decided of it and where the judge alone puts a story
 // since the simulations were removed, and keeps its Done, Tim's own
 // mark. A story in the brief stays where it
@@ -1322,14 +1322,15 @@ func pruned(b *store.Brief, was map[string][]string, before, after mark) (mark, 
 
 // arrived puts the story id, which an act of Tim's moved out of the list
 // from, on top of the list outside the brief it moved into, Queued or
-// Rejected, as the brief puts a story taken in on top, see
-// stories.Order, so wherever a story goes it is seen arriving, as Tim
-// asked on 17 December 2026. Queued keeps its whole order then, so the
-// story stands over every other, see listed. Rejected keeps only the
-// stories Tim moved there, the last first, over the rest in the judge's
-// order. The act's marks carry the list's order as it was and as it is,
+// Rejected, under the stories done, as the brief puts a story taken in,
+// see stories.Order, so wherever a story goes it is seen arriving, as
+// Tim asked on 17 December 2026, and the stories done stay on top, as he
+// asked on 21 December. Queued keeps its whole order then, so the
+// story stands over every other not done, see listed. Rejected keeps
+// only the stories Tim moved there, the last first, over the rest in the
+// judge's order. The act's marks carry the list's order as it was and as it is,
 // so Z puts it back and Shift Z on top again. The app's own acts move a
-// story where its list puts it.
+// story where its list puts it, and one done among the stories done.
 func arrived(b *store.Brief, id, from string, hands map[string][]string, before, after mark) (mark, mark) {
 	s, err := story(b, id)
 	if err != nil {
@@ -1343,17 +1344,17 @@ func arrived(b *store.Brief, id, from string, hands map[string][]string, before,
 	if g == GroupQueued {
 		rest = listIDs(listed(b, g))
 	}
-	order := append([]string{id}, slices.DeleteFunc(slices.Clone(rest), func(o string) bool { return o == id })...)
+	order := slices.DeleteFunc(slices.Clone(rest), func(o string) bool { return o == id })
+	order = slices.Insert(order, stories.Under(b, order, stories.Done), id)
 	setHand(b, g, order)
 	before.Into = &handMark{Group: g, Order: hands[g]}
 	after.Into = &handMark{Group: g, Order: order}
 	return before, after
 }
 
-// done says Tim marked the story done, running that it is worked on
-// now, its work begun after its drafts last landed, and busy either:
-// what Done and Work put a story under, see under.
-func done(s store.Story) bool    { return s.Done }
+// running says the story is worked on now, its work begun after its
+// drafts last landed, and busy that it is, or is done: what Work puts a
+// story under, see under.
 func running(s store.Story) bool { return s.Began > s.Landed }
 func busy(s store.Story) bool    { return s.Done || running(s) }
 
@@ -1377,11 +1378,19 @@ func tick(b *store.Brief) int64 {
 // done keeps its place, and so does one not worked on now: one taken
 // in and drafted by a run that never began, see Began.
 func landed(b *store.Brief, s *store.Story, before, after *mark) {
-	if !running(*s) || s.Done {
+	if !running(*s) {
 		return
 	}
 	since := s.Began
-	before.At, before.Landed = ptr(place(b, s.ID)), ptr(s.Landed)
+	before.Landed = ptr(s.Landed)
+	if s.Done {
+		// Its work ends all the same, or the next story worked on would
+		// go under it once its Done is taken off.
+		s.Landed = tick(b)
+		after.Landed = ptr(s.Landed)
+		return
+	}
+	before.At = ptr(place(b, s.ID))
 	before.Into, after.Into = under(b, s, func(o store.Story) bool {
 		return o.Done || !running(o) && o.Landed > since
 	})
@@ -1399,9 +1408,8 @@ func landed(b *store.Brief, s *store.Story, before, after *mark) {
 // the list's hand order, which it gives back as it was and as it is, for
 // the act's Into: Queued keeps its whole order, see listed. Rejected
 // keeps only the stories Tim moved or pressed there, over the rest in
-// the judge's order, so it looks for the lowest among those alone: a
-// story done that the app put back there by its score stays where its
-// score puts it, and pins no story over it into the hand order.
+// the judge's order, so it looks for the lowest among those alone. A
+// story done that the app puts back there is among them, see arrived.
 func under(b *store.Brief, s *store.Story, over func(store.Story) bool) (was, now *handMark) {
 	g := Group(*s)
 	var list []string
@@ -1416,13 +1424,7 @@ func under(b *store.Brief, s *store.Story, over func(store.Story) bool) (was, no
 		return nil, nil
 	}
 	list = slices.DeleteFunc(list, func(id string) bool { return id == s.ID })
-	at := 0
-	for i, id := range list {
-		if o, err := story(b, id); err == nil && over(*o) {
-			at = i + 1
-		}
-	}
-	list = slices.Insert(list, at, s.ID)
+	list = slices.Insert(list, stories.Under(b, list, over), s.ID)
 	if g == GroupBrief {
 		b.Order = list
 		return nil, nil

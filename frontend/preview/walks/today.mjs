@@ -770,17 +770,26 @@ try {
   await countIs("left out", 4);
   await tab("left out");
   expect((await shownRows())[0] === first[1], `Rejected reads ${await shownRows()}, want the story dropped there on top`);
+  // What comes into the brief goes under the stories done, which stay on
+  // top, as Tim asked on 21 December 2026.
+  await tab("brief");
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press("Space");
+  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1);
+  await press("Escape");
+  await tab("left out");
   await dropOn(first[1], "brief");
   await countIs("brief", 2);
   await countIs("left out", 3);
   await tab("brief");
-  await briefIs([first[1], first[2]]);
+  await briefIs([first[2], first[1]]);
   expect(
-    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0),
-    "a story dropped on Brief is done, want it in the brief and not done",
+    await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .mark")].map((m) => m.classList.contains("done")).join() === "true,false"),
+    "a story dropped on Brief is done, want it in the brief, not done, under the one that is",
   );
   await tab("left out");
-  for (let i = 0; i < 4; i++) await press("z");
+  for (let i = 0; i < 5; i++) await press("z");
   await countIs("queued", 0);
   await countIs("left out", 3);
   await tab("brief");

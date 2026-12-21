@@ -104,8 +104,8 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	}
 	least := 0
 	r.Store.Read(func(d *store.Data) { least = d.Int(stories.StoryCountMin) })
-	// The best is taken in first, on top, and each next under the one
-	// before, so Z takes back the app's lowest pick first.
+	// The best is taken in first, under the stories done, and each next
+	// under the one before, so Z takes back the app's lowest pick first.
 	for at, id := range stories.ToTakeIn(&b, acted, skip, least) {
 		if err := r.autoTakeIn(brief, id, at); err != nil {
 			return q, err
@@ -115,14 +115,14 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	return q, nil
 }
 
-// autoTakeIn takes the story id of brief into the brief, at place at of
-// its order, as the app's own act. Called with r.mu held.
+// autoTakeIn takes the story id of brief into the brief, at place at
+// under the lowest story done, as the app's own act. Called with r.mu held.
 func (r *Review) autoTakeIn(brief, id string, at int) error {
 	act := store.ActAutoTakeIn
 	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
 		s.State = store.StateBrief
-		at = min(at, len(b.Order))
+		at = min(stories.Under(b, b.Order, stories.Done)+at, len(b.Order))
 		b.Order = slices.Insert(b.Order, at, id)
 		return before, mark{State: ptr(s.State), At: ptr(at)}, nil
 	})

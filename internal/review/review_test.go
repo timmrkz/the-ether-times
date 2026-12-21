@@ -767,9 +767,156 @@ func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	}
 }
 
+// The stories Tim marked done stand on top of their list whatever comes
+// into it, as he said on 21 December 2026 when a story he took into the
+// brief while its research ran pushed them down: a story he moves, at
+// rest or worked on, one the app takes in or queues, and one merged with
+// a done one all go under the lowest done, and Z takes each back.
+func TestWhatComesIntoAListGoesUnderTheDone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		state string
+		group string
+		move  func(r *Review, brief, id string) error
+		// from is the state of the story moved, before.
+		from string
+	}{
+		{"Brief", store.StateBrief, GroupBrief, (*Review).TakeIn, store.StateQueued},
+		{"Brief from Rejected", store.StateBrief, GroupBrief, (*Review).TakeIn, store.StateReject},
+		{"Queued", store.StateQueued, GroupQueued, (*Review).Queue, store.StateBrief},
+		{"Rejected", store.StateReject, GroupLeftOut, (*Review).Reject, store.StateBrief},
+		{"Rejected by Queue pressed again", store.StateReject, GroupLeftOut, (*Review).Reopen, store.StateQueued},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var ss []store.Story
+			for _, id := range []string{"d", "e", "w"} {
+				s := drafted(id)
+				s.State = c.state
+				ss = append(ss, s)
+			}
+			for _, id := range []string{"m", "n", "o"} {
+				ss = append(ss, store.Story{ID: id, State: c.from, Score: 5})
+			}
+			r, brief := briefOf(t, ss...)
+			list := func() []string {
+				td := today(t, r, brief)
+				return ids(map[string][]Row{GroupBrief: td.InBrief, GroupQueued: td.Queued, GroupLeftOut: td.LeftOut}[c.group])
+			}
+			step := func(name string, err error, want ...string) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if got := list(); !slices.Equal(got, want) {
+					t.Fatalf("%s: the list is %v, want %v", name, got, want)
+				}
+			}
+			work := func(id string) error { _, err := r.Work(brief, id); return err }
+			undo := func() error { _, err := r.Undo(brief); return err }
+			redo := func() error { _, err := r.Redo(brief); return err }
+			if err := r.Accept(brief, "d"); err != nil {
+				t.Fatal(err)
+			}
+			step("Done on e", r.Accept(brief, "e"), "d", "e", "w")
+			step("m moved in", c.move(r, brief, "m"), "d", "e", "m", "w")
+			step("Z", undo(), "d", "e", "w")
+			step("Shift Z", redo(), "d", "e", "m", "w")
+			if err := work("n"); err != nil {
+				t.Fatal(err)
+			}
+			step("n moved in while it is worked on", c.move(r, brief, "n"), "d", "e", "n", "m", "w")
+			step("Research on w, under n", work("w"), "d", "e", "n", "w", "m")
+			step("w's drafts land", r.ResearchDrafted(brief, "w", 1), "d", "e", "w", "n", "m")
+			if err := r.Accept(brief, "o"); err != nil {
+				t.Fatal(err)
+			}
+			step("o moved in done, the last of the done", c.move(r, brief, "o"), "d", "e", "o", "w", "n", "m")
+		})
+	}
+}
+
+// What the app moves by itself after a Collect goes under the stories
+// done too: its picks for the brief, the best first, what it queues, and
+// a story done that it takes back to Rejected stands on top there.
+func TestWhatTheAppMovesGoesUnderTheDone(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t,
+		store.Story{ID: "d", State: store.StateBrief}, store.Story{ID: "w", State: store.StateBrief},
+		store.Story{ID: "qd", State: store.StateQueued}, store.Story{ID: "qw", State: store.StateQueued},
+		store.Story{ID: "x", Score: 5}, store.Story{ID: "y", Score: 4}, store.Story{ID: "v", Score: 5})
+	for _, id := range []string{"d", "qd"} {
+		if err := r.Accept(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := func(move func() error) {
+		t.Helper()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if err := move(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app(func() error { return r.autoTakeIn(brief, "x", 0) })
+	app(func() error { return r.autoTakeIn(brief, "y", 1) })
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"d", "x", "y", "w"}) {
+		t.Errorf("Brief is %v, want the app's picks under d", got)
+	}
+	app(func() error { return r.autoMove(brief, "v", store.ActAutoQueue, store.StateQueued) })
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"qd", "v", "qw"}) {
+		t.Errorf("Queued is %v, want what the app queued under qd", got)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reject(brief, "w"); err != nil {
+		t.Fatal(err)
+	}
+	app(func() error { return r.autoMove(brief, "qd", store.ActAutoUnqueue, "") })
+	if got := ids(today(t, r, brief).LeftOut); len(got) < 2 || got[0] != "qd" || got[1] != "w" {
+		t.Errorf("Rejected is %v, want qd, done, over w", got)
+	}
+}
+
+// Drafts that land on a story marked done while they were written leave
+// it in its place, and it is no longer worked on: it stayed so for good,
+// and once its Done was taken off, every Research pressed went under it.
+func TestDraftsLandingOnAStoryDoneEndItsWork(t *testing.T) {
+	t.Parallel()
+	for _, own := range []bool{false, true} {
+		a := drafted("a")
+		a.State = store.StateBrief
+		r, brief := briefOf(t, a, store.Story{ID: "b", State: store.StateBrief}, store.Story{ID: "c", State: store.StateBrief})
+		if _, err := r.Work(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Accept(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+		land := func() error { return r.ResearchDrafted(brief, "a", 1) }
+		if own {
+			land = func() error { _, err := r.Ended(brief, "a"); return err }
+		}
+		if err := land(); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Undone(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Work(brief, "c"); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"c", "a", "b"}) {
+			t.Errorf("the app's own %v: Brief is %v, want c, worked on, over a, whose work ended", own, got)
+		}
+	}
+}
+
 // A story Tim moves goes on top of the list it moves into, Brief,
 // Queued or Rejected alike, whatever its score, as he asked on 17
-// December 2026: in Queued it stood where its score put it, and in the
+// December 2026, and under the stories done, as he asked on 21 December: in Queued it stood where its score put it, and in the
 // brief at the foot. Z puts it back where it stood, and Shift Z on top
 // again. A story of his own he adds stands at the end, where New story
 // is.
@@ -807,15 +954,15 @@ func TestAStoryMovedGoesOnTopOfItsList(t *testing.T) {
 	step("and another", r.Reject(brief, "b1"), b("b3"), b("lo", "q1", "q2"), b("b1", "b2", "r1", "r2"))
 	step("a story taken into the brief", r.TakeIn(brief, "r2"), b("r2", "b3"), b("lo", "q1", "q2"), b("b1", "b2", "r1"))
 	step("a story marked done in Rejected stays there, on top", r.Accept(brief, "b2"), b("r2", "b3"), b("lo", "q1", "q2"), b("b2", "b1", "r1"))
-	step("Queue pressed again", r.Reopen(brief, "lo"), b("r2", "b3"), b("q1", "q2"), b("lo", "b2", "b1", "r1"))
+	step("Queue pressed again puts it under b2, done", r.Reopen(brief, "lo"), b("r2", "b3"), b("q1", "q2"), b("b2", "lo", "b1", "r1"))
 	step("Z", undo(), b("r2", "b3"), b("lo", "q1", "q2"), b("b2", "b1", "r1"))
-	step("Shift Z", redo(), b("r2", "b3"), b("q1", "q2"), b("lo", "b2", "b1", "r1"))
-	step("a story rejected in Rejected stays where it is", r.Reject(brief, "r1"), b("r2", "b3"), b("q1", "q2"), b("lo", "b2", "b1", "r1"))
-	step("a story dropped on Queued", r.Queue(brief, "b3"), b("r2"), b("b3", "q1", "q2"), b("lo", "b2", "b1", "r1"))
+	step("Shift Z", redo(), b("r2", "b3"), b("q1", "q2"), b("b2", "lo", "b1", "r1"))
+	step("a story rejected in Rejected stays where it is", r.Reject(brief, "r1"), b("r2", "b3"), b("q1", "q2"), b("b2", "lo", "b1", "r1"))
+	step("a story dropped on Queued", r.Queue(brief, "b3"), b("r2"), b("b3", "q1", "q2"), b("b2", "lo", "b1", "r1"))
 	id, err := r.Add(brief, GroupQueued)
-	step("a story of Tim's own added to Queued", err, b("r2"), b("b3", "q1", "q2", id), b("lo", "b2", "b1", "r1"))
+	step("a story of Tim's own added to Queued", err, b("r2"), b("b3", "q1", "q2", id), b("b2", "lo", "b1", "r1"))
 	own, err := r.Add(brief, GroupBrief)
-	step("and to the brief", err, b("r2", own), b("b3", "q1", "q2", id), b("lo", "b2", "b1", "r1"))
+	step("and to the brief", err, b("r2", own), b("b3", "q1", "q2", id), b("b2", "lo", "b1", "r1"))
 	for range 10 {
 		if err := undo(); err != nil {
 			t.Fatal(err)
@@ -992,7 +1139,7 @@ func TestDoneStaysWithTheStoryWhereverItGoes(t *testing.T) {
 	}
 	step("rejected", r.Reject(brief, "s"), "s", "rejected", true)
 	step("dropped on Queued's tab", r.Queue(brief, "s"), "s", "queued", true)
-	step("Queue pressed again", r.Reopen(brief, "s"), "s", "rejected", true)
+	step("Queue pressed again puts it under b2, done", r.Reopen(brief, "s"), "s", "rejected", true)
 	step("Z", undo(), "s", "queued", true)
 	step("Done pressed again in Queued", r.Undone(brief, "s"), "s", "queued", false)
 	step("Z gives the mark back", undo(), "s", "queued", true)

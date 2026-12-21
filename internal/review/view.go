@@ -209,11 +209,11 @@ func (r *Review) Today(brief string) (Today, error) {
 
 // listed is the stories of the list g outside the brief, in the order
 // Today shows them. A story Tim moves into either list goes on top of
-// it, as he asked on 17 December 2026, see arrived.
+// it, under the stories done, see arrived.
 //
 // Queued: the judge's score first, then Tim's own order, where he
 // dragged the list or moved a story into it: a story it does not hold
-// yet, one the app queued, stays first, where the list put it, so what
+// yet, one the app queued, stands first under the stories done, so what
 // arrives is seen arriving, and the rest follow in the order he gave
 // them.
 //
@@ -264,11 +264,14 @@ func listed(b *store.Brief, g string) []store.Story {
 	if len(hand) == 0 {
 		return out
 	}
+	// The places in hand are the odd numbers, and what it does not hold
+	// yet stands on the even one under the lowest story done.
+	fresh := 2 * stories.Under(b, hand, stories.Done)
 	at := func(s store.Story) int {
 		if i := slices.Index(hand, s.ID); i >= 0 {
-			return i
+			return 2*i + 1
 		}
-		return -1
+		return fresh
 	}
 	slices.SortStableFunc(out, func(a, b store.Story) int { return cmp.Compare(at(a), at(b)) })
 	return out
