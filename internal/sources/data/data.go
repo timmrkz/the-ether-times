@@ -88,6 +88,10 @@ const (
 	ETH = "eth"
 	// Percent is a share in percent, 36 for 36 %.
 	Percent = "percent"
+	// ETHWhole is an amount of ether to the whole ETH, 122,322,390 ETH,
+	// for ETH's supply, which a month moves by a few hundredths of a
+	// percent, so three figures would read the same before and after.
+	ETHWhole = "eth-whole"
 	// Gwei is a price of gas in billionths of an ETH, said to two
 	// figures, 0.12 gwei, since a quiet day's base fee is a fraction of
 	// one.
@@ -811,7 +815,7 @@ func least(unit, flow string) float64 {
 
 // ruleWeight is how strongly a finding in a chart stands out, beside the
 // leaders' rules, see board.rule.
-var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove: 2.5, RuleMonth: 2.5, RuleQuarter: 2.5, RuleYear: 2, RuleWeek: 1}
+var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove: 2.5, RuleMonth: 2.5, RuleQuarter: 2.5, RuleYear: 2, RuleWeek: 1, RuleTurn: 3}
 
 // walk draws the places a collection visits, by their index in places,
 // briefs having gone out: one by pure chance, then the rest from the
