@@ -84,6 +84,10 @@ type collecting struct {
 	// editor is the work after a collection, made for each run, so it
 	// asks the model the settings name then. Nil does none.
 	editor func() *stories.Editor
+	// ahead holds research's asks of the language model back while the
+	// work after a collection runs, so judging does not wait behind
+	// them, see engine.Machine.Ahead. Nil holds nothing back.
+	ahead func() (done func())
 	// ager moves the sources on by their yield after each collection,
 	// see discover.Finder.Age. Nil moves none.
 	ager interface {
@@ -474,6 +478,9 @@ func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (Collect
 func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
 	if c.editor == nil {
 		return
+	}
+	if c.ahead != nil {
+		defer c.ahead()()
 	}
 	started := time.Now()
 	ed := c.editor()

@@ -56,6 +56,9 @@ type Machine struct {
 	// slotsOf is how many asks the server of each language model, by its
 	// file, was last started to answer at once, see Machine.Slots.
 	slotsOf sync.Map
+	// line is the order the asks of the language model take its slots
+	// in, see line.go.
+	line askLine
 	// network is how a request leaves the program, for a model's
 	// download. A machine NewMachine makes has none until UseSystem
 	// hands it the system's.

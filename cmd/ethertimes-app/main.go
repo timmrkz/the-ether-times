@@ -139,6 +139,7 @@ func main() {
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
+	svc.collecting.ahead = svc.store.machine.Ahead
 	svc.collecting.queue = svc.afterCollect
 	svc.collecting.changed = svc.storiesChanged
 	svc.collecting.handed = svc.sentFromSubstack

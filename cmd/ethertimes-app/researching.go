@@ -59,6 +59,9 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // a Research a Relaunch ended is his still, see relaunched.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (review.Today, error) {
 	pressed, behind := as.research && !as.taken, as.byApp
+	// Research's asks of the language model, its drafts' too, wait while
+	// a Collect's judging or a Draft Tim pressed runs, issue 393.
+	ctx = engine.Behind(ctx)
 	// A story of Tim's own with an empty note is said at once, before
 	// it is taken in or waits its turn: it failed only after both, once
 	// after 26 minutes in line, issue 192. Read again once its turn came.
