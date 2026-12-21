@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"iter"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -41,9 +40,9 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
-	ctx, done := s.redrafts.begin(brief, id, false)
+	ctx, done := s.redrafts.begin(brief, id, workAs{research: true})
 	defer done()
-	return s.research(ctx, brief, id, e, true, false)
+	return s.research(ctx, brief, id, e, workAs{research: true})
 }
 
 // research researches the story id of brief and drafts it from what it
@@ -54,8 +53,14 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // The drafts of a pressed research are Tim's act, which Undo takes back
 // with what research found. A story taken in gets its first drafts with
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
-// taking back what Tim did, not work that ended meanwhile.
-func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, pressed, behind bool) (review.Today, error) {
+// taking back what Tim did, not work that ended meanwhile. as says
+// which it is: Research Tim pressed is research that is not taken, and
+// a Research a Relaunch ended is his still, see relaunched.
+func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (review.Today, error) {
+	pressed, behind := as.research && !as.taken, as.byApp
+	// Research's asks of the language model, its drafts' too, wait while
+	// a Collect's judging or a Draft Tim pressed runs, issue 393.
+	ctx = engine.Behind(ctx)
 	// A story of Tim's own with an empty note is said at once, before
 	// it is taken in or waits its turn: it failed only after both, once
 	// after 26 minutes in line, issue 192. Read again once its turn came.
@@ -63,9 +68,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	// Research pressed puts the story among those worked on, in the list
-	// it is in, see review.Work. Research of a story taken in does once
-	// its turn begins, with no act, see review.Began.
-	if pressed {
+	// it is in, see review.Work. Research of a story taken in, or started
+	// again after a Relaunch, does once its turn begins, with no act, see
+	// review.Began.
+	if pressed && !as.resumed {
 		if err := s.work(brief, id); err != nil {
 			return review.Today{}, err
 		}
@@ -108,7 +114,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return s.stoppedToday()
 	}
 	defer given()
-	if !pressed {
+	if !pressed || as.resumed {
 		s.placed(s.review.Began(brief, id))
 	}
 	story, items, err := s.storyOf(brief, id)
@@ -164,22 +170,22 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
-	earlier, err := s.earlierStories(brief)
+	// The other briefs come from the shelf, so the run reads only its
+	// own brief from disk, issue 400.
+	built := time.Now()
+	earlier, archive, err := s.shelf.For(s.store.data, brief)
 	if err != nil {
 		return review.Today{}, err
 	}
+	run.Archive = archive
+	madeIn := time.Since(built)
 	var best []float64
 	run.Earlier, best = research.Related(ctx, s.earlierPoints.Embed(e.Embed, e.Embedder), story, items, earlier)
-	built := time.Now()
-	run.Archive, err = s.archive(earlier)
-	if err != nil {
-		return review.Today{}, err
-	}
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
-		Int("archive_items", run.Archive.Len()).Int64("archive_ms", time.Since(built).Milliseconds()).Msg("research starts")
+		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
@@ -412,6 +418,13 @@ func (t *turn) moved() {
 // a toast, and Research or Draft on its pane, or the next collection,
 // drafts it.
 func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
+	as := workAs{research: true, taken: true, byApp: byApp}
+	s.researchAll(brief, ids, func(string) workAs { return as })
+}
+
+// researchAll researches each story of ids that no act asked for
+// before, see researchAsked, as what as says it is, see takenIn.
+func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
 	e := s.editor()
 	if e.Model == nil {
 		return
@@ -420,9 +433,10 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
+		w := as(id)
 		// The work is begun before its goroutine, so an act right after
 		// this one finds it, see redrafts.left and gone.
-		ctx, done := s.redrafts.begin(brief, id, true)
+		ctx, done := s.redrafts.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
 			defer s.storiesChanged()
@@ -436,7 +450,7 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(ctx, brief, id, e, false, byApp); err != nil {
+			if _, err := s.research(ctx, brief, id, e, w); err != nil {
 				failed(err.Error())
 			}
 		})
@@ -447,22 +461,96 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 // as researched already, as the app starts, so the first act after a
 // restart starts no research of stories Tim did not take in this time,
 // which would run for minutes he never asked for. Research or Draft on
-// a story's pane drafts it.
+// a story's pane drafts it. Only the research a Relaunch ended starts
+// again, as it was, Tim's ahead of the app's own, as he asked on 21
+// December 2026, issue 392, see relaunched.
 func (s *EtherTimes) researchAtStart() {
 	brief := s.newest()
 	if brief == "" {
 		return
 	}
-	t, err := s.review.Today(brief)
-	if err != nil {
+	// With no language model the marks stay, for a start that has one.
+	var ids []string
+	var marks []istore.Resume
+	if s.editor().Model != nil {
+		var err error
+		if ids, marks, err = s.store.data.TakeResumes(brief); err != nil {
+			theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
+		}
+	}
+	if t, err := s.review.Today(brief); err == nil {
+		for _, row := range t.InBrief {
+			if row.ToDraft && !slices.Contains(ids, row.ID) {
+				s.researchAsked.first(brief + "/" + row.ID)
+			}
+		}
+	}
+	if len(ids) == 0 {
 		return
 	}
-	for _, row := range t.InBrief {
-		if row.ToDraft {
-			s.researchAsked.first(brief + "/" + row.ID)
+	// It starts once the window first asks for Today, so the window
+	// hears each story's place in the line, see resuming.
+	s.resuming.hold(func() {
+		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
+		s.researchAll(brief, ids, func(id string) workAs {
+			m := marks[slices.Index(ids, id)]
+			return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
+		})
+	})
+}
+
+// heldForWindow is work that waits for the window, run once it first asks.
+type heldForWindow struct {
+	mu sync.Mutex
+	fn func()
+}
+
+// hold keeps fn until run.
+func (h *heldForWindow) hold(fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.fn = fn
+}
+
+// run runs what is held, once.
+func (h *heldForWindow) run() {
+	h.mu.Lock()
+	fn := h.fn
+	h.fn = nil
+	h.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+// relaunched ends every research as the app quits into a new build,
+// the way Stop does, keeping what its whole turns found, and marks its
+// stories to start again as the app comes back, see researchAtStart: a
+// Relaunch on 21 December 2026 cut one research in the middle of an ask
+// and dropped the six waiting, issue 392. It waits for each to end, so
+// what it found is written before the models go, at most relaunchWait.
+func (s *EtherTimes) relaunched(wait <-chan time.Time) {
+	cut, ended := s.redrafts.relaunch()
+	for brief, marks := range cut {
+		if err := s.store.data.MarkResume(brief, marks); err != nil {
+			theLog.line(zerolog.WarnLevel, "research").Err(err).Int("stories", len(marks)).Msg("the research a Relaunch ends could not be marked to start again")
+			continue
+		}
+		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(marks)).Msg("the research a Relaunch ends starts again as the app comes back")
+	}
+	for _, e := range ended {
+		select {
+		case <-e:
+		case <-wait:
+			theLog.line(zerolog.WarnLevel, "research").Msg("a research did not end in time for the Relaunch")
+			return
 		}
 	}
 }
+
+// relaunchWait is the longest a Relaunch waits for the research it ends
+// to write what it found. Each ends at its next step, a page or an ask.
+const relaunchWait = 10 * time.Second
 
 // onToday says whether story id is on one of t's lists: in the brief,
 // Queued or Rejected, and not removed.
@@ -610,48 +698,6 @@ func runsOf(story istore.Story) int {
 // after it the rest: a run of 16 pages reads for about 3 minutes and
 // drafts for about 40 s, by the times in the log of 15 December 2026.
 const researchShare = 0.8
-
-// earlierStories is the stories the briefs before brief ran, sent or
-// not, see research.EarlierFrom, each brief read from disk only as it is
-// reached.
-func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
-	ids, err := s.store.data.Briefs()
-	if err != nil {
-		return nil, err
-	}
-	at := slices.Index(ids, brief)
-	if at < 0 {
-		at = len(ids)
-	}
-	return research.EarlierFrom(s.briefsBefore(ids, at)), nil
-}
-
-// briefsBefore is the briefs of ids before at, newest first, each read
-// from disk only as it is reached, one that cannot be read left out.
-func (s *EtherTimes) briefsBefore(ids []string, at int) iter.Seq[istore.Brief] {
-	return func(yield func(istore.Brief) bool) {
-		for i := at - 1; i >= 0; i-- {
-			b, err := s.store.data.Brief(ids[i])
-			if err != nil {
-				continue
-			}
-			if !yield(b) {
-				return
-			}
-		}
-	}
-}
-
-// archive is every item the app keeps, in every brief, newest first,
-// and the stories of earlier, the briefs before the run's, for research
-// to search, see research.Archive: built for one run.
-func (s *EtherTimes) archive(earlier []research.Earlier) (*research.Archive, error) {
-	ids, err := s.store.data.Briefs()
-	if err != nil {
-		return nil, err
-	}
-	return research.ArchiveFrom(s.briefsBefore(ids, len(ids)), earlier), nil
-}
 
 // researchable refuses research of the story id of brief that nothing
 // could draft, see stories.Empty.

@@ -131,51 +131,115 @@ func TestEveryActionIsPinned(t *testing.T) {
 	}
 }
 
-// Node is pinned once, in .node-version, which every workflow reads, and
-// the CI image's node tag repeats. Dependabot took the image to Node 26
-// on 14 December 2026 while .node-version stayed on 22, and nothing said.
+// Node is pinned once, in the CI image's FROM node: line, which
+// Dependabot moves within its major, and every job takes it from there
+// through .github/actions/node. .node-version was the pin before, which
+// Dependabot cannot move, and the image went to Node 26 on 14 December
+// 2026 while it stayed on 22, and nothing said. scripts/cloud-setup.sh
+// keeps a version of its own, with its sum, of the same major: a cloud
+// session only builds the interface, which needs the major.
 //
 // On the real disk: what is read is the repository's own files.
 func TestNodeIsPinnedOnce(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "..", ".node-version"))
+	root := filepath.Join("..", "..")
+	if _, err := os.Stat(filepath.Join(root, ".node-version")); err == nil {
+		t.Error(".node-version is back, a second pin of Node beside the CI image's, which Dependabot cannot move")
+	}
+	docker, err := os.ReadFile(filepath.Join(root, "docker", "ci", "Dockerfile"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	node := strings.TrimSpace(string(b))
-	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(node) {
-		t.Errorf(".node-version holds %q, want a full version like 22.23.4", node)
+	m := regexp.MustCompile(`(?m)^FROM node:((\d+)\.\d+\.\d+)-\S+@sha256:[0-9a-f]{64} `).FindSubmatch(docker)
+	if m == nil {
+		t.Fatal("docker/ci/Dockerfile has no FROM node:X.Y.Z-...@sha256: line, the one pin of Node")
 	}
-	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image := "none"
-	if m := regexp.MustCompile(`(?m)^FROM node:(\d+\.\d+\.\d+)-`).FindSubmatch(docker); m != nil {
-		image = string(m[1])
-	}
-	if image != node {
-		t.Errorf("the CI image's Node is %s, and .node-version says %s: raise both together", image, node)
-	}
-	setup, err := os.ReadFile(filepath.Join("..", "..", "scripts", "cloud-setup.sh"))
+	major := string(m[2])
+	setup, err := os.ReadFile(filepath.Join(root, "scripts", "cloud-setup.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cloud := "none"
-	if m := regexp.MustCompile(`(?m)^NODE_VERSION=(\S+)$`).FindSubmatch(setup); m != nil {
+	if m := regexp.MustCompile(`(?m)^NODE_VERSION=(\d+)\.`).FindSubmatch(setup); m != nil {
 		cloud = string(m[1])
 	}
-	if cloud != node {
-		t.Errorf("scripts/cloud-setup.sh installs Node %s, and .node-version says %s: raise both together, with its sum", cloud, node)
+	if cloud != major {
+		t.Errorf("scripts/cloud-setup.sh installs Node %s, and the CI image pins Node %s: raise it to that major, with its sum", cloud, major)
 	}
 	for _, f := range actionFiles(t) {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if regexp.MustCompile(`(?m)^\s*node-version:`).Match(b) {
-			t.Errorf("%s names a Node of its own: take it from node-version-file: .node-version", filepath.Base(f))
+		if filepath.Base(filepath.Dir(f)) == "node" {
+			continue
 		}
+		if regexp.MustCompile(`actions/setup-node@`).Match(b) {
+			t.Errorf("%s sets up Node itself: take it from ./.github/actions/node, which reads the one pin", filepath.Base(f))
+		}
+	}
+	var node struct {
+		Runs struct {
+			Steps []struct {
+				Uses string         `yaml:"uses"`
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	readYAML(t, filepath.Join(root, ".github", "actions", "node", "action.yml"), &node)
+	setups := 0
+	for _, s := range node.Runs.Steps {
+		if !strings.HasPrefix(s.Uses, "actions/setup-node@") {
+			continue
+		}
+		setups++
+		if v := fmt.Sprint(s.With["node-version"]); v != "${{ steps.pinned.outputs.version }}" {
+			t.Errorf(".github/actions/node sets up Node %s, not the version its step pinned reads from the CI image", v)
+		}
+	}
+	if setups == 0 {
+		t.Error(".github/actions/node sets up no Node")
+	}
+}
+
+// The ignore of the CI image's Node in dependabot.yml holds back only a
+// new major, so Dependabot moves the one pin of Node within it. It held
+// back every update while .node-version was the pin.
+//
+// On the real disk: what is read is the repository's own Dependabot settings.
+func TestDependabotMovesNodeWithinItsMajor(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "dependabot.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Updates []struct {
+			Ecosystem string `yaml:"package-ecosystem"`
+			Directory string `yaml:"directory"`
+			Ignore    []struct {
+				Name  string   `yaml:"dependency-name"`
+				Types []string `yaml:"update-types"`
+			} `yaml:"ignore"`
+		} `yaml:"updates"`
+	}
+	if err := yaml.Unmarshal(b, &config); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, u := range config.Updates {
+		if u.Ecosystem != "docker" || u.Directory != "/docker/ci" {
+			continue
+		}
+		found = true
+		for _, ig := range u.Ignore {
+			if ig.Name == "node" && !slices.Equal(ig.Types, []string{"version-update:semver-major"}) {
+				t.Errorf("dependabot.yml holds back Node's %v, want only version-update:semver-major", ig.Types)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("dependabot.yml has no docker entry for /docker/ci, so this test reads it wrong")
 	}
 }
 
@@ -244,7 +308,6 @@ func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 	}
 	for _, need := range []struct{ tool, where, version string }{
 		{"golangci-lint", "the Makefile", find(makefile, `(?m)^GOLANGCI_LINT_VERSION := (\S+)$`)},
-		{"zizmor", "the Makefile", find(makefile, `(?m)^ZIZMOR_VERSION := (\S+)$`)},
 		{"osv-scanner", "security.yml", find(security, `osv-scanner-(\d+\.\d+\.\d+)/osv-scanner`)},
 	} {
 		if got, ok := carries[need.tool]; !ok || got != need.version {
@@ -252,6 +315,71 @@ func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 				got = "none"
 			}
 			t.Errorf("%s needs %s %s, and the CI image carries %s", need.where, need.tool, need.version, got)
+		}
+	}
+}
+
+// A file of the checkout the CI image reads while it is built, like
+// requirements.txt, which zizmor is installed from, joins the sum the
+// checkers' image is tagged by and the sparse checkout of ci-image.yml.
+// Otherwise a zizmor Dependabot raises would find the old image under
+// the old tag, and make lint would refuse it for the version it lacks,
+// or the build would find no file to read at all.
+//
+// On the real disk: what is read is the repository's own CI image and
+// its workflow.
+func TestWhatTheCIImageReadsIsInItsTag(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	docker, err := os.ReadFile(filepath.Join(root, "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	for _, m := range regexp.MustCompile(`--mount=type=bind,(?:from=\S+,)?source=([^,\s]+)`).FindAllStringSubmatch(string(docker), -1) {
+		if !strings.Contains(m[0], "from=") {
+			reads = append(reads, m[1])
+		}
+	}
+	if !slices.Contains(reads, "requirements.txt") {
+		t.Fatalf("the CI image reads %v of the checkout, not requirements.txt, so this test reads it wrong", reads)
+	}
+	var image struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID   string `yaml:"id"`
+				Run  string `yaml:"run"`
+				With struct {
+					Sparse string `yaml:"sparse-checkout"`
+				} `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join(root, ".github", "workflows", "ci-image.yml"), &image)
+	var sparse []string
+	summed := ""
+	for _, job := range image.Jobs {
+		for _, s := range job.Steps {
+			sparse = append(sparse, strings.Fields(s.With.Sparse)...)
+			if s.ID != "tag" {
+				continue
+			}
+			for line := range strings.Lines(s.Run) {
+				if strings.HasPrefix(strings.TrimSpace(line), "checkers=") {
+					summed = line
+				}
+			}
+		}
+	}
+	if summed == "" {
+		t.Fatal("ci-image.yml's tag step sets no checkers= sum")
+	}
+	for _, f := range append(reads, "docker/ci/Dockerfile") {
+		if !slices.Contains(sparse, f) {
+			t.Errorf("the CI image reads %s, and ci-image.yml does not check it out", f)
+		}
+		if !slices.Contains(strings.Fields(summed), f) {
+			t.Errorf("the CI image reads %s, and the checkers' tag is not summed from it: %s", f, strings.TrimSpace(summed))
 		}
 	}
 }

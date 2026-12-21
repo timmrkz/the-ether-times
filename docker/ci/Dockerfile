@@ -19,7 +19,9 @@
 # and Dependabot moves them once a week, see .github/dependabot.yml.
 FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go
 
-# Node, the version .node-version names, lent to the walks' machine
+# Node, the one pin of it. Every job that needs Node takes this version,
+# see .github/actions/node, and make builds the interface only with its
+# major. Dependabot moves it within the major. Lent to the walks' machine
 # below for the steps that install Playwright's browser, and nowhere else.
 FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
 
@@ -63,14 +65,18 @@ LABEL org.opencontainers.image.description="The machine ethertimes's Linux CI jo
 
 # The checkers' machine is the one above with the checkers CI runs,
 # golangci-lint and zizmor for make lint and osv-scanner for
-# security.yml, each in a folder named for its version and checked
-# against its sha256. A job fetched them from GitHub every time, and a
-# download that failed failed the job, for nothing in the change. make
-# lint and security.yml take them from ETHERTIMES_CI_TOOLS and fail when
-# it lacks the version they pin, and internal/workflows fails when the
-# pins and this file part, so raising one is a line here too. An image of
-# its own, for the two jobs that run them, so the jobs that run none pull
-# none of their 49 MB.
+# security.yml, each in a folder named for its version. A job fetched
+# them from GitHub every time, and a download that failed failed the
+# job, for nothing in the change. make lint and security.yml take them
+# from ETHERTIMES_CI_TOOLS and fail when it lacks the version they pin.
+# golangci-lint and osv-scanner are checked against the sha256 here, and
+# internal/workflows fails when the pins and this file part, so raising
+# one is a line here too. zizmor is installed from requirements.txt, with
+# the hashes of its files, by scripts/build-tools.sh as make does, so
+# Dependabot raises it. ci-image.yml sums both files into this image's
+# tag, so a zizmor raised builds this image anew, and only this one. An
+# image of its own, for the two jobs that run them, so the jobs that run
+# none pull none of their 49 MB, nor the Python zizmor needs.
 #
 # The build job, which runs here too, carries the speech library without
 # speech synthesis beside the programs, and fetched its archive from
@@ -80,20 +86,27 @@ LABEL org.opencontainers.image.description="The machine ethertimes's Linux CI jo
 # its sum here and the one carry.go pins part.
 FROM base AS checkers
 ENV ETHERTIMES_CI_TOOLS=/opt/ci-tools
+RUN printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "20";' >/etc/apt/apt.conf.d/99ci-retries && \
+	apt-get -q update --error-on=any && \
+	apt-get -q install -y --no-install-recommends python3-venv && \
+	rm -rf /etc/apt/apt.conf.d/99ci-retries /var/lib/apt/lists/*
+RUN --mount=type=bind,source=requirements.txt,target=/tmp/pins/requirements.txt \
+	--mount=type=bind,source=scripts/build-tools.sh,target=/tmp/pins/scripts/build-tools.sh \
+	version=$(sed -n 's/^zizmor==\([0-9.]*\).*/\1/p' /tmp/pins/requirements.txt) && \
+	test -n "$version" && \
+	sh /tmp/pins/scripts/build-tools.sh "/opt/ci-tools/zizmor-$version" zizmor && \
+	rm -rf /root/.cache/pip
 RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
 	fetch golangci-lint.tar.gz https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz \
 		9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758 && \
-	fetch zizmor.tar.gz https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz \
-		3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 && \
 	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 \
 		fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 && \
 	fetch sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 \
 		dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293 && \
 	install -D -m 644 sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 /opt/ci-tools/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 && \
-	tar -xzf golangci-lint.tar.gz && tar -xzf zizmor.tar.gz && \
+	tar -xzf golangci-lint.tar.gz && \
 	install -D golangci-lint-2.16.0-linux-amd64/golangci-lint /opt/ci-tools/golangci-lint-2.16.0/golangci-lint && \
-	install -D zizmor /opt/ci-tools/zizmor-1.33.1/zizmor && \
 	install -D osv-scanner /opt/ci-tools/osv-scanner-2.7.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
 

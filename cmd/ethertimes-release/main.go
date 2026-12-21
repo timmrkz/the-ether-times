@@ -102,6 +102,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -112,6 +113,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -278,12 +280,55 @@ func keys() (ed25519.PrivateKey, ed25519.PublicKey, error) {
 // and not the first thing sign does, so the workflow can run it in a step
 // that does not hold the key: the build is a branch's code, and its bytes
 // are read before anybody has reviewed them.
+//
+// With -channel in place of -zip it reads the build that channel has
+// published instead, downloaded as an app downloads it. CI runs a pull
+// request's own check that way on main's newest build, when the pull
+// request changes the release tool: publish.yml runs main's check on
+// purpose, so a check made stricter would otherwise judge no build until
+// it is merged, and could refuse every build after, #360.
 func check(args []string) error {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
 	zipPath := fs.String("zip", "", "the zip holding the app")
+	channel := fs.String("channel", "", "in place of -zip, the channel whose published build is read, main for main's")
+	from := fs.String("from", updates.EntriesURL, "with -channel, the folder of the release the build is read from")
 	refusal := fs.String("refusal", "", "where to keep why the build was refused, for not-published")
 	_ = fs.Parse(args)
-	return refused(*refusal, checkInputs(*zipPath), os.Stderr)
+	if *channel == "" {
+		return refused(*refusal, checkInputs(*zipPath), os.Stderr)
+	}
+	text, err := os.ReadFile(publicKeyFile)
+	if err != nil {
+		return err
+	}
+	key, err := updates.PublicKey(strings.TrimSpace(string(text)))
+	if err != nil {
+		return err
+	}
+	src := &updates.Source{Entries: *from, Client: &http.Client{}, Key: key}
+	return checkPublished(context.Background(), src, *channel, os.Stdout)
+}
+
+// checkPublished reads the build a channel has published with this
+// check, and says which build it judged.
+func checkPublished(ctx context.Context, src *updates.Source, channel string, log io.Writer) error {
+	f, err := os.CreateTemp("", "published-*.zip")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	b, err := src.PublishedZip(ctx, channel, f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("the build %s published could not be read: %w", channel, err)
+	}
+	fmt.Fprintf(log, "Checking %s's build %s, of %s\n", channel, b.Version, b.Commit)
+	if err := checkInputs(f.Name()); err != nil {
+		return fmt.Errorf("this check refuses %s's build %s, which main's check let through, so every build after the merge would be refused too: %w", channel, b.Version, err)
+	}
+	return nil
 }
 
 func sign(args []string) error {

@@ -1,0 +1,71 @@
+package store
+
+import (
+	"errors"
+	"slices"
+)
+
+// Resume is research a Relaunch ended, running or waiting its turn,
+// which the app starts again as it comes back, as Tim asked on 21
+// December 2026, issue 392: the 11:31 Relaunch that day cut one research
+// and dropped six that waited, and nothing started them again. Opening
+// the app starts nothing else, see MarkResume and TakeResumes.
+type Resume struct {
+	// Taken is the research of a story taken into the brief, which Undo
+	// of the taking in ends, and ByApp the app's own after a Collect,
+	// which waits behind Tim's.
+	Taken bool `json:"taken,omitempty"`
+	ByApp bool `json:"by_app,omitempty"`
+}
+
+// MarkResume marks the stories of brief whose research a Relaunch ends,
+// in one write. A story no longer in it is left out.
+func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
+	if len(marks) == 0 {
+		return nil
+	}
+	return s.UpdateOpen(brief, func(b *Brief) error {
+		for i := range b.Stories {
+			if m, ok := marks[b.Stories[i].ID]; ok {
+				b.Stories[i].Resume = &m
+			}
+		}
+		return nil
+	})
+}
+
+// TakeResumes gives the stories of brief whose research a Relaunch
+// ended, in the brief's order, and takes their marks off, in one write,
+// so they are started again once. A brief with none is not written:
+// every start of the app asks, after Publish too, when the newest brief
+// went out and takes no write.
+func (s *Store) TakeResumes(brief string) ([]string, []Resume, error) {
+	b, err := s.Brief(brief)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.ContainsFunc(b.Stories, func(st Story) bool { return st.Resume != nil }) {
+		return nil, nil, nil
+	}
+	var ids []string
+	var marks []Resume
+	err = s.UpdateOpen(brief, func(b *Brief) error {
+		for i := range b.Stories {
+			if m := b.Stories[i].Resume; m != nil {
+				ids, marks = append(ids, b.Stories[i].ID), append(marks, *m)
+				b.Stories[i].Resume = nil
+			}
+		}
+		if len(ids) == 0 {
+			return errNoResume
+		}
+		return nil
+	})
+	if errors.Is(err, errNoResume) {
+		err = nil
+	}
+	return ids, marks, err
+}
+
+// errNoResume is a brief with no research to start again, left as it is.
+var errNoResume = errors.New("no research to start again")

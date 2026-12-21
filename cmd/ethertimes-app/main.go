@@ -29,6 +29,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/publish"
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
@@ -139,6 +140,8 @@ func main() {
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
+	svc.holdBehind = svc.store.machine.HoldBehind
+	svc.collecting.ahead = svc.holdBehind
 	svc.collecting.queue = svc.afterCollect
 	svc.collecting.changed = svc.storiesChanged
 	svc.collecting.handed = svc.sentFromSubstack
@@ -340,6 +343,9 @@ type EtherTimes struct {
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.
 	earlierPoints stories.Memo
+	// shelf keeps the parts of research's archive of every brief but the
+	// one researched, so a run reads only its own, see research.Shelf.
+	shelf research.Shelf
 	// reads is the pages the research running now kept, see liveReads.
 	reads liveReads
 	// researchAsked is every story an act took in that research was
@@ -348,6 +354,9 @@ type EtherTimes struct {
 	// researchRuns are the research runs takenIn started, which a test
 	// waits for.
 	researchRuns sync.WaitGroup
+	// resuming is the research a Relaunch ended, held until the window
+	// first asks for Today, see researchAtStart.
+	resuming heldForWindow
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding
@@ -370,6 +379,11 @@ type EtherTimes struct {
 	// askModel stands in for the local model when a test sets it, so the
 	// stories are judged without one, see editor.
 	askModel stories.Model
+	// holdBehind holds research's asks of the language model back while
+	// a run the user waits on goes, a Draft they pressed or the work
+	// after a collection, see engine.Machine.HoldBehind. Nil holds
+	// nothing back.
+	holdBehind func() (done func())
 	// embed stands in for the embedding model when a test sets it, nil
 	// for none.
 	embed stories.Embed

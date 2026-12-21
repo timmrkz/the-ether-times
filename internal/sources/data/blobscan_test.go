@@ -11,14 +11,17 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Blobscan is read from one answer, every day of every blob since 13
-// March 2024, for its three places, all visited on every walk. In the
-// answer recorded on 21 December 2026 the blobs of a week fell 22 % to
+// Blobscan is read from two answers, every day of every blob since 13
+// March 2024 for its three charts, and the blobs of each rollup over 90
+// days for its board, all four places visited on every walk. In the
+// answers recorded on 21 December 2026 the blobs of a week fell 22 % to
 // 284k in the week to 11 December, and the ETH blob fees burned rose
-// from 1.26 ETH a week to 10.9 ETH in the 30 days to 5 December, both
-// told in the brief whose window began on 8 December, as stories of the
-// protocol that link Blobscan's statistics. The share of the target
-// used did nothing new, and is told nothing.
+// from 1.26 ETH a week to 10.9 ETH in the 30 days to 5 December. Ink's
+// blobs rose 60 % in the week to 20 December and X Layer's fell 26 %,
+// each far from the rest of the rollups, but a rollup's week swings
+// that much often, so neither reaches the board's bar, and the walk
+// brings no move of a rollup. The share of the target used did nothing
+// new, and is told nothing.
 func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 	a := serve(t)
 	r := a.reader(1)
@@ -27,18 +30,19 @@ func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.asked) != 1 {
-		t.Errorf("asked %q, want Blobscan's days once", a.asked)
+	slices.Sort(a.asked)
+	if !slices.Equal(a.asked, []string{blobscanRollups, blobscanDays}) {
+		t.Errorf("asked %q, want Blobscan's days and its rollups' once each", a.asked)
 	}
-	if len(res.Map.Places) != 3 {
-		t.Fatalf("the map is %+v, want its three places", res.Map.Places)
+	if len(res.Map.Places) != 4 {
+		t.Fatalf("the map is %+v, want its four places", res.Map.Places)
 	}
 	for _, p := range res.Map.Places {
 		if !p.Visited || p.Failed != "" {
 			t.Errorf("%+v", p)
 		}
 	}
-	if !slices.Contains(res.Map.Unread, "Blobs by rollup") {
+	if slices.Contains(res.Map.Unread, "Blobs by rollup") {
 		t.Errorf("unread %q", res.Map.Unread)
 	}
 	want := map[string]string{
@@ -52,6 +56,53 @@ func TestBlobscanTellsWhatBlobsDo(t *testing.T) {
 		text, ok := want[it.Title]
 		if !ok || !strings.HasPrefix(it.Text, text) || it.URL != "https://blobscan.com/stats" || it.Section != "protocol" || it.Kind != "finding" {
 			t.Errorf("finding %+v", it)
+		}
+	}
+}
+
+// The board of rollups adds up each rollup's days, newest first: the
+// last 30 against the 30 before, the last 7 against the 7 before, a day
+// of null none. A rollup whose days end before the newest day, which
+// stopped or posts from an address Blobscan lost, is left off, so its
+// fall is never told, and so is one with no days, and every blob
+// together. A rollup is named as Blobscan names it. Values that run past
+// the answer's days are not read.
+func TestBlobscanReadsItsRollups(t *testing.T) {
+	days := make([]string, 60)
+	for i := range days {
+		days[i] = fmt.Sprintf("%q", time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -i).Format(time.RFC3339))
+	}
+	ones := func(n int, v string) string { return strings.TrimSuffix(strings.Repeat(v+",", n), ",") }
+	doc := func(series string) []byte {
+		return []byte(`{"data":{"granularity":"day","timestamps":[` + strings.Join(days, ",") + `],"series":[` + series + `]}}`)
+	}
+	got, err := blobscanBoards(doc(
+		`{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + ones(60, "9") + `]}},` +
+			`{"dimension":{"type":"rollup","name":"xlayer"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + ones(7, "3") + `,` + ones(23, "2") + `,` + ones(30, "1") + `]}},` +
+			`{"dimension":{"type":"rollup","name":"ink"},"startTimestampIdx":0,"metrics":{"totalBlobs":[null,` + ones(9, `"4"`) + `]}},` +
+			`{"dimension":{"type":"rollup","name":"soneium"},"startTimestampIdx":3,"metrics":{"totalBlobs":[` + ones(50, "5") + `]}},` +
+			`{"dimension":{"type":"rollup","name":"aevo"},"metrics":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []row{
+		{Name: "X Layer", Month: 7*3 + 23*2, MonthBefore: 30, Week: 21, WeekBefore: 14},
+		{Name: "Ink", Month: 36, Week: 24, WeekBefore: 12},
+	}
+	if len(got) != 1 || got[0].Key != blobscanBoard || got[0].Unit != Count || !got[0].Flow || !slices.Equal(got[0].Rows, want) ||
+		!strings.HasSuffix(got[0].Note, "here to the end of 20 December 2026.") {
+		t.Errorf("read %+v, want one board of %+v to 20 December", got, want)
+	}
+	if blobscanName("base") != "Base" || blobscanName("robinhood") != "Robinhood Chain" {
+		t.Errorf("named %q and %q", blobscanName("base"), blobscanName("robinhood"))
+	}
+	for name, series := range map[string]string{
+		"past its days": `{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + ones(61, "1") + `]}}`,
+		"no number":     `{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":["many"]}}`,
+		"no rollup":     `{"dimension":{"type":"global"},"startTimestampIdx":0,"metrics":{"totalBlobs":[1]}}`,
+	} {
+		if b, err := blobscanBoards(doc(series)); err == nil {
+			t.Errorf("%s: read %+v", name, b)
 		}
 	}
 }
@@ -199,6 +250,40 @@ func TestAWalkBringsNoMoveItsRulesWouldNotMeasure(t *testing.T) {
 		if (mv != nil) != tc.moved {
 			t.Errorf("%s brings %+v, want a move %v", tc.kind, mv, tc.moved)
 		}
+	}
+}
+
+// A rollup that passes the leader is told, at the board's bar, with
+// the day Blobscan's days end, and the walk brings no move of the week
+// of a rollup, which swings too often to tell.
+func TestARollupThatLeadsIsTold(t *testing.T) {
+	days := make([]string, 60)
+	base, robinhood, steady := make([]string, 60), make([]string, 60), make([]string, 60)
+	for i := range days {
+		days[i] = fmt.Sprintf("%q", time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -i).Format(time.RFC3339))
+		base[i], robinhood[i], steady[i] = "1000", "1500", "1400"
+		if i < 30 {
+			base[i] = "2000"
+		}
+	}
+	series := []string{
+		`{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + strings.Join(base, ",") + `]}}`,
+		`{"dimension":{"type":"rollup","name":"robinhood"},"startTimestampIdx":0,"metrics":{"totalBlobs":[` + strings.Join(robinhood, ",") + `]}}`,
+	}
+	// Six rollups that hold their blobs, so the leader's change moves no
+	// other share of the top far.
+	for _, name := range []string{"ink", "katana", "lighter", "optimism", "unichain", "xlayer"} {
+		series = append(series, `{"dimension":{"type":"rollup","name":"`+name+`"},"startTimestampIdx":0,"metrics":{"totalBlobs":[`+strings.Join(steady, ",")+`]}}`)
+	}
+	doc := []byte(`{"data":{"granularity":"day","timestamps":[` + strings.Join(days, ",") + `],"series":[` + strings.Join(series, ",") + `]}}`)
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	got, mv, err := blobscan.visit(func(string) ([]byte, error) { return doc, nil }, store.Place{Kind: "da_consumers", Subject: blobscanLayer}, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].item.Title != "Base passes Robinhood Chain to lead blobs posted to Ethereum" || got[0].item.Stands < blobscanBar ||
+		!strings.Contains(got[0].item.Text, "here to the end of 20 December 2026.") || mv != nil {
+		t.Errorf("told %+v, bringing %+v", got, mv)
 	}
 }
 

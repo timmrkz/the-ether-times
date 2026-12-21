@@ -33,6 +33,7 @@ describe("Searches", () => {
     expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
     // The own site of a maker of several stories, as the model named it.
     expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
+    expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Research on “Blob streaming” could not answer");
   });
 
   test("the line says when it was asked and what it gave, never the list it stands in", () => {
@@ -145,6 +146,7 @@ describe("Searches", () => {
     expect(actLabel("Pause", row({}))).toBe("Pause this search");
     expect(actLabel("Remove", row({ way: "yours", words: "blob fees" }))).toBe("Remove blob fees");
     expect(ownedByStory(row({}))).toBe(true);
+    expect(ownedByStory(row({ way: "gap" }))).toBe(true);
     expect(["like", "yours", "built", "home"].some((way) => ownedByStory(row({ way: way as SearchRow["way"] })))).toBe(false);
     const labels = [...screen.matchAll(/aria-label=("[^"]*"|\{[^}]*\})/g)].map((m) => m[1]);
     expect(labels.filter((l) => l.includes("r.words"))).toEqual([]);

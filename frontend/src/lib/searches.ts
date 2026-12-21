@@ -17,16 +17,19 @@ export function madeSaid(r: SearchRow): string {
       return `Built in: ${r.from}`;
     case "home":
       return `Home of ${r.from}`;
+    case "gap":
+      return `Research on “${r.from}” could not answer`;
     default:
       return "Yours";
   }
 }
 
 // Whether a search's words are a story's: Find sources made it from the
-// words a story started with. The row marks them data-private, so the
+// words a story started with, or from a question research on a story
+// could not answer. The row marks them data-private, so the
 // log never holds them, see lib/said.ts.
 export function ownedByStory(r: SearchRow): boolean {
-  return r.way === "story";
+  return r.way === "story" || r.way === "gap";
 }
 
 // The name of a button on a search's row, Pause, Resume or Remove, which

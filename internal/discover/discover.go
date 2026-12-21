@@ -514,7 +514,8 @@ func (f *Finder) read(sent []time.Time) held {
 
 // plan is what a run asks Exa, in the order it asks it: the user's own
 // searches that are due first, since they asked for them and they are
-// few, then where the kept stories started, first by their own links,
+// few, then up to MaxGaps of the questions research could not answer,
+// then where the kept stories started, first by their own links,
 // which is free, then by Exa for those whose links do not tell it, and
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
@@ -531,6 +532,9 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
+	// The questions research could not answer come next: each is a
+	// source the app is known to lack, see gapAsk.
+	ask = append(ask, gapAsk(stories, in.looked, paused, now, min(MaxGaps, MaxOrigins-len(ask)))...)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
 	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
 	if len(homes) > 0 && len(ask) < MaxOrigins {
@@ -660,11 +664,16 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 // briefs are the briefs a run reads: those of the last Accepted, by
 // their day in Berlin.
 func (f *Finder) briefs(now time.Time) ([]store.Brief, error) {
+	return f.briefsFrom(now.Add(-Accepted))
+}
+
+// briefsFrom is the briefs of the days from since on, read whole.
+func (f *Finder) briefsFrom(since time.Time) ([]store.Brief, error) {
 	ids, err := f.Store.Briefs()
 	if err != nil {
 		return nil, err
 	}
-	from := now.Add(-Accepted).In(store.Berlin).Format("2006-01-02")
+	from := since.In(store.Berlin).Format("2006-01-02")
 	var out []store.Brief
 	for _, id := range ids {
 		if id[:10] < from {

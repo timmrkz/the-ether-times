@@ -255,8 +255,15 @@ func TestTheKindsOfPageAreTheSchemas(t *testing.T) {
 func FuzzParseOpening(f *testing.F) {
 	f.Add(`{"maker":"Lodestar","kind":"release notes","opening":"Today we are releasing v1.30."}`)
 	f.Add(`{"maker":"","kind":"EIP","opening":" "}`)
+	f.Add(`{"maker":"x","kind":"no page","opening":"y"}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		o, err := ParseOpening(s)
+		if err == nil && o.Kind == NoPage {
+			if o != (Opening{Kind: NoPage}) {
+				t.Errorf("no page with words: %+v", o)
+			}
+			return
+		}
 		if err == nil && (!slices.Contains(PageKinds, o.Kind) || o.Lines == "" || len([]rune(o.Lines)) > openingMost || strings.ContainsAny(o.Lines+o.Maker, "\n\r")) {
 			t.Errorf("an opening that does not fit: %+v", o)
 		}
@@ -305,4 +312,23 @@ func FuzzParseFit(f *testing.F) {
 			t.Errorf("a fit on a title the site has not: %+v", fit)
 		}
 	})
+}
+
+// A question research could not answer is asked as the page that would
+// answer it, which may be none, and the answer that says so carries no
+// words to search with.
+func TestAGapIsAskedAsThePageThatWouldAnswerIt(t *testing.T) {
+	a := GapAsk("What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs.")
+	for _, want := range []string{"What share of blobs do rollups post?", "Blob streaming", "Rollups post blobs."} {
+		if !strings.Contains(a.User, want) {
+			t.Errorf("the ask leaves out %q: %s", want, a.User)
+		}
+	}
+	if !strings.Contains(a.Schema, `"`+NoPage+`"`) || strings.Contains(openingSchema, NoPage) {
+		t.Error("only the gap's schema may say no page")
+	}
+	o, err := ParseOpening(`{"maker":"Someone","kind":"no page","opening":"An opinion."}`)
+	if err != nil || o != (Opening{Kind: NoPage}) {
+		t.Errorf("no page read as %+v, %v", o, err)
+	}
 }

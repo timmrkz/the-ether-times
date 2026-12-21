@@ -137,8 +137,9 @@ func TestANewKeyIsNotMadeOverAnOldOne(t *testing.T) {
 }
 
 // The Makefile runs the release tool only for the steps of the app's
-// build, which the app is counted as built from, see buildSteps, and for
-// the update key, which builds nothing. A step make ran that lived
+// build, which the app is counted as built from, see buildSteps, for
+// the update key, which builds nothing, and for check, which only reads
+// a build main published, make published. A step make ran that lived
 // anywhere else in the tool would change the app with no build to follow.
 //
 // On the real disk: what this reads is the module's own Makefile and
@@ -158,7 +159,7 @@ func TestTheAppsBuildRunsOnlyItsSteps(t *testing.T) {
 	ran := map[string]bool{}
 	for _, m := range regexp.MustCompile(`(?:\$\(RELEASE\)|run \./cmd/ethertimes-release) (\S+)`).FindAllStringSubmatch(string(makefile), -1) {
 		ran[m[1]] = true
-		if _, step := appbuild.Steps[m[1]]; !step && m[1] != "key" {
+		if _, step := appbuild.Steps[m[1]]; !step && m[1] != "key" && m[1] != "check" {
 			t.Errorf("the Makefile runs ethertimes-release %s, which is no step of the build in %s", m[1], buildSteps)
 		}
 	}

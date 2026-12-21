@@ -876,9 +876,22 @@ fell and grew.
   among them. The share of the target told none: it has not risen to a
   year's high since the forks.
 - Blobscan serves the blobs of each rollup by the day for 180 days at
-  most, too short for the rules of a chart, and the days of six rollups
-  end weeks before 20 December 2026 with no word of why, which a list
-  would tell as a rollup that stopped. growthepie shows two of them,
-  Soneium and Taiko, still posting on 20 December 2026, so the gap is
-  Blobscan's. A list of rollups by blobs would read both sites, each
-  filling the other's gaps. They are named unread for now.
+  most, too short for the rules of a chart, so the rollups are a board
+  of the last 90 days, about 22 KB, the fourth place on every walk. A
+  rollup's week swings by a third or more, so replayed over the 101
+  days to 20 December 2026 the board's rules told 227 things, a share
+  of the top on 35 of the days, the kind of story the user never takes
+  into a brief. At its bar of 1.5 it tells about six stories in that time:
+  Base passing Robinhood Chain to lead, and a rollup's week more than
+  doubling far from the rest. A new rollup in the top 10 and a jump
+  reach the bar too, a share only once it moves by 20 points, and the
+  walk brings no rollup's week. The days of
+  six rollups end weeks before 20 December 2026 with no word of why,
+  and growthepie shows two of them, Soneium and Taiko, still posting
+  that day, so the gap is Blobscan's: it knows a rollup by the
+  addresses it posts from. A rollup whose days end before the newest
+  is left off the board, since the board would tell its fall, and
+  every finding says how Blobscan counts and the day its days end, since
+  Blobscan's own page counts today too. growthepie lists the top seven
+  rollups of each window, which could fill the gaps and confirm a
+  rollup's move, a change of its own.

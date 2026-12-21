@@ -148,3 +148,32 @@ which holds $14.3 billion on Ethereum". X is never asked: it costs money.
   is more lists: Snapshot's DAOs, ETHBEAT's layer 2s, and the people
   behind the stories the user keeps. GitHub organisations wait for a way to
   read an organisation's releases.
+
+## Later: the questions research could not answer
+
+The user asked on 21 December 2026 that research feed the sources: a
+question the story raised that research asked and could not answer,
+unfound when no page had a lead to it, dead when the pages read for it
+gave nothing, is a source the app is known to lack. The questions of
+Settings, like "Compared to what?", ask for context any page may give,
+and those of the user's note stay on the Mac, so only the story's own
+are gaps. Two steps take them up, each through what is there:
+
+- The field asks first the makers research named on a story with a gap
+  in the last `GapDays`, `gapsFirst` in `field.go`, before the biggest
+  names. It reads those briefs only while more names are left than one
+  look asks. It costs nothing.
+- Find sources asks Exa for up to `MaxGaps` of them a run, after the
+  user's own searches and within the run's `MaxOrigins`, so they take
+  room the stories' own searches had, as a search of its own way,
+  `store.SearchGap`, keyed by the story and the question's words,
+  `gaps.go`. The model writes the opening of the page that would answer
+  it, `stories.GapAsk`, or says no page would, an opinion or a guess,
+  and that one is noted as asked and never paid for. What a search finds
+  goes through every check of a find, and Searches lists the search,
+  reading its words from the story as it does a story's.
+
+No new state: a gap is read from the story's research each run, and
+when it was asked is a note in `Data.Looked`, as every search's is.
+Research reading the page a gap's search found, and data gaps listed as
+wanted, come later: a page found is only a site suggested so far.

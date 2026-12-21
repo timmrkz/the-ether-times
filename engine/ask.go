@@ -136,14 +136,27 @@ func (e *Engine) Ask(ctx context.Context, opts Options, q Question) (Answer, err
 // loading it again.
 const askKeep = time.Minute
 
-// askLocal asks the model m on this Mac, loading it when it is not.
+// askLocal asks the model m on this Mac, loading it when it is not. It
+// waits its turn for one of the server's slots first, see line.go, and
+// the wait is said with the answer.
 func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer, error) {
+	queued := e.Clock.Now()
+	free, err := e.line.take(ctx, IsBehind(ctx), e.Slots(m.Model))
+	if err != nil {
+		return Answer{}, err
+	}
+	defer free()
+	waited := e.Clock.Now().Sub(queued)
 	url, release, err := e.hold(ctx, m, askContext(q), false)
 	if err != nil {
 		return Answer{}, err
 	}
 	defer release(askKeep)
-	return e.askAt(ctx, url, q)
+	a, err := e.askAt(ctx, url, q)
+	if err == nil && e.Log != nil && waited >= time.Second/10 {
+		e.Log.Info("the ask waited %ss for a slot of the language model", num.Fixed(waited.Seconds(), 1))
+	}
+	return a, err
 }
 
 // askAt asks the server at url.

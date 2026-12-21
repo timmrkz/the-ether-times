@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -842,6 +843,70 @@ func TestDraftSaysHowFarItHasCome(t *testing.T) {
 	}
 }
 
+// Research's asks of the language model give way, and the asks of a
+// Collect's judging and of a pressed Draft go while research is held
+// back, so the user never waits behind research, see
+// engine.Machine.HoldBehind.
+func TestOnlyResearchGivesWayToTheModel(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	var held atomic.Int32
+	hold := func() func() {
+		held.Add(1)
+		var once sync.Once
+		return func() { once.Do(func() { held.Add(-1) }) }
+	}
+	s.holdBehind = hold
+	s.collecting.ahead = hold
+	// phase is what the test runs: the Collect, the research of a story
+	// taken in, or a pressed Draft.
+	var phase atomic.Value
+	type asked struct {
+		phase        string
+		behind, held bool
+	}
+	var mu sync.Mutex
+	var asks []asked
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		mu.Lock()
+		asks = append(asks, asked{phase.Load().(string), engine.IsBehind(ctx), held.Load() > 0})
+		mu.Unlock()
+		return standInModel(ctx, a)
+	}
+	phase.Store("collect")
+	s.Collect()
+	if end := ended(t, s, idle); end.Last == nil || end.Last.Error != "" {
+		t.Fatalf("ended %+v", end.Last)
+	}
+	phase.Store("research")
+	in := mustToday(t, s).LeftOut[0].ID
+	if _, err := s.TakeIn(in); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	phase.Store("draft")
+	if _, err := s.Redraft(in, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := held.Load(); n != 0 {
+		t.Errorf("%d holds are left once the work is done, want none", n)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	seen := map[string]int{}
+	for _, a := range asks {
+		seen[a.phase]++
+		want := asked{a.phase, a.phase == "research", a.phase != "research"}
+		if a != want {
+			t.Errorf("an ask of the %s was %+v, want %+v", a.phase, a, want)
+		}
+	}
+	for _, p := range []string{"collect", "research", "draft"} {
+		if seen[p] == 0 {
+			t.Errorf("the %s asked the model nothing, asks %+v", p, asks)
+		}
+	}
+}
+
 // Research searches the items of every brief the app keeps, each link
 // as the newest brief kept it.
 func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
@@ -861,7 +926,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, err := s.archive(nil)
+	_, a, err := s.shelf.For(s.store.data, s.current())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1682,5 +1747,209 @@ func TestTurnPutsTimsWorkAheadOfTheAppsOwn(t *testing.T) {
 	}
 	if want := []string{"tim1", "tim2", "app1", "app2"}; !slices.Equal(order, want) {
 		t.Errorf("the turn went %v, want %v", order, want)
+	}
+}
+
+// A Relaunch ends the research running and the research waiting its
+// turn the way Stop does, with no toast, marks their stories, and the
+// app starts both again as it comes back, each as it was, and only
+// once, as Tim asked on 21 December 2026, issue 392: the Relaunch at
+// 11:31 that day cut one research in an ask and dropped six that
+// waited, and nothing started them again.
+func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	if len(now.LeftOut) < 2 {
+		t.Fatalf("Rejected holds %+v, want two stories", now.LeftOut)
+	}
+	mine, apps := now.LeftOut[0].ID, now.LeftOut[1].ID
+	var mu sync.Mutex
+	// Each run is told with when it started, so the runs of a story are
+	// its starts told.
+	started := map[string]map[time.Time]bool{}
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.Error != "" {
+				t.Errorf("the research of %s says %q", r.Story, r.Error)
+			}
+			if r.Run != nil {
+				if started[r.Story] == nil {
+					started[r.Story] = map[time.Time]bool{}
+				}
+				started[r.Story][r.Run.Start] = true
+			}
+		}
+		return true
+	})
+	reading := make(chan struct{})
+	var once sync.Once
+	s.pages = func(ctx context.Context, _ string) (istore.Linked, error) {
+		once.Do(func() { close(reading) })
+		<-ctx.Done()
+		return istore.Linked{}, ctx.Err()
+	}
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(mine); done <- err }()
+	<-reading
+	s.takenIn(now.Brief, []string{apps}, true)
+	<-waits
+	s.researchTurn.waits = nil
+
+	s.relaunched(nil)
+	if err := <-done; err != nil {
+		t.Fatalf("Research ended by the Relaunch failed with %v, want Today as it is", err)
+	}
+	s.researchRuns.Wait()
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := map[string]*istore.Resume{}
+	for _, st := range b.Stories {
+		marked[st.ID] = st.Resume
+	}
+	if m := marked[mine]; m == nil || *m != (istore.Resume{}) {
+		t.Errorf("Tim's research is marked %+v, want his own", m)
+	}
+	if m := marked[apps]; m == nil || *m != (istore.Resume{Taken: true, ByApp: true}) {
+		t.Errorf("the app's research is marked %+v, want the app's own", m)
+	}
+
+	// The app comes back: what was asked before is not known.
+	s.researchAsked.forget(now.Brief + "/" + apps)
+	s.pages = func(context.Context, string) (istore.Linked, error) { return istore.Linked{}, errors.New("not found") }
+	mu.Lock()
+	clear(started)
+	mu.Unlock()
+	s.researchAtStart()
+	mustToday(t, s)
+	s.researchRuns.Wait()
+	for _, id := range []string{mine, apps} {
+		if st, err := s.Story(id); err != nil || len(st.Cards) == 0 {
+			t.Errorf("story %s has %d cards after the app came back, %v", id, len(st.Cards), err)
+		}
+	}
+	b, err = s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range b.Stories {
+		if st.Resume != nil {
+			t.Errorf("story %s is still marked %+v", st.ID, st.Resume)
+		}
+	}
+	// Tim's research started again is still his act, which Z takes back
+	// with what it found, and the app's is no act. Neither is a new
+	// press, see review.Work.
+	logged, err := s.store.data.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	acts := map[string][]string{}
+	for _, d := range logged {
+		acts[d.Story] = append(acts[d.Story], string(d.Act))
+	}
+	presses := func(acts []string) int {
+		n := 0
+		for _, a := range acts {
+			if a == string(istore.ActWork) {
+				n++
+			}
+		}
+		return n
+	}
+	if got := acts[mine]; presses(got) != 1 || got[len(got)-1] != string(istore.ActRedraft) {
+		t.Errorf("Tim's story has the acts %v, want his one press, then the drafts", got)
+	}
+	if got := acts[apps]; slices.Contains(got, string(istore.ActRedraft)) || slices.Contains(got, string(istore.ActWork)) {
+		t.Errorf("the app's story has the acts %v, want none of its research", got)
+	}
+	// Opening the app again starts nothing.
+	s.researchAtStart()
+	mustToday(t, s)
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(started[mine]) != 1 || len(started[apps]) != 1 || len(started) != 2 {
+		t.Errorf("research started %v, want each story once", started)
+	}
+}
+
+// Only a Relaunch marks the research it ends to start again: Cmd+Q
+// quits as before, and the next start starts nothing, as Tim asked on
+// 11 December 2026. The window hears research started again only once
+// it asks for Today, so it hears every place in the line.
+func TestOnlyARelaunchStartsResearchAgain(t *testing.T) {
+	for _, relaunch := range []bool{false, true} {
+		t.Run(fmt.Sprint("relaunch ", relaunch), func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			s.Collect()
+			ended(t, s, idle)
+			now := mustToday(t, s)
+			id := now.LeftOut[0].ID
+			if relaunch {
+				s.updates = &updating{relaunching: true}
+			}
+			reading := make(chan struct{})
+			var once sync.Once
+			s.pages = func(ctx context.Context, _ string) (istore.Linked, error) {
+				once.Do(func() { close(reading) })
+				<-ctx.Done()
+				return istore.Linked{}, ctx.Err()
+			}
+			done := make(chan error, 1)
+			go func() { _, err := s.Research(id); done <- err }()
+			<-reading
+			s.closeDown()
+			if !relaunch {
+				// Cmd+Q ends the process, here Stop ends the research.
+				if err := s.StopStory(id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			b, err := s.store.data.Brief(now.Brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == id })
+			if marked := b.Stories[i].Resume != nil; marked != relaunch {
+				t.Fatalf("marked %v after a quit, want %v", marked, relaunch)
+			}
+
+			var mu sync.Mutex
+			told := 0
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if _, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+					mu.Lock()
+					told++
+					mu.Unlock()
+				}
+				return true
+			})
+			s.pages = func(context.Context, string) (istore.Linked, error) { return istore.Linked{}, errors.New("not found") }
+			s.researchAtStart()
+			s.researchRuns.Wait()
+			mu.Lock()
+			if told != 0 {
+				t.Errorf("research was told %d times before the window asked for Today", told)
+			}
+			mu.Unlock()
+			mustToday(t, s)
+			s.researchRuns.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			if (told > 0) != relaunch {
+				t.Errorf("after Today research was told %d times, want some only after a Relaunch", told)
+			}
+		})
 	}
 }

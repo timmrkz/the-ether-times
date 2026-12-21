@@ -56,6 +56,11 @@ const FieldEvery = 20 * time.Hour
 // collections.
 const FieldHomes = 20
 
+// GapDays is how far back the field looks for the makers research left
+// a question open on, see gapMakers: the briefs of the last few days,
+// where research has been at work.
+const GapDays = 3 * 24 * time.Hour
+
 // HomeAgain is how long a name asked for its homes waits to be asked
 // again, so one with none is not asked every day.
 const HomeAgain = 90 * 24 * time.Hour
@@ -264,22 +269,31 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 		return res, err
 	}
 	res.Names = len(field)
-	var ask []Actor
-	asked := map[string]bool{}
+	var left []Actor
+	seen := map[string]bool{}
 	for _, a := range field {
 		dm := domainOf(a.Site)
-		if dm == "" || have[dm] || asked[dm] {
+		if dm == "" || have[dm] || seen[dm] {
 			continue
 		}
 		if at, ok := looked[homeKey(dm)]; ok && now.Sub(at) < HomeAgain {
 			continue
 		}
-		asked[dm] = true
-		ask = append(ask, a)
-		if len(ask) == FieldHomes {
-			break
-		}
+		seen[dm] = true
+		left = append(left, a)
 	}
+	// A maker research left a question open on in the last few days is
+	// asked first, since its own page is where the answer most often
+	// is, see gapMakers. Only when more names are left than one look
+	// asks are the briefs read for it, and only those of GapDays.
+	if len(left) > FieldHomes {
+		briefs, err := f.briefsFrom(now.Add(-GapDays))
+		if err != nil {
+			return res, err
+		}
+		left = gapsFirst(left, gapMakers(kept(briefs, now)))
+	}
+	ask := left[:min(len(left), FieldHomes)]
 	found := make([][]home, len(ask))
 	done := make([]bool, len(ask))
 	var wg sync.WaitGroup
@@ -395,4 +409,35 @@ func (f *Finder) homesOf(ctx context.Context, a Actor) (out []home, done bool) {
 		out = append(out, home{Source: *src, worth: worth})
 	}
 	return out, true
+}
+
+// gapsFirst is field with the names of makers, by makerKey, first, each
+// part in the order it had.
+func gapsFirst(field []Actor, makers map[string]bool) []Actor {
+	if len(makers) == 0 {
+		return field
+	}
+	var first, rest []Actor
+	for _, a := range field {
+		if makes(a, makers) {
+			first = append(first, a)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	return append(first, rest...)
+}
+
+// makes says a name of the field is one of makers: its own name, a name
+// it starts with, like Lido for Lido Liquid Staking, or the name its
+// domain spells, like sky for sky.money.
+func makes(a Actor, makers map[string]bool) bool {
+	name := makerKey(a.Name)
+	for m := range makers {
+		if name == m || strings.HasPrefix(name, m+" ") {
+			return true
+		}
+	}
+	label, _, _ := strings.Cut(domainOf(a.Site), ".")
+	return label != "" && makers[label]
 }

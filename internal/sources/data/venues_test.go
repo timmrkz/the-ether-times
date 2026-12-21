@@ -23,10 +23,24 @@ var gapsAt = time.Date(2026, 12, 19, 12, 49, 0, 0, time.UTC)
 
 // readGapsAt reads the gaps between the exchanges at now, the collection
 // before a day earlier, with the waits the pacers asked for and the
-// addresses asked. seen says which findings were told already.
+// addresses asked. seen says which findings were told already. The
+// hours m keeps are left out, so every hour is asked again, as the
+// tests change what the exchanges answer, see readKeptAt.
 func readGapsAt(t *testing.T, a *apis, now time.Time, m *store.Map, seen func(id string) bool) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	if m != nil {
+		unkept := *m
+		unkept.Series = nil
+		m = &unkept
+	}
 	return readPacedAt(t, a, venues, now, m, seen, nil)
+}
+
+// readKeptAt is readGapsAt with the hours m keeps.
+func readKeptAt(t *testing.T, a *apis, now time.Time, m *store.Map) (sources.Result, []string) {
+	t.Helper()
+	res, asked, _ := readPacedAt(t, a, venues, now, m, nil, nil)
+	return res, asked
 }
 
 // readPacedAt reads st at now as readGapsAt does, taking its turns at
@@ -270,6 +284,7 @@ func TestTheExchangesAreAskedAtOnePaceBySites(t *testing.T) {
 	first, asked, _ := readPacedAt(t, a, kraken, gapsAt, nil, nil, shared)
 	before := krakens(asked, false)
 	m, _, _ := readPacedAt(t, a, venues, gapsAt, nil, nil, &pacers{})
+	m.Map.Series = nil
 	_, asked, waits := readPacedAt(t, a, venues, gapsAt, m.Map, nil, shared)
 	// The clock stands still, so each call to Kraken waits a second more
 	// than the one before, after every call Kraken's own site made.
@@ -445,5 +460,102 @@ func TestAnExchangeLeftOutIsSaid(t *testing.T) {
 	}
 	if slices.Contains(asked, krakenPairs) {
 		t.Error("Kraken's list of pairs was read again an hour later")
+	}
+}
+
+// Each exchange's hours of each asset are kept, and a collection asks
+// only the hours after those kept, issue 399: all 720 of them were asked
+// at every collection before, about 7 s of each on Tim's Mac. A gap in
+// the hours kept is still found.
+func TestAnUpToDateReadAsksOnlyNewHours(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	hour := time.Date(2026, 12, 19, 7, 0, 0, 0, time.UTC)
+	a.mu.Lock()
+	a.refused = map[string]string{krakenHours("ETH-USD"): krakenHoursCut(t, 0.03, hour, hour.Add(time.Hour), hour.Add(2*time.Hour))}
+	a.mu.Unlock()
+	first, asked := readKeptAt(t, a, gapsAt, nil)
+	calls := func(asked []string) (coinbase, kraken, binance int) {
+		for _, address := range asked {
+			switch {
+			case strings.Contains(address, "/candles?granularity=3600"):
+				coinbase++
+			case strings.Contains(address, "&interval=60"):
+				kraken++
+			case strings.Contains(address, "/klines?") && strings.Contains(address, "&interval=1h&"):
+				binance++
+			}
+		}
+		return coinbase, kraken, binance
+	}
+	// Six assets, as TestAGapBetweenExchangesIsToldOnceItHolds counts:
+	// three calls each of Coinbase's 300 hours, and USDT's.
+	if c, k, b := calls(asked); c != 3*7 || k != 6 || b != 5 || len(first.Items) != 1 {
+		t.Fatalf("the first read asked Coinbase %d times, Kraken %d, Binance %d, and found %d", c, k, b, len(first.Items))
+	}
+	m := first.Map
+	eth := m.Series[closesKey(&kraken, "ETH-USD")]
+	if len(m.Series) != 6+6+5+1 || eth.Step != time.Hour || len(eth.Values) < 700 || len(eth.Values) > gapHours {
+		t.Fatalf("kept %d series, Kraken's ETH %d hours from %s", len(m.Series), len(eth.Values), eth.First)
+	}
+
+	// In the same hour nothing new has closed, and nothing is asked. The
+	// exchange answers the closes as they were, and the gap is found in
+	// the hours kept.
+	a.mu.Lock()
+	a.refused = nil
+	a.mu.Unlock()
+	again, asked := readKeptAt(t, a, gapsAt, m)
+	if c, k, b := calls(asked); c+k+b != 0 {
+		t.Errorf("an up-to-date read asked Coinbase %d times, Kraken %d, Binance %d", c, k, b)
+	}
+	if len(again.Items) != 1 || again.Items[0].ID != first.Items[0].ID {
+		t.Errorf("the gap in the hours kept is not found again: %+v", again.Items)
+	}
+
+	// Three hours on, each exchange is asked once for each asset, from
+	// the hour after its last kept, Kraken by since.
+	later, asked := readKeptAt(t, a, gapsAt.Add(3*time.Hour), again.Map)
+	if c, k, b := calls(asked); c != 7 || k != 6 || b != 5 {
+		t.Errorf("three hours on, Coinbase was asked %d times, Kraken %d, Binance %d: %v", c, k, b, asked)
+	}
+	since := "&since=" + strconv.FormatInt(eth.Day(len(eth.Values)).Add(-time.Second).Unix(), 10)
+	if !slices.ContainsFunc(asked, func(address string) bool {
+		return strings.HasPrefix(address, krakenHours("ETH-USD")) && strings.HasSuffix(address, since)
+	}) {
+		t.Errorf("Kraken's ETH was not asked from the hour after the last kept, %s: %v", since, asked)
+	}
+	if len(later.Map.Series) != len(m.Series) {
+		t.Errorf("kept %d series, want %d", len(later.Map.Series), len(m.Series))
+	}
+
+	// An exchange that fails to give an asset's hours keeps those it gave
+	// before, as they were.
+	key := closesKey(&kraken, "ETH-USD")
+	a.mu.Lock()
+	a.instead = func(address string) (int, string, bool) {
+		return http.StatusBadGateway, "", strings.HasPrefix(address, krakenHours("ETH-USD"))
+	}
+	a.mu.Unlock()
+	failed, _ := readKeptAt(t, a, gapsAt.Add(4*time.Hour), later.Map)
+	if was, is := later.Map.Series[key], failed.Map.Series[key]; is.First != was.First || !slices.Equal(is.Values, was.Values) {
+		t.Errorf("with Kraken's ETH hours failing, it kept %d hours from %s, want the %d from %s kept before", len(is.Values), is.First, len(was.Values), was.First)
+	}
+	a.mu.Lock()
+	a.instead = nil
+	a.mu.Unlock()
+
+	// Ten days on, the hours kept start no earlier than the gapHours a
+	// read looks at, so what is kept does not grow with every read.
+	now := gapsAt.Add(240 * time.Hour)
+	far, _ := readKeptAt(t, a, now, failed.Map)
+	oldest := now.Truncate(time.Hour).Add(-gapHours * time.Hour)
+	for k, kept := range far.Map.Series {
+		if strings.HasPrefix(k, "hours:") && len(kept.Values) > 0 && kept.First.Before(oldest) {
+			t.Errorf("ten days on, %s keeps hours from %s, before the first looked at, %s", k, kept.First, oldest)
+		}
+	}
+	if len(far.Map.Series[key].Values) == 0 {
+		t.Errorf("ten days on, Kraken's ETH keeps no hours")
 	}
 }

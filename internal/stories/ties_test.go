@@ -3,6 +3,7 @@ package stories
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,7 +141,7 @@ func BenchmarkPlan(b *testing.B) {
 		it := item(fmt.Sprint(i), fmt.Sprintf("https://site%d.example/post/%d", i%40, i), "",
 			fmt.Sprintf("Client team %d ships release %d of the node with faster sync, lower memory and a fix for peers %d", i%30, i, i%7),
 			fmt.Sprintf("https://github.com/team%d/client/releases/tag/v%d", i%30, i%5))
-		it.At = day.Add(time.Duration(i) * time.Second)
+		it.At, it.Source = day.Add(time.Duration(i)*time.Second), int64(i%40+1)
 		items = append(items, it)
 	}
 	br := &store.Brief{Items: items}
@@ -381,5 +382,136 @@ func TestAStoryFiveDaysOldTakesNoNewItems(t *testing.T) {
 				t.Errorf("stories %+v, want fresh with other in a story apart from the old one", br.Stories)
 			}
 		})
+	}
+}
+
+// The words a source ends every post with tie none of its posts: three
+// posts of one site on three pieces of news, each with the same
+// disclaimer, are three stories, as crypto-economy.com's were not on 21
+// December 2026, issue 394. Two posts of the site on the same news
+// still tie by the news's own words, and so does a post of it from
+// another site.
+func TestTheWordsASourceRepeatsTieNothing(t *testing.T) {
+	t.Parallel()
+	const disclaimer = " Disclaimer: this flash news is provided for information only and does not constitute investment advice or a recommendation, readers are encouraged to verify every factual claim independently before acting."
+	news := []string{
+		"Dogecoin bridge drained of four million dollars after a signer key leaked overnight.",
+		"Bitcoin developers weigh freezing coins exposed to quantum computers in a new proposal.",
+		"Stablecoin issuer pauses minting on three chains while auditors review reserves.",
+	}
+	var items []store.Item
+	for i, text := range news {
+		it := item(fmt.Sprintf("p%d", i), fmt.Sprintf("https://flash.example/%d", i), "", text+disclaimer)
+		it.Source, it.At = 7, day.Add(time.Duration(i)*time.Minute)
+		items = append(items, it)
+	}
+	other := item("q", "https://other.example/1", "", "Dogecoin bridge drained: four million dollars gone after a leaked signer key.")
+	other.Source, other.At = 8, day.Add(time.Hour)
+
+	br := &store.Brief{Items: append(slices.Clone(items), other)}
+	planned(br, nil)
+	if len(br.Stories) != 3 {
+		t.Errorf("stories %+v, want the three posts apart and the other site's with the bridge's", br.Stories)
+	}
+	for _, s := range br.Stories {
+		if slices.Contains(s.Items, "q") && !slices.Contains(s.Items, "p0") {
+			t.Errorf("the other site's post is in %+v, want it with the bridge's", s)
+		}
+	}
+
+	again := item("p3", "https://flash.example/3", "", "Dogecoin bridge: four million dollars drained, the leaked signer key was a deployer's."+disclaimer)
+	again.Source, again.At = 7, day.Add(2*time.Hour)
+	br = &store.Brief{Items: []store.Item{items[0], items[1], again}}
+	planned(br, nil)
+	if len(br.Stories) != 2 || !slices.Contains(br.Stories[0].Items, "p3") {
+		t.Errorf("stories %+v, want the two posts on the bridge together and the quantum one apart", br.Stories)
+	}
+}
+
+// A theme takes items in no story, and joins no two stories: one item
+// of a story near another story's first item is no reason to join the
+// two, issue 394. An item in no story near that first item still joins
+// it.
+func TestAThemeJoinsNoTwoStories(t *testing.T) {
+	t.Parallel()
+	var items []store.Item
+	for i, id := range []string{"tac", "tac2", "doge", "doge2", "loose"} {
+		it := item(id, "https://"+id+".example/1", "", id)
+		it.At = day.Add(time.Duration(i) * time.Minute)
+		items = append(items, it)
+	}
+	near := map[[2]int]bool{{0, 3}: true, {0, 4}: true}
+	meant := func(i, j int) float32 {
+		if near[[2]int{min(i, j), max(i, j)}] {
+			return meaningTie + 0.01
+		}
+		return 0
+	}
+	br := &store.Brief{Items: items, Stories: []store.Story{
+		{ID: "tac", Items: []string{"tac", "tac2"}}, {ID: "doge", Items: []string{"doge", "doge2"}}}}
+	g := Plan(br, nil, meant)
+	if len(g.Joins) != 0 {
+		t.Errorf("joins %+v, want none", g.Joins)
+	}
+	if len(g.Joinings) != 1 || g.Joinings[0] != (Joining{Item: "loose", Story: "tac"}) {
+		t.Errorf("joinings %+v, want loose in tac", g.Joinings)
+	}
+}
+
+// A theme takes no item a chain reaches, and an item it takes chains
+// nothing further: the brief of 21 December 2026 at 16:10, issue 394,
+// with the cosines the log named and no words in common. The Dogecoin
+// story's first item came 0.71 near basecamp's new article on TAC's
+// bridge, which is the same news as TAC's other articles, and so TAC's
+// story joined Dogecoin's. Now the article goes to TAC and the two
+// stories stay apart.
+func TestAThemeTakesNoItemAChainReaches(t *testing.T) {
+	t.Parallel()
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	list := []struct{ id, at string }{
+		{"doge-basecamp", "2026-12-21T01:52:26Z"}, {"tac-x", "2026-12-21T03:06:12Z"},
+		{"tac-mempool", "2026-12-21T10:25:52Z"}, {"doge-mempool", "2026-12-21T10:25:52Z"},
+		{"tac-basecamp", "2026-12-21T12:05:08Z"}, {"doge-economy", "2026-12-21T13:06:30Z"},
+		{"tac-guardian", "2026-12-21T14:45:03Z"}, {"tac-mempool2", "2026-12-21T15:02:29Z"}, {"tac-mempool3", "2026-12-21T15:02:29Z"},
+	}
+	var items []store.Item
+	idx := map[string]int{}
+	for i, l := range list {
+		it := item(l.id, "https://"+l.id+".example/1", "", l.id)
+		it.At = at(l.at)
+		items = append(items, it)
+		idx[l.id] = i
+	}
+	pairs := map[[2]string]float32{
+		{"tac-guardian", "tac-basecamp"}: 0.87, {"tac-mempool3", "tac-basecamp"}: 0.87, {"tac-mempool3", "tac-guardian"}: 0.87,
+		{"doge-basecamp", "doge-economy"}: 0.87, {"doge-basecamp", "doge-mempool"}: 0.86, {"tac-mempool2", "tac-guardian"}: 0.86,
+		{"doge-mempool", "doge-economy"}: 0.84, {"tac-mempool2", "tac-basecamp"}: 0.83, {"tac-x", "tac-mempool3"}: 0.83,
+		{"tac-mempool", "tac-guardian"}: 0.81, {"tac-x", "tac-mempool"}: 0.81, {"tac-mempool", "tac-mempool3"}: 0.81,
+		{"tac-mempool", "tac-basecamp"}: 0.80, {"tac-x", "tac-guardian"}: 0.80, {"tac-x", "tac-basecamp"}: 0.77,
+		{"tac-mempool", "tac-mempool2"}: 0.75, {"tac-x", "tac-mempool2"}: 0.72, {"doge-basecamp", "tac-basecamp"}: 0.71,
+	}
+	cos := map[[2]int]float32{}
+	for p, v := range pairs {
+		a, b := idx[p[0]], idx[p[1]]
+		cos[[2]int{min(a, b), max(a, b)}] = v
+	}
+	meant := func(i, j int) float32 { return cos[[2]int{min(i, j), max(i, j)}] }
+	br := &store.Brief{Items: items, Stories: []store.Story{
+		{ID: "tac", Items: []string{"tac-x", "tac-mempool"}},
+		{ID: "doge", Items: []string{"doge-basecamp", "doge-mempool"}}}}
+	g := Plan(br, nil, meant)
+	if len(g.Joins) != 0 {
+		t.Errorf("the Dogecoin and TAC stories join: %+v", g.Joins)
+	}
+	for _, j := range g.Joinings {
+		if j.Story != map[bool]string{true: "tac", false: "doge"}[strings.HasPrefix(j.Item, "tac")] {
+			t.Errorf("%s went to %s", j.Item, j.Story)
+		}
 	}
 }

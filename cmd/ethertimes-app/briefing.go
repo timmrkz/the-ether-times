@@ -91,8 +91,13 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// is pressed, in the list it is in, see review.Work. The window is
 	// told at once, without afterAct, and the drafting after an act
 	// leaves the story to this Draft while it runs, see redrafts.
-	ctx, done := s.redrafts.begin(brief, id, false)
+	ctx, done := s.redrafts.begin(brief, id, workAs{})
 	defer done()
+	// The user waits on the Draft they pressed, so research's asks wait
+	// while it runs, see engine.Machine.HoldBehind.
+	if s.holdBehind != nil {
+		defer s.holdBehind()()
+	}
 	if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
 	}
@@ -193,20 +198,32 @@ func draftShare(asks int) float64 {
 // work holds a context Stop ends, see StopStory. Moving the story,
 // into the brief, to Queued or to Rejected, ends nothing, as Tim asked
 // on 18 December 2026. Besides Stop, only Remove or a merge ends it, see
-// gone, and Undo of the act that took a story in ends the research that
-// act started, see left.
+// gone, Undo of the act that took a story in ends the research that
+// act started, see left, and a Relaunch ends research to start it again
+// as the app comes back, see relaunch.
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
 }
 
 // work is one Draft or Research on a story: the context it runs in,
-// what ends it, and whether it is the research of a story taken in,
-// which nobody pressed.
+// what ends it, what it is, and ended, closed once it ended.
 type work struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
-	taken  bool
+	workAs
+	ended chan struct{}
+}
+
+// workAs is what a piece of work on a story is: research or a Draft,
+// the research of a story taken in, which nobody pressed and Undo of
+// the taking in ends, the app's own after a Collect, which waits behind
+// Tim's, and research a Relaunch ended, started again, see relaunched.
+type workAs struct {
+	research bool
+	taken    bool
+	byApp    bool
+	resumed  bool
 }
 
 // errStopped is why work Tim stopped by hand ended.
@@ -221,13 +238,17 @@ var errGone = errors.New("the story was removed")
 // back the act that took the story in, and the work it started with it.
 var errUndone = errors.New("the taking in was undone")
 
+// errRelaunch is why research ended as the app quit into a new build,
+// to start again as it comes back, see relaunch.
+var errRelaunch = errors.New("the app relaunches")
+
 // begin says Draft or Research writes story id of brief, until the func
 // it gives is called, and gives the context the work runs in, which
-// stop ends. taken is the research of a story taken in, see takenIn.
-func (r *redrafts) begin(brief, id string, taken bool) (context.Context, func()) {
+// stop ends. as says what the work is.
+func (r *redrafts) begin(brief, id string, as workAs) (context.Context, func()) {
 	key := brief + "/" + id
 	ctx, cancel := context.WithCancelCause(context.Background())
-	w := &work{ctx: ctx, cancel: cancel, taken: taken}
+	w := &work{ctx: ctx, cancel: cancel, workAs: as, ended: make(chan struct{})}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.now == nil {
@@ -242,7 +263,35 @@ func (r *redrafts) begin(brief, id string, taken bool) (context.Context, func())
 		if len(r.now[key]) == 0 {
 			delete(r.now, key)
 		}
+		close(w.ended)
 	}
+}
+
+// relaunch ends every research, running or waiting its turn, as the app
+// quits into a new build, and gives, by brief, the stories it ended and
+// what each was, to start again as the app comes back, see
+// store.Resume, and the channels closed as each has ended. A Draft runs
+// on to the quitting, as it did, and is not started again.
+func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cut := map[string]map[string]istore.Resume{}
+	var ended []<-chan struct{}
+	for key, all := range r.now {
+		brief, id, _ := strings.Cut(key, "/")
+		for _, w := range all {
+			if !w.research || w.ctx.Err() != nil {
+				continue
+			}
+			w.cancel(errRelaunch)
+			if cut[brief] == nil {
+				cut[brief] = map[string]istore.Resume{}
+			}
+			cut[brief][id] = istore.Resume{Taken: w.taken, ByApp: w.byApp}
+			ended = append(ended, w.ended)
+		}
+	}
+	return cut, ended
 }
 
 // has says whether Draft or Research writes story id of brief now. Work
@@ -304,11 +353,11 @@ func (r *redrafts) end(brief string, keep func(id string) bool, why error, of fu
 }
 
 // stopped says whether the work of ctx was stopped, by hand, by Undo of
-// its taking in, or because its story was removed: it ends quietly,
-// keeping what it found.
+// its taking in, because its story was removed, or by a Relaunch: it
+// ends quietly, keeping what it found.
 func stopped(ctx context.Context) bool {
 	cause := context.Cause(ctx)
-	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone)
+	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRelaunch)
 }
 
 // StopStory stops the Research or the Draft running on story id, at

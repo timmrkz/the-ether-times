@@ -197,9 +197,15 @@ jobs:
           github-token: ${{ github.token }}
 
       # The build is a branch's code, read here before anybody reviewed
-      # it, so this step does not hold a key: nothing needs one until the
-      # reading is done, and a zip made to trip the reader finds no key
-      # and no token to take. The steps after it run only when it passed.
+      # it, so this step has no key and no token in its environment, and
+      # the steps after it run only when it passed. That is no wall:
+      # GitHub hands a job's secrets to its runner when the job starts,
+      # not to one step, and harden and sign read the zip again while they
+      # hold the keys, so a zip that took over a step could reach them.
+      # What keeps them is who can make a build at all: only a push to a
+      # branch of this repository, never a fork's, see plan. That
+      # includes Dependabot's, whose new modules are their authors' code,
+      # #142.
       - id: check
         if: steps.which.outputs.run == 'true'
         name: Check what it could reach
