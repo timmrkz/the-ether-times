@@ -133,8 +133,10 @@ func startedAt(brief, headline string, out bool) string {
 // paid for it. One that failed before it was answered is kept in
 // res.searches with why, and asked again by the next run. It stops at
 // the first search the month or a missing key refuses, and counts what
-// it searched and spent in res.
-func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, have []store.Source, leave []string, probed map[string]time.Time, res *Result, told func(Progress)) Found {
+// it searched and spent in res. paced holds the searches to the day's
+// share of the month too, as a collection's reads are, for the batch
+// after one, see store.Data.Share.
+func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, have []store.Source, leave []string, probed map[string]time.Time, paced bool, res *Result, told func(Progress)) Found {
 	var out Found
 	if f.Keys == nil || f.Budgets == nil || len(ask) == 0 {
 		return out
@@ -147,11 +149,13 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 	// paid says Exa answered and was paid, whether its answer could be
 	// read or not.
 	search := func(a asking, words string) (got []sources.Origin, paid bool, err error, goes bool) {
-		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, words, a.from, a.to, leave)
+		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, paced, words, a.from, a.to, leave)
 		res.Spent += cost
 		switch {
 		case errors.Is(err, collect.ErrNoOrigins):
 			res.Unasked = store.NoSearchKey
+		case errors.Is(err, collect.ErrDaySpent):
+			res.Unasked = store.SearchToday
 		case errors.Is(err, store.ErrOverBudget):
 			res.Unasked = store.SearchSpent
 		}

@@ -216,7 +216,7 @@ type FindEnd struct {
 	// Stopped is a run stopped by hand, which kept what it found.
 	Stopped bool `json:"stopped,omitempty"`
 	// Unasked is why stories that wanted asking where they started were
-	// not, NoSearchKey or SearchSpent, empty when they were or none did.
+	// not, NoSearchKey, SearchSpent or SearchToday, empty when they were or none did.
 	Unasked string `json:"unasked,omitempty"`
 	// Failed are the ways in whose asking failed, Exa or GitHub, and Why
 	// the first reason, so the line beside the button says it, after a
@@ -251,6 +251,9 @@ type FindEnd struct {
 const (
 	NoSearchKey = "no key"
 	SearchSpent = "spent"
+	// SearchToday is today's share of the month spent, which holds the
+	// batch after a collection, see Data.Share.
+	SearchToday = "today"
 )
 
 // SettingValue is a setting Tim changed, and when.

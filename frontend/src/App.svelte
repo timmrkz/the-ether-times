@@ -24,6 +24,7 @@
   import { collecting } from "./lib/collecting.svelte";
   import { pulses } from "./lib/collecting";
   import { finding } from "./lib/finding.svelte";
+  import { findShows } from "./lib/finding";
   import { tags } from "./lib/tags.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
@@ -175,7 +176,7 @@
   // Work running out of sight, as Settings shows a model downloading:
   // Sources while Find sources runs, Today while a collection runs or
   // the stories are worked on, see pulses.
-  const pulsing = $derived(pulses(collecting.now, !!finding.now?.running, today.redrafting.length + today.researching.length));
+  const pulsing = $derived(pulses(collecting.now, findShows(finding.now), today.redrafting.length + today.researching.length));
 
   // Cmd+Q heard: the app dims at once and says what happens next. See
   // quit.go for why the first press only asks while work runs.

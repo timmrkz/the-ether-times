@@ -22,6 +22,9 @@ type SourceFinding struct {
 	Running bool `json:"running"`
 	// Stopping is a run asked to stop that has not yet.
 	Stopping bool `json:"stopping"`
+	// After is a run the app started after a collection, a batch, which
+	// Sources does not pulse for, since only Today pulses for a Collect.
+	After bool `json:"after,omitempty"`
 	// Step is what the run is doing, see discover.Step, with Done of
 	// Total done in it, 0 of 0 while it is not known yet.
 	Step  discover.Step `json:"step"`
@@ -41,9 +44,11 @@ type SourceFindingEnd struct {
 // finding runs one search for new sources at a time and says how it
 // goes. It runs beside a collection and the work on the stories, and
 // never stops them. With the language model there it asks the one
-// llama-server Today asks, which answers one question at a time, so a
-// draft asked for on Today waits for the question Find is asking, see
-// docs/decisions/2026-12-13-the-model-in-find-sources.md.
+// llama-server Today asks, so a press may hold one of its slots while a
+// draft asked for on Today waits, see
+// docs/decisions/2026-12-13-the-model-in-find-sources.md. The batch
+// after a collection asks in the line of the app's own research, a
+// question a turn, see discover.Finder.Behind.
 type finding struct {
 	runner[SourceFinding]
 	// finder finds the sources, discover.Finder in the app.
@@ -96,18 +101,22 @@ func (f *finding) start() SourceFinding {
 	if f.finder == nil {
 		return f.now()
 	}
-	return f.begin(f.finder.Find)
+	// Continue after a batch stopped by hand carries on the batch.
+	if last := f.now().Last; last != nil && last.Stopped && last.After && f.batch != nil {
+		return f.begin(f.batch, true)
+	}
+	return f.begin(f.finder.Find, false)
 }
 
 // after begins the batch a collection ends with, unless a run goes: one
 // the user pressed is never stopped for it, and covers it.
 func (f *finding) after() {
 	if f.batch != nil {
-		f.begin(f.batch)
+		f.begin(f.batch, true)
 	}
 }
 
-func (f *finding) begin(find func(context.Context, func(discover.Progress)) (discover.Result, error)) SourceFinding {
+func (f *finding) begin(find func(context.Context, func(discover.Progress)) (discover.Result, error), after bool) SourceFinding {
 	f.mu.Lock()
 	if f.state.Running || f.closed {
 		st := f.state
@@ -116,15 +125,15 @@ func (f *finding) begin(find func(context.Context, func(discover.Progress)) (dis
 	}
 	running := make(chan struct{})
 	f.running = running
-	return f.launch(SourceFinding{Running: true, Last: f.state.Last}, func(ctx context.Context, cancel context.CancelFunc) {
+	return f.launch(SourceFinding{Running: true, After: after, Last: f.state.Last}, func(ctx context.Context, cancel context.CancelFunc) {
 		defer close(running)
-		f.run(ctx, cancel, find)
+		f.run(ctx, cancel, find, after)
 	})
 }
 
 // run is one search, behind a recover: a run that panics ends with its
 // reason, and the app carries on.
-func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error)) {
+func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error), after bool) {
 	started := time.Now()
 	end := SourceFindingEnd{}
 	defer f.runs.Done()
@@ -143,7 +152,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(
 		f.running = nil
 		f.unlockTell()
 	}()
-	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources starts")
+	theLog.line(zerolog.InfoLevel, "sources").Bool("after", after).Msg("finding sources starts")
 	res, err := find(ctx, func(p discover.Progress) {
 		f.mu.Lock()
 		f.state.Step, f.state.Done, f.state.Total = p.Step, p.Done, p.Total
@@ -152,7 +161,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(
 	if res.End != nil {
 		end.FindEnd = *res.End
 	} else {
-		end.At, end.Suggested, end.Spent, end.Stopped = time.Now(), len(res.Suggested), res.Spent, ctx.Err() != nil
+		end.At, end.Suggested, end.Spent, end.Stopped, end.After = time.Now(), len(res.Suggested), res.Spent, ctx.Err() != nil, after
 	}
 	for i, by := range res.Failed {
 		theLog.line(zerolog.WarnLevel, "sources").Str("by", by).Err(res.Errors[i]).Msg("asking for new sources failed")
@@ -193,7 +202,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(
 		end.Error = "New sources could not be found. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "sources").Int("suggested", len(res.Suggested)).Int("asked", res.Asked).
-		Int("unread", res.Unread).Int("trail_pages", res.TrailPages).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
+		Int("unread", res.Unread).Int("trail_pages", res.TrailPages).Bool("after", after).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
 }
 
 // atStart is the search as the app starts: how the last one ended, kept

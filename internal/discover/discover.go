@@ -1,4 +1,5 @@
 // Package discover finds new sources when the user presses Find sources,
+// and a quarter as many after each collection, see Finder.AfterCollect,
 // adds the homes of the biggest makers on Ethereum it reads nothing of
 // after each collection, see Field in field.go and
 // docs/decisions/2026-12-21-the-field-mapped.md, and moves the sources
@@ -56,10 +57,12 @@
 //
 // Every search it asks Exa is kept with what it gave, store.Search, a
 // story's without the story's words, which its brief keeps. A search
-// paused on Searches is left out. The user's own searches are asked
-// first, then the ones the app comes with, BuiltIn, then the stories.
+// paused on Searches is left out. The questions research could not
+// answer are asked first, then the user's own searches, then the ones
+// the app comes with, BuiltIn, then the stories.
 //
-// The Searches page, every search in the order the next run takes them
+// The Searches page, every search in the order the next press takes
+// them, the batch after a collection the first AfterSearches of them,
 // with what each found and the sites left out, is Finder.Searches,
 // worked out by the plan a run uses.
 //
@@ -134,6 +137,11 @@ type Finder struct {
 	// story's headline, and takes the earliest page. See
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md.
 	Model func() stories.Model
+	// Behind is the line the app's own work waits in for the model: the
+	// batch after a collection takes it before each question and hands
+	// it on after the answer, so the research of the stories taken in
+	// waits at most one question for it. Nil asks at once.
+	Behind func(ctx context.Context) (func(), error)
 	// FieldList is where the field is read, FieldList when "", so a
 	// test serves its own, see Field.
 	FieldList string
@@ -150,6 +158,19 @@ func (f *Finder) model() stories.Model {
 		return nil
 	}
 	return f.Model()
+}
+
+// behind is m asked only once take gives the turn, which is handed on
+// as the answer comes.
+func behind(m stories.Model, take func(context.Context) (func(), error)) stories.Model {
+	return func(ctx context.Context, a stories.Ask) (string, error) {
+		give, err := take(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer give()
+		return m(ctx, a)
+	}
 }
 
 // Progress is how far a run has come: the step it is at, Done of Total
@@ -332,7 +353,22 @@ func (f *Finder) AfterCollect(ctx context.Context, tell func(Progress)) (Result,
 
 // AfterSearches is how many Exa searches Find asks after a collection,
 // about 2 cents, so three Collects a day cost about $2 a month.
-const AfterSearches = MaxGaps
+const AfterSearches = 3
+
+// room is how much one run does at most: the Exa searches it asks, the
+// pages it reads on the trails, the sites it asks what they are, and the
+// sources found it reads, past those Exa named, which were paid for. A
+// press does a whole run, pressed, and the batch after a collection a
+// quarter of one, batch, so it holds the model for seconds rather than
+// minutes, and the next Collect does the next quarter.
+type room struct {
+	searches, trail, probes, read int
+}
+
+var (
+	pressed = room{searches: MaxOrigins, trail: MaxTrailPages, probes: MaxProbes, read: MaxRead}
+	batch   = room{searches: AfterSearches, trail: MaxTrailPages / 4, probes: MaxProbes / 4, read: MaxRead / 4}
+)
 
 func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Result, error) {
 	var res Result
@@ -361,6 +397,9 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 	// sites suggested unread were how the news wires came in, see
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md.
 	m := f.model()
+	if after && m != nil && f.Behind != nil {
+		m = behind(m, f.Behind)
+	}
 	if m == nil {
 		return res, f.Store.Update(func(d *store.Data) error {
 			d.Found = &store.FindEnd{At: now, Unjudged: true, After: after, Took: laps.End(f.Store.Now())}
@@ -369,18 +408,18 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 			return nil
 		})
 	}
-	if told != nil {
-		told(Progress{Step: StepTrail, Total: MaxTrailPages})
-	}
-	trailed := f.trails(ctx, &m, briefs, have, in.leave, looked, probed, now, &res, told)
-	found := Candidates(f.Kinds, have, briefs, in.leave, now)
-	room := MaxOrigins
+	room := pressed
 	if after {
-		room = AfterSearches
+		room = batch
 	}
-	traced, ask := f.plan(briefs, in, now, room)
+	if told != nil {
+		told(Progress{Step: StepTrail, Total: room.trail})
+	}
+	trailed := f.trails(ctx, &m, briefs, have, in.leave, looked, probed, now, room.trail, &res, told)
+	found := Candidates(f.Kinds, have, briefs, in.leave, now)
+	traced, ask := f.plan(briefs, in, now, room.searches)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
-	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
+	started := f.origins(ctx, &m, ask, have, in.leave, probed, after, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sources = append(found.Sources, trailed.Sources...)
@@ -399,7 +438,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 			started.Sites = append(started.Sites, s)
 		}
 	}
-	sites := kinds{f.Kinds}.due(started.Sites, looked, in.sent)
+	sites := kinds{f.Kinds}.due(started.Sites, looked, in.sent, room.probes)
 	askedSite := map[string]bool{}
 	for i, site := range sites {
 		if ctx.Err() != nil {
@@ -444,7 +483,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 			}
 		}
 	}
-	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs, have), probed, &res, told)
+	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs, have), probed, room.read, &res, told)
 	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -534,10 +573,10 @@ func (f *Finder) read(sent []time.Time) held {
 	return in
 }
 
-// plan is what a run asks Exa, in the order it asks it: the user's own
-// searches that are due first, since they asked for them and they are
-// few, then up to MaxGaps of the questions research could not answer,
-// then where the kept stories started, first by their own links,
+// plan is what a run asks Exa, in the order it asks it: up to MaxGaps
+// of the questions research could not answer first, each a source the
+// app is known to lack, then the user's own searches that are due,
+// since they asked for them and they are few, then where the kept stories started, first by their own links,
 // which is free, then by Exa for those whose links do not tell it, and
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
@@ -546,9 +585,8 @@ func (f *Finder) read(sent []time.Time) held {
 // after them, see homeAsk.
 //
 // room is how many searches the run asks, MaxOrigins when the user
-// pressed Find sources. A smaller room, the batch after a collection,
-// asks the questions research could not answer first, since each is a
-// source the app is known to lack, and the user's own searches after.
+// pressed Find sources, AfterSearches after a collection, which asks
+// the first of the same order.
 func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
@@ -558,19 +596,11 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (T
 	}
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
-	gaps := func(ask []asking) []asking {
-		return gapAsk(stories, in.looked, paused, now, min(MaxGaps, room-len(ask)))
-	}
-	var ask []asking
-	if room < MaxOrigins {
-		ask = gaps(ask)
-	}
+	// The questions research could not answer come first: each is a
+	// source the app is known to lack, see gapAsk. The user's own
+	// searches come next.
+	ask := gapAsk(stories, in.looked, paused, now, min(MaxGaps, room))
 	ask = append(ask, yoursAsk(in.searches, in.looked, in.sent, now, room-len(ask))...)
-	// The questions research could not answer come next: each is a
-	// source the app is known to lack, see gapAsk.
-	if room == MaxOrigins {
-		ask = append(ask, gaps(ask)...)
-	}
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, room-len(ask))...)
 	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, in.sent, paused, room-len(ask))
 	if len(homes) > 0 && len(ask) < room {
@@ -595,7 +625,7 @@ const MaxRead = MaxNew
 // the app reads gave already, seen, is a copy and left out, see copied. What it leaves
 // unread, or the model went before it could read, is taken out of
 // probed, so the next run finds it again.
-func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, seen map[string]bool, probed map[string]time.Time, res *Result, told func(Progress)) ([]store.Source, int) {
+func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, seen map[string]bool, probed map[string]time.Time, most int, res *Result, told func(Progress)) ([]store.Source, int) {
 	var all []store.Source
 	var room map[string]int
 	now := f.Store.Now()
@@ -626,7 +656,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	// What Exa found was paid for, so it is always read, and suggested
 	// when it gave an item, outside MaxRead and MaxNew: Exa's searches
 	// are held to MaxOrigins a run, which holds it. The rest are read
-	// up to MaxRead, after Exa's.
+	// up to most, MaxRead on a press, after Exa's.
 	paid := 0
 	for i, c := range todo {
 		if atStart(c.Source.By) {
@@ -635,11 +665,11 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			paid++
 		}
 	}
-	total := min(len(todo), paid+MaxRead)
+	total := min(len(todo), paid+most)
 	var keep []store.Source
 	reached := 0
 	for i, c := range todo[:total] {
-		if ctx.Err() != nil || *m == nil || (!atStart(c.Source.By) && i-paid >= MaxRead) {
+		if ctx.Err() != nil || *m == nil || (!atStart(c.Source.By) && i-paid >= most) {
 			break
 		}
 		if told != nil {
@@ -1035,17 +1065,17 @@ func ranked(found []Candidate) []Candidate {
 	return c
 }
 
-// due is the sites a run asks, at most MaxProbes, the most pointed at
+// due is the sites a run asks, at most most, MaxProbes on a press, the most pointed at
 // first: those that a kind they are pointed at enough for has not asked
 // since before the last store.ProbationBriefs briefs of sent went out,
 // see Data.Looked and waited.
-func (k kinds) due(sites []Site, looked map[string]time.Time, sent []time.Time) []Site {
+func (k kinds) due(sites []Site, looked map[string]time.Time, sent []time.Time, most int) []Site {
 	var out []Site
 	cut := 0
 	for _, s := range sites {
 		// A site Exa named was paid for, so it is always asked: Exa's
 		// searches are held to MaxOrigins a run, which holds them.
-		if !atStart(s.By) && cut == MaxProbes {
+		if !atStart(s.By) && cut >= most {
 			continue
 		}
 		if k.dueSite(s, looked, sent) {

@@ -148,6 +148,10 @@ func (k Kinds) Page(s store.Source) string {
 	return page
 }
 
+// ErrDaySpent is a search paced to the day's share that today's share
+// held back, though the month had room, see Kinds.Origins.
+var ErrDaySpent = errors.New("today's share of the month is spent")
+
 // ErrNoOrigins is a table where no kind can tell where a story started,
 // or none whose key is saved.
 var ErrNoOrigins = errors.New("no kind with its key can tell where a story started")
@@ -155,10 +159,11 @@ var ErrNoOrigins = errors.New("no kind with its key can tell where a story start
 // Origins asks the first kind that can, by its Origins, where words were
 // first published between from and to, outside the sites leave names,
 // store.Exclusions.Leave, with its key from keys and
-// spending from its month in budgets. It gives the pages, earliest
+// spending from its month in budgets, paced to the day's share when
+// paced, as a collection's reads are, see store.Data.Share. It gives the pages, earliest
 // first, and what the search cost. store.ErrOverBudget is a month with
 // no room left, and ErrNoOrigins a kind without its key.
-func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, words string, from, to time.Time, leave []string) ([]sources.Origin, int64, error) {
+func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, paced bool, words string, from, to time.Time, leave []string) ([]sources.Origin, int64, error) {
 	for _, kind := range k.sorted() {
 		t := k[kind]
 		if t.Origins == nil {
@@ -178,7 +183,7 @@ func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, word
 		var spent *spending
 		var b sources.Budget
 		if t.Paid != "" {
-			spent = &spending{budget: budgets.of(t.Paid)}
+			spent = &spending{budget: budgets.of(t.Paid), paced: paced}
 			b = spent
 			defer spent.release()
 		}
@@ -186,6 +191,9 @@ func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, word
 		var cost int64
 		if spent != nil {
 			cost, _ = spent.total()
+			if errors.Is(err, store.ErrOverBudget) && spent.paceSpent() {
+				err = fmt.Errorf("%w: %w", ErrDaySpent, err)
+			}
 		}
 		return got, cost, err
 	}

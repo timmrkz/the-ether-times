@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceFinding, SourceFindingEnd } from "./api";
-import { ended, findView, pressed } from "./finding";
+import { ended, findShows, findView, pressed } from "./finding";
 
 const now = new Date(2026, 11, 12, 15, 0);
 const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
@@ -82,6 +82,19 @@ describe("Find sources", () => {
     expect(findView(idle(end({ suggested: 2, spent: 21000, searched: 3, after: true })), now).status).toBe("2 found from 3 searches after Collect at 14:02, Exa $0.02");
     expect(findView(idle(end({ suggested: 0, nothing: true, after: true })), now).status).toBe("Nothing new to ask after Collect at 14:02");
     expect(findView(idle(end({ suggested: 0, after: true })), now).button).toBe("Find sources");
+  });
+
+  // A press shows on Sources, its pulse and its line, and a batch after
+  // a Collect does not, as only Today pulses for a Collect.
+  test("shows a press on Sources and not a batch after Collect", () => {
+    const run: SourceFinding = { running: true, stopping: false, step: "trail", done: 0, total: 2, last: null };
+    expect(findShows(run)).toBe(true);
+    expect(findShows({ ...run, after: true })).toBe(false);
+    expect(findShows(idle(null))).toBe(false);
+    expect(findShows(null)).toBe(false);
+    // Continue after a batch stopped by hand carries on the batch.
+    expect(findShows(pressed(idle(end({ stopped: true, after: true })), "find"))).toBe(false);
+    expect(findShows(pressed(idle(end({ stopped: true })), "find"))).toBe(true);
   });
 
   // A run that fails says why once, as it ends, in a toast with Report,

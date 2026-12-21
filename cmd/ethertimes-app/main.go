@@ -130,6 +130,11 @@ func main() {
 	finder.Model = func() stories.Model { return svc.editor().Model }
 	svc.finding.finder = finder
 	svc.finding.batch = finder.AfterCollect
+	// The batch asks the model in the line of the app's own research, one
+	// question a turn, so the stories taken in wait at most a question.
+	finder.Behind = func(ctx context.Context) (func(), error) {
+		return svc.researchTurn.takeBehind(ctx, func(int) {})
+	}
 	svc.collecting.find = svc.finding.after
 	svc.searches = finder.Searches
 	// The links of Tim's note are read for a redraft by the kind that

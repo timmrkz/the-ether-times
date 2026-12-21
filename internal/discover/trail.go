@@ -74,13 +74,13 @@ type trailStart struct {
 // trails follows the trail of the wires' items in briefs, the items of
 // stories the user kept first and then the newest, to the pages where
 // their news started, and gives what those point at, as Exa's searches
-// do. It reads at most MaxTrailPages pages. The wire's own page, and a
+// do. It reads at most most pages, MaxTrailPages on a press. The wire's own page, and a
 // page of a site that retells news, leave, is never where news started,
 // only a page to follow on from. A link of a site a kind knows, like a
 // repository, is where the news started without reading it, and a site
 // the app reads already ends the branch. An item whose trail a stop or
 // the run's pages cut short is followed again by the next run.
-func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Brief, have []store.Source, leave []string, looked, probed map[string]time.Time, now time.Time, res *Result, told func(Progress)) Found {
+func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Brief, have []store.Source, leave []string, looked, probed map[string]time.Time, now time.Time, most int, res *Result, told func(Progress)) Found {
 	var out Found
 	todo := trailStarts(briefs, have, looked, now)
 	if len(todo) == 0 || *m == nil {
@@ -94,11 +94,11 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 	read := 0
 	tell := func() {
 		if told != nil {
-			told(Progress{Step: StepTrail, Done: read, Total: MaxTrailPages})
+			told(Progress{Step: StepTrail, Done: read, Total: most})
 		}
 	}
 	for _, s := range todo {
-		if ctx.Err() != nil || *m == nil || read == MaxTrailPages {
+		if ctx.Err() != nil || *m == nil || read >= most {
 			break
 		}
 		// A hop is a link to read, how far from the wire's page, and the
@@ -148,7 +148,7 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 					continue
 				}
 			}
-			if read == MaxTrailPages || ctx.Err() != nil || *m == nil {
+			if read >= most || ctx.Err() != nil || *m == nil {
 				cut = true
 				break
 			}

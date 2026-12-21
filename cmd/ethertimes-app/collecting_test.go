@@ -476,6 +476,22 @@ func TestACollectionStartsFindSourcesBatchOnce(t *testing.T) {
 	}
 }
 
+// A collection stopped by hand starts no batch of Find sources: the
+// stories it would search from were never judged.
+func TestAStoppedCollectionStartsNoBatch(t *testing.T) {
+	h := held{asked: make(chan struct{}), let: make(chan struct{})}
+	s, _, _, idle := collectingWith(t, h)
+	var finds atomic.Int32
+	s.collecting.find = func() { finds.Add(1) }
+	s.Collect()
+	<-h.asked
+	s.StopCollecting()
+	ended(t, s, idle)
+	if n := finds.Load(); n != 0 {
+		t.Errorf("a stopped collection started Find sources %d times, want none", n)
+	}
+}
+
 // countingFinder is the app's finder, counting the times it was asked to
 // find.
 type countingFinder struct {
