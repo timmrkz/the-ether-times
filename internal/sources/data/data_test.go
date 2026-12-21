@@ -106,6 +106,15 @@ func answer(address string) (string, bool) {
 	switch {
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/daa.json"):
 		return "growthepie-daa.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/txcosts.json"):
+		// Ethereum's median cost of a transaction a day in dollars,
+		// recorded on 20 December 2026 and cut to the 800 days up to 12
+		// December, given for every chain.
+		return "growthepie-txcosts.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/throughput.json"):
+		// Ethereum's millions of gas a second a day, recorded and cut the
+		// same way, given for every chain.
+		return "growthepie-throughput.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/"):
 		return "growthepie-txcount.json", true
 	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/data_availability/") && strings.HasSuffix(address, "/fees_paid.json"):
@@ -128,10 +137,49 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-dexs.json", true
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
+	case pegAsked(address) && strings.Contains(address, "/candles?granularity=3600"):
+		// USDT's hours in dollars on Coinbase, given for every coin held
+		// at a dollar, see coinbaseUSDTFile.
+		return coinbaseUSDTFile, true
+	case pegAsked(address) && strings.Contains(address, "/candles?"):
+		// USDT's days in dollars on Coinbase of the two years to 17
+		// December 2026, recorded on 20 December, given for every coin
+		// held at a dollar.
+		return "coinbase-usdt-days.json", true
+	case pegAsked(address) && strings.Contains(address, "&interval=60"):
+		// USDC's newest hours on Kraken, recorded on 20 December 2026 and
+		// cut to those up to 19 December 12:00 UTC, and its newest days,
+		// to 18 December, given for every coin held at a dollar.
+		return "kraken-usdc-hours.json", true
+	case pegAsked(address):
+		return "kraken-usdc-candles.json", true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?granularity=3600"):
+		// ETH's hours in bitcoin of the same year, recorded on 20 December
+		// 2026 the same way.
+		return coinbaseETHBTCFile, true
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/ETH-BTC/candles?"):
+		// ETH's days in bitcoin of the same two years, recorded on 20
+		// December 2026 in 3 calls, joined.
+		return "coinbase-eth-btc-candles.json", true
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&interval=60"):
+		// Kraken's newest hours of ETH in bitcoin, recorded on 20
+		// December 2026 and cut to those up to 19 December 12:00 UTC,
+		// 694 of them.
+		return "kraken-eth-btc-hours.json", true
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?pair=ETH%2FBTC&"):
+		// Its newest days the same way, to 18 December.
+		return "kraken-eth-btc-candles.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?symbol=ETHBTC&interval=1h&"):
+		// Binance's 1000 hours of ETH in bitcoin to 20 December 2026
+		// 11:00 UTC, and its 1000 days to 20 December, recorded that day.
+		return "binance-eth-btc-hours.json", true
+	case strings.HasPrefix(address, binanceAPI+"klines?symbol=ETHBTC&"):
+		return "binance-eth-btc-days.json", true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"+usdtProduct+"/candles?granularity=3600"):
-		// USDT's hours in dollars of the month to 20 December 2026 12:00
-		// UTC, as Coinbase gave them that day in 3 calls, joined, cut the
-		// same way.
+		// USDT's hours in dollars of the year to 20 December 2026 12:00
+		// UTC: its last month as Coinbase gave them that day in 3 calls,
+		// and the year before as it gave them later that day in 30,
+		// joined, cut the same way.
 		return coinbaseUSDTFile, true
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?granularity=3600"):
 		// ETH's hours of the year to 19 December 2026 12:00 UTC, given
@@ -142,6 +190,8 @@ func answer(address string) (string, bool) {
 	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/") && strings.Contains(address, "/candles?"):
 		return "coinbase-candles.json", true
 	case strings.HasPrefix(address, krakenTicker+"?pair="):
+		// Each coin held at a dollar in it opens as USDC did on 18
+		// December 2026, from USDC's recorded days.
 		return "kraken-opens.json", true
 	case strings.HasPrefix(address, binanceAPI+"klines?") && strings.Contains(address, "&interval=1h&"):
 		// ETH's newest 1000 hours to 20 December 2026 11:00 UTC, given for
@@ -158,6 +208,24 @@ func answer(address string) (string, bool) {
 		return "kraken-candles.json", true
 	}
 	return "", false
+}
+
+// pegAsked says address asks Coinbase or Kraken for the candles of a
+// coin held at a dollar that DefiLlama's recorded list of stablecoins
+// takes in.
+func pegAsked(address string) bool {
+	var product string
+	switch {
+	case strings.HasPrefix(address, "https://api.exchange.coinbase.com/products/"):
+		product, _, _ = strings.Cut(strings.TrimPrefix(address, "https://api.exchange.coinbase.com/products/"), "/")
+	case strings.HasPrefix(address, "https://api.kraken.com/0/public/OHLC?pair="):
+		pair, _, _ := strings.Cut(strings.TrimPrefix(address, "https://api.kraken.com/0/public/OHLC?pair="), "&")
+		product = strings.Replace(pair, "%2F", "-", 1)
+	default:
+		return false
+	}
+	base, q, _ := strings.Cut(product, "-")
+	return q == "USD" && slices.Contains([]string{"USDT", "USDC", "USDS", "DAI", "USDE", "RLUSD", "PYUSD", "USDF", "U", "USD1", "USD0"}, base)
 }
 
 func fixture(t testing.TB, address string) []byte {
@@ -220,7 +288,7 @@ func serve(t testing.TB) *apis {
 			http.NotFound(w, r)
 			return
 		}
-		if name == "binance-days.json" || name == "binance-hours.json" {
+		if strings.HasPrefix(name, "binance-") && (strings.HasSuffix(name, "-days.json") || strings.HasSuffix(name, "-hours.json")) {
 			b, err := binanceAsked(name, address)
 			if err != nil {
 				t.Errorf("asked %s: %v", address, err)
@@ -230,7 +298,7 @@ func serve(t testing.TB) *apis {
 			_, _ = w.Write(b)
 			return
 		}
-		if name == coinbaseHoursFile || name == coinbaseUSDTFile {
+		if _, ok := recordedHours[name]; ok {
 			b, err := hoursAsked(t, name, address)
 			if err != nil {
 				t.Errorf("asked %s: %v", address, err)
@@ -352,7 +420,7 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 		unread []string
 	}{
 		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5, "da_blob_count": 3, "da_data_posted": 4},
-			[]string{"Onchain Profit", "Throughput", "Apps: "}},
+			[]string{"Onchain Profit", "Apps: "}},
 		{ethbeat, map[string]int{"project-tvs": 60, "project-activity": 60, "projects": 2, "tvs": 1}, []string{"List DeFi protocols", "List interop data per chain"}},
 	} {
 		res, err := read(t, a.reader(4), tc.site.Address, nil, 5)
@@ -443,6 +511,54 @@ func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
 			}
 		})
+	}
+}
+
+// A chain's transaction costs and throughput are read like its other
+// fundamentals, each said in its own unit and held to its own floor:
+// Ethereum's median transaction cost a day was $0.008 to $0.15 in the
+// two weeks to 12 December 2026, far under the floor of a number
+// counted, and its rise to $0.066 a transaction in the week to 6
+// December is told, in fractions of a cent. Its throughput held at 2.5
+// million gas a second, which tells nothing.
+func TestAChainsCostsAndThroughputAreRead(t *testing.T) {
+	a := serve(t)
+	for _, tc := range []struct {
+		kind, title, link, says string
+	}{
+		{"txcosts", "Median transaction cost on Ethereum, weekly average up 198 % in a week", "/fundamentals/transaction-costs", "was $0.06556 on 6 December 2026. A week before: $0.02200"},
+		{"throughput", "", "/fundamentals/throughput", ""},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			places := []store.Place{{Kind: tc.kind, Subject: "ethereum", Name: "Ethereum"}}
+			res, err := read(t, a.reader(5), growthepie.Address, &store.Map{Mapped: 0, Places: places, Version: growthepie.version}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "https://api.growthepie.com/v1/metrics/chains/ethereum/" + tc.kind + ".json"
+			if !slices.Contains(a.asked, want) {
+				t.Errorf("asked %q, want %s", a.asked, want)
+			}
+			if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+				t.Errorf("place %+v", p)
+			}
+			if tc.title == "" {
+				if len(res.Items) != 0 {
+					t.Errorf("%d items of a number that held, %q", len(res.Items), res.Items[0].Title)
+				}
+				return
+			}
+			if len(res.Items) != 1 {
+				t.Fatalf("%d items, want the week's rise", len(res.Items))
+			}
+			it := res.Items[0]
+			if it.Title != tc.title || it.URL != growthepiePages+tc.link || !strings.Contains(it.Text, tc.says) {
+				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
+			}
+		})
+	}
+	if got := amount(2.5209, MGas); got != "2.52 Mgas/s" {
+		t.Errorf("throughput said %q", got)
 	}
 }
 
@@ -969,11 +1085,16 @@ const coinbaseHoursFile = "coinbase-hours.json"
 // first, see answer.
 const coinbaseUSDTFile = "coinbase-usdt-hours.json"
 
+// coinbaseETHBTCFile is ETH's hourly candles in bitcoin on Coinbase,
+// newest first, see answer.
+const coinbaseETHBTCFile = "coinbase-eth-btc-hours.json"
+
 // recordedHours is the recorded hours of each file, each read once for
 // every test.
 var recordedHours = map[string]func() ([][]float64, error){
-	coinbaseHoursFile: sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseHoursFile) }),
-	coinbaseUSDTFile:  sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseUSDTFile) }),
+	coinbaseHoursFile:  sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseHoursFile) }),
+	coinbaseUSDTFile:   sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseUSDTFile) }),
+	coinbaseETHBTCFile: sync.OnceValues(func() ([][]float64, error) { return hoursFile(coinbaseETHBTCFile) }),
 }
 
 func hoursFile(name string) ([][]float64, error) {

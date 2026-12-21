@@ -741,11 +741,17 @@ func amount(x float64, unit string) string {
 		return price(x)
 	case PriceUSDT:
 		return strings.TrimPrefix(price(x), "$") + " USDT"
+	case PriceBTC:
+		return strings.TrimPrefix(price(x), "$") + " BTC"
+	case PricePeg:
+		return pricePeg(x)
 	case GB:
 		if math.Abs(x) >= 999.5 {
 			return trim(x/1000) + " TB"
 		}
 		return trim(x) + " GB"
+	case MGas:
+		return trim(x) + " Mgas/s"
 	}
 	x = math.Round(x)
 	sign := ""

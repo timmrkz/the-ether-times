@@ -28,17 +28,17 @@ var binance = site{
 	Address: "https://www.binance.com",
 	Name:    "Binance",
 	Section: "defi",
-	kinds: map[string]kind{
-		"price": {
-			address: func(product string) string {
-				return binanceCandles(product, time.Time{}, time.Time{})
-			},
-			page:  binancePage,
-			name:  func(name string) string { return name },
-			unit:  PriceUSDT,
-			parse: parseBinanceCandles,
+	// 1 and 2: ETH against bitcoin, see crosses.
+	version: 2,
+	kinds: exchangeKinds(kind{
+		address: func(product string) string {
+			return binanceCandles(product, time.Time{}, time.Time{})
 		},
-	},
+		page:  binancePage,
+		name:  func(name string) string { return name },
+		unit:  PriceUSDT,
+		parse: parseBinanceCandles,
+	}, false),
 	kept: map[string]keep{
 		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
 		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
@@ -69,9 +69,14 @@ const (
 // Binance names it, ETHUSDT.
 var binanceSymbolOK = regexp.MustCompile(`^[A-Z0-9]{1,15}USDT$`)
 
-// binanceSymbol is Binance's name of the product, ETHUSDT for ETH-USD.
+// binanceSymbol is Binance's name of the product, ETHUSDT for ETH-USD,
+// and ETHBTC for ETH-BTC.
 func binanceSymbol(product string) string {
-	return strings.TrimSuffix(product, "-USD") + "USDT"
+	base, q, _ := strings.Cut(product, "-")
+	if q == "USD" {
+		q = "USDT"
+	}
+	return base + q
 }
 
 // binanceKlines is the address of a product's candles of interval, from
@@ -113,7 +118,32 @@ func binanceOpensAddress(products []string) string {
 // binancePage is the page of a product's trading on Binance, its chart
 // against USDT.
 func binancePage(product string) string {
-	return "https://www.binance.com/en/trade/" + url.PathEscape(strings.TrimSuffix(product, "-USD")) + "_USDT"
+	base, _, _ := strings.Cut(product, "-")
+	return "https://www.binance.com/en/trade/" + url.PathEscape(base+"_"+binanceQuote(product))
+}
+
+// binanceQuote is what Binance trades the product against, USDT for a
+// product against the dollar.
+func binanceQuote(product string) string {
+	if q := quoted(product); q != "USD" {
+		return q
+	}
+	return "USDT"
+}
+
+// binanceTicked is the product a symbol of Binance's ticker is, ETH-USD
+// for ETHUSDT, and whether it is one the reader reads: a product
+// against USDT, or one of crosses.
+func binanceTicked(symbol string) (string, bool) {
+	if p, ok := binanceProduct(symbol); ok {
+		return p, true
+	}
+	for _, c := range crosses {
+		if binanceSymbol(c.Subject) == symbol {
+			return c.Subject, true
+		}
+	}
+	return "", false
 }
 
 // binanceProduct is the product of a symbol of Binance against USDT,
@@ -180,7 +210,7 @@ func binanceTicks(doc []byte) (map[string]tick, error) {
 	}
 	out := map[string]tick{}
 	for _, t := range v {
-		p, ok := binanceProduct(t.Symbol)
+		p, ok := binanceTicked(t.Symbol)
 		if !ok {
 			continue
 		}

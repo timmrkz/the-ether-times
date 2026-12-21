@@ -34,10 +34,10 @@ func growthepieChart(metric, path, unit, flow string, name func(chain string) st
 // growthepieKinds is every fundamental of growthepie the reader reads, by
 // its key in master.json. A level, like value secured, has no flow, a
 // number counted each day is summed over the week, and one that is a
-// day's count of something, like active addresses, is its week's mean.
-// Profit, which goes below zero, transaction costs in fractions of a
-// cent, and throughput in gas are left out, and the map names them as
-// unread.
+// day's count of something, like active addresses, or a day's median,
+// like the cost of a transaction, is its week's mean. Profit, which goes
+// below zero where every rule reads a share of the number before, is
+// left out, and the map names it as unread.
 var growthepieKinds = map[string]kind{
 	"tvl": growthepieChart("tvl", "/fundamentals/total-value-secured", USD, "",
 		func(c string) string { return "Value secured on " + c }),
@@ -57,6 +57,23 @@ var growthepieKinds = map[string]kind{
 		func(c string) string { return "Market cap of " + c + "'s token" }),
 	"app_revenue": growthepieChart("app_revenue", "/fundamentals/app-revenue", USD, Sum,
 		func(c string) string { return "Weekly revenue of the apps on " + c }),
+	// The median a transaction cost in dollars a day, fractions of a cent
+	// on a layer 2, $0.008 to $0.15 on Ethereum in the two weeks to 12
+	// December 2026, so its floor is its own.
+	"txcosts": growthepieFloored("txcosts", "/fundamentals/transaction-costs", Price, Mean, 0.0001,
+		func(c string) string { return "Median transaction cost on " + c + ", weekly average" }),
+	// The gas a chain processed a second, in millions, 2.5 on Ethereum in
+	// December 2026.
+	"throughput": growthepieFloored("throughput", "/fundamentals/throughput", MGas, Mean, 1,
+		func(c string) string { return "Throughput of " + c + ", weekly average" }),
+}
+
+// growthepieFloored is growthepieChart with a floor of its own, for a
+// fundamental whose numbers are far under the floor of their unit.
+func growthepieFloored(metric, path, unit, flow string, floor float64, name func(chain string) string) kind {
+	k := growthepieChart(metric, path, unit, flow, name)
+	k.least = floor
+	return k
 }
 
 // growthepieDA is a kind of place of growthepie's data availability: one
@@ -110,8 +127,9 @@ var growthepie = site{
 	Section: "layer2",
 	kinds:   joined(growthepieKinds, growthepieDAKinds),
 	index:   []index{{address: growthepieMaster, read: growthepieMap}},
-	// 1: the layers of data availability.
-	version: 1,
+	// 1: the layers of data availability. 2: transaction costs and
+	// throughput.
+	version: 2,
 }
 
 // joined is the kinds of every map in one.

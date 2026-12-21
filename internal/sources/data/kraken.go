@@ -6,9 +6,12 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/internal/store"
 )
 
 // kraken is Kraken's exchange, read through its public API, which needs
@@ -22,20 +25,22 @@ var kraken = site{
 	Address: "https://www.kraken.com",
 	Name:    "Kraken",
 	Section: "defi",
-	kinds: map[string]kind{
-		"price": {
-			address: func(product string) string {
-				return krakenCandles(product, time.Time{}, time.Time{})
-			},
-			page:  krakenPage,
-			name:  func(name string) string { return name },
-			unit:  Price,
-			parse: parseKrakenCandles,
+	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
+	// dollar, see pegs.go.
+	version: 3,
+	kinds: exchangeKinds(kind{
+		address: func(product string) string {
+			return krakenCandles(product, time.Time{}, time.Time{})
 		},
-	},
+		page:  krakenPage,
+		name:  func(name string) string { return name },
+		unit:  Price,
+		parse: parseKrakenCandles,
+	}, true),
 	kept: map[string]keep{
-		llamaAll:    {most: llamaAllMost, cut: protocolsCut},
-		llamaChains: {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaAll:        {most: llamaAllMost, cut: protocolsCut},
+		llamaChains:     {most: llamaChainsMost, cut: assetsIndexCut},
+		llamaStableList: {most: pegsMost, cut: pegsCut},
 	},
 	venue: &venue{
 		stats:     krakenTicker,
@@ -98,9 +103,21 @@ func krakenPairsCut(doc []byte) ([]byte, error) {
 // asset is one subject on every exchange, see krakenPair.
 var krakenProduct = regexp.MustCompile(`^[A-Z0-9]{1,15}/USD$`)
 
-// krakenPair is Kraken's name of the product, ETH/USD for ETH-USD.
+// krakenPair is Kraken's name of the product, ETH/USD for ETH-USD and
+// ETH/BTC for ETH-BTC, which Kraken takes for its own ETH/XBT.
 func krakenPair(product string) string {
-	return strings.TrimSuffix(product, "-USD") + "/USD"
+	return strings.Replace(product, "-", "/", 1)
+}
+
+// krakenTicked is the product a pair of Kraken's ticker is, as asked by
+// krakenPair, ETH-USD for ETH/USD, and whether it is one the reader
+// reads: a pair against the dollar, or one of crosses.
+func krakenTicked(name string) (string, bool) {
+	product := strings.Replace(name, "/", "-", 1)
+	if krakenProduct.MatchString(name) || slices.ContainsFunc(crosses, func(p store.Place) bool { return p.Subject == product }) {
+		return product, true
+	}
+	return "", false
 }
 
 // krakenOpensAddress is the address of the ticker of the products, which
@@ -138,8 +155,8 @@ func krakenHoursFrom(product string, from, _ time.Time) string {
 // krakenPage is the page of a product's price on Kraken, the asset in
 // dollars.
 func krakenPage(product string) string {
-	base, _, _ := strings.Cut(product, "-")
-	return "https://www.kraken.com/convert/" + url.PathEscape(strings.ToLower(base)) + "/usd"
+	base, q, _ := strings.Cut(product, "-")
+	return "https://www.kraken.com/convert/" + url.PathEscape(strings.ToLower(base)) + "/" + url.PathEscape(strings.ToLower(q))
 }
 
 // krakenAnswer reads Kraken's answer into its result, or the errors it
@@ -230,7 +247,8 @@ func krakenTicks(doc []byte) (map[string]tick, error) {
 	}
 	out := map[string]tick{}
 	for name, t := range ticks {
-		if !krakenProduct.MatchString(name) {
+		product, ok := krakenTicked(name)
+		if !ok {
 			continue
 		}
 		var k tick
@@ -254,7 +272,7 @@ func krakenTicks(doc []byte) (map[string]tick, error) {
 				k.low, k.high = lo, hi
 			}
 		}
-		out[strings.TrimSuffix(name, "/USD")+"-USD"] = k
+		out[product] = k
 	}
 	if len(out) == 0 {
 		return nil, errors.New("it gives no pair against the dollar")
