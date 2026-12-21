@@ -319,10 +319,14 @@ func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
 	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
-	var wire int64
+	// A home the app added by itself, of a maker's own site, is retired
+	// rather than read as a wire.
+	var wire, home int64
 	if err := st.Update(func(d *store.Data) error {
-		wire = d.NewID()
-		d.Sources = append(d.Sources, &store.Source{ID: wire, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)})
+		wire, home = d.NewID(), d.NewID()
+		d.Sources = append(d.Sources,
+			&store.Source{ID: wire, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)},
+			&store.Source{ID: home, Kind: store.KindFeed, Address: "https://maker.example.org/feed.xml", State: store.Probation, By: ByField, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -333,9 +337,11 @@ func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		for i := range store.WeakStories {
-			id := fmt.Sprintf("wire-%d", i)
-			b.Items = append(b.Items, store.Item{ID: id, Source: wire, At: now.Add(-2 * time.Hour), Title: "Bitcoin moves"})
-			b.Stories = append(b.Stories, store.Story{ID: "s-" + id, Items: []string{id}, Elsewhere: true})
+			for _, src := range []int64{wire, home} {
+				id := fmt.Sprintf("%d-%d", src, i)
+				b.Items = append(b.Items, store.Item{ID: id, Source: src, At: now.Add(-2 * time.Hour), Title: "Bitcoin moves"})
+				b.Stories = append(b.Stories, store.Story{ID: "s-" + id, Items: []string{id}, Elsewhere: true})
+			}
 		}
 		return nil
 	}); err != nil {
@@ -347,6 +353,9 @@ func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	}
 	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == wire && m.After.State == store.Wire }) {
 		t.Errorf("moved %+v, want the feed a wire", moved)
+	}
+	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == home && m.After.State == store.Retired }) {
+		t.Errorf("moved %+v, want the home the app added retired", moved)
 	}
 }
 

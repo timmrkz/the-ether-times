@@ -1,5 +1,8 @@
 // Package discover finds new sources when the user presses Find sources,
-// and moves the sources on by their yield after each collection, see the
+// adds the homes of the biggest makers on Ethereum it reads nothing of
+// after each collection, see Field in field.go and
+// docs/decisions/2026-12-21-the-field-mapped.md, and moves the sources
+// on by their yield after each collection, see the
 // spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md,
 // docs/decisions/2026-12-12-finding-sources-on-demand.md and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
@@ -76,6 +79,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/collect"
@@ -130,6 +134,14 @@ type Finder struct {
 	// story's headline, and takes the earliest page. See
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md.
 	Model func() stories.Model
+	// FieldList is where the field is read, FieldList when "", so a
+	// test serves its own, see Field.
+	FieldList string
+	// fieldMu holds field, the field as the list said it when it was
+	// last read, at fieldRead, see Finder.theField.
+	fieldMu   sync.Mutex
+	field     []Actor
+	fieldRead time.Time
 }
 
 // model is the language model for a run, nil when there is none.
@@ -166,6 +178,8 @@ const (
 	// ByResearch is a page research on a kept story found a fact on,
 	// close to where news starts, see researched.
 	ByResearch = "Research"
+	// ByField is a home of a maker on the field, see Field.
+	ByField = "Field"
 	// ByModel is the local language model, named when asking it failed.
 	ByModel = "the language model"
 )
@@ -289,8 +303,11 @@ func (f *Finder) Age() ([]store.Moved, error) {
 		counts[id] = c
 	}
 	var moved []store.Moved
+	// A home the app added by itself, see Field, is retired when its
+	// stories are weak rather than read as a wire: it is a maker's own
+	// site, which Tim never took in, not a wire whose links lead on.
 	err = f.Store.Update(func(d *store.Data) error {
-		moved = d.Age(now, counts, sent, func(k store.SourceKind) bool { return f.Kinds[k].Quiet }, func(k store.SourceKind) bool { return f.Kinds[k].Paid == "" })
+		moved = d.Age(now, counts, sent, func(k store.SourceKind) bool { return f.Kinds[k].Quiet }, func(s store.Source) bool { return f.Kinds[s.Kind].Paid == "" && s.By != ByField })
 		return nil
 	})
 	return moved, err

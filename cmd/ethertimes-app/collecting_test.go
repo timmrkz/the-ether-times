@@ -391,6 +391,67 @@ func TestACollectionMovesSourcesOnAndFindsNone(t *testing.T) {
 	}
 }
 
+// fieldStandIn is the field, which says when it is looked at and
+// answers only once let, or panics when told to.
+type fieldStandIn struct {
+	looks  atomic.Int32
+	asked  chan struct{}
+	let    chan struct{}
+	panics bool
+}
+
+func (f *fieldStandIn) Field(ctx context.Context) (discover.FieldResult, error) {
+	f.looks.Add(1)
+	f.asked <- struct{}{}
+	if f.panics {
+		panic("a field stand-in that panics")
+	}
+	select {
+	case <-f.let:
+	case <-ctx.Done():
+	}
+	return discover.FieldResult{Looked: true, Added: []istore.Source{{ID: 9, Kind: istore.KindFeed, Address: "https://maker.example.org/feed.xml", By: discover.ByField}}}, nil
+}
+
+// A collection looks at the field beside the work on the stories, and
+// ends only once the look is through, so Sources lists what it added
+// when Collect stops running. The work an act on Today asks for again
+// looks at nothing.
+func TestACollectionLooksAtTheFieldAndEndsWithIt(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, _, _, idle := collectingWith(t, h)
+	field := &fieldStandIn{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	s.collecting.fielder = field
+	s.Collect()
+	<-field.asked
+	if !s.Collection().Running {
+		t.Fatal("the collection ended while the field was looked at")
+	}
+	close(field.let)
+	ended(t, s, idle)
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	s.collecting.redo()
+	ended(t, s, idle)
+	if n := field.looks.Load(); n != 1 {
+		t.Errorf("the field was looked at %d times, want once, for the collection alone", n)
+	}
+}
+
+// A look at the field that panics ends with its reason in the log, and
+// the collection ends as it would have.
+func TestAFieldThatPanicsLeavesTheCollectionWhole(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, _, _, idle := collectingWith(t, h)
+	field := &fieldStandIn{asked: make(chan struct{}, 1), panics: true}
+	s.collecting.fielder = field
+	s.Collect()
+	if got := ended(t, s, idle); got.Last == nil || got.Last.Error != "" {
+		t.Errorf("the collection ended with %+v, want no error", got.Last)
+	}
+}
+
 // countingFinder is the app's finder, counting the times it was asked to
 // find.
 type countingFinder struct {

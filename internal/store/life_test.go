@@ -94,7 +94,7 @@ func TestAWeakSourceBecomesAWire(t *testing.T) {
 			src := c.src
 			src.ID = 7
 			d := &Data{Sources: []*Source{&src}}
-			moved := d.Age(now, map[int64]SourceCount{7: c.count}, daily(now, 30), nil, func(k SourceKind) bool { return k != KindX })
+			moved := d.Age(now, map[int64]SourceCount{7: c.count}, daily(now, 30), nil, func(s Source) bool { return s.Kind != KindX })
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}

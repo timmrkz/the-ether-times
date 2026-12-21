@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"runtime/debug"
@@ -9,6 +10,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -83,10 +85,16 @@ type collecting struct {
 	// asks the model the settings name then. Nil does none.
 	editor func() *stories.Editor
 	// ager moves the sources on by their yield after each collection,
-	// see discover.Finder.Age. Nil moves none. New sources are found only
-	// when Find sources is pressed, see finding.go.
+	// see discover.Finder.Age. Nil moves none.
 	ager interface {
 		Age() ([]istore.Moved, error)
+	}
+	// fielder adds the free homes of the biggest makers on Ethereum the
+	// app reads nothing of, a few after each collection, see
+	// discover.Finder.Field. Nil adds none. The rest of the new sources
+	// are found when Find sources is pressed, see finding.go.
+	fielder interface {
+		Field(ctx context.Context) (discover.FieldResult, error)
 	}
 	// queue puts the data story that stands out most and the best
 	// stories that can wait in Queued after a Collect, takes back to
@@ -230,7 +238,10 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// Each step is timed as it is told, and kept with how the run ended,
 	// so the next run's rule fills by the share each step takes.
 	var laps istore.Laps
-	defer func() { c.keepEnd(&end, laps.End(time.Now()), laps.Units()) }()
+	// edited is when the work on the stories ended, so a look at the
+	// field that outlasts it adds nothing to the last step's time.
+	var edited time.Time
+	defer func() { c.keepEnd(&end, laps.End(cmp.Or(edited, time.Now())), laps.Units()) }()
 	if collecting {
 		if c.handed != nil {
 			c.handed(ctx)
@@ -257,10 +268,52 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	}
 	// The sources move on by their yield after a collection, not after
 	// the work an act on Today asks for again. It reads only the briefs.
+	// The field is looked at while the stories are worked on: it asks
+	// only the network, and the model only the stories, so Today waits
+	// for none of it.
 	if collecting {
 		c.age()
+		looked := make(chan struct{})
+		go func() {
+			defer close(looked)
+			c.field(ctx)
+		}()
+		defer func() { <-looked }()
 	}
 	c.edit(ctx, &end, &laps)
+	edited = time.Now()
+}
+
+// field adds the homes of the field's biggest makers the app reads
+// nothing of, see discover.Finder.Field, and says each in the app's log,
+// behind a recover of its own, since it runs beside the stories: a
+// look that panics ends with its reason, and the collection carries on.
+func (c *collecting) field(ctx context.Context) {
+	if c.fielder == nil {
+		return
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			theLog.line(zerolog.ErrorLevel, "sources").Str("stack", string(debug.Stack())).Msgf("looking at the field stopped unexpectedly: %v", v)
+		}
+	}()
+	started := time.Now()
+	res, err := c.fielder.Field(ctx)
+	for _, src := range res.Added {
+		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("by", src.By).
+			Str("address", src.Address).Str("why", src.Why).Msg("a home on the field was added")
+	}
+	for _, src := range res.LeftOut {
+		theLog.line(zerolog.InfoLevel, "sources").Str("kind", string(src.Kind)).Str("by", src.By).Str("address", src.Address).Strs("failed", []string{discover.Quiet}).Msg("a source was left out")
+	}
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("the field could not be looked at")
+		return
+	}
+	if res.Looked {
+		theLog.line(zerolog.InfoLevel, "sources").Int("names", res.Names).Int("asked", res.Asked).Int("added", len(res.Added)).
+			Int64("ms", time.Since(started).Milliseconds()).Msg("the field was looked at")
+	}
 }
 
 // read says the collection that reading stands for has written what it

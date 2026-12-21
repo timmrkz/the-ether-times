@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 
@@ -217,12 +218,18 @@ func life(src istore.Source, sent []time.Time) string {
 	case istore.Suggested:
 		return src.Why
 	case istore.Probation:
+		said := "On probation"
 		if left := src.ProbationLeft(sent); left == 1 {
-			return "On probation, 1 brief left"
+			said = "On probation, 1 brief left"
 		} else if left > 1 {
-			return fmt.Sprintf("On probation, %d briefs left", left)
+			said = fmt.Sprintf("On probation, %d briefs left", left)
 		}
-		return "On probation"
+		// A home the app added by itself after a Collect says why, since
+		// Tim never accepted it, see discover.Finder.Field.
+		if src.By == discover.ByField && src.Why != "" {
+			said += ". Added by the app: " + src.Why
+		}
+		return said
 	case istore.Retired:
 		if src.Why != "" {
 			return "Retired. " + src.Why

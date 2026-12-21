@@ -43,10 +43,10 @@ type Moved struct {
 // ProbationBriefs briefs is retired. An active source in none of the last
 // QuietBriefs briefs goes back on probation, unless quiet says its kind
 // gives nothing most days and is well all the same, like a series of a
-// dashboard's numbers, kept until the user removes it. free says a kind
-// costs nothing to read, so it may be a wire, nil for none. It gives
-// what it moved, for the app's log.
-func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet, free func(SourceKind) bool) []Moved {
+// dashboard's numbers, kept until the user removes it. wire says a
+// source of weak stories may be a wire, one that costs nothing to read,
+// nil for none. It gives what it moved, for the app's log.
+func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet func(SourceKind) bool, wire func(Source) bool) []Moved {
 	var out []Moved
 	for _, src := range d.Sources {
 		// The newest item of a suggestion was only for Suggested to show.
@@ -58,7 +58,7 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 		if src.Due() && src.State != Wire && (quiet == nil || !quiet(src.Kind)) {
 			if judged, weak := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("%d of its last %d stories were not Ethereum or scored lowest", weak, judged)
-				if free != nil && free(src.Kind) {
+				if wire != nil && wire(*src) {
 					src.State, src.Why = Wire, src.Why+", so its links are followed instead"
 				}
 				out = append(out, Moved{Before: before, After: *src})
