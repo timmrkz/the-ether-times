@@ -360,6 +360,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// stories or the drafts before, see coreRule.
 	var from strings.Builder
 	var findings []string
+	// chains is the chains the sources of a hack name, see hackRule.
+	var chains []string
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
 		blurbsRead = yield{text: blurbs, lines: true}
@@ -384,10 +386,19 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			angles = forNumbers(angles)
 			findings = findingsOf(s, items)
 		}
+		if Hack(s, items) {
+			chains = HackedOn(s, items)
+			for _, c := range ChainsNamed(ResearchFile(s.Found())) {
+				if !slices.ContainsFunc(chains, func(o string) bool { return strings.EqualFold(o, c) }) {
+					chains = append(chains, c)
+				}
+			}
+			user.WriteString(hackRule(chains))
+		}
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), chains: chains, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -432,7 +443,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, chains: chains, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -1053,7 +1064,8 @@ const echoNamed = 3
 
 // round asks the model for want drafts, as many as Settings asks or one
 // fewer beside Tim's own card, and asks again for those the rules left
-// out, a headline too long, a blurb cut off or a word of hype, so a
+// out, a headline too long, a blurb cut off, a word of hype or a hack
+// on no chain, see hackRule, so a
 // round has as many cards as Settings says. Draft once gave two cards
 // of four, report of 11 December 2026, 17:14. A blurb's length leaves
 // nothing out, see ParseDrafts. Each ask again names the drafts the
@@ -1081,6 +1093,8 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		asked  int
 		echo   []string
 		echoes []store.Draft
+		// nowhere is the drafts of a hack that name none of its chains.
+		nowhere []store.Draft
 		// core is the round's core once one passed coreRule, and miss
 		// what the last one named missed. A draft that leaves a number
 		// of the core out is kept and counted, never asked for again:
@@ -1112,6 +1126,9 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		}
 		if len(echo) > 0 {
 			a = a.add(echoesSaid(echo))
+		}
+		if len(nowhere) > 0 {
+			a = a.add(chainMissing(a.chains))
 		}
 		switch {
 		case core != nil:
@@ -1154,6 +1171,9 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			case echoing(d, drafts, &echo):
 				echoes = append(echoes, d)
 				r.Echoes++
+			case !saysWhere(d, a.chains):
+				nowhere = append(nowhere, d)
+				r.Nowhere++
 			default:
 				if !carries(d, need) {
 					r.Thin++
@@ -1173,8 +1193,8 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 	}
 	if len(drafts) < want {
 		// An echo may still stand in, as a copy does, for a place
-		// nothing else fills.
-		drafts = append(drafts, leastAlike(append(copies, echoes...), drafts, before, want-len(drafts))...)
+		// nothing else fills, and so may a draft that names no chain.
+		drafts = append(drafts, leastAlike(slices.Concat(nowhere, copies, echoes), drafts, before, want-len(drafts))...)
 	}
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)

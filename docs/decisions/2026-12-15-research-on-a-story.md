@@ -231,3 +231,27 @@ reads it, so its facts reach no draft and its links are not followed.
   given nothing. By their titles and notes all 50 were about other news.
 
 Facts a story holds from before stay with it until it leaves the brief.
+
+## Later: a hack says on which chain it happened
+
+The user, on 20 December 2026: "Hacks need to mention on which chain
+they happened. Otherwise this is not a fact." The app had taken a flaw
+in the contract of Black Check into the brief, and neither its item, 13
+pages of research nor 4 drafts named a chain. Nothing had asked.
+
+- Whether a story is a hack, and which chains its items name, is told in
+  Go from their words, `hack.go` in `internal/stories/`. Of the 2,379
+  stories of 11 to 21 December 37 are hacks, and 10 of those name no
+  chain.
+- Research of a hack whose items name no chain asks for it beside the
+  questions of Settings, and only a fact that names a chain answers it.
+- Its drafts are told to say the chain. One that does not is asked for
+  again, and kept only where nothing else fills its place. Where no
+  source names a chain, the drafts are told to guess none.
+- The app takes no hack into the brief by itself whose chain nothing
+  names. The user still can.
+
+An everyday word that is also a chain, Base or Ink, counts only where it
+is written as a place, on Base, so a page may name a chain in words the
+app does not see. The question then stays open, and nothing is lost but
+the app's own pick.

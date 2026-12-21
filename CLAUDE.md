@@ -783,7 +783,8 @@ messages, pull request text, code comments and chat replies.
   After each Collect the app takes the news the judge scored best into
   the brief, the best on top, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
-  2026. Their research waits behind the user's own.
+  2026. It takes in no hack whose chain nothing names, as the user asked
+  on 20 December 2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or C, adds a story of the user's own: its

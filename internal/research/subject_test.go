@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // What a story is about is read from its headline, whatever way that is
@@ -164,5 +165,39 @@ func TestTwoNamesTheItemsWriteOftenAreTheStorysToo(t *testing.T) {
 		if got := s.in(text); got != want {
 			t.Errorf("%q names the story: %v, want %v", text, got, want)
 		}
+	}
+}
+
+// Research of a hack whose items name no chain asks where it happened,
+// and only a fact that names a chain answers it. One whose items name it
+// is not asked.
+func TestResearchOfAHackAsksForItsChain(t *testing.T) {
+	t.Parallel()
+	hack := func(text, more string) store.Question {
+		s := store.Story{ID: "s", Items: []string{"a"}, Headline: "Exploit drains Black Check"}
+		items := []store.Item{{ID: "a", URL: "https://news.example/check", Title: "Exploit drains Black Check", Text: text, Links: []string{"https://github.com/check/contract"}}}
+		m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+			_, page, _ := strings.Cut(user, "Text:\n")
+			page, _, _ = strings.Cut(page, "\n")
+			return `{"facts":[{"quote":"` + page + `","answers":[1]}],"links":[],"note":"a page"}`
+		}}
+		read := pages{"https://github.com/check/contract": {Text: more}}
+		res, _, err := Run{Model: m.ask, Read: read.read}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Questions) == 0 {
+			return store.Question{}
+		}
+		return res.Questions[0]
+	}
+	if q := hack("The attacker emptied the contract and its pool.", "The contract is live on Base since May."); q.Text != stories.HackQuestion || q.State != store.QuestionAnswered {
+		t.Errorf("%+v, want the chain asked for and found in the repository", q)
+	}
+	if q := hack("The attacker emptied the contract and its pool.", "The contract has no administrator."); q.Text != stories.HackQuestion || q.State == store.QuestionAnswered {
+		t.Errorf("%+v, want the chain asked for and not found", q)
+	}
+	if q := hack("The attacker emptied the contract on Ethereum and its pool.", "The contract has no administrator."); q.Text != "" {
+		t.Errorf("%+v, want no question, the item names the chain", q)
 	}
 }

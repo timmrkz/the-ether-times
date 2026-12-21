@@ -69,6 +69,9 @@ type Result struct {
 	// Echoes is how many drafts were left out for sharing phrases with
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
+	// Nowhere is how many drafts of a hack were left out for naming none
+	// of the chains its sources name, see hackRule.
+	Nowhere int `json:"nowhere"`
 	// CoreMisses is how often a round's core named a number its sources
 	// do not state, or a data story's core left its change out, Thin how
 	// many drafts kept left a number of the core out, and Made how many

@@ -293,7 +293,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == nq.Question }); i >= 0 {
 			q := &st.res.Questions[i]
 			q.Subject = nq.Subject
-			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, q.Subject))) {
+			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, *q))) {
 				q.State = store.QuestionOpen
 				opened++
 			}
@@ -319,15 +319,19 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 	return opened
 }
 
-// about says the fact names one of the terms of subject, in its quote,
-// its page's link or its page's title, see names. A question with no
-// subject takes every fact.
-func (st *state) about(f store.Fact, subject []string) bool {
-	if len(subject) == 0 {
+// about says the fact may answer q: it names one of the terms of q's
+// subject, in its quote, its page's link or its page's title, see names,
+// or, for the question of a hack's chain, a chain, see
+// stories.HackQuestion. A question with no subject takes every fact.
+func (st *state) about(f store.Fact, q store.Question) bool {
+	if q.Text == stories.HackQuestion {
+		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
+	}
+	if len(q.Subject) == 0 {
 		return true
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
-	for _, term := range subject {
+	for _, term := range q.Subject {
 		if names(text, term) {
 			return true
 		}
@@ -335,11 +339,11 @@ func (st *state) about(f store.Fact, subject []string) bool {
 	return false
 }
 
-// aboutOnly is the facts of ids that are about subject, see about.
-func (st *state) aboutOnly(ids []int, subject []string) []int {
+// aboutOnly is the facts of ids that may answer q, see about.
+func (st *state) aboutOnly(ids []int, q store.Question) []int {
 	var out []int
 	for _, f := range st.res.Facts {
-		if slices.Contains(ids, f.ID) && st.about(f, subject) {
+		if slices.Contains(ids, f.ID) && st.about(f, q) {
 			out = append(out, f.ID)
 		}
 	}
@@ -663,7 +667,7 @@ func (st *state) answer(answers map[int][]int) int {
 		// note: Base's fees, Goliath and Sky closed three of Tim's 17
 		// notes, report of 20 December 2026. It stays tied to it, so the
 		// file keeps it, and the question stays open.
-		if p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, p.Subject)) {
+		if p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, *p)) {
 			p.State = store.QuestionAnswered
 			closed++
 		}

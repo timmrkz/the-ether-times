@@ -154,7 +154,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	res.Runs++
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
-	st := newState(&res, s, items, r.Questions)
+	st := newState(&res, s, items, questionsOf(r.Questions, s, items))
 	var c Counts
 	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
 		return res, c, err
@@ -240,6 +240,19 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Turns += c.Turns
 	res.At = r.now()
 	return res, c, nil
+}
+
+// questionsOf is the questions of Settings, and of a hack whose items
+// name no chain the one that looks for it, see stories.HackQuestion.
+func questionsOf(settings []string, s store.Story, items []store.Item) []string {
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if !stories.Hack(s, byID) || len(stories.HackedOn(s, byID)) > 0 {
+		return settings
+	}
+	return append(slices.Clone(settings), stories.HackQuestion)
 }
 
 // keepPages gives KeepPages the pages given the model since it last
@@ -328,7 +341,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			// about: one tied to every question would close them all at
 			// once.
 			for _, q := range f.Answers {
-				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], qq.Subject) {
+				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], *qq) {
 					answers[q] = append(answers[q], id)
 					break
 				}
