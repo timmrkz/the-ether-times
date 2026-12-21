@@ -69,7 +69,7 @@ func (p *Publisher) CopyEmail(id string) (Post, string, error) {
 	if err != nil {
 		return post, md, err
 	}
-	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md, Tags: out.Tagged()}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md, Order: brief.InOrder(&b), Tags: out.Tagged()}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	at := p.Store.Now()
 	threads := p.threadsOf(out)
@@ -93,7 +93,8 @@ func (p *Publisher) now(id string) (store.Brief, Post, string, brief.Brief, erro
 }
 
 // MarkSent marks the brief id sent, the email copied last as what went
-// out. The post is looked for on the service's feed by its subject, and
+// out, and the stories in it as the ones the brief sent, see
+// store.Brief.WentAsCopied. The post is looked for on the service's feed by its subject, and
 // its page kept as the brief's link. A post the feed does not show is
 // ErrNotFound, unless anyway, when the brief is marked sent without its
 // page. The act is a line of the decision log, as a send through Kit is.
@@ -125,7 +126,10 @@ func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bo
 	if err := p.logged(id, b.Sent.Markdown); err != nil {
 		return b, err
 	}
-	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Link = store.StepSent, at, link }); err != nil {
+	if err := p.step(id, func(b *store.Brief) {
+		b.WentAsCopied()
+		b.Step, b.SendAt, b.Link = store.StepSent, at, link
+	}); err != nil {
 		return b, err
 	}
 	return p.Store.Brief(id)

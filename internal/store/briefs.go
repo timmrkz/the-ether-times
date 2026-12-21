@@ -535,6 +535,11 @@ type Email struct {
 	// the decision log keeps once it is marked sent, empty for a brief
 	// sent through Kit, whose log line is written at the send.
 	Markdown string `json:"markdown,omitempty"`
+	// Order is the stories in the email copied for Substack, in order,
+	// by ID, what went out once it is marked sent, see WentAsCopied. Empty
+	// for a brief sent through Kit, which no act reaches during the send,
+	// see Store.Hold, and for one copied by a build before this was kept.
+	Order []string `json:"order,omitempty"`
 	// NoEmail is a brief that went out on the social networks alone, no
 	// place that emails being switched on, see publish.PostOnly.
 	NoEmail bool `json:"no_email,omitempty"`
@@ -1150,19 +1155,65 @@ func (b *Brief) Out() bool {
 	return b.Link != ""
 }
 
-// Used is the items b is done with: those of the stories it ran and
-// those Tim rejected. What a brief that went out did not use is still news,
+// Used is the items b is done with: those of the stories it ran, or may
+// have run, see copied, and those Tim rejected. What a brief that went out did not use is still news,
 // see collect's carry.
 func (b *Brief) Used() map[string]bool {
 	used := map[string]bool{}
 	for _, s := range b.Stories {
-		if slices.Contains(b.Order, s.ID) || s.State == StateReject {
+		if slices.Contains(b.Order, s.ID) || s.State == StateReject || b.copied(s) {
 			for _, id := range s.Items {
 				used[id] = true
 			}
 		}
 	}
 	return used
+}
+
+// copied says st is in the email copied last for Substack, itself or
+// through a story merged into it since, while the brief is not marked
+// sent: the email may be out, and only Tim or the feed can say so.
+func (b *Brief) copied(st Story) bool {
+	if b.Step != StepEmailCopied || b.Sent == nil {
+		return false
+	}
+	return slices.ContainsFunc(b.Sent.Order, st.is)
+}
+
+// is says id names st, or a story merged into it.
+func (s Story) is(id string) bool { return s.ID == id || slices.Contains(s.Merged, id) }
+
+// WentAsCopied makes b hold the stories of the email copied last, in its
+// order, since that email is what went out, whatever Tim did on Today
+// between the copy and Mark sent: a story he took out in
+// between is in the brief again, so no later brief sends it a second
+// time, and one he took in is queued, so the next brief starts with it.
+// Only publishing calls it, as it marks b sent.
+func (b *Brief) WentAsCopied() {
+	if b.Sent == nil || len(b.Sent.Order) == 0 {
+		return
+	}
+	order := []string{}
+	for _, id := range b.Sent.Order {
+		i := slices.IndexFunc(b.Stories, func(s Story) bool { return s.is(id) })
+		if i >= 0 && !slices.Contains(order, b.Stories[i].ID) {
+			order = append(order, b.Stories[i].ID)
+		}
+	}
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		in := s.State == StateAccept || s.State == StateBrief
+		switch sent := slices.Contains(order, s.ID); {
+		case sent && !in:
+			s.State = StateBrief
+		case !sent && in:
+			s.State = StateQueued
+		}
+	}
+	for list, ids := range b.Hand {
+		b.Hand[list] = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(order, id) })
+	}
+	b.Order = order
 }
 
 // Day is the day the brief belongs to, in Berlin, as the head of Today
@@ -1275,6 +1326,7 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // in stay in it, whether it went out or not: what was in the brief on
 // its day is what counts, as Tim chose on 19 December 2026 after Kit
 // refused the brief of the 17th and its stories came back the next day.
+// So does one queued after the email it is in was copied, see copied.
 // The same news keeps one story ID across briefs, so grouping joins the
 // new items of a queued story's news to it, until its news is FreshDays
 // old, see Aged. A story whose news turns that old here is carried once
@@ -1287,7 +1339,7 @@ func carryQueued(last, next *Brief) {
 	var queued []Story
 	need := map[string]bool{}
 	for _, st := range last.Stories {
-		if st.State != StateQueued {
+		if st.State != StateQueued || last.copied(st) {
 			continue
 		}
 		st.Items = slices.Clone(st.Items)

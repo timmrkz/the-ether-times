@@ -70,6 +70,9 @@
 //     wording, a story of the user's own, and the brief's title, note
 //     and order: only internal/review. After the brief went out, only
 //     the state of a story it did not send, and Queued's hand order.
+//     Marked sent on Substack, the brief takes the order of the email
+//     copied and the states that go with it from Brief.WentAsCopied,
+//     which internal/publish calls.
 //   - Taking a story out of the brief because it joined another that
 //     tells the same news: only internal/stories, and only a story no
 //     act of the user's names, Brief.Touched and Log.Named, so Undo

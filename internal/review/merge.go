@@ -178,8 +178,12 @@ func merge(b *store.Brief, keep, gone string) error {
 	k.Apart = slices.DeleteFunc(k.Apart, func(id string) bool { return id == keep || id == gone })
 	// The mark the brief keeps of the merge, so grouping counts keep as
 	// touched however the log was read, see store.Brief.Touched.
-	if !slices.Contains(k.Merged, gone) {
-		k.Merged = append(k.Merged, gone)
+	// What gone took in before goes with it, so a story is found under
+	// every ID it had, see store.Brief.WentAsCopied.
+	for _, id := range append([]string{gone}, g.Merged...) {
+		if !slices.Contains(k.Merged, id) {
+			k.Merged = append(k.Merged, id)
+		}
 	}
 	from, to := Group(*k), Group(*g)
 	// keep takes the place gone had, in the brief's order or in its
