@@ -109,6 +109,32 @@ type Entry struct {
 	// Drafted is false for a story with no wording yet, which runs
 	// under its own headline and no blurb.
 	Drafted bool `json:"drafted"`
+	// Tag is whom the story tags where the brief goes out, nil for
+	// nobody: its blurb carries the tag's token, see store.Tag, and
+	// every other tag its blurb had is put as the name, see Of.
+	Tag *Tagged `json:"tag,omitempty"`
+}
+
+// Tagged is a tag as a brief tags it: how it is named, its handle in
+// the blurb and its handles on each network.
+type Tagged struct {
+	Name      string `json:"name"`
+	Handle    string `json:"handle"`
+	X         string `json:"x,omitempty"`
+	Farcaster string `json:"farcaster,omitempty"`
+	// Profile is the page the email links the tag to, on X, else on
+	// Farcaster.
+	Profile string `json:"profile"`
+}
+
+// On is the tag as a post on network says it, PaidX or
+// NetworkFarcaster: @ and its handle there, or its name where it has
+// none.
+func (t Tagged) On(network string) string {
+	if h := (store.Tag{X: t.X, Farcaster: t.Farcaster}).On(network); h != "" {
+		return "@" + h
+	}
+	return t.Name
 }
 
 // Section is one section of the brief with its stories, in order.
@@ -129,6 +155,17 @@ type Brief struct {
 	Seconds  int       `json:"seconds"`
 	// Cap is the longest it may take to read, from Settings.
 	Cap int `json:"cap"`
+}
+
+// Tagged is the handles the brief tags, by store.Key, in order.
+func (b *Brief) Tagged() []string {
+	var out []string
+	for _, e := range b.Stories() {
+		if e.Tag != nil {
+			out = append(out, store.Key(e.Tag.Handle))
+		}
+	}
+	return out
 }
 
 // Stories is every entry of the brief, in order.
@@ -152,6 +189,10 @@ type Issue struct {
 	Subject, Masthead, Dateline string
 	// Sources are the sources by ID, for the credits.
 	Sources map[int64]store.Source
+	// Tags are the tags Tim keeps, and Tagged when each handle was last
+	// tagged by another brief, by store.Key, see store.Store.Tagged.
+	Tags   store.Tags
+	Tagged map[string]time.Time
 }
 
 // Of is the brief b as it goes out: the stories of its order, in the
@@ -162,6 +203,7 @@ func Of(b *store.Brief, is Issue) Brief {
 	for _, it := range b.Items {
 		items[it.ID] = it
 	}
+	tagged := map[string]bool{}
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
 		byID[b.Stories[i].ID] = &b.Stories[i]
@@ -173,6 +215,7 @@ func Of(b *store.Brief, is Issue) Brief {
 		}
 		d, drafted := s.Wording()
 		e := Entry{Story: s.ID, Headline: d.Headline, Blurb: d.Blurb, Drafted: drafted, Links: Links(s, items, is.Sources)}
+		tag(&e, is, tagged)
 		e.Seconds = Seconds(store.Draft{Headline: e.Headline, Blurb: e.Blurb})
 		out.Seconds += e.Seconds
 		// One section with no name: the brief runs in the order it was
@@ -189,6 +232,25 @@ func Of(b *store.Brief, is Issue) Brief {
 	out.Dateline = oneLine(fill(is.Dateline, out, ""))
 	out.Title = Title(b, out, is.Subject)
 	return out
+}
+
+// tag gives the entry e its tag, the first of its blurb, while the
+// brief tags fewer than store.TagsABrief, none of them that one, and no
+// other brief tagged it in the store.TagDays before the day it goes out,
+// as Tim asked on 20 December 2026. Every other tag of the blurb, and
+// any in its headline, goes out as the name. tagged is the handles the
+// brief tags so far, by store.Key.
+func tag(e *Entry, is Issue, tagged map[string]bool) {
+	e.Headline = is.Tags.Named(e.Headline)
+	var kept *store.Tag
+	e.Blurb, kept = is.Tags.Out(e.Blurb, func(t store.Tag) bool {
+		k := store.Key(t.Handle())
+		return len(tagged) < store.TagsABrief && !tagged[k] && store.Free(t, is.Tagged, is.Day)
+	})
+	if kept != nil {
+		tagged[store.Key(kept.Handle())] = true
+		e.Tag = &Tagged{Name: kept.Name, Handle: kept.Handle(), X: kept.X, Farcaster: kept.Farcaster, Profile: kept.Profile()}
+	}
 }
 
 // InOrder is the stories of the brief in the order it runs them, the
@@ -414,8 +476,13 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	if at.IsZero() {
 		day = SendDay(st, b)
 	}
-	is := Issue{Number: before + 1, Day: day, Sources: map[int64]store.Source{}}
+	tagged, err := st.Tagged(day.AddDate(0, 0, -store.TagDays), b.ID)
+	if err != nil {
+		return Issue{}, err
+	}
+	is := Issue{Number: before + 1, Day: day, Sources: map[int64]store.Source{}, Tagged: tagged}
 	st.Read(func(d *store.Data) {
+		is.Tags = liveTags(d)
 		is.Footer, is.Cap = d.Text(FooterSetting), CapOf(d, b)
 		is.Subject, is.Masthead, is.Dateline = d.Text(SubjectSetting), d.Text(MastheadSetting), d.Text(DatelineSetting)
 		for _, s := range d.Sources {
@@ -423,6 +490,54 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 		}
 	})
 	return is, nil
+}
+
+// liveTags is a copy of the tags kept, for a read outside the store's
+// lock. One copy of them all, not one each: the preview and Today read
+// them every time they are drawn.
+func liveTags(d *store.Data) store.Tags {
+	live := d.Tags.Live()
+	copied := make([]store.Tag, len(live))
+	out := make(store.Tags, len(live))
+	for i, t := range live {
+		copied[i] = *t
+		out[i] = &copied[i]
+	}
+	return out
+}
+
+// Tagging is whom the brief b tags, as Of tags them when it goes out:
+// the handle of each story's tag, by the story's ID. Today reads it to
+// show a tag that will not go out in red, and to offer no more names
+// once the brief tags store.TagsABrief, as Tim asked on 21 December
+// 2026.
+func Tagging(st *store.Store, b *store.Brief) (map[string]string, error) {
+	out := map[string]string{}
+	var is Issue
+	st.Read(func(d *store.Data) { is.Tags = liveTags(d) })
+	if len(is.Tags) == 0 {
+		return out, nil
+	}
+	is.Day = SendDay(st, b)
+	tagged, err := st.Tagged(is.Day.AddDate(0, 0, -store.TagDays), b.ID)
+	if err != nil {
+		return nil, err
+	}
+	is.Tagged = tagged
+	seen := map[string]bool{}
+	for _, id := range InOrder(b) {
+		i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
+		if i < 0 {
+			continue
+		}
+		d, _ := b.Stories[i].Wording()
+		e := Entry{Blurb: d.Blurb}
+		tag(&e, is, seen)
+		if e.Tag != nil {
+			out[id] = e.Tag.Handle
+		}
+	}
+	return out, nil
 }
 
 // SendDay is when the brief b goes out, in Berlin: when it was sent or

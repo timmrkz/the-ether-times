@@ -66,8 +66,17 @@ func keys(it store.Item) []string {
 	// docs/decisions/2026-12-18-prices-read-from-exchanges.md.
 	if it.Kind == "finding" && it.Place != "" {
 		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
-		if k := store.PlaceKind(it.Place); k == "price" || k == "cross" || k == "gap" || k == "peg" {
+		k := store.PlaceKind(it.Place)
+		if k == "price" || k == "cross" || k == "gap" || k == "peg" {
 			add("price:" + store.PlaceAbout(it.Place))
+		}
+		// A place of data availability is named alike on every site that
+		// reads it, after growthepie's keys, da_blob_count on
+		// da_ethereum_blobs, so the same week of blobs Blobscan and
+		// growthepie both show is one story, each number confirming the
+		// other, as the user asked on 21 December 2026.
+		if strings.HasPrefix(k, "da_") {
+			add("measure:" + it.Place)
 		}
 		return out
 	}

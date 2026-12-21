@@ -368,6 +368,17 @@ export const api = {
   wireSource: (id: number) => call<void>("WireSource", id),
   keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
+  // The Tags page, see tags.go: the people and organisations the brief
+  // tags, each a name and their accounts on X and Farcaster, and those
+  // suggested from the posts and casts of the brief's stories. A tag is
+  // added from a profile link, never true for a suggestion rejected,
+  // renamed, removed and put back, and a suggestion's check or cross
+  // taken back by forgetTag.
+  tags: () => call<TagsPage>("Tags"),
+  addTag: (link: string, never: boolean) => call<TagRow>("AddTag", link, never),
+  editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
+  removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
+  forgetTag: (id: number) => call<void>("ForgetTag", id),
   // The Searches page, see searches.go: every search Find sources asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
@@ -417,6 +428,9 @@ export const api = {
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openReadPage: (id: string, link: string) => call<void>("OpenReadPage", id, link),
   openLink: (link: string) => call<void>("OpenLink", link),
+  // The profile of a handle on x or farcaster, from a tag's menu or the
+  // Tags page, see tags.go.
+  openProfile: (network: "x" | "farcaster", handle: string) => call<void>("OpenProfile", network, handle),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
   // The browser profile every link opens in, see links.go. The profiles
@@ -440,6 +454,9 @@ export const api = {
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  // polish makes Tim's own wording picked read as one piece, see
+  // stories.Polish.
+  polish: (id: string) => call<Today>("Polish", id),
   // research reads further than a story's items, then drafts it from
   // what it found, minutes on the Mac, see EtherTimes.Research.
   research: (id: string) => call<Today>("Research", id),
@@ -912,6 +929,34 @@ export interface SearchRow {
   added: number;
 }
 
+// The Tags page, see tags.go: the tags kept, and those suggested.
+export interface TagsPage {
+  tags: TagRow[];
+  suggested: TagRow[];
+}
+
+// A tag of the email and the story whose blurb tags whom.
+export interface PreviewTag {
+  story: string;
+  handle: string;
+}
+
+// One tag as its row shows it. id is 0 for a suggestion, handle what
+// its token in a draft carries, link its profile, tagged when a brief
+// last tagged it, null before, free whether a draft may tag it now, and
+// from the headline of the story a suggestion comes from.
+export interface TagRow {
+  id: number;
+  name: string;
+  x: string;
+  farcaster: string;
+  handle: string;
+  link: string;
+  tagged: string | null;
+  free: boolean;
+  from: string;
+}
+
 // A site the searches leave out, and how many stories of the last run
 // had a post that linked to it.
 export interface ExcludedSite {
@@ -1037,6 +1082,11 @@ export interface Today {
   // the list of the brief breaks after them, see cards in lib/today.ts.
   least: number;
   most: number;
+  // The handle each story's tag goes out with, by story, as the email
+  // will tag them, and how many a brief sends, see review.Today and
+  // lib/tags.ts's staysOut. Empty once the brief went out.
+  tagging: Record<string, string>;
+  tags_a_brief: number;
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;
@@ -1109,6 +1159,9 @@ export interface StoryView extends StoryRow {
   items: StoryItem[];
   // Its drafts as cards, Tim's own wording first.
   cards: DraftCard[];
+  // Draft polishes Tim's own card, which holds a sentence of another
+  // draft, rather than writing new drafts, so its button says Polish.
+  polishes: boolean;
   // The checks of a story in the brief that failed or have not run yet.
   checks: Finding[];
   // The links of the note that could not be read for the drafts shown,
@@ -1192,6 +1245,9 @@ export interface Preview {
   threads: PreviewThread[];
   // It went out on the social networks alone, with no email.
   no_email: boolean;
+  // Whom the email tags, each with the story whose blurb tags them,
+  // empty once the brief went out, see review.PreviewTag.
+  tags: PreviewTag[] | null;
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;

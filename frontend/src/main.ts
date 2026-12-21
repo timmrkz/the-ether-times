@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import "./fonts.css";
 import "./app.css";
+import "./listing.css";
 import App from "./App.svelte";
 import ReportWindow from "./screens/ReportWindow.svelte";
 import { listen } from "./lib/said";

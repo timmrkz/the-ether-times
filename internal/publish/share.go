@@ -124,7 +124,7 @@ func (p *Publisher) PostOnly(id, want string) (store.Brief, error) {
 	if len(threads) == 0 {
 		return b, ErrNoNetwork
 	}
-	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, NoEmail: true}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, NoEmail: true, Tags: out.Tagged()}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	// Logged first: a step that fails after it is taken again by the
 	// next press, and the log is never written twice, see logged.
@@ -154,8 +154,8 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 	}
 	var threads []store.Thread
 	for _, n := range p.Networks() {
-		long := brief.Thread(out, func(text string) bool { return n.Fits(text, true) })
-		short := brief.Thread(out, func(text string) bool { return n.Fits(text, false) })
+		long := brief.Thread(out, n.Name(), func(text string) bool { return n.Fits(text, true) })
+		short := brief.Thread(out, n.Name(), func(text string) bool { return n.Fits(text, false) })
 		if len(long) == 0 || len(short) != len(long) {
 			continue
 		}

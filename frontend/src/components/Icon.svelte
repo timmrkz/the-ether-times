@@ -42,6 +42,8 @@
   import Merge from "@lucide/svelte/icons/merge";
   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import LaptopMinimal from "@lucide/svelte/icons/laptop-minimal";
+  import AtSign from "@lucide/svelte/icons/at-sign";
+  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -58,6 +60,11 @@
     sources: Globe,
     // Searches, the magnifier, as Speaker Trail's sidebar has it.
     searches: Search,
+    // Tags, the @ every handle on X and Farcaster starts with.
+    tags: AtSign,
+    // A page that opens in the browser, out of the app, the arrow up and
+    // out that Safari and the App Store put on a link that leaves them.
+    out: ArrowUpRight,
     // The brief before and after, beside the date in the head of Today, the
     // chevrons of Calendar's own toolbar on the Mac.
     "back-day": ChevronLeft,

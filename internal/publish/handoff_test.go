@@ -162,3 +162,45 @@ func TestAFeedThatCannotBeReadIsSaid(t *testing.T) {
 		t.Errorf("a feed that did not answer gave %v", err)
 	}
 }
+
+// The brief keeps whom it tagged as it went out, so the next briefs
+// leave them for store.TagDays.
+func TestABriefKeepsWhomItTagged(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	if err := st.Update(func(d *store.Data) error {
+		_, err := d.AddTag("https://x.com/austingriffith", false, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Stories = []store.Story{{ID: "s", Drafts: []store.Draft{{Headline: "A wallet", Blurb: "@austingriffith ships a wallet."}}}}
+		b.Order = []string{"s"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := &Publisher{Store: st}
+	if _, _, err := p.CopyEmail(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	copied, _ := st.Brief(b.ID)
+	if copied.Sent == nil || len(copied.Sent.Tags) != 1 || copied.Sent.Tags[0] != "austingriffith" {
+		t.Fatalf("the brief went out with tags %+v", copied.Sent)
+	}
+	if !strings.Contains(copied.Sent.HTML, `data-tag="austingriffith"`) {
+		t.Error("the email went out with no tag")
+	}
+	// Copied is not out yet: marked sent, it is.
+	if got, _ := st.Tagged(now.AddDate(0, 0, -store.TagDays), ""); len(got) != 0 {
+		t.Errorf("a brief copied and not sent tagged %v", got)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	tagged, err := st.Tagged(now.AddDate(0, 0, -store.TagDays), "")
+	if err != nil || !tagged["austingriffith"].Equal(now) {
+		t.Errorf("tagged %v, %v", tagged, err)
+	}
+}

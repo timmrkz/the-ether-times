@@ -405,14 +405,16 @@ class TodayState {
   // moves up its list among those worked on the moment Draft is pressed,
   // told by the Go side before the drafts land, so the list as it stood
   // is kept from the press: J and K go on from its place, see stepTo.
-  async redraft(id: string, asked: string) {
+  // With polish it polishes Tim's own wording instead, on the same
+  // button and rule, see api.polish.
+  async redraft(id: string, asked: string, polish = false) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
       await this.notes;
-      const t = await api.redraft(id, asked);
+      const t = polish ? await api.polish(id) : await api.redraft(id, asked);
       this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });

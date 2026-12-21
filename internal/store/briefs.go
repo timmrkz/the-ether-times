@@ -166,6 +166,26 @@ type Draft struct {
 	Unstated string `json:"unstated,omitempty"`
 }
 
+// MarksOn is the numbers of the drafts of round no source states, see
+// Draft's Unstated, that text still says, each once, one a line: what
+// stays marked on Tim's words typed into a draft, or sentences he
+// dragged in from others, and on a polish of them, so a number he has
+// not taken out stays marked whichever card it came from.
+func (s Story) MarksOn(text string, round int) string {
+	var out []string
+	for _, d := range s.Drafts {
+		if d.Round != round || d.Unstated == "" {
+			continue
+		}
+		for _, n := range strings.Split(d.Unstated, "\n") {
+			if n != "" && strings.Contains(text, n) && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // Story is the items about the same news, with what the model and Tim
 // made of it. Batch 2 fills them in.
 type Story struct {
@@ -431,6 +451,9 @@ type Email struct {
 	// NoEmail is a brief that went out on the social networks alone, no
 	// place that emails being switched on, see publish.PostOnly.
 	NoEmail bool `json:"no_email,omitempty"`
+	// Tags are the handles the brief tagged as it went out, by Key, so
+	// the next briefs leave them a while, see TagDays.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // Thread is the brief as a thread of posts on one network, as the
@@ -952,6 +975,12 @@ type briefIndex struct {
 	out   bool
 	to    time.Time
 	items []itemRef
+	// tagged are the handles it tagged as it went out, by Key, and
+	// sendAt when it went out, see Store.Tagged.
+	tagged []string
+	sendAt time.Time
+	// id is the brief's own, so a brief leaves itself out, see Tagged.
+	id string
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
 	// briefed are the items of each story in the brief, Brief.Order,
@@ -984,7 +1013,10 @@ type itemRef struct {
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
-	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
+	x := &briefIndex{id: b.ID, out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
+	if b.Out() && b.Sent != nil {
+		x.tagged, x.sendAt = slices.Clone(b.Sent.Tags), b.SendAt
+	}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place})
 	}
@@ -1261,6 +1293,25 @@ func (s *Store) Sent() ([]time.Time, error) {
 		}
 	})
 	slices.SortFunc(out, func(a, b time.Time) int { return a.Compare(b) })
+	return out, err
+}
+
+// Tagged is when each handle was last tagged, by Key, by the briefs
+// that went out from the day of since on, but the brief except, from
+// their index, so it costs one read of each brief the first time and
+// none after. A brief going out again is not counted against itself.
+func (s *Store) Tagged(since time.Time, except string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		if x.id == except {
+			return
+		}
+		for _, h := range x.tagged {
+			if at, had := out[h]; !had || x.sendAt.After(at) {
+				out[h] = x.sendAt
+			}
+		}
+	})
 	return out, err
 }
 

@@ -25,11 +25,14 @@ const DecisionsName = "decisions.jsonl"
 // story the judge did not propose, and its Proposed says the score it
 // went against.
 const (
-	ActAccept    = "accept"
-	ActReject    = "reject"
-	ActMove      = "move"
-	ActHandEdit  = "hand_edit"
-	ActRedraft   = "redraft"
+	ActAccept   = "accept"
+	ActReject   = "reject"
+	ActMove     = "move"
+	ActHandEdit = "hand_edit"
+	ActRedraft  = "redraft"
+	// ActPolish shows a polish of Tim's own wording and picks it, see
+	// stories.Polish. It has no note: the polish reads none.
+	ActPolish    = "polish"
 	ActVariant   = "variant"
 	ActNote      = "note"
 	ActPullIn    = "pull_in"
@@ -59,6 +62,9 @@ const (
 	// leave out, its Before and After the site, see searches.go.
 	ActSearch   = "search"
 	ActExcluded = "excluded"
+	// ActTag is an act on a tag on Tags, its Before and After the tag,
+	// nothing for one added or taken out, see tags.go of the app.
+	ActTag = "tag"
 	// ActAddStory adds a story of Tim's own, see Story.Own, and
 	// ActRemoveStory takes one away, to no list, StateRemoved.
 	ActAddStory    = "add_story"

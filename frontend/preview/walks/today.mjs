@@ -296,7 +296,7 @@ try {
         sources: !!p?.querySelector(".sources"),
         title: p?.querySelector("h2.headline")?.textContent ?? null,
         headline: p?.querySelector(".card.on .headline")?.textContent ?? null,
-        buttons: p ? [...p.querySelectorAll(".head button:not(.close)")].map((b) => b.textContent.trim()).join() : null,
+        buttons: p ? [...p.querySelectorAll(".head button:not(.close, .pick)")].map((b) => b.textContent.trim()).join() : null,
       };
     };
   });
@@ -558,7 +558,7 @@ try {
   await tab("brief");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
-  const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close)")].map((b) => b.textContent.trim()));
+  const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close, .pick)")].map((b) => b.textContent.trim()));
   expect(named.join() === "Queue,Reject,Research,Draft,Done", `the pane's head reads ${named}`);
   const paneHead = await page.evaluate(() => {
     const words = document.querySelector(".pane .head").textContent.replace(/\s+/g, " ").trim();
@@ -1248,7 +1248,8 @@ try {
       const pad = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
       const cards = [...document.querySelectorAll(".pane .card")].map((c) => c.getBoundingClientRect());
       const head = document.querySelector(".pane .head");
-      const acts = [...head.querySelectorAll("button:not(.close)")];
+      const acts = [...head.querySelectorAll("button:not(.close, .pick)")];
+      const arrow = head.querySelector('[aria-label="What Draft does"]')?.getBoundingClientRect();
       return {
         columns: new Set(cards.map((r) => Math.round(r.left))).size,
         full: Math.round(cards[0].width) === Math.round(body.clientWidth - pad),
@@ -1257,6 +1258,7 @@ try {
         past: head.scrollWidth - head.clientWidth,
         close: Math.round(head.querySelector(".close").getBoundingClientRect().width),
         square: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")),
+        arrow: arrow ? Math.round(arrow.height) : 0,
       };
     });
   const edge = page.getByRole("separator", { name: "Width of the story" });
@@ -1272,6 +1274,7 @@ try {
   expect(laid.words.every((w) => !w), `at its narrowest the pane's acts still show their words: ${laid.words}`);
   expect(laid.past <= 0, `at its narrowest the pane's head runs ${laid.past} px past its edge`);
   expect(laid.widths.concat(laid.close).every((w) => w === laid.square), `at its narrowest the pane's buttons are ${laid.widths},${laid.close} px wide, want ${laid.square}`);
+  expect(laid.arrow === laid.square, `at its narrowest Draft's arrow is ${laid.arrow} px high, want ${laid.square}`);
   for (const name of ["Queue", "Reject", "Draft", "Done"]) await page.getByRole("button", { name, exact: true }).waitFor();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
@@ -1430,6 +1433,111 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026");
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  const listBox = await page.evaluate(() => {
+    const [pop, card] = [document.querySelector(".pane .card.on .pop"), document.querySelector(".pane .card.on")].map((e) => e.getBoundingClientRect());
+    return { left: Math.round(pop.left - card.left), right: Math.round(card.right - pop.right) };
+  });
+  expect(listBox.left === 0 && listBox.right === 0, `the list lies ${JSON.stringify(listBox)} off the card's edges`);
+  await page.locator(".pane .card.on .pop input").click();
+  await page.keyboard.type("https://x.com/go_ethereum");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" @go_ethereum"));
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb" && !document.querySelector(".pane .pop"));
+  expect(
+    await page.evaluate(() => [...(CSS.highlights.get("tag") ?? [])].map((r) => r.toString()).join() === "@go_ethereum"),
+    "the tag is not marked in X's blue",
+  );
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await settled();
+  const tagAt = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const r = [...CSS.highlights.get("tag")][0].getClientRects()[0];
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  // The account's row opens its profile, which the email does not link
+  // to yet, so it is opened by its handle and not as a link of the email.
+  await page.locator(".pane .card.on .pop button", { hasText: "@go_ethereum" }).click();
+  await until(() => window.__calls.some((c) => c.name === "OpenProfile" && c.args?.join() === "x,go_ethereum") && !document.querySelector(".pane .pop"));
+  await page.mouse.click(tagAt.x, tagAt.y);
+  await until(() => document.querySelector(".pane .card.on .pop[role=menu]")?.textContent.includes("@go_ethereum"));
+  await page.locator(".pane .card.on .pop button", { hasText: "Remove tag" }).click();
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" go_ethereum"));
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.filter((c) => c.name === "EditDone").length >= 2);
+  await settled();
+  expect(await page.evaluate(() => (CSS.highlights.get("tag")?.size ?? 0) === 0), "a removed tag is still marked");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" @go_ethereum"));
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
+  say("Once the other stories of the brief tag two, as many as a brief sends, the @ list of a third offers no more names and says so, and a tag there shows in red, since it would go out as the name, as Tim asked on 21 December 2026");
+  // The tag typed into the picked blurb of the story h, by its list:
+  // a name it offers, or a profile link pasted.
+  const tagIn = async (h, typed, link) => {
+    await page.locator(".today .rows .row", { hasText: h }).click();
+    await openIs(h);
+    await press("e");
+    await page.keyboard.press("Enter");
+    await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(` @${typed}`);
+    await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+    if (link) {
+      await page.locator(".pane .card.on .pop input").click();
+      await page.keyboard.type(link);
+    }
+    await page.keyboard.press("Enter");
+    await until((t) => /@\S+$/.test(document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd() ?? "") && !document.querySelector(".pane .pop"), typed);
+    await page.keyboard.press("Escape");
+    await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+    await settled();
+  };
+  const wasOpen = await page.evaluate(() => document.querySelector(".today .row.open .headline")?.textContent);
+  const editsBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
+  await tagIn(first[0], "go_e");
+  await tagIn(first[1], "", "https://x.com/lido_finance");
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length >= n + 2, editsBefore);
+  await page.locator(".today .rows .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" @");
+  await until(() => document.querySelector(".pane .card.on .pop[role=listbox]")?.textContent.includes("The brief tags 2 already"));
+  expect(
+    await page.evaluate(() => !document.querySelector(".pane .card.on .pop [role=option], .pane .card.on .pop input")),
+    "a full brief still offers names to tag",
+  );
+  await page.keyboard.type("lido_finance");
+  await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@lido_finance");
+  // The first Escape closes the list, the second leaves the words.
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".pane .pop"));
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await settled();
+  for (const h of [first[2], first[1], first[0]]) {
+    await press("z");
+    await page.locator(".today .rows .row", { hasText: h }).click();
+    await openIs(h);
+    await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  }
+  await briefIs(first);
+  await page.locator(".today .rows .row", { hasText: wasOpen }).click();
+  await openIs(wasOpen);
+
   say("A sentence of another draft dragged onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence stays faded once taken and takes no second drag, and Z takes it back");
   const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
   const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });
@@ -1535,12 +1643,73 @@ try {
     await page.evaluate((t) => document.querySelector(".pane .card.on .blurb").textContent.split(t).length === 2, taken),
     "the sentence dragged again was put in twice",
   );
+
+  say("With your own card picked, Draft's split button shows Polish first, as Tim chose on 20 December 2026: R polishes your card alone, the polish is picked, your card stays beside it, the button shows Draft first again, and Z takes the polish back, then the story's place");
+  const mineBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  // The button says what it will do, its arrow beside it.
+  const drafts = () => page.evaluate(() => [...document.querySelectorAll(".pane .head button .word")].map((w) => w.textContent.trim()).filter((w) => /^(Draft|Polish)/.test(w)).join());
+  const draftArrow = () => page.evaluate(() => !!document.querySelector('.pane .head .split [aria-label="What Draft does"]'));
+  await until(() => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === "Polish"));
+  const polishesWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
+  await press("r");
+  await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishesWas);
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Polished: "));
+  await settled();
+  const polishCards = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
+  expect(polishCards === "Draft 1,Yours", `after R the cards are ${polishCards}, want the polish and your card`);
+  // With the polish picked, R writes new drafts again, and says Draft,
+  // its arrow still beside it, as on every story.
+  expect((await drafts()) === "Draft" && (await draftArrow()), `with the polish picked the button says ${await drafts()}, with an arrow ${await draftArrow()}`);
+  expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "the polish is not of your blurb");
+  expect(
+    (await page.evaluate(() => document.querySelector(".pane .card:not(.on) .blurb").textContent)) === mineBlurb,
+    "your card beside the polish lost your words",
+  );
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Polished: ")));
+  expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "Z did not bring back your card as it was");
+  expect((await drafts()) === "Polish" && (await draftArrow()), `your card back, the button says ${await drafts()}, with an arrow ${await draftArrow()}`);
+  // Its place among the stories worked on.
+  await press("z");
   await press("z");
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await until(() => !document.querySelector(".pane .sentence.gone"));
   await briefIs(first);
+
+  // The story open stands on top of the brief, where a press of its
+  // Research or Draft put it.
+  const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
+
+  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, its arrow picks Polish, R then polishes that draft, which stands beside the polish, and Z takes the polish back, then the story's place");
+  expect((await drafts()) === "Draft" && (await draftArrow()), `with a draft picked the button says ${await drafts()}, with an arrow ${await draftArrow()}`);
+  const draftBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  const pickAim = async (aim) => {
+    await page.locator('.pane .head [aria-label="What Draft does"]').click();
+    await page.locator('[role="option"]', { hasText: aim }).click();
+    await until((a) => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === a), aim);
+  };
+  await pickAim("Polish");
+  const polishedBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
+  await press("r");
+  await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishedBefore);
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Polished: "));
+  await settled();
+  const draftPolished = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
+  expect(draftPolished === "Draft 1,Draft 2", `after R the cards are ${draftPolished}, want the polish and the draft polished`);
+  expect(
+    (await page.evaluate(() => document.querySelector(".pane .card:not(.on) .blurb").textContent)) === draftBlurb,
+    "the draft polished does not stand beside the polish",
+  );
+  await openOnTop();
+  await press("z");
+  await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Polished: ")));
+  await press("z");
+  await briefIs(first);
+  // Back to Draft, which the steps after it press.
+  await pickAim("Draft");
 
   say("R redrafts with the note as what to change, and Z takes the redraft back");
   await press("n");
@@ -1578,7 +1747,6 @@ try {
   // the app's own research of the three had ended, and its drafts
   // landing kept it there, the latest finished. It stays there while
   // its drafts are taken back.
-  const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
   await openOnTop();
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
@@ -1620,7 +1788,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
 
-  say("R leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
+  say("Draft picked on the arrow, R leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
   const cardNames = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   await press("e");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
@@ -1630,6 +1798,12 @@ try {
   await settled();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   expect((await cardNames()) === "Yours,Draft 2", `before R the cards are ${await cardNames()}`);
+  // Words typed into it are his own too, so Draft shows Polish first,
+  // and its arrow picks Draft.
+  await until(() => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === "Polish"));
+  await page.locator('.pane .head [aria-label="What Draft does"]').click();
+  await page.locator('[role="option"]', { hasText: "Draft" }).click();
+  await until(() => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === "Draft"));
   await press("r");
   await until(() => [...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Shorter: ")));
   expect((await cardNames()) === "Yours,Draft 2", `after R the cards are ${await cardNames()}, want your card first and one new draft`);
@@ -1863,7 +2037,7 @@ try {
   // A story of your own is removed, not rejected: its pane says Remove,
   // X takes it away to no list, and Z brings it back.
   expect(
-    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Draft,Done,"),
+    await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.pick)")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Draft,Done,"),
     "the pane of a story of your own does not read Queue, Remove, Research, Draft, Done",
   );
   const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);

@@ -15,6 +15,7 @@
 //   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
+import type { TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -464,10 +465,48 @@ const stubStories: StubStory[] = location.search.includes("nostories")
 // The keys chosen in Settings, see shortcuts.go.
 let stubShortcuts: Record<string, string> = {};
 
+// The tags, see tags.go: two the drafts below tag, one a brief tagged
+// three days ago, so it is not free, and two suggested from the posts.
+const stubDay = 24 * 60 * 60 * 1000;
+let stubTagID = 100;
+const stubTags: TagRow[] = [
+  { id: 1, name: "Geth", x: "go_ethereum", farcaster: "", handle: "go_ethereum", link: "https://x.com/go_ethereum", tagged: null, free: true, from: "" },
+  { id: 2, name: "Vitalik Buterin", x: "VitalikButerin", farcaster: "vitalik.eth", handle: "VitalikButerin", link: "https://x.com/VitalikButerin", tagged: new Date(Date.now() - 12 * stubDay).toISOString(), free: true, from: "" },
+  { id: 3, name: "Dan Romero", x: "", farcaster: "dwr", handle: "dwr", link: "https://farcaster.xyz/dwr", tagged: new Date(Date.now() - 3 * stubDay).toISOString(), free: false, from: "" },
+  { id: 4, name: "Aave", x: "aave", farcaster: "aave", handle: "aave", link: "https://x.com/aave", tagged: null, free: true, from: "" },
+];
+const stubNever: TagRow[] = [];
+const stubSuggested: TagRow[] = [
+  { id: 0, name: "austingriffith", x: "austingriffith", farcaster: "", handle: "austingriffith", link: "https://x.com/austingriffith", tagged: null, free: true, from: "A wallet adds passkeys for new accounts" },
+  { id: 0, name: "lido_finance", x: "lido_finance", farcaster: "", handle: "lido_finance", link: "https://x.com/lido_finance", tagged: null, free: true, from: "DAO votes to hold part of its treasury in stablecoins" },
+];
+// The token of a tag kept, as tags.go reads it, so the drafts and the
+// email of the preview tag as the app does.
+const stubTagged = (text: string, shown: { n: number; tags?: { story: string; handle: string }[]; story?: string }) =>
+  text.replace(/(^|[^\w@./-])@([A-Za-z0-9_]+)/g, (all, before: string, handle: string) => {
+    const t = stubTags.find((t) => t.handle.toLowerCase() === handle.toLowerCase());
+    if (!t) return all;
+    if (shown.n >= 2 || !t.free) return before + t.name;
+    shown.n++;
+    shown.tags?.push({ story: shown.story ?? "", handle: t.handle });
+    return `${before}<a href="${t.link}" style="color:#1d9bf0;text-decoration:none" data-tag="${t.handle}">@${t.handle}</a>`;
+  });
+
+// Whom each story of the brief tags, as review.Today says it.
+function stubTagging(): Record<string, string> {
+  const shown: { n: number; tags: { story: string; handle: string }[]; story?: string } = { n: 0, tags: [] };
+  for (const id of stubInOrder()) {
+    shown.story = id;
+    stubTagged(stubChosen(stubById(id))?.blurb ?? "", shown);
+  }
+  return Object.fromEntries(shown.tags.map((t) => [t.story, t.handle]));
+}
+
 function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
   const words = headline.split(" ");
+  const who = headline.startsWith("Execution clients") ? "@go_ethereum and the other client teams ship it. " : headline.startsWith("Research post") ? "@VitalikButerin weighs it. " : headline.startsWith("Lending market") ? "@aave pauses a market. " : "";
   return [
-    { headline: words.slice(0, 3).join(" "), blurb: `${headline}. Node operators should read the release notes before the date set for mainnet, since the change needs every client upgraded.`, asked },
+    { headline: words.slice(0, 3).join(" "), blurb: `${who}${headline}. Node operators should read the release notes before the date set for mainnet, since the change needs every client upgraded.`, asked },
     // A number no source states, which the card marks, see lib/unstated.ts.
     { headline: words.slice(-3).join(" "), blurb: `${headline}, and the teams behind it say what changes for those who run nodes. About 4,200 validators have upgraded so far.`, asked, unstated: ["4,200"] },
     { headline: words.slice(1, 4).join(" "), blurb: `What it is: ${headline.toLowerCase()}. How it works is in the post, with the dates for the testnets.`, asked },
@@ -623,13 +662,15 @@ function stubPreview() {
   const own = `The Ether Times #12 · 10 December: ${rows[0]?.headline ?? ""}`;
   const title = stubBrief.title || own;
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const shown: { n: number; tags: { story: string; handle: string }[]; story?: string } = { n: 0, tags: [] };
   const html =
     `<h1 style="font-family:Georgia,serif;font-size:32px;margin:0 0 8px">The Ether Times</h1>` +
     `<p style="font-family:sans-serif;font-size:15px;opacity:.65">No. 12 · 10 December 2026</p>` +
     rows
       .map((r) => {
         const d = stubChosen(stubById(r.id));
-        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px"><a href="https://example.org" style="color:inherit;text-decoration:none">${esc(d?.headline ?? r.headline)}</a></h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${esc(d?.blurb ?? "")}</p>`;
+        shown.story = r.id;
+        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px"><a href="https://example.org" style="color:inherit;text-decoration:none">${esc(d?.headline ?? r.headline)}</a></h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${stubTagged(esc(d?.blurb ?? ""), shown)}</p>`;
       })
       .join("");
   return {
@@ -676,6 +717,7 @@ function stubPreview() {
       rows.map((r) => stubChosen(stubById(r.id))?.headline ?? r.headline),
     ),
     no_email: false,
+    tags: stubBrief.step ? [] : shown.tags,
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -695,7 +737,7 @@ let stubViewing = "";
 let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
+    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, tagging: {}, tags_a_brief: 2, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
   const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
@@ -715,6 +757,8 @@ function todayNow() {
       drafts: 4,
       least: 8,
       most: 12,
+      tagging: {},
+      tags_a_brief: 2,
       step: "sent",
       link: `https://example.kit.com/posts/the-ether-times-${day.date.slice(8)}`,
       went: day.id,
@@ -738,6 +782,8 @@ function todayNow() {
     drafts: 4,
     least: 8,
     most: 12,
+    tagging: stubBrief.step ? {} : stubTagging(),
+    tags_a_brief: 2,
     step: stubBrief.step,
     link: stubBrief.link,
     // Sent, or on its way, the brief stays on Today, read only, as
@@ -964,6 +1010,7 @@ const Answers = {
         return {
           ...stubRow(st),
           cards: stubCards(st),
+          polishes: st.mine && !!st.own,
           checks:
             location.search.includes("failing") && stubRow(st).group === "brief"
               ? [{ kind: "links", story: st.id, headline: st.headline, says: "example.org: 404 Not Found" }]
@@ -1005,6 +1052,9 @@ const Answers = {
         {
           const t = stubAnswer();
           todayListeners.forEach((fn) => fn({ data: t }));
+          // The app tells the preview too, storiesChanged in today.go.
+          const p = stubPreview();
+          previewListeners.forEach((fn) => fn({ data: p }));
         }
         return null;
       case "Redraft":
@@ -1014,6 +1064,17 @@ const Answers = {
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
           // A story drafted stays in its list, as review.Work leaves it.
+        });
+      // A polish of Tim's own wording: his words as one piece, picked,
+      // beside his card, see stories.Polish.
+      case "Polish":
+        return stubWorked(() => {
+          const st = stubById(String(args[0]));
+          const from = st.mine && st.own ? st.own : st.drafts[st.picked];
+          if (!from) return;
+          st.drafts = [{ headline: from.headline, blurb: from.blurb, asked: "polish" }, ...st.drafts];
+          if (st.ownOf !== undefined) st.ownOf += 1;
+          Object.assign(st, { picked: 0, mine: false });
         });
       case "Research":
         return stubWorked(() => {
@@ -1244,8 +1305,45 @@ const Answers = {
       case "OpenReadPage":
         (window as any).__openedReadPage = [args[0], args[1]];
         return null;
+      case "Tags":
+        return { tags: stubTags.map((t) => ({ ...t })), suggested: stubSuggested.filter((r) => !stubTags.concat(stubNever).some((t) => t.link === r.link)).map((t) => ({ ...t })) };
+      case "AddTag": {
+        const link = String(args[0]);
+        const m = /^(?:https?:\/\/)?(?:www\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)/i.exec(link);
+        if (!m) throw new Error("paste a link to a profile on X or Farcaster, like x.com/name or farcaster.xyz/name");
+        const onX = /x\.com|twitter\.com/i.test(m[1]);
+        const t: TagRow = { id: ++stubTagID, name: m[2], x: onX ? m[2] : "", farcaster: onX ? "" : m[2].toLowerCase(), handle: m[2], link: onX ? `https://x.com/${m[2]}` : `https://farcaster.xyz/${m[2]}`, tagged: null, free: true, from: "" };
+        if (stubTags.some((o) => o.handle.toLowerCase() === t.handle.toLowerCase())) throw new Error("that account is tagged already");
+        (args[1] ? stubNever : stubTags).push(t);
+        return t;
+      }
+      case "EditTag": {
+        const t = stubTags.find((t) => t.id === Number(args[0]));
+        if (!t) throw new Error(`there is no tag ${args[0]}`);
+        if (!String(args[1]).trim()) throw new Error("a tag needs a name, as the brief names them in words");
+        Object.assign(t, { name: String(args[1]).trim(), x: String(args[2]).replace(/^@/, ""), farcaster: String(args[3]).replace(/^@/, "") });
+        t.handle = t.x || t.farcaster;
+        return t;
+      }
+      case "RemoveTag": {
+        const id = Number(args[0]);
+        const [from, to] = args[1] ? [stubTags, stubNever] : [stubNever, stubTags];
+        const i = from.findIndex((t) => t.id === id);
+        if (i >= 0) to.push(...from.splice(i, 1));
+        return null;
+      }
+      case "ForgetTag": {
+        for (const list of [stubTags, stubNever]) {
+          const i = list.findIndex((t) => t.id === Number(args[0]));
+          if (i >= 0) list.splice(i, 1);
+        }
+        return null;
+      }
       case "OpenLink":
         (window as any).__openedLink = args[0];
+        return null;
+      case "OpenProfile":
+        (window as any).__openedProfile = `${args[0]}:${args[1]}`;
         return null;
       case "OpenSource":
         (window as any).__openedSource = args[0];

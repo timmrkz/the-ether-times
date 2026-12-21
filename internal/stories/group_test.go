@@ -252,6 +252,39 @@ func TestPricesJoinByTheirAssetOnEveryExchange(t *testing.T) {
 	}
 }
 
+// A measure of data availability joins the same measure on another site,
+// so the week of blobs Blobscan and growthepie both show is one story,
+// each number confirming the other, and never another measure or chain.
+// A place of any other kind stays the place of its own site.
+func TestBlobMeasuresJoinOnEverySiteThatReadsThem(t *testing.T) {
+	t.Parallel()
+	finding := func(id string, source int64, place, url, title string) store.Item {
+		return store.Item{ID: id, Source: source, Kind: "finding", Place: place, At: day, URL: url, Title: title,
+			Text: title + ". A week before it was higher, the series below the items says how it went over the year."}
+	}
+	blobscan := finding("a", 7, "da_blob_count/da_ethereum_blobs", "https://blobscan.com/stats",
+		"Weekly blobs posted to Ethereum down 22 % in a week")
+	growthepie := finding("b", 8, "da_blob_count/da_ethereum_blobs", "https://www.growthepie.com/data-availability/blob-count",
+		"Weekly blobs posted to Ethereum down 21 % in a week")
+	if !grouped(t, blobscan, growthepie) {
+		t.Error("the same week of blobs on two sites is two stories")
+	}
+	burn := finding("c", 7, "da_fees_paid/da_ethereum_blobs", "https://blobscan.com/stats",
+		"Weekly ETH burned by blob fees up 771 % in 30 days")
+	if grouped(t, blobscan, burn) {
+		t.Error("the blobs and their fees became one story")
+	}
+	celestia := finding("d", 8, "da_blob_count/da_celestia", "https://www.growthepie.com/data-availability/blob-count",
+		"Weekly blobs posted to Celestia down 30 % in a week")
+	if grouped(t, growthepie, celestia) {
+		t.Error("Ethereum's and Celestia's blobs became one story")
+	}
+	other := finding("e", 9, "txcount/base", "https://example.com/base", "Weekly transactions on Base at a record 12 million")
+	if grouped(t, finding("f", 8, "txcount/base", "https://www.growthepie.com/fundamentals/transaction-count", other.Title), other) {
+		t.Error("a place of another kind joined across sites")
+	}
+}
+
 // A story is headed by the newest finding of the place its headline
 // names, once grouping puts a newer one in it, by an item joining it or
 // by a story joining it. Goliath AMM's row said 3rd from its first
