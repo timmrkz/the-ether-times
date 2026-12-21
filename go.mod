@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/gen2brain/malgo v0.11.28
 	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.4
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/afero v1.16.1
 	github.com/wailsapp/wails/v3 v3.1.0
