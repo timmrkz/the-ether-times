@@ -252,6 +252,16 @@ func unstatedRule(from string) func(d store.Draft) string {
 	}
 }
 
+// Told says of a fact whether its words state an amount drafts tell, so
+// research keeps the fact behind a number a draft told, and a redraft
+// can still back it, issue 369.
+func Told(drafts string) func(fact string) bool {
+	told := amounts(drafts)
+	return func(fact string) bool {
+		return slices.ContainsFunc(amounts(fact), func(a amount) bool { return holds(told, a) })
+	}
+}
+
 // carries says d tells every amount of need, in its headline or blurb.
 func carries(d store.Draft, need []amount) bool {
 	has := amounts(d.Headline + " " + d.Blurb)

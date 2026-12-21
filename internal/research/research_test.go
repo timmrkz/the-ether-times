@@ -971,6 +971,55 @@ func TestASecondRunKeepsTheFactsTheFirstNoted(t *testing.T) {
 	}
 }
 
+// A full file never loses the fact behind a number the story's drafts
+// tell, whatever the model drops: the app cuts the newest fact the file
+// does not need instead, so a redraft can still back the number. Fraxtal's
+// first Research noted 32 facts, so its file was full, issue 369.
+func TestAFullFileKeepsTheFactBehindADraftsNumber(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Drafts = []store.Draft{{Headline: "Fraxtal's DEX volume hits $18.1 million", Blurb: "Frax Swap carried most of it."}}
+	full := store.Research{}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
+	}
+	full.Facts[0].Says = "DEX volume on Fraxtal was $18.1 million in a week"
+	st := newState(&full, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: func(string) string {
+		return `{"core":"c","background":"","drop":[1],"same":[],"sides":[],"maker":""}`
+	}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Facts) != maxFacts || full.Facts[0].ID != 1 || got != (sorted{added: 0, cut: 1}) {
+		t.Errorf("a full file kept %d facts, the first %d, %+v, want %d, the one the draft tells kept and the newest cut", len(full.Facts), full.Facts[0].ID, got, maxFacts)
+	}
+}
+
+// A new fact that only repeats an old one makes room by itself, so a
+// full file drops none of its old facts for it, issue 369.
+func TestARepeatMakesRoomByItself(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	full := store.Research{}
+	for i := range maxFacts {
+		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
+	}
+	st := newState(&full, s, items, []string{"What exactly happened?"})
+	m := &model{narrow: func(string) string {
+		return `{"core":"c","background":"","drop":[5,6],"same":[{"id":31,"as":1},{"id":32,"as":2}],"sides":[],"maker":""}`
+	}}
+	pool := []store.Fact{{ID: maxFacts + 1, Says: "an old fact again", Page: "https://b.example"}, {ID: maxFacts + 2, Says: "and again", Page: "https://b.example"}}
+	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, map[int][]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Facts) != maxFacts || got != (sorted{}) {
+		t.Errorf("a full file with two repeats kept %d facts, %+v, want %d and none dropped", len(full.Facts), got, maxFacts)
+	}
+}
+
 // A file with more facts than it holds tells the model how many to
 // drop, and holds it to dropping them. When it drops too few, the app
 // cuts the newest fact that answers no question first, so a fact read

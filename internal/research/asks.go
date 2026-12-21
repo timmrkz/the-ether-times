@@ -181,56 +181,10 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	for _, f := range pool {
 		isNew[f.ID] = true
 	}
-	// The answer is untrusted: past the least the file needs, a drop is
-	// left out, so a fact leaves only for room.
-	drop := map[int]bool{}
-	for _, id := range got.Drop {
-		if len(drop) < least && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id }) {
-			drop[id] = true
-		}
-	}
-	// A new fact the model says repeats another that stays, old or new,
-	// adds its page to that one's and does not enter itself. A fact that
-	// repeats a repeat is left as it is, so no two point at each other.
-	stays := func(id int) bool {
-		return !drop[id] && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id })
-	}
-	repeats, targets := map[int]int{}, []int{}
-	for _, s := range got.Same {
-		_, asRepeats := repeats[s.As]
-		_, already := repeats[s.ID]
-		if !isNew[s.ID] || s.ID == s.As || drop[s.ID] || !stays(s.As) || asRepeats || already || slices.Contains(targets, s.ID) {
-			continue
-		}
-		repeats[s.ID] = s.As
-		targets = append(targets, s.As)
-	}
-	var facts []store.Fact
-	for _, f := range all {
-		if _, repeat := repeats[f.ID]; !drop[f.ID] && !repeat {
-			facts = append(facts, f)
-		}
-	}
-	for _, f := range pool {
-		as, repeat := repeats[f.ID]
-		if !repeat {
-			continue
-		}
-		i := slices.IndexFunc(facts, func(k store.Fact) bool { return k.ID == as })
-		if f.Page != facts[i].Page && !slices.Contains(facts[i].Also, f.Page) {
-			facts[i].Also = append(facts[i].Also, f.Page)
-		}
-		for q, ids := range answers {
-			for j, id := range ids {
-				if id == f.ID {
-					answers[q][j] = as
-				}
-			}
-		}
-	}
-	// What the model did not drop that the file has no room for: first
-	// the newest of the facts that answer no question and back no side,
-	// then the newest of the rest.
+	// The facts the file needs most: those that answer a question, back a
+	// side, or state a number the story's drafts tell, so a redraft can
+	// still back what the last round said, issue 369. The model never
+	// drops them, and the app cuts them last.
 	needed := map[int]bool{}
 	for _, q := range st.res.Questions {
 		for _, id := range q.Answer {
@@ -247,6 +201,71 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 			needed[id] = true
 		}
 	}
+	for _, f := range all {
+		if st.told(f.Quote + "\n" + f.Says) {
+			needed[f.ID] = true
+		}
+	}
+	// A new fact the model says repeats another that stays, old or new,
+	// adds its page to that one's and does not enter itself. A fact that
+	// repeats a repeat is left as it is, so no two point at each other.
+	same := func(drop map[int]bool) map[int]int {
+		stays := func(id int) bool {
+			return !drop[id] && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id })
+		}
+		repeats, targets := map[int]int{}, []int{}
+		for _, s := range got.Same {
+			_, asRepeats := repeats[s.As]
+			_, already := repeats[s.ID]
+			if !isNew[s.ID] || s.ID == s.As || drop[s.ID] || !stays(s.As) || asRepeats || already || slices.Contains(targets, s.ID) {
+				continue
+			}
+			repeats[s.ID] = s.As
+			targets = append(targets, s.As)
+		}
+		return repeats
+	}
+	// The answer is untrusted. A fact the file needs is never dropped,
+	// and a repeat makes room by itself, so the model's drops count only
+	// up to the room the file still lacks, in the order it gave them,
+	// and the rest stay, issue 369.
+	room := max(n-len(same(nil))-maxFacts, 0)
+	drop := map[int]bool{}
+	for _, id := range got.Drop {
+		if len(drop) < room && !needed[id] && slices.ContainsFunc(all, func(f store.Fact) bool { return f.ID == id }) {
+			drop[id] = true
+		}
+	}
+	repeats := same(drop)
+	var facts []store.Fact
+	for _, f := range all {
+		if _, repeat := repeats[f.ID]; !drop[f.ID] && !repeat {
+			facts = append(facts, f)
+		}
+	}
+	for _, f := range pool {
+		as, repeat := repeats[f.ID]
+		if !repeat {
+			continue
+		}
+		i := slices.IndexFunc(facts, func(k store.Fact) bool { return k.ID == as })
+		if f.Page != facts[i].Page && !slices.Contains(facts[i].Also, f.Page) {
+			facts[i].Also = append(facts[i].Also, f.Page)
+		}
+		if needed[f.ID] {
+			needed[as] = true
+		}
+		for q, ids := range answers {
+			for j, id := range ids {
+				if id == f.ID {
+					answers[q][j] = as
+				}
+			}
+		}
+	}
+	// What the model did not drop that the file has no room for: first
+	// the newest of the facts the file does not need, then the newest of
+	// the rest.
 	cut := 0
 	for over(facts) {
 		i := len(facts) - 1
