@@ -399,9 +399,9 @@ describe("a paste of links", () => {
     expect(oneLine("one line")).toBe("one line");
   });
   test("says why the links left were not added, or that all were there", () => {
-    expect(addedProblem({ added: 2, there: 1, left: "https://x.com/home", why: "https://x.com/home: not an X account." })).toBe("https://x.com/home: not an X account.");
-    expect(addedProblem({ added: 0, there: 3, left: "", why: "" })).toBe("these sources are there already");
-    expect(addedProblem({ added: 0, there: 1, left: "", why: "" })).toBe("this source is there already");
-    expect(addedProblem({ added: 2, there: 1, left: "", why: "" })).toBe("");
+    expect(addedProblem({ added: 2, ids: [1, 2], there: 1, left: "https://x.com/home", why: "https://x.com/home: not an X account." })).toBe("https://x.com/home: not an X account.");
+    expect(addedProblem({ added: 0, ids: [], there: 3, left: "", why: "" })).toBe("these sources are there already");
+    expect(addedProblem({ added: 0, ids: [], there: 1, left: "", why: "" })).toBe("this source is there already");
+    expect(addedProblem({ added: 2, ids: [1, 2], there: 1, left: "", why: "" })).toBe("");
   });
 });

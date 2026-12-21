@@ -34,6 +34,9 @@ func TestTheWordsOfAStoryLeanTowardTheDayOrLater(t *testing.T) {
 		// The version in the headline and the title, twice more in the
 		// headline, and 3 for a release.
 		{"a release", "geth v1.17.0", store.Item{Kind: "release", Title: "geth v1.17.0"}, 7},
+		// 3 for a security advisory, which is news of the day as a
+		// release is.
+		{"an advisory", "Peers can crash geth", store.Item{Kind: "advisory", Title: "Peers can crash geth"}, 3},
 		// 18 December is two days on, the day's.
 		{"a date two days on", "The call on 18 December", store.Item{}, 2},
 		// 19 December is three days on, ahead.

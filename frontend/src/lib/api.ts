@@ -949,6 +949,7 @@ export interface LinksWhere {
 // links not added stay in the field, with why.
 export interface AddedSources {
   added: number;
+  ids: number[];
   there: number;
   left: string;
   why: string;

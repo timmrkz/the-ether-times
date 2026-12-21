@@ -133,7 +133,7 @@ func waitText(s store.Story, items map[string]store.Item) string {
 // below zero toward news that can wait. A word of either kind counts
 // once for each time it is said, twice more in the headline, a date
 // within two days of the day counts twice for the day and one further
-// ahead twice for later. A release leans toward the day, a change on
+// ahead twice for later. A release or a security advisory leans toward the day, a change on
 // GitHub or a forum topic toward later. day is the brief's window's end.
 func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
 	text := waitText(s, items)
@@ -161,7 +161,7 @@ func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
 	for _, id := range s.Items {
 		kinds[items[id].Kind] = true
 	}
-	if kinds["release"] {
+	if kinds["release"] || kinds["advisory"] {
 		lean += 3
 	}
 	if kinds["merged"] || kinds["issue"] || kinds["topic"] {

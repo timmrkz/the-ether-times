@@ -71,6 +71,22 @@ func TestAnUnchangedListOfProtocolsGivesNothing(t *testing.T) {
 	}
 }
 
+// An exchange's own wallets are no protocol on chain, and what a
+// protocol lent, borrowed or staked is no money locked there, so neither
+// makes a listing news.
+func TestAnExchangeOrMoneyLentIsNoListing(t *testing.T) {
+	doc := []byte(`[{"name":"Big Exchange","slug":"big-exchange","category":"CEX","listedAt":1797477154,"chainTvls":{"Ethereum":5e7}},
+		{"name":"Lender","slug":"lender","category":"Lending","listedAt":1797477154,"chainTvls":{"Ethereum":1e6,"Ethereum-borrowed":5e7,"borrowed":5e7,"staking":5e7}},
+		{"name":"Vault","slug":"vault","category":"Yield","listedAt":1797477154,"chainTvls":{"Ethereum":2e7}}]`)
+	items, err := listedItems(doc, []string{"Ethereum"}, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(items); !slices.Equal(got, []string{"Vault listed on DefiLlama with $20 million on Ethereum"}) {
+		t.Errorf("got %q, want the vault alone", got)
+	}
+}
+
 // What a protocol lent, borrowed or staked, and its own token, is no
 // money locked on a chain, so only the plain chains count.
 func TestOnlyWhatIsLockedOnAChainCounts(t *testing.T) {

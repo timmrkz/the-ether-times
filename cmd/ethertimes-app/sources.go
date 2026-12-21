@@ -348,9 +348,9 @@ func (s *EtherTimes) OpenNewest(id int64) error {
 	return s.openWeb(link)
 }
 
-// AddSource adds what Tim typed or pasted in Sources, see
+// addSource adds what Tim typed or pasted in Sources, see
 // collect.Kinds.Add, and logs it.
-func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
+func (s *EtherTimes) addSource(text string) (SourceRow, error) {
 	now := s.store.data.Now()
 	src, suggested, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
 	if err != nil {
@@ -360,43 +360,62 @@ func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	return s.row(src, istore.SourceCount{}, now), nil
 }
 
-// AddedSources is how adding a paste of links went: how many were added
-// and how many were there already, the links not added, parted by
-// spaces, to stay in the field, and why each was not, one sentence for
-// each.
+// AddedSources is how adding what was typed went: how many sources were
+// added, their IDs, for Undo to remove them again, and how many were
+// there already, and the links not added, parted by spaces, to stay in
+// the field, and why each was not, one sentence for each.
 type AddedSources struct {
-	Added int    `json:"added"`
-	There int    `json:"there"`
-	Left  string `json:"left"`
-	Why   string `json:"why"`
+	Added int     `json:"added"`
+	IDs   []int64 `json:"ids"`
+	There int     `json:"there"`
+	Left  string  `json:"left"`
+	Why   string  `json:"why"`
 }
 
 // AddSources adds what Tim typed or pasted in Sources: a list of links,
 // see collect.Links, one source for each, as Tim asked on 21 December
-// 2026, and any other text as one source, see AddSource. A link listed
-// already counts as there, and one that cannot be added stays in Left,
-// so the field keeps it and says why.
+// 2026, and any other text as one source, see addSource. The links are
+// asked side by side, see collect.Kinds.FindAll, and added in the order
+// they were pasted, at most collect.MaxLinks of them. A link listed
+// already counts as there, and one that cannot be added, or comes after
+// the most, stays in Left, so the field keeps it and says why.
 func (s *EtherTimes) AddSources(text string) (AddedSources, error) {
 	links := collect.Links(text)
 	if links == nil {
-		if _, err := s.AddSource(text); err != nil {
+		r, err := s.addSource(text)
+		if err != nil {
 			return AddedSources{}, err
 		}
-		return AddedSources{Added: 1}, nil
+		return AddedSources{Added: 1, IDs: []int64{r.ID}}, nil
 	}
-	var out AddedSources
+	out := AddedSources{IDs: []int64{}}
 	var left, why []string
-	for _, link := range links {
-		_, err := s.AddSource(link)
-		switch {
-		case err == nil:
-			out.Added++
-		case errors.Is(err, collect.ErrThere):
-			out.There++
-		default:
-			left = append(left, link)
-			why = append(why, link+": "+err.Error()+".")
+	rest := links[min(len(links), collect.MaxLinks):]
+	links = links[:len(links)-len(rest)]
+	found, errs := s.kinds.FindAll(context.Background(), sources.Client(), links)
+	for i, link := range links {
+		err := errs[i]
+		if err == nil {
+			now := s.store.data.Now()
+			var src istore.Source
+			var suggested *istore.Source
+			if src, suggested, err = s.kinds.Keep(s.store.data, found[i], now); err == nil {
+				s.logSource(src.ID, suggested, &src, "")
+				out.Added++
+				out.IDs = append(out.IDs, src.ID)
+				continue
+			}
 		}
+		if errors.Is(err, collect.ErrThere) {
+			out.There++
+			continue
+		}
+		left = append(left, link)
+		why = append(why, link+": "+err.Error()+".")
+	}
+	if len(rest) > 0 {
+		left = append(left, rest...)
+		why = append(why, fmt.Sprintf("One paste adds at most %d links, so the last %d are left to add.", collect.MaxLinks, len(rest)))
 	}
 	out.Left, out.Why = strings.Join(left, " "), strings.Join(why, " ")
 	return out, nil

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/store"
@@ -15,22 +16,58 @@ import (
 var ErrThere = errors.New("this source is there already")
 
 // Add adds what Tim typed or pasted in Sources as an active source, added
-// at now: Recognise, or for a link no kind knows, Probe through client.
-// A source the app lists already, of the same kind at the same address,
+// at now: the source Find finds, kept as Keep keeps it.
+func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, text string, now time.Time) (src store.Source, suggested *store.Source, err error) {
+	if src, err = k.Find(ctx, client, text); err != nil {
+		return store.Source{}, nil, err
+	}
+	return k.Keep(st, src, now)
+}
+
+// Find is the source text names: Recognise, or for a link no kind knows,
+// Probe through client.
+func (k Kinds) Find(ctx context.Context, client *http.Client, text string) (store.Source, error) {
+	src, err := k.Recognise(text)
+	if err != nil || src.Kind != "" {
+		return src, err
+	}
+	return k.Probe(ctx, client, src.Address)
+}
+
+// finding is how many links FindAll asks at once: a paste of 20 blogs
+// waits about as long as its slowest few rather than the sum of 20.
+const finding = 8
+
+// FindAll finds the source of each link, as Find does, finding at a time,
+// so each probe's wait runs beside the others. The sources and errors are
+// in the order of links.
+func (k Kinds) FindAll(ctx context.Context, client *http.Client, links []string) ([]store.Source, []error) {
+	found, errs := make([]store.Source, len(links)), make([]error, len(links))
+	turn := make(chan struct{}, finding)
+	var wg sync.WaitGroup
+	for i, link := range links {
+		turn <- struct{}{}
+		wg.Go(func() {
+			defer func() {
+				if r := recover(); r != nil {
+					errs[i] = fmt.Errorf("%s could not be read: %v", link, r)
+				}
+				<-turn
+			}()
+			found[i], errs[i] = k.Find(ctx, client, link)
+		})
+	}
+	wg.Wait()
+	return found, errs
+}
+
+// Keep adds src, as Find found it, as an active source added at now. A
+// source the app lists already, of the same kind at the same address,
 // is refused, one removed is brought back as it was, and one the app
 // suggested is taken in, active, and given as it was in suggested too,
 // for the decision log, nil for any other. The next collection reads it
 // for the brief's whole window.
-func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, text string, now time.Time) (src store.Source, suggested *store.Source, err error) {
-	src, err = k.Recognise(text)
-	if err != nil {
-		return store.Source{}, nil, err
-	}
-	if src.Kind == "" {
-		if src, err = k.Probe(ctx, client, src.Address); err != nil {
-			return store.Source{}, nil, err
-		}
-	}
+func (k Kinds) Keep(st *store.Store, src store.Source, now time.Time) (_ store.Source, suggested *store.Source, err error) {
 	src.State, src.Added = store.Active, now
 	err = st.Update(func(d *store.Data) error {
 		for _, have := range d.Sources {
@@ -70,7 +107,7 @@ func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, te
 }
 
 // MaxLinks is the most links one paste adds, so a page pasted by mistake
-// does not ask the web a thousand times.
+// does not ask the web a thousand times. The rest stay in the field.
 const MaxLinks = 100
 
 // Links is text pasted in Sources split into its links, when it is two
@@ -78,8 +115,7 @@ const MaxLinks = 100
 // add a list of X accounts at once, nil for any other text, which is
 // added as one source. Links are parted by spaces, line breaks or commas,
 // and a link that starts right where another ends, as a text field
-// joins the lines of a paste, is parted at its https://. More than
-// MaxLinks gives the first MaxLinks.
+// joins the lines of a paste, is parted at its https://.
 func Links(text string) []string {
 	var out []string
 	for _, f := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
@@ -93,7 +129,7 @@ func Links(text string) []string {
 	if len(out) < 2 {
 		return nil
 	}
-	return out[:min(len(out), MaxLinks)]
+	return out
 }
 
 // joined parts links run together, at each http:// or https:// after

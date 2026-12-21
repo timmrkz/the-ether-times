@@ -395,10 +395,11 @@ func TestParseAddress(t *testing.T) {
 // repository itself, after the cursor, with plain text of a bounded
 // length.
 func FuzzParse(f *testing.F) {
-	for _, n := range []string{"releases.json", "issues.json", "pulls.json", "advisories.json"} {
-		f.Add(fixture(f, n), uint8(0))
-	}
+	// Each recorded answer is read as the list it is.
 	whats := []string{Releases, Issues, Merged, Advisories}
+	for i, n := range []string{"releases.json", "issues.json", "pulls.json", "advisories.json"} {
+		f.Add(fixture(f, n), uint8(i))
+	}
 	f.Fuzz(func(t *testing.T, doc []byte, what uint8) {
 		repo := Repo{"ethereum", "pm", whats[int(what)%len(whats)]}
 		items, err := Parse(doc, repo, since)

@@ -57,6 +57,10 @@
   let typed = $state("");
   let adding = $state(false);
   let problem = $state("");
+  // The sources the last paste of several links added, which Undo at
+  // the field removes again, since removing each by its row would take
+  // a click a source.
+  let pasted = $state<number[]>([]);
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
 
@@ -163,11 +167,22 @@
       .then((r) => {
         typed = r.left;
         problem = addedProblem(r);
+        pasted = r.ids.length > 1 ? r.ids : [];
         if (r.added) sourcesShow.tab = "sources";
         load();
       })
       .catch((e) => (problem = errorText(e)))
       .finally(() => (adding = false));
+  }
+
+  // Undo after a paste removes what it added, and the rows go as a row
+  // removed by hand goes.
+  function undoPaste() {
+    const ids = pasted;
+    pasted = [];
+    Promise.all(ids.map((id) => api.removeSource(id)))
+      .catch(failed)
+      .finally(load);
   }
 
   // A paste of several lines lands on one line, its lines parted by a
@@ -285,11 +300,14 @@
           aria-label="Search sources"
           placeholder="Search, or add links or search: words"
           readonly={adding}
-          oninput={() => (problem = "")}
+          oninput={() => ((problem = ""), (pasted = []))}
           onpaste={paste}
           onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
         >
-          {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
+          {#if adding}<span class="muted">Adding</span>{:else}
+            {#if pasted.length}<span class="muted">Added {pasted.length}</span><button class="quiet back" onclick={undoPaste}>Undo</button>{/if}
+            {#if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
+          {/if}
         </SearchField>
       </span>
       <!-- Find sources is on every tab, as Tim asked on 16 December 2026,

@@ -38,9 +38,9 @@ type Listing struct {
 	Name, Slug, Category string
 	// At is when DefiLlama listed it, which may be long after it began.
 	At time.Time
-	// Locked is what it holds on each chain, in dollars, the chains a
-	// protocol counts on apart from what it lent, staked or holds of its
-	// own token.
+	// Locked is what it holds by each key DefiLlama counts it under, in
+	// dollars: the chains, and what it lent, staked or holds of its own
+	// token, "Ethereum-borrowed" or "staking", which On leaves out.
 	Locked map[string]float64
 	// Site is the protocol's own site, "" for none.
 	Site string
@@ -88,11 +88,12 @@ func ParseListings(doc []byte) ([]Listing, error) {
 		}
 		l := Listing{Name: name, Slug: slug, Category: plain(r.Category, 60), At: time.Unix(*r.ListedAt, 0).UTC(),
 			Locked: map[string]float64{}, Site: site(plain(r.URL, 200)), Text: plain(r.Description, sources.MaxText-400)}
+		// Only the keys that are chains on Ethereum count, see On, so
+		// "Ethereum-borrowed", "staking" and the like, what was lent or
+		// staked, never do.
 		for chain, v := range r.ChainTvls {
-			// "Ethereum-borrowed", "staking" and the like count what was
-			// lent or staked, and no chain is named with a dash.
 			c := sources.Plain(chain, 60)
-			if c == "" || strings.Contains(c, "-") || len(l.Locked) >= maxLocked {
+			if c == "" || len(l.Locked) >= maxLocked {
 				continue
 			}
 			if x, err := strconv.ParseFloat(string(v), 64); err == nil && x >= 0 && x < 1e13 {

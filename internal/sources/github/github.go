@@ -6,8 +6,9 @@
 // the page he would read it on: a repository, which reads its releases
 // and its advisories, or its issues or its pull requests alone. A
 // repository's every merged pull request and issue was read too until
-// 21 December 2026, when Tim found them useless: 1,215 of them in ten
-// briefs led to one story of a brief. It also follows
+// 21 December 2026. Tim found them useless on 20 December, "Most of the
+// GitHub stuff is completely useless", and chose on the 21st to read no
+// more of them: 1,215 of them in ten briefs led to one story of a brief. It also follows
 // a link to GitHub, or to an EIP or an ERC, that an item of any source
 // holds, see follow.go.
 package github

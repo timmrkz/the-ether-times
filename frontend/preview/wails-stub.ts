@@ -1281,13 +1281,13 @@ const Answers = {
         // there already counts as there, and one refused stays with why.
         const parts = String(args[0]).split(/[\s,;]+/).filter(Boolean);
         if (parts.length < 2 || !parts.every((p) => /^(https?:\/\/)?[^\s/:]+\.[^\s/:]+/i.test(p))) {
-          Answers.ByName("AddSource", args[0]);
-          return { added: 1, there: 0, left: "", why: "" };
+          const row = Answers.ByName("AddSource", args[0]) as { id: number };
+          return { added: 1, ids: [row.id], there: 0, left: "", why: "" };
         }
-        const out = { added: 0, there: 0, left: [] as string[], why: [] as string[] };
+        const out = { added: 0, ids: [] as number[], there: 0, left: [] as string[], why: [] as string[] };
         for (const p of parts) {
           try {
-            Answers.ByName("AddSource", p);
+            out.ids.push((Answers.ByName("AddSource", p) as { id: number }).id);
             out.added++;
           } catch (e) {
             const why = String((e as Error).message);
@@ -1295,7 +1295,7 @@ const Answers = {
             else (out.left.push(p), out.why.push(`${p}: ${why}.`));
           }
         }
-        return { added: out.added, there: out.there, left: out.left.join(" "), why: out.why.join(" ") };
+        return { added: out.added, ids: out.ids, there: out.there, left: out.left.join(" "), why: out.why.join(" ") };
       }
       case "AddSource": {
         const text = String(args[0]).trim();

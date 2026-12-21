@@ -413,11 +413,13 @@ func TestWhatEachProtocolHoldsOnEthereumIsABoard(t *testing.T) {
 }
 
 // The list the map kept is cut to what a version of the app reads, so a
-// map of an older version asks for it again, rather than give the board
-// of what each protocol holds on Ethereum nothing to read for a day.
-func TestAMapOfAnOlderVersionAsksForItsKeptListsAgain(t *testing.T) {
+// list cut by another version is asked for again, after an update or a
+// switch back to main and here again, rather than give the board of what
+// each protocol holds on Ethereum nothing to read for a day.
+func TestAListKeptByAnotherVersionIsAskedForAgain(t *testing.T) {
 	a := serve(t)
-	m := &store.Map{Version: llama.version - 1, Kept: map[string]store.Kept{llamaTagged: {At: recordedAt, Body: []byte(`{"protocols":[{"name":"Uniswap V3","tags":["CLMM"]}]}`)}}}
+	m := &store.Map{Mapped: 1, Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"}},
+		Kept: map[string]store.Kept{llamaTagged: {At: recordedAt, Version: llama.version - 1, Body: []byte(`{"protocols":[{"name":"Uniswap V3","tags":["CLMM"]}]}`)}}}
 	src := store.Source{Kind: store.KindData, Address: llama.Address}
 	res, err := a.reader(1).Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
 	if err != nil {
@@ -429,7 +431,10 @@ func TestAMapOfAnOlderVersionAsksForItsKeptListsAgain(t *testing.T) {
 	if !asked {
 		t.Error("the list kept by an older version was not asked for again")
 	}
-	if b, err := llamaTVLs(res.Map.Kept[llamaTagged].Body); err != nil || len(b) != 1 || len(b[0].Rows) != 388 {
-		t.Errorf("the list kept again gives %+v, %v, want the board of 388 protocols", b, err)
+	if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+		t.Errorf("the place %+v", p)
+	}
+	if k := res.Map.Kept[llamaTagged]; k.Version != llama.version {
+		t.Errorf("the list was kept again as of version %d, want %d", k.Version, llama.version)
 	}
 }

@@ -1,9 +1,14 @@
 package collect
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"ethertimes/internal/store"
 )
 
 // A list of links pasted at once is its links, however they are parted,
@@ -31,7 +36,40 @@ func TestAPastedListIsItsLinks(t *testing.T) {
 			t.Errorf("Links(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if got := Links(strings.Repeat("https://x.com/a ", MaxLinks+5)); len(got) != MaxLinks {
-		t.Errorf("a paste of %d links gives %d, want %d", MaxLinks+5, len(got), MaxLinks)
+	if got := Links(strings.Repeat("https://x.com/a ", MaxLinks+5)); len(got) != MaxLinks+5 {
+		t.Errorf("a paste of %d links gives %d, want them all", MaxLinks+5, len(got))
+	}
+}
+
+// The links of a paste are probed side by side: a probe waiting on a
+// slow site holds back none of the others, and each source comes back in
+// the order its link was pasted. Here every probe waits until the last
+// has started, which only happens when they run at once.
+func TestTheLinksOfAPasteAreProbedSideBySide(t *testing.T) {
+	links := []string{"https://a.example/blog", "https://b.example/feed", "https://c.example/news", "https://d.example/no"}
+	started := make(chan string, len(links))
+	all := make(chan struct{})
+	k := Kinds{store.KindFeed: {Name: "Feed", Probe: func(_ context.Context, _ *http.Client, link string) (string, error) {
+		started <- link
+		<-all
+		if strings.Contains(link, "/no") {
+			return "", errors.New("no feed")
+		}
+		return link + "/rss", nil
+	}}}
+	go func() {
+		for range links {
+			<-started
+		}
+		close(all)
+	}()
+	found, errs := k.FindAll(context.Background(), http.DefaultClient, links)
+	for i, link := range links[:3] {
+		if errs[i] != nil || found[i].Kind != store.KindFeed || found[i].Address != link+"/rss" {
+			t.Errorf("%s gave %+v, %v", link, found[i], errs[i])
+		}
+	}
+	if errs[3] == nil || !strings.Contains(errs[3].Error(), "no feed") {
+		t.Errorf("the link with no feed gave %v", errs[3])
 	}
 }

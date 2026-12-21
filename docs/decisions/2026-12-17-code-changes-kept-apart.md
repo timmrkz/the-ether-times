@@ -127,8 +127,9 @@ both.
 
 ## Later: a repository reads no code at all
 
-On 21 December 2026 the user found the changes to code useless: "Most of
-the GitHub stuff is completely useless." On the report of that night,
+On 20 December 2026 the user found the changes to code useless: "Most of
+the GitHub stuff is completely useless." On 21 December they chose that
+a repository reads them no more. On the report of the night between,
 1,215 items from GitHub in ten briefs led to one story of a brief, and
 the brief of 20 December held 104 stories of code. A repository read
 whole now reads its releases and its security advisories, which are

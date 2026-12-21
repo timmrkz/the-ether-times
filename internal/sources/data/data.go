@@ -369,11 +369,6 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		mu.Unlock()
 		return body, nil
 	}
-	if m.Version < st.version {
-		// A map of an older version kept its large answers cut to what
-		// that version read, so they are asked again.
-		m.Kept = nil
-	}
 	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
@@ -622,7 +617,9 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *s
 	mu.Lock()
 	old, have := m.Kept[address]
 	mu.Unlock()
-	if have && !old.At.After(now) && now.Sub(old.At) < keptFor {
+	// An answer cut by another version of the site's kinds may lack what
+	// this one reads, after an update or a switch back to main.
+	if have && old.Version == st.version && !old.At.After(now) && now.Sub(old.At) < keptFor {
 		return old.Body, nil
 	}
 	ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: k.most})
@@ -633,7 +630,7 @@ func (st site) get(ctx context.Context, client *http.Client, m *store.Map, mu *s
 			if m.Kept == nil {
 				m.Kept = map[string]store.Kept{}
 			}
-			m.Kept[address] = store.Kept{At: now, Body: body}
+			m.Kept[address] = store.Kept{At: now, Body: body, Version: st.version}
 			mu.Unlock()
 			return body, nil
 		}

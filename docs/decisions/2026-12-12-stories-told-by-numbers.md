@@ -815,9 +815,10 @@ fell and grew.
   leaves them out, and a finding links that page, since a protocol's own
   counts every chain. The walk visits it like any place, nobody follows
   it. It was named unread until then.
-- A map of an older version drops the answers it kept, since they were
-  cut to what that version read, so the list is asked for again at once
-  rather than give the new list nothing to read for a day.
+- An answer the map keeps carries the version of the site's kinds that
+  cut it, `store.Kept.Version`, and one cut by another version is asked
+  for again, so after an update, or a switch to main and back, the new
+  list does not read a cut that lacks its numbers for a day.
 - What DefiLlama lists anew is not a number that moves but an event, so
   it is a list of events, `https://defillama.com/recent`, beside the
   hacks, in `internal/sources/events`, and the app adds it by itself. It
