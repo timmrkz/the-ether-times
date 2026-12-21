@@ -6,12 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 
 	"ethertimes/engine/num"
 	"ethertimes/internal/collect"
@@ -172,18 +175,29 @@ func openable(s *string) string {
 	return "https://" + strings.ToLower(u.Host)
 }
 
-// domain is the name a maker owns of a host: its last two labels, so
-// app.sky.money and forum.sky.money are both sky.money's. A name under a
-// country's second level, like example.co.uk, counts as co.uk's, which
-// no maker on the field has yet.
+// domain is the name a maker owns of a host, by the list of public
+// suffixes: app.sky.money and forum.sky.money are both sky.money's, and
+// a project on a host where anyone may have a name, like a name.github.io,
+// is its own. So is one on a gateway to ENS names, like
+// tornadocash.eth.limo, which the list does not name.
 func domain(host string) string {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	labels := strings.Split(host, ".")
-	if len(labels) < 2 || slices.Contains(labels, "") {
+	if host == "" || strings.Contains(host, "..") || net.ParseIP(host) != nil {
 		return ""
 	}
-	return strings.Join(labels[len(labels)-2:], ".")
+	d, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return ""
+	}
+	if gateways[d] && host != d && host != "www."+d {
+		return host
+	}
+	return d
 }
+
+// gateways are the hosts that serve every ENS name as a name of their
+// own, so a maker owns only its name there.
+var gateways = map[string]bool{"eth.limo": true, "eth.link": true}
 
 // domainOf is the domain of an address on the web, "" for none.
 func domainOf(address string) string {
@@ -231,12 +245,16 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 	now := f.Store.Now()
 	var looked map[string]time.Time
 	have := map[string]bool{}
-	var all []store.Source
 	f.Store.Read(func(d *store.Data) {
-		looked = d.Looked
+		looked = maps.Clone(d.Looked)
 		for _, s := range d.Sources {
-			all = append(all, *s)
 			if dm := domainOf(s.Address); dm != "" {
+				have[dm] = true
+			}
+		}
+		// A site Tim leaves out of the searches is left out here too.
+		for _, site := range d.Excluded.Leave(sources.Retellers) {
+			if dm := domain(site); dm != "" {
 				have[dm] = true
 			}
 		}
@@ -286,8 +304,14 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 	close(next)
 	wg.Wait()
 	stopped := ctx.Err() != nil
-	known := kinds{f.Kinds}.known(all)
 	err = f.Store.Update(func(d *store.Data) error {
+		// What the app has is read again here, since Find sources or Tim
+		// may have added a source while the homes were asked.
+		all := make([]store.Source, 0, len(d.Sources))
+		for _, s := range d.Sources {
+			all = append(all, *s)
+		}
+		known := kinds{f.Kinds}.known(all)
 		if d.Looked == nil {
 			d.Looked = map[string]time.Time{}
 		}

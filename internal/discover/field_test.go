@@ -50,13 +50,16 @@ func TestTheFieldTakesAMakersProtocolsTogetherTheBiggestFirst(t *testing.T) {
 
 func TestADomainIsTheNameAMakerOwns(t *testing.T) {
 	for host, want := range map[string]string{
-		"app.sky.money":       "sky.money",
-		"forum.sky.money.":    "sky.money",
-		"LIDO.fi":             "lido.fi",
-		"localhost":           "",
-		"a..b":                "",
-		"research.lido.fi":    "lido.fi",
-		"governance.aave.com": "aave.com",
+		"app.sky.money":        "sky.money",
+		"forum.sky.money.":     "sky.money",
+		"LIDO.fi":              "lido.fi",
+		"localhost":            "",
+		"a..b":                 "",
+		"research.lido.fi":     "lido.fi",
+		"governance.aave.com":  "aave.com",
+		"lido.github.io":       "lido.github.io",
+		"tornadocash.eth.limo": "tornadocash.eth.limo",
+		"eth.limo":             "eth.limo",
 	} {
 		if got := domain(host); got != want {
 			t.Errorf("domain(%q) = %q, want %q", host, got, want)
@@ -273,4 +276,77 @@ func TestAStoppedLookAsksTheSameNamesNextTime(t *testing.T) {
 	if res.Asked != 2 {
 		t.Errorf("the look after a stop asked %d names, want both", res.Asked)
 	}
+}
+
+func TestAHomeThatGaveNothingLatelyIsLeftOut(t *testing.T) {
+	t.Parallel()
+	client, _ := makers(t)
+	st, at := fieldStore(t)
+	// A year on, Lido's feed and forum have said nothing within Read.
+	*at = at.AddDate(1, 0, 0)
+	f := &Finder{Store: st, Kinds: collect.Readers(client), Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
+	res, err := f.Field(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Added) != 0 || len(res.LeftOut) != 2 {
+		t.Errorf("added %v and left out %v, want nothing added and Lido's two homes left out", res.Added, res.LeftOut)
+	}
+	st.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if s.By == ByField {
+				t.Errorf("%s was added, want it left out", s.Address)
+			}
+		}
+	})
+}
+
+// stopAt is a transport that stops the look when a host is first asked.
+type stopAt struct {
+	http.RoundTripper
+	host   string
+	cancel context.CancelFunc
+}
+
+func (s stopAt) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Hostname() == s.host {
+		s.cancel()
+	}
+	return s.RoundTripper.RoundTrip(r)
+}
+
+func TestALookStoppedHalfwayAsksTheNameNotDoneAgainAtOnce(t *testing.T) {
+	t.Parallel()
+	client, asked := makers(t)
+	st, _ := fieldStore(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	stopping := &http.Client{Transport: stopAt{RoundTripper: client.Transport, host: "sky.money", cancel: cancel}}
+	f := &Finder{Store: st, Kinds: collect.Readers(stopping), Client: stopping, FieldList: "https://api.llama.fi/lite/protocols2"}
+	res, _ := f.Field(ctx)
+	if res.Looked {
+		t.Error("a look stopped while Sky was asked says it looked")
+	}
+	st.Read(func(d *store.Data) {
+		if _, ok := d.Looked[fieldKey]; ok {
+			t.Error("a stopped look was noted as the day's look")
+		}
+		if _, ok := d.Looked[homeKey("sky.money")]; ok {
+			t.Error("Sky, stopped while asked, was noted as asked")
+		}
+	})
+	// The next collection, the same hour, looks again and asks Sky.
+	list := asked("api.llama.fi")
+	f = &Finder{Store: st, Kinds: collect.Readers(client), Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
+	res, err := f.Field(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Looked || asked("api.llama.fi") != list+1 || res.Asked == 0 {
+		t.Errorf("the next look looked %v, read the list %d more times and asked %d, want a look that asks Sky", res.Looked, asked("api.llama.fi")-list, res.Asked)
+	}
+	st.Read(func(d *store.Data) {
+		if _, ok := d.Looked[homeKey("sky.money")]; !ok {
+			t.Error("Sky was not asked on the look after the stop")
+		}
+	})
 }

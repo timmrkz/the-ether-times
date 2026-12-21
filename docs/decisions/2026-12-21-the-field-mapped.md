@@ -73,9 +73,12 @@ notes. Dropped: the copy.
 
 ### 4. What runs together: beside the work on the stories
 
-The look could run on Find sources, as everything that finds sources
-does now, or after the work on the stories, or beside it. On Find
-sources it is not autonomous, and the user asked that it be. After the
+The look could run in three places. The first is the Find sources run,
+as everything that finds sources does now: no new trigger, and the run
+already reads sites and has a Stop. But it runs only when the user
+presses it, and the user asked that the app find sources by itself, so
+it is not that. The second is after the work on the stories, the third
+beside it. After the
 stories, Collect would say it runs for up to a minute more. Beside them
 it asks only the network, and the stories only the model, so Today waits
 for none of it, and the collection ends once both are through, so
@@ -126,6 +129,11 @@ days is added on probation, with why, "Home of Lido Liquid Staking,
 which holds $14.3 billion on Ethereum". X is never asked: it costs money.
 
 ## What follows
+
+- The architecture stays the same: no new part, kind or home for
+  state. `discover` gains one file and one more caller, the collection.
+- A home the app added is retired when its stories are weak, not read
+  as a wire, since it is a maker's own site the user never took in.
 
 - It costs no money. It reads one list a day and asks about 80 pages
   a day, beside the stories.

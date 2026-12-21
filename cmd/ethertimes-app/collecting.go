@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"runtime/debug"
@@ -237,7 +238,10 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// Each step is timed as it is told, and kept with how the run ended,
 	// so the next run's rule fills by the share each step takes.
 	var laps istore.Laps
-	defer func() { c.keepEnd(&end, laps.End(time.Now()), laps.Units()) }()
+	// edited is when the work on the stories ended, so a look at the
+	// field that outlasts it adds nothing to the last step's time.
+	var edited time.Time
+	defer func() { c.keepEnd(&end, laps.End(cmp.Or(edited, time.Now())), laps.Units()) }()
 	if collecting {
 		if c.handed != nil {
 			c.handed(ctx)
@@ -277,6 +281,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		defer func() { <-looked }()
 	}
 	c.edit(ctx, &end, &laps)
+	edited = time.Now()
 }
 
 // field adds the homes of the field's biggest makers the app reads

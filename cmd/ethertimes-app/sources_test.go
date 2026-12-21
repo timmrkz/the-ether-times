@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	istore "ethertimes/internal/store"
 )
 
@@ -143,6 +144,9 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	}
 	if err := s.AcceptSource(1); err == nil {
 		t.Error("a source added twice")
+	}
+	if got := life(istore.Source{State: istore.Probation, By: discover.ByField, Why: "Home of Lido, which holds $14.3 billion on Ethereum"}, nil); got != "On probation, 20 briefs left. Added by the app: Home of Lido, which holds $14.3 billion on Ethereum" {
+		t.Errorf("a home the app added says %q, want why it was added", got)
 	}
 	log, _ := s.store.data.Decisions().All()
 	if len(log) != 1 || log[0].Act != istore.ActSource || string(log[0].Proposed) != `{"why":"Where a story of the brief of 9 December started","by":"Exa"}` {
