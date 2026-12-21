@@ -20,6 +20,11 @@ import (
 // polished the same way, since the button splits on every story, as he
 // asked on 21 December 2026.
 //
+// The polish takes the place of the words it was made from, on their
+// card, as Tim's own wording there, and every other card stays, as he
+// asked on 21 December 2026, issue 417: it once was a round of its own,
+// which took his other drafts out of view.
+//
 // The ask was tried on 12 of his own stories of 10 to 19 December, with
 // Gemma 4 E4B: with no thinking it dropped a record, made up a cause and
 // merged two events. Thinking first, told to keep events apart and to
@@ -29,8 +34,8 @@ import (
 // it, by Tim's rules of the same day: a number of his lost is counted,
 // never asked again for, a claim his words do not make or a word of
 // hype is asked again once, and a number his words do not state is
-// marked on the card, never a reason to throw the polish away. His card
-// stays beside it, so nothing of his is lost.
+// marked on the card, never a reason to throw the polish away. Z brings
+// his words before back, so nothing of his is lost.
 
 // polishThink is how long the polish may think before it answers, in
 // tokens, as long as the fact check: putting sentences in order is read
@@ -152,36 +157,59 @@ func PolishCheckAsk(mine, d store.Draft) Ask {
 // has no drafts, so there is nothing to polish.
 var ErrNothingToPolish = errors.New("the story has no draft to polish yet. Draft writes its first ones")
 
-// polishedOf is the card Polish rewrites: Tim's own wording when it is
-// picked, else the model's draft he picked, since Draft is a split
-// button on every story, as he asked on 21 December 2026.
-func polishedOf(s store.Story) (store.Draft, bool) {
-	if Polishes(s) {
-		return *s.HandEdit, true
+// ErrPolishedAlready is a polish that says what the card says already,
+// word for word, so there is nothing to put on it.
+var ErrPolishedAlready = errors.New("the polish came out as the card reads already, so the card stays as it is")
+
+// Polished is a polish and the card it goes on: At is the draft the card
+// stands on, -1 for Tim's wording on a card of its own, and His his
+// wording on that card as the polish began, nil for none, so words he
+// changed meanwhile are never lost under it, see review.Polished.
+type Polished struct {
+	At    int
+	His   *store.Draft
+	Draft store.Draft
+}
+
+// polishedOf is the card Polish rewrites, with its words in Draft: Tim's
+// own wording when it is picked, else the model's draft he picked, since
+// Draft is a split button on every story, as he asked on 21 December
+// 2026.
+func polishedOf(s store.Story) (Polished, bool) {
+	p := Polished{At: s.Picked}
+	switch {
+	case Polishes(s):
+		p.Draft, p.At = *s.HandEdit, -1
+		if s.EditOf != nil {
+			p.At = *s.EditOf
+		}
+	case s.Picked >= 0 && s.Picked < len(s.Drafts):
+		p.Draft = s.Drafts[s.Picked]
+	default:
+		return p, false
 	}
-	if s.Picked >= 0 && s.Picked < len(s.Drafts) {
-		return s.Drafts[s.Picked], true
+	if his := s.On(p.At); his != nil {
+		d := *his
+		p.His = &d
 	}
-	return store.Draft{}, false
+	return p, true
 }
 
 // Polish writes one draft of the story story of the brief id from the
-// card picked, Tim's own wording or a draft of the model's, and gives
-// its round, and what it took, its asks and checks, for the log. The
-// round carries the draft polished after the polish, so the two stand
-// side by side, and the model's draft his card was typed into, so his
-// card moves onto it, see review.Polished, which shows the round and
-// picks the polish, Tim's act, which Z takes back. It asks once more, told
+// card picked, Tim's own wording or a draft of the model's, and gives it
+// with its card, and what it took, its asks and checks, for the log. It
+// changes nothing of the story: review.Polished puts the polish on its
+// card, Tim's act, which Z takes back. It asks once more, told
 // what was wrong, for a headline too long, hype or a claim his words do
 // not make, and keeps of the two the polish with fewer, the first when
 // they tie, unless the second lost fewer of his numbers. A number of
 // his it lost counts in Result.Thin, and the numbers it states that his
 // words do not are marked on its card, see store.Draft's Unstated,
 // counted in Result.Made.
-func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, error) {
+func (e *Editor) Polish(ctx context.Context, id, story string) (Polished, Result, error) {
 	b, err := e.Store.Brief(id)
 	if err != nil {
-		return 0, Result{}, err
+		return Polished{}, Result{}, err
 	}
 	var s *store.Story
 	for i := range b.Stories {
@@ -190,24 +218,21 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 		}
 	}
 	if s == nil {
-		return 0, Result{}, fmt.Errorf("%s: the brief has no such story", story)
+		return Polished{}, Result{}, fmt.Errorf("%s: the brief has no such story", story)
 	}
-	mine, ok := polishedOf(*s)
+	p, ok := polishedOf(*s)
 	if !ok {
-		return 0, Result{}, ErrNothingToPolish
+		return Polished{}, Result{}, ErrNothingToPolish
 	}
 	if e.Model == nil {
-		return 0, Result{}, ErrNoModel
+		return Polished{}, Result{}, ErrNoModel
 	}
-	// A draft's marks are those of its own round, his card's those of
-	// the round it was typed into.
-	under := s.HandEdit != nil && s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts)
-	round := mine.Round
-	if Polishes(*s) {
-		round = s.Round
-		if under {
-			round = s.Drafts[*s.EditOf].Round
-		}
+	mine := p.Draft
+	// The marks of a card are those of the round of the draft it stands
+	// on.
+	round := s.Round
+	if p.At >= 0 && p.At < len(s.Drafts) {
+		round = s.Drafts[p.At].Round
 	}
 	first := PolishAsk(mine, e.settings().style)
 	ask := first
@@ -221,21 +246,21 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 		r.DraftAsks++
 		d, err := askFor(ctx, e.Model, fit(ask), ParsePolish, tries)
 		if ctx.Err() != nil {
-			return 0, r, context.Cause(ctx)
+			return Polished{}, r, context.Cause(ctx)
 		}
 		if err != nil {
 			// An ask again that fails keeps the polish before it.
 			if got != nil {
 				break
 			}
-			return 0, r, err
+			return Polished{}, r, err
 		}
 		wrong, n := polishWrong(mine, d)
 		// A check that does not answer in a way that reads lets the
 		// polish through, as the fact check lets a round through.
 		claims, _ := e.factCheck(ctx, &r, func([]store.Draft) Ask { return PolishCheckAsk(mine, d) }, []store.Draft{d})
 		if ctx.Err() != nil {
-			return 0, r, context.Cause(ctx)
+			return Polished{}, r, context.Cause(ctx)
 		}
 		if said := claims[0]; len(said) > 0 {
 			wrong += "\n\nYour polish said what Tim's blurb does not:\n- " + strings.Join(said, "\n- ") + "\nLeave each of them out."
@@ -256,43 +281,22 @@ func (e *Editor) Polish(ctx context.Context, id, story string) (int, Result, err
 		ask = first.add(wrong)
 		ask.Think = 0
 	}
+	if oneLine(got.Headline) == oneLine(mine.Headline) && oneLine(got.Blurb) == oneLine(mine.Blurb) {
+		return Polished{}, r, ErrPolishedAlready
+	}
 	if len(lostFigures(mine, *got)) > 0 {
 		r.Thin++
 	}
 	// Marked: what it states that the card polished does not, and what
-	// stays of the numbers marked on the drafts of the card's round, the
-	// card's own and those he dragged sentences from, see
-	// store.Story.MarksOn.
-	marks := lines(unstatedRule(mine.Headline + "\n" + mine.Blurb)(*got))
-	for _, n := range lines(s.MarksOn(got.Headline+"\n"+got.Blurb, round)) {
-		if !slices.Contains(marks, n) {
-			marks = append(marks, n)
-		}
-	}
-	if got.Unstated = strings.Join(marks, "\n"); got.Unstated != "" {
+	// stays of the numbers marked on that card and on the drafts of its
+	// round, those he dragged sentences from, see store.Story.MarksOn.
+	got.Unstated = strings.Join(append(lines(unstatedRule(mine.Headline+"\n"+mine.Blurb)(*got)), lines(mine.Unstated)...), "\n")
+	if got.Unstated = s.MarksOn(*got, round); got.Unstated != "" {
 		r.Made++
 	}
-	drafts := []store.Draft{*got}
-	// A draft of the model's polished stands beside the polish, unless
-	// it is the one under his card, which comes next anyway.
-	if !Polishes(*s) && !slices.Contains(s.Edited(), s.Picked) {
-		drafts = append(drafts, store.Draft{Headline: mine.Headline, Blurb: mine.Blurb, Unstated: mine.Unstated})
-	}
-	// Every card he typed into comes next, with its marks, so his cards
-	// keep the numbers no source states marked on the words he took
-	// over, see typedInto.
-	for _, k := range typedInto(*s) {
-		k.at = len(drafts)
-		drafts = carry(drafts, []keep{k})
-	}
-	shown, err := e.addRound(id, story, drafts, polishAsked, false)
-	return shown, r, err
+	p.Draft = *got
+	return p, r, nil
 }
-
-// polishAsked is what a polish's round says was asked of it, so the
-// round is told from Tim's: Asked is never shown on a card of a polish,
-// which stands on its own.
-const polishAsked = "polish"
 
 // lines is text cut at its line breaks, none for "".
 func lines(text string) []string {

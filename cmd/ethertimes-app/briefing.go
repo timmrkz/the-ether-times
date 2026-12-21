@@ -69,8 +69,8 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 
 // Polish asks the model to polish the card picked of a story, Tim's own
 // wording or a draft, into one blurb that reads as one piece, every fact
-// kept and none added, and shows it picked, his act, which Z takes back,
-// see stories.Polish. Draft's split button offers it on every story, as
+// kept and none added, in place of the card's words, his act, which Z
+// takes back, see stories.Polish. Draft's split button offers it on every story, as
 // he asked on 21 December 2026, and shows it first while his own
 // wording is picked, as he chose on 20 December 2026. It runs as Draft
 // does, on Draft's button.
@@ -112,7 +112,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
 	if polish {
-		round, took, err := e.Polish(ctx, brief, id)
+		polished, took, err := e.Polish(ctx, brief, id)
 		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("the polish's asks ended")
 		if err != nil && stopped(ctx) {
 			return s.stoppedToday()
@@ -124,8 +124,9 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 			}
 			return review.Today{}, err
 		}
-		drafted = true
-		return s.worked(s.review.Polished(brief, id, round))
+		err = s.review.Polished(brief, id, polished)
+		drafted = err == nil
+		return s.worked(err)
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)

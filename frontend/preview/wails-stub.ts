@@ -515,6 +515,8 @@ function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
   ];
 }
 const stubWords = (d: StubDraft) => Math.round(((d.headline + " " + d.blurb).split(/\s+/).filter(Boolean).length / 230) * 60);
+// stubPolish joins the first two sentences of a blurb, as a polish does.
+const stubPolish = (b: string) => b.replace(/\. (\p{Lu})/u, (_, c: string) => `, and ${c.toLowerCase()}`);
 const stubChosen = (s: StubStory) => (s.mine && s.own ? s.own : s.drafts[s.picked]);
 let stubOrder = stubStories.filter((s) => s.state === "brief").map((s) => s.id);
 const stubDone: string[] = [];
@@ -1066,16 +1068,16 @@ const Answers = {
           if (!st.mine) st.picked = 0;
           // A story drafted stays in its list, as review.Work leaves it.
         });
-      // A polish of Tim's own wording: his words as one piece, picked,
-      // beside his card, see stories.Polish.
+      // A polish of the card picked: its words as one piece in their
+      // place, as Tim's own, see review.Polished.
       case "Polish":
         return stubWorked(() => {
           const st = stubById(String(args[0]));
           const from = st.mine && st.own ? st.own : st.drafts[st.picked];
           if (!from) return;
-          st.drafts = [{ headline: from.headline, blurb: from.blurb, asked: "polish" }, ...st.drafts];
-          if (st.ownOf !== undefined) st.ownOf += 1;
-          Object.assign(st, { picked: 0, mine: false });
+          if (!st.mine) st.ownOf = st.picked;
+          st.own = { headline: from.headline, blurb: stubPolish(from.blurb), asked: "" };
+          st.mine = true;
         });
       case "Research":
         return stubWorked(() => {

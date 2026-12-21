@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -90,17 +91,18 @@ var keptAll = polished("Rattle checks 570k signatures", "The Ethereum Foundation
 
 // Draft on Tim's own wording polishes it, and only it, as he asked on 20
 // December 2026: one ask of his headline and blurb that thinks first,
-// then a check of the polish against his words alone. The round holds
-// the polish and, after it, the draft under his card, so his card moves
-// onto it. His wording and what is picked stay until review.Polished.
+// then a check of the polish against his words alone. It is for his
+// card, by the draft it stands on and the words it had, and the story
+// stays as it is until review.Polished: no draft is written, issue 417.
 func TestDraftPolishesYourOwnWording(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
 	p := &polisher{answers: []string{keptAll}}
 	e.Model = p.ask
-	round, took, err := e.Polish(context.Background(), id, story)
-	if err != nil || round != 1 {
-		t.Fatalf("round %d, err %v", round, err)
+	was, _ := st.Brief(id)
+	got, took, err := e.Polish(context.Background(), id, story)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if len(p.polishes) != 1 || len(p.checked) != 1 || took.DraftAsks != 1 || took.FactChecks != 1 {
 		t.Fatalf("%d polishes and %d checks asked, %+v, want one of each", len(p.polishes), len(p.checked), took)
@@ -115,39 +117,28 @@ func TestDraftPolishesYourOwnWording(t *testing.T) {
 	if !strings.Contains(p.checked[0].User, "Tim's blurb: "+mineTaken.Headline) || !strings.Contains(p.checked[0].System, "his blurb, which is its one source") {
 		t.Errorf("the check did not read the polish against his words:\n%s", p.checked[0].User)
 	}
-	b, _ := st.Brief(id)
-	s := b.Stories[0]
-	var got []string
-	for _, d := range s.Drafts {
-		if d.Round == 1 {
-			got = append(got, fmt.Sprintf("%s kept=%v asked=%s", d.Headline, d.Kept, d.Asked))
-		}
+	if got.At != 2 || got.His == nil || *got.His != mineTaken || !strings.HasPrefix(got.Draft.Blurb, "The Ethereum Foundation supports") {
+		t.Errorf("the polish is %+v, want the model's words for his card on the third draft", got)
 	}
-	under := s.Drafts[2].Headline
-	if want := []string{"Rattle checks 570k signatures kept=false asked=polish", under + " kept=true asked=polish"}; !slices.Equal(got, want) {
-		t.Errorf("the polish's round is %q, want %q", got, want)
-	}
-	if s.HandEdit == nil || *s.HandEdit != mineTaken || !s.Mine || s.Picked != 2 || s.Round != 0 {
-		t.Errorf("the polish changed what is shown: %+v, mine %v, picked %d, round %d", s.HandEdit, s.Mine, s.Picked, s.Round)
+	if now, _ := st.Brief(id); !reflect.DeepEqual(now.Stories, was.Stories) {
+		t.Errorf("the polish changed the story before it was put on its card:\n%+v\nwas\n%+v", now.Stories, was.Stories)
 	}
 }
 
 // A polish that loses a number of Tim's is kept, and counted thin, never
 // asked again for it, as Tim asked on 20 December 2026: asking again
-// for a fact left out cost seconds and wrote no better. His card stays
-// beside it.
+// for a fact left out cost seconds and wrote no better.
 func TestAPolishThatLosesANumberIsKept(t *testing.T) {
 	t.Parallel()
-	e, st, id, story := polishing(t)
+	e, _, id, story := polishing(t)
 	lost := polished("Rattle checks signatures", "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified many leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
 	p := &polisher{answers: []string{lost, keptAll}}
 	e.Model = p.ask
-	_, took, err := e.Polish(context.Background(), id, story)
+	got, took, err := e.Polish(context.Background(), id, story)
 	if err != nil || len(p.polishes) != 1 || took.Thin != 1 {
 		t.Fatalf("err %v, %d polishes asked, %+v, want one, counted thin", err, len(p.polishes), took)
 	}
-	b, _ := st.Brief(id)
-	if d := b.Stories[0].Drafts[len(b.Stories[0].Drafts)-2]; d.Blurb != "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified many leanSPHINCS signatures and synced a devnet of 37,045 blocks." {
+	if d := got.Draft; d.Blurb != "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified many leanSPHINCS signatures and synced a devnet of 37,045 blocks." {
 		t.Errorf("the polish kept is %q", d.Blurb)
 	}
 }
@@ -190,7 +181,7 @@ func TestAPolishThatAddsAClaimIsAskedAgain(t *testing.T) {
 // A polish wrong both times is still kept, the one with fewer faults,
 // never thrown away for a wrong fact, as Tim asked on 20 December 2026:
 // the numbers it states that his words do not are marked on its card,
-// and his card keeps the marks of the draft under it.
+// with those marked on the draft under it that it still states.
 func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
@@ -207,19 +198,25 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 		checks:  []string{`{"unbacked":[{"draft":1,"says":["up from 400k"]}]}`, `{"unbacked":[{"draft":1,"says":["the devnet led to a release"]}]}`},
 	}
 	e.Model = p.ask
-	_, took, err := e.Polish(context.Background(), id, story)
+	got, took, err := e.Polish(context.Background(), id, story)
 	if err != nil || len(p.polishes) != polishAsks || took.Made != 1 {
 		t.Fatalf("err %v, asked %d times, %+v, want %d asks and one draft with a number made up", err, len(p.polishes), took, polishAsks)
 	}
-	b, _ := st.Brief(id)
-	ds := b.Stories[0].Drafts
 	// 400k made up by the polish, 570k marked on the draft under his
 	// card and kept by the polish.
-	if got := ds[len(ds)-2]; !strings.Contains(got.Blurb, "up from 400k") || got.Unstated != "400k\n570k" {
-		t.Errorf("kept %q marked %q, want the first polish with 400k and 570k marked", got.Blurb, got.Unstated)
+	if d := got.Draft; !strings.Contains(d.Blurb, "up from 400k") || d.Unstated != "400k\n570k" {
+		t.Errorf("kept %q marked %q, want the first polish with 400k and 570k marked", d.Blurb, d.Unstated)
 	}
-	if kept := ds[len(ds)-1]; !kept.Kept || kept.Unstated != "570k" {
-		t.Errorf("his card's draft is %+v, want it kept with its marks", kept)
+	// Polished again, 400k is in his words now and still marked.
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].HandEdit = &got.Draft
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.Model = (&polisher{answers: []string{polished("Rattle checks 570k signatures", "Up from 400k, the Rattle tool has verified 570k leanSPHINCS signatures.")}}).ask
+	if again, _, err := e.Polish(context.Background(), id, story); err != nil || again.Draft.Unstated != "400k\n570k" {
+		t.Errorf("polished again it marks %q, err %v, want 400k and 570k still", again.Draft.Unstated, err)
 	}
 }
 
@@ -228,37 +225,32 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 // dropped his Q1 2027.
 func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	t.Parallel()
-	e, st, id, story := polishing(t)
+	e, _, id, story := polishing(t)
 	lost := polished("Rattle checks signatures", "The Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
 	p := &polisher{
 		answers: []string{lost, keptAll},
 		checks:  []string{`{"unbacked":[{"draft":1,"says":["the Foundation supports the tool"]}]}`, `{"unbacked":[{"draft":1,"says":["its tool"]}]}`},
 	}
 	e.Model = p.ask
-	if _, took, err := e.Polish(context.Background(), id, story); err != nil || took.Thin != 0 {
+	got, took, err := e.Polish(context.Background(), id, story)
+	if err != nil || took.Thin != 0 {
 		t.Fatalf("err %v, %+v, want the polish that kept every number", err, took)
 	}
-	b, _ := st.Brief(id)
-	if d := b.Stories[0].Drafts[len(b.Stories[0].Drafts)-2]; !strings.Contains(d.Blurb, "570k") {
+	if d := got.Draft; !strings.Contains(d.Blurb, "570k") {
 		t.Errorf("kept %q, want the polish that kept his numbers", d.Blurb)
 	}
 }
 
 // Polish is on Draft's arrow on every story, as Tim asked on 21
-// December 2026, so a draft of the model's picked is polished too. It
-// shows Draft first, Polishes false. The round holds the polish, the
-// draft polished beside it, and the draft under his card, which his card
-// moves onto. The model's draft under his card, picked, is in the round
-// once.
+// December 2026, so a draft of the model's picked is polished too, for
+// its own card. It shows Draft first, Polishes false. His words on that
+// card, there when the model's Original is picked, go with the polish.
 func TestADraftOfTheModelsPickedIsPolished(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		picked int
-		want   []string
-	}{
-		{0, []string{"Rattle checks 570k signatures kept=false", "Foundation backs Rattle kept=false", "Rattle checks 570k signatures kept=true"}},
-		{2, []string{"Rattle checks 570k signatures kept=false", "Rattle checks 570k signatures kept=true"}},
-	} {
+		his    *store.Draft
+	}{{0, nil}, {2, &mineTaken}} {
 		e, st, id, story := polishing(t)
 		if err := st.UpdateBrief(id, func(b *store.Brief) error {
 			b.Stories[0].Mine, b.Stories[0].Picked = false, c.picked
@@ -273,22 +265,35 @@ func TestADraftOfTheModelsPickedIsPolished(t *testing.T) {
 		draft := b.Stories[0].Drafts[c.picked]
 		p := &polisher{answers: []string{keptAll}}
 		e.Model = p.ask
-		if _, _, err := e.Polish(context.Background(), id, story); err != nil {
+		got, _, err := e.Polish(context.Background(), id, story)
+		if err != nil {
 			t.Fatalf("picked %d: %v", c.picked, err)
 		}
 		if len(p.polishes) == 0 || !strings.Contains(p.polishes[0].User, draft.Blurb) || strings.Contains(p.polishes[0].User, mineTaken.Blurb) {
 			t.Errorf("picked %d: the polish did not read the draft picked:\n%s", c.picked, p.polishes[0].User)
 		}
-		b, _ = st.Brief(id)
-		var got []string
-		for _, d := range b.Stories[0].Drafts {
-			if d.Round == 1 {
-				got = append(got, fmt.Sprintf("%s kept=%v", d.Headline, d.Kept))
-			}
+		if got.At != c.picked || !reflect.DeepEqual(got.His, c.his) {
+			t.Errorf("picked %d: the polish is for the card on %d with his words %+v, want %+v", c.picked, got.At, got.His, c.his)
 		}
-		if !slices.Equal(got, c.want) {
-			t.Errorf("picked %d: the polish's round is %q, want %q", c.picked, got, c.want)
-		}
+	}
+}
+
+// A polish that says what the card says already, however its lines run,
+// is said to, and not put on the card as if it had changed.
+func TestAPolishThatChangesNothingSaysSo(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	lines := mineTaken
+	lines.Blurb = strings.Replace(lines.Blurb, ". It", ".\nIt", 1)
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].HandEdit = &lines
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.Model = (&polisher{answers: []string{polished(mineTaken.Headline, mineTaken.Blurb)}}).ask
+	if _, _, err := e.Polish(context.Background(), id, story); !errors.Is(err, ErrPolishedAlready) {
+		t.Errorf("err %v, want ErrPolishedAlready", err)
 	}
 }
 

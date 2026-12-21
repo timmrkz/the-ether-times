@@ -2,6 +2,7 @@ package review
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // drafted is a story of the brief with two rounds of two drafts, the
@@ -530,112 +532,237 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 	}
 }
 
-// A polish of Tim's own wording goes into the brief in place of his
-// wording, since he asked for it, and his card moves onto the round,
-// still his and switching to the Original: two cards, the polish
-// picked. Z takes it back to his card picked among the drafts he took
-// sentences from, and Redo brings the polish back.
-func TestAPolishGoesInBesideYourCard(t *testing.T) {
-	t.Parallel()
-	s := picked("a", "protocol")
-	s.Drafts = []store.Draft{
-		{Headline: "One", Blurb: "The first draft of the first round."},
-		{Headline: "Two", Blurb: "The second draft of the first round."},
-		// A polish writes one draft and carries the one under Tim's card
-		// after it, see stories.Polish.
-		{Headline: "Polished", Blurb: "The first draft and the second, as one.", Round: 1, Asked: "polish"},
-		{Headline: "Two", Blurb: "The second draft of the first round.", Round: 1, Asked: "polish", Kept: true},
+// told is the cards of story a as its pane shows them, each by what picks
+// it, the draft it stands on and its headline.
+func told(t *testing.T, r *Review, brief string) string {
+	t.Helper()
+	st, err := r.Story(brief, "a")
+	if err != nil {
+		t.Fatal(err)
 	}
+	var out []string
+	for _, c := range st.Cards {
+		w := fmt.Sprintf("%d:%d:%s", c.N, c.At, c.Headline)
+		if c.Edited {
+			w += " edited"
+		}
+		if c.Picked {
+			w += " picked"
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, ", ")
+}
+
+// fourDrafts is story a with four drafts of one round, Tim's words on the
+// second and the third, the second in the brief.
+func fourDrafts(t *testing.T) (*Review, string) {
+	t.Helper()
+	s := picked("a", "protocol")
+	s.Drafts = []store.Draft{{Headline: "One", Blurb: "The first."}, {Headline: "Two", Blurb: "The second."}, {Headline: "Three", Blurb: "The third."}, {Headline: "Four", Blurb: "The fourth."}}
 	r, brief := briefOf(t, s)
-	cards := func() string {
+	for _, w := range []struct {
+		n    int
+		mine string
+	}{{2, "My third"}, {1, "My second"}} {
+		if err := r.Pick(brief, "a", w.n, w.n); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Edit(brief, "a", w.mine, "Words of his own."); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.EditDone(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := told(t, r, brief), "0:0:One, -1:1:My second edited picked, -1:2:My third edited, 3:3:Four"; got != want {
+		t.Fatalf("cards %s, want %s", got, want)
+	}
+	return r, brief
+}
+
+// his is Tim's words on the card of draft at as a polish began, see
+// stories.Polished.
+func his(t *testing.T, r *Review, brief string, at int) *store.Draft {
+	t.Helper()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Stories[0].On(at)
+}
+
+var polish = store.Draft{Headline: "Polished", Blurb: "His own words, as one."}
+
+// A polish takes the place of the words of the card it was made from, and
+// all four cards stay, as Tim asked on 21 December 2026, issue 417: two
+// of his four drafts went out of view, and Draft came back on the button.
+// Z brings the words before back, and Redo the polish.
+func TestAPolishTakesThePlaceOfItsCardAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name        string
+		pick        int
+		before, now string
+		in          string
+	}{
+		{"his own words", -1, "0:0:One, -1:1:My second edited picked, -1:2:My third edited, 3:3:Four", "0:0:One, -1:1:Polished edited picked, -1:2:My third edited, 3:3:Four", "My second"},
+		{"a draft of the model's", 3, "0:0:One, -1:1:My second edited, -1:2:My third edited, 3:3:Four picked", "0:0:One, -1:1:My second edited, -1:2:My third edited, -1:3:Polished edited picked", "Four"},
+		{"the original under his words", 1, "0:0:One, 1:1:Two edited picked, -1:2:My third edited, 3:3:Four", "0:0:One, -1:1:Polished edited picked, -1:2:My third edited, 3:3:Four", "Two"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, brief := fourDrafts(t)
+			at := 1
+			if c.pick >= 0 {
+				at = c.pick
+				if err := r.Pick(brief, "a", c.pick, c.pick); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := told(t, r, brief); got != c.before {
+				t.Fatalf("before, cards %s, want %s", got, c.before)
+			}
+			if err := r.Polished(brief, "a", stories.Polished{At: at, His: his(t, r, brief, at), Draft: polish}); err != nil {
+				t.Fatal(err)
+			}
+			if got := told(t, r, brief); got != c.now {
+				t.Errorf("after the polish, cards %s, want %s", got, c.now)
+			}
+			if got := chosen(t, r, brief, "a"); got != "Polished" {
+				t.Errorf("the brief has %s, want the polish", got)
+			}
+			// The button stays on Polish.
+			if st, _ := r.Story(brief, "a"); !st.Polishes {
+				t.Error("after the polish the button shows Draft first")
+			}
+			all := acts(t, r)
+			// An act of its own, with no note: the note field holds Tim's words.
+			if last := all[len(all)-1]; last.Act != store.ActPolish || last.Note != "" {
+				t.Errorf("the polish logged %s %q, want a polish with no note", last.Act, last.Note)
+			}
+			if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+				t.Fatalf("undo %v %v", ok, err)
+			}
+			if got := told(t, r, brief); got != c.before || chosen(t, r, brief, "a") != c.in {
+				t.Errorf("undone, cards %s, want %s, with %s in the brief", got, c.before, c.in)
+			}
+			if ok, err := r.Redo(brief); !ok.Did() || err != nil {
+				t.Fatalf("redo %v %v", ok, err)
+			}
+			if got := told(t, r, brief); got != c.now {
+				t.Errorf("redone, cards %s, want %s", got, c.now)
+			}
+		})
+	}
+}
+
+// A card picked while a polish of another runs stays picked: the polish
+// lands on its own card, and what is in the brief is what Tim picked last.
+func TestAPolishLeavesACardPickedMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		n, at    int
+		in, want string
+	}{
+		{0, 0, "One", "0:0:One picked, -1:1:Polished edited, -1:2:My third edited, 3:3:Four"},
+		{-1, 2, "My third", "0:0:One, -1:1:Polished edited, -1:2:My third edited picked, 3:3:Four"},
+	} {
+		r, brief := fourDrafts(t)
+		p := stories.Polished{At: 1, His: his(t, r, brief, 1), Draft: polish}
+		if err := r.Pick(brief, "a", c.n, c.at); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Polished(brief, "a", p); err != nil {
+			t.Fatal(err)
+		}
+		if got := told(t, r, brief); got != c.want {
+			t.Errorf("cards %s, want %s", got, c.want)
+		}
+		if got := chosen(t, r, brief, "a"); got != c.in {
+			t.Errorf("the brief has %s, want %s", got, c.in)
+		}
+	}
+}
+
+// Words Tim typed into the card while its polish ran stay: the polish is
+// of the words before, and nothing of his goes unless he says so.
+func TestAPolishNeverTakesWordsTypedMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, at := range []int{1, 3} {
+		r, brief := fourDrafts(t)
+		if at == 3 {
+			if err := r.Pick(brief, "a", 3, 3); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p := stories.Polished{At: at, His: his(t, r, brief, at), Draft: polish}
+		if err := r.Edit(brief, "a", "Newer", "Typed while it ran."); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Polished(brief, "a", p); !errors.Is(err, ErrCardChanged) {
+			t.Errorf("card %d: err %v, want ErrCardChanged", at, err)
+		}
+		if got := chosen(t, r, brief, "a"); got != "Newer" {
+			t.Errorf("card %d: the brief has %s, want the words typed meanwhile", at, got)
+		}
+	}
+}
+
+// New drafts that land while a polish runs, research of the app's own,
+// move Tim's card onto their round, and the polish finds it there.
+func TestAPolishFindsItsCardOnANewRound(t *testing.T) {
+	t.Parallel()
+	r, brief := fourDrafts(t)
+	p := stories.Polished{At: 1, His: his(t, r, brief, 1), Draft: polish}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		s := &b.Stories[0]
+		s.Drafts = append(s.Drafts,
+			store.Draft{Headline: "New", Blurb: "A new one.", Round: 1},
+			store.Draft{Headline: "Two", Blurb: "The second.", Round: 1, Kept: true},
+			store.Draft{Headline: "Three", Blurb: "The third.", Round: 1, Kept: true})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ResearchDrafted(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Polished(brief, "a", p); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := told(t, r, brief), "4:4:New, -1:5:Polished edited picked, -1:6:My third edited"; got != want {
+		t.Errorf("cards %s, want %s", got, want)
+	}
+}
+
+// A number a polish made up stays marked on Tim's card as he types on,
+// until he takes it out.
+func TestANumberAPolishMadeUpStaysMarkedAsYouType(t *testing.T) {
+	t.Parallel()
+	r, brief := fourDrafts(t)
+	marks := func() []string {
 		t.Helper()
 		st, err := r.Story(brief, "a")
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out []string
-		for _, c := range st.Cards {
-			w := fmt.Sprintf("%d:%d:%s", c.N, c.At, c.Headline)
-			if c.Edited {
-				w += " edited"
-			}
-			if c.Picked {
-				w += " picked"
-			}
-			out = append(out, w)
+		return st.Cards[1].Unstated
+	}
+	made := store.Draft{Headline: "Polished", Blurb: "Up from 400k.", Unstated: "400k"}
+	if err := r.Polished(brief, "a", stories.Polished{At: 1, His: his(t, r, brief, 1), Draft: made}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		blurb string
+		want  []string
+	}{{"Up from 400k.", []string{"400k"}}, {"It is up from 400k.", []string{"400k"}}, {"It is up.", []string{}}} {
+		if err := r.Edit(brief, "a", "Polished", c.blurb); err != nil {
+			t.Fatal(err)
 		}
-		return strings.Join(out, ", ")
-	}
-	if err := r.Pick(brief, "a", 1, 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Edit(brief, "a", "Mine", "The second draft, and a sentence of the first."); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.EditDone(brief, "a"); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Polished(brief, "a", 1); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := cards(), "2:2:Polished picked, -1:3:Mine edited"; got != want {
-		t.Fatalf("after the polish, cards %s, want %s", got, want)
-	}
-	if chosen(t, r, brief, "a") != "Polished" {
-		t.Errorf("the polish did not go into the brief")
-	}
-	all := acts(t, r)
-	// An act of its own, with no note: the note field holds Tim's words.
-	if last := all[len(all)-1]; last.Act != store.ActPolish || last.Note != "" {
-		t.Errorf("the polish logged %s %q, want a polish with no note", last.Act, last.Note)
-	}
-	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
-		t.Fatalf("undo %v %v", ok, err)
-	}
-	if got, want := cards(), "0:0:One, -1:1:Mine edited picked"; got != want {
-		t.Errorf("the polish undone, cards %s, want %s", got, want)
-	}
-	if chosen(t, r, brief, "a") != "Mine" {
-		t.Errorf("undone, the brief does not have his wording")
-	}
-	if ok, err := r.Redo(brief); !ok.Did() || err != nil {
-		t.Fatalf("redo %v %v", ok, err)
-	}
-	if got, want := cards(), "2:2:Polished picked, -1:3:Mine edited"; got != want {
-		t.Errorf("the polish redone, cards %s, want %s", got, want)
-	}
-}
-
-// A polish lands picked even when Tim picked a draft of the model's
-// while it ran: he asked for the polish, and Z takes it back to that
-// pick.
-func TestAPolishLandsPickedOverAPickMadeMeanwhile(t *testing.T) {
-	t.Parallel()
-	s := picked("a", "protocol")
-	one := 1
-	s.Drafts = []store.Draft{
-		{Headline: "One", Blurb: "The first draft."},
-		{Headline: "Two", Blurb: "The second draft."},
-		{Headline: "Polished", Blurb: "The first and the second, as one.", Round: 1, Asked: "polish"},
-		{Headline: "Two", Blurb: "The second draft.", Round: 1, Asked: "polish", Kept: true},
-	}
-	s.HandEdit, s.EditOf = &store.Draft{Headline: "Mine", Blurb: "The second draft. The first draft."}, &one
-	r, brief := briefOf(t, s)
-	// Picked while the polish ran.
-	if err := r.Pick(brief, "a", 0, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Polished(brief, "a", 1); err != nil {
-		t.Fatal(err)
-	}
-	if chosen(t, r, brief, "a") != "Polished" {
-		t.Errorf("the polish is not in the brief, %s is", chosen(t, r, brief, "a"))
-	}
-	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
-		t.Fatalf("undo %v %v", ok, err)
-	}
-	if chosen(t, r, brief, "a") != "One" {
-		t.Errorf("undone, the brief has %s, want the draft picked meanwhile", chosen(t, r, brief, "a"))
+		if got := marks(); !slices.Equal(got, c.want) {
+			t.Errorf("%q marks %q, want %q", c.blurb, got, c.want)
+		}
 	}
 }
 

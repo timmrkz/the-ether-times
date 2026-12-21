@@ -4,6 +4,7 @@
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
 import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, storyKey, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
+import type { Words } from "./polished";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -39,6 +40,10 @@ class TodayState {
   // drafted is how far each Draft running has come, from 0 to 1, by
   // story, see draftDone.
   drafted = $state<Record<string, number>>({});
+  // What the card polished read before, by story, so it shows what the
+  // polish changed, see lib/polished.ts, until Tim changes the card or
+  // leaves the story, see Drafts.svelte.
+  polished = $state<Record<string, Words>>({});
   // The stories Research was pressed for, the same way.
   pressed = $state<string[]>([]);
   // What the window heard of the research running, a story taken into
@@ -406,9 +411,9 @@ class TodayState {
   // moves up its list among those worked on the moment Draft is pressed,
   // told by the Go side before the drafts land, so the list as it stood
   // is kept from the press: J and K go on from its place, see stepTo.
-  // With polish it polishes Tim's own wording instead, on the same
-  // button and rule, see api.polish.
-  async redraft(id: string, asked: string, polish = false) {
+  // With polish it polishes the card picked instead, on the same button
+  // and rule, see api.polish, was the card as it read at the press.
+  async redraft(id: string, asked: string, polish = false, was: Words | null = null) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
@@ -416,6 +421,7 @@ class TodayState {
     try {
       await this.notes;
       const t = polish ? await api.polish(id) : await api.redraft(id, asked);
+      if (polish && was) this.polished = { ...this.polished, [id]: was };
       this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -426,6 +432,14 @@ class TodayState {
       delete done[id];
       this.drafted = done;
     }
+  }
+
+  // seen takes the marks of what a polish changed off story id.
+  seen(id: string) {
+    if (!this.polished[id]) return;
+    const left = { ...this.polished };
+    delete left[id];
+    this.polished = left;
   }
 
   // draftDone is how far the Draft of story has come, -1, the rule's

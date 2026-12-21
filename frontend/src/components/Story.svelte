@@ -276,7 +276,7 @@
       if (!stopping) asking = "draft";
       return;
     }
-    void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing);
+    void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing, polishing ? (drafts?.reads() ?? null) : null);
   }
   // Research reads further than the story's items, the questions the
   // note asks first, then drafts the story from what it found, as S does.

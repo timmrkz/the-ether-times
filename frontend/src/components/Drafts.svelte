@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, taken, without } from "../lib/brief";
+  import { before, polished, type Words } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
@@ -35,7 +36,9 @@
   // each draft has its own.
   //
   // A number of a model's draft that no source states is in red, on
-  // every card, picked or not, see lib/unstated.ts.
+  // every card, picked or not, see lib/unstated.ts. What a polish changed
+  // on its card is washed in blue until the card is changed or the story
+  // left, see lib/polished.ts.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
@@ -76,6 +79,7 @@
   let saved: Promise<unknown> = Promise.resolve();
   function changed() {
     grip = null;
+    today.seen(id);
     if (blurb) mark(blurb, tags.kept, out);
     if (pop?.tag) pop = null;
     listAtCaret();
@@ -144,6 +148,14 @@
   // E does.
   export function edit() {
     caretAtEnd(headline);
+  }
+
+  // reads is the picked card as it reads now, for Polish to show what it
+  // changed, null with no card picked.
+  export function reads(): Words | null {
+    const c = cards.find((c) => c.at === typed);
+    const b = blurbNow();
+    return c && b !== null ? { at: c.at, headline: headline?.textContent ?? c.headline, blurb: b } : null;
   }
 
   // A card not picked is picked by a click or by Enter and the space bar
@@ -393,7 +405,10 @@
       grip = null;
     };
     window.addEventListener("keydown", off, true);
-    return () => window.removeEventListener("keydown", off, true);
+    return () => {
+      window.removeEventListener("keydown", off, true);
+      today.seen(id);
+    };
   });
 
   // extend marks the words of the blurb from the caret to a press with
@@ -546,6 +561,7 @@
     await rewrite(c, b);
   }
   async function rewrite(c: DraftCard, b: string) {
+    today.seen(id);
     if (saving) clearTimeout(saving);
     saving = null;
     editing = null;
@@ -615,6 +631,7 @@
   function keep(b: string): boolean {
     const c = cards.find((c) => c.at === typed);
     if (!c) return false;
+    today.seen(id);
     const typing = document.activeElement === blurb;
     if (saving) clearTimeout(saving);
     saving = null;
@@ -704,6 +721,7 @@
 >
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
+    {@const was = before(c, today.polished[id])}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="card"
@@ -739,6 +757,7 @@
           bind:this={headline}
           use:text={c.headline}
           use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:polished={{ was: was?.headline ?? null, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
         ></span>
@@ -754,6 +773,7 @@
           use:text={c.blurb}
           use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           class:grab={!!grip && shift}
           class:grabbing={held?.own && held.moved}
           oninput={changed}
@@ -811,10 +831,15 @@
           {/key}
         {/if}
       {:else}
-        <span class="headline" use:unstated={{ numbers: c.unstated, text: c.headline }}>{c.headline}</span>
+        <span
+          class="headline"
+          use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:polished={{ was: was?.headline ?? null, text: c.headline }}>{c.headline}</span
+        >
         <span
           class="blurb"
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
               class="sentence"
