@@ -123,13 +123,15 @@ type cursor struct {
 	sources.Validators
 	Chains []string  `json:"chains,omitempty"`
 	Asked  time.Time `json:"asked,omitzero"`
+	// Listed is when the list of protocols was last read, see Relist.
+	Listed time.Time `json:"listed,omitzero"`
 }
 
 func parseCursor(s string) cursor {
 	c := cursor{Validators: sources.ParseValidators(s)}
 	var raw cursor
 	if s != "" && json.Unmarshal([]byte(s), &raw) == nil && len(raw.Chains) <= sources.MaxChains {
-		c.Chains, c.Asked = raw.Chains, raw.Asked
+		c.Chains, c.Asked, c.Listed = raw.Chains, raw.Asked, raw.Listed
 	}
 	return c
 }
@@ -166,6 +168,15 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		case len(cur.Chains) == 0:
 			return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("the app could not learn which chains run on Ethereum: %w", err)
 		}
+	}
+	if req.Source.Address == Listings {
+		// The list of every protocol is one answer of about 10 MB that
+		// cannot be asked in parts, so it is read once in Relist, not at
+		// every collection, see Relist.
+		if !cur.Listed.IsZero() && !cur.Listed.After(now) && now.Sub(cur.Listed) < Relist {
+			return sources.Result{Cursor: cur.String(), Unchanged: true}, nil
+		}
+		cur.Listed = now
 	}
 	call.Validators = cur.Validators
 	ans, err := sources.Fetch(ctx, r.Client, call)

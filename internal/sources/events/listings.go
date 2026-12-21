@@ -25,6 +25,15 @@ const (
 	protocolsAPI = "https://api.llama.fi/protocols"
 )
 
+// Relist is how long the reader waits before it reads the list of every
+// protocol again. The list is one answer of about 10 MB, about 2.5 MB
+// as it comes, which DefiLlama gives in no parts, so it cannot be read a
+// little at each collection, as the user asked of large reads on 19 and
+// 21 December 2026. Read once a day it costs one download a day, and a
+// protocol listed since is still in the window, which reaches Lag days
+// back.
+const Relist = 20 * time.Hour
+
 // Locked is the least a protocol listed anew must hold on Ethereum and
 // the chains on it, in dollars, to be news. DefiLlama lists about 50
 // protocols a week, nearly all of them with nothing in them yet: of the

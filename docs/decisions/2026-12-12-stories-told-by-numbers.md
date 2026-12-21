@@ -822,8 +822,10 @@ fell and grew.
 - What DefiLlama lists anew is not a number that moves but an event, so
   it is a list of events, `https://defillama.com/recent`, beside the
   hacks, in `internal/sources/events`, and the app adds it by itself. It
-  reads DefiLlama's list of every protocol, about 10 MB, at each Collect,
-  and keeps a protocol listed in the window, or up to 7 days before it,
+  reads DefiLlama's list of every protocol, about 10 MB, which comes in
+  no parts, so it is read once a day, not at each Collect, as the user
+  asked on 21 December, `Relist`. It keeps a protocol listed in the
+  window, or up to 7 days before it,
   that holds $10 million or more on Ethereum and the chains on it. Of 111
   protocols listed from 7 to 21 December 2026, two pass, Obex with $229
   million and Native's bridge with $12.5 million. A day of listing is

@@ -50,9 +50,11 @@ func TestAProtocolListedWithRealMoneyIsNews(t *testing.T) {
 	}
 }
 
-// An unchanged list of protocols costs nothing: the next read sends the
-// version it has, gets a 304 and gives nothing.
-func TestAnUnchangedListOfProtocolsGivesNothing(t *testing.T) {
+// The list of every protocol is read once a day, not at every
+// collection, as Tim asked on 21 December 2026 of large reads: a read
+// within Relist of the last asks nothing. The next sends the version it
+// has, and an unchanged list, a 304, gives nothing.
+func TestTheListOfProtocolsIsReadOnceADay(t *testing.T) {
 	l := serve(t)
 	src := listingsSource()
 	since := time.Date(2026, 12, 20, 13, 0, 0, 0, time.UTC)
@@ -62,12 +64,20 @@ func TestAnUnchangedListOfProtocolsGivesNothing(t *testing.T) {
 	}
 	l.took()
 	src.Cursor = first.Cursor
-	again, err := l.readAt(src, since, listedAt.Add(time.Hour))
+	soon, err := l.readAt(src, since, listedAt.Add(Relist-time.Minute))
+	if err != nil || !soon.Unchanged || len(soon.Items) != 0 {
+		t.Fatalf("a read within a day gave %+v, %v, want nothing, unchanged", soon, err)
+	}
+	if got := l.took(); len(got) != 0 {
+		t.Errorf("a read within a day asked %q, want nothing", got)
+	}
+	src.Cursor = soon.Cursor
+	again, err := l.readAt(src, since, listedAt.Add(Relist))
 	if err != nil || !again.Unchanged || len(again.Items) != 0 {
-		t.Fatalf("the second read gave %+v, %v, want nothing, unchanged", again, err)
+		t.Fatalf("the read a day later gave %+v, %v, want nothing, unchanged", again, err)
 	}
 	if got := l.took(); !slices.Equal(got, []string{"https://api.llama.fi/protocols"}) {
-		t.Errorf("the second read asked %q, want only the protocols", got)
+		t.Errorf("the read a day later asked %q, want only the protocols", got)
 	}
 }
 
