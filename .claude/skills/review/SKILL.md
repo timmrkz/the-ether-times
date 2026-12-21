@@ -140,6 +140,14 @@ Read the history before the diff.
   worth it, named in the work: what got worse, by how much, what it buys.
   Worse and silent is a must fix. Slower the user has not accepted is a
   question for the user.
+- **Big work at once is a finding where the work runs again,** see Work
+  that runs again in the maintenance skill: a first run far longer than
+  the next, a whole history, list or index read or built in one go, or
+  built again at every run, a part held to once a day where the product
+  runs more often, a part with no bound on what it reads or pays, or a
+  room set as a fixed number, which a cap on how much of an outside
+  answer is read is not. Whole at once passes only where the goal
+  needs it whole and the code says why.
 - **What cannot be measured is weighed:** more steps or more to learn for
   a person using the product or the next developer. A should fix when a
   simpler way exists, a question for the user when the gain may be worth
@@ -381,7 +389,8 @@ and nobody waits for them.
 5. The architecture section says which side owns each piece and whether
    it is there, then better, the same or worse. Worse is a must fix.
 6. The performance section says faster, slower or the same, and how it is
-   known. Slower without the user's yes is a finding.
+   known. Slower without the user's yes is a finding, and so is big work
+   done at once in a process that runs again.
 7. The security section says safer, the same or less safe, and what
    the change lets in or out, and a less safe is a must fix.
 8. Every assumption is checked, wrong or named as unchecked.

@@ -22,7 +22,7 @@ or another project, is still the review's to catch.
 | `review` | how a pull request is reviewed by an agent that did none of the work, and how a review is answered | [The review skill in this project](WORKFLOW.md#the-review-skill-in-this-project) |
 | `ci` | how CI stays fast, trustworthy and cheap: which jobs a change starts, caches, scarce runners, nightly runs, measuring CI | [The ci skill in this project](#the-ci-skill-in-this-project) |
 | `pull-requests` | how a change travels from the first line to the merge: sizing, opening early, the description, watching it, ready, the go to merge | [The pull-requests skill in this project](#the-pull-requests-skill-in-this-project) |
-| `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture | [The maintenance skill in this project](#the-maintenance-skill-in-this-project) |
+| `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture, big work a bit at each run | [The maintenance skill in this project](#the-maintenance-skill-in-this-project) |
 | `interface` | how an interface nobody can see is changed: a harness that renders it, what to measure, proving a fix rather than claiming it, and what a hand feels | [The interface skill in this project](INTERFACE.md#the-interface-skill-in-this-project) |
 | `security` | how the product, its build and its repository stay safe: a threat model, untrusted input, paths, programs, secrets, signing and updates, the supply chain, CI, agents on a public repository, tests that try the attack, and the security line of a review | [The security skill in this project](#the-security-skill-in-this-project) |
 
@@ -67,6 +67,8 @@ or the doc of its part.
 | a decision record | `docs/decisions/`, see its README |
 | a test that reads the docs | `internal/naming` |
 | the unused-code check without the tests | `make lint`, see [No code nothing calls](BUILD.md#no-code-nothing-calls) |
+| work that runs again, and the room of a run | Collect, which the user runs several times a day: `sources.Request.Room`, worked out by `rooms` in `internal/collect/collect.go` for the kinds that walk a site, and the exchanges' history filled within it, `venue.plan` in `internal/sources/data/fill.go` |
+| a circuit breaker on every run | each source's cut-off, `sources.Request.Most`, worked out from its own usual count in `internal/collect/usual.go` once its health holds enough collections, the kind `data` aside, and the month's budget of each paid API |
 
 ## The pull-requests skill in this project
 
