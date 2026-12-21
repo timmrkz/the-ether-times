@@ -166,6 +166,26 @@ type Draft struct {
 	Unstated string `json:"unstated,omitempty"`
 }
 
+// MarksOn is the numbers of the drafts of round no source states, see
+// Draft's Unstated, that text still says, each once, one a line: what
+// stays marked on Tim's words typed into a draft, or sentences he
+// dragged in from others, and on a polish of them, so a number he has
+// not taken out stays marked whichever card it came from.
+func (s Story) MarksOn(text string, round int) string {
+	var out []string
+	for _, d := range s.Drafts {
+		if d.Round != round || d.Unstated == "" {
+			continue
+		}
+		for _, n := range strings.Split(d.Unstated, "\n") {
+			if n != "" && strings.Contains(text, n) && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // Story is the items about the same news, with what the model and Tim
 // made of it. Batch 2 fills them in.
 type Story struct {

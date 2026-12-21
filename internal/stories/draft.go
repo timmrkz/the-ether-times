@@ -1005,7 +1005,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		return 0, unread, r, context.Cause(ctx)
 	}
 	if at >= 0 {
-		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true})
+		// With its marks, so Tim's card keeps the numbers no source
+		// states marked after R, issue 363.
+		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true, Unstated: under.Unstated})
 	}
 	if len(unread) > 0 {
 		said := make([]string, len(unread))

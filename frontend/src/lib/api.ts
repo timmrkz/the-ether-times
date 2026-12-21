@@ -454,6 +454,9 @@ export const api = {
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  // polish makes Tim's own wording picked read as one piece, see
+  // stories.Polish.
+  polish: (id: string) => call<Today>("Polish", id),
   // research reads further than a story's items, then drafts it from
   // what it found, minutes on the Mac, see EtherTimes.Research.
   research: (id: string) => call<Today>("Research", id),
@@ -1156,6 +1159,9 @@ export interface StoryView extends StoryRow {
   items: StoryItem[];
   // Its drafts as cards, Tim's own wording first.
   cards: DraftCard[];
+  // Draft polishes Tim's own card, which holds a sentence of another
+  // draft, rather than writing new drafts, so its button says Polish.
+  polishes: boolean;
   // The checks of a story in the brief that failed or have not run yet.
   checks: Finding[];
   // The links of the note that could not be read for the drafts shown,

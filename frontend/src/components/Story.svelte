@@ -12,6 +12,7 @@
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Note from "./Note.svelte";
+  import Pick from "./Pick.svelte";
   import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
 
@@ -62,6 +63,21 @@
   const story = $derived(today.story?.id === id ? today.story : null);
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
+  // Draft is a split button on every story, as Tim asked on 21
+  // December 2026: with his own wording picked it shows Polish first, as
+  // he chose on 20 December 2026, on any other card Draft, and its arrow
+  // picks the other, see stories.Polish. What the arrow picked holds for
+  // the story while the app runs, as the merge button on GitHub keeps
+  // it, as long as the card picked is of the same kind: his own wording
+  // picked again shows Polish first again.
+  const polishes = $derived(!!story?.polishes);
+  let aims = $state<Record<string, string>>({});
+  const aim = $derived(aims[`${id}:${polishes}`] ?? (polishes ? "polish" : "draft"));
+  const polishing = $derived(aim === "polish");
+  const draftAims = [
+    { value: "polish", label: "Polish", detail: "the card picked, as one piece" },
+    { value: "draft", label: "Draft", detail: "new drafts from the research" },
+  ];
   const redrafting = $derived(today.redrafting.includes(id));
   const researching = $derived(today.researching.includes(id));
   // Tim stopped its Research or Draft, which has not ended yet.
@@ -260,7 +276,7 @@
       if (!stopping) asking = "draft";
       return;
     }
-    void today.redraft(id, note?.words() ?? "");
+    void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing);
   }
   // Research reads further than the story's items, the questions the
   // note asks first, then drafts the story from what it found, as S does.
@@ -355,12 +371,22 @@
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
-    <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
-      ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
-        on={redrafting}
-        fraction={today.draftDone(id)}
-      /></button
-    >
+    <span class="split">
+      <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
+        ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft"}</span></button
+      >
+      <Pick
+        value={aim}
+        options={draftAims}
+        onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
+        label="What Draft does"
+        face="icon"
+        icon="more"
+        split
+        disabled={redrafting || researching || stopping || empty}
+      />
+      <Rule on={redrafting} fraction={today.draftDone(id)} />
+    </span>
     <button
       class="done"
       class:on={row.accepted}
@@ -572,14 +598,17 @@
      for Queue, for later, as Mail's Remind Me has it, eject for Reject,
      the bin for Remove, a pencil for Draft and the check for Done. The
      line is where the longest words of every act no longer fit, Remove,
-     Researching and Drafting at once, with the cross and the room round
-     them, about 488 px, so the head never changes while work runs, see
-     the walk of Today. No button gives up its width to the others. */
-  .head > button {
+     Researching and Polishing with Draft's arrow at once, with the cross
+     and the room round them, about 521 px, so the head never changes
+     while work runs, see the walk of Today. Draft's arrow stays an arrow
+     at every width. No button gives up its width to the others. */
+  .head > button,
+  .head > .split {
     flex: none;
   }
 
-  .head > button:not(.close) {
+  .head > button:not(.close),
+  .head > .split > button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -587,6 +616,7 @@
   }
 
   .head > button:not(.done, .close) > :global(svg),
+  .head > .split > button > :global(svg),
   .head > button > .place {
     display: none;
   }
@@ -603,13 +633,15 @@
     font-size: var(--size-s);
   }
 
-  @container pane (width < 490px) {
-    .head > button:not(.close) {
+  @container pane (width < 524px) {
+    .head > button:not(.close),
+    .head > .split > button {
       width: var(--control-h);
       padding: 0;
     }
 
     .head > button:not(.done, .close) > :global(svg),
+    .head > .split > button > :global(svg),
     .head > button > .place {
       display: block;
     }
