@@ -53,7 +53,7 @@ func (f *Finder) Searches() (Listed, error) {
 	}
 	stories := kept(briefs, now)
 	in := f.read(sent)
-	_, ask := f.plan(briefs, in, now)
+	_, ask := f.plan(briefs, in, now, MaxOrigins)
 	said := gapsSaid(stories)
 	for _, k := range stories {
 		if k.first.ID != "" {

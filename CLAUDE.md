@@ -498,7 +498,8 @@ messages, pull request text, code comments and chat replies.
   because what it did stays and can be carried on.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
-  drafting in the background. Opening the app starts
+  drafting in the background, and a few searches for new sources.
+  Opening the app starts
   nothing, so a restart or an update costs nothing and runs nothing the
   user did not ask for, and every collection in the log is one they
   started, as they asked on 11 December 2026. The one exception is

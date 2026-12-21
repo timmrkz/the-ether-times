@@ -1,7 +1,8 @@
 // How Find sources says itself on Suggested: its button, the line beside
 // it and what is behind the info mark at the line's end, from the one
 // state the Go side tells, see finding.go.
-// It runs only when pressed, as Tim asked on 12 December 2026.
+// It runs when pressed, and a smaller batch by itself after each
+// Collect, as Tim chose on 21 December 2026.
 
 import type { SourceFinding } from "./api";
 import { clock } from "./collecting";
@@ -55,7 +56,11 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // The last run is kept over a restart, so one from another day says
   // its day rather than a time that reads as today.
   const at = new Date(last.at);
-  const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  // A run the app started after a collection says so, since nobody
+  // pressed Find sources for it.
+  const when =
+    (last.after ? "after Collect " : "") +
+    (at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
   // What it cost is the app's count against the price list, said only
   // when it cost something, and Exa not asked is said with why.
   // A way in that failed is said too, with its reason behind the info
@@ -64,7 +69,13 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + failed;
   const fails = last.failed?.join(" and ") ?? "";
   const why =
-    (last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "") +
+    (last.unasked === "no key"
+      ? "Exa was not asked: no Exa key is saved in Settings. "
+      : last.unasked === "spent"
+        ? "Exa was not asked: this month's Exa budget is spent. "
+        : last.unasked === "today"
+          ? "Exa was not asked: today's share of the Exa budget is spent. "
+          : "") +
     (failed ? `${fails.charAt(0).toUpperCase()}${fails.slice(1)} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
   // A run with no language model there asked nothing, since every site
   // is read by the model before it is suggested, and says why.
@@ -114,7 +125,9 @@ function fraction(f: SourceFinding): number {
 // before the Go side answers, so the press shows in the frame it lands in.
 export function pressed(f: SourceFinding | null, press: FindView["press"]): SourceFinding | null {
   if (press === "stop" && f?.running) return { ...f, stopping: true };
-  if (press === "find" && !f?.running) return { running: true, stopping: false, step: "", done: 0, total: 0, last: f?.last ?? null };
+  // Continue after a batch stopped by hand carries on the batch, so the
+  // press shows as one, see findShows.
+  if (press === "find" && !f?.running) return { running: true, stopping: false, after: !!(f?.last?.stopped && f.last.after), step: "", done: 0, total: 0, last: f?.last ?? null };
   return f;
 }
 
@@ -123,4 +136,13 @@ export function pressed(f: SourceFinding | null, press: FindView["press"]): Sour
 export function ended(before: SourceFinding | null, after: SourceFinding): string {
   if (!before?.running || after.running || !after.last?.error) return "";
   return after.last.error;
+}
+
+// Whether Find sources shows on Sources as its own work: the sidebar's
+// pulse and the line under the bar. A batch the app started after a
+// Collect is the Collect's work, so Sources neither pulses for it nor
+// hides how the collection went behind it, as Tim asked on 17 December
+// 2026 that only Today pulses for a Collect.
+export function findShows(f: SourceFinding | null): boolean {
+  return !!f?.running && !f.after;
 }

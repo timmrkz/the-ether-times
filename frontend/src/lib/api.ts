@@ -850,6 +850,9 @@ export interface SourceFinding {
   running: boolean;
   // Asked to stop and not stopped yet.
   stopping: boolean;
+  // Started by the app after a collection, which Sources does not pulse
+  // for.
+  after?: boolean;
   // What the run is doing, with done of total done in it, 0 of 0 while
   // that is not known yet.
   step: "" | "trail" | "exa" | "sites" | "read";
@@ -869,11 +872,13 @@ export interface SourceFindingEnd {
   searched?: number;
   // No language model was there, so it asked nothing.
   unjudged?: boolean;
+  // Started by the app after a collection, a few searches only.
+  after?: boolean;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
   // Why Exa was not asked where the stories started, absent when it was
   // or there was nothing to ask.
-  unasked?: "no key" | "spent";
+  unasked?: "no key" | "spent" | "today";
   // The ways in whose asking failed, Exa or GitHub, and the first
   // reason. What failed is asked again by the next run.
   failed?: string[];

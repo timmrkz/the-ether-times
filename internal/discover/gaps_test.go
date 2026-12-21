@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,5 +165,105 @@ func TestTheFieldAsksTheMakersWithOpenQuestionsFirst(t *testing.T) {
 	b.story.Research = &store.Research{Maker: "Aave", Questions: []store.Question{{ID: 1, Text: "?", State: store.QuestionAnswered, Own: true}}}
 	if got := gapMakers([]keptStory{a, b}); len(got) != 1 || !got["lido"] {
 		t.Errorf("makers with gaps %v, want Lido alone", got)
+	}
+}
+
+// The batch Find runs after a collection asks Exa at most AfterSearches
+// searches, the questions research could not answer first and the
+// user's own searches after them, and its end says the app started it.
+func TestTheRunAfterACollectionAsksAFewSearchesGapsFirst(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
+	f.Model = func() stories.Model { return m.ask }
+	const share = "What share of blobs do rollups post?"
+	shareQ := store.Question{ID: 1, Text: share, State: store.QuestionUnfound, Own: true}
+	briefs, err := st.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == "sy0" {
+				b.Stories[i].Research = &store.Research{Questions: []store.Question{shareQ}}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mine = "Restaking slashing on mainnet"
+	err = st.Update(func(d *store.Data) error {
+		d.Searches = append(d.Searches, &store.Search{Key: "yours 1", Words: mine, Way: store.SearchYours})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The batch asks the model in the app's line, a question a turn.
+	var took, gave atomic.Int32
+	f.Behind = func(context.Context) (func(), error) {
+		took.Add(1)
+		return func() { gave.Add(1) }, nil
+	}
+	res, err := f.AfterCollect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took.Load() == 0 || took.Load() != gave.Load() {
+		t.Errorf("the batch took the line %d times and handed it on %d, want every question in it", took.Load(), gave.Load())
+	}
+	turns := took.Load()
+	if len(e.asked) != AfterSearches || e.asked[0] != share || e.asked[1] != mine {
+		t.Fatalf("Exa was asked %q, want %d searches, the gap first and your search next", e.asked, AfterSearches)
+	}
+	if res.End == nil || !res.End.After || res.End.Searched != AfterSearches {
+		t.Errorf("the run ended as %+v, want it said as after a collection with %d searches", res.End, AfterSearches)
+	}
+	// A press of Find sources asks the rest, up to MaxOrigins, and its
+	// end is the user's.
+	asked := len(e.asked)
+	res, err = f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.End == nil || res.End.After {
+		t.Errorf("the press ended as %+v, want it the user's", res.End)
+	}
+	if took.Load() != turns {
+		t.Errorf("the press waited in the app's line %d times, want never", took.Load()-turns)
+	}
+	if slices.ContainsFunc(e.asked[asked:], func(w string) bool { return w == share || w == mine }) {
+		t.Errorf("the press asked %q again", e.asked[asked:])
+	}
+}
+
+// The batch after a collection spends no more than the day's share of
+// the Exa month, as a collection's reads, and says that held it, while
+// a press may spend the month.
+func TestTheRunAfterACollectionKeepsToTheDaysShare(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	// One cent left of the month, paid earlier in it, is spread over the
+	// 22 days left of December: less than one search a day.
+	f, st, _ := started(t, e, "1")
+	err := st.Update(func(d *store.Data) error { return d.Paid(store.PaidExa, 990_000, 0, now.Add(-5*24*time.Hour)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.AfterCollect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != 0 || res.End == nil || res.End.Unasked != store.SearchToday {
+		t.Fatalf("the batch asked %q and ended as %+v, want nothing asked and today's share said", e.asked, res.End)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) == 0 {
+		t.Error("the press asked nothing, want it to spend the month")
 	}
 }

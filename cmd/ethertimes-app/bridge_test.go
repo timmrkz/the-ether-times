@@ -402,6 +402,9 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// with no model a run asks nothing.
 	finder.Model = func() stories.Model { return s.editor().Model }
 	s.finding.finder = finder
+	// And its batch after each Collect, as the app runs it.
+	s.finding.batch = finder.AfterCollect
+	s.collecting.find = s.finding.after
 	s.searches = finder.Searches
 	s.collecting.ager = finder
 	// Two drafts a story, as many as the stand-in model writes, so a
