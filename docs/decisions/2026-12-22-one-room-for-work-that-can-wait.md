@@ -142,8 +142,10 @@ store      Collection.Filled    in each source's health
   hours takes about twice as many Collects. What a data story needs now
   is asked first, as before.
 - Health kept before this change does not say what was filled, so the
-  usual times come down over the first two or three Collects.
-- **It would be wrong** if Collect stayed at 20 s after three Collects,
+  usual times come down over the first Collects. Played forward on the
+  health of the report of 21 December, 16.4 s a Collect stays 16.4 s with
+  the rule before and is 9.0 s from the fourth on with this one.
+- **It would be wrong** if Collect stayed at 20 s after five Collects,
   or if a source's `filled_ms` in the log were 0 for days while its
   history is not whole. Then what it has to do is what is long, and how
   much a data source may read is where to look.
