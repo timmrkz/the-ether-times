@@ -309,25 +309,23 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 		facts := make([]store.Fact, 0, len(note.Facts))
 		for _, f := range note.Facts {
 			// A fact is the whole sentence its quote stands in, so it
-			// keeps what it is about, issue 397. Two quotes of one
-			// sentence are one fact.
+			// keeps what it is about, issue 397. A second quote of one
+			// sentence is the same fact, and answers no second question.
 			quote, ok := sentenceOf(page.Text, f.Quote)
 			if !ok {
 				continue
 			}
-			at := slices.IndexFunc(facts, func(o store.Fact) bool { return o.Quote == quote })
-			if at < 0 {
-				facts = append(facts, store.Fact{ID: st.nextID(), Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
-				at = len(facts) - 1
+			if slices.ContainsFunc(facts, func(o store.Fact) bool { return o.Quote == quote }) {
+				continue
 			}
+			id := st.nextID()
+			facts = append(facts, store.Fact{ID: id, Quote: quote, Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
 			// A fact answers one question, the first it names that it is
 			// about: one tied to every question would close them all at
 			// once.
 			for _, q := range f.Answers {
-				if qq := st.question(q); qq != nil && st.about(facts[at], qq.Subject) {
-					if !slices.Contains(answers[q], facts[at].ID) {
-						answers[q] = append(answers[q], facts[at].ID)
-					}
+				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], qq.Subject) {
+					answers[q] = append(answers[q], id)
 					break
 				}
 			}

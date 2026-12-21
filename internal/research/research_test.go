@@ -323,6 +323,17 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 	}
 }
 
+// quoted says text holds quote, word for word, ignoring case and
+// punctuation, and that it is at least 3 words: the tests' own check
+// that a fact kept is on its page, read apart from sentenceOf.
+func quoted(text, quote string) bool {
+	q := stories.Words(quote)
+	if len(q) < 3 {
+		return false
+	}
+	return strings.Contains(" "+strings.Join(stories.Words(text), " ")+" ", " "+strings.Join(q, " ")+" ")
+}
+
 // A fact is the whole sentence its quote stands in, so it keeps what it
 // is about. On Tim's Mac research kept "which Sepolia and Hoodi have and
 // mainnet gets on 26 January 2027" of the Rattle client's page, and its
@@ -341,8 +352,13 @@ func TestAFactIsTheWholeSentenceOfItsQuote(t *testing.T) {
 		{"Devnet 3 starts. It runs nine EIPs. Testing ends\nin May.", "starts it runs nine", "Devnet 3 starts. It runs nine EIPs."},
 		{"Testing ends\nin May with all of the clients.", "with all of the clients", "in May with all of the clients."},
 		{"Docs | Blog • Aave v4 goes live on mainnet today. Read more", "goes live on mainnet", "Aave v4 goes live on mainnet today."},
-		// A sentence too long is kept from its start to the quote's end,
-		// and none is kept when that too is too long.
+		// A list folded into one line: its number is no date, and a
+		// heading before a capital is not taken in.
+		{"Kaspersky detailed the kit, discovered in early December 2 Six crypto services were targeted: Coinbase and others. 3 More", "Six crypto services were targeted", "Six crypto services were targeted: Coinbase and others."},
+		{"ICE takes USDC as margin from Dec. 21, 2026, subject to haircuts.", "21, 2026, subject to haircuts", "ICE takes USDC as margin from Dec. 21, 2026, subject to haircuts."},
+		{`He said "it ships on Monday." The next one waits.`, "it ships on Monday", `He said "it ships on Monday."`},
+		// A sentence's start farther back than backMost words is not
+		// known, and its end farther on than onMost words is left.
 		{"Aave v4 goes live on mainnet today, " + long + ".", "goes live on mainnet", "Aave v4 goes live on mainnet"},
 		{long + "Aave v4 goes live on mainnet today.", "goes live on mainnet", ""},
 		{rattle, "mainnet gets on 27 January", ""},
@@ -351,6 +367,33 @@ func TestAFactIsTheWholeSentenceOfItsQuote(t *testing.T) {
 		got, ok := sentenceOf(c.text, c.quote)
 		if got != c.want || ok != (c.want != "") {
 			t.Errorf("sentenceOf(%q) = %q, %v, want %q", c.quote, got, ok, c.want)
+		}
+	}
+}
+
+// Two quotes of one sentence are one fact, which answers one question,
+// as every fact does.
+func TestTwoQuotesOfOneSentenceAreOneFact(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "Page: https://news.example/devnet") {
+			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]},` +
+				`{"quote":"with every change of the fork","answers":[2]}],"links":[],"note":"a news post"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?", "What changes?"}, Now: func() time.Time { return day }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Facts) != 1 {
+		t.Fatalf("facts %+v, want the one sentence once", res.Facts)
+	}
+	for _, q := range res.Questions {
+		if q.Text == "What changes?" && len(q.Answer) != 0 {
+			t.Errorf("the second quote of the sentence answered %q too", q.Text)
 		}
 	}
 }

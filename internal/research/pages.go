@@ -191,32 +191,33 @@ func fingerprint(text string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// quoted says the page's text holds quote, word for word, ignoring case
-// and punctuation, and that it is at least 3 words: a fact whose quote
-// the page lacks was made up.
-func quoted(text, quote string) bool {
-	q := stories.Words(quote)
-	if len(q) < 3 {
-		return false
-	}
-	return strings.Contains(" "+strings.Join(stories.Words(text), " ")+" ", " "+strings.Join(q, " ")+" ")
-}
-
 // sentenceMost is the longest a fact may be, in letters, once its quote
-// is widened to its whole sentence, see sentenceOf.
-const sentenceMost = 400
+// is widened to its sentence, see sentenceOf, and backMost and onMost
+// how many words it is widened by at most, back to where its sentence
+// starts and on to where it ends.
+const (
+	sentenceMost = 400
+	backMost     = 40
+	onMost       = 20
+)
 
-// sentenceOf is the whole sentence of text that holds quote, in the
-// page's own words, and whether the page holds quote at all. The model
-// copies a clause, and a clause can lose what it is about: "which
-// Sepolia and Hoodi have and mainnet gets on 26 January 2027" kept of
-// "every fork from Frontier to Amsterdam, which ...", and the drafts
-// said the client reaches mainnet then, report of 21 December 2026,
-// issue 397. A quote that runs over a sentence's end keeps every
-// sentence it touches. A sentence longer than sentenceMost is kept from
-// its start to the quote's end, where the subject usually stands, and
-// a fact still longer is none: a fact missing is better than a fact
-// wrong, as Tim said on 20 December 2026.
+// sentenceOf is the sentence of text that holds quote, in the page's own
+// words, and whether the page holds quote at all. The model copies a
+// clause, and a clause can lose what it is about: "which Sepolia and
+// Hoodi have and mainnet gets on 26 January 2027" kept of "every fork
+// from Frontier to Amsterdam, which ...", and the drafts said the client
+// reaches mainnet then, report of 21 December 2026, issue 397.
+//
+// A page's text comes with its line breaks folded into spaces, so a
+// heading, a menu or a list's number runs into the sentence after it
+// with no full stop between. So a quote that starts with a capital is
+// taken to start its sentence, and only one that starts within one, on
+// a small letter or a digit, is widened back to the sentence's start,
+// and no further than backMost words: farther than that, the start is
+// not known, and the fact is none, since a fact missing is better than
+// a fact wrong, as Tim said on 20 December 2026. The quote is widened on
+// to its sentence's end when that is at most onMost words away, and a
+// fact longer than sentenceMost is none.
 func sentenceOf(text, quote string) (string, bool) {
 	q := spans(quote)
 	if len(q) < 3 {
@@ -233,20 +234,54 @@ func sentenceOf(text, quote string) (string, bool) {
 		return "", false
 	}
 	from, to := words[at].from, words[at+len(q)-1].to
-	for from > 0 && !sentenceEnds(text, from) {
-		from--
+	if within(text, from) {
+		for from > 0 && !sentenceEnds(text, from, true) {
+			from--
+		}
+		if wordsIn(words[:at], from, len(text)) > backMost {
+			return "", false
+		}
 	}
 	end := to
-	for end < len(text) && !sentenceEnds(text, end) {
+	for end < len(text) && !sentenceEnds(text, end, false) {
 		end++
 	}
-	if out := oneLine(text[from:end], sentenceMost+1); utf8.RuneCountInString(out) <= sentenceMost {
-		return out, true
+	if wordsIn(words[at+len(q):], 0, end) > onMost {
+		end = to
 	}
-	if out := oneLine(text[from:to], sentenceMost+1); utf8.RuneCountInString(out) <= sentenceMost {
-		return out, true
+	out := oneLine(strings.TrimRightFunc(text[from:end], func(r rune) bool { return unicode.IsSpace(r) || r == '·' || r == '•' || r == '|' }), sentenceMost+1)
+	if utf8.RuneCountInString(out) > sentenceMost {
+		return "", false
 	}
-	return "", false
+	return out, true
+}
+
+// within says the quote starting at i of text starts within a sentence,
+// not at its start: on a small letter or a digit, or on a capital right
+// after a small letter or a mark that goes on, a comma, a colon, a
+// bracket or a dash: "Amsterdam, which Sepolia and Hoodi have". A
+// capital after a number or a word with a capital is taken to start a
+// sentence, as a heading or a list's number runs into it.
+func within(text string, i int) bool {
+	if first, _ := utf8.DecodeRuneInString(text[i:]); !unicode.IsUpper(first) {
+		return true
+	}
+	if sentenceEnds(text, i, true) {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(strings.TrimRightFunc(text[:i], unicode.IsSpace))
+	return unicode.IsLower(r) || strings.ContainsRune(",;:(–—-.", r)
+}
+
+// wordsIn is how many of words stand within text[from:to].
+func wordsIn(words []span, from, to int) int {
+	n := 0
+	for _, w := range words {
+		if w.from >= from && w.to <= to {
+			n++
+		}
+	}
+	return n
 }
 
 // span is one word of a text, in lower case, and where it stands: the
@@ -280,8 +315,11 @@ func spans(s string) []span {
 // at i: after a full stop, a question or an exclamation mark that a
 // space and no small letter follow, and not after a single letter or a
 // short title, U.S. or Dr., after a line's end, and after a mark that
-// lists, a dot in the middle or a bullet, as a page's menu has.
-func sentenceEnds(text string, i int) bool {
+// lists, a dot in the middle or a bullet, as a page's menu has. With
+// lists, a list's number standing alone before a capital ends one too,
+// see listNumber, which is only asked going back to a sentence's start:
+// going on, "on 26 January" would end at 26.
+func sentenceEnds(text string, i int, lists bool) bool {
 	r, n := utf8.DecodeLastRuneInString(text[:i])
 	switch {
 	case n == 0:
@@ -292,6 +330,15 @@ func sentenceEnds(text string, i int) bool {
 		return false
 	}
 	before := strings.TrimRightFunc(text[:i], unicode.IsSpace)
+	if lists && listNumber(before) {
+		next := text[i:]
+		if r, _ := utf8.DecodeRuneInString(next); unicode.IsUpper(r) && !month(next) {
+			return true
+		}
+	}
+	// A quote or a bracket closed after the mark ends the sentence too:
+	// it ships." The next one.
+	before = strings.TrimRight(before, "\"”’')]")
 	mark, _ := utf8.DecodeLastRuneInString(before)
 	if mark != '.' && mark != '!' && mark != '?' {
 		return false
@@ -310,8 +357,31 @@ func sentenceEnds(text string, i int) bool {
 	return true
 }
 
-// titles are the short words a full stop follows inside a sentence.
-var titles = []string{"mr", "mrs", "ms", "dr", "st", "jr", "sr", "inc", "ltd", "co", "corp", "vs", "no", "approx", "e.g", "i.e", "etc", "u.s", "u.k"}
+// listNumber says before ends in a list's number standing alone, 2, 3.
+// or 4), as a numbered list folded into one line shows it: "December 2
+// Six crypto services" is item 2 of a list, not a date.
+func listNumber(before string) bool {
+	trimmed := strings.TrimRight(before, ".)")
+	start := strings.LastIndexFunc(trimmed, func(r rune) bool { return !unicode.IsDigit(r) })
+	n := len(trimmed) - start - 1
+	return n >= 1 && n <= 2 && (start < 0 || unicode.IsSpace(rune(trimmed[start])))
+}
+
+// month says s starts with the name of a month, as a day's number
+// stands before it: 26 January.
+func month(s string) bool {
+	for _, m := range []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"} {
+		if strings.HasPrefix(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// titles are the short words a full stop follows inside a sentence, the
+// months too, Dec. 26.
+var titles = []string{"mr", "mrs", "ms", "dr", "st", "jr", "sr", "inc", "ltd", "co", "corp", "vs", "no", "approx", "e.g", "i.e", "etc", "u.s", "u.k",
+	"jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"}
 
 // alike says two questions share most of their words: their words in
 // common are at least 60 % of the words of either, the shorter one.
