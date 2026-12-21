@@ -52,31 +52,35 @@ var shareRules = rules{rises: true}
 // blobs posted, the ETH their fees burned, and how much of the blob
 // space Ethereum aims for they used, every place on every walk, as the
 // user asked on 21 December 2026, since blobs are a measure of what
-// Ethereum is asked to do. growthepie's blobs and fees of Ethereum are
-// left to it, see growthepieByBlobscan.
+// Ethereum is asked to do. Its places are named as growthepie names
+// those of Ethereum's blobs, kind and subject, so the week growthepie
+// shows too is one story with the numbers of both, which confirm each
+// other, as the user asked on 21 December 2026, see stories.keys.
 var blobscan = site{
 	Address: "https://blobscan.com",
 	Name:    "Blobscan",
 	Section: "protocol",
 	kinds: map[string]kind{
-		"blobs": blobscanChart("totalBlobs", 1, Count, Sum, 0,
+		"da_blob_count": blobscanChart("totalBlobs", 1, Count, Sum, 0,
 			"Weekly blobs posted to Ethereum"),
 		// The fee of a blob is burned whole. It was 0.45 to 11.45 ETH a
 		// week from 8 November to 17 December 2026, and over 90 ETH on a
 		// few days of 2024 and 2025, while blobs filled their target.
-		"burned": blobscanRead(burnRules, "totalBlobBaseFee", 1e-18, ETH, Sum, 1,
+		"da_fees_paid": blobscanRead(burnRules, "totalBlobBaseFee", 1e-18, ETH, Sum, 1,
 			"Weekly ETH burned by blob fees"),
 		// The share of the target the blobs of a day filled: the fee of a
 		// blob rises while blocks hold more than the target, so a week
 		// over 100 % is a week blob space is in demand.
-		"target": blobscanRead(shareRules, "blobSpaceTargetUtilization", 100, Percent, Mean, 1,
+		"da_target_used": blobscanRead(shareRules, "blobSpaceTargetUtilization", 100, Percent, Mean, 1,
 			"Share of the blob target used, weekly average"),
 	},
 	fixed: []store.Place{
-		{Kind: "blobs", Name: "Blobs posted to Ethereum"},
-		{Kind: "burned", Name: "ETH burned by blob fees"},
-		{Kind: "target", Name: "Share of the blob target used"},
+		{Kind: "da_blob_count", Subject: blobscanLayer, Name: "Blobs posted to Ethereum"},
+		{Kind: "da_fees_paid", Subject: blobscanLayer, Name: "ETH burned by blob fees"},
+		{Kind: "da_target_used", Subject: blobscanLayer, Name: "Share of the blob target used"},
 	},
+	// 1: its places named as growthepie names Ethereum's blobs.
+	version: 1,
 	unread: []string{
 		"Blobs by rollup",
 		"Blob fees in dollars",
@@ -86,6 +90,10 @@ var blobscan = site{
 		"Blob gas price",
 	},
 }
+
+// blobscanLayer is the subject of Blobscan's places, growthepie's key of
+// Ethereum's blobs as a layer of data availability.
+const blobscanLayer = "da_ethereum_blobs"
 
 // blobscanMost is the most days an answer may hold: blobs began on 13
 // March 2024, so a hundred years of days is a broken answer.

@@ -191,7 +191,7 @@ func TestAWalkBringsNoMoveItsRulesWouldNotMeasure(t *testing.T) {
 	for _, tc := range []struct {
 		kind  string
 		moved bool
-	}{{"blobs", true}, {"burned", false}, {"target", false}} {
+	}{{"da_blob_count", true}, {"da_fees_paid", false}, {"da_target_used", false}} {
 		_, mv, err := blobscan.visit(fetch, store.Place{Kind: tc.kind}, now, now)
 		if err != nil {
 			t.Fatal(err)

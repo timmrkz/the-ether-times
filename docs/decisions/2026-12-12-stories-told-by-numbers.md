@@ -842,9 +842,17 @@ fell and grew.
   a week, and the share of the target used as a week's average, are
   visited on every walk and read that answer once. A finding links its
   statistics page.
-- growthepie's blobs and fees of Ethereum are left to Blobscan, so the
-  same week is never two stories, `growthepieByBlobscan`. Its data, its
-  fees per MB and its chains posting stay.
+- growthepie reads Ethereum's blobs and their fees too, a week at a
+  time, and both sites stay, as the user asked the same day: two sources
+  saying the same number confirm it, and a model drafting the story has
+  two to hold it to. Blobscan's places are named as growthepie's are,
+  `da_blob_count` and `da_fees_paid` on `da_ethereum_blobs`, and a
+  finding of a place of data availability joins the same place on any
+  site, the key `measure:` in `internal/stories`, so the same week is
+  one story with both numbers in it, the way a price joins on every
+  exchange. A place of any other kind stays its own site's. For a few
+  hours growthepie's two places were left to Blobscan instead, which
+  growthepie's version 4 undoes.
 - A kind of place may be read by rules of its own, `kind.rules`, and
   a walk brings no move of the week its rules would not measure. The
   ETH burned sat near a billionth of an ETH for months, so any week
@@ -865,4 +873,7 @@ fell and grew.
 - Blobscan serves the blobs of each rollup by the day for 180 days at
   most, too short for the rules of a chart, and the days of six rollups
   end weeks before 20 December 2026 with no word of why, which a list
-  would tell as a rollup that stopped. They are named unread for now.
+  would tell as a rollup that stopped. growthepie shows two of them,
+  Soneium and Taiko, still posting on 20 December 2026, so the gap is
+  Blobscan's. A list of rollups by blobs would read both sites, each
+  filling the other's gaps. They are named unread for now.
