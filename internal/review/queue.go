@@ -120,11 +120,11 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 func (r *Review) autoTakeIn(brief, id string, at int) error {
 	act := store.ActAutoTakeIn
 	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		s.State = store.StateBrief
 		at = min(stories.Under(b, b.Order, stories.Done)+at, len(b.Order))
 		b.Order = slices.Insert(b.Order, at, id)
-		return before, mark{State: ptr(s.State), At: ptr(at)}, nil
+		return before, stand(b, s), nil
 	})
 }
 
@@ -132,9 +132,9 @@ func (r *Review) autoTakeIn(brief, id string, at int) error {
 // Called with r.mu held.
 func (r *Review) autoMove(brief, id, act, state string) error {
 	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		s.State = state
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
 }
 

@@ -693,18 +693,17 @@ messages, pull request text, code comments and chat replies.
   is on them, and with Kit off Publish marks the brief sent. With no
   place that emails switched on, Publish posts the brief now on the
   social networks alone, as the user chose on 19 December 2026. The space bar marks the story open done, and pressed again
-  takes the mark off and leaves the story where it is. Done is the
+  takes the mark off and leaves the story in its list, under the lowest
+  story still done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not
   done unless it was done already. Done, Research and Draft never move
   a story to another list, and in every list Done puts it under the
-  lowest story done, or on top, and Research or Draft under the lowest
-  done or worked on now, as the user chose on 19 December 2026. When
-  the drafts of that Research or Draft land, the story goes under the
-  lowest story done or finished since its work began, over those still
-  worked on, so the latest finished stands first, and of work run
-  together what finished first, as the user asked the same day. Every
+  lowest story done, or on top, and so do Research, Draft and Polish,
+  and again when their drafts land, whatever else is worked on there, so
+  the latest stands first under the stories done, as the user asked on 21
+  December 2026. Every
   press does this again, on a story finished before too, and only a
   story done keeps its place. Work that ends with no drafts, stopped
   or failed, no longer counts as worked on. Research the app runs by

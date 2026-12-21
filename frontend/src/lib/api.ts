@@ -405,7 +405,7 @@ export const api = {
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
   // Done pressed again, which takes the mark off and leaves the story
-  // where it is, see review.Undone.
+  // in its list, under those still done, see review.Undone.
   undone: (id: string) => call<Today>("Undone", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),

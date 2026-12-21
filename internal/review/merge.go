@@ -217,7 +217,7 @@ func merge(b *store.Brief, keep, gone string) error {
 	// A story done by the merge, or that came done to the place of one
 	// that was not, goes with the stories done, which stand on top.
 	if k, err = story(b, keep); err == nil && k.Done && !placed {
-		under(b, k, stories.Done)
+		under(b, k)
 	}
 	return nil
 }

@@ -222,13 +222,9 @@ type Story struct {
 	// the story, or the app last began to research it by itself, and
 	// Landed the step at which the drafts of that work landed, steps
 	// counted up within the brief, see review.Work. A story that began
-	// after it last landed is worked on now. They order its list as Tim
-	// asked on 19 December 2026: a story worked on goes under the stories
-	// done and those worked on now, and once its drafts land under the
-	// stories done and those whose drafts landed since it began, so what
-	// finished last of the work that ran apart stands first, and what
-	// finished first of the work that ran together. They stay with the
-	// story wherever it goes.
+	// after it last landed is worked on now, and only drafts landing on
+	// one move it, under the stories done, see review.Work. They stay with
+	// the story wherever it goes.
 	Began  int64 `json:"began,omitempty"`
 	Landed int64 `json:"landed,omitempty"`
 	// Apart is the stories Tim split this one from, or split from it,

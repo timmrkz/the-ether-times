@@ -102,7 +102,7 @@ const (
 	ActAutoTakeIn = "auto_take_in"
 	// ActWork is Research or Draft pressed on a story, which stays in its
 	// list: it marks the story worked on, Story.Began, and puts it under
-	// the stories done and those worked on now, see review.Work, which Z
+	// the stories done, see review.Work, which Z
 	// takes back.
 	ActWork = "work"
 )
