@@ -1047,47 +1047,58 @@ func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
 // news began that many days before the brief takes no new items, see
 // stories.Plan, and one in Queued goes back to Rejected after a
 // Collect, as does one that waited that many days there, see
-// review.AutoQueue. See Aged.
+// review.AutoQueue, unless Tim queued it once it was. See Aged.
 const FreshDays = 5
 
-// Aged is the stories of b whose news began FreshDays or more days
-// before the day of b, by their dates in Berlin, so a day is a day
-// whatever the hour. A story's news began with the first of its items
-// somebody told: a post, a cast, an article, a release. A finding and
-// an event are dated by the day their numbers or what happened are
-// about, and a finding comes back by a rule of its own, Carried, so
-// they count for nothing here, and nor does an item with no time. A
-// story of Tim's own is never aged: he wrote it, and Remove takes it
-// away.
-func (b *Brief) Aged() map[string]bool {
-	out := map[string]bool{}
-	if b.Window.To.IsZero() {
-		return out
-	}
-	date := func(t time.Time) time.Time {
-		y, m, d := t.In(Berlin).Date()
-		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	}
+// Began is the day the news of each story of b began, by its date in
+// Berlin, as midnight UTC, so two such days are always whole days
+// apart: the date of the first of its items somebody told, a post, a
+// cast, an article, a release. A finding and an event are dated by the
+// day their numbers or what happened are about, and a finding comes
+// back by a rule of its own, Carried, so they count for nothing here,
+// and nor does an item with no time. A story with none of them, or of
+// Tim's own, which he wrote and Remove takes away, is not in it.
+func (b *Brief) Began() map[string]time.Time {
 	at := make(map[string]time.Time, len(b.Items))
 	for _, it := range b.Items {
 		if it.Kind != "finding" && it.Kind != "event" && !it.At.IsZero() {
 			at[it.ID] = it.At
 		}
 	}
-	// Both are dates alone, in UTC, so a day is always 24 hours.
-	today := date(b.Window.To)
+	out := map[string]time.Time{}
 	for _, s := range b.Stories {
 		if s.Own() {
 			continue
 		}
 		for _, id := range s.Items {
-			if t, ok := at[id]; ok && today.Sub(date(t)) >= FreshDays*24*time.Hour {
-				out[s.ID] = true
-				break
+			if t, ok := at[id]; ok {
+				if d := DateOf(t); out[s.ID].IsZero() || d.Before(out[s.ID]) {
+					out[s.ID] = d
+				}
 			}
 		}
 	}
 	return out
+}
+
+// Aged is the stories of b whose news began FreshDays or more days
+// before the day of b, see Began, as Tim asked on 21 December 2026.
+func (b *Brief) Aged() map[string]bool {
+	today := DateOf(b.Day())
+	out := map[string]bool{}
+	for id, d := range b.Began() {
+		if today.Sub(d) >= FreshDays*24*time.Hour {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// DateOf is the date of at in Berlin, as midnight UTC, so the dates of
+// two times are always whole days of 24 hours apart.
+func DateOf(at time.Time) time.Time {
+	y, m, d := at.In(Berlin).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // Over says the brief's day is over at now without it having gone out:
@@ -1146,7 +1157,10 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // its day is what counts, as Tim chose on 19 December 2026 after Kit
 // refused the brief of the 17th and its stories came back the next day.
 // The same news keeps one story ID across briefs, so grouping joins the
-// new items of a queued story's news to it. Only the store writes it,
+// new items of a queued story's news to it, until its news is FreshDays
+// old, see Aged. A story whose news turns that old here is carried once
+// more, and the next Collect takes it back to Rejected, where Z keeps
+// it, see review.AutoQueue. Only the store writes it,
 // as it starts next: nothing above it knows a story came from the brief
 // before, as Tim asked on 14 December 2026, see
 // docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.

@@ -746,8 +746,10 @@ messages, pull request text, code comments and chat replies.
   any but one of the user's own, that waited five days in Queued
   without going out goes back to Rejected after a Collect, and Z
   brings it back for good, as the user asked on 18 December 2026, and
-  so does one whose news began five days before, which takes no new
-  items either, as the user asked on 21 December 2026. A story the brief did not send is still queued, or
+  so does one whose news began five days before, unless the user
+  queued it after that, as they asked on 21 December 2026. A story
+  whose news began five days before, in any list, takes no new items,
+  and the app takes no such story into the brief or Queued by itself. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the

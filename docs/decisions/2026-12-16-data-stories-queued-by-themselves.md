@@ -88,11 +88,12 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   Changed on 18 December 2026, when the user asked that every story in
   Queued goes back to Rejected once it waited five days without going
   out, his own and the app's alike, but a story he wrote himself, see
-  `review.QueuedDays` and `store.Story.QueuedOn`. Z still keeps it.
+  `store.FreshDays` and `store.Story.QueuedOn`. Z still keeps it.
   Changed again on 21 December 2026, when the user asked that nothing
   is dragged along after five days anywhere: a story in Queued whose
   news began five days before the brief goes back too, however lately
-  it was queued, see `store.Brief.Aged`. Z still keeps it.
+  it was queued, see `store.Brief.Aged`, unless the user queued it once
+  its news was that old. Z still keeps it.
 
 It is logged as `auto_queue`, `review.QueueByNumbers`, later `review.AutoQueue`, the app's act,
 and the week's end as `auto_unqueue`, the app's too,
