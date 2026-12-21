@@ -45,14 +45,16 @@ const MaxSearchWords = 500
 // last asked is Data.Looked's, under LookedKey, its one home.
 type Search struct {
 	// Key names it: a story's id, "like " and the kind and address of the
-	// source it looks for sites like, or "yours " and an id.
+	// source it looks for sites like, "yours " and an id, or "gap ", a
+	// story's id and a fingerprint of the question.
 	Key string `json:"key"`
 	// Words are what the search is made of, and From what it was made
 	// from, the name of the source a wider search looks for sites like.
 	// A story's search keeps neither: they are the story's words, which
 	// its brief keeps, for as long as it keeps them, so Searches reads
 	// them there. With the language model there, Exa is asked Opening in
-	// place of Words.
+	// place of Words. A gap's search keeps neither either: the question
+	// and the headline are the story's research's, see SearchGap.
 	Words string `json:"words,omitempty"`
 	// Opening is what Exa was asked the last time, when the model wrote
 	// it from Words, the opening of the page that would have told the
@@ -119,10 +121,10 @@ func (d *Data) Readdress(s *Source, kind SourceKind, address string) {
 	}
 }
 
-// kept is s as the store keeps it: a story's search without the story's
-// words, see Search.
+// kept is s as the store keeps it: a story's search, or a gap's, without
+// the story's words, see Search.
 func (s Search) kept() Search {
-	if s.Way == SearchStory {
+	if s.Way == SearchStory || s.Way == SearchGap {
 		s.Words, s.From = "", ""
 	}
 	return s

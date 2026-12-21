@@ -664,11 +664,16 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 // briefs are the briefs a run reads: those of the last Accepted, by
 // their day in Berlin.
 func (f *Finder) briefs(now time.Time) ([]store.Brief, error) {
+	return f.briefsFrom(now.Add(-Accepted))
+}
+
+// briefsFrom is the briefs of the days from since on, read whole.
+func (f *Finder) briefsFrom(since time.Time) ([]store.Brief, error) {
 	ids, err := f.Store.Briefs()
 	if err != nil {
 		return nil, err
 	}
-	from := now.Add(-Accepted).In(store.Berlin).Format("2006-01-02")
+	from := since.In(store.Berlin).Format("2006-01-02")
 	var out []store.Brief
 	for _, id := range ids {
 		if id[:10] < from {

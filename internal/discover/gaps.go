@@ -2,6 +2,7 @@ package discover
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"time"
 
@@ -13,25 +14,29 @@ import (
 // most, of its MaxOrigins, so a run still costs at most 12 searches.
 const MaxGaps = 3
 
-// NoPageFails is what Searches says of a gap the model read as one no
-// page would answer, an opinion or a guess, which no search was paid for.
-const NoPageFails = "No page would answer it"
-
 // gapBefore is how far before a story's first item a gap's search
 // looks: the answer to a question research could not find, a number
 // over time or a maker's own page, may be older than the news.
 const gapBefore = 365 * 24 * time.Hour
 
 // gapKey is the key of the search for a page that answers question q of
-// story, see store.Search.Key, the one spelling of it.
-func gapKey(story string, q int) string { return fmt.Sprintf("gap %s %d", story, q) }
+// story, see store.Search.Key, the one spelling of it: by its words, so
+// research set aside and run again, which numbers its questions anew,
+// never passes for one asked.
+func gapKey(story string, q store.Question) string {
+	h := fnv.New32a()
+	h.Write([]byte(strings.TrimSpace(q.Text)))
+	return fmt.Sprintf("gap %s %08x", story, h.Sum32())
+}
 
-// A gap is a question research on a story asked and could not answer:
-// no page had a lead to it, or the pages read for it gave nothing. Each
-// is a source the app lacks, so it is searched for, as Tim asked on 21
-// December 2026: research feeds the sources, and the sources research.
+// A gap is a question the story raised that research asked and could
+// not answer: no page had a lead to it, or the pages read for it gave
+// nothing. Each is a source the app lacks, so it is searched for, as Tim
+// asked on 21 December 2026: research feeds the sources, and the sources
+// research. The questions of Settings, like "Compared to what?", ask for
+// context any page may give, and those of Tim's note stay on his Mac.
 func gap(q store.Question) bool {
-	return q.State == store.QuestionUnfound || q.State == store.QuestionDead
+	return q.Own && !q.Note && strings.TrimSpace(q.Text) != "" && (q.State == store.QuestionUnfound || q.State == store.QuestionDead)
 }
 
 // gapAsk is the gaps of the kept stories that were never asked, the
@@ -51,8 +56,8 @@ func gapAsk(ks []keptStory, looked map[string]time.Time, paused map[string]bool,
 			if len(out) >= room {
 				return out
 			}
-			key := gapKey(k.story.ID, q.ID)
-			if _, ok := looked[originKey(key)]; ok || paused[key] || !gap(q) || strings.TrimSpace(q.Text) == "" {
+			key := gapKey(k.story.ID, q)
+			if _, ok := looked[originKey(key)]; ok || paused[key] || !gap(q) {
 				continue
 			}
 			ask := stories.GapAsk(q.Text, headline, res.Core)
@@ -78,6 +83,25 @@ func gapMakers(ks []keptStory) map[string]bool {
 			if gap(q) {
 				out[makerKey(res.Maker)] = true
 				break
+			}
+		}
+	}
+	return out
+}
+
+// gapsSaid is the words and the headline of every gap of the kept
+// stories, by its key, since the store keeps neither, see store.Search:
+// the brief is their one home.
+func gapsSaid(ks []keptStory) map[string]store.Search {
+	out := map[string]store.Search{}
+	for _, k := range ks {
+		res := k.story.Found()
+		if res == nil || k.first.ID == "" {
+			continue
+		}
+		for _, q := range res.Questions {
+			if gap(q) {
+				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first)}
 			}
 		}
 	}

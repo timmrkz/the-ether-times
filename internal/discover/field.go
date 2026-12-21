@@ -56,6 +56,11 @@ const FieldEvery = 20 * time.Hour
 // collections.
 const FieldHomes = 20
 
+// GapDays is how far back the field looks for the makers research left
+// a question open on, see gapMakers: the briefs of the last few days,
+// where research has been at work.
+const GapDays = 3 * 24 * time.Hour
+
 // HomeAgain is how long a name asked for its homes waits to be asked
 // again, so one with none is not asked every day.
 const HomeAgain = 90 * 24 * time.Hour
@@ -264,28 +269,31 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 		return res, err
 	}
 	res.Names = len(field)
-	// A maker research left a question open on is asked first, the
-	// biggest of them first, since its own page is where the answer
-	// most often is, see gapMakers.
-	if briefs, err := f.briefs(now); err == nil {
-		field = gapsFirst(field, gapMakers(kept(briefs, now)))
-	}
-	var ask []Actor
-	asked := map[string]bool{}
+	var left []Actor
+	seen := map[string]bool{}
 	for _, a := range field {
 		dm := domainOf(a.Site)
-		if dm == "" || have[dm] || asked[dm] {
+		if dm == "" || have[dm] || seen[dm] {
 			continue
 		}
 		if at, ok := looked[homeKey(dm)]; ok && now.Sub(at) < HomeAgain {
 			continue
 		}
-		asked[dm] = true
-		ask = append(ask, a)
-		if len(ask) == FieldHomes {
-			break
-		}
+		seen[dm] = true
+		left = append(left, a)
 	}
+	// A maker research left a question open on in the last few days is
+	// asked first, since its own page is where the answer most often
+	// is, see gapMakers. Only when more names are left than one look
+	// asks are the briefs read for it, and only those of GapDays.
+	if len(left) > FieldHomes {
+		briefs, err := f.briefsFrom(now.Add(-GapDays))
+		if err != nil {
+			return res, err
+		}
+		left = gapsFirst(left, gapMakers(kept(briefs, now)))
+	}
+	ask := left[:min(len(left), FieldHomes)]
 	found := make([][]home, len(ask))
 	done := make([]bool, len(ask))
 	var wg sync.WaitGroup

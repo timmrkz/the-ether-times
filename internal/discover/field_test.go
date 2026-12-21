@@ -404,3 +404,52 @@ func TestEachCollectAsksTheNextNamesOfTheFieldTheBiggestFirst(t *testing.T) {
 		t.Errorf("the smallest maker was asked %d times and the list read %d, want both once", asked("maker0.example"), asked("api.llama.fi"))
 	}
 }
+
+// A maker research left a question open on in the last days is asked
+// for its homes in the first look, before bigger names, by the
+// collection itself.
+func TestALookAsksTheMakerResearchLeftAQuestionOnFirst(t *testing.T) {
+	t.Parallel()
+	type tvl struct {
+		TVL float64 `json:"tvl"`
+	}
+	var list struct {
+		Protocols []map[string]any `json:"protocols"`
+		Parents   []map[string]any `json:"parentProtocols"`
+	}
+	list.Parents = []map[string]any{}
+	names := FieldHomes + 5
+	for i := range names {
+		list.Protocols = append(list.Protocols, map[string]any{
+			"name": fmt.Sprintf("Maker %d", i), "url": fmt.Sprintf("https://maker%d.example", i), "category": "Lending",
+			"chainTvls": map[string]tvl{"Ethereum": {TVL: float64(FieldLeast + i)}},
+		})
+	}
+	body, err := json.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, asked := makersOf(t, body)
+	st, _ := fieldStore(t)
+	b, err := st.NewBrief(now.Add(-time.Hour), now.Add(-25*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "i", Source: 1, At: now.Add(-2 * time.Hour), Title: "Maker 0 ships"})
+		b.Stories = append(b.Stories, store.Story{ID: "s", Items: []string{"i"}, Headline: "Maker 0 ships", State: store.StateBrief,
+			Research: &store.Research{Maker: "Maker 0", Questions: []store.Question{{ID: 1, Text: "What did it ship?", State: store.QuestionUnfound, Own: true}}}})
+		b.Order = append(b.Order, "s")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &Finder{Store: st, Kinds: collect.Readers(client), Client: client, FieldList: "https://api.llama.fi/lite/protocols2"}
+	if _, err := f.Field(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if asked("maker0.example") == 0 || asked("maker1.example") != 0 {
+		t.Errorf("the first look asked Maker 0 %d times and Maker 1 %d, want Maker 0, research's, before the small names", asked("maker0.example"), asked("maker1.example"))
+	}
+}

@@ -17,16 +17,23 @@ import (
 // the user paused.
 func TestAGapIsAQuestionResearchCouldNotAnswerAskedOnce(t *testing.T) {
 	a := story("Blob streaming", store.Item{ID: "i1", At: now})
+	share := store.Question{ID: 1, Text: "What share of blobs do rollups post?", State: store.QuestionUnfound, Own: true}
+	fees := store.Question{ID: 3, Text: "How did fees move over a year?", State: store.QuestionDead, Own: true}
 	a.story.Research = &store.Research{Core: "Rollups post blobs.", Questions: []store.Question{
-		{ID: 1, Text: "What share of blobs do rollups post?", State: store.QuestionUnfound},
-		{ID: 2, Text: "Who built it?", State: store.QuestionAnswered},
-		{ID: 3, Text: "How did fees move over a year?", State: store.QuestionDead},
-		{ID: 4, Text: "Still asked", State: store.QuestionOpen},
-		{ID: 5, Text: "Set aside", State: store.QuestionAside},
-		{ID: 6, Text: "   ", State: store.QuestionDead},
+		share,
+		{ID: 2, Text: "Who built it?", State: store.QuestionAnswered, Own: true},
+		fees,
+		{ID: 4, Text: "Still asked", State: store.QuestionOpen, Own: true},
+		{ID: 5, Text: "Set aside", State: store.QuestionAside, Own: true},
+		{ID: 6, Text: "   ", State: store.QuestionDead, Own: true},
+		// Settings' own questions ask for context, and Tim's note stays
+		// on his Mac.
+		{ID: 7, Text: "Compared to what?", State: store.QuestionDead},
+		{ID: 8, Text: "Did my friend at the fund say this first?", State: store.QuestionUnfound, Note: true},
 	}}
+	raise := store.Question{ID: 1, Text: "When is the next raise?", State: store.QuestionUnfound, Own: true}
 	b := story("Gas limit", store.Item{ID: "i2", At: now})
-	b.story.Research = &store.Research{Questions: []store.Question{{ID: 1, Text: "When is the next raise?", State: store.QuestionUnfound}}}
+	b.story.Research = &store.Research{Questions: []store.Question{raise}}
 	unresearched := story("Quiet", store.Item{ID: "i3", At: now})
 	ks := []keptStory{a, b, unresearched}
 	var keys []string
@@ -36,15 +43,20 @@ func TestAGapIsAQuestionResearchCouldNotAnswerAskedOnce(t *testing.T) {
 			t.Errorf("%s is a %q search made from %q", g.story, g.way, g.made)
 		}
 	}
-	if want := []string{gapKey("Blob streaming", 1), gapKey("Blob streaming", 3), gapKey("Gas limit", 1)}; !slices.Equal(keys, want) {
+	if want := []string{gapKey("Blob streaming", share), gapKey("Blob streaming", fees), gapKey("Gas limit", raise)}; !slices.Equal(keys, want) {
 		t.Errorf("gaps %q, want %q", keys, want)
+	}
+	// Research set aside and run again numbers its questions anew: a new
+	// question with an old number is a new gap.
+	if gapKey("Blob streaming", store.Question{ID: 1, Text: "Another question?"}) == gapKey("Blob streaming", share) {
+		t.Error("two questions of one number share a key")
 	}
 	if got := gapAsk(ks, nil, nil, now, 1); len(got) != 1 {
 		t.Errorf("%d gaps with room for one", len(got))
 	}
-	looked := map[string]time.Time{originKey(gapKey("Blob streaming", 1)): now}
-	paused := map[string]bool{gapKey("Blob streaming", 3): true}
-	if got := gapAsk(ks, looked, paused, now, MaxGaps); len(got) != 1 || got[0].story != gapKey("Gas limit", 1) {
+	looked := map[string]time.Time{originKey(gapKey("Blob streaming", share)): now}
+	paused := map[string]bool{gapKey("Blob streaming", fees): true}
+	if got := gapAsk(ks, looked, paused, now, MaxGaps); len(got) != 1 || got[0].story != gapKey("Gas limit", raise) {
 		t.Errorf("after one asked and one paused %v, want the gas limit's alone", got)
 	}
 }
@@ -61,6 +73,8 @@ func TestAQuestionResearchCouldNotAnswerIsSearchedFor(t *testing.T) {
 	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true, noPage: "guess"}
 	f.Model = func() stories.Model { return m.ask }
 	const share, guess = "What share of blobs do rollups post?", "Will anyone guess the price?"
+	shareQ := store.Question{ID: 1, Text: share, State: store.QuestionUnfound, Own: true}
+	guessQ := store.Question{ID: 2, Text: guess, State: store.QuestionDead, Own: true}
 	briefs, err := st.Briefs()
 	if err != nil {
 		t.Fatal(err)
@@ -68,10 +82,7 @@ func TestAQuestionResearchCouldNotAnswerIsSearchedFor(t *testing.T) {
 	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
 		for i := range b.Stories {
 			if b.Stories[i].ID == "sy0" {
-				b.Stories[i].Research = &store.Research{Questions: []store.Question{
-					{ID: 1, Text: share, State: store.QuestionUnfound},
-					{ID: 2, Text: guess, State: store.QuestionDead},
-				}}
+				b.Stories[i].Research = &store.Research{Questions: []store.Question{shareQ, guessQ}}
 			}
 		}
 		return nil
@@ -95,15 +106,29 @@ func TestAQuestionResearchCouldNotAnswerIsSearchedFor(t *testing.T) {
 		t.Errorf("the gap's find is %+v, want it suggested with the question", s)
 	}
 	st.Read(func(d *store.Data) {
-		for _, q := range []int{1, 2} {
+		for _, q := range []store.Question{shareQ, guessQ} {
 			if _, ok := d.Looked[originKey(gapKey("sy0", q))]; !ok {
-				t.Errorf("gap %d was not noted as asked", q)
+				t.Errorf("gap %d was not noted as asked", q.ID)
 			}
 		}
-		if g := d.Search(gapKey("sy0", 2)); g == nil || g.Failed != NoPageFails || g.Way != store.SearchGap {
-			t.Errorf("Searches keeps the guess as %+v, want it said no page would answer it", g)
+		if g := d.Search(gapKey("sy0", guessQ)); g != nil {
+			t.Errorf("Searches keeps the guess as %+v, want no row: nothing was searched", g)
+		}
+		// The store keeps no copy of the story's words, Searches reads
+		// them from the brief.
+		if g := d.Search(gapKey("sy0", shareQ)); g == nil || g.Way != store.SearchGap || g.Words != "" || g.From != "" {
+			t.Errorf("the store keeps the gap's search as %+v, want it without the question and the headline", g)
 		}
 	})
+	listed, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(listed.Rows, func(r Row) bool {
+		return r.Key == gapKey("sy0", shareQ) && r.From == "Blob streaming" && r.Way == store.SearchGap
+	}) {
+		t.Errorf("Searches lists %+v, want the gap with its story's headline", listed.Rows)
+	}
 	asked := len(e.asked)
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -134,9 +159,9 @@ func TestTheFieldAsksTheMakersWithOpenQuestionsFirst(t *testing.T) {
 		t.Error("Sky Lending at sky.money is not Sky's")
 	}
 	a := story("Lido", store.Item{ID: "i", At: now})
-	a.story.Research = &store.Research{Maker: "The Lido team", Questions: []store.Question{{ID: 1, Text: "?", State: store.QuestionDead}}}
+	a.story.Research = &store.Research{Maker: "The Lido team", Questions: []store.Question{{ID: 1, Text: "?", State: store.QuestionDead, Own: true}}}
 	b := story("Aave", store.Item{ID: "j", At: now})
-	b.story.Research = &store.Research{Maker: "Aave", Questions: []store.Question{{ID: 1, Text: "?", State: store.QuestionAnswered}}}
+	b.story.Research = &store.Research{Maker: "Aave", Questions: []store.Question{{ID: 1, Text: "?", State: store.QuestionAnswered, Own: true}}}
 	if got := gapMakers([]keptStory{a, b}); len(got) != 1 || !got["lido"] {
 		t.Errorf("makers with gaps %v, want Lido alone", got)
 	}
