@@ -351,6 +351,12 @@ type EtherTimes struct {
 	// researchAsked is every story an act took in that research was
 	// started for, so each is researched once, see takenIn.
 	researchAsked once
+	// appPicks is every story the app took into the brief by itself
+	// after a Collect while this run of the app went on, so its research
+	// stays the app's own when Z brings it back after a Reject, see
+	// redrafts.rejected. Tim taking it in himself makes it his, see
+	// TakeIn.
+	appPicks once
 	// researchRuns are the research runs takenIn started, which a test
 	// waits for.
 	researchRuns sync.WaitGroup
