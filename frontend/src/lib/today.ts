@@ -4,6 +4,7 @@
 
 import { actOf, NONE_CHOSEN, numbered, type Act } from "./shortcuts";
 import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
+import { asked } from "./kindsearch";
 import { matches } from "./match";
 
 export type Group = StoryRow["group"];
@@ -71,9 +72,12 @@ function wordsOf(r: StoryRow): { have: string; words: string[] } {
 let answered: { typed: string; by: Map<string, Map<string, boolean>> } = { typed: "", by: new Map() };
 
 // The rows the list shows and the keys walk: those of the tab chosen
-// that answer the search.
+// that answer the search, its words and the kind it asks for, kind:data,
+// which a click on a row's icon puts there, as Tim asked on 22 December
+// 2026.
 export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
-  return rowsIn(t, tab).filter((r) => found(r, typed));
+  const { kind, words } = asked(typed);
+  return rowsIn(t, tab).filter((r) => (!kind || r.kind === kind) && found(r, words));
 }
 
 // The rows of every tab that answer the search, each story looked at

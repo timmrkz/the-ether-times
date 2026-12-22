@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"ethertimes/internal/sources"
@@ -262,16 +263,25 @@ func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
 			"Weekly fees paid for data on EigenDA down 60 % in a week"}},
 		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.65}, nil},
 	} {
+		// A map with no place of the core is read again from the site's
+		// index, see coreLost, so it holds one, whose findings are left
+		// out below.
+		core := map[string]store.Place{
+			llama.Address:      {Kind: "protocol-fees", Subject: "aave-v3", Name: "Aave V3", Core: true},
+			growthepie.Address: {Kind: "txcount", Subject: "base", Name: "Base", Core: true},
+		}[c.site.Address]
 		res, err := a.reader(1).Read(context.Background(), sources.Request{
 			Source: store.Source{Kind: store.KindData, Address: c.site.Address}, Since: since, Briefs: 30, Bars: c.bars,
-			Map: &store.Map{Mapped: 30, Version: c.site.version, Places: []store.Place{c.place}},
+			Map: &store.Map{Mapped: 30, Version: c.site.version, Places: []store.Place{c.place, core}},
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var got []string
 		for _, it := range res.Items {
-			got = append(got, it.Title)
+			if strings.HasPrefix(it.Place, c.place.Key()) {
+				got = append(got, it.Title)
+			}
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("with the bars %v the walk of %s brings %q, want %q", c.bars, c.place.Kind, got, c.want)

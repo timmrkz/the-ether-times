@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
   import type { Field, Span } from "../lib/facts";
+  import { linesOf } from "../lib/lines";
   import { rangeOf } from "../lib/tagmark";
 
   let { at }: { at: Record<Field, Span[]> } = $props();
@@ -28,7 +29,7 @@
       const from = card.getBoundingClientRect();
       boxes = spots.flatMap(([field, spans]) => {
         const el = spans.length > 0 ? card.querySelector(field) : null;
-        return spans.flatMap(([start, end]) => (el ? linesOf(el, start, end) : [])).map((b) => ({
+        return spans.flatMap(([start, end]) => (el ? linesOf(rangeOf(el, start, end)?.getClientRects() ?? []) : [])).map((b) => ({
           x: Math.round(b.left - from.left - card.clientLeft) - 2,
           y: Math.round(b.top - from.top - card.clientTop),
           w: Math.round(b.right - b.left) + 4,
@@ -42,20 +43,6 @@
     read();
     return () => watch.disconnect();
   });
-
-  // The lines words lie on, a box for each, over the text nodes they are
-  // made of.
-  type Line = { left: number; right: number; top: number; bottom: number };
-  function linesOf(el: Element, start: number, end: number): Line[] {
-    const out: Line[] = [];
-    for (const { left, right, top, bottom, width } of rangeOf(el, start, end)?.getClientRects() ?? []) {
-      if (width < 1) continue;
-      const line = out.at(-1);
-      if (line && Math.abs(line.top - top) < 4) line.right = Math.max(line.right, right);
-      else out.push({ left, right, top, bottom });
-    }
-    return out;
-  }
 </script>
 
 <span class="found" aria-hidden="true" bind:this={root}>

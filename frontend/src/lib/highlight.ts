@@ -1,7 +1,7 @@
 // Words marked over the text a card shows, as a highlight of the page,
 // CSS.highlights, never as elements round the words: a field typed into
-// keeps its text, and a card cut into sentences its own elements. Safari
-// has had it since 17.2. The numbers no source states are marked this
+// keeps its text, and every card its lines, see gripAt in Drafts.svelte.
+// Safari has had it since 17.2. The numbers no source states are marked this
 // way, lib/unstated.ts, and what a polish changed, lib/polished.ts.
 
 // highlighter is the action that marks an element's text under name, see
