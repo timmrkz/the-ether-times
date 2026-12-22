@@ -25,9 +25,10 @@ import (
 // whose it is. Breakdown reads that for research, as the first page of a
 // data story, see research.Run.Numbers and the decision record of 20
 // December 2026, so its facts are noted with their words like any page's.
+// A spike of the base fee is read with its hours, see spike.go.
 
-// The addresses Breakdown reads, each with the chain or the protocol in
-// it, and the pages of DefiLlama that show what they say.
+// The addresses Breakdown reads of DefiLlama, each with the chain or the
+// protocol in it, and the pages of DefiLlama that show what they say.
 const (
 	llamaChainFees = "https://api.llama.fi/overview/fees/%s?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true"
 	llamaChainDexs = "https://api.llama.fi/overview/dexs/%s?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true"
@@ -44,11 +45,13 @@ const breakdownApps = 5
 // key: fraxtal, arbitrum, zksync era. Anything else is no chain to ask.
 var breakdownChain = regexp.MustCompile(`^[a-z0-9][a-z0-9 ._-]{0,39}$`)
 
-// Breakdown is what DefiLlama says behind the number of the finding it:
-// the apps of its chain that took the most fees and trades of the week,
-// for a finding of a chain of growthepie or ETHBEAT, or what the
-// protocol is, for a finding of a protocol of DefiLlama. ok is false
-// when the finding is of neither, DefiLlama knows nothing of it, as of
+// Breakdown is what the dashboards say behind the number of the finding
+// it: the apps of its chain that took the most fees and trades of the
+// week on DefiLlama, for a finding of a chain of growthepie or ETHBEAT,
+// what the protocol is, for a finding of a protocol of DefiLlama, or the
+// hours of a spike, for a finding of the base fee of ultrasound.money,
+// see spikeBreakdown. ok is false when the finding is of none of them,
+// DefiLlama knows nothing of it, as of
 // most chains of ETHBEAT, for which it answers 500, or its answer could
 // not be read: a breakdown is more to read, and research goes on
 // without it as it went before. Its

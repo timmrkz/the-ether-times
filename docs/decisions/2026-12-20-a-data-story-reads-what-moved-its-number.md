@@ -111,14 +111,22 @@ Design 4.
 - `Breakdown` gives a finding of the base fee of ultrasound.money that
   page, `spikeBreakdown` in `spike.go`: the hours of its day over 10
   times the median hour of the 30 days, from the site's hourly
-  averages, ETH's move on Coinbase in each and its largest of the day,
-  the day's DEX volume on Ethereum against the median of the 30 before
-  on DefiLlama, and what burned the most in the last 7 or 30 days, the
-  span whose blocks that burned the most hold the day, with those
-  blocks. It reads four answers at once, about 1 MB, 0.3 MB as they
-  come compressed, only for research of a base fee story, 11 in two years.
+  averages, followed up to 12 hours past the day while they stay over
+  it, since that spike ran on to 03:00 on the 5th. Then ETH's move in
+  each on Coinbase, or on Kraken when Coinbase does not answer, and its
+  largest move of an hour over the day and the spike. Then the day's
+  DEX volume on Ethereum against the median of the 30 before on
+  DefiLlama. Last the blocks of the day among those that burned the most
+  in the last 7 or 30 days, the span that holds the day, and what
+  burned the most over that whole span, said as the whole span so the
+  usual names, Tether and USDC, are not read as the spike's.
+- It reads four answers at once, about 285 KB as they come compressed,
+  0.4 s from the cloud, one run each, only for research of a base fee
+  story. The page has the finding's own link, so research joins it onto
+  the ultrasound.money page, about 1,500 characters more to read.
 - It says what happened when, side by side, and never why. A contract
   ultrasound.money does not name is given by its address, for research,
   and later the trace to its project, to look up.
-- A spike older than the 30 days of hours has no page, and research
-  goes on without it.
+- The base fee's hours have one source, ultrasound.money. Where it does
+  not answer there is no page, and research goes on without it, as it
+  does for a spike older than the 30 days of hours.
