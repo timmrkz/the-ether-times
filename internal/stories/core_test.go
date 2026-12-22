@@ -2,6 +2,8 @@ package stories
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,41 +15,46 @@ import (
 // The amounts a text states are its numbers that count as facts, as the
 // sources and the drafts write them, and never the numbers of a name, a
 // day of the month or a year.
+// The interface reads the same cases, see frontend/src/lib/amounts.ts.
 func TestAmountsAreTheNumbersThatCountAsFacts(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		text string
-		want []amount
-	}{
-		{"Aztec hit a record 32,820 transactions", []amount{{value: 32820}}},
-		{"Value secured was $122 million, a week before $98.4 million, +24 %.", []amount{{value: 122e6}, {value: 98.4e6}, {value: 24, percent: true}}},
-		{"fees rose 318 percent to $1.2bn", []amount{{value: 318, percent: true}, {value: 1.2e9}}},
-		{"5k validators left the queue", []amount{{value: 5000}}},
-		{"$3 for each swap", []amount{{value: 3}}},
-		{"EIP-8483 ships in v6 on an L2 with 0x02 keys", nil},
-		{"On 13 December 2026, 7 teams met", nil},
-		{"#211 and fact_12 and 1.5.2", nil},
-		{"2,000 validators left at 14:45", []amount{{value: 2000}}},
-	} {
-		got := amounts(c.text)
-		if fmt.Sprint(got) != fmt.Sprint(c.want) {
-			t.Errorf("amounts(%q) = %v, want %v", c.text, got, c.want)
+	var cases struct {
+		Texts []struct {
+			Text    string
+			Amounts []struct {
+				Value   float64
+				Percent bool
+			}
+		}
+		Pairs []struct {
+			A, B string
+			Same bool
 		}
 	}
-	for _, c := range []struct{ a, b string }{
-		{"32,820", "32.8k"},
-		{"$1.63 million", "1.6 million"},
-		{"125 %", "125 percent"},
-		{"234,567", "234k"},
-	} {
-		if !holds(amounts(c.a), amounts(c.b)[0]) {
-			t.Errorf("%q and %q are not one amount", c.a, c.b)
+	if err := json.Unmarshal(amountCases, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Texts) == 0 || len(cases.Pairs) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range cases.Texts {
+		var want []amount
+		for _, a := range c.Amounts {
+			want = append(want, amount{a.Value, a.Percent})
+		}
+		if got := amounts(c.Text); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("amounts(%q) = %v, want %v", c.Text, got, want)
 		}
 	}
-	if holds(amounts("125 people"), amounts("125 %")[0]) || holds(amounts("32,820"), amounts("36,000")[0]) {
-		t.Error("a count holds a per cent, or two amounts 10 % apart are one")
+	for _, c := range cases.Pairs {
+		if got := holds(amounts(c.A), amounts(c.B)[0]); got != c.Same {
+			t.Errorf("%q and %q are one amount: %v, want %v", c.A, c.B, got, c.Same)
+		}
 	}
 }
+
+//go:embed testdata/amounts.json
+var amountCases []byte
 
 // A core is held to the sources: a number they do not state is named
 // back to the model, and a data story's core tells its finding's change

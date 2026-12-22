@@ -1,13 +1,17 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
-  import { cardNames, live, numberedCard, place, sentences, slots, spans, taken, without } from "../lib/brief";
+  import { cardNames, live, numberedCard, place, sentences, slots, spans, without } from "../lib/brief";
+  import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
+  import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
+  import { highlighter } from "../lib/highlight";
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
+  import Found from "./Found.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
   import { today } from "../lib/today.svelte";
@@ -39,6 +43,11 @@
   // every card, picked or not, see lib/unstated.ts. What a polish changed
   // on its card is washed in blue until the card is changed or the story
   // left, see lib/polished.ts.
+  //
+  // What the picked card says already is grey on the others, so what is
+  // new in them stands out, and words selected on any card are marked in
+  // yellow on every other, as Tim chose on 22 December 2026, issue 421.
+  // See lib/facts.ts.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
@@ -79,6 +88,7 @@
   let saved: Promise<unknown> = Promise.resolve();
   function changed() {
     grip = null;
+    inField = blurb?.textContent ?? null;
     today.seen(id, cards.find((c) => c.at === typed));
     colour();
     if (pop?.tag) pop = null;
@@ -155,6 +165,71 @@
   function pick(c: DraftCard) {
     if (c.at === typed) return;
     void today.pick(id, c.n, c.at);
+  }
+
+  // The drafts as they stand, the blurb typed into as its field holds it,
+  // and what they say alike.
+  let inField = $state<string | null>(null);
+  const read = $derived(cards.map(readDraft));
+  const drafts = $derived(together(cards.map((c, i) => (c.at === editing && inField !== null ? readDraft({ headline: c.headline, blurb: inField }) : read[i]))));
+  const known = $derived(repeated(drafts, cards.findIndex((c) => c.at === typed)));
+  let chosen = $state<Chosen | null>(null);
+  const alike = $derived(chosen && found(drafts, chosen));
+  const nowhere = { headline: [], blurb: [] };
+  const alikeIn = (i: number) => alike?.[i] ?? nowhere;
+  const marked = (i: number) => alikeIn(i).headline.length + alikeIn(i).blurb.length > 0;
+  type Marks = { at: Span[]; text: string };
+  const grey = highlighter("repeated", (_, given: Marks) => given.at, -1);
+  const yellow = highlighter("found", (_, given: Marks) => given.at, 1);
+
+  // Words are selected on every card as in any text, and never dragged
+  // from a card not picked: Shift is the way to drag a sentence, and the
+  // browser would drop them in the middle of a word. A selection
+  // that runs out of its card is cut back to it once let go of. A press
+  // that selected words picks nothing, and nor do Enter and the space bar
+  // on that card while they are selected, so the space bar stays Done's.
+  // The keyboard stays on the card that long: WebKit clears a selection
+  // with the focus of what holds it. A double click picks the card with
+  // its first click and selects with its second.
+  function select() {
+    const at = root && chosenIn(root);
+    const draft = at ? [...root!.querySelectorAll(".card")].indexOf(at.el.closest(".card")!) : -1;
+    chosen = at && draft >= 0 ? { draft, field: at.field, start: at.start, end: at.end } : null;
+  }
+  // Cards that changed hold other words where the selection was. With
+  // none there is nothing to read, and reading it lays the page out.
+  $effect(() => {
+    void cards;
+    untrack(() => chosen && select());
+  });
+  let pressed: { x: number; y: number } | null = null;
+  function released() {
+    if (!pressed || !root || held) return;
+    keepIn(root);
+  }
+  const selectedIn = (card: EventTarget | null) => !!root && !!card && chosenIn(root)?.el.closest(".card") === card;
+  function clickedCard(e: MouseEvent, c: DraftCard) {
+    if (drag.dropped) return;
+    const moved = pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 3;
+    if (moved && selectedIn(e.currentTarget)) return;
+    letGoOfCard();
+    pick(c);
+  }
+  // A card pressed takes the keyboard, and hands it back once a card is
+  // picked, by a click or by any key: left there, the space bar would
+  // pick that card again rather than mark the story done.
+  function letGoOfCard() {
+    const on = document.activeElement;
+    if (on instanceof HTMLElement && on.matches(".card:not(.on)") && root?.contains(on)) on.blur();
+  }
+  $effect(() => {
+    void typed;
+    untrack(letGoOfCard);
+  });
+  function pressedCard(e: KeyboardEvent, c: DraftCard) {
+    if (c.at === typed || (e.key !== "Enter" && e.key !== " ") || selectedIn(e.currentTarget)) return;
+    e.preventDefault();
+    pick(c);
   }
 
   // pickAt picks the card of number n, the way a click on it does, as
@@ -307,9 +382,9 @@
   // a caret stands where it would go, as macOS shows where dragged text
   // goes. Let go of, it is washed in the same blue a moment where it
   // landed, and the wash fades, so it is found among the words that
-  // moved. A sentence the picked card holds already stays faded in its
-  // draft, and dragged again it moves to where it is let go of, as Tim
-  // asked on 20 December 2026.
+  // moved. A sentence the picked card holds already is grey in its
+  // draft, as all it says already is, and dragged again it moves to where
+  // it is let go of, as Tim asked on 20 December 2026.
   //
   // A sentence of the picked card itself, washed under the pointer as
   // the field's words lie, see grip, is held the same way, and let go of
@@ -348,14 +423,14 @@
   });
   const held = $derived(drag.held);
   let root = $state<HTMLElement>();
-  const pickedBlurb = $derived(cards.find((c) => c.at === typed)?.blurb ?? "");
-  // The press neither selects words nor puts the keyboard anywhere, so
-  // nothing is marked in the picked card's field as the hand passes over
-  // it. What was typed there is kept first, as leaving the card keeps it.
+  // The press neither selects words nor puts the keyboard anywhere, and
+  // lets go of words selected before, so nothing is marked in the picked
+  // card's field as the hand passes over it. What was typed there is kept first, as leaving the card keeps it.
   function hold(e: PointerEvent, c: DraftCard, words: string, k: number) {
     if (e.button !== 0 || !e.shiftKey || typed === null) return;
     const at = document.activeElement;
     if (at instanceof HTMLElement && root?.contains(at)) at.blur();
+    getSelection()?.removeAllRanges();
     // Where its words start in its card's blurb, the k-th sentence.
     const start = sentences(c.blurb).slice(0, k).join("").length + words.length - words.trimStart().length;
     drag.start(e, { from: c.at, words, caret: null, start });
@@ -686,7 +761,9 @@
     shift = false;
     if (!held) grip = null;
   }}
+  onpointerup={released}
 />
+<svelte:document onselectionchange={select} />
 
 <div
   class="cards"
@@ -695,6 +772,8 @@
   aria-label="Drafts"
   bind:this={root}
   onpointermove={(e) => (shift = e.shiftKey)}
+  onpointerdown={(e) => (pressed = { x: e.clientX, y: e.clientY })}
+  ondragstart={(e) => !fieldOf(e.target as Node)?.isContentEditable && e.preventDefault()}
 >
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
@@ -703,14 +782,16 @@
     <div
       class="card"
       class:on
+      class:marked={marked(i)}
       role="radio"
       aria-checked={on}
       aria-label={names[i]}
       tabindex={on ? -1 : 0}
-      onclick={() => !drag.dropped && pick(c)}
-      onkeydown={(e) => !on && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(c))}
+      onclick={(e) => clickedCard(e, c)}
+      onkeydown={(e) => pressedCard(e, c)}
       onfocusout={on ? left : undefined}
     >
+      {#if marked(i)}<Found at={alikeIn(i)} />{/if}
       <span class="top">
         <span class="name"><span class="dot" aria-hidden="true"></span>{names[i]}</span>
         <span class="end">
@@ -736,6 +817,7 @@
           use:tagged={inHeadline(c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.headline }}
           use:polished={{ was: was?.headline ?? null, text: c.headline }}
+          use:yellow={{ at: alikeIn(i).headline, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
         ></span>
@@ -752,6 +834,7 @@
           use:tagged={inBlurb(c.blurb, c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
+          use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
           class:grab={!!grip && shift}
           class:grabbing={held?.own && held.moved}
           oninput={changed}
@@ -810,22 +893,24 @@
         {/if}
       {:else}
         <span
-          class="headline"
+          class="headline selectable"
           use:unstated={{ numbers: c.unstated, text: c.headline }}
           use:tagged={inHeadline(c.headline)}
-          use:polished={{ was: was?.headline ?? null, text: c.headline }}>{c.headline}</span
+          use:polished={{ was: was?.headline ?? null, text: c.headline }}
+          use:yellow={{ at: alikeIn(i).headline, text: c.headline }}>{c.headline}</span
         >
         <span
-          class="blurb"
+          class="blurb selectable"
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:tagged={inBlurb(c.blurb, c.headline)}
-          >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
+          use:grey={{ at: known[i], text: c.blurb }}
+          use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
+          >{#each sentences(c.blurb) as words, k (k)}{@const said = words.trimEnd()}<span
               class="sentence"
-              class:gone
               class:held={held?.moved && held.from === c.at && held.words === words}
               role="presentation"
-              onmousedown={(e) => e.preventDefault()}
+              onmousedown={(e) => e.shiftKey && e.preventDefault()}
               onpointerdown={(e) => hold(e, c, words, k)}>{said}</span
             >{words.slice(said.length)}{/each}</span
         >
@@ -916,6 +1001,17 @@
     border-color: var(--text);
     box-shadow: 0 0 0 0.5px var(--text);
     cursor: default;
+  }
+
+  /* A card with words marked is a layer of its own, so the yellow lies
+     behind its words and over the card, see Found. A field takes no
+     background meanwhile, which would lie over it. */
+  .card.marked {
+    isolation: isolate;
+  }
+
+  .card.marked .field {
+    background: none;
   }
 
   .card:not(.on, .waiting):hover {
@@ -1017,7 +1113,7 @@
 
   /* A sentence of a draft not picked, which the hand takes to the
      picked card: washed in blue under the pointer, the way macOS marks
-     text, faded while it is held and once the picked card holds it.
+     text, and faded while it is held.
      The wash reaches 3 px beyond its words on either side and 2 px over
      and under them, words 16 px high in lines of 19, so a press between
      two of its lines is on it too, and it takes no room, its margins
@@ -1045,10 +1141,6 @@
      drags. */
   .shift .sentence:not(.held) {
     cursor: grab;
-  }
-
-  .sentence.gone {
-    opacity: var(--dimmed);
   }
 
   /* The sentence where it landed in the picked card, washed as it was
