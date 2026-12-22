@@ -211,6 +211,13 @@ func (s *EtherTimes) xOwner(ctx context.Context) (xsource.Owner, error) {
 	return xsource.Owner{User: saved.User, Token: token}, err
 }
 
+// xAuthors is the accounts on X the sources name, so a Collect pays for
+// none of them again when a post of theirs is bookmarked.
+func (s *EtherTimes) xAuthors() (authors map[string]xsource.Author) {
+	s.store.data.Read(func(d *istore.Data) { authors = xsource.AuthorsOf(d.Sources) })
+	return authors
+}
+
 // removeX removes the sign-in to X, tells Settings at once, and then
 // tells X to take its tokens no more, so a copy left in a backup of the
 // Mac posts nothing. X not answering leaves the sign-in removed here,

@@ -58,10 +58,10 @@ func Readers(client *http.Client) Kinds {
 type Kinds map[store.SourceKind]Kind
 
 // SignedIn has the bookmarks read as the account owner gives, the app's
-// one sign-in to X, see x.Bookmarks.
-func (k Kinds) SignedIn(client *http.Client, owner func(context.Context) (x.Owner, error)) {
+// one sign-in to X, and with the authors the app knows, see x.Bookmarks.
+func (k Kinds) SignedIn(client *http.Client, owner func(context.Context) (x.Owner, error), authors func() map[string]x.Author) {
 	b := k[store.KindBookmarks]
-	b.Reader = x.Bookmarks{Client: client, Owner: owner}
+	b.Reader = x.Bookmarks{Client: client, Owner: owner, Authors: authors}
 	k[store.KindBookmarks] = b
 }
 

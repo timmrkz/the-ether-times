@@ -69,22 +69,30 @@ internal/review      AutoQueue takes its story in and clears the mark
 ```
 
 - **What is new.** The cursor keeps the numbers of the newest 100
-  bookmarks read. A read peeks at two, and only when something changed
-  asks for 10 and then 50, from the newest again, until the page ends in
-  one it knows. New is every post it does not know that stands over one
-  it does, so an old bookmark put on again hides none under it. That old
-  one is no new pick.
-- **The folder Brief.** The user, 22 December 2026, 01:23 Berlin: "I
-  started to bookmark posts in a bookmark folder called Brief." Once
-  there is one, only the posts in it are picks, however old, on the first
-  read too. The folder is asked only when a bookmark is new, and only for
-  which of the new ones it has, since X gives 20 of a folder at a time,
-  in an order it does not say, and people report it stopping there with
-  more in it. One X may be keeping quiet about is taken as if there were
-  no folder: a story too many is one key, a lost one is not seen.
-- **The first read**, without that folder, cannot tell new from old, so of the newest 20 it
-  takes the posts made in the last two days. So does a read that meets
-  no post it knows, unless it knew every bookmark there was.
+  bookmarks read. A read looks at the newest alone. Only when it is new
+  does it ask for one more, from the newest again, until it reaches one
+  it knows, so it pays for what is new and one post beside. The user, 22
+  December 2026, 11:57 Berlin, on the ten it read before: "it will never
+  be 10", and "for days it could just spend money on no new content".
+  X has no way to ask whether anything is new that is free, and charges
+  a post once a day, so a day with nothing new costs half a cent.
+- **An old bookmark put on again** hides none under it: the read goes on
+  until the newest known or two known in their old order. It is no new
+  pick itself. Put on again right over a new one, the newest known hides
+  that one until the next bookmark.
+- **The first read** takes the four newest, however old, and goes on
+  only while they were posted in the last two days. A later read that
+  meets no post it knows takes those of the last two days, unless it
+  knew every bookmark there was.
+- **Who wrote it.** The app knows the accounts among its sources by the
+  user ID their first read gave, and keeps each one it looks up. Only an
+  author it does not know is asked for, once, for a cent. One X does not
+  give leaves the post without a name.
+- **Folders do not count.** The user keeps the picks in a folder called
+  Brief. Telling which bookmarks are in it means reading up to 20 of its
+  posts, at a price X does not list, in an order it does not say, and
+  people report it stopping at 20 with more in it. So every bookmark of
+  the account is a pick, in a folder or not.
 - **A post the app has.** The mark goes onto the item in the open brief.
   One an earlier brief left out comes into this one. One whose story was
   in an earlier brief does not come twice.
@@ -95,16 +103,16 @@ internal/review      AutoQueue takes its story in and clears the mark
   researched and drafted like any story taken in.
 - **The user's own picks are not held back.** `Kind.Picked` takes the
   kind out of the cut-off and out of the day's share of the month. The
-  month itself holds, and one read asks for 50 at most.
+  month itself holds, and one read asks for 20 at most.
 - **The sign-in** asks for `bookmark.read` too. One from before posts on
   as it did, and Settings asks for Connect once more, with no Client ID
   to paste.
 
 ## What follows
 
-- The kind costs a cent for each Collect with nothing new, and about 16
-  cents at most for one new post, by the highest prices, and up to 20 more for
-  asking the folder, whose price X does not list.
+- By the highest prices the kind costs half a cent on a day with
+  nothing new, and half a cent for each new post, one more post and a
+  cent for each author never seen before.
 - The sign-in kept on the Mac reads the account's bookmarks as well as
   posting as it. It cannot change them. The cursor names the newest 100,
   so a report leaves it out.
@@ -112,8 +120,7 @@ internal/review      AutoQueue takes its story in and clears the mark
   sign-in, which only publishing did before. X takes a refresh token
   once, so Stop does not cut a refresh off.
 - Pausing or removing the source on Sources turns it off.
-- A bookmark read once and moved into Brief later is not taken. Nor is
-  one X's list of all bookmarks leaves out: that it holds those in
-  folders too is from other people's reports, not from X's reference.
+- That X's list of all bookmarks holds those in folders too is from
+  other people's reports, not from X's reference.
 - It is wrong if X stops listing the newest bookmark first: posts then
-  come late or not at all, and a read asks for 50 every time.
+  come late or not at all, and a read costs up to 10 cents.

@@ -440,11 +440,12 @@ func ParseUser(doc []byte) (id, name string, err error) {
 // token of the next page when there are more, and how many posts X
 // returned, which is what it charges for, given with an error too. IDs
 // is the ID of every post it returned, in X's order, one with nothing to
-// read too, and Users how many authors it sent with them.
+// read too, and By who wrote each item and what it answers, by the
+// item's ID, for posts of any account.
 type Posts struct {
 	Items          []store.Item
 	IDs            []string
-	Users          int
+	By             map[string]byline
 	Newest, Oldest string
 	Next           string
 	Returned       int
@@ -474,10 +475,27 @@ func returned(doc []byte) int {
 	return len(raw.Data)
 }
 
+// byline is a post's number, its author's user ID, and what it answers.
+type byline struct {
+	post, author, replyTo string
+	refs                  []ref
+}
+
+// sign gives it its author, when authors has the account.
+func (l byline) sign(it *store.Item, authors map[string]Author) {
+	by, ok := authors[l.author]
+	if !ok {
+		return
+	}
+	it.Author, it.Name = "@"+by.Handle, by.Name
+	it.URL = "https://x.com/" + by.Handle + "/status/" + l.post
+	it.Continues = continues(by.Handle, l.author, l.replyTo, l.refs)
+}
+
 // parsePosts is ParsePosts for posts of the account name, or with no
-// name for posts of any account, each by the author X sent with it, see
-// Bookmarks. A post whose author X did not send names none and is linked
-// under x.com/i/status, which X opens under its account.
+// name for posts of any account, see Bookmarks. Such a post names no
+// author and is linked under x.com/i/status, which X opens under its
+// account, until its byline signs it.
 func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 	var p struct {
 		Data []struct {
@@ -499,13 +517,6 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 				} `json:"urls"`
 			} `json:"entities"`
 		} `json:"data"`
-		Includes struct {
-			Users []struct {
-				ID       string `json:"id"`
-				Name     string `json:"name"`
-				Username string `json:"username"`
-			} `json:"users"`
-		} `json:"includes"`
 		Meta *struct {
 			NewestID  string `json:"newest_id"`
 			OldestID  string `json:"oldest_id"`
@@ -515,14 +526,7 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
 		return Posts{Returned: returned(doc)}, ErrNotX
 	}
-	page.Returned, page.Users = len(p.Data), len(p.Includes.Users)
-	type account struct{ handle, name string }
-	authors := map[string]account{}
-	for _, u := range p.Includes.Users {
-		if u.ID != "" && handle.MatchString(u.Username) {
-			authors[u.ID] = account{u.Username, store.AccountName(u.Name)}
-		}
-	}
+	page.Returned, page.By = len(p.Data), map[string]byline{}
 	if number.MatchString(p.Meta.NewestID) && number.MatchString(p.Meta.OldestID) {
 		page.Newest, page.Oldest = p.Meta.NewestID, p.Meta.OldestID
 	}
@@ -538,10 +542,6 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 			continue
 		}
 		page.IDs = append(page.IDs, d.ID)
-		by := account{handle: name}
-		if name == "" {
-			by = authors[d.AuthorID]
-		}
 		text := d.Text
 		if d.NoteTweet != nil && strings.TrimSpace(d.NoteTweet.Text) != "" {
 			text = d.NoteTweet.Text
@@ -578,10 +578,10 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 			Linked: linked,
 			Kind:   "post",
 		}
-		if by.handle != "" {
-			it.Author, it.Name = "@"+by.handle, by.name
-			it.URL = "https://x.com/" + by.handle + "/status/" + d.ID
-			it.Continues = continues(by.handle, d.AuthorID, d.ReplyTo, d.Refs)
+		by := byline{post: d.ID, author: d.AuthorID, replyTo: d.ReplyTo, refs: d.Refs}
+		page.By[it.ID] = by
+		if name != "" {
+			by.sign(&it, map[string]Author{d.AuthorID: {Handle: name}})
 		}
 		items = append(items, it)
 	}

@@ -1,6 +1,7 @@
 package x
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,13 +29,13 @@ type shelf struct {
 	*httptest.Server
 	posts []shelved
 	sizes []string
+	// now is when it is read, night when zero.
+	now time.Time
 	// hidden is a post X no longer shows, left out of its answer.
 	hidden int
-	// folders are the folders by name, each with its posts, nil for an
-	// account X shows none to. quiet has X stop at a folder's first page
-	// with no word of more, and asked is each folder call.
-	folders map[string][]int
-	quiet   bool
+	// authors is the accounts X knows, by user ID, each a handle, and
+	// asked which of them it was asked for.
+	authors map[string]string
 	asked   []string
 	// whole is a fixture answered in place of posts, when set.
 	whole []byte
@@ -44,18 +44,20 @@ type shelf struct {
 type shelved struct {
 	id int
 	at time.Time
+	// by is its author's user ID, 7 when empty.
+	by string
 }
 
 func serveShelf(t *testing.T) *shelf {
 	t.Helper()
 	s := &shelf{}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer user-token" || !strings.HasPrefix(r.URL.Path, "/2/users/42/bookmarks") {
+		if r.Header.Get("Authorization") != "Bearer user-token" || r.URL.Path != "/2/users/42/bookmarks" && r.URL.Path != "/2/users" {
 			http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
 			return
 		}
-		if folder, ok := strings.CutPrefix(r.URL.Path, "/2/users/42/bookmarks/folders"); ok {
-			s.folder(w, strings.TrimPrefix(folder, "/"), r.URL.Query())
+		if r.URL.Path == "/2/users" {
+			s.users(w, r.URL.Query().Get("ids"))
 			return
 		}
 		s.sizes = append(s.sizes, r.URL.Query().Get("max_results"))
@@ -73,7 +75,7 @@ func serveShelf(t *testing.T) *shelf {
 			if p.id == s.hidden {
 				continue
 			}
-			data = append(data, map[string]any{"id": strconv.Itoa(p.id), "text": "post", "author_id": "7", "created_at": p.at})
+			data = append(data, map[string]any{"id": strconv.Itoa(p.id), "text": "post", "author_id": cmp.Or(p.by, "7"), "created_at": p.at})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": meta})
 	}))
@@ -81,33 +83,20 @@ func serveShelf(t *testing.T) *shelf {
 	return s
 }
 
-// folder answers for the folders, numbered from 1 by name, and for the
-// posts of the one numbered id, a page of 20 from the token on.
-func (s *shelf) folder(w http.ResponseWriter, id string, q url.Values) {
-	s.asked = append(s.asked, id+q.Get("pagination_token"))
-	if s.folders == nil {
+// users answers a lookup of the accounts ids, 403 when it knows none.
+func (s *shelf) users(w http.ResponseWriter, ids string) {
+	s.asked = append(s.asked, ids)
+	if s.authors == nil {
 		http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
 		return
 	}
-	names := slices.Sorted(maps.Keys(s.folders))
-	data := []map[string]string{}
-	meta := map[string]string{}
-	if id == "" {
-		for i, name := range names {
-			data = append(data, map[string]string{"id": strconv.Itoa(i + 1), "name": name})
-		}
-	} else {
-		n, _ := strconv.Atoi(id)
-		posts := s.folders[names[n-1]]
-		from, _ := strconv.Atoi(strings.TrimPrefix(q.Get("pagination_token"), "from"))
-		for _, p := range posts[from:min(from+20, len(posts))] {
-			data = append(data, map[string]string{"id": strconv.Itoa(p)})
-		}
-		if from+20 < len(posts) && !s.quiet {
-			meta["next_token"] = "from" + strconv.Itoa(from+20)
+	var data []map[string]string
+	for id := range strings.SplitSeq(ids, ",") {
+		if h := s.authors[id]; h != "" {
+			data = append(data, map[string]string{"id": id, "username": h, "name": strings.ToUpper(h)})
 		}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": meta})
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 }
 
 func (s *shelf) read(t *testing.T, cursor string, b sources.Budget) (sources.Result, error) {
@@ -115,26 +104,37 @@ func (s *shelf) read(t *testing.T, cursor string, b sources.Budget) (sources.Res
 	s.sizes, s.asked = nil, nil
 	c := sources.Client()
 	c.Transport = s.Client().Transport
-	r := Bookmarks{Client: c, API: s.URL, Now: func() time.Time { return night },
-		Owner: func(context.Context) (Owner, error) { return Owner{User: "42", Token: "user-token"}, nil }}
+	r := Bookmarks{Client: c, API: s.URL, Now: func() time.Time { return s.now },
+		Owner:   func(context.Context) (Owner, error) { return Owner{User: "42", Token: "user-token"}, nil },
+		Authors: func() map[string]Author { return map[string]Author{"70": {Handle: "a_source", Name: "A Source"}} }}
+	if s.now.IsZero() {
+		s.now = night
+	}
 	return r.Read(context.Background(), sources.Request{Source: store.Source{ID: 5, Kind: store.KindBookmarks, Address: BookmarksPage, Cursor: cursor}, Budget: b})
 }
 
 // put bookmarks the posts ids, the last one last, each posted at.
 func (s *shelf) put(at time.Time, ids ...int) {
 	for _, id := range ids {
-		s.posts = slices.Insert(s.posts, 0, shelved{id, at})
+		s.posts = slices.Insert(s.posts, 0, shelved{id: id, at: at})
 	}
 }
 
-// The first read gives what was bookmarked of the last two days, each
-// post with its author's page, its words and its link, and marked as
-// Tim's pick, and leaves the bookmarks of long ago alone, for good. A
-// post whose author X did not send is linked by its number.
-func TestTheFirstReadOfTheBookmarksTakesTheFreshOnes(t *testing.T) {
+// again takes the bookmark at i off and puts it on again.
+func (s *shelf) again(i int) {
+	p := s.posts[i]
+	s.posts = slices.Insert(slices.Delete(s.posts, i, i+1), 0, p)
+}
+
+// The first read gives the four newest bookmarks however old their
+// posts, each post with its author's page, its words and its link, and
+// marked as Tim's pick. A post whose author X did not give is linked by
+// its number.
+func TestTheFirstReadOfTheBookmarksTakesTheNewestFour(t *testing.T) {
 	t.Parallel()
 	s := serveShelf(t)
 	s.whole = fixture(t, "bookmarks.json")
+	s.authors = map[string]string{"71": "example_fi", "72": "ethswarm"}
 	b := &budget{room: store.Micros}
 	res, err := s.read(t, "", b)
 	if err != nil {
@@ -147,30 +147,99 @@ func TestTheFirstReadOfTheBookmarksTakesTheFreshOnes(t *testing.T) {
 			t.Errorf("%+v is not a post Tim bookmarked", it)
 		}
 	}
-	want := []string{"https://x.com/i/status/2003000000000000002  ",
-		"https://x.com/ethswarm/status/2003000000000000003 @ethswarm Swarm",
-		"https://x.com/example_fi/status/2003000000000000004 @example_fi Example Fi"}
+	want := []string{"https://x.com/example_fi/status/1990000000000000001 @example_fi EXAMPLE_FI",
+		"https://x.com/i/status/2003000000000000002  ",
+		"https://x.com/ethswarm/status/2003000000000000003 @ethswarm ETHSWARM",
+		"https://x.com/example_fi/status/2003000000000000004 @example_fi EXAMPLE_FI"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the first read gave %q, want %q", got, want)
 	}
-	if l := res.Items[2]; len(l.Links) != 1 || l.Links[0] != "https://example.org/lending" || l.ID != sources.ItemID("x", "2003000000000000004") {
+	if l := res.Items[3]; len(l.Links) != 1 || l.Links[0] != "https://example.org/lending" || l.ID != sources.ItemID("x", "2003000000000000004") {
 		t.Errorf("the post has %+v", l)
 	}
-	// Four posts and two authors.
+	// Four posts and the two authors X gave.
 	if b.spent != 4*PostCost+2*LookupCost {
 		t.Errorf("it cost %d", b.spent)
+	}
+}
+
+// The first read goes on past the four newest only as long as their
+// posts are recent, and leaves the bookmarks of long ago alone for good.
+func TestTheFirstReadLeavesOldBookmarksAlone(t *testing.T) {
+	t.Parallel()
+	s := serveShelf(t)
+	s.put(night.Add(-90*24*time.Hour), 101, 102, 103, 104, 105, 106, 107, 108, 109, 110)
+	s.put(night.Add(-time.Hour), 201, 202, 203, 204, 205, 206)
+	b := &budget{room: 10 * store.Micros}
+	res, err := s.read(t, "", b)
+	if got := shown(res.Items); err != nil || !slices.Equal(got, []string{"201", "202", "203", "204", "205", "206"}) || !slices.Equal(s.sizes, []string{"4", "5", "6", "7"}) {
+		t.Errorf("it gave %v, %v, asking for %v", got, err, s.sizes)
+	}
+	if b.spent != 7*PostCost {
+		t.Errorf("it cost %d, want each of the 7 posts once", b.spent)
 	}
 	if again, err := s.read(t, res.Cursor, b); err != nil || len(again.Items) != 0 {
 		t.Errorf("read again it gave %+v, %v", again.Items, err)
 	}
 }
 
-// With nothing new a read asks for two posts. A new bookmark is given
-// once, however old its post is, and as many as were made since come
-// at once. A bookmark removed brings none back, and one no longer known
-// is no old one taken for new. An old one bookmarked again hides none
-// made before it, and once a newest one X shows no more is read past, a
-// read asks for two again.
+// With nothing new a read looks at one bookmark, which costs half a
+// cent a day however often Collect runs. An author the app knows, from
+// its sources or from an earlier bookmark, is never asked for again.
+func TestOnlyWhatIsNewIsPaidFor(t *testing.T) {
+	t.Parallel()
+	s := serveShelf(t)
+	s.authors = map[string]string{"7": "someone", "8": "newcomer"}
+	s.put(night.Add(-time.Hour), 101, 102, 103, 104, 105)
+	b := &budget{room: store.Micros}
+	cursor := ""
+	step := func(name string, cost int64, asked []string, want ...string) {
+		t.Helper()
+		before := b.spent
+		res, err := s.read(t, cursor, b)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		cursor = res.Cursor
+		var got []string
+		for _, it := range res.Items {
+			got = append(got, it.Author)
+		}
+		if !slices.Equal(got, want) || !slices.Equal(s.asked, asked) || b.spent-before != cost {
+			t.Errorf("%s gave posts of %q, asked for %q and cost %d, want %q, %q and %d", name, got, s.asked, b.spent-before, want, asked, cost)
+		}
+	}
+	step("the first read", 5*PostCost+LookupCost, []string{"7"}, "@someone", "@someone", "@someone", "@someone", "@someone")
+	step("a second Collect that day", 0, nil)
+	s.now = night.Add(24 * time.Hour)
+	step("the day after", PostCost, nil)
+	step("a second Collect the day after", 0, nil)
+	s.now = night.Add(48 * time.Hour)
+	s.posts = slices.Insert(s.posts, 0, shelved{901, night, "70"}, shelved{902, night, "7"})
+	step("two new of authors it knows", 3*PostCost, nil, "@a_source", "@someone")
+	s.posts = slices.Insert(s.posts, 0, shelved{903, night, "8"})
+	step("one more, of an author it does not know", PostCost+LookupCost, []string{"8"}, "@newcomer")
+}
+
+// An account the app read as a source is known by the user ID its first
+// read gave, whatever other sources say.
+func TestTheAuthorsOfTheSourcesAreKnown(t *testing.T) {
+	t.Parallel()
+	got := AuthorsOf([]*store.Source{
+		{Kind: store.KindX, Address: "https://x.com/growthepie_eth", Cursor: `{"user":"11","name":"growthepie"}`},
+		{Kind: store.KindX, Address: "https://x.com/never_read"},
+		{Kind: store.KindFeed, Address: "https://example.org/feed", Cursor: `{"user":"12"}`},
+	})
+	if want := map[string]Author{"11": {Handle: "growthepie_eth", Name: "growthepie"}}; !maps.Equal(got, want) {
+		t.Errorf("the authors are %v, want %v", got, want)
+	}
+}
+
+// With nothing new a read asks for one post. A new bookmark is given
+// once, however old its post is, and as many as were made since come at
+// once, one more asked for only while all so far are new. A bookmark
+// removed brings none back, and one no longer known is no old one taken
+// for new. An old one bookmarked again hides none made before it.
 func TestABookmarkIsGivenOnce(t *testing.T) {
 	t.Parallel()
 	old := night.Add(-90 * 24 * time.Hour)
@@ -181,25 +250,25 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 		want  []string
 		sizes []string
 	}{
-		{"nothing new", 30, func(*shelf) {}, nil, []string{"2"}},
-		{"one new, of an old post", 30, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"2", "10"}},
+		{"nothing new", 30, func(*shelf) {}, nil, []string{"1"}},
+		{"one new, of an old post", 30, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "2"}},
+		{"four new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904) }, []string{"901", "902", "903", "904"}, []string{"1", "2", "3", "4", "5"}},
 		{"twelve new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912) },
-			[]string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "912"}, []string{"2", "10", "50"}},
-		{"the newest removed", 30, func(s *shelf) { s.posts = s.posts[1:] }, nil, []string{"2", "10"}},
-		{"the newest shown no more", 30, func(s *shelf) { s.hidden = s.posts[0].id }, nil, []string{"2", "10"}},
+			[]string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "912"}, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}},
+		{"the newest removed", 30, func(s *shelf) { s.posts = s.posts[1:] }, nil, []string{"1", "2"}},
+		{"the newest shown no more", 30, func(s *shelf) { s.hidden = s.posts[0].id }, nil, []string{"1", "2", "3"}},
 		{"an old one again over a new one", 30, func(s *shelf) {
 			s.put(old, 901)
-			again := s.posts[5]
-			s.posts = slices.Insert(slices.Delete(s.posts, 5, 6), 0, again)
-		}, []string{"901"}, []string{"2", "10"}},
-		{"an old one again over many new ones", 90, func(s *shelf) {
-			s.put(old, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911)
-			again := s.posts[12]
-			s.posts = slices.Insert(slices.Delete(s.posts, 12, 13), 0, again)
-		}, []string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911"}, []string{"2", "10", "50"}},
-		{"every known one removed", 90, func(s *shelf) { s.posts = s.posts[firstAsk:] }, nil, []string{"2", "10", "50"}},
-		{"the first one ever", 0, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"2", "10"}},
-		{"all removed, then one", 3, func(s *shelf) { s.posts = nil; s.put(old, 901) }, []string{"901"}, []string{"2", "10"}},
+			s.again(3)
+		}, []string{"901"}, []string{"1", "2", "3"}},
+		{"an old one again under new ones and over others", 30, func(s *shelf) {
+			s.put(old, 901, 902)
+			s.again(5)
+			s.put(old, 903, 904, 905)
+		}, []string{"901", "902", "903", "904", "905"}, []string{"1", "2", "3", "4", "5", "6", "7"}},
+		{"every known one removed", 90, func(s *shelf) { s.posts = s.posts[few:] }, nil, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"}},
+		{"the first one ever", 0, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "2"}},
+		{"all removed, then one", 3, func(s *shelf) { s.posts = nil; s.put(old, 901) }, []string{"901"}, []string{"1", "2"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -209,8 +278,8 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 			}
 			b := &budget{room: 10 * store.Micros}
 			first, err := s.read(t, "", b)
-			if err != nil || len(first.Items) != 0 {
-				t.Fatalf("the first read gave %+v, %v, want no post that old", first.Items, err)
+			if err != nil || len(first.Items) != min(c.had, few) {
+				t.Fatalf("the first read gave %+v, %v, want the newest four", first.Items, err)
 			}
 			c.then(s)
 			res, err := s.read(t, first.Cursor, b)
@@ -221,7 +290,7 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 			if !slices.Equal(got, c.want) || !slices.Equal(s.sizes, c.sizes) {
 				t.Errorf("gave %v asking for %v, want %v asking for %v", got, s.sizes, c.want, c.sizes)
 			}
-			if last, err := s.read(t, res.Cursor, b); err != nil || len(last.Items) != 0 || !slices.Equal(s.sizes, []string{"2"}) {
+			if last, err := s.read(t, res.Cursor, b); err != nil || len(last.Items) != 0 {
 				t.Errorf("the read after gave %+v, %v, asking for %v", last.Items, err, s.sizes)
 			}
 		})
@@ -234,7 +303,7 @@ func TestEveryBookmarkStaysKnown(t *testing.T) {
 	t.Parallel()
 	old := night.Add(-90 * 24 * time.Hour)
 	s := serveShelf(t)
-	s.put(old, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112)
+	s.put(old, 101, 102, 103)
 	b := &budget{room: 10 * store.Micros}
 	first, err := s.read(t, "", b)
 	if err != nil {
@@ -249,57 +318,8 @@ func TestEveryBookmarkStaysKnown(t *testing.T) {
 	for i := range 60 {
 		s.put(old, 301+i)
 	}
-	if third, err := s.read(t, second.Cursor, b); err != nil || len(third.Items) != 50 {
-		t.Errorf("the third read gave %d, %v, want the 50 of one read", len(third.Items), err)
-	}
-}
-
-// Once the account has a folder Brief, only the bookmarks in it are
-// picks, however old their posts. A folder X shows only a part of, or
-// not at all, loses none: what may be in it counts as it did without
-// one. With nothing new no folder is asked for.
-func TestOnlyTheFolderForTheBriefIsPicked(t *testing.T) {
-	t.Parallel()
-	old, fresh := night.Add(-90*24*time.Hour), night.Add(-time.Hour)
-	long := make([]int, 0, 41)
-	for i := range 40 {
-		long = append(long, 1000+i)
-	}
-	for _, c := range []struct {
-		name    string
-		folders map[string][]int
-		quiet   bool
-		first   []string
-		second  []string
-		asked   []string
-	}{
-		{"in Brief and beside it", map[string][]int{"Read later": {102, 202}, "brief ": {101, 201}}, false, []string{"101"}, []string{"201"}, []string{"", "2"}},
-		{"none in Brief", map[string][]int{"Brief": {}}, false, nil, nil, []string{"", "1"}},
-		{"no such folder", map[string][]int{"Read later": {101}}, false, []string{"102"}, []string{"201", "202"}, []string{""}},
-		{"X shows no folders", nil, false, []string{"102"}, []string{"201", "202"}, []string{""}},
-		{"on a later page of Brief", map[string][]int{"Brief": append(slices.Clone(long), 201)}, false, nil, []string{"201"}, []string{"", "1", "1from20", "1from40"}},
-		{"X quiet about the rest of Brief", map[string][]int{"Brief": append(slices.Clone(long), 201)}, true, []string{"102"}, []string{"201", "202"}, []string{"", "1"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			s := serveShelf(t)
-			s.folders, s.quiet = c.folders, c.quiet
-			s.put(old, 101)
-			s.put(fresh, 102)
-			b := &budget{room: 10 * store.Micros}
-			first, err := s.read(t, "", b)
-			if err != nil || !slices.Equal(shown(first.Items), c.first) {
-				t.Errorf("the first read gave %v, %v, want %v", shown(first.Items), err, c.first)
-			}
-			s.put(fresh, 201, 202)
-			second, err := s.read(t, first.Cursor, b)
-			if err != nil || !slices.Equal(shown(second.Items), c.second) || !slices.Equal(s.asked, c.asked) {
-				t.Errorf("the second read gave %v, %v, asking %q, want %v, asking %q", shown(second.Items), err, s.asked, c.second, c.asked)
-			}
-			if last, err := s.read(t, second.Cursor, b); err != nil || len(last.Items) != 0 || len(s.asked) != 0 {
-				t.Errorf("with nothing new it gave %v, %v, asking %q", shown(last.Items), err, s.asked)
-			}
-		})
+	if third, err := s.read(t, second.Cursor, b); err != nil || len(third.Items) != most {
+		t.Errorf("the third read gave %d, %v, want the %d of one read", len(third.Items), err, most)
 	}
 }
 
@@ -318,15 +338,19 @@ func (b *spentAfter) Hold(most int64) int64 {
 	return b.budget.Hold(most)
 }
 
-// With too little room for the folders nothing is read and the cursor
-// stays, so the bookmarks wait for the budget and none is lost.
-func TestNoRoomForTheFolderKeepsTheBookmarksNew(t *testing.T) {
+// An author X does not give, or there is no money for, costs the post
+// its name and nothing else: the bookmark is given.
+func TestABookmarkWithNoAuthorIsGiven(t *testing.T) {
 	t.Parallel()
-	s := serveShelf(t)
-	s.put(night.Add(-time.Hour), 901)
-	b := &spentAfter{budget: budget{room: store.Micros}, holds: 1}
-	if res, err := s.read(t, "", b); !errors.Is(err, store.ErrOverBudget) || res.Cursor != "" {
-		t.Errorf("it gave %+v, %v", res, err)
+	for name, b := range map[string]sources.Budget{
+		"X refuses": &budget{room: store.Micros},
+		"no room":   &spentAfter{budget: budget{room: store.Micros}, holds: 1},
+	} {
+		s := serveShelf(t)
+		s.put(night.Add(-time.Hour), 901)
+		if res, err := s.read(t, "", b); err != nil || len(res.Items) != 1 || res.Items[0].URL != "https://x.com/i/status/901" {
+			t.Errorf("%s: it gave %+v, %v", name, res.Items, err)
+		}
 	}
 }
 
@@ -353,7 +377,7 @@ func TestTheBookmarksAreReadOnlyAsTheAccountSignedIn(t *testing.T) {
 	if res, err := s.read(t, string(raw), &budget{room: store.Micros}); err != nil || len(res.Items) != 1 {
 		t.Errorf("another account's bookmarks gave %+v, %v", res.Items, err)
 	}
-	if _, err := s.read(t, "", &budget{room: PostCost}); !errors.Is(err, store.ErrOverBudget) || len(s.sizes) != 0 {
+	if _, err := s.read(t, "", &budget{room: PostCost / 2}); !errors.Is(err, store.ErrOverBudget) || len(s.sizes) != 0 {
 		t.Errorf("with no room X was asked %v, %v", s.sizes, err)
 	}
 	var not sources.NotAsked
@@ -405,19 +429,18 @@ func FuzzParseBookmarks(f *testing.F) {
 	})
 }
 
-// Whatever X answers about the folders, only numbers come out, never
-// more than it gave.
-func FuzzParseFolder(f *testing.F) {
-	f.Add([]byte(`{"data":[{"id":"1","name":"Brief"}],"meta":{"result_count":1}}`))
-	f.Add([]byte(`{"data":[{"id":"2003000000000000004"},{"id":"../7"}],"meta":{"next_token":"9"}}`))
+// Whatever X answers about accounts, only handles come out.
+func FuzzParseAuthors(f *testing.F) {
+	f.Add([]byte(`{"data":[{"id":"71","name":"Example Fi","username":"example_fi"}]}`))
+	f.Add([]byte(`{"data":[{"id":"71","username":"../i"}],"errors":[{"value":"72"}]}`))
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		l, err := parseFolder(doc)
-		if len(l.Data) > l.returned || err != nil && len(l.Data) > 0 {
-			t.Fatalf("%d of %d returned, %v", len(l.Data), l.returned, err)
+		authors, err := parseAuthors(doc)
+		if len(authors) > returned(doc) || err != nil && len(authors) > 0 {
+			t.Fatalf("%v, %v", authors, err)
 		}
-		for _, d := range l.Data {
-			if !number.MatchString(d.ID) {
-				t.Fatalf("%q is no number", d.ID)
+		for id, a := range authors {
+			if !number.MatchString(id) || !handle.MatchString(a.Handle) {
+				t.Fatalf("%q is %+v", id, a)
 			}
 		}
 	})
