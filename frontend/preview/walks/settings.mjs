@@ -4,7 +4,8 @@
 // typed and is there when Settings opens again, a search shows only what
 // it found with the letters it found marked, a shortcut takes the key it
 // is given, leaving the act that had it with none until the arrow gives
-// both theirs back, and the theme picked is worn at once. Publish to is
+// both theirs back, the theme picked is worn at once, and an X account
+// connected before the app read bookmarks asks for Connect. Publish to is
 // walked in substack.mjs. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/settings.mjs http://127.0.0.1:PORT
@@ -123,6 +124,14 @@ try {
   await theme.click();
   await page.locator('[role="option"]', { hasText: "As the system" }).click();
   await until(() => document.documentElement.dataset.theme === undefined);
+
+  say("An X account connected before the app read its bookmarks still posts, and asks for Connect once more with no Client ID to paste");
+  await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "0" }));
+  await open();
+  expect((await keySays("X account")) === "Posts as @ethertimes. Connect again to read its bookmarks", `the X account says ${await keySays("X account")}`);
+  const xRow = page.locator(".settings .item", { hasText: "X account" });
+  expect(await xRow.getByRole("button", { name: "Connect", exact: true }).isEnabled(), "Connect cannot be pressed");
+  expect((await xRow.getByRole("textbox").count()) === 0, "the row asks for the Client ID again");
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {
