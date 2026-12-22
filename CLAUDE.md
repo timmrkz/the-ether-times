@@ -623,7 +623,12 @@ messages, pull request text, code comments and chat replies.
   turns it over to the other at one click, with no list, as the user
   asked on 21 December 2026: Publish and Send a test, Draft and Polish,
   and the way a newer build comes on Updates. With one thing to do it
-  has no icon half.
+  has no icon half. The icon stands at the end of the button that stays
+  put, so it never moves as the words change length, as the user asked
+  on 22 December 2026: on the left where the button grows to the right,
+  as on Publish and Draft, and on the right where it grows to the left,
+  as on Updates. The row says which, `--room-before` in `app.css`, never
+  the button.
 - **One list to pick from.** Every list a person picks from in the app is
   `Pick.svelte`, and there is no `<select>` anywhere. A `<select>` is drawn
   by the system: on macOS the webview hands the whole list to AppKit, which
@@ -741,7 +746,10 @@ messages, pull request text, code comments and chat replies.
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove
   it. Every card the user typed or dropped into keeps their words until
-  they change them, and picking another never puts one back. Draft is a split button on every story, its icon
+  they change them, and picking another never puts one back. What
+  the card picked says already is grey on the others, and words selected
+  on any card are marked on every other in the yellow of a search, as
+  the user chose on 22 December 2026. Draft is a split button on every story, its icon
   turning it over between Draft and Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. The polish takes the place of the card's words, washed where it
@@ -812,7 +820,9 @@ messages, pull request text, code comments and chat replies.
   done, each bookmark once, as the user
   asked on 22 December 2026, and Z takes each back. A Collect looks at the newest
   bookmark alone, reads on only while they are new, four at most, and
-  pays for no author the app knows, as the user asked the same day.
+  pays for no author the app knows, as the user asked the same day. An
+  author with two posts bookmarked is suggested on Sources, as the user
+  asked that day too, and is read only once the user adds it.
   Once all is judged the app takes the news the judge scored best into
   the brief under them, hacks before the rest and the best first, up to
   the least Settings asks for, and Z

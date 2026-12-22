@@ -11,7 +11,7 @@
 // says what it expects and waits for the page to show it.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "../walk-browser.mjs";
+import { iconStands, launch } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -1609,7 +1609,109 @@ try {
   await page.locator(".today .rows .row", { hasText: wasOpen }).click();
   await openIs(wasOpen);
 
-  say("A sentence of another draft dragged with Shift held onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: without Shift it does not drag and the hand that grabs shows only with Shift, as Tim asked on 21 December 2026, the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence stays faded once taken and takes no second drag, and Z takes it back");
+  say("Words selected on any draft are marked in yellow on every other, as Tim chose on 22 December 2026: in a headline and in a blurb, on the card picked and on one that is not, half a word as the whole, the yellow lies behind each line of its words and follows them as the window narrows, a selection that runs out of its card is cut back to it, a drag that selects picks no card and leaves the space bar to Done, a click takes the marks away and picks and the space bar stays Done's after it, and words selected are never dragged out of their draft without Shift");
+  // The words the page paints as said already, and as found.
+  const greyWords = () => page.evaluate(() => [...(CSS.highlights.get("repeated") ?? [])].map((r) => r.toString()));
+  const foundWords = () => page.evaluate(() => [...(CSS.highlights.get("found") ?? [])].map((r) => r.toString()));
+  // Drags from the first letter of words to their last on a card, as a
+  // hand does, and by dx and dy further.
+  const selectWords = async (card, field, words, dx = 0, dy = 0) => {
+    const at = await page.locator(".pane .card").nth(card).locator(field).evaluate((el, words) => {
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const i = n.data.indexOf(words);
+        if (i < 0) continue;
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + words.length);
+        const lines = [...r.getClientRects()];
+        const last = lines.at(-1);
+        return { x: lines[0].left + 1, y: (lines[0].top + lines[0].bottom) / 2, ex: last.right - 1, ey: (last.top + last.bottom) / 2 };
+      }
+      return null;
+    }, words);
+    expect(at, `card ${card + 1} does not say "${words}" in its ${field}`);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.ex + dx, at.ey + dy, { steps: 6 });
+    await page.mouse.up();
+    await settled();
+    return page.evaluate(() => getSelection().toString());
+  };
+  // Each line of the words found has a box of the yellow round it, behind
+  // the words.
+  const boxesFit = () =>
+    page.evaluate(() => {
+      const lines = [...(CSS.highlights.get("found") ?? [])].flatMap((r) => [...r.getClientRects()].filter((b) => b.width >= 1));
+      const boxes = [...document.querySelectorAll(".pane .card .found .box")].map((b) => b.getBoundingClientRect());
+      const round = (l) => boxes.some((b) => b.left <= l.left && b.right >= l.right && Math.abs(b.top - l.top) <= 1 && Math.abs(b.bottom - l.bottom) <= 1 && b.width < l.width + 8);
+      return lines.length > 0 && lines.every(round);
+    });
+  const nowOn = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].findIndex((c) => c.classList.contains("on")));
+  expect((await nowOn()) === 0, "the first draft is not picked");
+  expect((await foundWords()).length === 0, "words are marked with none selected");
+  expect((await selectWords(1, ".blurb", "the date by which")) === "the date by which", "words of a draft not picked cannot be selected");
+  expect((await foundWords()).join() === "date" && (await boxesFit()), `the words found are ${JSON.stringify(await foundWords())}, the yellow round them ${await boxesFit()}`);
+  expect((await nowOn()) === 0, "selecting words of a draft picked it");
+  // WebKit clears a selection with the focus of what holds it, and
+  // Chromium does not, so the focus staying is what is checked here.
+  expect(await page.evaluate(() => document.activeElement === document.querySelectorAll(".pane .card")[1]), "selecting words took the keyboard off their card, which clears the selection in WebKit");
+  const isDone = () => page.evaluate(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed"));
+  const wasDone = await isDone();
+  await press("Space");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") !== was, wasDone);
+  expect((await nowOn()) === 0 && (await foundWords()).join() === "date", "the space bar picked the draft whose words are selected, or took the marks away");
+  await press("z");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === was, wasDone);
+  await settled();
+  // Pressed on again and pulled over the picked card, they stay where
+  // they are, as only Shift drags.
+  const pickedSays = () => page.locator(".pane .card.on .blurb").textContent();
+  const saidBefore = await pickedSays();
+  const onWords = await page.evaluate(() => {
+    const b = getSelection().getRangeAt(0).getClientRects()[0];
+    const c = document.querySelector(".pane .card.on .blurb").getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2, tx: c.left + 80, ty: c.top + 10 };
+  });
+  await page.mouse.move(onWords.x, onWords.y);
+  await page.mouse.down();
+  await page.mouse.move(onWords.tx, onWords.ty, { steps: 6 });
+  await page.mouse.up();
+  await settled();
+  expect((await pickedSays()) === saidBefore, `words selected and dragged without Shift landed in the picked draft: "${await pickedSays()}"`);
+  await selectWords(1, ".blurb", "the date by which");
+  const windowWas = page.viewportSize();
+  await page.setViewportSize({ width: 1000, height: windowWas.height });
+  await settled();
+  expect(await boxesFit(), "the yellow did not follow its words as the window narrowed");
+  await page.setViewportSize(windowWas);
+  await settled();
+  expect((await selectWords(1, ".headline", "Also")) === "Also" && (await foundWords()).length === 0, "a word only its own draft says is marked");
+  const headWord = await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent.split(" ")[0]);
+  await selectWords(0, ".headline", headWord.slice(0, -1));
+  expect((await foundWords()).includes(headWord) && (await boxesFit()), `half of "${headWord}" selected in a headline finds ${JSON.stringify(await foundWords())}`);
+  const ranOut = await selectWords(0, ".blurb", "the date it takes effect", 0, 160);
+  expect(ranOut.startsWith("the date it takes effect") && (await page.locator(".pane .card.on .blurb").textContent()).includes(ranOut), `a selection run out of its card selects "${ranOut}"`);
+  await page.locator(".pane .card").nth(1).locator(".sentence").first().click();
+  await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
+  await settled();
+  expect((await foundWords()).length === 0 && (await page.evaluate(() => !document.querySelector(".pane .card .found .box"))), "a click left the marks");
+  // The click leaves the keyboard on no card, so with another draft
+  // picked by its number the space bar is Done's.
+  await press("1");
+  await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
+  await press("Space");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") !== was, wasDone);
+  expect((await nowOn()) === 0, "after a click on a draft and another picked by its number, the space bar picked the first again");
+  await press("z");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === was, wasDone);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
+  await press("z");
+  await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
+  await settled();
+
+  say("A sentence of another draft dragged with Shift held onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: without Shift it does not drag and the hand that grabs shows only with Shift, as Tim asked on 21 December 2026, the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence is grey once taken and takes no second drag, and Z takes it back");
   const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
   const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });
   // Held between two of its lines, where the words leave a gap.
@@ -1703,8 +1805,8 @@ try {
   await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
   expect(await page.evaluate(() => !document.querySelector(".pane .cards ~ .lifted") && !document.querySelector(".pane .cards ~ .caret")), "the copy or the caret stayed after the let go");
   expect(
-    await page.evaluate(() => [...document.querySelectorAll(".pane .card:not(.on) .sentence.gone")].map((s) => s.textContent.trim()).join("|")) === taken,
-    "the sentence taken is not the one faded in its draft",
+    (await greyWords()).includes(taken),
+    "the sentence taken is not grey in its draft",
   );
   // The keyboard is not left on the draft the sentence came from, where
   // the space bar or Enter would pick it.
@@ -1983,14 +2085,14 @@ try {
   expect((await polishMarks()).length === 0, "your words from before the polish are marked as if it had changed them");
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
-  await until(() => !document.querySelector(".pane .sentence.gone"));
+  await until((t) => ![...(CSS.highlights.get("repeated") ?? [])].some((r) => r.toString() === t), taken);
   await briefIs(first);
 
   // The story open stands on top of the brief, where a press of its
   // Research or Draft put it.
   const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
 
-  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, one click on its icon turns it over to Polish, R then polishes that draft in its place, Yours with its switch to the Original, the marks stay as its words are read and go once it is typed into, the button stays on Polish, and Z brings the draft back, then the story's place");
+  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, one click on its icon, left of the word, turns it over to Polish and the icon stays under the pointer, R then polishes that draft in its place, Yours with its switch to the Original, the marks stay as its words are read and go once it is typed into, the button stays on Polish, and Z brings the draft back, then the story's place");
   expect((await drafts()) === "Draft" && (await draftIcon()) === asDraft, `with a draft picked the button says ${await drafts()}, its icon ${await draftIcon()}`);
   const draftBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   const draftsBefore = await cardsNow();
@@ -1998,7 +2100,10 @@ try {
     await page.locator(".pane .head .flip").click();
     await until((a) => document.querySelector(".pane .head .split > button")?.textContent.trim() === a, aim);
   };
+  const iconStood = await iconStands(page, ".pane .head .split");
   await pickAim("Polish");
+  const iconNow = await iconStands(page, ".pane .head .split");
+  expect(iconStood.startsWith("left ") && iconNow === iconStood, `turned over to Polish, the icon stands ${iconNow}, and stood ${iconStood}, want it left of the word and still`);
   const polishedBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
   await press("r");
   await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishedBefore);

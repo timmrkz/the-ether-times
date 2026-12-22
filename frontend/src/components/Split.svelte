@@ -7,6 +7,16 @@
   // 418: an arrow said nothing, and a list of two is one click too many.
   // The icons are his picks of 22 December 2026, see Icon.svelte.
   //
+  // The icon stands at the end of the button that stays put, as Tim asked
+  // on 22 December 2026, so it is still under the pointer once the words
+  // change length and the next click turns the button back. Nobody says
+  // which end that is for a button: it is where the row it stands in has
+  // its room. A row that packs its controls from the left lets the button
+  // grow to the right, so the icon is on the left. A row whose room comes
+  // before them, as in a card, lets it grow to the left, so the icon is
+  // on the right, see --room-before in app.css. The word half comes first
+  // for the keyboard either way, since it is the act.
+  //
   // With one thing to do there is no icon half and the word half is a
   // plain button. Both halves are plain buttons in every state, and the
   // rule of the work runs along the foot of both, since the two are one
@@ -68,18 +78,24 @@
     border-radius: var(--radius-s);
   }
 
-  /* The two halves share one edge and meet with no corners. */
+  /* The two halves share one edge and meet with no corners. Each keeps
+     the corners of its own end: the icon half's are on the right where
+     --room-before is 1, and on the left where it is 0. */
   .split > :global(button:has(+ .flip)) {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
+    --left: calc(var(--radius-s) * var(--room-before));
+    --right: calc(var(--radius-s) * (1 - var(--room-before)));
+    border-radius: var(--left) var(--right) var(--right) var(--left);
   }
 
   .flip {
+    --left: calc(var(--radius-s) * (1 - var(--room-before)));
+    --right: calc(var(--radius-s) * var(--room-before));
+    order: calc(2 * var(--room-before) - 1);
     display: grid;
-    margin-left: calc(-1 * var(--line-w));
+    margin-left: calc(-1 * var(--line-w) * var(--room-before));
+    margin-right: calc(-1 * var(--line-w) * (1 - var(--room-before)));
     padding: 0 6px;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
+    border-radius: var(--left) var(--right) var(--right) var(--left);
     overflow: hidden;
   }
 
