@@ -986,3 +986,49 @@ skill.
 - Kraken's second between calls still sets the read, one call an
   asset, so the gaps take as long alone. The calls to Coinbase, a
   third, leave its pace to Coinbase's own site read beside them.
+
+## Later: the market's fall is one story
+
+Built on 22 December 2026, as the user asked: on a day the whole market
+falls, every token's fall was a story of its own.
+
+Measured from the cloud on Coinbase's own candles, 38 assets, each day
+of the 90 to 21 December 2026 read once by the rules as they were: 112
+findings, 26 of them on 4 December and 15 on 5 December. Four ways to
+take the market out, over the same days:
+
+| Way | 90 days | 4 December | 5 December |
+| --- | ---: | ---: | ---: |
+| as it was | 112 | 26 | 15 |
+| the price in ETH must stand out too | 42 | 4 | 3 |
+| the price in the median asset must stand out too | 38 | 2 | 2 |
+| what is left of a move must stand out in the token's dollar past | 26 | 1 | 3 |
+| most of the move is the token's own, built | 46 | 1 | 3 |
+
+- Built, in `market.go`: a token's finding is told only when the market
+  moved less than half as much over the same time, as growth, or the
+  other way. The market is the median of the exchange's assets, ten at
+  least, over the days or hours of the move, and over 30 days for a
+  record, a year's high or low or a round number, which name no span,
+  or over the last day when the token moved 5 % or more in it: a crash
+  alone to a record low is its own news after a month the market fell.
+  It keeps no series of its own and asks nothing more.
+- On 4 December that leaves ETH. On 5 December, ETH, COMP, which fell
+  47 % in 4 hours, and STRK, up 110 % in a week. The first two ways let
+  through falls that were mostly the market's, APE's and ZK's. The
+  fourth lost a token's own news, SYRUP down 56 % in a month in which
+  the market fell 30 %.
+- ETH is told by its own price, whatever the market did, and every price
+  finding says how the median moved over the same time, so a draft of
+  ETH's fall can say it was the whole market's.
+- Titles keep dollars, which the linked page shows.
+- On a day the market explains away the findings of three tokens or
+  more, ETH's own is told though it is less rare than a price's story
+  must be: on 20 November 2026 seven tokens fell to a record low, and
+  ETH, down 7 % in 4 hours, tells it. It happened once in the 90 days. No
+  page shows a median, so a finding of its own would have nothing to
+  check it on. On 8 October five tokens fell with the market and ETH did
+  not fall by 5 %, so nothing is told of it but CVX's own fall.
+- Kraken's hours are read for a few assets at a Collect. With fewer than
+  ten the move of hours is held against the days it was in, today's by
+  the exchange's last prices.

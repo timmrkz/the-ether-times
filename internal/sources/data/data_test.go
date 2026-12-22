@@ -44,6 +44,12 @@ var recorded = map[string]string{
 	// December of every chain, added up as growthepieTopCut keeps them.
 	growthepieDays:    "growthepie-days.json",
 	growthepieQuarter: "growthepie-quarter.json",
+	// Recorded on 22 December 2026, at 13:06 UTC: what growthepie says of
+	// the apps in the last 7 days, cut to the 12 of Base and of Arbitrum
+	// One whose transactions changed the most and the columns the reader
+	// reads, and its list of projects, cut to those apps the same way.
+	growthepieApps:     "growthepie-apps.json",
+	growthepieProjects: "growthepie-projects.json",
 	"https://api.ethbeat.org/v1/tvs?range=max":      "ethbeat-tvs.json",
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
 	ethbeatProjects: "ethbeat-projects.json",

@@ -1049,7 +1049,19 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			}
 		}
 	})
-	// Then what stands out, in each asset read.
+	// Then what stands out, in each asset read, and for a token only what
+	// is its own rather than the market's, see market.go.
+	var days, hours market
+	for i, p := range m.Places {
+		if p.Kind == "price" && got[i].err == nil {
+			days = append(days, upTo(got[i].series, today, ticks[p.Subject].last))
+			hours = append(hours, got[i].hours)
+		}
+	}
+	// held is how many tokens have a finding that is the market's alone,
+	// and quietly ETH's own when it stands out less than priceBar.
+	var held atomic.Int64
+	quietly := make([][]found, len(m.Places))
 	each(func(i int, p store.Place) {
 		s, h := got[i].series, got[i].hours
 		if got[i].err != nil || len(s.Values) == 0 {
@@ -1072,19 +1084,58 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		// stands out more, so one asset never takes two of the few a
 		// collection keeps.
 		var best *found
+		token, eth := p.Kind == "price" && p.Name != marketAsset, p.Kind == "price" && p.Name == marketAsset
+		stands, bar, marketOnly := 0.0, priceBar, false
+		if eth {
+			bar = 0
+		}
+		// not says a finding that stands out so far is not to be told.
+		not := func(own bool, id string, stands float64) bool {
+			if seen(id) {
+				return true
+			}
+			marketOnly = marketOnly || !own && stands >= priceBar
+			return !own
+		}
 		// A history still being read could tell a record or a round
 		// number it is not, so its days tell nothing until it is whole.
-		if f, ok := strongest(s, from, prices, func(f Finding) bool { return seen(f.Item(ser).ID) }); ok && s.Whole && f.stands(0) >= priceBar {
+		if f, ok := strongest(s, from, prices, func(f Finding) bool {
+			return not(!token || days.ownDays(f), f.Item(ser).ID, f.stands(0))
+		}); ok && s.Whole && f.stands(0) >= bar {
+			stands = f.stands(0)
 			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
+			if p.Kind == "price" {
+				a, b := f.span()
+				best.item.Text += days.said(st.Name, a, b)
+			}
 		}
-		if mv, ok := strongestHour(h, told, func(m hourMove) bool { return seen(m.item(ser, st.Name, s).ID) }); ok && mv.stands() >= priceBar && (best == nil || mv.stands() > best.item.Stands) {
+		if mv, ok := strongestHour(h, told, func(m hourMove) bool {
+			return not(!token || hours.ownHours(m, days), m.item(ser, st.Name, s).ID, m.stands())
+		}); ok && mv.stands() >= bar && (best == nil || mv.stands() > stands) {
+			stands = mv.stands()
 			best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove]}
+			if p.Kind == "price" {
+				a, b := mv.span()
+				best.item.Text += hours.said(st.Name, a, b)
+			}
 		}
 		if best != nil {
 			best.item.Place, best.item.Section = p.Key(), st.Section
+			if stands < priceBar {
+				quietly[i] = []found{*best}
+				return
+			}
 			got[i].found = []found{*best}
 		}
+		if best == nil && marketOnly {
+			held.Add(1)
+		}
 	})
+	if held.Load() >= marketHeld {
+		for i, f := range quietly {
+			got[i].found = append(got[i].found, f...)
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return sources.Result{}, err
 	}
