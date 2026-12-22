@@ -253,7 +253,8 @@ func TestARoundupTiesByNoneOfItsLinks(t *testing.T) {
 // of Izar's headliner stood hidden in a story on slashing on 22 December
 // 2026. An entry joins what links that very entry, and what links the
 // whole list is about none of them. One article read from two sources,
-// a place on it linked or not, stays one story.
+// whatever place on it each links, stays one story, and so do the replies
+// of a forum's topic, which are places on its page.
 func TestTheEntriesOfAListAreApart(t *testing.T) {
 	t.Parallel()
 	from := func(source int64, it store.Item) store.Item {
@@ -274,8 +275,11 @@ func TestTheEntriesOfAListAreApart(t *testing.T) {
 		{"a post on the list", []store.Item{slashing, headliner,
 			from(2, item("post", "https://x.example/1", "", "Follow this", list))}, "[[slashing] [headliner] [post]]"},
 		{"an article from two sources", []store.Item{
-			from(1, item("own", article, "", "Fees fall")),
-			from(2, item("copy", article+"#more", "", "Read this"))}, "[[own copy]]"},
+			from(1, item("own", article+"#more", "", "Fees fall")),
+			from(2, item("copy", article+"#comments", "", "Read this"))}, "[[own copy]]"},
+		{"two replies of a topic", []store.Item{
+			from(1, item("reply", "https://forum.example/t/grant/12#post_17", "", "I agree")),
+			from(1, item("answer", "https://forum.example/t/grant/12#post_18", "", "So do we"))}, "[[reply answer]]"},
 	} {
 		for i := range c.items {
 			c.items[i].At = day.Add(time.Duration(i) * time.Minute)

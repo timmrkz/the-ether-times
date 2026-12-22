@@ -90,7 +90,8 @@ func listed(it store.Item) bool { return it.Kind == "event" && strings.Contains(
 
 // The chains a hack may have happened on, as news writes them. plain are
 // names nothing else has, in any case, and words those that are also an
-// everyday word, which are a chain only with their capital.
+// everyday word, which are a chain only with their capital. A new chain
+// may belong in calledToo too, what news of another chain calls it.
 const (
 	plainChains = `ethereum|solana|arbitrum|optimism|op mainnet|zksync|starknet|linea|unichain|polygon|bnb chain|bnb smart chain|bsc|` +
 		`avalanche|tron|sui|aptos|hyperliquid|hyperevm|fantom|berachain|cronos|cardano|apechain|ronin|algorand|stellar|hedera|` +

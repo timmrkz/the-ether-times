@@ -289,7 +289,8 @@ func spokenOf(word *regexp.Regexp, s store.Story, items map[string]store.Item) (
 // names of each, and its ticker, which is often all a headline holds,
 // like "540,000 SOL moved to four exchanges". A ticker counts only in
 // capitals, since near, ton and dot are everyday words. A chain that is
-// not here is known by the judge's own word for it alone.
+// not here is known by the judge's own word for it alone. A new chain may
+// belong in plainChains or wordChains too, the places a hack happened on.
 var calledToo = []struct{ names, tickers []string }{
 	{[]string{"solana"}, []string{"SOL"}},
 	{[]string{"bitcoin"}, []string{"BTC"}},
@@ -326,22 +327,23 @@ var calledToo = []struct{ names, tickers []string }{
 
 // otherChain is the words that name chain, when the model's answer
 // names a chain other than Ethereum, see notChains, and nil when it
-// names none: the answer itself, and the chain's names and its ticker,
-// see calledToo. A name with no letter, "-" or ".", names none: it would
+// names none: the chain's names and its ticker, see calledToo, or the
+// answer itself for a chain not there. The answer TON stands for its
+// chain, so a ton of memecoins does not. A name with no letter, "-" or ".", names none: it would
 // match inside "post-quantum" or "v1.30", found by the review of PR 330.
 func otherChain(chain string) *regexp.Regexp {
 	c := strings.ToLower(strings.TrimSpace(chain))
 	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") || !strings.ContainsFunc(c, unicode.IsLetter) {
 		return nil
 	}
-	words := `(?i:` + regexp.QuoteMeta(c)
+	words := `(?i:` + regexp.QuoteMeta(c) + `)`
 	for _, too := range calledToo {
 		if slices.Contains(too.names, c) || slices.Contains(too.tickers, strings.ToUpper(c)) {
-			words += `|` + strings.Join(too.names, `|`) + `)|(?:` + strings.Join(too.tickers, `|`)
+			words = `(?i:` + strings.Join(too.names, `|`) + `)|` + strings.Join(too.tickers, `|`)
 			break
 		}
 	}
-	word, err := regexp.Compile(`\b(?:` + words + `))\b`)
+	word, err := regexp.Compile(`\b(?:` + words + `)\b`)
 	if err != nil {
 		return nil
 	}

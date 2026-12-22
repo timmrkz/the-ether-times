@@ -559,6 +559,7 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 		"proofs": item("proofs", "https://b.example/2", "", "We checked how fast proofs reach the network on Hoodi"),
 		"linked": {ID: "linked", URL: "https://c.example/3", Text: "Big day", Linked: []store.Linked{{URL: "https://d.example", Title: "Bitcoin miners vote", Followed: true}}},
 		"ticker": item("ticker", "https://f.example/5", "Treasury firm adds 4,950 SOL", ""),
+		"tons":   item("tons", "https://g.example/6", "Whales buy a ton of memecoins", ""),
 		"mixed":  item("mixed", "https://e.example/4", "", "The bridge moves funds from Base to Ethereum mainnet"),
 	}
 	for _, c := range []struct {
@@ -578,6 +579,7 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 		{"Sola", []string{"solana"}, false},
 		{"SOL", []string{"solana"}, true},
 		{"Solana", []string{"ticker"}, true},
+		{"TON", []string{"tons"}, false},
 		{"Solana", []string{"missing"}, false},
 		{"(", []string{"solana"}, false},
 	} {
