@@ -63,7 +63,7 @@ func written(word string) (small, capital int) {
 		"genesis": {70, 11}, "trading": {364, 75}, "median": {38, 11}, "digital": {212, 87}, "galaxy": {0, 21}, "bitgo": {0, 12},
 		"base": {246, 171}, "curve": {108, 25}, "panoptic": {0, 5}, "tokenized": {144, 66}, "gold": {29, 14}, "pauses": {31, 2},
 		"lighter": {3, 5}, "paying": {43, 5}, "russian": {0, 17}, "duma": {0, 7}, "prison": {10, 3}, "terms": {175, 5}, "rattle": {5, 19},
-		"draft": {111, 47}, "verifiable": {15, 3}, "inference": {11, 4}, "llamalend": {4, 6},
+		"draft": {111, 47}, "adjusts": {4, 6}, "pools": {120, 22}, "twocrypto": {0, 4}, "flaw": {40, 6}, "withdrawal": {60, 20}, "verifiable": {15, 3}, "inference": {11, 4}, "llamalend": {4, 6},
 	}[strings.ToLower(word)]
 	return n[0], n[1]
 }
@@ -101,6 +101,9 @@ func TestAnEverydayWordOfAHeadlineIsNoName(t *testing.T) {
 			{"A post", "https://x.com/a/status/1", "Over the weekend, a swarm of agents wrote a parser. The agent swarm proved it.", false},
 			{"Storage on Ethereum", "https://news.example/storage", "Files are kept by Swarm, which pays with postage.", true},
 			{"Docs", "https://docs.swarm.example/postage", "Buy a batch.", true},
+			{"Swarm to move its contracts", "https://news.example/move", "They leave Gnosis.", true},
+			{"Drones", "https://news.example/drones", "It is called the Drone Swarm by all.", false},
+			{"Where files go", "https://news.example/files", article("More news: Swarm comes home"), false},
 		}},
 		{headline: "GENESIS TRADING'S LARGEST CREDITOR SELLS ANOTHER $14.71M IN ETH The creditor deposited another 9,950",
 			text: "GENESIS TRADING'S LARGEST CREDITOR SELLS ANOTHER $14.71M IN ETH The creditor deposited another 9,950 of them today, likely for sale, as it did in the week before.", pages: []page{
@@ -128,15 +131,43 @@ func TestAnEverydayWordOfAHeadlineIsNoName(t *testing.T) {
 		}},
 		// A headline with no name is about what its items' titles name.
 		{headline: "Out of extra precautions, new borrows have been paused on ...", text: "Out of extra precautions, new borrows have been paused on selected llamalend markets, the curve team said.",
-			more: []store.Item{{ID: "b", Title: "Curve Finance pauses LlamaLend loans", Text: "It paused LlamaLend. The team of Curve spoke."}}, pages: []page{
+			more: []store.Item{{ID: "b", Title: "Curve Finance pauses LlamaLend loans", Text: "It paused LlamaLend. The team of Curve spoke."},
+				{ID: "c", Title: "The Conflux chain halts", Text: "It paused."}}, pages: []page{
 				{"30-Hour Conflux Finality Halt Ended", "https://news.example/conflux", "Out of caution the chain was paused.", false},
 				{"86 pools changed after a flaw", "https://news.example/pools", "The emergency DAO of Curve changed them.", true},
 			}},
+		// An everyday word is a name beside others too.
+		{headline: "Curve Adjusts 86 Ethereum Pools After Twocrypto Withdrawal Flaw", text: "The team of Curve changed pools after a flaw in Twocrypto.", pages: []page{
+			{"Fees raised", "https://news.example/fees", "The emergency DAO of Curve raised them.", true},
+			{"Bonds", "https://news.example/bonds", "The yield curve rose. The Yield Curve Report says so.", false},
+		}},
+		{headline: "Weekly operations on Lighter down 23 % in a week", text: "On Lighter they were 1.2 billion.", finding: true, pages: []page{
+			{"Blobs", "https://news.example/blobs", "A lighter client keeps fewer of them.", false},
+			{"Perps", "https://news.example/perps", "Traders leave Lighter.", true},
+		}},
+		// Kinds of a thing are on nearly every page.
+		{headline: "PancakeSwap AMM up 1024 % in a week in AMM volume on Ethereum", text: "The PancakeSwap AMM grew.", finding: true, pages: []page{
+			{"Ekubo", "https://github.example/ekubo", "Ekubo is an AMM.", false},
+			{"PancakeSwap fees", "https://news.example/cake", "They fell.", true},
+		}},
+		{headline: "Coinbase and Kraken join U.S. stock trading", text: "Coinbase and Kraken join U.S. stock trading, said Coinbase and Kraken.", pages: []page{
+			{"A bakery", "https://bakery.example", "Call us, or write to us.", false},
+			{"Kraken grows", "https://news.example/kraken", "It adds stocks.", true},
+		}},
+		// What a headline without a name repeats is no name of its story.
+		{headline: "The fastest path to pqai consensus: pq-orbit", text: "The fastest path to pqai consensus: pq-orbit. We think pqai consensus is the way.", pages: []page{
+			{"EIP-8302: Post-Quantum Orbit Consensus", "https://eips.example/8302", "Orbits sign blocks.", true},
+		}},
 		// The chain a hack was on is not what it is about.
 		{headline: "DexFi Aggregator hacked: $1,200,000 lost on Base and Arbitrum", text: "The attacker took the keys.", finding: true, pages: []page{
 			{"Base DEX volume", "https://defillama.com/dexs/chain/base", "Volume on Base was $899 million. Base leads.", false},
 			{"Arbitrum DEX volume", "https://defillama.com/dexs/chain/arbitrum", "Volume on Arbitrum. Arbitrum follows.", false},
 			{"DexFi Aggregator", "https://defillama.com/protocol/dexfi-aggregator", "Fees.", true},
+		}},
+		// Unless it names nothing else.
+		{headline: "Fees triple on Base", text: "Fees on Base tripled.", pages: []page{
+			{"Base DEX volume", "https://news.example/base", "Volume on Base was $899 million.", true},
+			{"Gas on Scroll", "https://news.example/scroll", "It fell.", false},
 		}},
 		{headline: "Russian Duma Passes Bill Establishing 5-Year Prison Terms for Illegal Crypto Mining", text: "The Russian Duma passed a bill on mining.", pages: []page{
 			{"Biggest Bitcoin miner BitRiver headed for bankruptcy", "https://news.example/russias-biggest-bitcoin-miner-bitriver", "Its head is detained.", true},
@@ -145,9 +176,10 @@ func TestAnEverydayWordOfAHeadlineIsNoName(t *testing.T) {
 			{"Cardano's Leios reaches its first release", "https://news.example/leios", article("Dec 22, 2026 Russian Duma passes crypto mining bill"), false},
 			{"The bill in full", "https://news.example/bill", article("The Duma voted. The Duma sends it on."), true},
 		}},
-		{headline: "Tokenized Stocks Nearly Catch Tokenized Gold on Market Cap", text: "The tokenized stocks grew. All tokenized stocks are worth $300 million.", pages: []page{
+		{headline: "Tokenized Stocks Nearly Catch Tokenized Gold on Market Cap", text: "The tokenized stocks grew. All tokenized stocks are worth nearly as much as Tokenized Gold.", pages: []page{
 			{"Voting", "https://news.example/voting", "Holders of tokenized stocks may vote.", true},
-			{"Tokenized funds", "https://news.example/funds", "Tokenized funds are not stocks.", false},
+			{"Tokenized assets hit $50 billion", "https://news.example/assets", "They grew.", true},
+			{"Gold prices slide", "https://news.example/gold", "The price of gold fell. Stocks fell too.", false},
 		}},
 		{headline: "Today, with @SuccinctLabs, we're introducing Draft ERC-8551", text: "Today, with @SuccinctLabs, we're introducing Draft ERC-8551.", pages: []page{
 			{"TRC-3009 Draft Enables Sponsored Gas Fees", "https://news.example/tron", "The Draft is on Tron.", false},
@@ -441,9 +473,10 @@ func TestTwoNamesTheItemsWriteOftenAreTheStorysToo(t *testing.T) {
 	s := subjectOf("Depeg was no reserve failure, OCC chief tells senators",
 		"The OCC spoke. The peg of USD1 broke. Reserves of USD1 are held by BitGo. Holders of USD1 asked BitGo. It said BitGo is whole.", false, nil)
 	for text, want := range map[string]bool{
-		"USD1 fell to $0.94 while BitGo held its reserves.": true,
-		"BitGo opens in Dubai.":                             false,
-		"The OCC grants a charter.":                         true,
+		"USD1 fell to $0.94 while BitGo held its reserves.":    true,
+		"BitGo opens in Dubai.":                                false,
+		article("More news: BitGo opens in Dubai, USD1 grows"): false,
+		"The OCC grants a charter.":                            true,
 	} {
 		if got := s.in("", "", text); got != want {
 			t.Errorf("%q names the story: %v, want %v", text, got, want)

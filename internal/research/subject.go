@@ -17,7 +17,7 @@ import (
 var general = func() map[string]bool {
 	out := map[string]bool{}
 	for w := range strings.FieldsSeq(`
-		ethereum eth ether bitcoin btc crypto defi web3 ai us usd eu uk l1 l2 l2s tvl amm dex dao nft nfts stablecoin stablecoins
+		ethereum eth ether bitcoin btc crypto defi web3 ai us u.s usd eu uk u.k l1 l2 l2s tvl amm dao nft nfts stablecoin stablecoins
 		token tokens bridge protocol network chain layer finance foundation labs builder wallet exchange market mainnet
 		january february march april may june july august september october november december
 		jan feb mar apr jun jul aug sep sept oct nov dec utc
@@ -31,12 +31,10 @@ var general = func() map[string]bool {
 // subject is what a story is about, as names a text can be looked
 // through for: names are its own, see namesOf, and beside the others its
 // items write often, see besideOf. plain are its own that are everyday
-// words too, Swarm or Lighter, so only a page that writes one as a name
-// by itself is about it, see alone. topical says the headline holds no
-// name, so names are only what it opens with, see topics.
+// words too, Swarm or Curve, so only a page that writes one as a name by
+// itself is about it, see alone.
 type subject struct {
 	names, plain, beside []string
-	topical              bool
 }
 
 // usage is how a word is written in the texts the app keeps: in how many
@@ -49,7 +47,7 @@ type usage func(word string) (small, capital int)
 // not, 0 to 21. A word the archive does not know is none, nor is one
 // with a capital inside, LlamaLend, whoever writes it small.
 func (u usage) everyday(word string) bool {
-	if u == nil || inside(word) {
+	if u == nil {
 		return false
 	}
 	small, capital := u(word)
@@ -90,19 +88,16 @@ func subjectOf(headline, text string, finding bool, written usage) subject {
 // items' titles, each with a name the first item, the story's own, says too.
 func subjectIn(headline string, items []store.Item, text string, finding bool, written usage) subject {
 	s := subjectOf(headline, text, finding, written)
-	if !s.topical || len(items) == 0 {
+	if !s.none() || len(items) == 0 {
 		return s
 	}
 	var out subject
 	head := items[0].Title + "\n" + items[0].Text
 	for _, it := range items[1:] {
 		o := subjectOf(it.Title, text, finding, written)
-		if !o.topical && slices.ContainsFunc(slices.Concat(o.names, o.plain), func(term string) bool { return mentioned(head, term) > 0 }) {
+		if slices.ContainsFunc(slices.Concat(o.names, o.plain), func(term string) bool { return mentioned(head, term) > 0 }) {
 			out.names, out.plain, out.beside = append(out.names, o.names...), append(out.plain, o.plain...), o.beside
 		}
-	}
-	if out.none() {
-		return s
 	}
 	return out
 }
@@ -166,7 +161,7 @@ func mentioned(text, term string) int {
 	if one := strings.TrimSuffix(term, "s"); one != term {
 		n = max(n, named(text, one))
 	}
-	if strings.HasSuffix(term, "ian") || strings.HasSuffix(term, "ean") || strings.HasSuffix(term, "can") {
+	if strings.HasSuffix(term, "ian") {
 		n += named(text, strings.TrimSuffix(term, "n"))
 	}
 	return n
@@ -191,28 +186,15 @@ func alone(text, term string) int {
 		if i < 0 || i >= len(fields) {
 			return false
 		}
-		w := bareWord(fields[i])
-		r, _ := utf8.DecodeRuneInString(w)
-		return unicode.IsUpper(r) && w != term
+		r, _ := utf8.DecodeRuneInString(bareWord(fields[i]))
+		return unicode.IsUpper(r)
 	}
 	for i, w := range fields {
-		// The first word of a sentence has its capital either way.
-		if bareWord(w) != term || i == 0 || strings.ContainsAny(fields[i-1][len(fields[i-1])-1:], ".!?") {
-			continue
-		}
-		// The Swarm, or On Swarm, opens a sentence.
-		before := capital(i-1) && !ends(fields[i-1]) && utf8.RuneCountInString(bareWord(fields[i-1])) > shortest
-		after := capital(i+1) && !ends(w)
-		if !before && !after {
+		if bareWord(w) == term && !capital(i-1) && !capital(i+1) {
 			n++
 		}
 	}
 	return n
-}
-
-// ends says a mark after the word ends what it is in.
-func ends(w string) bool {
-	return w != "" && strings.ContainsRune(".,;:!?)|", rune(w[len(w)-1]))
 }
 
 // run is words a headline writes as names side by side. place says it
@@ -225,73 +207,52 @@ type run struct {
 // namesOf is the names a story is about: those its headline holds
 // that its items' text writes as a name, together where the headline
 // writes them together, Tornado Cash, and each alone but for the general
-// ones and those that are everyday words elsewhere, see usage.everyday:
-// World Chain is not the World of World Liberty Financial. A chain it
-// only says something is on is left out beside other names: a hack on
-// Base is not about Base. Without any other, a name that is one everyday
-// word is in plain. None for a headline with none.
+// ones. One that is an everyday word elsewhere, see usage.everyday, is
+// in plain, and only where no other name is at its side: World Chain is
+// not the World of World Liberty Financial. A chain it only says
+// something is on is left out beside other names: a hack on Base is not
+// about Base. None for a headline with none.
 func namesOf(headline, text string, finding bool, written usage) subject {
 	fields := strings.Fields(headline)
 	proper, guess := properIn(fields, headline, text, written)
-	// places are the chains something is on, plain and alones the names
-	// that are everyday words, beside a general one and by themselves,
-	// and pairs what a headline all in capitals names.
-	var out, places, plain, alones, pairs []string
+	var own, places subject
 	for _, r := range runsOf(fields, proper) {
-		to := &out
+		to := &own
 		if r.place {
 			to = &places
 		}
-		add := func(term string) {
-			if !slices.Contains(*to, term) {
-				*to = append(*to, term)
-			}
+		if len(r.words) > 1 && slices.ContainsFunc(r.words, specific) {
+			to.names = append(to.names, strings.Join(r.words, " "))
 		}
-		if len(r.words) > 1 && !slices.ContainsFunc(r.words, stories.StopWord) && slices.ContainsFunc(r.words, specific) {
-			add(strings.Join(r.words, " "))
-		}
-		for i, w := range r.words {
+		for _, w := range r.words {
 			switch {
-			case utf8.RuneCountInString(w) < shortest || !specific(w) || stories.StopWord(w):
+			case utf8.RuneCountInString(w) < shortest || !specific(w):
 			case !written.everyday(w):
-				add(w)
-			case len(r.words) == 1:
-				alones = append(alones, w)
+				to.names = append(to.names, w)
 			case !slices.ContainsFunc(r.words, func(o string) bool { return o != w && specific(o) }):
-				// Curve Finance is Curve.
-				plain = append(plain, w)
-			}
-			// A headline all in capitals is one long run, whose names are
-			// the words side by side in it, Genesis Trading.
-			if len(r.words) > 2 && i > 0 && specific(w) && specific(r.words[i-1]) && !stories.StopWord(w) && !stories.StopWord(r.words[i-1]) {
-				pairs = append(pairs, r.words[i-1]+" "+w)
+				// Swarm by itself, and Curve Finance is Curve.
+				to.plain = append(to.plain, w)
 			}
 		}
-	}
-	if !slices.ContainsFunc(out, func(term string) bool { return !strings.Contains(term, " ") }) {
-		out = append(out, pairs...)
-	}
-	if len(out) == 1 && out[0] == guess {
-		out = nil
-	}
-	if len(out) == 0 {
-		out = places
 	}
 	for _, w := range fields {
-		if name := handle(w); name != "" && !written.everyday(name) {
-			out = append(out, name)
+		if name := handle(w); name != "" {
+			own.names = append(own.names, name)
 		}
+	}
+	own.plain = slices.DeleteFunc(own.plain, func(w string) bool { return w == guess })
+	if len(own.names) == 1 && own.names[0] == guess {
+		own.names = nil
+	}
+	if own.none() {
+		own = places
 	}
 	// What a finding counts, weekly transactions, is counted of every
 	// chain, so it is no topic.
-	var about []string
-	if !finding {
-		about = topics(opening(fields, proper, written), text)
+	if !finding && !own.none() {
+		own.names = append(own.names, topics(opening(fields, proper, written), text)...)
 	}
-	if len(out) == 0 {
-		plain = slices.DeleteFunc(append(plain, alones...), func(w string) bool { return w == guess })
-	}
-	return subject{names: append(out, about...), plain: plain, topical: len(out)+len(plain) == 0}
+	return own
 }
 
 // properIn are the words of a headline that are names, as its items'
@@ -310,8 +271,7 @@ func properIn(fields []string, headline, text string, written usage) (proper map
 		}
 		r, _ := utf8.DecodeRuneInString(bare)
 		if opens && unicode.IsUpper(r) && !proper[bare] {
-			known := written.name(bare) || sign(bare, headline)
-			if known && !low[strings.ToLower(bare)] {
+			if written.name(bare) || sign(bare, headline) {
 				proper[bare] = true
 			} else if first && !low[strings.ToLower(bare)] {
 				proper[bare], guess = true, bare
@@ -343,7 +303,7 @@ func runsOf(fields []string, proper map[string]bool) []run {
 		} else {
 			end()
 			switch strings.ToLower(bare) {
-			case "on", "across":
+			case "on":
 				on = true
 			case "and", "":
 			default:
@@ -446,7 +406,7 @@ func topics(opening, text string) []string {
 	var out []string
 	last := ""
 	for _, w := range strings.Fields(strings.ToLower(opening)) {
-		if utf8.RuneCountInString(w) < 4 || strings.ContainsFunc(w, notLetter) || stories.StopWord(w) {
+		if utf8.RuneCountInString(w) < 4 || strings.ContainsFunc(w, notLetter) {
 			last = ""
 			continue
 		}

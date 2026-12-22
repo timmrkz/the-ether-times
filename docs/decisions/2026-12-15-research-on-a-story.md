@@ -246,8 +246,8 @@ Facts a story holds from before stay with it until it leaves the brief.
 
 ## Later: an everyday word of a headline is no name
 
-In the user's report of 22 December 2026 some 40 pages of other news
-still got through, in 9 of 17 stories. World Chain's story read of World
+In the user's report of 22 December 2026 research still read 58 pages of
+other news, in 11 of 16 stories. World Chain's story read of World
 Liberty Financial, one on the storage network Swarm read of the Swarm
 Entropy Framework, and 7 of its 8 drafts told that.
 
@@ -256,32 +256,41 @@ Entropy Framework, and 7 of its 8 drafts told that.
   capital: World 96 to 32, Galaxy 0 to 21. A word written small half as
   often as with a capital, or more, is an everyday word. No list of words
   is kept, and a word the archive does not know counts as a name.
-- An everyday word is a name only together with the words beside it, World
-  Chain. Where it is all the headline has, Swarm, a page has to write it
-  with its capital, inside a sentence and with no other name at its side,
-  or have it as a part of its address.
+- An everyday word is a name together with the words beside it, World
+  Chain. By itself in the headline, Swarm or Curve, it is one only where
+  a page writes it with its capital and no other name at its side, or has
+  it as a part of its address.
 - A page longer than a post names the story in its title or its address,
   or twice. News sites end a page on the headlines of other news.
 - The chain a headline only says something is on is not what the story is
   about, where it names anything else: a hack on Base.
 - A headline with no name is about what the titles of its other items
-  name, where the first item says it too.
+  name, where the first item says it too. With none there either, every
+  page is let through, as before.
 - A people is its land, so the Russian Duma's story reads of Russia.
 - A question of the note on Swarm and Ethereum is about Swarm, for the
   pages it brings and for the facts that answer it.
 
-Tried on the 286 pages of the reports of 21 and 22 December that could be
-told by hand to be about their story or not. The rules were made on the
-same pages, so new ones will do somewhat worse.
+Tried on the 292 pages of the reports of 21 and 22 December that could be
+told by hand to be about their story or not. The rules were made on these
+pages, so they were tried too on 175 stories of 10 to 20 December they
+were not made on, with the items of the other stories of the same brief
+as the pages of other news.
 
-| Pages | Read before | Read after | Change |
+| Pages let through | Before | After | Change |
 | --- | ---: | ---: | ---: |
-| of other news, 151 | 68 | 4 | 94 % fewer |
-| about the story, 135 | 135 | 130 | 4 % fewer |
+| of other news in the reports, 157 | 74 | 10 | 86 % fewer |
+| about the story in the reports, 135 | 135 | 131 | 3 % fewer |
+| of other stories, 10 to 20 December, some 21,000 | 963 | 274 | 72 % fewer |
 
-The 5 lost are near the story rather than on it, like a repository of
-proofs of inference for a story of the standard for them. A headline
-that names nothing at all still lets every page through.
+- Of the 10, 6 are of another company named Codex, which no name can
+  tell from the chain Codex.
+- The 4 lost are near the story rather than on it, like a repository of
+  proofs of inference for a story of the standard for them.
+- On a new Mac the archive is empty, so every word of a headline counts
+  as a name. The other rules hold from the start, and this one comes as
+  the archive fills. So the same story can read other pages a week later.
+- Rules that changed nothing on these pages were taken out again.
 
 ## Later: a hack says on which chain it happened
 
