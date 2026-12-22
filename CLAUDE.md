@@ -39,7 +39,8 @@ What the product has to be:
   The app's log never holds the text of an item, a note or a draft.
   Report a Problem holds every brief, whole, so a report can
   show what Draft was given and wrote, as the user chose on 14 December
-  2026, and the decision log, as they chose on 22 December 2026. It is a file on the Mac until the user sends it.
+  2026, and the decision log, as they chose on 22 December 2026. It is a
+  file on the Mac until the user sends it.
 - **Learning from the user.** Every decision is logged with its note in
   `decisions.jsonl`, so the selection can be measured now and trained
   later, by a tool outside the app.
