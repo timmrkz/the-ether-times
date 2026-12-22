@@ -132,15 +132,16 @@
   // calendar: only the newest is published or tested.
   const missed = $derived(!!t?.earlier && !gone && !earlierCopied);
   // What the button may be turned over to. A thread that stopped, or was
-  // never posted, is one button until it is out, so it is never hidden
-  // behind Send a test.
+  // never posted, is one button until it is posted, so it is never hidden
+  // behind Send a test. While it posts, the button wears the plane of
+  // Publish, whose work it is, whatever was picked.
   const sides = $derived(!places.kit || missed || (thread && !thread.posting) ? [] : aims);
   const checks = $derived(failing(asking));
 </script>
 
 <Split
   options={sides}
-  value={preview.to}
+  value={thread ? "all" : preview.to}
   onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
   disabled={!t?.brief || busy || preview.testing || !!thread}
   on={thread ? thread.posting : testing ? preview.testing : busy}
@@ -207,7 +208,7 @@
       {#if social && scheduled}
         <!-- Only Send now posts by itself, as Tim chose on 18 December
              2026: nothing runs on a timer. -->
-        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} for Post the rest.</p>
+        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} until you press Post the rest.</p>
       {/if}
     {/if}
     {#if checks.failed.length > 0}

@@ -334,7 +334,7 @@
       const at = posts.findIndex((post) => !post.posted);
       // A brief sent at a set time, which is never posted by itself, or
       // one the app quit on before its first post.
-      const lead = e.stopped ? `The thread on ${e.network} stopped after ${e.posted} of its ${e.total} posts.` : `Its thread on ${e.network} waits for Post the rest.`;
+      const lead = e.stopped ? `The thread on ${e.network} stopped after ${e.posted} of its ${e.total} posts.` : `Its thread on ${e.network} is not posted yet. Post the rest posts it.`;
       return { e, lead, why: e.thread.failed, out: posts.slice(0, at), stop: posts[at], first: at === 0, left: posts.length - at - 1 };
     });
   });

@@ -424,13 +424,15 @@ try {
             const [a, b] = [frame.getBoundingClientRect(), split.getBoundingClientRect()];
             // and the half the work runs from stands at rest, not greyed.
             const busy = [getComputedStyle(main).color, getComputedStyle(main).backgroundColor].join();
-            done(Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1 && busy === rest);
+            // Nor does the icon half take a click until the test is sent.
+            const held = split.querySelector(".flip").disabled;
+            done(held && Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1 && busy === rest);
           });
           seen.observe(split, { childList: true, subtree: true });
           main.click();
         }),
     ),
-    "the rule of a test does not run along both halves of the split button, or the button greys while it runs",
+    "the rule of a test does not run along both halves of the split button, the button greys while it runs, or its icon takes a click meanwhile",
   );
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
   expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
@@ -623,7 +625,14 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent");
+  say("Post the rest says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
+  await page.evaluate(() => localStorage.setItem("send-to", "test"));
+  await page.reload();
+  await page.locator(".today .rows .row").first().waitFor();
+  await press("p");
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest");
+  // The posting held, so both frames are read while it posts.
+  await page.evaluate(() => window.__hold("PostAgain"));
   const frames = await page.evaluate(
     () =>
       new Promise((done) => {
@@ -631,15 +640,19 @@ try {
         const out = [];
         b.click();
         const tick = () => {
-          out.push(b.textContent.trim());
+          const icon = document.querySelector(".pane .head .flip");
+          out.push([b.textContent.trim(), icon?.getAttribute("aria-label").split(".")[0], icon?.disabled].join(" "));
           out.length < 2 ? requestAnimationFrame(tick) : done(out);
         };
         requestAnimationFrame(tick);
       }),
   );
-  expect(frames.every((f) => f === "Posting"), `after Post the rest the button said ${frames.join(", ")}`);
+  expect(frames.every((f) => f === "Posting Publish true"), `after Post the rest the button said ${frames.join(", ")}`);
+  await page.evaluate(() => window.__release("PostAgain"));
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");
+  await flip.click();
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");
 
   say("The time it went out opens the panel of where the brief is out, its page on Kit and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
@@ -706,12 +719,13 @@ try {
   await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
   await flip.click();
   const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
+  const publishes = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
   for (const n of [1, 2]) {
     await page.locator(".pane .head button", { hasText: "Send a test" }).click();
     await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n, tests + n);
   }
   expect(
-    await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length === 1),
+    await page.evaluate((n) => window.__calls.filter((c) => c.name === "Publish").length === n, publishes),
     "a test of the sent brief published it",
   );
   await press("p");

@@ -2167,6 +2167,7 @@ try {
   await page.keyboard.press("r");
   await until(() => document.querySelector(".today .rows .row .headline")?.textContent.startsWith("Close call: wallet"));
   await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Drafting"));
+  expect(await page.evaluate(() => document.querySelector(".pane .head .flip").disabled), "the icon beside Drafting takes a click while it drafts");
   await page.keyboard.press("r");
   await until(() => !!document.querySelector("dialog[open]"));
   const drafting = await box();

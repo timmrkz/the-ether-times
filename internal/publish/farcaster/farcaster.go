@@ -72,7 +72,7 @@ type Farcaster struct {
 
 // ErrNotApproved is a signer the user has not approved in the Farcaster
 // app, or took back since.
-var ErrNotApproved = errors.New("Farcaster does not let the app cast for the account: Neynar says its signer is not approved, or was taken back. Approve it for the account in Neynar's developer portal, then post again")
+var ErrNotApproved = errors.New("Farcaster does not let the app cast for the account: Neynar says its signer is not approved, or was taken back. Approve it for the account in Neynar's developer portal, then press Post the rest")
 
 // errUnknownSigner is a signer Neynar does not know with the API key
 // saved, one mistyped or made with another key.
