@@ -114,8 +114,8 @@ func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
 	var added istore.Tag
 	var before *istore.Tag
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		if _, h, err := istore.ParseProfile(link); err == nil {
-			if t, ok := d.Tags.Of(h); ok {
+		if network, h, err := istore.ParseProfile(link); err == nil {
+			if t, ok := d.Tags.Of(network, h); ok {
 				before = new(*t)
 			}
 		}

@@ -73,6 +73,8 @@
   // The saves go one after the other, and the note is logged after the
   // last of them, so the log never has a note older than the one kept.
   let saved: Promise<unknown> = Promise.resolve();
+  // Whether the last save failed, so settled tries it again.
+  let failed = false;
   function save() {
     if (saving) clearTimeout(saving);
     saving = null;
@@ -80,7 +82,13 @@
     unsaved = false;
     known = text;
     const words = text;
-    saved = saved.then(() => keep(words)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    saved = saved
+      .then(() => keep(words))
+      .then(() => (failed = false))
+      .catch((e) => {
+        failed = true;
+        toasts.say("today", errorText(e), { report: true });
+      });
     track?.(saved);
   }
   // done saves what is left and has the note logged, once the field is
@@ -91,20 +99,31 @@
     track?.(saved);
   }
 
+  // Whether the last dictation broke off, so what was said may not all be
+  // in the note.
+  let cut = false;
   const d = new Dictate({
     place: "note",
     field: () => field!,
     changed,
     ended: () => save(),
-    problem: (words) => toasts.say("today", words, { report: true }),
+    pressed: () => (cut = false),
+    problem: (words) => {
+      cut = true;
+      toasts.say("today", words, { report: true });
+    },
     home: () => {
       const at = document.activeElement;
       if (!at || at === document.body) field?.focus({ preventScroll: true });
     },
   });
+  // gone comes once the field went while words were still to come.
+  let left = () => {};
+  const gone = new Promise<boolean>((yes) => (left = () => yes(false)));
   onMount(() => {
     const stop = d.follows();
     return () => {
+      if (talking()) left();
       stop();
       done();
     };
@@ -125,6 +144,23 @@
   // what to change.
   export function words(): string {
     return field?.value ?? "";
+  }
+  // talking says it is dictated into, or its last words are being
+  // written down.
+  export function talking(): boolean {
+    return d.listening || d.hearing;
+  }
+  // settled ends a dictation in hand, waits for its last words, and says
+  // whether the note is kept with all of them: false when a save failed,
+  // the dictation broke off, or the field went before the words came.
+  export async function settled(): Promise<boolean> {
+    const spoken = talking();
+    if (d.listening) d.keep().catch(() => {});
+    if (!(await Promise.race([d.writing.then(() => true), gone]))) return false;
+    if (failed) unsaved = true;
+    save();
+    await saved;
+    return !failed && !(spoken && cut);
   }
   export function talk(down: boolean) {
     if (down && !d.listening) {

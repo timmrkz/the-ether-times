@@ -246,7 +246,12 @@ func (a *Ahead) Keep(id string) Made {
 		}
 		return points, nil
 	}
-	if _, err := meaningsOf(a.ctx, a.st, &b, embed, a.embedder); err != nil && a.ctx.Err() == nil {
+	before, err := earlierNews(a.st, &b)
+	if err != nil {
+		out.Failed = "the briefs before could not be read: " + err.Error()
+		return out
+	}
+	if _, err := meaningsOf(a.ctx, a.st, &b, before, embed, a.embedder); err != nil && a.ctx.Err() == nil {
 		out.Failed = err.Error()
 	}
 	return out

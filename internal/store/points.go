@@ -17,9 +17,10 @@ import (
 
 // PointsFile is the file in a brief's folder that holds what the
 // embedding model said of the brief's texts, see Points. Only the newest
-// brief has one while it is open: a brief that went out is never grouped
-// again, so the next brief takes the points of every brief before it
-// away as it starts, see newBrief, long before Forget would.
+// brief has one: a brief that went out is never grouped again, so the
+// next brief takes its points over as it starts, see newBrief, and the
+// first grouping of that brief lets go of those it does not ask for,
+// long before Forget would.
 const PointsFile = "points.bin"
 
 // Points is what the embedding model said of the texts of one brief, so
@@ -139,6 +140,24 @@ func (s *Store) removePoints(id string) error {
 	}
 	if err := s.files.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+	return nil
+}
+
+// movePoints hands the points of the brief from to the brief to, with
+// the briefs lock held. Points that cannot be moved are taken away, since
+// every point can be made again.
+func (s *Store) movePoints(from, to string) error {
+	was, err := s.pointsPath(from)
+	if err != nil {
+		return err
+	}
+	path, err := s.pointsPath(to)
+	if err != nil {
+		return err
+	}
+	if err := s.files.Rename(was, path); err != nil {
+		return s.removePoints(from)
 	}
 	return nil
 }

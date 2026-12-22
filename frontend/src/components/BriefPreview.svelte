@@ -37,6 +37,7 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+  import Reword from "./Reword.svelte";
   import TagPop from "./TagPop.svelte";
   import Publish from "./Publish.svelte";
   import ReadingTime from "./ReadingTime.svelte";
@@ -347,7 +348,12 @@
   });
   // The panel opens from the status while there is something to show
   // and no thread is posting, whose count the status says.
-  const opens = $derived(!thread?.posting && (groups.length > 0 || pages.length > 0));
+  // While a post's words are dictated in it, it stays until the last of
+  // them are written down, whatever closes it otherwise, so Post the rest
+  // pressed meanwhile posts them whole.
+  let talking = $state<Record<string, boolean>>({});
+  const dictated = $derived(Object.values(talking).some(Boolean));
+  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
   $effect(() => {
     if (!opens) open = false;
   });
@@ -384,7 +390,7 @@
   <ReadingTime />
   {#if opens}
     <span class="status told-in">
-      <Popover.Root bind:open>
+      <Popover.Root bind:open={() => open, (on) => (open = on || dictated)}>
         <Popover.Trigger>
           {#snippet child({ props })}
             <button {...props} class="quiet told"
@@ -439,6 +445,11 @@
                           </li>
                           {#if g.why}
                             <li class="why selectable">{g.why}</li>
+                          {/if}
+                          {#if g.stop.words && p}
+                            <li class="reword">
+                              <Reword brief={p.brief} network={g.e.network} words={g.stop.words} bind:talking={talking[g.e.network]} />
+                            </li>
                           {/if}
                         {/if}
                         {#if g.left > 0}
@@ -599,9 +610,12 @@
   }
 
   /* The panel of the thread's posts, a row each as tall as a control, the
-     width the mockup gives it, room for a headline before its ellipsis. */
+     width the mockup gives it, room for a headline before its ellipsis. In
+     a window too low for all of it, it scrolls, so the field of the post
+     it stopped at is always reached. */
   .thread {
-    overflow: hidden;
+    overflow: hidden auto;
+    max-height: calc(100dvh - var(--head-h) - 2 * var(--edge));
     width: 30em;
     max-width: calc(100dvw - 2 * var(--edge));
     font-size: var(--size-s);
@@ -700,6 +714,10 @@
     padding: 2px 10px 10px 32px;
     color: var(--err);
     line-height: 1.5;
+  }
+
+  .reword {
+    padding: 2px 10px 10px 32px;
   }
 
   .foot {

@@ -91,10 +91,10 @@ type Item struct {
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`
 	// Bookmarked says Tim bookmarked the post on X and the app has not
-	// taken its story into the brief yet. After a Collect, once grouping
+	// taken its story into the brief yet. In a Collect, once grouping
 	// put the item in a story, the app takes that story in and the mark
 	// goes, so each bookmark counts once: a story he then takes out stays
-	// out. See review.AutoQueue.
+	// out. See review.TakeBookmarked.
 	Bookmarked bool `json:"bookmarked,omitempty"`
 }
 
@@ -377,10 +377,17 @@ type Story struct {
 	// empty for the one brief.Main picks: the original before posts
 	// about it.
 	Main string `json:"main,omitempty"`
-	// A story is never marked news a recent brief ran: Tim had those
-	// marks taken out on 14 December 2026, since the guesses were wrong
-	// every time he looked. Briefs written before keep covered, update,
-	// covers and covered_by in their file, and nothing reads them.
+	// Again is the story of a recent brief whose news this one tells
+	// again, one that brief ran or Tim rejected in it, nil for news of
+	// its own. Grouping writes it, by its ties, see stories.markAgain, and
+	// a merge or a split that may bring fresh news takes it away:
+	// the app takes no such story in by itself and it stands under the
+	// other news in Rejected. Nothing shows it: the judge's marks of
+	// news a recent brief ran were wrong every time Tim looked, and he
+	// had them taken out on 14 December 2026. Briefs written before keep
+	// covered, update, covers and covered_by in their file, and nothing
+	// reads them.
+	Again *Again `json:"again,omitempty"`
 	// Elsewhere is a story the judge found is not news of Ethereum or
 	// its layer 2s, like one of a protocol on Solana: the judge does not
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
@@ -410,6 +417,13 @@ type Story struct {
 	// Resume says a Relaunch ended the story's research, running or
 	// waiting its turn, nil when none did, see Resume.
 	Resume *Resume `json:"resume,omitempty"`
+}
+
+// Again names the story of an earlier brief, by the IDs of both, whose
+// news a story tells again.
+type Again struct {
+	Brief string `json:"brief"`
+	Story string `json:"story"`
 }
 
 // Wait is what the app found of whether a story could wait a day.
@@ -602,12 +616,20 @@ type Thread struct {
 // as long as an account that pays for long posts may post, and Short
 // the post as every account may, empty when Text is that already: the
 // thread takes Short in place of Text once the network refuses a post
-// as too long.
+// as too long. Was is the words before the user changed them, once a
+// post did not go out, kept until it is asked for with the new ones: the
+// post that may be out already says Was, so that is what is looked for.
+// Unanswered is a post asked for whose answer never came, so it may be
+// out, where one the network refused is not: it goes out in other words
+// only once it is found not to be, see publish.Share.
 type ThreadPost struct {
 	Text  string `json:"text"`
+	Was   string `json:"was,omitempty"`
 	Short string `json:"short,omitempty"`
 	Asked bool   `json:"asked,omitempty"`
 	ID    string `json:"id,omitempty"`
+
+	Unanswered bool `json:"unanswered,omitempty"`
 }
 
 // Due says whether the brief's email is out at now, or on its way and
@@ -638,6 +660,17 @@ func NetworkTitle(name string) string {
 		return "Farcaster"
 	}
 	return name
+}
+
+// Stopped is the index of the post t stopped at, the first that is not
+// out, once posting it was tried or the user reworded it, and -1 for a
+// thread posted whole or never begun.
+func (t Thread) Stopped() int {
+	j := slices.IndexFunc(t.Posts, func(p ThreadPost) bool { return p.ID == "" })
+	if j < 0 || t.Failed == "" && !t.Posts[j].Asked && t.Posts[j].Was == "" {
+		return -1
+	}
+	return j
 }
 
 // Posted says whether every post of t has its ID.
@@ -907,17 +940,27 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		carryQueued(last, &b)
 		b.markQueued()
 	}
-	// The briefs before are never grouped again, so their points go,
-	// before anything is written, see PointsFile. Every brief's, not only
-	// the last one's: an older build may have started a brief without
-	// taking the points of the one before it away.
+	// The briefs before are never grouped again, so none keeps its
+	// points, see PointsFile: the last one's move to the brief that
+	// starts, whose queued stories and whose news of the days before,
+	// see stories.markAgain, are texts the model said already. Every
+	// brief's before it go, not only the last one's: an older build may
+	// have started a brief without taking them away.
 	for _, old := range ids {
+		if last != nil && old == last.ID {
+			continue
+		}
 		if err := s.removePoints(old); err != nil {
 			return Brief{}, err
 		}
 	}
 	if err := s.writeBrief(b); err != nil {
 		return Brief{}, err
+	}
+	if last != nil && last.ID != "" {
+		if err := s.movePoints(last.ID, b.ID); err != nil {
+			return Brief{}, err
+		}
 	}
 	return b, nil
 }

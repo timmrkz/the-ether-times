@@ -798,22 +798,30 @@ messages, pull request text, code comments and chat replies.
   them, as the user asked on 21 December 2026. New story adds at the
   end. Rejected holds under the stories moved there the rest in the
   order of the judge's score, the best on top and the worst at the
-  foot, and takes no drag.
+  foot, and takes no drag. A hack the judge proposed, whose chain
+  something names, stands before every other story there, since hacks are
+  among the most important news, as the user said on 19 December 2026.
+  Under the fresh news stand the stories that tell again what a brief of
+  the five days before ran or the user rejected there, with no mark, and
+  the app never takes one in or queues it by itself.
   Under the news wait the stories of changes to code alone, the merged
   pull requests and issues of a repository read whole, grouped only
   with each other and judged only once taken up, as the user chose on
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
-  After each Collect every story with a post the user bookmarked on X as
+  In each Collect, once the stories are grouped and before the judge
+  starts, every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, under the stories
-  done, whatever the judge made of it, each bookmark once, as the user
+  done, each bookmark once, as the user
   asked on 22 December 2026, and Z takes each back. A Collect looks at the newest
   bookmark alone, reads on only while they are new, four at most, and
   pays for no author the app knows, as the user asked the same day.
-  Then the app takes the news the judge scored best into
-  the brief, the best first, up to the least Settings asks for, and Z
+  Once all is judged the app takes the news the judge scored best into
+  the brief under them, hacks before the rest and the best first, up to
+  the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
-  2026. It takes in no hack whose chain nothing names, as the user asked
+  2026. So the first row it adds that way is the best story of that Collect, and a
+  hack the brief has no room for goes to Queued. It takes in no hack whose chain nothing names, as the user asked
   on 20 December 2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end

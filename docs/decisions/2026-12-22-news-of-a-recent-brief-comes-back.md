@@ -1,0 +1,133 @@
+# News of a recent brief that comes back
+
+22 December 2026, for the user's notes that yesterday's news came back as
+a new story.
+
+## The problem
+
+The user's note of 20 December 2026 on the Gala Bridge hack: "That was
+already a story in the brief yesterday. Now we are researching it
+automatically. That's not great." On the SEC notice, at the top of
+Rejected, which they had rejected two days before: "we shouldn't even have
+collected this somehow. It's just a duplicate."
+
+On main at 5c1aa57, `Plan` groups the items of one brief, and nothing
+holds a new story against the briefs before it. `ToTakeIn` picks by the
+judge's score. An item a brief had is never collected again, but both
+stories came from new pages and posts on old news.
+
+The judge once guessed which stories repeated a recent brief, and the
+pane said so. The user had that taken out on 14 December 2026, "because
+they're always wrong. What needs to be right is the grouping".
+
+What was measured, on the user's report of 21 December 23:25, with the
+embedding model the app uses. The new stories of news in the six briefs
+of 16 to 21 December, 921, were held against the stories the briefs of
+the five days before ran and those the user rejected there.
+
+| Tie | what it did |
+| --- | --- |
+| a key both share, a page, a repository, an EIP | tied new posts on EIP-8141 to the first story that named it, days in a row |
+| words from 0.35 or meaning from 0.80 | found the Gala hack, missed the SEC notice, 0.78 in meaning and 0.28 in words |
+| those, or 0.75 in meaning with 0.20 in words | found both |
+
+A story counted as told when its first item was would have held back a
+story on a client in Rattle, which the user took into the brief of 21
+December, and which had three more items with news. Counted when more
+than half of its items were, 13 stories are marked, about two a day.
+Nine tell the same news. Four are a new fact on the same subject: staking
+back on four layer 2s, two more counts of the year's thefts, a theft
+through a flaw patched before. None is unrelated. The user took in none
+of the 13 and rejected two by hand.
+
+## Five simulations
+
+### 1. Who may know about whom: the collection drops them
+
+`internal/collect/` already drops an item seen before, and could drop one
+that tells old news. It would need the embedding model, which it has no
+handle on, and what is dropped is gone, so a new fact lost could never
+be seen. Dropped.
+
+### 2. What changes together: the new item joins the old story
+
+The item goes into the story of the brief that ran it, and the new brief
+never shows it. That is what grouping does within a brief. But a brief
+that went out stays as it went out, and an earlier one is only read, two
+rules `internal/store/` holds. A story carried over with its old items
+would need a state for told and a rule in every list. Dropped.
+
+### 3. Where state lives: a mark on the new story
+
+Grouping writes which story of which brief the new one tells again, as it
+writes that a story is set aside. The picks and the list read the mark.
+One field, one writer, no new file. The mark is worked out again at each
+grouping, so a story that gains news loses it.
+
+### 4. What runs together: no state, asked as the app picks
+
+`review.AutoQueue` already leaves out a story with an item of a story
+acted on in the briefs before. It could widen that by the ties. It runs
+after the judge, with no embedding model at hand, and the list on Today
+would have to ask again each time it is drawn, on a path a person waits
+on. Dropped, but its list of briefs and its reason are kept.
+
+### 5. What a test has to build: a function over items and points
+
+What ties two items is a function over the items of both sides and their
+points, with no store and no model, as `Plan` is. A test hands it points
+it chose. The briefs are read by a second function, which a test gives a
+store in memory.
+
+### Beside them: the old stories take part in the plan
+
+`Plan` could take the old stories as units that never change, and mark
+the cluster that holds one. That is one rule for ties in place of two.
+But the plan joins by shared keys, and keys are what tied every new post
+on an EIP to the first story that named it, see the table. Dropped.
+
+## What converges
+
+3 holds the mark and 5 its shape. From 4 comes what counts as told: a
+story in the brief's order or rejected by the user, `store.Brief.Used`,
+the rule the collection carries findings by.
+
+The points are the one cost. A brief's points went as the next one
+started, so the items told would be asked of the model again each day,
+119 to 400 of them, 44 ms each on the Mac. Now the next brief takes the
+points of the last over instead, and its first grouping lets go of those
+nothing asks for. The items of the days before come along the same way.
+
+## The decision
+
+```
+internal/review    a story marked is under the news and over the changes
+                   to code in Rejected, and the app's picks leave it out
+internal/stories   earlierNews: what the briefs of the last FreshDays told
+                   retold: the ties between their items and the brief's,
+                   before the brief is held
+                   markAgain: more than half of a story's items, once the
+                   stories are grouped, on none anybody touched
+internal/store     Story.Again, and points.bin moved to the next brief
+```
+
+A story anybody touched is never marked anew, but it loses its mark once
+new items outweigh what was told. A story with news of its own merged
+with a marked one is unmarked, and so is a story an item is split from,
+until Undo. A run in which the embedding model failed finds fewer ties,
+so it only adds marks.
+
+Nothing on Today says a story is marked. The log names both stories by
+their IDs, and the decision log keeps the mark with what was proposed
+when the user takes such a story in.
+
+## What follows
+
+A story with a new fact on old news stands lower than its score says,
+about one every second day by the replay. The other way, to leave it at
+its score and only not take it in, keeps the SEC notice at the top of
+Rejected. It is one comparison in `listed`, so it is quickly changed.
+
+It is wrong if the user takes stories in from there: the decision log
+says `again` in what was proposed. It is too narrow if a note says
+yesterday's news came back once more.

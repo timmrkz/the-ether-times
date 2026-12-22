@@ -45,8 +45,20 @@ type Collecting struct {
 	// Units is how many units of work each step of this run had so far,
 	// see store.Units, so the rule shares the run by them.
 	Units istore.Units `json:"units,omitempty"`
+	// Picks says why this run could not read the posts Tim picked
+	// himself, his bookmarks on X, null when it could, see
+	// collect.Kinds.UnreadPicks.
+	Picks *UnreadPicks `json:"picks,omitempty"`
 	// Last is how the last collection ended, null before the first.
 	Last *CollectionEnd `json:"last"`
+}
+
+// UnreadPicks is why the posts Tim picked could not be read, in words,
+// and whether the read failed, rather than waits for something only Tim
+// can do.
+type UnreadPicks struct {
+	Why    string `json:"why"`
+	Failed bool   `json:"failed"`
 }
 
 // CollectionEnd is how one collection ended.
@@ -110,6 +122,10 @@ type collecting struct {
 	// best news into the brief up to Settings' least, and says which, see
 	// review.AutoQueue. Nil queues none.
 	queue func(brief string) (review.Queued, error)
+	// picks takes the stories with a post Tim bookmarked on X into the
+	// brief as soon as the items are grouped, before any is judged, and
+	// says which, see review.TakeBookmarked. Nil takes none.
+	picks func(brief string) ([]string, error)
 	// changed is told when that work changed the stories, and when a
 	// collection opened a new brief.
 	changed func()
@@ -475,6 +491,9 @@ func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (Collect
 		ahead.Add(p.New)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
+		if why := c.collector.Kinds.UnreadPicks(p.Last); why != "" {
+			c.state.Picks = &UnreadPicks{Why: why, Failed: p.Last.Error != ""}
+		}
 		c.unlockTell()
 	})
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
@@ -504,6 +523,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	}
 	started := time.Now()
 	ed := c.editor()
+	ed.Grouped = c.takePicks
 	res, err := ed.Run(ctx, func(p stories.Progress) {
 		c.mu.Lock()
 		c.state.Stage, c.state.StageDone, c.state.StageTotal, c.state.Working = p.Stage, p.Done, p.Total, p.Stories
@@ -556,29 +576,64 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 // work on the stories ran through, see review.AutoQueue. A finding is
 // carried through istore.Carried briefs, so the app looks that far back
 // for an act on it before it queues one. A story the app takes into the
-// brief is researched and drafted as one Tim takes in is, behind his own
-// work, see takenIn, but for a bookmarked one that has its drafts.
+// brief is researched and drafted, see tookIn.
 func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
 	q, err := s.review.AutoQueue(brief, istore.Carried)
-	in := slices.Concat(q.Bookmarked, q.Brief)
+	return q, errors.Join(err, s.tookIn(brief, q.Brief))
+}
+
+// bookmarked takes the stories with a post Tim bookmarked on X into
+// brief, see review.TakeBookmarked, and has them researched and drafted,
+// see tookIn.
+func (s *EtherTimes) bookmarked(brief string) ([]string, error) {
+	in, err := s.review.TakeBookmarked(brief)
+	return in, errors.Join(err, s.tookIn(brief, in))
+}
+
+// tookIn researches and drafts the stories of in, which the app took
+// into brief by itself, as those Tim takes in are, behind his own work,
+// see takenIn, but for one that has its drafts. While the judge works,
+// the research waits for the model behind it, see
+// engine.Machine.HoldBehind.
+func (s *EtherTimes) tookIn(brief string, in []string) error {
 	if len(in) == 0 {
-		return q, err
+		return nil
 	}
-	b, readErr := s.store.data.Brief(brief)
-	if readErr != nil {
-		return q, errors.Join(err, readErr)
+	b, err := s.store.data.Brief(brief)
+	if err != nil {
+		return err
 	}
 	drafted := func(id string) bool {
 		return !slices.ContainsFunc(b.Stories, func(st istore.Story) bool { return st.ID == id && stories.ToDraft(st) })
 	}
-	s.takenIn(brief, slices.DeleteFunc(in, drafted), true)
-	return q, err
+	s.takenIn(brief, slices.DeleteFunc(slices.Clone(in), drafted), true)
+	return nil
+}
+
+// takePicks takes the stories with a post Tim bookmarked on X into
+// brief, says each in the log by its ID, and tells Today. One that could
+// not be taken in keeps its mark, so the next run takes it.
+func (c *collecting) takePicks(brief string) {
+	if c.picks == nil {
+		return
+	}
+	in, err := c.picks(brief)
+	for _, id := range in {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", id).Msg("a story with a post bookmarked on X was taken into the brief")
+	}
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories with a post bookmarked on X could not be taken in")
+	}
+	if len(in) > 0 && c.changed != nil {
+		c.changed()
+	}
 }
 
 // autoQueue puts in Queued the data story that stands out most of the
 // brief and its best stories that can wait, as Tim chose on 16 December
 // 2026, and takes the judge's best news into the brief up to Settings'
-// least, as he chose on 19 December 2026, once for each Collect: on the first run of the work on the stories that runs through after
+// least, as he chose on 19 December 2026, and queues the hacks left over,
+// once for each Collect: on the first run of the work on the stories that runs through after
 // it, a Continue or a run an act asks for included, while the last
 // collection says it has not queued yet, store.CollectionEnd's Queue.
 // It says each story in the log by its ID.
@@ -601,13 +656,13 @@ func (c *collecting) autoQueue(brief string) {
 	for _, w := range q.Waits {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", w).Msg("a story that can wait was queued by itself")
 	}
-	for _, in := range q.Bookmarked {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story with a post bookmarked on X was taken into the brief")
+	for _, h := range q.Hacks {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", h).Msg("a hack the brief had no room for was queued by itself")
 	}
 	for _, in := range q.Brief {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story was taken into the brief by itself")
 	}
-	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 || len(q.Bookmarked) > 0 || len(q.Brief) > 0 {
+	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Hacks) > 0 || len(q.Out) > 0 || len(q.Brief) > 0 {
 		if c.changed != nil {
 			c.changed()
 		}
@@ -628,12 +683,16 @@ func (c *collecting) autoQueue(brief string) {
 }
 
 // logJoins puts in the log each story a run joined to another that
-// tells the same news, by their IDs only, so a wrong join can be traced
-// in a report.
+// tells the same news, and each that tells the news of a recent brief
+// again, by their IDs only, so a wrong one can be traced in a report.
 func logJoins(res stories.Result) {
 	for _, j := range res.Joins {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", j.Story).Str("into", j.Into).
 			Msg("a story was joined to another that tells the same news")
+	}
+	for _, a := range res.Again {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", a.Story).Str("told_in", a.Again.Brief).Str("told_as", a.Again.Story).
+			Msg("a story tells the news of a recent brief again")
 	}
 }
 

@@ -29,6 +29,8 @@ type fake struct {
 	// other is a cast of another account the feed shows, as a feed of a
 	// user never would, to be sure it is never taken for the account's.
 	other *sent
+	// more says the feed has casts older than those it gives.
+	more bool
 }
 
 // sent is a cast the fake took.
@@ -138,7 +140,7 @@ func (f *fake) feed(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, map[string]any{"hash": c.Hash, "text": c.Text, "parent_hash": parent, "author": map[string]any{"fid": c.FID}})
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"casts": out, "next": map[string]any{"cursor": nil}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"casts": out, "next": map[string]any{"cursor": map[bool]any{true: "older"}[f.more]}})
 }
 
 func client(t *testing.T, f *fake) *Farcaster {
@@ -231,17 +233,25 @@ func TestACastWhoseAnswerWasLostIsFoundAndNeverCastTwice(t *testing.T) {
 	if _, err := fc.Post(ctx, "Clients ship & test", first); err == nil {
 		t.Fatal("a lost answer was taken as a cast made")
 	}
-	got, err := fc.Find(ctx, "Clients ship  &  test\n", first)
+	got, _, err := fc.Find(ctx, "Clients ship  &  test\n", first)
 	if err != nil || got != f.casts[1].Hash {
 		t.Errorf("Find gave %q, %v, want %s", got, err, f.casts[1].Hash)
 	}
-	if got, err := fc.Find(ctx, "Clients ship & test", ""); err != nil || got != "" {
+	if got, _, err := fc.Find(ctx, "Clients ship & test", ""); err != nil || got != "" {
 		t.Errorf("a cast answering another was found as a first cast: %q, %v", got, err)
 	}
-	if got, err := fc.Find(ctx, "Never cast", first); err != nil || got != "" {
-		t.Errorf("a cast never made was found: %q, %v", got, err)
+	// A cast not found is surely not there when the feed goes back to the
+	// cast it answers, or has none older.
+	for _, c := range []struct {
+		parent    string
+		more, all bool
+	}{{first, true, true}, {"", false, true}, {"", true, false}} {
+		f.more = c.more
+		if got, all, err := fc.Find(ctx, "Never cast", c.parent); err != nil || got != "" || all != c.all {
+			t.Errorf("a cast never made, answering %q, gave %q, all seen %v, %v, want %v", c.parent, got, all, err, c.all)
+		}
 	}
-	if got, err := fc.Find(ctx, "Friday's brief", ""); err != nil || got != first {
+	if got, _, err := fc.Find(ctx, "Friday's brief", ""); err != nil || got != first {
 		t.Errorf("the first cast was found as %q, %v, want %s", got, err, first)
 	}
 	delete(f.lose, "Clients ship & test")
@@ -265,7 +275,7 @@ func TestASignerNotApprovedSaysWhereToApproveIt(t *testing.T) {
 	if _, err := fc.Post(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
 		t.Errorf("a cast by a signer not approved gave %v", err)
 	}
-	if _, err := fc.Find(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
+	if _, _, err := fc.Find(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
 		t.Errorf("a look up by a signer not approved gave %v", err)
 	}
 	if !strings.Contains(ErrNotApproved.Error(), "developer portal") {
@@ -273,12 +283,12 @@ func TestASignerNotApprovedSaysWhereToApproveIt(t *testing.T) {
 	}
 	// Taken back, a signer keeps its account, and is still refused.
 	fc.Signer = func() (string, error) { return "revoked-signer", nil }
-	if _, err := fc.Find(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
+	if _, _, err := fc.Find(ctx, "Friday's brief", ""); !errors.Is(err, ErrNotApproved) {
 		t.Errorf("a look up by a signer taken back gave %v", err)
 	}
 	// One Neynar does not know is told apart: approving it would not help.
 	fc.Signer = func() (string, error) { return "mistyped", nil }
-	if _, err := fc.Find(ctx, "Friday's brief", ""); err == nil || errors.Is(err, ErrNotApproved) || !strings.Contains(err.Error(), "under Keys") {
+	if _, _, err := fc.Find(ctx, "Friday's brief", ""); err == nil || errors.Is(err, ErrNotApproved) || !strings.Contains(err.Error(), "under Keys") {
 		t.Errorf("a look up by a signer Neynar does not know gave %v", err)
 	}
 	if len(f.casts) != 0 {
@@ -325,7 +335,7 @@ func TestNeynarOutOfReachNeverNamesTheSigner(t *testing.T) {
 	fc.Base = gone
 	fc.Signer = func() (string, error) { return "SECRET-SIGNER-UUID", nil }
 	ctx := context.Background()
-	_, err := fc.Find(ctx, "Friday's brief", "")
+	_, _, err := fc.Find(ctx, "Friday's brief", "")
 	if err == nil || strings.Contains(err.Error(), "SECRET-SIGNER-UUID") || !strings.Contains(err.Error(), "could not be reached") {
 		t.Errorf("a Neynar out of reach gave %v", err)
 	}
@@ -346,7 +356,7 @@ func TestWhatNeynarCannotTakeIsToldApart(t *testing.T) {
 		if _, err := fc.Post(ctx, "Hello", bad); err == nil {
 			t.Errorf("a reply to %q was cast", bad)
 		}
-		if _, err := fc.Find(ctx, "Hello", bad); err == nil {
+		if _, _, err := fc.Find(ctx, "Hello", bad); err == nil {
 			t.Errorf("a reply to %q was looked up", bad)
 		}
 	}

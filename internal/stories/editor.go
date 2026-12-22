@@ -117,6 +117,9 @@ type Result struct {
 	Elsewhere int      `json:"elsewhere"`
 	Aside     int      `json:"aside"`
 	Joins     []Joined `json:"joins,omitempty"`
+	// Again is the stories in the brief that tell the news of a recent
+	// brief again, see markAgain, empty when this run grouped nothing.
+	Again []Retold `json:"again,omitempty"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -145,6 +148,10 @@ type Editor struct {
 	// brief now, nil when none is. The first drafts leave such a story
 	// to it, so it is not drafted twice, see draft.
 	Drafting func(brief, story string) bool
+	// Grouped is told the brief once its items are in stories, before
+	// any is judged, for what needs a story and no judgement, like a
+	// post Tim bookmarked, see review.TakeBookmarked. Nil tells nobody.
+	Grouped func(brief string)
 	// Embed asks the embedding model what items mean, nil when there is
 	// none: then items are grouped by their keys and words alone, see
 	// meaning.go. Embedder names what makes its points, see
@@ -290,6 +297,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	if err := e.group(ctx, id, &r); err != nil {
 		return e.ended(ctx, r, err)
 	}
+	if e.Grouped != nil {
+		e.Grouped(id)
+	}
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return r, err
@@ -348,9 +358,13 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	if err != nil {
 		return err
 	}
+	before, err := earlierNews(e.Store, &seen)
+	if err != nil {
+		return err
+	}
 	var m meanings
 	if e.Embed != nil {
-		got, err := meaningsOf(ctx, e.Store, &seen, e.Embed, e.Embedder)
+		got, err := meaningsOf(ctx, e.Store, &seen, before, e.Embed, e.Embedder)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -364,10 +378,12 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	}
 	aside := setAside(&seen, m)
 	g := plannedApart(&seen, named, m.event, aside)
+	by := retold(&seen, before, m.event)
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
+			by = retold(b, before, m.event)
 		}
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
@@ -379,6 +395,8 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		// item set aside with the link of an item about crypto would take
 		// the ID of that item's story, and the item with it.
 		r.Aside = putAside(b, aside)
+		// Last, once the stories are whole.
+		r.Again = markAgain(b, before, by, named, len(m.event) > 0)
 		return nil
 	})
 }

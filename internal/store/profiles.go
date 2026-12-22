@@ -157,7 +157,7 @@ func Suggest(b *Brief, tags Tags, accounts []Account) []Suggestion {
 				continue
 			}
 			seen[network+" "+Key(handle)] = true
-			if _, ok := tags.Of(handle); ok {
+			if _, ok := tags.Of(network, handle); ok {
 				continue
 			}
 			out = append(out, Suggestion{Met: m, Network: network, Handle: handle, From: headline})

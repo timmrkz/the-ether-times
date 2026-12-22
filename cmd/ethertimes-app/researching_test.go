@@ -1737,9 +1737,9 @@ func TestABookmarkedStoryIsResearchedAndDrafted(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	q, err := s.afterCollect(now.Brief)
-	if err != nil || !slices.Contains(q.Bookmarked, bare) || !slices.Contains(q.Bookmarked, drafted) {
-		t.Fatalf("the app took in %+v, %v, want both bookmarked stories", q, err)
+	in, err := s.bookmarked(now.Brief)
+	if err != nil || !slices.Contains(in, bare) || !slices.Contains(in, drafted) {
+		t.Fatalf("the app took in %v, %v, want both bookmarked stories", in, err)
 	}
 	s.researchRuns.Wait()
 	b, err := s.store.data.Brief(now.Brief)

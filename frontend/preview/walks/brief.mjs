@@ -663,10 +663,19 @@ try {
   expect(panel.pages.join("|") === "The brief on the web|Its thread on X", `the panel lists the pages ${panel.pages.join(", ")}`);
   expect(panel.text.includes("stopped after 1 of its 6 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("4 more wait"), `the panel says ${panel.text}`);
   expect(panel.inside && panel.email === emailTop, `the panel is not inside the window, or the email moved from ${emailTop} to ${panel.email}`);
+
+  say("The post X stopped at is in a field under why, whole, and what is typed there takes its place in the panel, the reason gone, as Tim asked on 21 December 2026 of a post X refused. The keys typed are the field's, never Today's");
+  const reworded = page.locator(".panel.thread .reword textarea");
+  const whole = await reworded.inputValue();
+  expect(whole.includes("\n\n"), `the field has not the whole post: ${whole}`);
+  await reworded.fill("");
+  await reworded.pressSequentially("A headline X takes");
+  await until(() => [...document.querySelectorAll(".panel.thread .row .line")].some((l) => l.textContent === "A headline X takes"));
+  expect(await page.evaluate(() => !document.querySelector(".panel.thread .why") && !document.querySelector("dialog[open]")), "the reason stays under the post reworded, or a key typed did an act");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
+  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
   await page.evaluate(() => localStorage.setItem("send-to", "test"));
   await page.reload();
   await page.locator(".today .rows .row").first().waitFor();
@@ -674,22 +683,32 @@ try {
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest");
   // The posting held, so both frames are read while it posts.
   await page.evaluate(() => window.__hold("PostAgain"));
-  const frames = await page.evaluate(
-    () =>
-      new Promise((done) => {
-        const b = document.querySelector(".pane .head .split > button");
-        const out = [];
-        b.click();
-        const tick = () => {
-          const icon = document.querySelector(".pane .head .flip");
-          out.push([b.textContent.trim(), icon?.getAttribute("aria-label").split(".")[0], icon?.disabled].join(" "));
-          out.length < 2 ? requestAnimationFrame(tick) : done(out);
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
+  await page.evaluate(() => {
+    window.__frames = new Promise((done) => {
+      const b = document.querySelector(".pane .head .split > button");
+      const out = [];
+      const tick = () => {
+        const icon = document.querySelector(".pane .head .flip");
+        out.push([b.textContent.trim(), icon?.getAttribute("aria-label").split(".")[0], icon?.disabled].join(" "));
+        out.length < 2 ? requestAnimationFrame(tick) : done(out);
+      };
+      b.addEventListener("click", () => requestAnimationFrame(tick), { once: true });
+    });
+  });
+  // The words typed before the page was loaded again are kept.
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
+  await reworded.fill("A headline X takes at last.");
+  await page.locator(".panel.thread .dictate").click();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
+  await page.locator(".pane .head .split > button").click();
+  const frames = await page.evaluate(() => window.__frames);
   expect(frames.every((f) => f === "Posting Publish true"), `after Post the rest the button said ${frames.join(", ")}`);
   await page.evaluate(() => window.__release("PostAgain"));
+  await until(() => window.__calls.some((c) => c.name === "PostAgain"));
+  const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
+  expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");
@@ -953,6 +972,15 @@ try {
   await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
   await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
   const newestDate = await title();
+
+  say("Searches lists the search of a story two briefs hold once, and draws: in Tim's report of 22 December 2026 the page was empty, since a brief that never went out held the stories the next one took over");
+  await page.locator('nav.pages button[aria-label="Searches"]').click();
+  await until(() => document.querySelectorAll('[aria-label="Searches"] tbody tr').length > 0);
+  const listed = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .words')].map((w) => w.textContent.trim()));
+  expect(new Set(listed).size === listed.length, `Searches lists a search twice: ${listed.join(" | ")}`);
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+
   await page.getByRole("button", { name: "The brief before" }).click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   // Publish is in the head of the preview, and only there.
