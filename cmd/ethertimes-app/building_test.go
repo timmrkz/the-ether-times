@@ -426,6 +426,50 @@ func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
 	}
 }
 
+// A build made here holds its place only on its own channel. Picking
+// another gets the build GitHub has of that one at once, though its newest
+// commit is still being built, and that commit's build once it is there.
+// Tim built pull request 441 here, merged it and picked main, and was kept
+// on the pull request's build until main's newest was built, on 22 December
+// 2026.
+//
+// On the real disk: an update is a program that is downloaded, unpacked and run.
+func TestPickingAnotherChannelLeavesTheBuildMadeHereAtOnce(t *testing.T) {
+	for _, c := range []struct{ name, own, to, newest string }{
+		{"a pull request to main, its newest being built", "pr-20", "main", pushed},
+		{"a pull request to main, git does not answer", "pr-20", "main", ""},
+		{"main to a pull request, its newest being built", "main", "pr-21", pushed},
+		{"one pull request to another, its newest being built", "pr-20", "pr-21", pushed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cs := newChannelServer(t)
+			before, after := "0.4.0-"+c.to+".abc1234", "0.4.0-"+c.to+".9f8e7d6"
+			publish := func(version string) {
+				cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.abc1234", "twenty"}, [3]string{c.to, version, c.to})
+			}
+			publish(before)
+			f := &fakeBuilder{newest: c.newest}
+			u, _ := testUpdating(t, cs, false, c.own, c.own)
+			u.after = never
+			u.builder, u.github = f, &fakeGitHub{pulls: cs, newest: c.newest, what: github.Building}
+			u.state.Commit, u.state.Here = running, true
+			cleanStaged(t, u)
+			if err := u.Follow(c.to); err != nil {
+				t.Fatal(err)
+			}
+			looked := func(s UpdateState) bool { return s.Phase != "checking" && s.Phase != "downloading" }
+			if s := waitDone(t, u, "the look to end", looked); s.Phase != "ready" || s.Next != before {
+				t.Fatalf("the build there is was not taken: %+v", s)
+			}
+			publish(after)
+			u.check()
+			if s := u.State(); s.Phase != "ready" || s.Next != after {
+				t.Errorf("the newest commit's build did not take its place: %+v", s)
+			}
+		})
+	}
+}
+
 // In the mode from GitHub, GitHub's build of the very commit a build made
 // here was made of takes its place: the same code, signed with the
 // Developer ID, so macOS keeps the app's permissions. Tim switched back

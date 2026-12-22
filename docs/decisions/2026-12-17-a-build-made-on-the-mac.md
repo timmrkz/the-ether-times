@@ -129,7 +129,8 @@ a test, and the fold as a refactoring of its own, once both run.
   left out llama-server, which make's install step builds.
 - From 5: two checks for now, and in the mode from GitHub a build made
   here is replaced only by GitHub's build of the channel's newest commit,
-  as git names it.
+  as git names it. Since 22 December 2026 that holds on its own channel
+  only: another channel picked gets the build GitHub has of it at once.
 - From 2, only the lesson: the build here never passes through Wails'
   updater or the update key. It is trusted because the user's own Mac
   made it from a commit git fetched over HTTPS from GitHub.

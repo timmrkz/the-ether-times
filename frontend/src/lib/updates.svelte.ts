@@ -136,7 +136,11 @@ function where(
   // GitHub's build of the very commit made on this Mac, which takes its
   // place for the Developer ID, is not newer, so it is not called so.
   const signed = !here && u.here && next !== "" && next === u.version;
-  const coming = signed ? "GitHub's build of this commit" : "A newer build";
+  // A build of another channel than the one running is that channel's,
+  // which may be older: main's last build was, for Tim on a pull request
+  // he had just merged on 22 December 2026.
+  const other = followingName !== "" && following(u) !== u.channel;
+  const coming = signed ? "GitHub's build of this commit" : other ? `The build of ${followingName}` : "A newer build";
   switch (u.phase) {
     case "checking":
       return {
