@@ -405,7 +405,7 @@ function findStart() {
 // Today, the way internal/review tells it: stories in the brief, queued
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
-type StubDraft = { headline: string; blurb: string; asked: string; unstated?: string[] };
+type StubDraft = { headline: string; blurb: string; asked: string; unstated?: string[]; was?: { headline: string; blurb: string } };
 type StubStory = {
   id: string;
   headline: string;
@@ -515,6 +515,8 @@ function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
   ];
 }
 const stubWords = (d: StubDraft) => Math.round(((d.headline + " " + d.blurb).split(/\s+/).filter(Boolean).length / 230) * 60);
+// stubPolish joins the first two sentences of a blurb, as a polish does.
+const stubPolish = (b: string) => b.replace(/\. (\p{Lu})/u, (_, c: string) => `, and ${c.toLowerCase()}`);
 const stubChosen = (s: StubStory) => (s.mine && s.own ? s.own : s.drafts[s.picked]);
 let stubOrder = stubStories.filter((s) => s.state === "brief").map((s) => s.id);
 const stubDone: string[] = [];
@@ -597,12 +599,12 @@ function stubItems(s: StubStory) {
 function stubCards(s: StubStory) {
   const cards = [];
   const at = s.own && s.ownOf !== undefined && s.ownOf < s.drafts.length ? s.ownOf : -1;
-  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, unstated: [], seconds: stubWords(s.own), picked: s.mine });
+  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, unstated: [], was: s.own.was ?? null, seconds: stubWords(s.own), picked: s.mine });
   s.drafts.forEach((d, n) => {
     if (s.own && n === at && (s.mine || s.picked !== n)) {
-      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, unstated: d.unstated ?? [], seconds: stubWords(s.own), picked: s.mine });
+      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, unstated: d.unstated ?? [], was: s.own.was ?? null, seconds: stubWords(s.own), picked: s.mine });
     } else {
-      cards.push({ n, at: n, edited: n === at, ...d, unstated: d.unstated ?? [], seconds: stubWords(d), picked: !s.mine && s.picked === n });
+      cards.push({ n, at: n, edited: n === at, ...d, unstated: d.unstated ?? [], was: null, seconds: stubWords(d), picked: !s.mine && s.picked === n });
     }
   });
   return cards;
@@ -1066,16 +1068,16 @@ const Answers = {
           if (!st.mine) st.picked = 0;
           // A story drafted stays in its list, as review.Work leaves it.
         });
-      // A polish of Tim's own wording: his words as one piece, picked,
-      // beside his card, see stories.Polish.
+      // A polish of the card picked: its words as one piece in their
+      // place, as Tim's own, see review.Polished.
       case "Polish":
         return stubWorked(() => {
           const st = stubById(String(args[0]));
           const from = st.mine && st.own ? st.own : st.drafts[st.picked];
           if (!from) return;
-          st.drafts = [{ headline: from.headline, blurb: from.blurb, asked: "polish" }, ...st.drafts];
-          if (st.ownOf !== undefined) st.ownOf += 1;
-          Object.assign(st, { picked: 0, mine: false });
+          if (!st.mine) st.ownOf = st.picked;
+          st.own = { headline: from.headline, blurb: stubPolish(from.blurb), asked: "", was: { headline: from.headline, blurb: from.blurb } };
+          st.mine = true;
         });
       case "Research":
         return stubWorked(() => {

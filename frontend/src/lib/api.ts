@@ -454,7 +454,7 @@ export const api = {
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
-  // polish makes Tim's own wording picked read as one piece, see
+  // polish makes the card picked read as one piece, in its place, see
   // stories.Polish.
   polish: (id: string) => call<Today>("Polish", id),
   // research reads further than a story's items, then drafts it from
@@ -1220,6 +1220,9 @@ export interface DraftCard {
   // The numbers of the model's draft no source states, as it writes
   // them, which the card marks in red, see lib/unstated.ts.
   unstated: string[];
+  // What the card read before the polish it shows, null when its words
+  // are no polish, see lib/polished.ts.
+  was: { headline: string; blurb: string } | null;
 }
 
 // The brief as Preview shows it, see review.Preview.

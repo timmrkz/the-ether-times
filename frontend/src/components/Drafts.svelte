@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, taken, without } from "../lib/brief";
+  import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
@@ -35,7 +36,9 @@
   // each draft has its own.
   //
   // A number of a model's draft that no source states is in red, on
-  // every card, picked or not, see lib/unstated.ts.
+  // every card, picked or not, see lib/unstated.ts. What a polish changed
+  // on its card is washed in blue until the card is changed or the story
+  // left, see lib/polished.ts.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
@@ -76,6 +79,7 @@
   let saved: Promise<unknown> = Promise.resolve();
   function changed() {
     grip = null;
+    today.seen(id, cards.find((c) => c.at === typed));
     if (blurb) mark(blurb, tags.kept, out);
     if (pop?.tag) pop = null;
     listAtCaret();
@@ -373,6 +377,16 @@
     }
   }
 
+  // The cards as they last stood, since the pane has none left by the
+  // time it goes, whose polishes Tim has then seen.
+  let last: DraftCard[] = [];
+  $effect(() => {
+    if (cards.length > 0) last = cards;
+  });
+  onDestroy(() => {
+    for (const c of last) today.seen(id, c);
+  });
+
   // extend marks the words of the blurb from the caret to a press with
   // Shift that did not move, as Shift-click does in a field on the Mac,
   // or puts the caret there with the keyboard elsewhere.
@@ -523,6 +537,7 @@
     await rewrite(c, b);
   }
   async function rewrite(c: DraftCard, b: string) {
+    today.seen(id, c);
     if (saving) clearTimeout(saving);
     saving = null;
     editing = null;
@@ -592,6 +607,7 @@
   function keep(b: string): boolean {
     const c = cards.find((c) => c.at === typed);
     if (!c) return false;
+    today.seen(id, c);
     const typing = document.activeElement === blurb;
     if (saving) clearTimeout(saving);
     saving = null;
@@ -674,6 +690,7 @@
 >
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
+    {@const was = today.before(id, c)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="card"
@@ -709,6 +726,7 @@
           bind:this={headline}
           use:text={c.headline}
           use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:polished={{ was: was?.headline ?? null, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
         ></span>
@@ -724,6 +742,7 @@
           use:text={c.blurb}
           use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           class:grab={!!grip && shift}
           class:grabbing={held?.own && held.moved}
           oninput={changed}
@@ -781,10 +800,15 @@
           {/key}
         {/if}
       {:else}
-        <span class="headline" use:unstated={{ numbers: c.unstated, text: c.headline }}>{c.headline}</span>
+        <span
+          class="headline"
+          use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:polished={{ was: was?.headline ?? null, text: c.headline }}>{c.headline}</span
+        >
         <span
           class="blurb"
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:tagged={{ text: c.blurb, tags: tags.kept, out }}
           >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
               class="sentence"
