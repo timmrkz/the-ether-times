@@ -1,0 +1,133 @@
+<script lang="ts" generics="R">
+  // The app's one table, which Sources, Searches and Tags draw their rows
+  // in, as Tim asked on 22 December 2026: "make sure that all tables have
+  // the same functionality". Tags had copied the look of Sources' table,
+  // its stylesheet, and none of what it did. So what a table does is here
+  // and in lib/table.ts, and a page gives only its columns and what its
+  // cells show:
+  //
+  // A click on a column's head sorts by it, once more turns it round, and
+  // the chevron beside the head says which way, as in Finder's list view.
+  // Every column has its share of the width, given once, so nothing a row
+  // says moves another column or pushes the row's buttons out of the
+  // table, and a window too narrow for them scrolls it under the row's
+  // name, which stays. A row removed or moved says so in its place, where
+  // the sort puts it, with Undo. A row's buttons show while the pointer is
+  // on it, in a column that keeps the room of every button the page's rows
+  // offer, so narrowing the rows moves no column. The look is listing.css.
+  import type { Snippet } from "svelte";
+  import Icon from "./Icon.svelte";
+  import Info from "./Info.svelte";
+  import Removed from "./Removed.svelte";
+  import { newsShows } from "../lib/removed";
+  import type { Sorting } from "../lib/sorting.svelte";
+  import { sorted, tracks, type Column } from "../lib/table";
+
+  // What a row that was removed or moved says in its place, what undoes
+  // it and what happens once its time ran out. plain for one only moved.
+  type Left = { what?: string; plain?: boolean; undo: () => void; end: () => void };
+
+  let {
+    columns,
+    rows,
+    keyOf,
+    of,
+    sorting,
+    start,
+    left,
+    cells,
+    acts,
+    room,
+    before,
+    under,
+    says = "",
+    asks,
+    tall = false,
+    bare = false,
+  }: {
+    // The columns, the row's name first.
+    columns: Column<R>[];
+    rows: R[];
+    keyOf: (r: R) => string | number;
+    // What a row is to the app's log, like source 12, for a press on it,
+    // where its buttons do not say it. See controlOf in lib/said.ts.
+    of?: (r: R) => string;
+    // The page's sort, and the column this table falls to when it has
+    // none of the one chosen, its first when none is named.
+    sorting: Sorting;
+    start?: string;
+    left: (r: R) => Left | undefined;
+    // The cells of a row, a td for each column, and its buttons.
+    cells: Snippet<[R]>;
+    acts: Snippet<[R]>;
+    // The buttons every row on the page offers, widest first.
+    room: Snippet;
+    // Rows of the page's own over the others, a td across all of them.
+    before?: Snippet;
+    // What opens under a row, a tr.under of its own.
+    under?: Snippet<[R]>;
+    // What the numbers count, behind the info mark in the table's corner.
+    says?: string;
+    // Whether a row has an info mark of its own.
+    asks?: (r: R) => boolean;
+    // Rows of two lines, and a table with no rows to sort, without heads.
+    tall?: boolean;
+    bare?: boolean;
+  } = $props();
+
+  const sort = $derived(sorting.on(columns, start));
+  const shown = $derived(sorted(rows, columns, sort));
+</script>
+
+<div class="table">
+  <div class="across">
+    <table class:tall class:bare style:--cols={tracks(columns)}>
+      <thead>
+        {#if !bare}
+          <tr>
+            {#each columns as c (c.key)}
+              <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
+                ><button class="sort" class:on={sort.key === c.key} onclick={() => sorting.by(c, sort)}
+                  ><span class="words">{c.label}</span><span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
+                ></th
+              >
+            {/each}
+            <!-- What the numbers count, said once in the head of the
+                 buttons' column rather than in every head, while the
+                 pointer is on the table, as Tim asked on 14 December
+                 2026. It scrolls with the heads, so it never lies over
+                 one. -->
+            <th class="act"
+              >{#if says}<span class="ask corner"><Info label="About the numbers" side="left">{says}</Info></span>{/if}<span class="hidden">Acts</span></th
+            >
+          </tr>
+        {/if}
+        <!-- The buttons every row on the page offers, none of them shown,
+             so their column keeps its width whichever rows are shown, and
+             picking a kind moves no column. -->
+        <tr class="room" aria-hidden="true" inert>
+          <td class="act"><div class="acts">{@render room()}</div></td>
+        </tr>
+      </thead>
+      <tbody>
+        {@render before?.()}
+        {#each shown as r (keyOf(r))}
+          {@const gone = left(r)}
+          {#if gone}
+            <tr>
+              <td class="gone" colspan={columns.length + 1}>
+                <Removed plain={gone.plain} what={gone.what} drain={newsShows} onputback={gone.undo} onend={gone.end} />
+              </td>
+            </tr>
+          {:else}
+            <tr class:asks={asks?.(r)} data-of={of?.(r)}>
+              {@render cells(r)}
+              <td class="act"><div class="acts">{@render acts(r)}</div></td>
+            </tr>
+            {@render under?.(r)}
+          {/if}
+        {/each}
+      </tbody>
+    </table>
+  </div>
+</div>

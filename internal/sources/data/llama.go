@@ -77,15 +77,20 @@ var llama = site{
 	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026. 2: the
 	// options venues, the same day. 3: what each protocol holds on
 	// Ethereum, 21 December 2026, which the kept list of every protocol
-	// did not hold before.
-	version: 3,
+	// did not hold before. 4: what the protocols of each category hold
+	// on each chain, 22 December 2026, kept of the same list.
+	version: 4,
 	// The largest protocols, see llamaLargest, each from its own chart. A
 	// chart kept longer than lag holds nothing fresh to tell.
 	core: &core{chart: keep{most: sources.MaxAnswer, cut: llamaChartCut, serves: lag * 24 * time.Hour}},
 	kept: map[string]keep{
 		llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut},
 		llamaChains: {most: llamaChainsMost, cut: llamaChainsCut},
+		// Ethereum's shares, see shares.go.
+		llamaChainTokens: {most: sources.MaxAnswer, cut: heldCut, serves: sharesServe},
+		llamaStableHeld:  {most: sources.MaxAnswer, cut: heldCut, serves: sharesServe},
 	},
+	shares: llamaShares,
 	// The prop AMMs, alone and beside the other kinds of DEX, read on
 	// every Collect, as the user chose on 17 December 2026, and the
 	// options venues, as the user asked the same day.
@@ -387,6 +392,8 @@ func llamaDexKinds(doc, tagged []byte) ([]board, error) {
 // the reader reads it: each protocol's name and tags.
 type tagged struct {
 	Protocols []taggedProtocol `json:"protocols"`
+	// Held is what the cut adds, see heldByCategory.
+	Held map[string]held `json:"held,omitempty"`
 }
 
 type taggedProtocol struct {
@@ -413,25 +420,49 @@ func readTagged(doc []byte) (tagged, error) {
 	if err := decode(doc, &v); err != nil {
 		return tagged{}, err
 	}
-	if len(v.Protocols) > maxListed {
-		return tagged{}, fmt.Errorf("it lists %d protocols, more than %d", len(v.Protocols), maxListed)
+	if err := listedMost(len(v.Protocols)); err != nil {
+		return tagged{}, err
 	}
 	return v, nil
+}
+
+// listedMost refuses a list of more than maxListed protocols.
+func listedMost(n int) error {
+	if n > maxListed {
+		return fmt.Errorf("it lists %d protocols, more than %d", n, maxListed)
+	}
+	return nil
+}
+
+// wholeProtocol is a protocol as DefiLlama lists it, with what it holds
+// on every chain in place of Ethereum alone, so the cut reads the 7 MB
+// once for the tags, the levels and the shares.
+type wholeProtocol struct {
+	taggedProtocol
+	On map[string]*locked `json:"chainTvls"`
 }
 
 // llamaTaggedCut is what the reader keeps of DefiLlama's list of every
 // protocol: the protocols with a tag, by their name and tags, and those
 // that hold tvlLeast or more on Ethereum, by their name, category and
-// what they hold there, about 200 KB of the 7 MB, which llamaTags and
-// llamaTVLs read as they read the whole.
+// what they hold there, which llamaTags and llamaTVLs read as they read
+// the whole, and what the protocols of a category hold on each chain,
+// which llamaShares reads, about 220 KB of the 7 MB.
 func llamaTaggedCut(doc []byte) ([]byte, error) {
-	v, err := readTagged(doc)
-	if err != nil {
+	var v struct {
+		Protocols []wholeProtocol `json:"protocols"`
+	}
+	if err := decode(doc, &v); err != nil {
 		return nil, err
 	}
-	out := tagged{Protocols: []taggedProtocol{}}
+	if err := listedMost(len(v.Protocols)); err != nil {
+		return nil, err
+	}
+	out := tagged{Protocols: []taggedProtocol{}, Held: heldByCategory(v.Protocols)}
 	tags := 0
-	for _, p := range v.Protocols {
+	for _, whole := range v.Protocols {
+		p := whole.taggedProtocol
+		p.Chains.Ethereum = whole.On["Ethereum"]
 		if e := p.Chains.Ethereum; e == nil || e.Now == nil || *e.Now < tvlLeast || p.Category == "CEX" {
 			p.Chains.Ethereum, p.Category = nil, ""
 		}

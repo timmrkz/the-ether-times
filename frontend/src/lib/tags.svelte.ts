@@ -3,10 +3,14 @@
 // Tags page all read the same list, see lib/tags.ts and tags.go.
 
 import { api, errorText, type TagsPage } from "./api";
+import type { TagsTab } from "./tags";
 import { toasts } from "./toast.svelte";
 
 class TagsState {
   now = $state<TagsPage | null>(null);
+  // The tab the Tags page shows, kept outside it, so the page opens as it
+  // was left, as Sources does.
+  tab = $state<TagsTab>("tags");
   // A ticket on every read, so an answer older than one shown is
   // dropped.
   private asked = 0;

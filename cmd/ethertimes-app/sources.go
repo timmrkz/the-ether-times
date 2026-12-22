@@ -427,7 +427,7 @@ func (s *EtherTimes) AddSources(text string, wire bool) (AddedSources, error) {
 	}
 	if len(rest) > 0 {
 		left = append(left, rest...)
-		why = append(why, fmt.Sprintf("One paste adds at most %d links, so the last %d are left to add.", collect.MaxLinks, len(rest)))
+		why = append(why, collect.TooMany(len(rest)))
 	}
 	out.Left, out.Why = strings.Join(left, " "), strings.Join(why, " ")
 	return out, nil

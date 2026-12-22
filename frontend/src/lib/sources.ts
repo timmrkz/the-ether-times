@@ -1,9 +1,10 @@
 // How Sources says its numbers, and which rows it shows, see the spec's
 // Sources and Sources.svelte.
 
-import type { AddedSources, Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
+import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
 import { asked } from "./kindsearch";
+import { timeOf, type Column } from "./table";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
 // source that costs nothing says so with a dash.
@@ -33,21 +34,6 @@ export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
 // Whether a row is on Sources: a source read for stories that is no
 // wire, or paused.
 const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
-
-// A paste into the field on one line, its lines parted by a space: a
-// text field takes line breaks out and joins the lines, so a list of links
-// pasted, as Tim asked to add on 21 December 2026, would run together.
-export function oneLine(text: string): string {
-  return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
-}
-
-// What adding left for the field to say: why the links not added were
-// not, or that every link was a source already.
-export function addedProblem(r: AddedSources): string {
-  if (r.left) return r.why;
-  if (!r.added && r.there) return r.there === 1 ? "this source is there already" : "these sources are there already";
-  return "";
-}
 
 // The rows of a tab whose name, kind or address holds what was typed,
 // of the kind asked for, or whose address is the one what was typed
@@ -184,131 +170,56 @@ export function actSaid(act: LifeAct, briefs: number): string {
   }[act];
 }
 
-// The columns Sources sorts by, as a column head clicked sorts in Finder:
-// once sorts, again turns it round. Words start from A, and numbers and
-// times from the most, newest first, as Finder's Size and Date Modified
-// do. Rows the same in the column keep the order of their names, A first,
-// and then of when they were added, so the order never jumps about.
-export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest" | "moved";
-export type Sort = { key: SortKey; down: boolean };
-
-export const startSort: Sort = { key: "name", down: false };
-
-// What a click on a column head makes of the sort there is.
-export function nextSort(now: Sort, key: SortKey): Sort {
-  if (now.key === key) return { key, down: !now.down };
-  return { key, down: !["name", "kind", "life"].includes(key) };
-}
-
-// The sort read back as it was kept, the one to start with for anything
-// that is no sort.
-export function keptSort(text: string | null): Sort {
-  try {
-    const s = JSON.parse(text ?? "") as Sort;
-    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest", "moved"].includes(s.key) && typeof s.down === "boolean") return s;
-  } catch {
-    // Nothing kept, or something else: the sort to start with.
-  }
-  return startSort;
-}
-
 // How bad a source's health is, the worst the most, so Health sorted
 // from the most puts what needs a look on top.
 const badness: Record<SourceRow["health"], number> = { bad: 5, some: 4, warn: 3, wait: 2, new: 1, good: 0 };
-
-const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-
-function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
-  switch (key) {
-    case "name":
-      return names.compare(a.name, b.name);
-    case "kind":
-      return names.compare(a.kind, b.kind);
-    case "health":
-      return badness[a.health] - badness[b.health];
-    case "checked":
-      return (a.checked ? Date.parse(a.checked) : 0) - (b.checked ? Date.parse(b.checked) : 0);
-    case "items":
-      return a.items - b.items;
-    case "in_briefs":
-      return a.in_briefs - b.in_briefs;
-    case "cost":
-      return a.cost - b.cost;
-    case "life":
-      return names.compare(a.life, b.life);
-    case "newest":
-      return (a.newest ? Date.parse(a.newest.at) : 0) - (b.newest ? Date.parse(b.newest.at) : 0);
-    case "moved":
-      return (a.moved ? Date.parse(a.moved) : 0) - (b.moved ? Date.parse(b.moved) : 0);
-  }
-}
 
 // The columns of a tab. Suggested shows what judges a suggestion, as
 // Tim asked on 12 December 2026: the source with its kind and who found
 // it, why, said whole, and its latest post, and no cost, since nothing
 // suggested has been read yet. The others show how each source is read.
 //
-// Each column has its share of the width the row's buttons leave, out
-// of 100, given once, so a long name or a why ends in an ellipsis in its
-// own column and moves no other, and never pushes the buttons out of the
-// table, as Tim asked on 14 December 2026.
-//
-// A column of a kind, a health, a time, a count or a sum is never
-// narrower than what it holds, fit, since a number cut short reads as
-// another number and a health cut to its first letter says nothing. A
-// column of words, the name, why or a post, keeps room for its first
-// words, least, in em. Where the window has less room than all the
-// floors, the table scrolls sideways under the source's name, which
-// stays, as Tim chose on 19 December 2026.
+// What a share, a floor and the sort of a column are is in lib/table.ts.
 //
 // The heads are a word or two. That Items and In briefs count the last
 // 30 days and Cost this month is said once, by the info mark in the
 // table's corner, numbersSaid, and Health is one word, see
 // store.Source.HealthAt, so the columns of numbers and the source's name
 // keep the room, as Tim asked on 14 December 2026.
-export type Column = { key: SortKey; label: string; share: number; least?: number; fit?: boolean; n?: boolean };
-export function columnsOf(tab: Tab): Column[] {
+type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest" | "moved";
+const name = { key: "name", label: "Source", share: 30, least: 12, words: (r: SourceRow) => r.name } as const;
+export function columnsOf(tab: Tab): Column<SourceRow, SortKey>[] {
   // Retired keeps every retired source with why and when it retired, so
   // one can be brought back, as Tim asked on 15 December 2026. A click on
   // the date sorts them by when. A wire is read as a source is, so Wires
   // has the columns of Sources, and why it is one is behind its Health.
   if (tab === "retired") {
     return [
-      { key: "name", label: "Source", share: 30, least: 12 },
-      { key: "life", label: "Why it retired", share: 50, least: 14 },
-      { key: "moved", label: "Retired", share: 20, fit: true },
+      name,
+      { key: "life", label: "Why it retired", share: 50, least: 14, words: (r) => r.life },
+      { key: "moved", label: "Retired", share: 20, fit: true, amount: (r) => timeOf(r.moved) },
     ];
   }
   if (tab === "suggested") {
     return [
-      { key: "name", label: "Source", share: 30, least: 12 },
-      { key: "life", label: "Why it is suggested", share: 40, least: 14 },
-      { key: "newest", label: "Latest post", share: 30, least: 10 },
+      name,
+      { key: "life", label: "Why it is suggested", share: 40, least: 14, words: (r) => r.life },
+      { key: "newest", label: "Latest post", share: 30, least: 10, amount: (r) => timeOf(r.newest?.at) },
     ];
   }
   return [
-    { key: "name", label: "Source", share: 30, least: 12 },
-    { key: "kind", label: "Kind", share: 10, fit: true },
-    { key: "health", label: "Health", share: 15, fit: true },
-    { key: "checked", label: "Collected", share: 12, fit: true },
-    { key: "items", label: "Items", share: 10, fit: true, n: true },
-    { key: "in_briefs", label: "In briefs", share: 11, fit: true, n: true },
-    { key: "cost", label: "Cost", share: 12, fit: true, n: true },
+    name,
+    { key: "kind", label: "Kind", share: 10, fit: true, words: (r) => r.kind },
+    { key: "health", label: "Health", share: 15, fit: true, amount: (r) => badness[r.health] },
+    { key: "checked", label: "Collected", share: 12, fit: true, amount: (r) => timeOf(r.checked) },
+    { key: "items", label: "Items", share: 10, fit: true, n: true, amount: (r) => r.items },
+    { key: "in_briefs", label: "In briefs", share: 11, fit: true, n: true, amount: (r) => r.in_briefs },
+    { key: "cost", label: "Cost", share: 12, fit: true, n: true, amount: (r) => (r.cost < 0 ? null : r.cost) },
   ];
 }
 
 // What the info mark in the corner of the table says about its numbers.
 export const numbersSaid = "Items and In briefs count the last 30 days. Cost is what the source cost this month so far.";
-
-// The table's columns as the stylesheet lays them out: each its share
-// of what is left, a column of words never more than its share whatever
-// it holds, and none less than its floor, and last the buttons, as wide
-// as the widest row of them needs. A window too narrow for every floor scrolls the
-// table sideways rather than cut a column, see Sources.svelte.
-export function tracks(columns: Pick<Column, "share" | "least" | "fit">[]): string {
-  const floor = (c: Pick<Column, "least" | "fit">) => (c.fit ? "max-content" : c.least ? `${c.least}em` : "0");
-  return [...columns.map((c) => `minmax(${floor(c)}, ${c.share}fr)`), "max-content"].join(" ");
-}
 
 // How Find sources found a source, said under its name with its kind.
 const foundBy: Record<string, string> = {
@@ -332,24 +243,6 @@ export function foundSaid(r: SourceRow): string {
 export function agoSaid(at: string, now: Date): string {
   const days = Math.floor((now.getTime() - Date.parse(at)) / (24 * 3600 * 1000));
   return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
-}
-
-// The sort a tab shows: the one chosen when its column is on the tab,
-// and otherwise the name, or the newest first on Retired and Wires once
-// a column of its own was chosen elsewhere, so Newest chosen on Suggested
-// sorts nothing on Sources, which has no such column, and sorts again on
-// going back.
-export function sortOn(columns: Column[], s: Sort): Sort {
-  if (columns.some((c) => c.key === s.key)) return s;
-  return columns.some((c) => c.key === "moved") ? { key: "moved", down: true } : startSort;
-}
-
-// rows sorted by s, a new list.
-export function sorted(rows: SourceRow[], s: Sort): SourceRow[] {
-  return [...rows].sort((a, b) => {
-    const by = compare(a, b, s.key) * (s.down ? -1 : 1);
-    return by || compare(a, b, "name") || a.id - b.id;
-  });
 }
 
 // How a site's map is said under its row: how many places it holds, that

@@ -30,7 +30,7 @@ const (
 // Group is the group of Today's list a story is in: the brief, when Tim
 // took it in, queued, when he queued it, and left out, Rejected, for the
 // rest: what he rejected and what he has not decided, by the judge's
-// score, see listed. The app takes the judge's best news into the brief
+// score, see queued and leftOut. The app takes the judge's best news into the brief
 // after a Collect, see AutoQueue.
 func Group(s store.Story) string {
 	switch {
@@ -218,84 +218,30 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
-	for _, s := range listed(&b, GroupQueued) {
+	for _, s := range queued(&b) {
 		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
-	for _, s := range listed(&b, GroupLeftOut) {
+	for _, s := range leftOut(&b, &r.hacks) {
 		t.LeftOut = append(t.LeftOut, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	return t, nil
 }
 
-// listed is the stories of the list g outside the brief, in the order
-// Today shows them. A story Tim moves into either list goes on top of
-// it, under the stories done, see arrived.
-//
-// Queued: the judge's score first, then Tim's own order, where he
-// dragged the list or moved a story into it: a story it does not hold
-// yet, one the app queued, stands first under the stories done, so what
-// arrives is seen arriving, and the rest follow in the order he gave
-// them.
-//
-// Rejected: the stories Tim moved there, the last first, then the rest
-// by score, from the best to the worst, as Tim asked on 14 December
-// 2026, a hack the judge proposed before them all, stories.Better, so
-// the stories the judge proposes head it, then those that tell the news
-// of a recent brief again, by score too, see store.Story.Again, then
-// the stories of changes to code alone, which are not judged,
-// the largest first, as Tim chose on 17 December 2026, then a story not
-// about Ethereum whose items name it, and last a story grouping set
-// aside as not about crypto at all, as he asked on 16 December 2026. A
-// wire's story about another chain that hardly speaks of Ethereum is not
-// shown, as he asked on 21 December 2026, until it is acted on, see
-// store.Story.Unlisted. It takes no drag.
+// queued is the stories of Queued, in the order Today shows them: the
+// judge's score first, then Tim's own order, where he dragged the list or
+// moved a story into it, on top, under the stories done, see arrived. A
+// story his order does not hold yet, one the app queued, stands first
+// under the stories done, so what arrives is seen arriving, and the rest
+// follow in the order he gave them.
 //
 // They are the brief's own stories, not copies: a story is large, and
 // this is asked at every act.
-func listed(b *store.Brief, g string) []*store.Story {
-	var out []*store.Story
-	for i := range b.Stories {
-		s := &b.Stories[i]
-		if Group(*s) != g || (g == GroupLeftOut && s.Unlisted) {
-			continue
-		}
-		out = append(out, s)
-	}
-	if g == GroupLeftOut {
-		items := make(map[string]store.Item, len(b.Items))
-		for _, it := range b.Items {
-			items[it.ID] = it
-		}
-		moved := make(map[string]int, len(b.Hand[g]))
-		for i, id := range b.Hand[g] {
-			moved[id] = i + 1
-		}
-		// at is the place of a story Tim moved there, from 1, and the
-		// rest follow them. Each is worked out once.
-		type placed struct {
-			*store.Story
-			at, code int
-		}
-		order := make([]placed, len(out))
-		for i, s := range out {
-			order[i] = placed{s, cmp.Or(moved[s.ID], len(moved)+1), boolInt(stories.Code(*s, items))}
-		}
-		better := stories.Better(items)
-		slices.SortStableFunc(order, func(a, b placed) int {
-			if c := cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(a.code, b.code), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
-				return c
-			}
-			return better(a.Story, b.Story)
-		})
-		for i, p := range order {
-			out[i] = p.Story
-		}
-		return out
-	}
+func queued(b *store.Brief) []*store.Story {
+	out := inGroup(b, GroupQueued)
 	slices.SortStableFunc(out, func(a, b *store.Story) int {
 		return cmp.Compare(b.Score, a.Score)
 	})
-	hand := b.Hand[g]
+	hand := b.Hand[GroupQueued]
 	if len(hand) == 0 {
 		return out
 	}
@@ -309,6 +255,64 @@ func listed(b *store.Brief, g string) []*store.Story {
 		return fresh
 	}
 	slices.SortStableFunc(out, func(a, b *store.Story) int { return cmp.Compare(at(a), at(b)) })
+	return out
+}
+
+// inGroup is the stories of b whose list is g, in the order b holds them.
+func inGroup(b *store.Brief, g string) []*store.Story {
+	var out []*store.Story
+	for i := range b.Stories {
+		if s := &b.Stories[i]; Group(*s) == g {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// leftOut is the stories of Rejected, in the order Today shows them: the
+// stories Tim moved there, the last first, then the rest by score, from
+// the best to the worst, as Tim asked on 14 December 2026, a hack the
+// judge proposed before them all, stories.Better, which hacks remembers,
+// so the stories the judge proposes head it, then those that tell the
+// news of a recent brief again, by score too, see store.Story.Again, then
+// the stories of changes to code alone, which are not judged, the largest
+// first, as Tim chose on 17 December 2026, then a story not about
+// Ethereum whose items name it, and last a story grouping set aside as
+// not about crypto at all, as he asked on 16 December 2026. A wire's
+// story about another chain that hardly speaks of Ethereum is not shown,
+// as he asked on 21 December 2026, until it is acted on, see
+// store.Story.Unlisted. It takes no drag. They are the brief's own
+// stories, as in queued.
+func leftOut(b *store.Brief, hacks *stories.Hacks) []*store.Story {
+	out := slices.DeleteFunc(inGroup(b, GroupLeftOut), func(s *store.Story) bool { return s.Unlisted })
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	moved := make(map[string]int, len(b.Hand[GroupLeftOut]))
+	for i, id := range b.Hand[GroupLeftOut] {
+		moved[id] = i + 1
+	}
+	// at is the place of a story Tim moved there, from 1, and the
+	// rest follow them. Each is worked out once.
+	type placed struct {
+		*store.Story
+		at, code int
+	}
+	order := make([]placed, len(out))
+	for i, s := range out {
+		order[i] = placed{s, cmp.Or(moved[s.ID], len(moved)+1), boolInt(stories.Code(*s, items))}
+	}
+	better := hacks.Better(items)
+	slices.SortStableFunc(order, func(a, b placed) int {
+		if c := cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(a.code, b.code), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
+			return c
+		}
+		return better(a.Story, b.Story)
+	})
+	for i, p := range order {
+		out[i] = p.Story
+	}
 	return out
 }
 

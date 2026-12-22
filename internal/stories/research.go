@@ -71,7 +71,8 @@ func ownText(s store.Story, items map[string]store.Item, names map[int64]Source,
 // findings, the numbers a dashboard shows, are read before the research,
 // and in place of the items of a data story, see numbersText, which
 // says what of them gives way beside a research file so the ask fits. A
-// hack's end on the chains its items name, see hackText.
+// hack's end on the chains its items name, see hackText, and those of news
+// of a part of the industry on Ethereum's share of it, see shareText.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) (string, []yield) {
 	found := s.Found()
 	data := DataStory(s, items)
@@ -89,13 +90,13 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 	if file := ResearchFile(found); file != "" {
 		numbers, rest := numbersText(s, items, names, true)
 		return numbers + "The story's research, each fact with the kind of page that states it and its link. Write only what it states, and never the kind or the link. " +
-			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items), rest
+			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file + hackText(s, items) + shareText(s), rest
 	}
 	if data {
 		numbers, _ := numbersText(s, items, names, false)
 		return numbers, nil
 	}
-	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))) + hackText(s, items), nil
+	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))) + hackText(s, items) + shareText(s), nil
 }
 
 // numbersRule is what the drafting of a data story, every item a

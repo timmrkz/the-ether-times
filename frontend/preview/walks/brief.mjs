@@ -985,6 +985,32 @@ try {
   await until(() => document.querySelectorAll('[aria-label="Searches"] tbody tr').length > 0);
   const listed = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .words')].map((w) => w.textContent.trim()));
   expect(new Set(listed).size === listed.length, `Searches lists a search twice: ${listed.join(" | ")}`);
+
+  say("A page that fails while it is drawn says so in its place, with Report and Try again, and the sidebar carries on, issue 446: Go is made to answer Searches with every search twice, what emptied the page in Tim's report");
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await page.route("**/call", async (route) => {
+    if (!route.request().postDataJSON().name.endsWith(".Searches")) return route.continue();
+    const answer = await route.fetch();
+    const all = await answer.json();
+    await route.fulfill({ response: answer, json: { ...all, searches: [...all.searches, ...all.searches] } });
+  });
+  await page.locator('nav.pages button[aria-label="Searches"]').click();
+  const failedPage = page.locator("main .empty", { hasText: "Could not draw Searches" });
+  await failedPage.waitFor();
+  await failedPage.getByRole("button", { name: "Report", exact: true }).click();
+  await until(() => window.__calls.some((c) => c.name === "ReportAbout" && c.args[0].startsWith("Searches could not be drawn. ")));
+  await until(() => window.__calls.some((c) => c.name === "Said" && JSON.stringify(c.args).includes("page: Searches could not be drawn: ")));
+  // Another page opens as ever, and Searches fails again as it is opened.
+  await page.locator('nav.pages button[aria-label="Tags"]').click();
+  await page.locator('[aria-label="Tags"]').last().waitFor();
+  expect((await failedPage.count()) === 0, "the page that failed still stands on the next page");
+  await page.locator('nav.pages button[aria-label="Searches"]').click();
+  await failedPage.waitFor();
+  await page.unroute("**/call");
+  await failedPage.getByRole("button", { name: "Try again", exact: true }).click();
+  await until((n) => document.querySelectorAll('[aria-label="Searches"] tbody tr').length === n, listed.length);
+  expect((await failedPage.count()) === 0, "Try again drew the page under what said it failed");
+
   await page.locator('nav.pages button[aria-label="Today"]').click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
 

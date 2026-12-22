@@ -273,7 +273,9 @@ var walkTitles = []string{
 func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, error) {
 	var out []istore.Item
 	for i, title := range walkTitles {
-		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article"})
+		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article",
+			// The account its page links to, which Tags suggests.
+			Linked: []istore.Linked{{URL: fmt.Sprintf("https://example.org/%d/about", i), Text: title, Profiles: []string{fmt.Sprintf("https://x.com/walk_site_%d", i)}}}})
 	}
 	// A second report of the devnet, which links to the first, so the
 	// two are grouped by that tie, that story has two sources and the

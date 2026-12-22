@@ -9,6 +9,7 @@
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
+  import Page from "./components/Page.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { reporting } from "./lib/reporting.svelte";
   import Today from "./screens/Today.svelte";
@@ -167,6 +168,17 @@
     { name: "searches", label: "Searches" },
     { name: "tags", label: "Tags" },
   ] as const;
+
+  // Every page by its name, for the words of one that could not be drawn.
+  const titles: Record<typeof nav.view.name, string> = {
+    today: "Today",
+    sources: "Sources",
+    searches: "Searches",
+    tags: "Tags",
+    settings: "Settings",
+    updates: "Updates",
+    acknowledgements: "Acknowledgements",
+  };
 
   // Where the app's updates stand, which the rail marks on Updates with
   // the dot the Updates page's own mark makes. See
@@ -380,21 +392,27 @@
   </aside>
 
   <main>
-    {#if nav.view.name === "today"}
-      <Today />
-    {:else if nav.view.name === "sources"}
-      <Sources />
-    {:else if nav.view.name === "searches"}
-      <Searches />
-    {:else if nav.view.name === "tags"}
-      <Tags />
-    {:else if nav.view.name === "updates"}
-      <UpdatesScreen />
-    {:else if nav.view.name === "settings"}
-      <SettingsScreen />
-    {:else if nav.view.name === "acknowledgements"}
-      <Acknowledgements />
-    {/if}
+    <!-- Keyed, so a page that could not be drawn is left behind with the
+         next one opened, see Page.svelte. -->
+    {#key nav.view.name}
+      <Page name={titles[nav.view.name]}>
+        {#if nav.view.name === "today"}
+          <Today />
+        {:else if nav.view.name === "sources"}
+          <Sources />
+        {:else if nav.view.name === "searches"}
+          <Searches />
+        {:else if nav.view.name === "tags"}
+          <Tags />
+        {:else if nav.view.name === "updates"}
+          <UpdatesScreen />
+        {:else if nav.view.name === "settings"}
+          <SettingsScreen />
+        {:else if nav.view.name === "acknowledgements"}
+          <Acknowledgements />
+        {/if}
+      </Page>
+    {/key}
   </main>
   </div>
 

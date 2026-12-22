@@ -6,7 +6,9 @@
 // docs/decisions/2026-12-20-tags-in-the-brief.md.
 
 import type { TagRow } from "./api";
+import { asked } from "./kindsearch";
 import { matches } from "./match";
+import { timeOf, type Column } from "./table";
 
 // Where a tag's token stands in a text, in UTF-16 units, as the DOM
 // counts.
@@ -134,12 +136,46 @@ export function withoutTag(text: string, span: TagSpan): string {
   return text.slice(0, span.start) + span.tag.name + text.slice(span.end);
 }
 
-// The profile link a field was given, or null: x.com, twitter.com,
-// farcaster.xyz and warpcast.com, with or without https, as Go's
-// store.ParseProfile reads it, which has the last word.
-export function profileLink(typed: string): string | null {
-  const t = typed.trim();
-  return /^(https?:\/\/)?(www\.|mobile\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?[A-Za-z0-9_.-]+\/?(\S*)$/i.test(t) ? t : null;
+// A profile link as Go's store.ParseProfile reads it, which has the last
+// word: x.com, twitter.com, farcaster.xyz and warpcast.com, with or
+// without https.
+const profile = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)\/?\S*$/i;
+
+// The columns of a tab of Tags: when a brief last tagged them on Tags,
+// and on Suggested how the app met the account and in which story.
+export type TagsTab = "tags" | "suggested";
+export function columnsOf(tab: TagsTab): Column<TagRow>[] {
+  if (tab === "suggested") {
+    return [
+      { key: "name", label: "Name", share: 22, least: 10, words: (r) => r.name },
+      { key: "x", label: "X", share: 16, least: 8, words: (r) => r.x },
+      { key: "farcaster", label: "Farcaster", share: 16, least: 8, words: (r) => r.farcaster },
+      { key: "kind", label: "Kind", share: 12, fit: true, words: (r) => r.met },
+      { key: "from", label: "From the story", share: 34, least: 12, words: (r) => r.from },
+    ];
+  }
+  return [
+    { key: "name", label: "Name", share: 34, least: 10, words: (r) => r.name },
+    { key: "x", label: "X", share: 22, least: 8, words: (r) => r.x },
+    { key: "farcaster", label: "Farcaster", share: 22, least: 8, words: (r) => r.farcaster },
+    { key: "tagged", label: "Last tagged", share: 22, fit: true, amount: (r) => timeOf(r.tagged) },
+  ];
+}
+
+// The rows what was typed finds: those whose name, account or story
+// holds the words, an account with or without its @, of the kind asked
+// for, kind:posted, and with links pasted those of the accounts they
+// name, so a link says at once whether it is a tag already.
+export function shownTags(rows: TagRow[], typed: string): TagRow[] {
+  const links = typed.split(/[\s,;]+/).flatMap((p) => {
+    const m = profile.exec(p);
+    return m ? [{ x: /^(x|twitter)\.com$/i.test(m[1]), handle: m[2].toLowerCase() }] : [];
+  });
+  if (links.length) return rows.filter((r) => links.some((l) => (l.x ? r.x : r.farcaster).toLowerCase() === l.handle));
+  const { kind, words } = asked(typed);
+  return rows.filter(
+    (r) => (!kind || r.met.toLowerCase() === kind) && (!words || [r.name, r.x && `@${r.x}`, r.farcaster && `@${r.farcaster}`, r.from].some((w) => w.toLowerCase().includes(words))),
+  );
 }
 
 // When a brief last tagged them, as the Tags page says it: Never, or
@@ -147,13 +183,6 @@ export function profileLink(typed: string): string | null {
 export function taggedSaid(at: string | null): string {
   if (!at) return "Never";
   return new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/Berlin" });
-}
-
-// Where a suggestion came up, as its row on Tags says it: how, and in
-// which story, "Mentioned in Aztec's Alpha goes live".
-export function metSaid(r: TagRow): string {
-  if (!r.from) return "";
-  return r.met ? `${r.met} in ${r.from}` : r.from;
 }
 
 // A tag's handle on X and on Farcaster, as a row and the menu say them.

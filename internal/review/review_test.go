@@ -2322,7 +2322,7 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 // busyDay fills b as a busy day of Tim's fills a brief, his of 18
 // December 2026: 343 stories of 810 items, about 2.4 MB on the disk,
 // 10 of them in the brief with their drafts, 20 queued and the rest in
-// Rejected by their scores.
+// Rejected by their scores, three hacks among them.
 func busyDay(b *store.Brief, at time.Time) {
 	for i := range 343 {
 		id := fmt.Sprint("s", i)
@@ -2331,6 +2331,11 @@ func busyDay(b *store.Brief, at time.Time) {
 			it := store.Item{ID: fmt.Sprint(id, "i", k), URL: fmt.Sprintf("https://a.example/%s/%d", id, k), Title: "An item about " + id, Text: strings.Repeat("words of the item ", 145), At: at, Kind: "post"}
 			b.Items = append(b.Items, it)
 			s.Items = append(s.Items, it.ID)
+		}
+		// Three hacks of Rejected nothing names the chain of, as on 22
+		// December 2026, whose words are read to the end for one.
+		if i == 103 || i == 203 || i == 303 {
+			b.Items[len(b.Items)-1-i%4].Title = "Exploit drains the vault contract of " + id
 		}
 		switch {
 		case i < 10:

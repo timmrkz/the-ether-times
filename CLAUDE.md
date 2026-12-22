@@ -502,7 +502,9 @@ messages, pull request text, code comments and chat replies.
   said in a toast too, whole, with Report, which opens Report a Problem
   with the toast's words in it. A field that was typed wrong is still
   said at the field. Work called off by hand says Stopped with Continue,
-  because what it did stays and can be carried on.
+  because what it did stays and can be carried on. A page that fails
+  while it is drawn says so in its place, `Page.svelte`, with Try again
+  and Report, and the sidebar carries on.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
@@ -645,6 +647,18 @@ messages, pull request text, code comments and chat replies.
   workspace, because a list pushed back from the edge of the app lines up
   with nothing. A list long enough to search has a search field over
   its rows, from the same file, never a second list of its own.
+- **One table of rows.** Sources, Tags and Searches are one table,
+  `Table.svelte`, as the user asked on 22 December 2026 when Tags could not
+  be sorted. A page gives it its columns, each with what it sorts by, and
+  gets the rest: a click on a head sorts and a second turns it round, rows
+  with nothing there come last either way, the order is kept over a
+  restart, a removed row offers itself back, and a narrow window scrolls
+  the table under its first column. A kind clicked, `KindPill.svelte`,
+  shows that kind alone, the keys are `lib/pagekey.ts`, a search emptied puts
+  the list back where it stood, `lib/keepscroll.svelte.ts`, and the field
+  that takes a paste of links is `AddField.svelte`. What one page
+  needs goes into the table, never into a copy: `table.test.ts` fails on
+  a `<table` in any other file but the calendar's.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,
   a list, a menu, the rows of a pop-up, the highlight of the first row
   starts at the top edge of the panel or the line over it, and the
@@ -818,6 +832,10 @@ messages, pull request text, code comments and chat replies.
   that only wires told, whose headline names that chain and which hardly
   speaks of Ethereum, is not on Today at all, as the user asked on 21
   December 2026.
+  News of a whole part of the industry, like stablecoins or tokenized
+  stocks, counts as Ethereum's own where most of that part runs on
+  Ethereum, though it never names it, and its drafts say where Ethereum
+  stands, also where it is losing, as the user asked on 22 December 2026.
   In each Collect, once the stories are grouped and before the judge
   starts, every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, under the stories

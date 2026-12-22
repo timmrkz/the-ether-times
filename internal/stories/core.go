@@ -21,7 +21,9 @@ import (
 // 23 % fall in drafts 0, 2 and 3 and he edited draft 1, so he copied the
 // facts over by hand. 12 of the 44 sentences he added in 48 edits told a
 // fact some draft or the sources already had. See the spec of 20
-// December 2026, which he chose.
+// December 2026, which he chose. Past the core a draft tells only facts
+// about it: made to hold one no other draft has, a round took them from
+// other news its research had read, see joinRule.
 
 // coreFacts and coreMost are how many core facts a round names at most,
 // and how long one may be in letters: Aztec's "Daily transactions hit a
@@ -39,7 +41,7 @@ const (
 // to the drafts he edited was what a number compares with, its record,
 // its peers or its share, so the core asks for it.
 const coreFormat = "Every draft carries the core, the one to three facts the story stands on, each in a few words with its numbers as the sources state them: what happened, and what a number compares with, its record, peers, share or what it was before. " +
-	"An answer the sources give to Tim's note is in the core. Beyond it, each draft carries facts of its own, a number, a name, a date or a detail no other draft has. "
+	"An answer the sources give to Tim's note is in the core. Beyond it, a draft tells only facts about the core, where there are enough one no other draft has. "
 
 // An amount is a number a text states that counts as a fact: one with a
 // unit, a per cent, a dollar sign or a word of size, or one of 32 or

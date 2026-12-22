@@ -46,6 +46,24 @@ const breakdownApps = 5
 // key: fraxtal, arbitrum, zksync era. Anything else is no chain to ask.
 var breakdownChain = regexp.MustCompile(`^[a-z0-9][a-z0-9 ._-]{0,39}$`)
 
+// llamaKeys is what DefiLlama calls a chain whose key on growthepie, or
+// on ETHBEAT for a chain growthepie does not follow, is another. It
+// answers 500 for a key it does not know, so research of World Chain's
+// rise of 27 % went without its apps, report of 22 December 2026. The
+// keys are those of the live chains that have numbers there, asked of
+// DefiLlama that day.
+var llamaKeys = map[string]string{
+	"bobanetwork":    "boba",
+	"cronoszkevm":    "cronos zkevm",
+	"derivev3":       "derive v3",
+	"immutablezkevm": "immutable zkevm",
+	"lighter":        "zklighter",
+	"orderly":        "orderly network",
+	"polygon_pos":    "polygon",
+	"worldchain":     "world chain",
+	"xlayer":         "x layer",
+}
+
 // Breakdown is what the dashboards say behind the number of the finding
 // it, a page for each place that says it, the first to be read first:
 // for a finding of a chain of growthepie or ETHBEAT, the apps that moved
@@ -78,13 +96,13 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.
 	fetch := func(address string) ([]byte, error) { return most(address, breakdownMost) }
 	switch {
 	case host == "growthepie.com" || (host == "ethbeat.org" && strings.HasPrefix(kind, "project-")):
-		chain := strings.ToLower(strings.ReplaceAll(subject, "_", " "))
-		if !breakdownChain.MatchString(chain) {
-			return nil
-		}
 		key := strings.ToLower(subject)
 		if host == "ethbeat.org" {
 			key = cmp.Or(ethbeatChains[key], key)
+		}
+		chain := cmp.Or(llamaKeys[key], strings.ReplaceAll(key, "_", " "))
+		if !breakdownChain.MatchString(chain) {
+			return nil
 		}
 		// growthepie and DefiLlama are asked at once, so research waits
 		// for the slower.
