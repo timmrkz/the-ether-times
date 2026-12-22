@@ -159,12 +159,13 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 }
 
 // untouched says the judge judged s and nobody acted on it since: not
-// about another chain or set aside, not Tim's own, no act on it in b,
+// about another chain, set aside or news of a recent brief told again,
+// see store.Story.Again, not Tim's own, no act on it in b,
 // and no item in acted, the items of stories Tim or the app acted on in
 // the briefs before. The app only ever moves a story by itself that
 // passes, see ToTakeIn, WaitsToQueue and NumbersToQueue.
 func untouched(b *store.Brief, s *store.Story, acted map[string]bool) bool {
-	return s.Judged != "" && !s.Elsewhere && !s.Aside && !s.Own() && !b.Touched(s.ID) &&
+	return s.Judged != "" && !s.Elsewhere && !s.Aside && s.Again == nil && !s.Own() && !b.Touched(s.ID) &&
 		!slices.ContainsFunc(s.Items, func(id string) bool { return acted[id] })
 }
 

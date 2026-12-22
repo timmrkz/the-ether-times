@@ -48,6 +48,11 @@ func TestTagsSuggestTheAccountsMetInTheBriefsStories(t *testing.T) {
 	if _, err := s.AddTag("https://x.com/spammer", "", true); err != nil {
 		t.Fatal(err)
 	}
+	// Another account of a handle the brief met on the other network,
+	// which hides nothing, issue 389.
+	if _, err := s.AddTag("https://farcaster.xyz/waiting", "", true); err != nil {
+		t.Fatal(err)
+	}
 	// An X source whose name the lookup gave, and one never added.
 	if err := s.store.data.Update(func(d *istore.Data) error {
 		d.Sources = append(d.Sources,
@@ -115,7 +120,7 @@ func TestTagsSuggestTheAccountsMetInTheBriefsStories(t *testing.T) {
 			acts = append(acts, fmt.Sprintf("%t>%t", d.Before != nil, d.After != nil))
 		}
 	}
-	if got, want := strings.Join(acts, " "), "false>true false>true true>false"; got != want {
+	if got, want := strings.Join(acts, " "), "false>true false>true false>true true>false"; got != want {
 		t.Errorf("the log's tag lines, before>after, are %q, want %q", got, want)
 	}
 }

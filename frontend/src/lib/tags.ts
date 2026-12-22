@@ -21,11 +21,11 @@ const token = /(^|[^\p{L}\p{N}_@./-])@([A-Za-z0-9_][A-Za-z0-9_.-]*)/gu;
 
 const key = (handle: string) => handle.replace(/^@/, "").toLowerCase();
 
-// The tag whose handle on X or Farcaster is handle, in any case.
+// The tag whose token handle is, in any case, as Go's Tags.tagOf: no two
+// tags kept have the same one.
 export function tagOf(tags: TagRow[], handle: string): TagRow | undefined {
   const k = key(handle);
-  if (!k) return undefined;
-  return tags.find((t) => key(t.x) === k || key(t.farcaster) === k);
+  return tags.find((t) => key(t.handle) === k);
 }
 
 // Every token in text of a tag Tim keeps, in order.
@@ -37,7 +37,7 @@ export function findTags(text: string, tags: TagRow[]): TagSpan[] {
     while (end > start + 2 && ".-".includes(text[end - 1])) end--;
     const handle = text.slice(start + 1, end);
     const tag = tagOf(tags, handle);
-    if (!tag || key(tag.handle) !== key(handle)) continue;
+    if (!tag) continue;
     out.push({ tag, start, end });
   }
   return out;

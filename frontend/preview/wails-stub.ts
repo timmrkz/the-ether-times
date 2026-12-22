@@ -634,14 +634,18 @@ const stubThread = {
   posted: location.search.includes("xstopped") ? 3 : 0,
   failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post the rest." : "",
   posting: false,
+  // The words typed for the post it stopped at, see RewordPost.
+  words: "",
 };
 function stubThreads(title: string, lines: string[]) {
   if (!stubThread.on || (stubBrief.step !== "sent" && stubBrief.step !== "sending")) return [];
   const all = [title, ...lines];
+  const at = stubThread.failed || stubThread.words ? stubThread.posted : -1;
+  if (stubThread.words) all[at] = stubThread.words.split("\n")[0];
   return [
     {
       network: "X",
-      posts: all.map((line, i) => ({ line, posted: i < stubThread.posted })),
+      posts: all.map((line, i) => ({ line, posted: i < stubThread.posted, words: i === at ? stubThread.words || `${line}\n\nWhat happened, and why it matters to those who run a validator at home.` : "" })),
       failed: stubThread.failed,
       posting: stubThread.posting,
       link: stubThread.posted > 0 ? "https://x.com/i/status/1869912345678901234" : "",
@@ -651,7 +655,7 @@ function stubThreads(title: string, lines: string[]) {
 function stubPostAgain() {
   if (stubThread.posting) return;
   stubThread.posting = true;
-  stubThread.failed = "";
+  stubThread.failed = stubThread.words = "";
   const total = todayNow().in_brief.length + 1;
   const tick = () => {
     stubThread.posted++;
@@ -1136,6 +1140,10 @@ const Answers = {
       case "PostAgain":
         if (stubBrief.step !== "sent" && stubBrief.step !== "sending") throw new Error("the brief's thread is posted once its email went out");
         stubPostAgain();
+        return stubPreview();
+      case "RewordPost":
+        stubThread.words = String(args[2]).trim();
+        stubThread.failed = "";
         return stubPreview();
       case "Days":
         return stubDays();

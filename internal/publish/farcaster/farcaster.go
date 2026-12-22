@@ -146,29 +146,35 @@ func idem(text, replyTo string) string {
 
 // Find gives the hash of the account's own cast that says text, the
 // reply to replyTo when it is not empty and a cast that answers none
-// when it is, or "" for none, among the account's latest casts.
-func (f *Farcaster) Find(ctx context.Context, text, replyTo string) (string, error) {
+// when it is, or "" for none, among the account's latest casts. all says
+// they go back to replyTo or to the account's first, so a cast not found
+// is not there.
+func (f *Farcaster) Find(ctx context.Context, text, replyTo string) (id string, all bool, err error) {
 	parent := ""
 	if replyTo != "" {
 		hash, ok := hashOf(replyTo)
 		if !ok {
-			return "", fmt.Errorf("%q is no cast of Farcaster's", replyTo)
+			return "", false, fmt.Errorf("%q is no cast of Farcaster's", replyTo)
 		}
 		parent = hash
 	}
 	fid, err := f.account(ctx)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	q := url.Values{"fid": {strconv.FormatInt(fid, 10)}, "limit": {strconv.Itoa(looked)}, "include_replies": {"true"}}
 	var page struct {
 		Casts []cast `json:"casts"`
+		Next  *struct {
+			Cursor *string `json:"cursor"`
+		} `json:"next"`
 	}
 	if err := f.call(ctx, http.MethodGet, "/v2/farcaster/feed/user/casts", q, nil, &page); err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, c := range page.Casts {
 		hash, ok := hashOf(c.Hash)
+		all = all || ok && parent != "" && hash == parent
 		if !ok || c.Author.FID != fid || !same(c.Text, text) {
 			continue
 		}
@@ -177,10 +183,10 @@ func (f *Farcaster) Find(ctx context.Context, text, replyTo string) (string, err
 			theirs, _ = hashOf(*c.Parent)
 		}
 		if theirs == parent {
-			return hash, nil
+			return hash, true, nil
 		}
 	}
-	return "", nil
+	return "", all || page.Next != nil && (page.Next.Cursor == nil || *page.Next.Cursor == ""), nil
 }
 
 // account is the FID of the account the signer casts for, once the user
@@ -234,7 +240,7 @@ func same(theirs, text string) bool {
 func (f *Farcaster) call(ctx context.Context, method, path string, query url.Values, send any, into any) error {
 	key, err := f.Key()
 	if err != nil {
-		return err
+		return publish.NotOut(err)
 	}
 	var payload io.Reader
 	if send != nil {
@@ -265,7 +271,7 @@ func (f *Farcaster) call(ctx context.Context, method, path string, query url.Val
 	if err != nil {
 		return err
 	}
-	return parse(status, raw, into)
+	return publish.Answered(status, parse(status, raw, into))
 }
 
 // parse reads an answer of Neynar's with status into into, or says what

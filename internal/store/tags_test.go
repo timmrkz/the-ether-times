@@ -194,6 +194,66 @@ func TestATagIsAddedEditedAndRemoved(t *testing.T) {
 	}
 }
 
+// A handle is one account on X and another on Farcaster, maybe two
+// people's: a tag rejected or removed on one says nothing of the other,
+// issue 389. Two kept would be one token in a draft, which could name
+// the wrong one, so the second is refused with who has it, by every act
+// that keeps a tag, and taken as the second account of the first.
+func TestTheSameHandleOnTheOtherNetworkIsAnotherAccount(t *testing.T) {
+	now := time.Date(2026, 12, 20, 13, 0, 0, 0, time.UTC)
+	const onX, onFarcaster = "https://x.com/dwr", "https://farcaster.xyz/dwr"
+	for _, c := range []struct{ first, second, says string }{
+		{onFarcaster, onX, "@dwr is Dan on Farcaster already, and a draft can't tell the two apart. If they are the same, add the X account to the tag of Dan"},
+		{onX, onFarcaster, "@dwr is Dan on X already, and a draft can't tell the two apart. If they are the same, add the Farcaster account to the tag of Dan"},
+	} {
+		d := &Data{}
+		first, err := d.AddNamedTag(c.first, "Dan", true, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := d.AddNamedTag(c.second, "Dora", false, now)
+		if err != nil || second.ID == first.ID || second.Name != "Dora" || !d.Tag(first.ID).Never {
+			t.Fatalf("%s beside the rejected one: %+v, %v", c.second, second, err)
+		}
+		if got := d.Tags.Named("Says @DWR."); got != "Says Dora." {
+			t.Errorf("the token of the one kept reads %q", got)
+		}
+
+		// Both kept is refused, whichever act would keep the second.
+		if _, err := d.NeverTag(first.ID, false); err == nil || !d.Tag(first.ID).Never {
+			t.Errorf("put back beside it: %v", err)
+		}
+		if _, err := d.AddTag(c.first, false, now); err == nil || !d.Tag(first.ID).Never {
+			t.Errorf("added again beside it: %v", err)
+		}
+		if _, err := d.NeverTag(second.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.NeverTag(first.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.AddTag(c.second, false, now); err == nil || err.Error() != c.says {
+			t.Errorf("added beside the one kept: %v, want %s", err, c.says)
+		}
+		third, err := d.AddTag("https://x.com/dora", false, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, farcaster := "dwr", ""
+		if c.second == onFarcaster {
+			x, farcaster = "", "dwr"
+		}
+		if _, _, err := d.EditTag(third.ID, "Dora", x, farcaster); err == nil || d.Tag(third.ID).X != "dora" {
+			t.Errorf("edited to it: %v", err)
+		}
+		// The rejected one gone, the first takes both accounts.
+		d.ForgetTag(second.ID)
+		if _, after, err := d.EditTag(first.ID, "Dan", "dwr", "dwr"); err != nil || after.X != "dwr" || after.Farcaster != "dwr" {
+			t.Errorf("both accounts on one tag: %+v, %v", after, err)
+		}
+	}
+}
+
 // The briefs that went out say when each handle was last tagged, but
 // the brief asked about itself.
 func TestTaggedIsReadFromTheBriefsThatWentOut(t *testing.T) {

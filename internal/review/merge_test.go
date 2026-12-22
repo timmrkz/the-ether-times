@@ -297,6 +297,60 @@ func TestMergeAndSplitAreUndoneAfterARestart(t *testing.T) {
 	}
 }
 
+// News of a recent brief told again is news of its own once a fresh
+// story merges into it, whichever is put into the other, and once an
+// item is split from it, so a fresh story never sinks under the other
+// news. Two that both tell old news still do. Undo brings the mark back.
+func TestAMergeOrASplitWithFreshNewsClearsTheMark(t *testing.T) {
+	t.Parallel()
+	old := &store.Again{Brief: "2026-12-09", Story: "gala"}
+	for _, c := range []struct {
+		name string
+		act  func(r *Review, brief string) error
+		want string
+	}{
+		{"fresh into old", func(r *Review, b string) error { return r.Merge(b, "old", "fresh") }, "older"},
+		{"old into fresh", func(r *Review, b string) error { return r.Merge(b, "fresh", "old") }, "older"},
+		{"old into old", func(r *Review, b string) error { return r.Merge(b, "old", "older") }, "old"},
+		{"split", func(r *Review, b string) error { _, err := r.Split(b, "old", "b"); return err }, "older"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, brief := mergeBrief(t,
+				[]store.Item{{ID: "a", Title: "One", At: now}, {ID: "b", Title: "Two", At: now}, {ID: "c", Title: "Three", At: now}, {ID: "d", Title: "Four", At: now}},
+				[]store.Story{{ID: "old", Items: []string{"a", "b"}, Again: old}, {ID: "older", Items: []string{"c"}, Again: old}, {ID: "fresh", Items: []string{"d"}}}, nil)
+			marked := func() string {
+				b, err := r.Store.Brief(brief)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out []string
+				for _, s := range b.Stories {
+					if s.Again != nil {
+						out = append(out, s.ID)
+					}
+				}
+				return strings.Join(out, " ")
+			}
+			if err := c.act(r, brief); err != nil {
+				t.Fatal(err)
+			}
+			if got := marked(); got != c.want {
+				t.Errorf("marked are %q, want %q", got, c.want)
+			}
+			if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+				t.Fatalf("undo: %v %v", ok, err)
+			}
+			if got := marked(); got != "old older" {
+				t.Errorf("undone, marked are %q, want both", got)
+			}
+			if ok, err := r.Redo(brief); !ok.Did() || err != nil || marked() != c.want {
+				t.Errorf("redone, %v %v, marked are %q, want %q", ok, err, marked(), c.want)
+			}
+		})
+	}
+}
+
 // A story is not merged into itself, nor into or from a story of Tim's
 // own, which has no sources, nor from one the brief does not have, and
 // none of these is logged.

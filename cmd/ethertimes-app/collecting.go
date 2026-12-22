@@ -628,12 +628,16 @@ func (c *collecting) autoQueue(brief string) {
 }
 
 // logJoins puts in the log each story a run joined to another that
-// tells the same news, by their IDs only, so a wrong join can be traced
-// in a report.
+// tells the same news, and each that tells the news of a recent brief
+// again, by their IDs only, so a wrong one can be traced in a report.
 func logJoins(res stories.Result) {
 	for _, j := range res.Joins {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", j.Story).Str("into", j.Into).
 			Msg("a story was joined to another that tells the same news")
+	}
+	for _, a := range res.Again {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", a.Story).Str("told_in", a.Again.Brief).Str("told_as", a.Again.Story).
+			Msg("a story tells the news of a recent brief again")
 	}
 }
 

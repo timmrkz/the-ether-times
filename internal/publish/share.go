@@ -1,9 +1,11 @@
 package publish
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"ethertimes/internal/brief"
 	"ethertimes/internal/store"
@@ -37,11 +39,14 @@ type Network interface {
 	// Post posts text, as a reply to replyTo when it is not empty, and
 	// gives its ID. It cannot be taken back. ErrDuplicate is a post the
 	// network refused as saying what the account said a moment ago, and
-	// ErrTooLong one it refused as longer than the account may post.
+	// ErrTooLong one it refused as longer than the account may post. An
+	// error that is not ErrNotOut leaves open whether the post is out.
 	Post(ctx context.Context, text, replyTo string) (string, error)
 	// Find gives the ID of the account's own post of text, the reply to
-	// replyTo when it is not empty, or "" for none.
-	Find(ctx context.Context, text, replyTo string) (string, error)
+	// replyTo when it is not empty, or "" for none. It looks among the
+	// account's latest posts, and all says it saw every one that could be
+	// the post, so one not found is not out.
+	Find(ctx context.Context, text, replyTo string) (id string, all bool, err error)
 }
 
 // Budget is a paid API's month, as collect.Budgets holds it for the
@@ -215,7 +220,7 @@ func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 		if n == nil {
 			// Signed out since Publish: said on the thread, kept for
 			// when it is signed in again.
-			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post the rest", store.NetworkTitle(t.Network))))
+			errs = append(errs, p.failed(id, i, notOn(t.Network)))
 			continue
 		}
 		if err := p.thread(ctx, id, i, n); err != nil {
@@ -242,6 +247,71 @@ func (p *Publisher) network(name string) Network {
 	return nil
 }
 
+// notOn is a thread whose network the app is signed out of, or that is
+// switched off.
+func notOn(network string) error {
+	return fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post the rest", store.NetworkTitle(network))
+}
+
+// ErrPosting is a post reworded while a thread is posting.
+var ErrPosting = errors.New("the brief is being posted, so its words can't be changed now")
+
+// Reword gives the post the thread of the brief id on network stopped at
+// the words text, so a post the network refused goes out in the user's
+// own words by the next Share, as they asked on 21 December 2026. Empty
+// words are those it was last asked for with again. It posts nothing. The
+// words are kept as typed, and never cut to a shorter post, see thread.
+// Those n would refuse are said on the thread, as why it stopped is.
+// Posts that are out, and those after the next, stay.
+func (p *Publisher) Reword(id, network, text string) error {
+	if !p.sharing.TryLock() {
+		return ErrPosting
+	}
+	defer p.sharing.Unlock()
+	n := p.network(network)
+	if n == nil {
+		return notOn(network)
+	}
+	return p.Store.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Threads {
+			t := &b.Threads[i]
+			j := t.Stopped()
+			if t.Network != network || j < 0 {
+				continue
+			}
+			post := &t.Posts[j]
+			if post.Was == "" {
+				post.Was = post.Text
+			}
+			post.Text, t.Failed = strings.TrimSpace(text), ""
+			if post.Text == "" {
+				post.Text = post.Was
+			}
+			if err := refuses(n, post.Text); err != nil {
+				t.Failed = err.Error()
+			}
+			return nil
+		}
+		return fmt.Errorf("the brief has no post on %s that stopped", store.NetworkTitle(network))
+	})
+}
+
+// reworded says post has words of the user's own since it was last asked
+// for, see Reword.
+func reworded(post store.ThreadPost) bool { return post.Was != "" && post.Was != post.Text }
+
+// refuses says why n takes no post of text, nil when it does, known
+// before a call that costs money.
+func refuses(n Network, text string) error {
+	if err := n.Takes(text); err != nil {
+		return err
+	}
+	if !n.Fits(text, true) {
+		return fmt.Errorf("the post is longer than %s takes", n.Title())
+	}
+	return nil
+}
+
 // failed keeps why the thread i of the brief id stopped, and gives err.
 func (p *Publisher) failed(id string, i int, err error) error {
 	_ = p.step(id, func(b *store.Brief) {
@@ -255,7 +325,11 @@ func (p *Publisher) failed(id string, i int, err error) error {
 // thread posts what is left of the thread i of the brief id on n. Once
 // n refuses a post as too long, it and the posts after it are posted
 // short, each Short written over its Text first, so the thread keeps
-// what was posted.
+// what was posted. Words the user gave the post it stopped at have no
+// Short: the app never cuts theirs, so refused as too long they stop
+// the thread. Nor do they go out while the post may be out in the words
+// before, its answer lost and too many newer posts to look past: the
+// network refuses the same words twice, and no others.
 func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
@@ -271,19 +345,35 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 		got := ""
 		if post.Asked {
 			// Asked for before, and its answer never came back: it may
-			// be there.
-			if got, err = p.find(ctx, n, post.Text, replyTo); err != nil {
+			// be there, in the words it was asked for with.
+			var all bool
+			if got, all, err = p.find(ctx, n, cmp.Or(post.Was, post.Text), replyTo); err != nil {
+				return err
+			}
+			post.Unanswered = post.Unanswered && !all
+			switch {
+			case got != "" && post.Was != "":
+				post.Text, post.Short = post.Was, ""
+			case got == "" && post.Unanswered && reworded(post):
+				return fmt.Errorf("%s never answered when the post was asked for, so it may be out in the words before, though it is not among the latest posts. Empty its words to post those, which %s refuses if they are out", n.Title(), n.Title())
+			}
+		}
+		if reworded(post) {
+			post.Short = ""
+		}
+		if got == "" {
+			if err := refuses(n, post.Text); err != nil {
 				return err
 			}
 		}
 		for got == "" {
 			if short && post.Short != "" {
-				post.Text, post.Short = post.Short, ""
+				post.Text, post.Short, post.Was = post.Short, "", ""
 				if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j] = post }); err != nil {
 					return err
 				}
 			}
-			got, err = p.post(ctx, id, i, j, n, post.Text, replyTo)
+			got, err = p.post(ctx, id, i, j, n, post, replyTo)
 			if errors.Is(err, ErrTooLong) && !short && post.Short != "" {
 				short = true
 				continue
@@ -293,7 +383,8 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 			}
 		}
 		if err := p.step(id, func(b *store.Brief) {
-			b.Threads[i].Posts[j].ID = got
+			post.ID, post.Asked, post.Was, post.Unanswered = got, true, "", false
+			b.Threads[i].Posts[j] = post
 			b.Threads[i].Failed = ""
 		}); err != nil {
 			return err
@@ -306,10 +397,12 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 	return nil
 }
 
-// post posts text on n as the post j of the thread i of the brief id,
-// marked asked first, with its cost held from the month before the call
-// and spent once it has an ID.
-func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, text, replyTo string) (string, error) {
+// post posts the post j of the thread i of the brief id on n, marked
+// asked and unanswered first, with its cost held from the month before
+// the call and spent once it has an ID. One surely not out is as
+// unanswered as it was before the call.
+func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, post store.ThreadPost, replyTo string) (string, error) {
+	text := post.Text
 	budget := p.budget(n)
 	cost := n.Cost(text)
 	held := budget.Hold(cost)
@@ -320,13 +413,20 @@ func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, te
 	if held < cost {
 		return "", spent(n)
 	}
-	if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j].Asked = true }); err != nil {
+	asked := post
+	asked.Asked, asked.Was, asked.Unanswered = true, "", true
+	if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j] = asked }); err != nil {
 		return "", err
 	}
 	got, err := n.Post(ctx, text, replyTo)
+	if !post.Unanswered && (errors.Is(err, ErrNotOut) || errors.Is(err, ErrTooLong) || errors.Is(err, ErrDuplicate)) {
+		if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j].Unanswered = false }); err != nil {
+			return "", err
+		}
+	}
 	if errors.Is(err, ErrDuplicate) {
 		// Most likely this very post, whose answer was lost.
-		got, err = p.find(ctx, n, text, replyTo)
+		got, _, err = p.find(ctx, n, text, replyTo)
 		if err == nil && got == "" {
 			err = fmt.Errorf("%s refused a post as said already, and it is not among the account's latest posts", n.Title())
 		}
@@ -341,14 +441,14 @@ func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, te
 // find looks for the post text on n, its cost held from the month first
 // and spent whether it found the post or not, since the look up is paid
 // either way. It spends the most a look up costs, never less.
-func (p *Publisher) find(ctx context.Context, n Network, text, replyTo string) (string, error) {
+func (p *Publisher) find(ctx context.Context, n Network, text, replyTo string) (id string, all bool, err error) {
 	budget := p.budget(n)
 	cost := n.FindCost()
 	held := budget.Hold(cost)
 	paid := int64(0)
 	defer func() { budget.Spend(held, paid) }()
 	if held < cost {
-		return "", spent(n)
+		return "", false, spent(n)
 	}
 	paid = cost
 	return n.Find(ctx, text, replyTo)
