@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -834,29 +834,25 @@ func TestDefiLlamasMapOfAnotherBuildGetsItsCoreBack(t *testing.T) {
 // together runs as many as it is told at the same time, never more, and
 // does each once.
 func TestTogetherRunsSoManyAtATime(t *testing.T) {
-	const n, atOnce = 12, 4
-	var mu sync.Mutex
-	running, most := 0, 0
-	did := make([]int, n)
-	// The first four each wait for the other three, so fewer at once
-	// would never end.
-	var first sync.WaitGroup
-	first.Add(atOnce)
-	together(n, atOnce, func(i int) {
-		mu.Lock()
-		running++
-		most = max(most, running)
-		did[i]++
-		mu.Unlock()
-		if i < atOnce {
-			first.Done()
-			first.Wait()
+	synctest.Test(t, func(t *testing.T) {
+		const n, atOnce = 12, 4
+		began, end := make(chan int, n), make(chan struct{})
+		go together(n, atOnce, func(i int) {
+			began <- i
+			<-end
+		})
+		did := map[int]bool{}
+		// Once nothing more moves by itself, so many have begun, and one
+		// more each time one ends.
+		for left := n; left > 0; left-- {
+			synctest.Wait()
+			for len(began) > 0 {
+				did[<-began] = true
+			}
+			if want := min(n, n-left+atOnce); len(did) != want {
+				t.Errorf("with %d done, %d have begun, want %d", n-left, len(did), want)
+			}
+			end <- struct{}{}
 		}
-		mu.Lock()
-		running--
-		mu.Unlock()
 	})
-	if most != atOnce || slices.ContainsFunc(did, func(n int) bool { return n != 1 }) {
-		t.Errorf("%d ran at once, want %d, each done %v times", most, atOnce, did)
-	}
 }
