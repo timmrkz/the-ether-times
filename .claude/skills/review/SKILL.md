@@ -104,6 +104,9 @@ Read the history before the diff.
   fixtures the tool already has.
 - **Work in flight.** Search open pull requests for the same cause. Fixing
   a test for a cause another one removes at its source is work done twice.
+- **Never ask to split what the user asked for together.** Three things
+  given to one agent are one pull request, whatever its size, see section
+  2 of the pull-requests skill. Review each of them by its own commits.
 
 ## 5. Cost and performance
 
