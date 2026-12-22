@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -205,6 +206,50 @@ func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 	// Exa is paid by the search, so none is asked twice.
 	if want := []string{share + " waits", "waits", "Blob streaming", "New client"}; !slices.Equal(e.asked, want) {
 		t.Errorf("the run asked %q, want %q", e.asked, want)
+	}
+}
+
+// A story of two briefs counts once and keeps what the earlier brief did
+// with it: one that went out and is only proposed again is still the one
+// that went out, with what research left open, one taken up again since
+// is the newer one and still one Tim put in a brief, and one that only
+// waited in the earlier brief is as the newer has it, gone where it was
+// left there. A site they point at weighs one story, not two.
+func TestAStoryOfTwoBriefsCountsOnceAsItWasRun(t *testing.T) {
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.UTC)
+	brief := func(id string, at time.Time, order []string, ss ...store.Story) store.Brief {
+		b := store.Brief{ID: id, Window: store.Window{From: at.Add(-24 * time.Hour), To: at}, Order: order, Stories: ss}
+		for i, s := range ss {
+			b.Items = append(b.Items, store.Item{ID: s.ID, Source: 1, URL: "https://example.org/" + s.ID, At: now.Add(-48 * time.Hour)})
+			ss[i].Items = []string{s.ID}
+		}
+		return b
+	}
+	sent := brief("2026-12-21", now.Add(-24*time.Hour), []string{"back", "taken up"},
+		store.Story{ID: "back", State: store.StateBrief, Research: &store.Research{}}, store.Story{ID: "taken up", State: store.StateBrief})
+	sent.Link = "https://example.org/brief"
+	unsent := brief("2026-12-21-2", now.Add(-20*time.Hour), nil,
+		store.Story{ID: "waited", State: store.StateQueued}, store.Story{ID: "left", State: store.StateQueued})
+	today := brief("2026-12-22", now, nil,
+		store.Story{ID: "back", Score: 4}, store.Story{ID: "taken up", State: store.StateQueued},
+		store.Story{ID: "waited", State: store.StateQueued}, store.Story{ID: "left"})
+
+	ks := kept([]store.Brief{sent, unsent, today}, now)
+	type as struct {
+		brief       string
+		out, chosen bool
+	}
+	got := map[string]as{}
+	for _, k := range ks {
+		got[k.story.ID] = as{k.brief, k.out, k.chosen}
+	}
+	want := map[string]as{"back": {sent.ID, true, true}, "taken up": {today.ID, false, true}, "waited": {today.ID, false, false}}
+	if len(ks) != len(want) || !maps.Equal(got, want) {
+		t.Errorf("kept %d stories as %+v, want %+v", len(ks), got, want)
+	}
+	have := []store.Source{{ID: 1, Kind: store.KindFeed, Address: "https://example.org/feed", State: store.Active}}
+	if traced := (kinds{}).trace(ks, have, nil); traced.Stories != 2 {
+		t.Errorf("%d stories Tim put in a brief are traced, want the 2, each once", traced.Stories)
 	}
 }
 

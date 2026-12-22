@@ -34,7 +34,10 @@ type keptStory struct {
 // however many briefs hold it, as the newest has it: one waiting in
 // Queued is in the brief of its day and in every brief after it. So a
 // story of an earlier brief that a newer one holds counts only where the
-// earlier one had it in the brief, not where it only waited there.
+// earlier one had it in the brief, not where it only waited there. It
+// counts as the earlier one has it where the newer only proposes it, a
+// story that came back and nobody acted on, since what research found
+// and that it went out are with the brief it was in.
 func kept(briefs []store.Brief, now time.Time) []keptStory {
 	var out []keptStory
 	// at is where in out each story is, and newer every story of the
@@ -67,18 +70,23 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 			if st == nil || (!sent && review.Group(*st) == review.GroupLeftOut && !closeCall(*st)) {
 				continue
 			}
-			chosen := slices.Contains(b.Order, id)
-			if i, had := at[id]; had {
-				out[i].chosen = out[i].chosen || chosen
+			// had is only true of a story this brief had in it.
+			i, had := at[id]
+			if had && (out[i].chosen || !closeCall(*out[i].story)) {
+				out[i].chosen = true
 				continue
 			}
-			at[id] = len(out)
-			k := keptStory{brief: b.ID, out: sent, chosen: chosen, story: st, items: items}
+			k := keptStory{brief: b.ID, out: sent, chosen: slices.Contains(b.Order, id), story: st, items: items}
 			for _, iid := range st.Items {
 				if it, ok := items[iid]; ok && (k.first.ID == "" || it.At.Before(k.first.At)) {
 					k.first = it
 				}
 			}
+			if had {
+				out[i] = k
+				continue
+			}
+			at[id] = len(out)
 			out = append(out, k)
 		}
 		for _, st := range b.Stories {
