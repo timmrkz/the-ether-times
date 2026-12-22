@@ -19,6 +19,7 @@ here. How the tests of the interface run is in [TESTING.md](TESTING.md).
 | a test of the boundary typed on one side | `cmd/ethertimes-app/bindings_test.go` and `cmd/ethertimes-app/channel_test.go` |
 | one component for each mark of work in hand | `Rule.svelte`, `Count.svelte` and `RunDown.svelte`, and on Today's rows `Mark.svelte`, whose strokes are the rule's |
 | one list to pick from | `Pick.svelte` |
+| one table of rows | `Table.svelte`, its columns and their order in `lib/table.ts` |
 | one button that does one of two things | `Split.svelte` |
 | one drag, of whatever is held and carried | `lib/drag.svelte.ts` |
 | the type check and the unit tests | `make interface` |

@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { addedProblem, oneLine, wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { addedProblem, oneLine, wires, actSaid, agoSaid, buttonRoom, cannotRead, placesSaid, columnsOf, counts, dollars, lastCollected, lifeAct, foundSaid, numbersSaid, inView, readsWhen, shown, standing, stats } from "./sources";
+import { asked, withKind } from "./kindsearch";
+import { firstSort, sorted } from "./table";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -221,35 +223,23 @@ describe("Sources", () => {
     expect(ids(shown(rows, "sources", "x.com"))).toEqual([1, 2]);
   });
 
-  // A column head sorts as Finder's do: words from A, numbers and times
-  // from the most, a second click turns it round, and ties keep their
-  // names in order.
-  test("sorts by a column, ties by name", () => {
+  // What each column sorts by. How a table sorts is in table.test.ts.
+  test("sorts by a source's own words and numbers", () => {
     const rs = [
       row({ id: 1, name: "ethresear.ch", kind: "Forum", items: 7, cost: -1, health: "good" }),
       row({ id: 2, name: "x.com/avsa", kind: "X", items: 6, cost: 40000, health: "good" }),
       row({ id: 3, name: "x.com/dannyryan", kind: "X", items: 0, cost: 10000, health: "bad" }),
       row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "warn" }),
-      row({ id: 5, name: "source 10", kind: "Feed", items: 0, cost: -1, health: "good" }),
-      row({ id: 6, name: "source 9", kind: "Feed", items: 0, cost: -1, health: "good" }),
     ];
-    const names = (s: Parameters<typeof sorted>[1]) => sorted(rs, s).map((r) => r.name);
-    expect(names(startSort)).toEqual(["blog.ethereum.org", "ethresear.ch", "source 9", "source 10", "x.com/avsa", "x.com/dannyryan"]);
-    expect(names(nextSort(startSort, "name"))).toEqual(["x.com/dannyryan", "x.com/avsa", "source 10", "source 9", "ethresear.ch", "blog.ethereum.org"]);
-    const items = nextSort(startSort, "items");
-    expect(items).toEqual({ key: "items", down: true });
-    expect(names(items)).toEqual(["ethresear.ch", "x.com/avsa", "blog.ethereum.org", "source 9", "source 10", "x.com/dannyryan"]);
-    expect(names(nextSort(startSort, "cost")).slice(0, 2)).toEqual(["x.com/avsa", "x.com/dannyryan"]);
-    expect(names(nextSort(startSort, "health")).slice(0, 2)).toEqual(["x.com/dannyryan", "blog.ethereum.org"]);
-    expect(nextSort(startSort, "kind")).toEqual({ key: "kind", down: false });
-    expect(names(nextSort(startSort, "kind"))).toEqual(["blog.ethereum.org", "source 9", "source 10", "ethresear.ch", "x.com/avsa", "x.com/dannyryan"]);
-  });
-
-  test("keeps the sort chosen, and starts from the name", () => {
-    expect(keptSort(JSON.stringify({ key: "cost", down: true }))).toEqual({ key: "cost", down: true });
-    expect(keptSort(null)).toEqual(startSort);
-    expect(keptSort("{\"key\":\"nope\",\"down\":true}")).toEqual(startSort);
-    expect(keptSort("not json")).toEqual(startSort);
+    const names = (key: string) => {
+      const columns = columnsOf("sources");
+      return sorted(rs, columns, firstSort(columns.find((c) => c.key === key)!)).map((r) => r.name);
+    };
+    expect(names("name")).toEqual(["blog.ethereum.org", "ethresear.ch", "x.com/avsa", "x.com/dannyryan"]);
+    expect(names("items").slice(0, 2)).toEqual(["ethresear.ch", "x.com/avsa"]);
+    expect(names("cost").slice(0, 2)).toEqual(["x.com/avsa", "x.com/dannyryan"]);
+    expect(names("health").slice(0, 2)).toEqual(["x.com/dannyryan", "blog.ethereum.org"]);
+    expect(names("kind")).toEqual(["blog.ethereum.org", "ethresear.ch", "x.com/avsa", "x.com/dannyryan"]);
   });
 
   // Suggested shows who found a suggestion, why and the newest thing it
@@ -278,13 +268,11 @@ describe("Sources", () => {
     for (const tab of ["sources", "suggested", "failing", "wires", "retired"] as const) {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
     }
-    expect(tracks(columnsOf("suggested"))).toBe("minmax(12em, 30fr) minmax(14em, 40fr) minmax(10em, 30fr) max-content");
     // A kind, a health, a time, a count and a sum are never cut short:
     // their column is never narrower than what it holds, and a window
     // narrower than that scrolls the table sideways, as Tim chose on 19
     // December 2026.
     expect(columnsOf("sources").filter((c) => c.fit).map((c) => c.key)).toEqual(["kind", "health", "checked", "items", "in_briefs", "cost"]);
-    expect(tracks(columnsOf("sources"))).toContain("minmax(max-content, 11fr)");
     // Every column of words keeps room for its first words.
     for (const tab of ["sources", "suggested", "failing", "wires", "retired"] as const) {
       expect(columnsOf(tab).every((c) => c.fit || (c.least ?? 0) > 0)).toBe(true);
@@ -319,16 +307,12 @@ describe("Sources", () => {
       row({ id: 3, name: "forum", by: "Exa", life: "Where a story started", newest: null }),
       row({ id: 4, name: "another", by: "Briefs", life: "Linked from a story", newest: { title: "x", at: "2026-12-11T10:00:00Z" } }),
     ];
-    const names = (key: Parameters<typeof nextSort>[1]) => sorted(rs, nextSort(startSort, key)).map((r) => r.name);
+    const names = (key: string) => {
+      const columns = columnsOf("suggested");
+      return sorted(rs, columns, firstSort(columns.find((c) => c.key === key)!)).map((r) => r.name);
+    };
     expect(names("life")).toEqual(["blog", "another", "relay", "forum"]);
-    expect(nextSort(startSort, "newest")).toEqual({ key: "newest", down: true });
     expect(names("newest")).toEqual(["relay", "another", "blog", "forum"]);
-    expect(keptSort(JSON.stringify({ key: "newest", down: true }))).toEqual({ key: "newest", down: true });
-    // Chosen on Suggested, Newest sorts nothing on Sources, which has no
-    // such column: All shows its rows by name.
-    expect(sortOn(columnsOf("sources"), { key: "newest", down: true })).toEqual(startSort);
-    expect(sortOn(columnsOf("suggested"), { key: "newest", down: true })).toEqual({ key: "newest", down: true });
-    expect(sortOn(columnsOf("sources"), { key: "cost", down: true })).toEqual({ key: "cost", down: true });
   });
 });
 
@@ -352,23 +336,18 @@ describe("a site's map", () => {
   // column sorts them by when.
   test("Retired lists why and when, sorted by when on a click", () => {
     expect(columnsOf("retired").map((c) => c.key)).toEqual(["name", "life", "moved"]);
-    const start = sortOn(columnsOf("retired"), startSort);
-    expect(start).toEqual({ key: "name", down: false });
-    const fresh = sortOn(columnsOf("retired"), { key: "newest", down: true });
-    expect(fresh).toEqual({ key: "moved", down: true });
     const rows = [
       row({ id: 1, name: "a", state: "retired", moved: "2026-12-10T10:00:00Z" }),
       row({ id: 2, name: "b", state: "retired", moved: "2026-12-14T10:00:00Z" }),
     ];
-    expect(sorted(rows, fresh).map((r) => r.id)).toEqual([2, 1]);
-    expect(keptSort(JSON.stringify({ key: "moved", down: true }))).toEqual({ key: "moved", down: true });
+    expect(sorted(rows, columnsOf("retired"), { key: "moved", down: true }).map((r) => r.id)).toEqual([2, 1]);
   });
 
   // A wire is read as any source is, so Wires shows what Sources shows,
   // its health and numbers, and why it is a wire and since when is behind
   // its Health, as Tim asked on 16 December 2026.
   test("Wires has the columns of Sources and says why behind Health", () => {
-    expect(columnsOf("wires")).toEqual(columnsOf("sources"));
+    expect(columnsOf("wires").map((c) => c.label)).toEqual(columnsOf("sources").map((c) => c.label));
     const wire = row({ state: "wire", life: "A wire since 15 December, its links followed to where its news started" });
     expect(standing(wire).more).toContain("A wire since 15 December");
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { edited, findCashtags, findTags, firstTag, metSaid, offered, offeredIn, profileLink, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { columnsOf, edited, findCashtags, findTags, firstTag, offered, offeredIn, pieces, profileLink, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { firstSort, sorted } from "./table";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
 
@@ -144,11 +145,52 @@ describe("the tags of a brief", () => {
   });
 });
 
-describe("a suggestion", () => {
-  it("says how it came up and in which story", () => {
-    const r = { ...row(0, "Lido", "LidoFinance", ""), from: "Lido stakes more", met: "Named" };
-    expect(metSaid(r)).toBe("Named in Lido stakes more");
-    expect(metSaid({ ...r, met: "" })).toBe("Lido stakes more");
-    expect(metSaid({ ...r, from: "", met: "" })).toBe("");
+// Tim could not sort the tags, 22 December 2026.
+describe("the Tags page", () => {
+  const kept = [
+    { ...row(1, "Geth", "go_ethereum", ""), tagged: "2026-12-10T10:00:00Z" },
+    { ...row(2, "Dan Romero", "", "dwr"), tagged: "2026-12-19T10:00:00Z" },
+    row(3, "Aave", "aave", "aave"),
+  ];
+  const suggested = [
+    { ...row(0, "Lido", "LidoFinance", ""), from: "Lido stakes more", met: "Named" },
+    { ...row(0, "Austin Griffith", "austingriffith", ""), from: "A wallet adds passkeys", met: "Posted" },
+  ];
+  const names = (rows: TagRow[], tab: "tags" | "suggested", key: string) => {
+    const columns = columnsOf(tab);
+    return sorted(rows, columns, firstSort(columns.find((c) => c.key === key)!)).map((r) => r.name);
+  };
+
+  it("sorts by every column it shows, those tagged last first and never last", () => {
+    expect(names(kept, "tags", "name")).toEqual(["Aave", "Dan Romero", "Geth"]);
+    expect(names(kept, "tags", "x")).toEqual(["Aave", "Geth", "Dan Romero"]);
+    expect(names(kept, "tags", "farcaster")).toEqual(["Aave", "Dan Romero", "Geth"]);
+    expect(names(kept, "tags", "tagged")).toEqual(["Dan Romero", "Geth", "Aave"]);
+    expect(names(suggested, "suggested", "kind")).toEqual(["Lido", "Austin Griffith"]);
+    expect(names(suggested, "suggested", "from")).toEqual(["Austin Griffith", "Lido"]);
+    for (const tab of ["tags", "suggested"] as const) expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
+  });
+
+  it("finds a tag by its name, its account with an @ and its story", () => {
+    const found = (rows: TagRow[], typed: string) => shownTags(rows, typed).map((r) => r.name);
+    expect(found(kept, "")).toHaveLength(3);
+    expect(found(kept, "ROMERO")).toEqual(["Dan Romero"]);
+    expect(found(kept, "@go_eth")).toEqual(["Geth"]);
+    expect(found(suggested, "passkeys")).toEqual(["Austin Griffith"]);
+    // A row with no account on X has no @ for one to find.
+    expect(found(kept, "@")).toEqual(["Geth", "Dan Romero", "Aave"]);
+    expect(found([row(4, "Nobody", "", "")], "@")).toEqual([]);
+  });
+
+  it("shows one kind alone, kind:named, with the words typed", () => {
+    expect(shownTags(suggested, "kind:named").map((r) => r.name)).toEqual(["Lido"]);
+    expect(shownTags(suggested, "kind:named passkeys")).toEqual([]);
+  });
+
+  it("finds the tag a pasted link names, on its own network, and adds each link of a list", () => {
+    expect(shownTags(kept, "https://twitter.com/Go_Ethereum?s=21").map((r) => r.name)).toEqual(["Geth"]);
+    expect(shownTags(kept, "https://x.com/dwr")).toEqual([]);
+    expect(shownTags(kept, "farcaster.xyz/dwr https://x.com/aave").map((r) => r.name)).toEqual(["Dan Romero", "Aave"]);
+    expect(pieces(" https://x.com/a, https://x.com/b\nfarcaster.xyz/c ")).toEqual(["https://x.com/a", "https://x.com/b", "farcaster.xyz/c"]);
   });
 });

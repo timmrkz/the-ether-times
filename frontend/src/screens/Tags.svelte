@@ -2,7 +2,8 @@
   // Tags, the people and organisations the brief tags, a page of its own
   // in the sidebar and not a tab of Sources, since a tag lives another
   // life than a source, as Tim asked on 20 December 2026. It is drawn as
-  // Sources is, its bar, tabs and table from listing.css, as he asked:
+  // Sources is, its bar and tabs from listing.css, and its rows are the
+  // app's one table, Table.svelte, so it does all Sources' does:
   // Tags, each a name, its account on X and on Farcaster and when a brief
   // last tagged it, and Suggested, the accounts the app met in the
   // stories of the brief that no tag has yet, with how each came up and
@@ -14,27 +15,32 @@
   // last. The pencil makes the row's words fields, Return saves and
   // Escape leaves them. A row removed, taken or rejected says so in its
   // place with Undo, as a source's does. The field over the list finds a
-  // tag, and a profile link pasted into it and Return add one.
+  // tag, and profile links pasted into it and Return add them, one or a
+  // list at once.
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
-  import Removed from "../components/Removed.svelte";
+  import KindPill from "../components/KindPill.svelte";
   import SearchField from "../components/SearchField.svelte";
+  import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { api, errorText, type TagRow } from "../lib/api";
-  import { asleep, findKey, keysElsewhere } from "../lib/keys";
-  import { keymap } from "../lib/keymap.svelte";
-  import { newsShows } from "../lib/removed";
-  import { tracks } from "../lib/sources";
-  import { handleSaid, metSaid, profileLink, taggedSaid } from "../lib/tags";
+  import { asked, withKind } from "../lib/kindsearch";
+  import { pageKey } from "../lib/pagekey";
+  import { Sorting } from "../lib/sorting.svelte";
+  import { oneLine } from "../lib/sources";
+  import { withGone, type Gone } from "../lib/table";
+  import { columnsOf, handleSaid, pieces, profileLink, shownTags, taggedSaid, type TagsTab } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { toasts } from "../lib/toast.svelte";
 
-  type Tab = "tags" | "suggested";
-  let tab = $state<Tab>("tags");
+  const tab = $derived(tags.tab);
   let typed = $state("");
   let problem = $state("");
   let adding = $state(false);
+  // The tags the last paste of several links added, which Undo at the
+  // field takes back, as on Sources.
+  let pasted = $state<number[]>([]);
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
 
@@ -47,45 +53,35 @@
 
   // Rows that say what became of them, each where it was, and how to
   // take that back.
-  let gone = $state<{ row: TagRow; at: number; tab: Tab; what: string; undo: () => Promise<void> }[]>([]);
+  let gone = $state<(Gone<TagRow> & { tab: TagsTab; what: string; undo: () => Promise<void> })[]>([]);
+  const goneOf = (r: TagRow) => gone.find((g) => keyOf(g.row) === keyOf(r));
+  function left(r: TagRow) {
+    const g = goneOf(r);
+    return g && { what: g.what, plain: g.what !== "Removed", undo: () => undo(r), end: () => (gone = gone.filter((x) => x !== g)) };
+  }
 
-  const listed = $derived(tab === "tags" ? tags.now?.tags ?? [] : tags.now?.suggested ?? []);
-  const rows = $derived.by(() => {
-    const list = listed.filter((r) => !gone.some((g) => keyOf(g.row) === keyOf(r)));
-    for (const g of gone.filter((g) => g.tab === tab).sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.row);
-    return list;
-  });
-  const words = $derived(typed.trim().toLowerCase());
-  const visible = $derived(
-    profileLink(typed) || !words
-      ? rows
-      : rows.filter((r) => gone.some((g) => keyOf(g.row) === keyOf(r)) || [r.name, r.x, r.farcaster, r.from].some((w) => w.toLowerCase().includes(words))),
-  );
+  const listed = $derived(tags.now?.[tab] ?? []);
+  const rows = $derived(withGone(listed, gone.filter((g) => g.tab === tab), keyOf));
+  const found = $derived(shownTags(rows, typed));
+  const visible = $derived(rows.filter((r) => goneOf(r) || found.includes(r)));
 
-  const columns = $derived<{ key: string; label: string; share: number; least?: number; fit?: boolean }[]>(
-    tab === "tags"
-      ? [
-          { key: "name", label: "Name", share: 34, least: 10 },
-          { key: "x", label: "X", share: 22, least: 8 },
-          { key: "farcaster", label: "Farcaster", share: 22, least: 8 },
-          { key: "tagged", label: "Last tagged", share: 22, fit: true },
-        ]
-      : [
-          { key: "name", label: "Name", share: 24, least: 10 },
-          { key: "x", label: "X", share: 18, least: 8 },
-          { key: "farcaster", label: "Farcaster", share: 18, least: 8 },
-          { key: "from", label: "From the story", share: 40, least: 12 },
-        ],
-  );
+  const sorting = new Sorting("tags", { key: "name", down: false });
+  const columns = $derived(columnsOf(tab));
 
   const counts = $derived({ tags: tags.now?.tags.length ?? 0, suggested: tags.now?.suggested.length ?? 0 });
 
-  // The slash puts the keyboard in the field, as on Sources.
+  // The slash and Escape, see lib/pagekey.ts.
   function key(e: KeyboardEvent) {
-    if (e.defaultPrevented || keysElsewhere() || asleep(here) || !findKey(e, keymap.chosen)) return;
-    e.preventDefault();
-    search?.focus();
-    search?.select();
+    typed = pageKey(e, { here, field: search, typed });
+  }
+
+  // Another tab keeps the words typed, but not the kind asked for: a tag
+  // kept has none, so it would show no row.
+  function show(t: TagsTab) {
+    tags.tab = t;
+    editing = null;
+    const { kind } = asked(typed);
+    if (kind) typed = withKind(typed, kind);
   }
 
   function failed(e: unknown) {
@@ -96,24 +92,49 @@
     api.openProfile(network, handle).catch(failed);
   }
 
-  // Return in the field adds the profile pasted there. Words alone only
+  // Return in the field adds the profiles pasted there, one after the
+  // other. A link not added stays in the field with why. Words alone only
   // find, and say so at the field when Return is pressed.
-  function add() {
-    if (adding || !typed.trim()) return;
-    if (!profileLink(typed)) {
+  async function add() {
+    if (adding || !typed.trim() || asked(typed).kind) return;
+    problem = "";
+    if (!pieces(typed).some(profileLink)) {
       problem = "Paste a link to a profile on X or Farcaster";
       return;
     }
     adding = true;
-    api
-      .addTag(typed, "", false)
-      .then(() => {
-        typed = "";
-        tab = "tags";
-        return tags.load();
-      })
-      .catch((e) => (problem = errorText(e)))
-      .finally(() => (adding = false));
+    const ids: number[] = [];
+    const stay: string[] = [];
+    for (const p of pieces(typed)) {
+      try {
+        ids.push((await api.addTag(p, "", false)).id);
+      } catch (e) {
+        stay.push(p);
+        problem ||= errorText(e);
+      }
+    }
+    typed = stay.join(" ");
+    pasted = ids.length > 1 ? ids : [];
+    if (ids.length) show("tags");
+    await tags.load();
+    adding = false;
+  }
+  function undoPaste() {
+    const ids = pasted;
+    pasted = [];
+    Promise.all(ids.map((id) => api.forgetTag(id)))
+      .catch(failed)
+      .finally(() => tags.load());
+  }
+  // A list of links pasted lands on one line, see oneLine.
+  function paste(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const field = e.currentTarget as HTMLInputElement;
+    if (!/[\r\n]/.test(text)) return;
+    e.preventDefault();
+    field.setRangeText(oneLine(text), field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, "end");
+    typed = field.value;
+    problem = "";
   }
 
   // A row's act, shown in the row's place with Undo, then the list read.
@@ -182,7 +203,7 @@
   }
   const focus = (el: HTMLInputElement) => el.focus();
 
-  const names: [Tab, string][] = [
+  const names: [TagsTab, string][] = [
     ["tags", "Tags"],
     ["suggested", "Suggested"],
   ];
@@ -193,7 +214,7 @@
 <section class="page listing" aria-label="Tags" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: counts[value] }))} value={tab} onpick={(t) => ((tab = t), (editing = null))} />
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: counts[value] }))} value={tab} onpick={show} />
     </span>
     <span class="tools">
       <span class="field" class:wrong={!!problem}>
@@ -202,12 +223,16 @@
           bind:value={typed}
           bind:field={search}
           aria-label="Search tags"
-          placeholder="Search, or paste a profile link"
+          placeholder="Search, or paste profile links"
           readonly={adding}
-          oninput={() => (problem = "")}
+          oninput={() => ((problem = ""), (pasted = []))}
+          onpaste={paste}
           onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
         >
-          {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
+          {#if adding}<span class="muted">Adding</span>{:else}
+            {#if pasted.length}<span class="muted">Added {pasted.length}</span><button class="quiet back" onclick={undoPaste}>Undo</button>{/if}
+            {#if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
+          {/if}
         </SearchField>
       </span>
     </span>
@@ -221,78 +246,45 @@
     {/if}
   {:else if tags.now}
     <div class="body">
-      <div class="table">
-        <div class="across">
-          <table style:--cols={tracks(columns)}>
-            <thead>
-              <tr>
-                {#each columns as c (c.key)}<th>{c.label}</th>{/each}
-                <th class="act"><span class="hidden">Acts</span></th>
-              </tr>
-              <!-- The marks every row offers, none shown, so their column
-                   keeps its width. -->
-              <tr class="room" aria-hidden="true" inert>
-                <td class="act">
-                  <div class="acts">
-                    <button class="quiet bin" tabindex="-1"><Icon name="edit" /></button>
-                    <button class="quiet bin" tabindex="-1"><Icon name="close" /></button>
-                    {#if tab === "suggested"}<button class="quiet bin" tabindex="-1"><Icon name="check" /></button>{/if}
-                  </div>
-                </td>
-              </tr>
-            </thead>
-            <tbody>
-              {#each visible as r (keyOf(r))}
-                {@const left = gone.find((g) => keyOf(g.row) === keyOf(r))}
-                {#if left}
-                  <tr>
-                    <td class="gone" colspan={columns.length + 1}>
-                      <Removed plain={left.what !== "Removed"} what={left.what} drain={newsShows} onputback={() => undo(r)} onend={() => (gone = gone.filter((g) => g !== left))} />
-                    </td>
-                  </tr>
-                {:else if editing && keyOf(editing.row) === keyOf(r)}
-                  <tr class="editing">
-                    <td class="name"><input class="cell" aria-label="Name" bind:value={editing.name} onkeydown={fieldKey} use:focus /></td>
-                    <td><input class="cell" aria-label="Handle on X" placeholder="handle" bind:value={editing.x} onkeydown={fieldKey} /></td>
-                    <td><input class="cell" aria-label="Name on Farcaster" placeholder="name" bind:value={editing.farcaster} onkeydown={fieldKey} /></td>
-                    <td class="muted">{#if wrong}<span class="problem">{wrong}</span>{:else}Return saves, Esc leaves{/if}</td>
-                    <td class="act">
-                      <div class="acts">
-                        <button class="quiet bin shown" aria-label="Leave {r.name} as it was" onclick={() => (editing = null)}><Icon name="close" /></button>
-                        <button class="quiet bin shown" aria-label="Save {r.name}" onclick={save}><Icon name="check" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                {:else}
-                  <tr>
-                    <td class="name">
-                      <span class="line selectable">{r.name}</span>
-                    </td>
-                    <td class="muted">{#if r.x}<button class="link" onclick={() => openProfile("x", r.x)}>{handleSaid(r.x)}</button>{:else}—{/if}</td>
-                    <td class="muted">{#if r.farcaster}<button class="link" onclick={() => openProfile("farcaster", r.farcaster)}>{handleSaid(r.farcaster)}</button>{:else}—{/if}</td>
-                    {#if tab === "tags"}
-                      <td class="muted num">{taggedSaid(r.tagged)}</td>
-                    {:else}
-                      <td class="muted"><span class="line">{metSaid(r)}</span></td>
-                    {/if}
-                    <td class="act">
-                      <div class="acts">
-                        <button class="quiet bin" class:shown={tab === "suggested"} aria-label="Edit {r.name}" onclick={() => edit(r)}><Icon name="edit" /></button>
-                        {#if tab === "tags"}
-                          <button class="quiet bin" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="close" /></button>
-                        {:else}
-                          <button class="quiet bin shown" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="close" /></button>
-                          <button class="quiet bin shown" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
-                        {/if}
-                      </div>
-                    </td>
-                  </tr>
-                {/if}
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table {columns} rows={visible} {keyOf} {sorting} {left}>
+        {#snippet room()}
+          <button class="quiet bin" tabindex="-1"><Icon name="edit" /></button>
+          <button class="quiet bin" tabindex="-1"><Icon name="close" /></button>
+          {#if tab === "suggested"}<button class="quiet bin" tabindex="-1"><Icon name="check" /></button>{/if}
+        {/snippet}
+        {#snippet cells(r)}
+          {#if editing && keyOf(editing.row) === keyOf(r)}
+            <td class="name edit"><input class="cell" aria-label="Name" bind:value={editing.name} onkeydown={fieldKey} use:focus /></td>
+            <td class="edit"><input class="cell" aria-label="Handle on X" placeholder="handle" bind:value={editing.x} onkeydown={fieldKey} /></td>
+            <td class="edit"><input class="cell" aria-label="Name on Farcaster" placeholder="name" bind:value={editing.farcaster} onkeydown={fieldKey} /></td>
+            <td class="muted rest">{#if wrong}<span class="problem">{wrong}</span>{:else}Return saves, Esc leaves{/if}</td>
+          {:else}
+            <td class="name"><span class="line selectable">{r.name}</span></td>
+            <td class="muted">{#if r.x}<button class="link" onclick={() => openProfile("x", r.x)}>{handleSaid(r.x)}</button>{:else}—{/if}</td>
+            <td class="muted">{#if r.farcaster}<button class="link" onclick={() => openProfile("farcaster", r.farcaster)}>{handleSaid(r.farcaster)}</button>{:else}—{/if}</td>
+            {#if tab === "tags"}
+              <td class="muted num">{taggedSaid(r.tagged)}</td>
+            {:else}
+              <td class="muted"><KindPill kind={r.met} bind:typed /></td>
+              <td class="muted"><span class="line">{r.from}</span></td>
+            {/if}
+          {/if}
+        {/snippet}
+        {#snippet acts(r)}
+          {#if editing && keyOf(editing.row) === keyOf(r)}
+            <button class="quiet bin shown" aria-label="Leave {r.name} as it was" onclick={() => (editing = null)}><Icon name="close" /></button>
+            <button class="quiet bin shown" aria-label="Save {r.name}" onclick={save}><Icon name="check" /></button>
+          {:else}
+            <button class="quiet bin" class:shown={tab === "suggested"} aria-label="Edit {r.name}" onclick={() => edit(r)}><Icon name="edit" /></button>
+            {#if tab === "tags"}
+              <button class="quiet bin" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="close" /></button>
+            {:else}
+              <button class="quiet bin shown" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="close" /></button>
+              <button class="quiet bin shown" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
+            {/if}
+          {/if}
+        {/snippet}
+      </Table>
     </div>
   {/if}
 </section>
@@ -309,8 +301,13 @@
     font: inherit;
   }
 
-  .editing td {
+  .edit {
     padding-top: calc(var(--line-w) + 10px);
+  }
+
+  /* What the keys do while a row is edited takes the columns left. */
+  .rest {
+    grid-column: 4 / -2;
   }
 
   .link {

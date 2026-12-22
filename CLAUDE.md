@@ -644,6 +644,16 @@ messages, pull request text, code comments and chat replies.
   workspace, because a list pushed back from the edge of the app lines up
   with nothing. A list long enough to search has a search field over
   its rows, from the same file, never a second list of its own.
+- **One table of rows.** Sources, Tags and Searches are one table,
+  `Table.svelte`, as the user asked on 22 December 2026 when Tags could not
+  be sorted. A page gives it its columns, each with what it sorts by, and
+  gets the rest: a click on a head sorts and a second turns it round, rows
+  with nothing there come last either way, the order is kept over a
+  restart, a removed row offers itself back, and a narrow window scrolls
+  the table under its first column. A kind clicked, `KindPill.svelte`,
+  shows that kind alone, and the keys are `lib/pagekey.ts`. What one page
+  needs goes into the table, never into a copy: `table.test.ts` fails on
+  a `<table` in any other file but the calendar's.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,
   a list, a menu, the rows of a pop-up, the highlight of the first row
   starts at the top edge of the panel or the line over it, and the
