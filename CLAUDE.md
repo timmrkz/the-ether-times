@@ -911,7 +911,8 @@ messages, pull request text, code comments and chat replies.
   under test offers only the clock, the code gains the signal. The
   linters hold it, and CI fails a wait on the clock: golangci-lint in
   `make lint` for a Go test, a context with a deadline and a check on
-  how long something took included, over
+  how long something took included, and the time of day, `time.Now`, since
+  a test that reads it fails at its own hour in Berlin, over
   the whole tree, where a line that keeps the real clock on purpose says
   why on the line, and ESLint in `make interface` for an interface test,
   which passes the uses counted in `frontend/eslint-suppressions.json`.

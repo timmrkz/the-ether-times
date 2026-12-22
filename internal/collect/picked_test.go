@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/afero"
-
 	"ethertimes/internal/store"
 )
 
@@ -40,12 +38,9 @@ func TestThePickedSourcesAreWrittenAsSourcesWouldAddThem(t *testing.T) {
 // The sources picked are added to a folder that has none of them, once,
 // and one Tim removed stays removed.
 func TestThePickedSourcesAreAddedOnceAndStayRemoved(t *testing.T) {
-	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	st, _ := open(t)
 	gone := Picked[0]
-	err = st.Update(func(d *store.Data) error {
+	err := st.Update(func(d *store.Data) error {
 		d.Started = true
 		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: gone.Kind, Address: gone.Address, State: store.Removed})
 		return nil

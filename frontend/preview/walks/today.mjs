@@ -1141,7 +1141,35 @@ try {
     return value;
   };
   expect((await linkNow()) === `${fixedTo}#:~:text=devnet`, "the main source's link was not fixed as typed");
-  await press("z");
+  // Z's answer has the pane read the story again, and the page is settled
+  // only once that read is in too: the walk once read the link from
+  // before Z when the read took longer than a frame, issue 367. Both
+  // calls are held here, so the read is out long after Z's answer.
+  await page.evaluate(() => {
+    window.__hold("UndoAct");
+    window.__hold("Story");
+  });
+  // Counted, since the window's own log goes out as a call at any time.
+  const callsOf = (name) => page.evaluate((name) => window.__calls.filter((c) => c.name === name).length, name);
+  const calledAgain = (name, before) => until(([name, n]) => window.__calls.filter((c) => c.name === name).length > n, [name, before]);
+  const undosBefore = await callsOf("UndoAct");
+  const readsBefore = await callsOf("Story");
+  await page.keyboard.press("z");
+  await calledAgain("UndoAct", undosBefore);
+  await page.evaluate(() => {
+    window.__early = false;
+    window.__afterZ = window.__settled().then(() => (window.__early = true));
+    window.__release("UndoAct");
+  });
+  await calledAgain("Story", readsBefore);
+  const early = await page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise((frame) => requestAnimationFrame(frame));
+    const early = window.__early;
+    window.__release("Story");
+    await window.__afterZ;
+    return early;
+  });
+  expect(!early, "the page said it was settled while the story was still being read after Z");
   expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
   // A link to another site is the main source's link too: the source
   // keeps its place, and no pill is added.

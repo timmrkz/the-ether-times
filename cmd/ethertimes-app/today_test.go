@@ -465,7 +465,7 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 // it starts.
 func restart(t *testing.T, s *EtherTimes) {
 	t.Helper()
-	again, err := istore.Open(s.store.files, s.store.dir, nil)
+	again, err := istore.Open(s.store.files, s.store.dir, testClock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestCollectAfterABriefWentOutShowsTheNewBriefAtOnce(t *testing.T) {
 		}
 		return true
 	})
-	sent, err := s.store.data.NewBrief(time.Now().Add(-time.Hour), time.Now().Add(-25*time.Hour))
+	sent, err := s.store.data.NewBrief(testNow.Add(-time.Hour), testNow.Add(-25*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +735,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 	if before, err = s.store.data.Brief(first); err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.store.data.NewBrief(time.Now().Add(48*time.Hour), time.Now())
+	second, err := s.store.data.NewBrief(testNow.Add(48*time.Hour), testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -802,7 +802,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 	if _, err := s.ShowBrief("2001-01-01"); err == nil {
 		t.Error("a brief that is not there was shown")
 	}
-	third, err := s.store.data.NewBrief(time.Now().Add(96*time.Hour), time.Now())
+	third, err := s.store.data.NewBrief(testNow.Add(96*time.Hour), testNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -875,7 +875,7 @@ func TestShowingABriefFromManyGoroutines(t *testing.T) {
 		t.Fatalf("the first brief %+v, err %v", before, err)
 	}
 	story := before.Stories[0].ID
-	if _, err := s.store.data.NewBrief(time.Now().Add(48*time.Hour), time.Now()); err != nil {
+	if _, err := s.store.data.NewBrief(testNow.Add(48*time.Hour), testNow); err != nil {
 		t.Fatal(err)
 	}
 	logged, _ := s.store.data.Decisions().All()
@@ -901,7 +901,7 @@ func TestShowingABriefFromManyGoroutines(t *testing.T) {
 					_ = s.NoteDone(first, story)
 				default:
 					if n == 10 {
-						_, _ = s.store.data.NewBrief(time.Now().Add(96*time.Hour), time.Now())
+						_, _ = s.store.data.NewBrief(testNow.Add(96*time.Hour), testNow)
 					}
 					_, _ = s.Story(story)
 				}

@@ -31,9 +31,23 @@ const heard: Record<string, number> = {};
 (window as any).__heard = heard;
 
 // The calls out, so a walk can wait until every answer is in and drawn.
+// An answer often has the page ask again, Z's for the story as it is now,
+// so the page is settled only once a frame was drawn with no call out:
+// told a frame after the first answer, a walk read what the second was
+// still to change, issue 367.
 let out = 0;
 let idle: (() => void)[] = [];
-(window as any).__settled = () => new Promise<void>((done) => (out === 0 ? done() : idle.push(done)));
+(window as any).__settled = () =>
+  new Promise<void>((done) => {
+    idle.push(done);
+    if (out === 0) requestAnimationFrame(drawn);
+  });
+function drawn() {
+  if (out > 0) return;
+  const now = idle;
+  idle = [];
+  now.forEach((done) => done());
+}
 
 // The calls a walk holds back, by name, so it can read what the page
 // draws while an answer is still on its way, in every frame of it, and
@@ -67,12 +81,8 @@ export const Call = {
       return body ? JSON.parse(body) : null;
     } finally {
       out--;
-      if (out === 0) {
-        const now = idle;
-        idle = [];
-        // Once the answer is drawn, the frame after it.
-        requestAnimationFrame(() => now.forEach((done) => done()));
-      }
+      // Once the answer is drawn, the frame after it.
+      if (out === 0) requestAnimationFrame(drawn);
     }
   },
 };

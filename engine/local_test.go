@@ -323,7 +323,7 @@ func TestAHealthCheckThatGetsNoAnswerGivesUp(t *testing.T) {
 		m := NewMachine(afero.NewMemMapFs())
 		m.llama.client = &http.Client{Transport: neverAnswers{}}
 
-		began := time.Now()
+		began := time.Now() //nolint:forbidigo // synctest bubble
 		if m.healthy(context.Background(), "http://llama-server") {
 			t.Error("a server that never answered was taken for ready")
 		}
@@ -333,7 +333,7 @@ func TestAHealthCheckThatGetsNoAnswerGivesUp(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		looked := make(chan bool)
-		began = time.Now()
+		began = time.Now() //nolint:forbidigo // synctest bubble
 		go func() { looked <- m.healthy(ctx, "http://llama-server") }()
 		// Cancelled while it waits for the answer, not before it asks.
 		synctest.Wait()

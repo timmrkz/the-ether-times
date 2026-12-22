@@ -75,7 +75,7 @@ func (k *fakeKit) Read(_ context.Context, id string) (publish.State, error) {
 	if !ok {
 		return publish.State{}, errors.New("no such post")
 	}
-	if p.status == publish.StatusScheduled && !k.going && !p.at.After(time.Now().Add(time.Minute)) {
+	if p.status == publish.StatusScheduled && !k.going && !p.at.After(testNow.Add(time.Minute)) {
 		p.status = publish.StatusCompleted
 	}
 	st := publish.State{Status: p.status, SendAt: p.at}
@@ -408,7 +408,7 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	// Sent from Substack and Mark sent forgotten: the next collection
 	// finds it on the feed and marks it sent before it adds a story.
 	feed.mu.Lock()
-	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
+	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", testNow
 	feed.mu.Unlock()
 	s.sentFromSubstack(context.Background())
 	p, err = s.Preview()
@@ -467,7 +467,7 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 				}
 			}
 			feed.mu.Lock()
-			feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
+			feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", testNow
 			feed.mu.Unlock()
 			if by == "collect" {
 				s.sentFromSubstack(context.Background())
@@ -497,7 +497,7 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 // address.
 func substackOnly(d *istore.Data) error {
 	for key, value := range map[string]string{istore.PublishSubstack: "true", istore.PublishKit: "false", istore.SubstackAddress: `"theethertimes.substack.com"`} {
-		if err := d.SetSetting(key, []byte(value), time.Now()); err != nil {
+		if err := d.SetSetting(key, []byte(value), testNow); err != nil {
 			return err
 		}
 	}

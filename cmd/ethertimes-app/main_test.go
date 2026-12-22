@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 
@@ -17,10 +18,19 @@ import (
 	istore "ethertimes/internal/store"
 )
 
+// testNow is the time a test's store goes by: ten in the morning in
+// Berlin, in the middle of a week and of a month, hours from midnight and
+// from the send time in Settings, so no rule of the day is near and a test
+// passes at every hour it runs at.
+var testNow = time.Date(2026, 12, 16, 10, 0, 0, 0, istore.Berlin)
+
+// testClock is the clock a test hands its store, stopped at testNow.
+func testClock() time.Time { return testNow }
+
 // memoryStore is a store in memory, for a test that reads and writes the
-// app's folder and is not about the disk.
+// app's folder and is not about the disk. It goes by testClock.
 func memoryStore() *store {
-	st, err := openStoreIn(afero.NewMemMapFs(), "/app")
+	st, err := openStoreIn(afero.NewMemMapFs(), "/app", testClock)
 	if err != nil {
 		panic(err)
 	}
@@ -49,7 +59,7 @@ func TestTheModelsTheSettingsNameAreKept(t *testing.T) {
 	if err := s.SaveSettings(map[string]json.RawMessage{"planner": json.RawMessage(`"api"`)}); err == nil {
 		t.Fatal("a setting the app does not have was saved")
 	}
-	again, err := openStoreIn(st.files, "/app")
+	again, err := openStoreIn(st.files, "/app", testClock)
 	if err != nil {
 		t.Fatal(err)
 	}

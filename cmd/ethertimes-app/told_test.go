@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -24,7 +23,7 @@ func busyToday(tb testing.TB, n int) *EtherTimes {
 	s := &EtherTimes{store: memoryStore()}
 	s.review = &review.Review{Store: s.store.data}
 	s.getLink = func(context.Context, string) error { return nil }
-	at := time.Now()
+	at := testNow
 	b, err := s.store.data.OpenBrief(at)
 	if err != nil {
 		tb.Fatal(err)

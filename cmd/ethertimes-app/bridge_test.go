@@ -32,6 +32,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -510,6 +511,26 @@ func (nowhere) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("a walk asks the internet nothing")
 }
 
+// pageClock starts the page's clock at the time the store goes by, see
+// testNow, and lets it run from there. The page and the Go side are on
+// one clock in the app, and a page on the machine's own would say a brief
+// sent now went out days ago, and otherwise at midnight.
+const pageClock = `<script>
+{
+  const real = Date;
+  const ahead = real.now() - %d;
+  window.Date = class extends real {
+    constructor(...at) {
+      super(...(at.length ? at : [real.now() - ahead]));
+    }
+    static now() {
+      return real.now() - ahead;
+    }
+  };
+}
+</script>
+`
+
 // The walks, see frontend/preview/walks: each walk is a script Node runs
 // against the bridge, with a fresh app for each. Only with make walks,
 // which builds the interface for the bridge first.
@@ -523,9 +544,11 @@ func TestWalks(t *testing.T) {
 	}
 	dist := filepath.Join(frontend, "preview", "dist-bridge")
 	// On the real disk: the interface the walks open is the one vite built.
-	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
+	page, err := os.ReadFile(filepath.Join(dist, "index.html"))
+	if err != nil {
 		t.Fatalf("the interface for the bridge is not built, run make walks: %v", err)
 	}
+	page = bytes.Replace(page, []byte("<head>"), fmt.Appendf([]byte("<head>"), pageClock, testNow.UnixMilli()), 1)
 	walks, err := filepath.Glob(filepath.Join(frontend, "preview", "walks", "*.mjs"))
 	if err != nil || len(walks) == 0 {
 		t.Fatalf("no walks in %s: %v", frontend, err)
@@ -645,8 +668,8 @@ func TestWalks(t *testing.T) {
 				}
 				posts := &xPosts{stopAt: stop}
 				srv := posts.server(t)
-				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
-				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
+				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: testNow.Add(time.Hour)}
 				if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 				}
@@ -699,8 +722,10 @@ func TestWalks(t *testing.T) {
 			})
 			files := http.FileServer(http.Dir(dist))
 			mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-				if _, err := os.Stat(filepath.Join(dist, filepath.Clean(r.URL.Path))); errors.Is(err, os.ErrNotExist) {
-					r.URL.Path = "/"
+				if _, err := os.Stat(filepath.Join(dist, filepath.Clean(r.URL.Path))); r.URL.Path == "/" || errors.Is(err, os.ErrNotExist) {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					_, _ = w.Write(page)
+					return
 				}
 				files.ServeHTTP(w, r)
 			})

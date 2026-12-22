@@ -137,6 +137,15 @@ func (c *collecting) written() {
 	}
 }
 
+// clock is the time by the store the collection writes to, which dates
+// its end there too, or the system's with no store.
+func (c *collecting) clock() time.Time {
+	if c.collector == nil || c.collector.Store == nil {
+		return time.Now()
+	}
+	return c.collector.Store.Now()
+}
+
 func (c Collecting) running() bool { return c.Running }
 
 func (c Collecting) stopping() Collecting {
@@ -230,7 +239,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		// The work after a collection, run by itself, ends with the
 		// collection it came after, which keeps its time.
 		if collecting || end.At.IsZero() {
-			end.At = time.Now()
+			end.At = c.clock()
 		}
 		c.state = Collecting{Last: &end}
 		c.cancel = nil

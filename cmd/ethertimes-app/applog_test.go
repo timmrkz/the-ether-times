@@ -89,7 +89,7 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 	_, read := testLog(t)
 
 	f := &EtherTimes{}
-	before := time.Now().Add(-3 * time.Second).Truncate(time.Millisecond)
+	before := time.Now().Add(-3 * time.Second).Truncate(time.Millisecond) //nolint:forbidigo // the app's log holds what the window said against the real clock
 	f.Said([]SaidLine{
 		{At: float64(before.UnixMilli()), Level: "error", Text: "frame queue: The app could not decode the picture."},
 		{Text: "story pane: opening\n"},
@@ -381,7 +381,7 @@ func TestSettingsShowsTheLastToasts(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "app-2026-11-12T09-02-00.000.log.gz"), older.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now().Add(-30 * time.Second).Truncate(time.Millisecond)
+	start := time.Now().Add(-30 * time.Second).Truncate(time.Millisecond) //nolint:forbidigo // the app's log holds what the window said against the real clock
 	at := func(i int) float64 { return float64(start.Add(time.Duration(i) * time.Second).UnixMilli()) }
 	s.Said([]SaidLine{
 		{At: at(0), Level: "warn", Toast: true, Text: "three"},

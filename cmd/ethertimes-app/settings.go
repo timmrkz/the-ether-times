@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
@@ -60,7 +61,7 @@ type store struct {
 // appStore is the store the app runs on, in the app's folder on the
 // real disk, on a machine that reaches the network.
 func appStore() (*store, error) {
-	st, err := openStoreIn(afero.NewOsFs(), appFolder())
+	st, err := openStoreIn(afero.NewOsFs(), appFolder(), time.Now)
 	if err != nil {
 		return nil, err
 	}
@@ -69,9 +70,9 @@ func appStore() (*store, error) {
 }
 
 // openStoreIn is the store whose files are in dir, with everything read
-// and written through files.
-func openStoreIn(files afero.Fs, dir string) (*store, error) {
-	data, err := istore.Open(files, dir, nil)
+// and written through files, its days told by now.
+func openStoreIn(files afero.Fs, dir string, now func() time.Time) (*store, error) {
+	data, err := istore.Open(files, dir, now)
 	if err != nil {
 		return nil, err
 	}
