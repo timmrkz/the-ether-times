@@ -655,23 +655,46 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 	})
 }
 
-// A story about another chain that Today does not show stays once Tim
-// acted on it, as one he took in and rejected, and the others do not
-// come with it.
-func TestAStoryOfAnotherChainShowsOnlyOnceTimActedOnIt(t *testing.T) {
+// A story about another chain that Today does not show is there for good
+// once anything acted on it: taken in for its bookmark and taken back
+// with Z, or taken out of Queued by the app after five days. The others
+// do not come with it.
+func TestAStoryOfAnotherChainStaysOnceItWasActedOn(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t,
 		store.Story{ID: "aptos", Elsewhere: true, Unlisted: true},
-		store.Story{ID: "bitcoin", Elsewhere: true, Unlisted: true},
-		store.Story{ID: "rejected", Elsewhere: true, Unlisted: true, State: store.StateReject},
-		store.Story{ID: "noted", Elsewhere: true, Unlisted: true, Note: "Not ours"},
-		store.Story{ID: "in", Elsewhere: true, Unlisted: true, State: store.StateBrief})
-	td := today(t, r, brief)
-	if got := ids(td.LeftOut); !slices.Equal(got, []string{"rejected", "noted"}) {
-		t.Errorf("Rejected lists %v, want only what Tim acted on", got)
+		store.Story{ID: "marked", Elsewhere: true, Unlisted: true},
+		store.Story{ID: "old", Elsewhere: true, Unlisted: true})
+	if td := today(t, r, brief); len(td.LeftOut) != 0 {
+		t.Fatalf("Rejected lists %v before anything acted on them, want none", ids(td.LeftOut))
 	}
-	if got := ids(td.InBrief); !slices.Equal(got, []string{"in"}) {
-		t.Errorf("the brief holds %v, want what Tim took in", got)
+	bookmark(t, r, brief, "marked")
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for i := range b.Items {
+			if b.Items[i].Title == "old" {
+				b.Items[i].At = now.AddDate(0, 0, -store.FreshDays)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Queue(brief, "old"); err != nil {
+		t.Fatal(err)
+	}
+	q, err := r.AutoQueue(brief, 1)
+	if err != nil || !slices.Equal(q.Bookmarked, []string{"marked"}) || !slices.Equal(q.Out, []string{"old"}) {
+		t.Fatalf("the app did %+v, %v, want marked taken in and old taken out of Queued", q, err)
+	}
+	for groupOf(t, r, brief, "marked") == GroupBrief {
+		if undone, err := r.Undo(brief); err != nil || !undone.Did() {
+			t.Fatalf("Z did %v, %v", undone, err)
+		}
+	}
+	got := ids(today(t, r, brief).LeftOut)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"marked", "old"}) {
+		t.Errorf("Rejected lists %v, want marked and old, and never aptos", got)
 	}
 }
 
@@ -681,7 +704,7 @@ func TestAStoryOfAnotherChainShowsOnlyOnceTimActedOnIt(t *testing.T) {
 // the stories of changes to code alone, unjudged, as he chose on
 // 17 December, then a story not about Ethereum whose items name it, and
 // last a story set aside as not about crypto at all, as he asked on 16
-// December. One whose items hardly name Ethereum is not there. A story
+// December. A wire's that hardly speaks of Ethereum is not there. A story
 // Tim rejects goes on top, whatever its score, as he asked on 17
 // December, and Z takes it back into the brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {

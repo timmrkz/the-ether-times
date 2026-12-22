@@ -232,13 +232,13 @@ func (r *Review) Today(brief string) (Today, error) {
 // the largest first, as Tim chose on 17 December 2026, then a story not
 // about Ethereum whose items name it, and last a story grouping set
 // aside as not about crypto at all, as he asked on 16 December 2026. A
-// story about another chain whose items hardly name Ethereum is not
-// shown, as he asked on 21 December 2026, unless he acted on it, see
+// wire's story about another chain that hardly speaks of Ethereum is not
+// shown, as he asked on 21 December 2026, until it is acted on, see
 // store.Story.Unlisted. It takes no drag.
 func listed(b *store.Brief, g string) []store.Story {
 	var out []store.Story
 	for _, s := range b.Stories {
-		if Group(s) != g || (g == GroupLeftOut && s.Unlisted && !b.Touched(s.ID)) {
+		if Group(s) != g || (g == GroupLeftOut && s.Unlisted) {
 			continue
 		}
 		out = append(out, s)

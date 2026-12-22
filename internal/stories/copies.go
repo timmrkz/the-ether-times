@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -133,9 +134,18 @@ const headlineEcho = 100
 
 // echoed says whether d echoes a draft of round, its blurb sharing
 // echoShare of its words or its headline headlineEcho, and gives the
-// longest run of words they share, to name in the ask again.
-func echoed(d store.Draft, round []store.Draft) (bool, string) {
+// longest run of words they share, to name in the ask again. The drafts
+// of a data story, told, are compared from their first number on: before
+// it they all say what the thing is, in the same words, as numbersRule
+// asks, and one was left out for "Goliath AMM, a market maker that".
+func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
+	if told {
+		d.Blurb = introduced(d.Blurb)
+	}
 	for _, r := range round {
+		if told {
+			r.Blurb = introduced(r.Blurb)
+		}
 		switch {
 		case alike(d.Blurb, r.Blurb) >= echoShare:
 			return true, sharedRun(d.Blurb, r.Blurb)
@@ -144,6 +154,19 @@ func echoed(d store.Draft, round []store.Draft) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// firstNumber is where a text's first number starts, a word of its own
+// like $519 or 7th and never the digit in a name like Aave V3.
+var firstNumber = regexp.MustCompile(`(?:^|\s)[$€]?\d`)
+
+// introduced is blurb from its first number on, after the words that say
+// what the thing is, or the whole of one with no number.
+func introduced(blurb string) string {
+	if at := firstNumber.FindStringIndex(blurb); at != nil {
+		return blurb[at[0]:]
+	}
+	return blurb
 }
 
 // sharedRun is the longest run of words a and b both have, as a wrote
@@ -191,6 +214,6 @@ func echoesSaid(phrases []string) string {
 		}
 		b.WriteString(" “" + cut(p, 120) + "”")
 	}
-	b.WriteString(". Each draft is its own take, from its angle: never a phrase of more than three words of another, but for names.")
+	b.WriteString(". Each draft is its own take, from its angle: never a phrase of more than three words of another, but for names and a data story's first sentence.")
 	return b.String()
 }

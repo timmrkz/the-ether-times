@@ -115,12 +115,13 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 // 2026 only 7 did, and he wrote of Goliath AMM's that all of them
 // should lead with it being a prop AMM, issue 381. The finding's list
 // names the kind, "Prop AMM volume on Ethereum", so it is there to be
-// said, and the words that say it are the one thing drafts may share. A
-// draft that leaves it out is kept, never asked for again. A story of news with a finding
-// grouped into it is told nothing, so the news leads. Only the drafting
+// said, and the words that say it are the one thing drafts may share, see
+// echoed. A draft that leaves it out is kept, never asked for again. A
+// story of news with a finding grouped into it is told nothing, so the
+// news leads. Only the drafting
 // reads it: the fact check says nothing of what a draft leaves out.
 const numbersRule = "\nThis is a data story, told from its findings above. Every draft is about the thing the first finding is about. " +
-	"Each blurb's first sentence says what that thing is before any number: its name, kind and chain, as the finding's list or the research has them, in words the drafts may share. " +
+	"Each blurb's first sentence says what that thing is before any number: its name, kind and chain, as the finding's list or the research has them. " +
 	"Then the change of it that tells the story best, the most noteworthy or a newer one, with that finding's numbers and day. " +
 	"Say plainly what such a kind does. " +
 	"A number about anything else comes after, named for what it counts, never in the headline.\n"

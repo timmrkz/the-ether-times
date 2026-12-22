@@ -216,16 +216,25 @@ judge is wrong about some: a token minted on Ethereum through a bridge
 of its own chain, an options protocol that lost 68 ETH.
 
 - `stories.Unlisted` reads the story's items once more as the judge's
-  answer is kept. A story that names Ethereum in a title, or more than
-  once in its texts, stays at the foot of Rejected. Every other is
-  written `unlisted` and Today does not show it.
-- It says nothing of what the user did. `listed` in `internal/review`
-  shows a story he acted on wherever it belongs.
+  answer is kept. A story is written `unlisted`, and Today does not show
+  it, when every item came from a wire, no title names Ethereum, and the
+  texts name it at most once or less than half as often as the other
+  chain. On those briefs that is 190 of the 227. Of the 37 left, 15 came
+  from wires, a few of them plain Bitcoin news that names Ethereum in its
+  title or often.
+- Only wires, because the judge was wrong most where a source is
+  followed for Ethereum: proposals of Aave's governance, an edit of Sky's
+  Atlas, a chain of Agglayer.
+- One of the 190 was a story the user had queued, on tokenized stocks,
+  which names no Ethereum at all. The words cannot tell it from the rest.
+- A story once seen is never gone from every list. Any act on it, the
+  user's or the app's, takes `unlisted` away for good, after Undo too, and
+  the judge never sets it on a story that was shown or acted on before.
 - Nothing is thrown away. The story stays in the brief's file, and the
   run's log line counts them, `unlisted` beside `elsewhere`.
-- Sources needed nothing new. A source whose last stories were mostly
-  about other chains or scored lowest already becomes a wire, with the
-  numbers said in its row, see `Data.Age` in `internal/store/life.go`.
+- No source is marked on Sources for this. The five sources with the most
+  such stories gave 32 to 45 in a hundred, none over half, and all five
+  are wires already.
 
 It was wrong if the user misses Ethereum news that a report then shows
 as `unlisted`. The words are `ethereumWords` in `judge.go`.

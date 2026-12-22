@@ -460,6 +460,10 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 		// An act that sets research aside on Undo is logged even when
 		// its drafts were shown already, so Undo always reaches it.
 		changed = string(was) != string(now) || before.Aside != nil
+		if s, err := story(b, id); err == nil && changed {
+			// Undo takes back the act and leaves the story listed.
+			s.Unlisted = false
+		}
 		return nil
 	})
 	if err != nil || !changed {

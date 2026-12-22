@@ -485,17 +485,18 @@ func elsewhere() string {
 }
 
 // A story the judge finds is not about Ethereum is not proposed and
-// is not shown on Today, however high its score, as Tim asked on 13 and
-// 21 December 2026 of a protocol on Solana. The
+// a wire's is not shown on Today, however high its score, as Tim asked on
+// 13 and 21 December 2026 of a protocol on Solana. The
 // run says how many it found, and a story judged again as Ethereum's
 // comes back.
 func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
+	wired(t, st)
 	id := withItems(t, st, now,
 		item("a", "https://a.example/1", "Clients ship the fork", ""),
-		item("b", "https://b.example/2", "Lender opens on Solana", ""))
+		onWire(item("b", "https://b.example/2", "Lender opens on Solana", "")))
 	onEthereum := false
 	m := &model{
 		judge: func(user string) string {
@@ -582,39 +583,108 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 	}
 }
 
-// Of the stories the judge took out, Today still shows one that names
-// Ethereum in a title or more than once in its texts, since the judge
-// is wrong about some of them. A mention in passing shows none, and
-// neither does an everyday word a layer 2 is called by.
-func TestAStoryThatNamesEthereumIsStillListed(t *testing.T) {
+// Of the stories the judge took out, Today does not show one from wires
+// alone that hardly speaks of Ethereum. It still shows one that names
+// Ethereum in a title, or more than once and at least half as often as
+// the other chain, since the judge is wrong about some of them, and
+// every one on a source that is no wire. An everyday word a layer 2 is
+// called by names nothing.
+func TestAStoryThatSpeaksOfEthereumIsStillListed(t *testing.T) {
 	t.Parallel()
-	items := map[string]store.Item{
-		"title":    item("title", "https://a.example/1", "3 billion DOGE minted on Ethereum", ""),
-		"l2":       item("l2", "https://a.example/2", "Neon moves to Base", ""),
-		"twice":    item("twice", "https://a.example/3", "Panoptic pool drained", "The pool lost 68 ETH. The team paused its contracts on Unichain."),
-		"passing":  item("passing", "https://a.example/4", "Monad unlocks 170 million MON", "Aptos, Solana and Ethereum saw none this week."),
-		"aptos":    item("aptos", "https://a.example/5", "Aptos founder on Solana", "Scroll down for the base case, with optimism."),
-		"passing2": item("passing2", "https://a.example/6", "", "More on Monad, not on Ethereum."),
-		"linked": {ID: "linked", URL: "https://a.example/7", Text: "Big day", Linked: []store.Linked{
-			{URL: "https://d.example", Title: "Bridge on Arbitrum", Text: "Funds left the layer 2 at noon", Followed: true}}},
+	const wire, forum = 1, 2
+	told := func(source int64, title, text string) store.Item {
+		return store.Item{Source: source, Title: title, Text: text}
 	}
-	for _, c := range []struct {
-		items    []string
+	linked := told(wire, "", "Big day for Bitcoin")
+	linked.Linked = []store.Linked{{URL: "https://d.example", Title: "Bridge on Arbitrum", Text: "Bitcoin left the layer 2 at noon", Followed: true}}
+	for name, c := range map[string]struct {
+		chain    string
+		items    []store.Item
 		unlisted bool
 	}{
-		{[]string{"title"}, false},
-		{[]string{"l2"}, false},
-		{[]string{"twice"}, false},
-		{[]string{"linked"}, false},
-		{[]string{"passing"}, true},
-		{[]string{"aptos"}, true},
-		{[]string{"passing", "passing2"}, false},
-		{[]string{"aptos", "missing"}, true},
+		"Ethereum in a title":         {"Dogecoin", []store.Item{told(wire, "3 billion DOGE minted on Ethereum", "")}, false},
+		"a layer 2 in a title":        {"Neon", []store.Item{told(wire, "Neon moves to Base", "")}, false},
+		"half as often":               {"Bitcoin", []store.Item{told(wire, "Bitcoin, Bitcoin", "Bitcoin and Bitcoin. ETH on Ethereum")}, false},
+		"less than half as often":     {"Bitcoin", []store.Item{told(wire, "Bitcoin, Bitcoin", "Bitcoin, Bitcoin and Bitcoin. ETH on Ethereum")}, true},
+		"on a page it links to":       {"Bitcoin", []store.Item{linked}, false},
+		"in passing":                  {"Monad", []store.Item{told(wire, "Monad unlocks 170 million MON", "Ethereum saw none this week")}, true},
+		"in passing in two items":     {"Monad", []store.Item{told(wire, "Monad", "Not on Ethereum"), told(wire, "", "Ethereum saw none")}, false},
+		"everyday words":              {"Aptos", []store.Item{told(wire, "Aptos founder speaks", "Scroll down for the base case, with optimism")}, true},
+		"never named, on a forum":     {"Bitcoin", []store.Item{told(forum, "Bitcoin fees fall", "")}, false},
+		"a forum's item beside wires": {"Bitcoin", []store.Item{told(wire, "Bitcoin fees fall", ""), told(forum, "Bitcoin fees", "")}, false},
 	} {
-		if got := Unlisted(store.Story{Items: c.items}, items); got != c.unlisted {
-			t.Errorf("%v: unlisted %v, want %v", c.items, got, c.unlisted)
+		s := store.Story{Items: []string{"missing"}}
+		items := map[string]store.Item{}
+		for i, it := range c.items {
+			id := fmt.Sprint(i)
+			items[id] = it
+			s.Items = append(s.Items, id)
+		}
+		if got := Unlisted(c.chain, s, items, map[int64]bool{wire: true}); got != c.unlisted {
+			t.Errorf("%s: unlisted %v, want %v", name, got, c.unlisted)
 		}
 	}
+}
+
+// A story judged again, as when an item joins it, is never gone from
+// Today when it was there before: one that was Ethereum's until now, and
+// one Tim wrote a note on.
+func TestAStoryOnceShownIsNeverGoneFromToday(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	wired(t, st)
+	id := withItems(t, st, now,
+		onWire(item("shown", "https://b.example/1", "Lender opens on Solana", "")),
+		onWire(item("noted", "https://b.example/2", "Exchange closes on Solana", "")),
+		onWire(item("new", "https://b.example/3", "Wallet comes to Solana", "")))
+	e := &Editor{Store: st, Model: (&model{judge: func(string) string { return elsewhere() }}).ask}
+	if err := e.group(context.Background(), id, &Result{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			switch b.Stories[i].Items[0] {
+			case "shown":
+				b.Stories[i].Judged = "judged before another item joined"
+			case "noted":
+				b.Stories[i].Note = "Is this ours?"
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	for _, s := range b.Stories {
+		if want := s.Items[0] == "new"; !s.Elsewhere || s.Unlisted != want {
+			t.Errorf("%s: elsewhere %v, unlisted %v, want true and %v", s.Headline, s.Elsewhere, s.Unlisted, want)
+		}
+	}
+	if len(b.Stories) != 3 || r.Unlisted != 1 {
+		t.Errorf("%d stories, %d counted as unlisted, want 3 and 1", len(b.Stories), r.Unlisted)
+	}
+}
+
+// wired gives st one source, a wire, whose items onWire marks.
+func wired(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := st.Update(func(d *store.Data) error {
+		d.Sources = []*store.Source{{ID: 1, Kind: store.KindFeed, Address: "https://wire.example/feed", State: store.Wire}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// onWire is it as wired's source gave it.
+func onWire(it store.Item) store.Item {
+	it.Source = 1
+	return it
 }
 
 // runTaking runs e as a collection does, takes the story headed Picked

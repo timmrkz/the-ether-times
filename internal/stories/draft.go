@@ -119,7 +119,7 @@ var headlineRule = fmt.Sprintf("three to %d words that say who did what, in word
 func draftFormat(words int) string {
 	least, most := Band(words)
 	return fmt.Sprintf("You write one story of today's brief: a headline and a blurb, in the drafts the message asks for, one from each angle it lists, in that order.\n"+
-		"Each draft opens on what its angle puts first. Two drafts never share a sentence, an opening or a run of more than three words, but for names. "+
+		"Each draft opens on what its angle puts first. Two drafts never share a sentence, an opening or a run of more than three words, but for names and a data story's first sentence. "+
 		coreFormat+
 		"Where the items have too few facts for that, a draft tells one another draft has in its own words, never one made up.\n\n"+
 		"The reader is curious and sharp but does not follow Ethereum every day. The brief explains the world to them in plain words. "+
@@ -361,6 +361,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// stories or the drafts before, see coreRule.
 	var from strings.Builder
 	var findings []string
+	told := false
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
 		blurbsRead = yield{text: blurbs, lines: true}
@@ -381,6 +382,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(text)
 		from.WriteString(text + "\n" + s.Note)
 		if DataStory(s, items) {
+			told = true
 			user.WriteString(numbersRule)
 			angles = forNumbers(angles)
 			findings = findingsOf(s, items)
@@ -391,7 +393,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))
-		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, numbersRead...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -449,7 +451,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n"
 	user.WriteString(last)
-	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String())}
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, numbersRead...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String()), told: told}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -1057,8 +1059,8 @@ const draftAsks = 4
 
 // echoing says whether d echoes a draft of round, see echoed, and adds
 // the phrase they share to echo, at most echoNamed of them.
-func echoing(d store.Draft, round []store.Draft, echo *[]string) bool {
-	yes, phrase := echoed(d, round)
+func echoing(d store.Draft, round []store.Draft, told bool, echo *[]string) bool {
+	yes, phrase := echoed(d, round, told)
 	if yes && phrase != "" && len(*echo) < echoNamed && !slices.Contains(*echo, phrase) {
 		*echo = append(*echo, phrase)
 	}
@@ -1168,7 +1170,7 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 			case copied(d, drafts) || copied(d, before):
 				copies = append(copies, d)
 				r.Copies++
-			case echoing(d, drafts, &echo):
+			case echoing(d, drafts, a.told, &echo):
 				echoes = append(echoes, d)
 				r.Echoes++
 			default:

@@ -399,11 +399,13 @@ type Story struct {
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
-	// Unlisted is such a story whose items hardly name Ethereum, if at
-	// all: Today does not show it, as Tim asked on 21 December 2026,
-	// unless he acted on it. It stays in the brief's file and in the
-	// log's counts. The judge writes it with Elsewhere, see
-	// stories.Unlisted.
+	// Unlisted is such a story from wires alone whose items hardly speak
+	// of Ethereum: Today does not show it, as Tim asked on 21 December
+	// 2026, unless it was acted on. It stays in the brief's file and in
+	// the log's counts. The judge writes it with Elsewhere, see
+	// stories.Unlisted, and any act on the story, Tim's or the app's,
+	// takes it away for good, so a story he had is never gone from every
+	// list.
 	Unlisted bool `json:"unlisted,omitempty"`
 	// Aside is a story of one item grouping found is not about crypto at
 	// all, by its words, its meaning and its source, as Tim asked on 16

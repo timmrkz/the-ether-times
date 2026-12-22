@@ -1,9 +1,12 @@
 package data
 
 import (
+	"context"
 	"math"
+	"slices"
 	"testing"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -234,6 +237,44 @@ func TestAWeekIsHeldToTheBarOfTheRequest(t *testing.T) {
 		_, mv, err := st.chart(place, points, now, now)
 		if err != nil || (mv != nil) != want {
 			t.Errorf("a chart up 30 %% in a week with a bar of %v brings a move: %v, want %v, %v", bar, mv != nil, want, err)
+		}
+	}
+}
+
+// The bars of a request reach what a walk brings, a share of a list and
+// the week of a chart alike: a bar under the move lets it through, and
+// one over it keeps it out.
+func TestTheBarsOfARequestReachTheWalk(t *testing.T) {
+	a := serve(t)
+	for _, c := range []struct {
+		site  site
+		place store.Place
+		bars  store.Bars
+		want  []string
+	}{
+		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.06}, []string{
+			"AMM's share of the top 7 in DEX volume on Ethereum shrinks to 9 %",
+			"Prop AMM's share of the top 7 in DEX volume on Ethereum grows to 16 %"}},
+		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.065}, []string{
+			"AMM's share of the top 7 in DEX volume on Ethereum shrinks to 9 %"}},
+		{llama, store.Place{Kind: "dexs-kinds"}, store.Bars{store.MeasureShare: 0.07}, nil},
+		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.55}, []string{
+			"Weekly fees paid for data on EigenDA down 60 % in a week"}},
+		{growthepie, store.Place{Kind: "da_fees_paid", Subject: "da_eigenda", Name: "EigenDA"}, store.Bars{store.MeasureWeek: 0.65}, nil},
+	} {
+		res, err := a.reader(1).Read(context.Background(), sources.Request{
+			Source: store.Source{Kind: store.KindData, Address: c.site.Address}, Since: since, Briefs: 30, Bars: c.bars,
+			Map: &store.Map{Mapped: 30, Version: c.site.version, Places: []store.Place{c.place}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range res.Items {
+			got = append(got, it.Title)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("with the bars %v the walk of %s brings %q, want %q", c.bars, c.place.Kind, got, c.want)
 		}
 	}
 }

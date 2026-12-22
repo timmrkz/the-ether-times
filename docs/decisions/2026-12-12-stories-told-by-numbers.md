@@ -793,6 +793,10 @@ fell and grew.
   wrote of Goliath AMM that all the drafts should lead with it being a
   prop AMM, and explain what that is. Of 71 drafts of ten data stories on
   the briefs of 16 to 21 December, 7 said it.
+- Drafts of one round may not echo each other, and these all open on the
+  same words. So `echoed` compares the blurbs of a data story from their
+  first number on, and `draftFormat` lets drafts share that sentence.
+  Otherwise a draft would be left out and the model asked again for it.
 - It is a line of `numbersRule`, and nothing is checked after. A draft
   that leaves it out is kept and never asked for again, as the user
   decided for drafting on 20 December.

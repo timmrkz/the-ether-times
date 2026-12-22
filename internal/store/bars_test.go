@@ -10,9 +10,11 @@ import (
 )
 
 // How far a finding must have moved comes from what Tim took in and
-// passed over: the smallest move a brief ran, or anything larger than
-// all he passed over when none ran. Fewer than ten say nothing yet, and
-// neither does a brief that did not go out or one from before.
+// passed over: the smallest move a brief ever ran, or anything larger than
+// all he passed over since when none did. Fewer than ten say nothing yet,
+// and neither does a brief that did not go out. What he took in never
+// ages out, or the bar would climb from pick to pick, and what he passed
+// over does.
 func TestBarsAreWhatTimTookInAndPassedOver(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -64,7 +66,7 @@ func TestBarsAreWhatTimTookInAndPassedOver(t *testing.T) {
 		}
 	}
 
-	brief(MeasureWeek, true, []float64{0.02}, 0)
+	brief(MeasureShare, true, []float64{0.02})
 	since := at.Add(-time.Hour)
 	brief(MeasureWeek, true, []float64{0.02, 0.05, 0.14, 0.30, 0.08}, 2, 3)
 	brief(MeasureShare, true, []float64{0.05, 0.06, 0.22, 0.07, 0.08})
@@ -90,10 +92,15 @@ func TestBarsAreWhatTimTookInAndPassedOver(t *testing.T) {
 		t.Error("a week's move is held to its bar here, which only its reader can")
 	}
 
-	// A share he takes in is the bar from then on.
+	check("the briefs that showed them long ago", at, map[string]string{MeasureWeek: "0.1400"})
+
+	// A share he takes in is the bar from then on, and his next smaller
+	// week too.
 	brief(MeasureShare, true, []float64{0.23}, 0)
-	check("a share taken in", since, map[string]string{MeasureWeek: "0.1400", MeasureShare: "0.2300"})
-	check("all of it long ago", at, map[string]string{})
+	brief(MeasureWeek, true, []float64{0.12, 0.40}, 0, 1)
+	want := map[string]string{MeasureWeek: "0.1200", MeasureShare: "0.2300"}
+	check("a share and a smaller week taken in", since, want)
+	check("all of it long ago", at, want)
 }
 
 // A finding of a build before 22 December 2026 says only in its words

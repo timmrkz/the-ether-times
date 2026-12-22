@@ -20,34 +20,41 @@ const (
 // before it. A measure it does not hold has no bar.
 type Bars map[string]float64
 
-// barFrom is how many findings of a measure Tim has to have seen before
-// they give a bar. He took in one of five moves of a week from 10 to 21
-// December 2026, so nine misses in a row can still be chance.
+// barFrom is how many findings of a measure have to have been offered
+// before they give a bar. Of the week's moves offered in the briefs of 10
+// to 21 December 2026 one in ten ran, so ten in a row passed over can
+// still be chance. A bar worked out from those is a small loss: it goes
+// once the briefs that offered them are older than Bars' since.
 const barFrom = 10
 
-// Bars is what the findings of the briefs that went out since since say
-// about the moves Tim takes: the smallest that ran in a brief, or where
-// none ran, anything larger than all he passed over. No number is fixed.
-// He passed over every share of a top he was shown until 21 December
-// 2026, 17 of them, and no week's move he took in was under 14 %.
+// Bars is what the findings of the briefs that went out say about the
+// moves Tim takes: the smallest that ever ran in a brief, or where none
+// ever did, anything larger than all he passed over since since. No
+// number is fixed. He passed over every share of a top he was shown until
+// 21 December 2026, 17 of them, and no week's move he took in was under
+// 14 %.
 //
-// The findings a bar keeps away are not offered, so nothing is learned
-// from them. Once the briefs that showed them are older than since, there
-// is no bar, a few are offered again, and he can take one.
+// What he took in never grows old. The findings under a bar are not
+// offered, so were his smallest pick to age out, the next smallest would
+// be the bar, and so on up, until moves he took no longer came. What he
+// passed over does: once the briefs that offered it are older than since,
+// a kind he never took has no bar, a few are offered again, and he can
+// take one.
 func (s *Store) Bars(since time.Time) (Bars, error) {
 	type finding struct {
 		measure string
 		moved   float64
+		recent  bool
 	}
 	offered := map[string]finding{}
 	ran := map[string]bool{}
-	err := s.briefsSince(since, func(x *briefIndex) {
-		if !x.out || !x.to.After(since) {
+	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
+		if !x.out {
 			return
 		}
 		for _, it := range x.items {
 			if it.measure != "" {
-				offered[it.id] = finding{it.measure, it.moved}
+				offered[it.id] = finding{it.measure, it.moved, x.to.After(since)}
 			}
 		}
 		for _, story := range x.sent {
@@ -56,24 +63,34 @@ func (s *Store) Bars(since time.Time) (Bars, error) {
 			}
 		}
 	})
-	seen := map[string]int{}
-	least, most := map[string]float64{}, map[string]float64{}
+	type tally struct {
+		all, recent int
+		took        bool
+		least, most float64
+	}
+	seen := map[string]*tally{}
 	for id, f := range offered {
-		seen[f.measure]++
-		most[f.measure] = max(most[f.measure], f.moved)
-		if l, ok := least[f.measure]; ran[id] && (!ok || f.moved < l) {
-			least[f.measure] = f.moved
+		t := seen[f.measure]
+		if t == nil {
+			t = &tally{}
+			seen[f.measure] = t
+		}
+		t.all++
+		if f.recent {
+			t.recent++
+			t.most = max(t.most, f.moved)
+		}
+		if ran[id] && (!t.took || f.moved < t.least) {
+			t.took, t.least = true, f.moved
 		}
 	}
 	bars := Bars{}
-	for measure, n := range seen {
-		if n < barFrom {
-			continue
-		}
-		if l, ok := least[measure]; ok {
-			bars[measure] = l
-		} else {
-			bars[measure] = math.Nextafter(most[measure], math.Inf(1))
+	for measure, t := range seen {
+		switch {
+		case t.took && t.all >= barFrom:
+			bars[measure] = t.least
+		case !t.took && t.recent >= barFrom:
+			bars[measure] = math.Nextafter(t.most, math.Inf(1))
 		}
 	}
 	return bars, err
@@ -94,7 +111,8 @@ var weekMoved = regexp.MustCompile(` (?:up|down) (\d+) % in a week\b`)
 // move is what a finding moved in and how far, Measure and Moved. A
 // finding written before 22 December 2026 has neither. Its title says a
 // week's move, and how strongly a share stands out is half and five times
-// what it moved, see RuleShare in internal/sources/data.
+// what it moved, see RuleShare in internal/sources/data. What Tim took in
+// before that day is read by it as long as its brief is kept.
 func (it Item) move() (string, float64) {
 	if it.Measure != "" || it.Kind != "finding" {
 		return it.Measure, it.Moved
