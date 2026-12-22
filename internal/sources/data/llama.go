@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -78,8 +79,9 @@ var llama = site{
 	// Ethereum, 21 December 2026, which the kept list of every protocol
 	// did not hold before.
 	version: 3,
-	// The largest protocols, see llamaLargest, each from its own chart.
-	core: &core{chart: keep{most: sources.MaxAnswer, cut: llamaChartCut}},
+	// The largest protocols, see llamaLargest, each from its own chart. A
+	// chart kept longer than lag holds nothing fresh to tell.
+	core: &core{chart: keep{most: sources.MaxAnswer, cut: llamaChartCut, serves: lag * 24 * time.Hour}},
 	kept: map[string]keep{
 		llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut},
 		llamaChains: {most: llamaChainsMost, cut: llamaChainsCut},

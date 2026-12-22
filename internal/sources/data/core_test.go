@@ -570,38 +570,42 @@ func BenchmarkReadTheCore(b *testing.B) {
 	}
 }
 
-// serveLlama is serve with DefiLlama's chart of every protocol moving a
-// little from week to week for two years, the same each time, around $1
-// million a day, and ending there, but for the fees of Curve, which end
+// llamaChart is a chart of DefiLlama's of two years to the day the others
+// were recorded: around $1 million a day, moving a little from week to
+// week, the same each time, and last million a day in its last eight days.
+func llamaChart(t testing.TB, last float64) string {
+	t.Helper()
+	rnd := rand.New(rand.NewPCG(0, 1))
+	rows, level := [][2]float64{}, 0.0
+	for i := range 800 {
+		if i%7 == 0 {
+			level = 0.3 * (rnd.Float64()*2 - 1)
+		}
+		v := 1e6 * math.Exp(level)
+		if i >= 792 {
+			v = 1e6 * last
+		}
+		rows = append(rows, [2]float64{float64(day(recordedAt).AddDate(0, 0, i-799).Unix()), v})
+	}
+	b, err := json.Marshal(map[string]any{"totalDataChart": rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// serveLlama is serve with a chart that ends where it began, llamaChart,
+// for every protocol of DefiLlama, but for the fees of Curve, which end
 // at $3 million a day, and of Maple, at $1.3 million.
 func serveLlama(t testing.TB) *apis {
 	t.Helper()
-	chart := func(last float64) string {
-		rnd := rand.New(rand.NewPCG(0, 1))
-		rows, level := [][2]float64{}, 0.0
-		for i := range 800 {
-			if i%7 == 0 {
-				level = 0.3 * (rnd.Float64()*2 - 1)
-			}
-			v := 1e6 * math.Exp(level)
-			if i >= 792 {
-				v = 1e6 * last
-			}
-			rows = append(rows, [2]float64{float64(day(recordedAt).AddDate(0, 0, i-799).Unix()), v})
-		}
-		b, err := json.Marshal(map[string]any{"totalDataChart": rows})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	held, up, little := chart(1), chart(3), chart(1.3)
+	held, up, little := llamaChart(t, 1), llamaChart(t, 3), llamaChart(t, 1.3)
 	a := serve(t)
 	a.instead = func(address string) (int, string, bool) {
-		switch {
-		case address == protocolAddress("fees", "curve-dex"):
+		switch address {
+		case protocolAddress("fees", "curve-dex"):
 			return 0, up, true
-		case address == protocolAddress("fees", "maple"):
+		case protocolAddress("fees", "maple"):
 			return 0, little, true
 		}
 		return 0, held, strings.HasPrefix(address, "https://api.llama.fi/summary/")
@@ -758,7 +762,8 @@ func TestTheWalkGoesOnBesideDefiLlamasCore(t *testing.T) {
 
 // Each chart of DefiLlama's core is asked about once a day, however often
 // the user collects, and still told from what the map keeps of it. A day
-// later all are asked again, and one that is down serves as it was kept.
+// later all are asked again, and one that is down serves as it was kept
+// for as long as something in it can be fresh.
 // The chart of a protocol that left the core is kept no more.
 func TestTheChartsOfTheCoreAreReadAboutOnceADay(t *testing.T) {
 	t.Parallel()
@@ -797,14 +802,64 @@ func TestTheChartsOfTheCoreAreReadAboutOnceADay(t *testing.T) {
 	if _, ok := res.Map.Kept[left]; ok {
 		t.Error("the chart of a protocol that left the core is still kept")
 	}
+	// A chart that holds nothing is not kept over the one before.
+	status, body := 0, `{"totalDataChart":[]}`
 	a.instead = func(address string) (int, string, bool) {
 		if address == protocolAddress("fees", "curve-dex") {
-			return http.StatusBadGateway, "", true
+			return status, body, true
 		}
 		return inner(address)
 	}
 	if res, n = collect(recordedAt.Add(keptFor), res.Map); n != 2*llamaCoreSize || !titled(res, curveUp) {
 		t.Errorf("a day later %d charts were asked, telling %+v", n, res.Items)
+	}
+	failed := func(res sources.Result) (out []string) {
+		for _, p := range res.Map.Places {
+			if p.Failed != "" {
+				out = append(out, p.Key())
+			}
+		}
+		return out
+	}
+	status = http.StatusBadGateway
+	if res, _ = collect(recordedAt.AddDate(0, 0, lag), res.Map); !titled(res, curveUp) || len(failed(res)) != 0 {
+		t.Errorf("down for %d days, Curve's chart is not read as kept: %v failed", lag, failed(res))
+	}
+	// Then nothing in it is fresh, and Places says it cannot be read.
+	if res, _ = collect(recordedAt.AddDate(0, 0, lag+1), res.Map); !slices.Equal(failed(res), []string{"protocol-fees/curve-dex"}) {
+		t.Errorf("down for longer, %v say they failed, want Curve's fees", failed(res))
+	}
+}
+
+// What stands out most in DefiLlama's core is taken first, whatever its
+// place on the map, since a collection takes only a few: Aave's fees at
+// a record before Curve's, which pass a milestone and are listed first.
+func TestTheStrongestOfDefiLlamasCoreComesFirst(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	inner, record := a.instead, llamaChart(t, 1.5)
+	a.instead = func(address string) (int, string, bool) {
+		if address == protocolAddress("fees", "aave-v3") {
+			return 0, record, true
+		}
+		return inner(address)
+	}
+	res, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	place := func(key string) int {
+		return slices.IndexFunc(res.Map.Places, func(p store.Place) bool { return p.Key() == key })
+	}
+	told := func(key string) int {
+		return slices.IndexFunc(res.Items, func(it store.Item) bool { return it.Place == key })
+	}
+	const curve, aave = "protocol-fees/curve-dex", "protocol-fees/aave-v3"
+	if place(curve) > place(aave) {
+		t.Fatal("Curve is no longer listed before Aave, so the order proves nothing")
+	}
+	if c, v := told(curve), told(aave); v < 0 || c < v || res.Items[v].Stands <= res.Items[c].Stands {
+		t.Errorf("Aave is told at %d and Curve at %d: %+v", v, c, res.Items)
 	}
 }
 
@@ -855,4 +910,15 @@ func TestTogetherRunsSoManyAtATime(t *testing.T) {
 			end <- struct{}{}
 		}
 	})
+}
+
+// A site whose core is read from charts and that keeps no other answer
+// keeps those charts.
+func TestASiteThatKeepsNothingElseKeepsItsCore(t *testing.T) {
+	st := llama
+	st.kept = nil
+	st = st.keeping(&store.Map{Places: []store.Place{{Kind: "protocol-fees", Subject: "aave-v3", Name: "Aave V3", Core: true}}})
+	if _, ok := st.kept[protocolAddress("fees", "aave-v3")]; !ok || len(st.kept) != 1 {
+		t.Errorf("it keeps %d answers", len(st.kept))
+	}
 }

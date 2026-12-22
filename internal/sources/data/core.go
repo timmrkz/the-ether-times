@@ -84,7 +84,9 @@ func (st site) coreCharts(m store.Map) []int {
 // more, like the chart of a place that left the core.
 func (st site) keeping(m *store.Map) site {
 	if charts := st.coreCharts(*m); len(charts) > 0 {
-		st.kept = maps.Clone(st.kept)
+		kept := map[string]keep{}
+		maps.Copy(kept, st.kept)
+		st.kept = kept
 		for _, i := range charts {
 			p := m.Places[i]
 			st.kept[st.kinds[p.Kind].address(p.Subject)] = st.core.chart

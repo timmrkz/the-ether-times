@@ -193,8 +193,8 @@ type site struct {
 	// followed is the places the user follows, by their key: each walk
 	// visits them, beside the places it draws.
 	followed []string
-	// core is how the places that matter most are read at every
-	// collection, from one answer, nil for a site that has none.
+	// core is how the places that matter most are told from at every
+	// collection, nil for a site that has none.
 	core *core
 	// kept is the answers of the site that change little in a day and
 	// are large, by their address, read about once a day and kept on the
@@ -694,8 +694,8 @@ func (ix index) fetch(fetch func(address string) ([]byte, error)) (listed, error
 // get is st's answer at address, read at now. An answer st keeps, see
 // site.kept, is read past sources.MaxAnswer and cut to what the reader
 // reads, kept on m, and read again only once it is keptFor old. One
-// that cannot be read again is the one kept, however old, while there
-// is one. mu holds what m keeps, since two answers can be asked at once.
+// that cannot be read again is the one kept, while there is one and it
+// is not older than it serves, see keep. mu holds what m keeps, since two answers can be asked at once.
 // asked counts it when it asks the site.
 func (st site) get(ctx context.Context, client *http.Client, asked *calls, m *store.Map, mu *sync.Mutex, now time.Time, address string) ([]byte, error) {
 	k, ok := st.kept[address]
@@ -724,7 +724,7 @@ func (st site) get(ctx context.Context, client *http.Client, asked *calls, m *st
 			return body, nil
 		}
 	}
-	if have && ctx.Err() == nil {
+	if have && ctx.Err() == nil && (k.serves == 0 || now.Sub(old.At) <= k.serves) {
 		return old.Body, nil
 	}
 	return nil, err
@@ -775,10 +775,12 @@ const keptFor = 20 * time.Hour
 
 // A keep is how a site keeps an answer it asks for seldom: the most of
 // it read, and cut, what the reader keeps of it, a smaller document the
-// same parser reads.
+// same parser reads. serves is how long one kept is read while the site
+// cannot be, 0 for however long: past it the failure is said instead.
 type keep struct {
-	most int64
-	cut  func(doc []byte) ([]byte, error)
+	most   int64
+	cut    func(doc []byte) ([]byte, error)
+	serves time.Duration
 }
 
 // visit reads the place p and gives what stands out in it: in a chart

@@ -175,10 +175,17 @@ in 70 seconds.
   each is kept on the map for 20 hours, as `site.kept` keeps DefiLlama's
   list of every protocol. Every Collect tells from what is kept, so what
   did not fit in one Collect's 3 findings has its turn at the next. One
-  that is down serves as it was kept.
+  that is down serves as it was kept for 3 days. Then nothing in it is
+  fresh, and Places says it cannot be read.
 - The bar and the turns are those above.
 
 Replayed over 11 to 20 December, 3 Collects a day and 3 different draws,
 the protocols' strong findings go from 7, 13 and 14 to 23, 25 and 28, and
 all their findings from 28 or 29 to between 35 and 40. The map grows from
 0.2 to 1.1 MB.
+
+One day that moves the whole market moves many of the 40. From 4 to 10
+December, when ETH fell and trading surged, they hold 29 strong findings
+of 18 protocols, five of them of Curve. At most 3 come a Collect, so they
+would have filled a few days with one event. It would be wrong if the
+user met such a week as a list of the same story.
