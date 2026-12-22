@@ -8,11 +8,12 @@
 // for good in Chrome 159, and a walk waiting on the email waits forever,
 // issue 428. The headless shell CI walks in and WebKit, which the app
 // runs in on a Mac, keep the frame in the page's process and show the
-// second page, so every Chromium is told to.
+// second page, so every Chromium is told to. By this switch and not by
+// --disable-features, which would take the place of Playwright's own.
 import { chromium, webkit } from "playwright";
 
 export function launch() {
   const executablePath = process.env.WALKEXECUTABLE || undefined;
   if (process.env.WALKBROWSER === "webkit") return webkit.launch({ executablePath });
-  return chromium.launch({ executablePath, args: ["--disable-features=IsolateSandboxedIframes"] });
+  return chromium.launch({ executablePath, args: ["--disable-site-isolation-trials"] });
 }

@@ -60,7 +60,7 @@ func failedLine(when time.Time, runURL, commit string, jobs []job, since string)
 		said = append(said, "failed "+strings.Join(failed, ", "))
 	}
 	if len(late) > 0 {
-		said = append(said, "ran out of time in "+strings.Join(late, ", "))
+		said = append(said, "was cut off, out of time or its runner lost, in "+strings.Join(late, ", "))
 	}
 	if len(unrun) > 0 {
 		last := "and it never passed on main yet"

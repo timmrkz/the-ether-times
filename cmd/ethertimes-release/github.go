@@ -93,8 +93,9 @@ type job struct {
 	// unrun is a job GitHub cancelled because no runner took it, which
 	// ran no step: the arm64 Macs, some nights.
 	unrun bool
-	// late is a job GitHub ended at its time limit, timeout-minutes,
-	// which it calls cancelled too, with the steps it ran.
+	// late is a job cut off while it ran, by its time limit,
+	// timeout-minutes, or with its runner, which GitHub calls cancelled
+	// too, with the steps it ran.
 	late bool
 }
 
@@ -712,7 +713,7 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 		// gives up after about 15 minutes and calls it cancelled.
 		case *j.Conclusion == "cancelled" && (j.RunnerID == nil || *j.RunnerID == 0) && len(j.Steps) == 0:
 			failed = append(failed, job{name: j.Name, url: j.URL, unrun: true})
-		// It ran, and its time limit ended it. A run somebody stopped
+		// It ran and was cut off, mostly by its time limit. A run somebody stopped
 		// reaches neither failed nor again, see tell in the nightly
 		// workflows and again.yml.
 		case *j.Conclusion == "cancelled" || *j.Conclusion == "timed_out":

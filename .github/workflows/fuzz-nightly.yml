@@ -63,10 +63,11 @@ jobs:
           key: fuzz-v3-${{ runner.os }}-${{ github.sha }}
           restore-keys: fuzz-v3-${{ runner.os }}-
           node: node
-      # 600 histories of 400 steps, about a minute on one core while the
-      # others fuzz the rest.
+      # A limit of its own under the job's, so a fuzzing that hangs fails
+      # this step and the steps after it still keep what the night found.
       - name: Fuzz
         id: fuzz
+        timeout-minutes: 8
         run: make fuzz FUZZMINUTES=6
       # Go writes an input that crashed into the target's testdata/fuzz/,
       # where git sees it as new.

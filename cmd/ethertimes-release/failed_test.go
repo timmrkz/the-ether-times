@@ -138,7 +138,7 @@ func TestAJobOutOfTimeIsToldByItsName(t *testing.T) {
 	if err := failed(gh, "Nightly fuzzing", "https://github.com/o/r/actions/runs/5", "c", true, 1, night, &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
-	if want := "commit c: ran out of time in [`linux`](https://j/l), and no runner took [`macos`](https://j/m), so it has not passed on main since commit 0123456\n"; len(gh.did) != 1 || !strings.Contains(gh.did[0], want) {
+	if want := "commit c: was cut off, out of time or its runner lost, in [`linux`](https://j/l), and no runner took [`macos`](https://j/m), so it has not passed on main since commit 0123456\n"; len(gh.did) != 1 || !strings.Contains(gh.did[0], want) {
 		t.Errorf("GitHub was told %q, want an issue that holds\n%s", gh.did, want)
 	}
 }

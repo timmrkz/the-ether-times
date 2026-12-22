@@ -184,6 +184,8 @@ first build of a few minutes, llama-server included, and the app running
 Homebrew. A build here is signed ad hoc, as make signs it today, so macOS
 may ask again for the microphone after one. Signing it with the
 Developer ID in the keychain is the next change, in the builder alone.
+Dropped since: on 22 December 2026 the user chose to leave these builds
+signed ad hoc, since a build made here is there for speed (#19).
 
 It would show it was wrong if a build here took much longer than 60 s
 after the first, or if the copy of the code drifted from what GitHub
