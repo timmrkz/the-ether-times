@@ -98,7 +98,9 @@ type Run struct {
 	Told func(Turn)
 	// Numbers is what the dashboard's own API says behind a finding,
 	// data.Breakdown in the app: which apps of a chain took its fees and
-	// trades, or what a protocol is. A data story reads it as its first
+	// trades, what a protocol is, or the hours of a spike of the base
+	// fee beside ETH's price, the DEXs' trading and what burned the
+	// most. A data story reads it as its first
 	// page, see state.numbers. nil, or false, reads none.
 	Numbers func(ctx context.Context, finding store.Item) (store.Linked, bool)
 }

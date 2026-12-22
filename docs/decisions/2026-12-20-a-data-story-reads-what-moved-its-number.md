@@ -99,3 +99,26 @@ Design 4.
 - A breakdown for the kinds of DefiLlama's lists, like the protocols of
   one kind of DEX, uses the same function, and is the next likely
   change.
+
+## Later: the hours of a spike of the base fee
+
+- On 21 December 2026 the user asked that the app link a spike of the
+  base fee to what happened in its hours by itself: ETH's price, the
+  trading on the DEXs, what burned the most. The spike of 4 December
+  2026 is the case: 192 gwei in the hour from 23:00 UTC, against 0.12
+  in the usual hour, the hour after ETH's largest fall of the day on
+  Coinbase, -6.3 %, while the DEXs traded 2.47 times their usual day.
+- `Breakdown` gives a finding of the base fee of ultrasound.money that
+  page, `spikeBreakdown` in `spike.go`: the hours of its day over 10
+  times the median hour of the 30 days, from the site's hourly
+  averages, ETH's move on Coinbase in each and its largest of the day,
+  the day's DEX volume on Ethereum against the median of the 30 before
+  on DefiLlama, and what burned the most in the last 7 or 30 days, the
+  span whose blocks that burned the most hold the day, with those
+  blocks. It reads four answers at once, about 1 MB, 0.3 MB as they
+  come compressed, only for research of a base fee story, 11 in two years.
+- It says what happened when, side by side, and never why. A contract
+  ultrasound.money does not name is given by its address, for research,
+  and later the trace to its project, to look up.
+- A spike older than the 30 days of hours has no page, and research
+  goes on without it.

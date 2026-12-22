@@ -60,6 +60,10 @@ var recorded = map[string]string{
 	// ETH's supply of every day since the burn began, recorded on 21
 	// December 2026 at 12:56 UTC and cut to the fields the reader reads.
 	ultrasoundSupply: "ultrasound-supply.json",
+	// The burners of the last 7 and 30 days and the blocks that burned
+	// the most in each, recorded on 21 December 2026 at 13:58 UTC and
+	// cut to the fields the reader reads.
+	ultrasoundGrouped: "ultrasound-grouped.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",

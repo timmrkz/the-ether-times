@@ -76,6 +76,8 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.L
 			return store.Linked{}, false
 		}
 		return chainBreakdown(fetch, chain)
+	case host == "ultrasound.money" && kind == "base_fee":
+		return spikeBreakdown(fetch, it.At)
 	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
 		if !slug.MatchString(subject) {
 			return store.Linked{}, false
