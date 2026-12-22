@@ -15,7 +15,7 @@
 //   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
-import type { TagRow } from "../src/lib/api";
+import type { SearchesPage, SearchRow, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -484,6 +484,34 @@ const stubSuggested: TagRow[] = [
   { id: 0, name: "Austin Griffith", x: "austingriffith", farcaster: "", handle: "austingriffith", link: "https://x.com/austingriffith", tagged: null, free: true, from: "A wallet adds passkeys for new accounts", met: "Posted" },
   { id: 0, name: "Lido", x: "LidoFinance", farcaster: "", handle: "LidoFinance", link: "https://x.com/LidoFinance", tagged: null, free: true, from: "DAO votes to hold part of its treasury in stablecoins", met: "Named" },
 ];
+// The searches of Find sources, see searches.go, in the order Go sends
+// them: what the next run asks, those asked, the newest first, those
+// waiting, then the paused.
+const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
+  key, words, way, from, next: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, ...r,
+});
+const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOString();
+const searchRows: SearchRow[] = [
+  searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
+  searchRow("s1", "where the first proposal for shorter slots was written", "story", "Research post weighs shorter slots against validator load", { next: true }),
+  searchRow("l1", "sites like ethresear.ch", "like", "ethresear.ch", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
+  searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { asked: askedAt(0), pages: 10, found: 3, added: 2 }),
+  searchRow("g1", "how much did the bridge lose", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 4, found: 1 }),
+  searchRow("h1", "official blog of Gattaca", "home", "Gattaca", { asked: askedAt(3), failed: "Exa answered 500, and it was not asked again" }),
+  searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { asked: askedAt(5), pages: 8 }),
+  searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums"),
+  searchRow("l2", "sites like cointelegraph.com", "like", "cointelegraph.com", { asked: askedAt(9), pages: 10, paused: true }),
+];
+const searchGone = new Set<string>();
+function stubSearches(): SearchesPage {
+  const group = (r: SearchRow) => (r.paused ? 3 : r.next ? 0 : r.asked ? 1 : 2);
+  const searches = searchRows.filter((r) => !searchGone.has(r.key)).map((r) => ({ ...r })).sort((a, b) => group(a) - group(b));
+  return {
+    searches, all: searches.length, added: searches.filter((r) => r.added).length, paused: searches.filter((r) => r.paused).length,
+    excluded: [{ site: "x.com", left: 2 }, { site: "cointelegraph.com", left: 0 }],
+  };
+}
+
 // The token of a tag kept, as tags.go reads it, so the drafts and the
 // email of the preview tag as the app does.
 const stubTagged = (text: string, shown: { n: number; tags?: { story: string; handle: string }[]; story?: string }) =>
@@ -1321,8 +1349,40 @@ const Answers = {
       case "OpenReadPage":
         (window as any).__openedReadPage = [args[0], args[1]];
         return null;
+      // Every list of Searches with rows of every kind, one of them
+      // failed, and one waiting for a run with room.
+      case "Searches":
+        return stubSearches();
+      case "PauseSearch": {
+        const r = searchRows.find((r) => r.key === args[0]);
+        if (r) r.paused = Boolean(args[1]);
+        return null;
+      }
+      case "RemoveSearch":
+        searchGone.add(String(args[0]));
+        return null;
+      case "PutBackSearch":
+        searchGone.delete(String(args[0]));
+        return null;
       case "Tags":
         return { tags: stubTags.map((t) => ({ ...t })), suggested: stubSuggested.filter((r) => !stubTags.concat(stubNever).some((t) => t.link === r.link)).map((t) => ({ ...t })) };
+      // A paste of profile links, as AddTags in tags.go adds it.
+      case "AddTags": {
+        const parts = String(args[0]).split(/[\s,;]+/).filter(Boolean);
+        const out = { added: 0, ids: [] as number[], back: [] as number[], there: 0, left: [] as string[], why: [] as string[] };
+        for (const p of parts.length > 1 ? parts : [args[0]]) {
+          try {
+            out.ids.push((Answers.ByName("AddTag", p, "", false) as { id: number }).id);
+            out.added++;
+          } catch (e) {
+            const why = String((e as Error).message);
+            if (parts.length < 2) throw e;
+            if (why.endsWith("tagged already")) out.there++;
+            else (out.left.push(String(p)), out.why.push(`${p}: ${why}.`));
+          }
+        }
+        return { ...out, left: out.left.join(" "), why: out.why.join(" ") };
+      }
       case "AddTag": {
         const link = String(args[0]);
         const m = /^(?:https?:\/\/)?(?:www\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)/i.exec(link);

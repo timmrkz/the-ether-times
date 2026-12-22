@@ -1,12 +1,13 @@
 // How the Searches page says each search, ported from Speaker Trail's
-// Searches screen: the words asked in bold, and under them the line of
-// what made it, when it was asked or that the next run asks it, and what
-// it found, under the head of its group, see screens/Searches.svelte.
+// Searches screen: the words asked in bold over what made it, and in a
+// column each its kind, when it was asked and what it found, under the
+// head of its group, see screens/Searches.svelte.
 
 import type { SearchesPage, SearchRow } from "./api";
-import { lastCollected } from "./sources";
+import { asked } from "./kindsearch";
+import { timeOf, type Column } from "./table";
 
-// What made a search, as its line starts.
+// What made a search, the line under its words.
 export function madeSaid(r: SearchRow): string {
   switch (r.way) {
     case "story":
@@ -20,9 +21,32 @@ export function madeSaid(r: SearchRow): string {
     case "gap":
       return `Research on “${r.from}” could not answer`;
     default:
-      return "Yours";
+      return "Added by you";
   }
 }
+
+// The kind of a search, in a word, which a click on it shows alone.
+const kinds: Record<SearchRow["way"], string> = { story: "Story", gap: "Question", like: "Similar", home: "Home", built: "Built-in", yours: "Yours" };
+export const kindOf = (r: SearchRow): string => kinds[r.way];
+
+// Whether the pages of a search's last asking are known.
+export const answered = (r: SearchRow): boolean => !!r.asked && !r.failed;
+
+// The columns of every list on Searches. A list starts by when its
+// searches were asked, the newest first. Those the next run asks have no
+// time of their own there, so they keep the order it takes them in, which
+// is what Next says. Every column has a floor of its own rather than that
+// of what it holds, fit, so the columns of the lists stand under each
+// other in a narrow window too.
+export const columns: Column<SearchRow>[] = [
+  { key: "words", label: "Search", share: 46, least: 12, words: (r) => r.words },
+  { key: "kind", label: "Kind", share: 12, least: 6, words: kindOf },
+  { key: "asked", label: "Asked", share: 12, least: 5, given: true, amount: (r) => (r.next ? null : timeOf(r.asked)) },
+  { key: "pages", label: "Pages", share: 10, least: 4, n: true, amount: (r) => (answered(r) ? r.pages : null) },
+  { key: "found", label: "Found", share: 10, least: 4, n: true, amount: (r) => r.found },
+  { key: "added", label: "Added", share: 10, least: 4, n: true, amount: (r) => r.added },
+];
+export const numbersSaid = "Pages is how many Exa gave the last time. Found is how many sources a search led to, and Added how many of those you added.";
 
 // Whether a search's words are a story's: Find sources made it from the
 // words a story started with, or from a question research on a story
@@ -38,26 +62,6 @@ export function ownedByStory(r: SearchRow): boolean {
 // words into the log, issue 226.
 export function actLabel(act: string, r: SearchRow): string {
   return ownedByStory(r) ? `${act} this search` : `${act} ${r.words}`;
-}
-
-// The line under a search's words: what made it, then when it was last
-// asked, the pages Exa gave and the sources it found. That the next run
-// asks it, or that it is paused, is the list it stands in, so the line
-// does not say it again, as Tim asked on 13 December 2026. How many of
-// those the user added leads the line on its own, in green, as Speaker
-// Trail says a search's connections, see added.
-export function searchLine(r: SearchRow, now: Date): string {
-  const parts = [madeSaid(r)];
-  if (r.asked) parts.push(`asked ${lastCollected(r.asked, now)}`);
-  if (r.asked && !r.failed) parts.push(plural(r.pages, "page"));
-  if (r.found) parts.push(`${r.found} found`);
-  return parts.join(" · ");
-}
-
-// The green words before the line, empty for a search none of whose
-// finds the user added.
-export function added(r: SearchRow): string {
-  return r.added ? `${r.added} added` : "";
 }
 
 // The line over the list, as Speaker Trail's: how many searches, how
@@ -104,11 +108,11 @@ export function sections(rows: SearchRow[], withNext: boolean): { group: Group; 
   return order.filter((g) => by.get(g)!.length > 0 || (g === "next" && withNext)).map((g) => ({ group: g, rows: by.get(g)! }));
 }
 
-// The rows whose words or what made them hold what was typed.
+// The rows whose words or what made them hold what was typed, of the kind
+// asked for, kind:yours.
 export function shownSearches(rows: SearchRow[], typed: string): SearchRow[] {
-  const q = typed.trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter((r) => r.words.toLowerCase().includes(q) || r.from.toLowerCase().includes(q));
+  const { kind, words: q } = asked(typed);
+  return rows.filter((r) => (!kind || kindOf(r).toLowerCase() === kind) && (!q || r.words.toLowerCase().includes(q) || r.from.toLowerCase().includes(q)));
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -125,7 +129,7 @@ function plural(n: number, one: string, many = `${one}s`): string {
 export type Offer = { kind: "leave"; site: string } | { kind: "add"; words: string };
 export function offers(rows: SearchRow[], excluded: string[], typed: string): Offer[] {
   const words = typed.split(/\s+/).filter(Boolean).join(" ");
-  if (!words) return [];
+  if (!words || asked(words).kind) return [];
   const out: Offer[] = [];
   const site = siteTyped(words);
   if (site && !excluded.includes(site)) out.push({ kind: "leave", site });

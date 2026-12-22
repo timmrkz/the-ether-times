@@ -5,10 +5,11 @@
   // search Find sources asks Exa, as Go sends them, in groups, each under
   // its head: what the next run asks, in its order, those asked before,
   // the newest first, those waiting for a run with room, then the
-  // paused. Each row is the words asked, in bold, and under them what
-  // made the search, when it was asked or that the next run asks it, and
-  // what it found, with how many of those the user added in green first,
-  // and why the last search failed in a line of its own. Pause leaves a
+  // paused. Each list is the app's one table, Table.svelte, and a head
+  // clicked sorts them all. A row is the words asked, in bold, over what
+  // made the search, then its kind, when it was asked and what it found,
+  // with how many of those the user added in green, and why the last
+  // search failed under it. Pause leaves a
   // search out of the runs and Resume takes it again, each the other's
   // undo. A search of the user's, added from the one field at the top,
   // and one the app comes with are removed with their trash can, and the
@@ -20,15 +21,18 @@
   import Exclusions from "../components/Exclusions.svelte";
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
-  import Removed from "../components/Removed.svelte";
+  import KindPill from "../components/KindPill.svelte";
   import SearchField from "../components/SearchField.svelte";
+  import Table from "../components/Table.svelte";
   import { api, errorText, type SearchesPage, type SearchRow } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
-  import { asleep, findKey, keysElsewhere } from "../lib/keys";
-  import { keymap } from "../lib/keymap.svelte";
-  import { newsShows } from "../lib/removed";
-  import { actLabel, added, groups, offers, ownedByStory, searchLine, sections, shownSearches, summary, type Offer } from "../lib/searches";
+  import { keepScroll } from "../lib/keepscroll.svelte";
+  import { pageKey } from "../lib/pagekey";
+  import { actLabel, answered, columns, groups, kindOf, madeSaid, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
+  import { Sorting } from "../lib/sorting.svelte";
+  import { lastCollected } from "../lib/sources";
+  import { withGone, type Gone } from "../lib/table";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SearchesPage | null>(null);
@@ -78,14 +82,16 @@
   // puts the keyboard in it, as on Sources.
   let typed = $state("");
   let search = $state<HTMLInputElement>();
+  keepScroll(
+    () => typed,
+    () => here?.querySelector<HTMLElement>(".body"),
+    () => "searches",
+  );
   let picked = $state(0);
   let doing = $state<Offer | null>(null);
   const offered = $derived(page ? offers(page.searches, page.excluded.map((e) => e.site), typed) : []);
   function key(e: KeyboardEvent) {
-    if (!findKey(e, keymap.chosen) || e.defaultPrevented || keysElsewhere() || asleep(here)) return;
-    e.preventDefault();
-    search?.focus();
-    search?.select();
+    typed = pageKey(e, { here, field: search, typed });
   }
   function fieldKey(e: KeyboardEvent) {
     if (e.key === "Enter") {
@@ -112,16 +118,15 @@
   }
 
   // Searches removed, still offering themselves back, each where it was.
-  let gone = $state<{ row: SearchRow; at: number }[]>([]);
-  const rows = $derived.by(() => {
-    if (!page) return [];
-    const list = page.searches.filter((r) => !gone.some((g) => g.row.key === r.key));
-    for (const g of [...gone].sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.row);
-    return list;
-  });
-  const visible = $derived(rows.filter((r) => gone.some((g) => g.row.key === r.key) || shownSearches([r], typed).length > 0));
+  let gone = $state<Gone<SearchRow>[]>([]);
+  const keyOf = (r: SearchRow) => r.key;
+  const isGone = (r: SearchRow) => gone.some((g) => g.row.key === r.key);
+  const left = (r: SearchRow) => (isGone(r) ? { undo: () => putBack(r.key), end: () => (gone = gone.filter((g) => g.row.key !== r.key)) } : undefined);
+  const rows = $derived(withGone(page?.searches ?? [], gone, keyOf));
+  const visible = $derived(rows.filter((r) => isGone(r) || shownSearches([r], typed).length > 0));
+  const sorting = new Sorting("searches", { key: "asked", down: true });
   const lists = $derived(sections(visible, offered.length > 0 || !typed.trim()));
-  const matched = $derived(visible.filter((r) => !gone.some((g) => g.row.key === r.key)).length);
+  const matched = $derived(visible.filter((r) => !isGone(r)).length);
 
   // What went wrong on a row has no place of its own, so a toast.
   function failed(e: unknown) {
@@ -165,28 +170,30 @@
 
 <svelte:window onkeydown={key} />
 
-<section class="page" aria-label="Searches" bind:this={here}>
+<section class="page listing" aria-label="Searches" bind:this={here}>
   <div class="bar">
-    <span class="field">
-      <SearchField
-        framed
-        bind:value={typed}
-        bind:field={search}
-        aria-label="Find or add a search"
-        placeholder="Find or add a search"
-        autocomplete="off"
-        oninput={() => (picked = 0)}
-        onkeydown={fieldKey}
-      />
+    <span class="tools">
+      <span class="field">
+        <SearchField
+          framed
+          bind:value={typed}
+          bind:field={search}
+          aria-label="Find or add a search"
+          placeholder="Find or add a search"
+          autocomplete="off"
+          oninput={() => (picked = 0)}
+          onkeydown={fieldKey}
+        />
+      </span>
+      <Find />
     </span>
-    <Find />
   </div>
 
   {#if problem}
     <Empty head="Could not read the searches" line={problem} />
   {:else if page}
     <div class="body">
-      <div class="under">
+      <div class="over">
         <p class="summary muted">{summary(page, typed, matched)}</p>
         <Find line />
       </div>
@@ -199,81 +206,68 @@
         {#each lists as list (list.group)}
           <section class="list" aria-label={groups[list.group].label}>
             <h2>{groups[list.group].label}</h2>
-            <div class="table">
-              <table>
-                <tbody>
-                  {#if list.group === "next"}
-                    {#each offered as o, i (o.kind)}
-                      {@const on = i === Math.min(picked, offered.length - 1)}
-                      {@const busy = doing?.kind === o.kind}
-                      <tr class="offer" class:on>
-                        <td colspan="2">
-                          <button class="offer-act item" disabled={!!doing} onclick={() => take(o)}>
-                            {#if o.kind === "add"}
-                              <Icon name="plus" size={14} />
-                              <span class="offer-words">{busy ? "Adding" : "Add"} <b>“{o.words}”</b> as a search</span>
-                            {:else}
-                              <Icon name="leave" size={14} />
-                              <span class="offer-words">{busy ? "Leaving out" : "Leave out"} <b>{o.site}</b> in every search</span>
-                            {/if}
-                            {#if on}<span class="key muted"><Icon name="return" size={12} />Return</span>{/if}
-                          </button>
-                        </td>
-                      </tr>
-                    {/each}
-                    {#if list.rows.length === 0 && offered.length === 0}
-                      <tr class="none">
-                        <td colspan="2" class="muted">Nothing is due. A search asked comes back once 20 briefs have gone out.</td>
-                      </tr>
-                    {/if}
-                  {/if}
-                  {#each list.rows as r (r.key)}
-                    {@const left = gone.find((g) => g.row.key === r.key)}
-                    {#if left}
-                      <tr>
-                        <td class="gone" colspan="2">
-                          <Removed drain={newsShows} onputback={() => putBack(r.key)} onend={() => (gone = gone.filter((g) => g.row.key !== r.key))} />
-                        </td>
-                      </tr>
-                    {:else}
-                      <tr class:paused={r.paused}>
-                        <td class="what">
-                          <span class="line words" data-private={ownedByStory(r) || undefined}>{r.words || "A story of a past brief"}</span>
-                          <span class="line muted" data-private={ownedByStory(r) || undefined}
-                            >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
-                          >
-                          {#if r.failed}<span class="line note bad">{r.failed}</span>{/if}
-                        </td>
-                        <td class="act">
-                          <div class="acts">
-                            <!-- Pause and Resume, the marks of a player,
-                                 as on Sources. -->
-                            <button
-                              class="quiet bin toggle"
-                              aria-label={actLabel(r.paused ? "Resume" : "Pause", r)}
-                              onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button
-                            >
-                            {#if r.way === "yours" || r.way === "built"}
-                              <button
-                                class="quiet danger bin"
-                                aria-label={actLabel("Remove", r)}
-                                onclick={() => remove(r)}
-                              >
-                                <Icon name="trash" />
-                              </button>
-                            {:else}
-                              <!-- The room of a trash can, so every Pause
-                                   stands in one column. -->
-                              <span class="bin-room"></span>
-                            {/if}
-                          </div>
-                        </td>
-                      </tr>
-                    {/if}
+            <Table {columns} rows={list.rows} {keyOf} {sorting} {left} says={numbersSaid} tall bare={list.rows.length === 0}>
+              {#snippet room()}
+                <button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>
+                <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
+              {/snippet}
+              {#snippet before()}
+                {#if list.group === "next"}
+                  {#each offered as o, i (o.kind)}
+                    {@const on = i === Math.min(picked, offered.length - 1)}
+                    {@const busy = doing?.kind === o.kind}
+                    <tr class="offer" class:on>
+                      <td colspan={columns.length + 1}>
+                        <button class="offer-act item" disabled={!!doing} onclick={() => take(o)}>
+                          {#if o.kind === "add"}
+                            <Icon name="plus" size={14} />
+                            <span class="offer-words">{busy ? "Adding" : "Add"} <b>“{o.words}”</b> as a search</span>
+                          {:else}
+                            <Icon name="leave" size={14} />
+                            <span class="offer-words">{busy ? "Leaving out" : "Leave out"} <b>{o.site}</b> in every search</span>
+                          {/if}
+                          {#if on}<span class="key muted"><Icon name="return" size={12} />Return</span>{/if}
+                        </button>
+                      </td>
+                    </tr>
                   {/each}
-                </tbody>
-              </table>
-            </div>
+                  {#if list.rows.length === 0 && offered.length === 0}
+                    <tr class="none">
+                      <td colspan={columns.length + 1} class="muted">Nothing is due. A search asked comes back once 20 briefs have gone out.</td>
+                    </tr>
+                  {/if}
+                {/if}
+              {/snippet}
+              {#snippet cells(r)}
+                {@const mine = ownedByStory(r) || undefined}
+                <td class="name">
+                  <span class="line words" class:paused={r.paused} data-private={mine}>{r.words || "A story of a past brief"}</span>
+                  <span class="line muted" class:paused={r.paused} data-private={mine}>{madeSaid(r)}</span>
+                </td>
+                <td class="muted"><span class:paused={r.paused}><KindPill kind={kindOf(r)} bind:typed /></span></td>
+                <td class="muted num"><span class:paused={r.paused}>{lastCollected(r.asked, now)}</span></td>
+                <td class="n num"><span class:paused={r.paused}>{answered(r) ? r.pages : "—"}</span></td>
+                <td class="n num"><span class:paused={r.paused}>{r.found}</span></td>
+                <td class="n num" class:good={r.added > 0}><span class:paused={r.paused}>{r.added}</span></td>
+              {/snippet}
+              {#snippet acts(r)}
+                <!-- Pause and Resume, the marks of a player, as on
+                     Sources. -->
+                <button class="quiet bin shown" aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
+                {#if r.way === "yours" || r.way === "built"}
+                  <button class="quiet danger bin" aria-label={actLabel("Remove", r)} onclick={() => remove(r)}><Icon name="trash" /></button>
+                {:else}
+                  <!-- The room of a trash can, so every Pause stands in
+                       one column. -->
+                  <span class="bin-room"></span>
+                {/if}
+              {/snippet}
+              {#snippet under(r)}
+                {#if r.failed}
+                  <tr class="under"><td colspan={columns.length + 1} class="bad">{r.failed}</td></tr>
+                {/if}
+              {/snippet}
+            </Table>
           </section>
         {/each}
       {/if}
@@ -282,35 +276,9 @@
 </section>
 
 <style>
-  .page {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  /* The bar over the page, as Sources' and Today's: --head-h, --edge from
-     the app's edge on both sides. The field that adds takes the room
-     Find leaves, as Sources' search does. */
-  .bar {
-    flex: none;
-    height: var(--head-h);
-    display: flex;
-    align-items: center;
-    gap: var(--gap);
-    padding: 0 var(--edge);
-  }
-
-  /* The one field takes the room Find leaves, as Sources' search does. */
-  .field {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-  }
-
   /* Under the bar: how many searches on the left, and on the right, under
      its button, how Find sources goes or how it ended. */
-  .under {
+  .over {
     flex: none;
     display: flex;
     align-items: baseline;
@@ -319,7 +287,7 @@
     line-height: 16px;
   }
 
-  .under .summary {
+  .over .summary {
     flex: none;
   }
 
@@ -332,7 +300,6 @@
   }
 
   .offer td {
-    max-width: 0;
     height: 40px;
     padding: var(--line-w) 0 0;
   }
@@ -406,14 +373,10 @@
     font-weight: 600;
   }
 
-  .body {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
+  /* The first line stands in the body, not under the bar as on Sources. */
+  .page .body {
     gap: var(--gap);
-    padding: var(--under-head) var(--edge) var(--edge);
+    padding-top: var(--under-head);
   }
 
   .summary {
@@ -421,53 +384,8 @@
     font-size: var(--size-s);
   }
 
-  /* The app's one card, as Sources' table is. */
-  .table {
-    flex: none;
-    background: var(--ink-2);
-    border: var(--line-w) solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  /* Two lines a row, as Suggested's: its line and 62 px under it, two
-     lines of 20 px and 11 px over and under them, on whole pixels. The
-     first row has no line over it, since nothing stands over it. */
-  td {
-    height: 63px;
-    box-sizing: border-box;
-    padding: var(--line-w) 16px 0;
-    line-height: 20px;
-    box-shadow: inset 0 var(--line-w) var(--line);
-    white-space: nowrap;
-  }
-
-  tr:first-child td {
-    box-shadow: none;
-  }
-
-  .what {
-    max-width: 0;
-    width: 100%;
-  }
-
-  .line {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .words {
     font-weight: 600;
-  }
-
-  .line.muted {
-    font-size: var(--size-s);
   }
 
   .good {
@@ -475,53 +393,21 @@
     font-weight: 600;
   }
 
-  /* Why the last search failed, a line of its own under the row, as
-     Speaker Trail says it, which makes the row a line taller. It wraps
-     to say all of it, since nothing says it on hover. */
-  .note {
-    font-size: var(--size-s);
-    white-space: normal;
-  }
-
+  /* Why the last search failed, under its row, whole, since nothing says
+     it on hover. */
   .bad {
+    font-size: var(--size-s);
     color: var(--err);
   }
 
-  .paused .what {
+  /* Every word of a paused search is dimmed, and none of its row, whose
+     line and buttons stand as every row's do. */
+  .paused {
     opacity: 0.5;
-  }
-
-  .act {
-    width: 1%;
-    padding: var(--line-w) 5px 0 0;
-  }
-
-  .acts {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-  }
-
-  .act button {
-    visibility: hidden;
-  }
-
-  /* Pause stands in every row, as in Speaker Trail, and the trash can
-     shows on hover, as on Sources. */
-  tr:hover .act button,
-  .act button:focus-visible,
-  .act button.toggle {
-    visibility: visible;
   }
 
   .bin-room {
     width: var(--control-h);
     flex: none;
-  }
-
-  .gone {
-    padding: var(--line-w) 0 0;
-    --card-h: 62px;
   }
 </style>

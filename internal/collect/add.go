@@ -135,10 +135,16 @@ func tabOf(state store.SourceState) string {
 // does not ask the web a thousand times. The rest stay in the field.
 const MaxLinks = 100
 
-// Links is text pasted in Sources split into its links, when it is two
+// TooMany says why the links of a paste after MaxLinks, left of them,
+// were not added.
+func TooMany(left int) string {
+	return fmt.Sprintf("One paste adds at most %d links, so the last %d are left to add.", MaxLinks, left)
+}
+
+// Links is text pasted in Sources or Tags split into its links, when it is two
 // or more links and nothing else, as Tim asked on 21 December 2026 to
 // add a list of X accounts at once, nil for any other text, which is
-// added as one source. Links are parted by spaces, line breaks or commas,
+// added as one. Links are parted by spaces, line breaks or commas,
 // and a link that starts right where another ends, as a text field
 // joins the lines of a paste, is parted at its https://.
 func Links(text string) []string {

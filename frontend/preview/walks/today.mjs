@@ -3305,9 +3305,25 @@ try {
   const groupHeads = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .list h2')].map((h) => h.textContent.trim()));
   await row.waitFor();
   // The list says Next, so the row does not say it again.
-  expect((await line()) === "Yours", `the row says ${await line()}`);
+  expect((await line()) === "Added by you", `the row says ${await line()}`);
   expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
   expect((await groupHeads())[0] === "Next", `the heads are ${await groupHeads()}`);
+  // Searches is the table Sources is: a click on a kind shows it alone, a
+  // second click every kind again, and nothing is offered to add for it.
+  await row.locator("button.kind").click();
+  await until(() => document.querySelector('[aria-label="Searches"] .summary')?.textContent.startsWith("1 of 2 searches"));
+  expect((await field.inputValue()) === "kind:yours" && (await offerRows()).length === 0, `a click on a kind searched ${await field.inputValue()} and offered ${await offerRows()}`);
+  await row.locator("button.kind").click();
+  await summaryIs(2);
+  // A head sorts every list, and Asked brings the run's order back.
+  const nextRows = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .list tbody .words')].map((w) => w.textContent.trim()));
+  const runs = await nextRows();
+  await page.locator(`${S} th button`, { hasText: "Search" }).first().click();
+  await until(() => document.querySelector('[aria-label="Searches"] th[aria-sort] .words')?.textContent === "Search");
+  const byWords = await nextRows();
+  expect(byWords.length === 2 && byWords.join("|") === [...byWords].sort((a, b) => a.localeCompare(b, "en")).join("|"), `sorted by their words, the searches stand ${byWords}`);
+  await page.locator(`${S} th button`, { hasText: "Asked" }).first().click();
+  await until((runs) => [...document.querySelectorAll('[aria-label="Searches"] .list tbody .words')].map((w) => w.textContent.trim()).join("|") === runs, runs.join("|"));
   // Pause stands in the row without a hover, turns the row over in the
   // frame of the click, and the paused search goes to the end of the
   // list.
@@ -3343,6 +3359,69 @@ try {
   await press("Enter");
   await until((n) => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length === n, before + 1);
   expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
+
+  say("Tags does all that Sources' table does, as Tim asked on 22 December 2026 when he could not sort them: a list of profile links pasted adds each, a head clicked sorts by it and clicked again turns it round, those with no account last, the sort and the tab are kept on coming back, an account or a pasted link finds its tag, Undo takes the paste back, and a click on a kind on Suggested shows it alone until the tab Tags");
+  await page.locator('nav.pages button[aria-label="Tags"]').click();
+  const tagField = page.getByLabel("Search tags", { exact: true });
+  const tagsAre = (key, want) =>
+    until(([key, want]) => {
+      const at = { name: 0, x: 1, farcaster: 2 }[key];
+      return [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].map((r) => r.children[at].textContent.trim()).join("|") === want;
+    }, [key, want.join("|")]);
+  const tagsBefore = await page.evaluate(() => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent));
+  await tagField.fill("https://x.com/walk_zulu https://farcaster.xyz/walkmike https://twitter.com/walk_alpha?s=21");
+  await press("Enter");
+  await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, tagsBefore + 3);
+  const undoPaste = page.locator('[aria-label="Tags"] .field .back');
+  await undoPaste.waitFor();
+  expect((await tagField.inputValue()) === "", `the field kept ${await tagField.inputValue()}`);
+  const tagHead = (label) => page.locator('[aria-label="Tags"] th button', { hasText: label }).click();
+  const tagXs = () => page.$$eval('[aria-label="Tags"] tbody tr', (rows) => rows.map((r) => r.children[1].textContent.trim()));
+  await tagHead(/^X$/);
+  await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="ascending"] .words')?.textContent === "X");
+  // The ground a head shows under the pointer has room round its words
+  // and its chevron, as Tim asked on 22 December 2026.
+  const headRoom = await page.$eval('[aria-label="Tags"] th[aria-sort] button', (b) => {
+    const [on, words, way] = [b, b.querySelector(".words"), b.querySelector(".way svg")].map((e) => e.getBoundingClientRect());
+    return [words.left - on.left, words.top - on.top, on.bottom - words.bottom, on.right - way.right];
+  });
+  expect(headRoom.every((r) => r >= 2) && headRoom[0] >= 4, `round the words of a head and its chevron the room is ${headRoom}`);
+  const up = await tagXs();
+  const withX = (list) => list.filter((x) => x !== "—");
+  expect(up.at(-1) === "—" && up.indexOf("@walk_alpha") >= 0 && up.indexOf("@walk_alpha") < up.indexOf("@walk_zulu"), `sorted by X, the tags stand ${up}`);
+  await tagHead(/^X$/);
+  await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="descending"] .words')?.textContent === "X");
+  const down = await tagXs();
+  expect(down.at(-1) === "—" && withX(down).join("|") === withX(up).reverse().join("|"), `turned round, the tags stand ${down}`);
+  // Undo at the field takes back all three.
+  await undoPaste.click();
+  await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, tagsBefore);
+  // One link adds one, which its account, with its @, and the link pasted
+  // again find.
+  await tagField.fill("https://x.com/walk_zulu");
+  await press("Enter");
+  await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, tagsBefore + 1);
+  await tagField.fill("@walk_z");
+  await tagsAre("x", ["@walk_zulu"]);
+  await tagField.fill("https://twitter.com/Walk_Zulu?s=21");
+  await tagsAre("x", ["@walk_zulu"]);
+  await tagField.fill("");
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
+  // A click on how the app met an account shows that kind alone, and the
+  // tab Tags drops the kind, since a tag kept has none.
+  await page.locator('[aria-label="Tags"] tbody button.kind', { hasText: "Linked" }).first().click();
+  expect((await tagField.inputValue()) === "kind:linked", `a click on Linked searched ${await tagField.inputValue()}`);
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
+  await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].some((r) => r.textContent.includes("@walk_zulu")));
+  expect((await tagField.inputValue()) === "", `on Tags the search still says ${await tagField.inputValue()}`);
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
+  // The page opens as it was left.
+  await page.locator('nav.pages button[aria-label="Sources"]').click();
+  await page.getByLabel("Search sources").waitFor();
+  await page.locator('nav.pages button[aria-label="Tags"]').click();
+  await until(() => document.querySelector('[aria-label="Tags"] .tabs [data-tab="suggested"]')?.getAttribute("aria-pressed") === "true");
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
+  await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="descending"] .words')?.textContent === "X");
   await page.locator('nav.pages button[aria-label="Sources"]').click();
   await page.getByLabel("Search sources").waitFor();
 

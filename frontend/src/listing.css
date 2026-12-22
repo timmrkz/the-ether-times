@@ -1,9 +1,9 @@
-/* The page of a list of things kept, its bar of tabs and a field over
-   it and the table of its rows, as Sources draws it and Tags draws it
-   the same way, as Tim asked on 20 December 2026: one stylesheet, so the
-   two never drift. A page wears it with the class listing. The parts of
-   one page alone, Sources' numbers and the health of a source, stay in
-   its own file. */
+/* The page of a list of things kept, its bar and a field over it, and
+   the table of its rows, Table.svelte, as Sources, Searches and Tags draw
+   them, as Tim asked on 20 and 22 December 2026: one stylesheet, so they
+   never drift. A page wears it with the class listing. The parts of one
+   page alone, Sources' numbers and the health of a source, stay in its
+   own file. */
 
 .page.listing {
   flex: 1;
@@ -170,8 +170,14 @@
   grid-template-columns: subgrid;
 }
 
-/* What does not fit its column ends in an ellipsis there. */
-.listing th,
+/* What does not fit its column ends in an ellipsis there. A head's
+   words do so inside its button, see .sort, so the head itself cuts
+   nothing: the chevron of a column of numbers reaches into the room of
+   the next column. */
+.listing th {
+  min-width: 0;
+}
+
 .listing td {
   min-width: 0;
   overflow: hidden;
@@ -204,9 +210,20 @@
    its words brighter while the rows are sorted by it, and the chevron
    of which way beside them, as in Finder's list view. The chevron
    stands in the head's padding, beside the words, so it takes no room
-   from the columns and a click moves no words. */
+   from the columns and a click moves no words.
+
+   The ground a hover puts under a head has room round the words, and
+   round the chevron where it shows, as Tim asked on 22 December 2026. The
+   button takes that room as padding and gives it back as margin, so the
+   words stay in line with the column, and never more than the cell has
+   beside them, --pad. */
 .listing .sort {
   all: unset;
+  --side: min(6px, var(--pad));
+  --end: var(--side);
+  margin: -4px calc(-1 * var(--end)) -4px calc(-1 * var(--side));
+  padding: 4px var(--end) 4px var(--side);
+  border-radius: var(--radius-s);
   position: relative;
   display: inline-block;
   max-width: 100%;
@@ -222,14 +239,15 @@
 }
 
 .listing .sort.on {
+  --end: 16px;
   color: var(--text);
 }
 
 .listing .sort .way {
   display: none;
   position: absolute;
-  top: 2px;
-  left: calc(100% + 2px);
+  top: 6px;
+  left: calc(100% - var(--end) + 2px);
 }
 
 .listing .sort.on .way {
@@ -259,6 +277,41 @@
   box-shadow: inset 0 var(--line-w) var(--line);
 }
 
+/* The mark about the numbers shows while the pointer is on the table,
+   and only that mark: each row's own mark waits for its row. It stands
+   in the head of the buttons' column, which holds no words, centred on
+   the head row of 36 px, 8 px from its top, and over the trash cans,
+   28 px wide and 7 px in, 11 px in. */
+.listing .table:hover .ask.corner,
+.listing .table:focus-within .ask.corner {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.listing th.act {
+  position: relative;
+}
+
+.listing .ask.corner {
+  top: 8px;
+  right: 11px;
+}
+
+/* What opens under a row, a site's map or why a search failed, the width
+   of the table and no line between them, so the two read as one. */
+.listing tr.under > td {
+  height: auto;
+  padding: 0 var(--pad) 12px;
+  white-space: normal;
+  box-shadow: none;
+}
+
+/* The first row of a table without heads has no line over it, since
+   nothing stands over it. */
+.listing .bare tbody tr:first-child td {
+  box-shadow: none;
+}
+
 .listing .n {
   text-align: right;
 }
@@ -284,6 +337,16 @@
 
   .listing th:first-child {
     box-shadow: inset calc(-1 * var(--line-w)) 0 var(--line);
+  }
+
+  /* Two columns of numbers stand too close here for a chevron between
+     them, so the head brightens and has none. */
+  .listing .n .sort.on {
+    --end: var(--side);
+  }
+
+  .listing .n .sort.on .way {
+    display: none;
   }
 
   .listing td.name {
@@ -368,7 +431,11 @@
 
 /* A row that says it was removed, with its way back, keeps the place
    and the height of the row it was. */
-.listing .gone {
+.listing td.gone {
   padding: var(--line-w) 0 0;
   --card-h: 42px;
+}
+
+.listing .tall td.gone {
+  --card-h: 62px;
 }

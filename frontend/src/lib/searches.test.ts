@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { actLabel, added, groupOf, madeSaid, offers, ownedByStory, searchLine, sections, shownSearches, siteTyped, summary } from "./searches";
+import { actLabel, answered, columns, groupOf, kindOf, madeSaid, offers, ownedByStory, sections, shownSearches, siteTyped, summary } from "./searches";
+import { firstSort, sorted } from "./table";
 
 // The Searches screen as it is written, to hold how it labels its rows.
 const screen = (import.meta.glob("../screens/Searches.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>)[
@@ -29,29 +30,33 @@ describe("Searches", () => {
   test("a search says what made it", () => {
     expect(madeSaid(row({}))).toBe("Where “Blob streaming” started");
     expect(madeSaid(row({ way: "like", from: "ethresear.ch" }))).toBe("Sites like ethresear.ch");
-    expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Yours");
+    expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Added by you");
     expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
     // The own site of a maker of several stories, as the model named it.
     expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
     expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Research on “Blob streaming” could not answer");
   });
 
-  test("the line says when it was asked and what it gave, never the list it stands in", () => {
-    // Next and Paused are the lists, so the line does not say them again,
-    // as Tim asked on 13 December 2026.
-    expect(searchLine(row({ next: true }), now)).toBe("Where “Blob streaming” started");
-    const at = new Date(2026, 11, 12, 9, 30).toISOString();
-    expect(searchLine(row({ asked: at, pages: 4, found: 2 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 4 pages · 2 found");
-    expect(searchLine(row({ asked: at, pages: 1 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 1 page");
-    // Why it failed is a line of its own under the row, so this line only
-    // leaves out the pages it did not get.
-    expect(searchLine(row({ asked: at, failed: "Exa answered 500" }), now)).toBe("Where “Blob streaming” started · asked 09:30");
-    expect(searchLine(row({ way: "yours", paused: true }), now)).toBe("Yours");
-  });
-
-  test("how many finds were added leads in green, only when some were", () => {
-    expect(added(row({ found: 3, added: 1 }))).toBe("1 added");
-    expect(added(row({ found: 3 }))).toBe("");
+  // Next is in the order the run takes its searches, which a sort by when
+  // they were asked last would mix up, so that sort leaves it.
+  test("sorts by every column, and by when leaves Next in the run's order", () => {
+    const at = (day: number) => new Date(2026, 11, day, 9, 30).toISOString();
+    const rows = [
+      row({ key: "a", words: "zk proofs", asked: at(9), pages: 4, found: 1 }),
+      row({ key: "b", words: "blobs", way: "yours", asked: at(11), pages: 9, failed: "Exa answered 500" }),
+      row({ key: "c", words: "aggregation", asked: at(10), pages: 2, found: 3, added: 1 }),
+    ];
+    const keys = (key: string, rs = rows) => sorted(rs, columns, firstSort(columns.find((c) => c.key === key)!)).map((r) => r.key);
+    expect(keys("asked")).toEqual(["b", "c", "a"]);
+    expect(keys("words")).toEqual(["c", "b", "a"]);
+    expect(keys("found")).toEqual(["c", "a", "b"]);
+    expect(keys("added")[0]).toBe("c");
+    expect(keys("kind").at(-1)).toBe("b");
+    // The pages of a search that failed are not known, so it stands last.
+    expect(keys("pages")).toEqual(["a", "c", "b"]);
+    expect(answered(rows[1])).toBe(false);
+    expect(keys("asked", rows.map((r) => ({ ...r, next: true })))).toEqual(["a", "b", "c"]);
+    expect(columns.reduce((sum, c) => sum + c.share, 0)).toBe(100);
   });
 
   test("the summary counts what there is", () => {
@@ -101,6 +106,9 @@ describe("Searches", () => {
     expect(shownSearches(rows, " ETHRESEAR ").map((r) => r.key)).toEqual(["b"]);
     expect(shownSearches(rows, "blob").map((r) => r.key)).toEqual(["a"]);
     expect(shownSearches(rows, "")).toHaveLength(2);
+    expect(kindOf(rows[1])).toBe("Similar");
+    expect(shownSearches(rows, "kind:similar").map((r) => r.key)).toEqual(["b"]);
+    expect(shownSearches(rows, "kind:similar blob")).toEqual([]);
   });
 
   // Tim clicked Add on an empty field on 13 December 2026 and got an
@@ -109,6 +117,8 @@ describe("Searches", () => {
   test("the field offers nothing for nothing typed", () => {
     expect(offers([row({})], [], "")).toEqual([]);
     expect(offers([row({})], [], "   ")).toEqual([]);
+    // Nor for a kind, which a click on one asks for.
+    expect(offers([row({})], [], "kind:yours")).toEqual([]);
   });
 
   test("words no search asks are offered as a search, spaces made one", () => {

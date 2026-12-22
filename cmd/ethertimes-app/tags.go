@@ -3,10 +3,13 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
 
@@ -111,24 +114,104 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 // A suggestion gives the name it shows, the account's own, which the
 // tag keeps, and the field and the @ list none.
 func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
-	var added istore.Tag
-	var before *istore.Tag
+	var act tagAct
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		if network, h, err := istore.ParseProfile(link); err == nil {
-			if t, ok := d.Tags.Of(network, h); ok {
-				before = new(*t)
-			}
-		}
-		added, err = d.AddNamedTag(link, name, never, s.store.data.Now())
+		act, err = addTag(d, link, name, never, s.store.data.Now())
 		return err
 	})
 	if err != nil {
 		return TagRow{}, err
 	}
-	s.logTag(before, &added)
-	theLog.line(zerolog.InfoLevel, "tags").Int64("tag", added.ID).Bool("never", never).Msg("added")
+	s.logTag(act.before, &act.after)
+	theLog.line(zerolog.InfoLevel, "tags").Int64("tag", act.after.ID).Bool("never", never).Msg("added")
 	s.previewAgain()
-	return tagRow(added), nil
+	return tagRow(act.after), nil
+}
+
+// tagAct is a tag added: as it is, and as it was when the account had
+// one Tim removed or rejected, nil when it had none.
+type tagAct struct {
+	before *istore.Tag
+	after  istore.Tag
+}
+
+// addTag adds the account of link to d, see store.Data.AddNamedTag.
+func addTag(d *istore.Data, link, name string, never bool, now time.Time) (act tagAct, err error) {
+	if network, h, err := istore.ParseProfile(link); err == nil {
+		if t, ok := d.Tags.Of(network, h); ok {
+			act.before = new(*t)
+		}
+	}
+	act.after, err = d.AddNamedTag(link, name, never, now)
+	return act, err
+}
+
+// AddedTags is how adding what was pasted on Tags went, as AddedSources
+// is for Sources. IDs are the tags made and Back the tags Tim had
+// removed or rejected and has again, whose names and accounts stand, so
+// Undo forgets the first and sets the second back to never.
+type AddedTags struct {
+	Added int     `json:"added"`
+	IDs   []int64 `json:"ids"`
+	Back  []int64 `json:"back"`
+	There int     `json:"there"`
+	Left  string  `json:"left"`
+	Why   string  `json:"why"`
+}
+
+// AddTags adds what Tim typed or pasted in the field on Tags: a list of
+// links, read as the one on Sources is, see collect.Links and
+// AddSources, one tag for each, and any other text as one. An account
+// tagged already counts as there, and a link that names no account, or
+// comes after the most, stays in Left with why.
+func (s *EtherTimes) AddTags(text string) (AddedTags, error) {
+	out := AddedTags{IDs: []int64{}, Back: []int64{}}
+	links, one := collect.Links(text), false
+	if links == nil {
+		links, one = []string{text}, true
+	}
+	rest := links[min(len(links), collect.MaxLinks):]
+	links = links[:len(links)-len(rest)]
+	var left, why []string
+	var acts []tagAct
+	err := s.store.data.Update(func(d *istore.Data) error {
+		for _, link := range links {
+			act, err := addTag(d, link, "", false, s.store.data.Now())
+			switch {
+			case err == nil:
+				acts = append(acts, act)
+			case one:
+				return err
+			case errors.Is(err, istore.ErrTagExists):
+				out.There++
+			default:
+				left = append(left, link)
+				why = append(why, link+": "+err.Error()+".")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return AddedTags{}, err
+	}
+	for _, a := range acts {
+		if a.before != nil {
+			out.Back = append(out.Back, a.after.ID)
+		} else {
+			out.IDs = append(out.IDs, a.after.ID)
+		}
+		s.logTag(a.before, &a.after)
+	}
+	if len(rest) > 0 {
+		left = append(left, rest...)
+		why = append(why, collect.TooMany(len(rest)))
+	}
+	out.Added, out.Left, out.Why = len(acts), strings.Join(left, " "), strings.Join(why, " ")
+	theLog.line(zerolog.InfoLevel, "tags").Int("added", out.Added).Int("there", out.There).Int("left", len(left)).Msg("a paste added")
+	if len(acts) > 0 {
+		s.previewAgain()
+	}
+	return out, nil
 }
 
 // EditTag gives a tag the name and handles Tim typed on its row.

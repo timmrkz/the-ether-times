@@ -379,6 +379,7 @@ export const api = {
   // taken back by forgetTag.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
+  addTags: (text: string) => call<AddedTags>("AddTags", text),
   editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),
@@ -1007,14 +1008,22 @@ export interface LinksWhere {
   browsers: { app: string; profiles: { folder: string; name: string }[] }[];
 }
 
-// How adding a paste of links went, see AddSources in sources.go: the
-// links not added stay in the field, with why.
-export interface AddedSources {
+// How adding a paste of links went, see AddSources in sources.go and
+// AddTags in tags.go: how many were added, how many were there already,
+// and the links not added, which stay in the field with why. Undo takes out what ids names, and makes a tag that
+// was there before, removed or rejected, back, what it was.
+export interface Added {
   added: number;
-  ids: number[];
   there: number;
   left: string;
   why: string;
+}
+export interface AddedSources extends Added {
+  ids: number[];
+}
+export interface AddedTags extends Added {
+  ids: number[];
+  back: number[];
 }
 
 export interface SourceRow {
