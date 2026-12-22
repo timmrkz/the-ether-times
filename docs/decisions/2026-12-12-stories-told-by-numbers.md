@@ -931,3 +931,33 @@ fell and grew.
   only as the sums of the last hours and days, and the contracts that
   burned the most, which it serves only for the last day, week and
   month, so the app has to keep each Collect's.
+
+## Later: ETH's supply
+
+- On 21 December 2026 the user said a supply moving a few hundredths of a
+  percent a week has no moves worth telling. Its level is the story: a
+  new whole million of ETH, and the supply falling, a long burn that
+  outruns what is issued, the "ultrasound money" of 2022 and 2023.
+- ultrasound.money serves ETH's supply at the end of every day since the
+  Merge, `since_merge`, 0.44 MB with its other lists, read once a day
+  and kept cut to about 125 KB, as its base fee is, the two about 245 KB
+  in all. Its `since_burn` holds a supply at some moment of each day,
+  2,405 ETH over that midnight on 20 December 2026, which would date a
+  whole million passed a day early, so it is read only for the year
+  before the Merge, the history a record is held against. It is the
+  site's second place, visited on every walk, and said to the whole ETH,
+  `ETHWhole`, since three figures read the same a month apart.
+- It is read by `supplyRules`, no move at all: a milestone at every
+  whole million, `rules.round`, up the first time and back down after a
+  month over it, saying when the million before was passed, and a turn,
+  `rules.turn`, `RuleTurn`: the day it shrinks over 30 days after a
+  month of growing over every 30 days, or grows again after a month of
+  shrinking, so a supply that wavers around no change is told once a
+  month at most. A turn of any size is told, since the side it turns to
+  is the story, not how far. The rules every number has, a record and a
+  year's high or low, tell too.
+- Read at noon every day from 1 September 2022 to 21 December 2026, it
+  tells 12 stories: 121 and 122 million passed, on 23 August 2025 and 31
+  August 2026, a record over October 2022's high on 10 February 2025,
+  three turns to shrinking and three back to growing from October 2022
+  to April 2024, and three years' highs and lows.

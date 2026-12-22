@@ -191,6 +191,10 @@ func TestAmountsAreSaidInWords(t *testing.T) {
 		{0.1404, Gwei, "0.14 gwei"},
 		{0.05934, Gwei, "0.059 gwei"},
 		{192.34, Gwei, "192 gwei"},
+		// ETH's supply, to the whole ETH, and a whole million in words.
+		{122322390.0018578, ETHWhole, "122,322,390 ETH"},
+		{-1677.2, ETHWhole, "-1,677 ETH"},
+		{122e6, ETHWhole, "122 million ETH"},
 	} {
 		if got := amount(tc.x, tc.unit); got != tc.want {
 			t.Errorf("amount(%v, %s) = %q, want %q", tc.x, tc.unit, got, tc.want)
@@ -229,6 +233,7 @@ func FuzzParse(f *testing.F) {
 	// So is ultrasound.money's.
 	for i := range charts {
 		f.Add(i, []byte(`{"since_burn":[{"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46},{"timestamp":"2026-12-04T00:00:00Z","wei":null}]}`))
+		f.Add(i, []byte(`{"since_burn":[{"timestamp":"2026-12-20T00:00:00Z","supply":122320415.16},{"timestamp":"2026-12-21T12:55:59Z","supply":null}]}`))
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		k := charts[uint(which)%uint(len(charts))]
@@ -383,5 +388,66 @@ func TestAMoveReachesTheTopOfItsYear(t *testing.T) {
 	}
 	if !(rules{}).reached(v, len(v)-1) || !r.reached(v, 0) {
 		t.Error("without top, or with no year before, a value did not count")
+	}
+}
+
+// With a step, the round numbers a milestone passes are its multiples:
+// 122.0 million passed the first time is one, and so is falling back
+// under it after a month over it, where 1, 2 or 5 times a power of ten
+// would wait for 200 million.
+func TestAMilestoneIsAMultipleOfItsStep(t *testing.T) {
+	up := []float64{121.2e6, 121.6e6, 121.9e6, 122.1e6, 122.2e6}
+	f, ok := milestone(up, 4, 1e6)
+	if !ok || !f.Up || f.Round != 122e6 || f.At != 3 {
+		t.Errorf("up: %+v, %v, want 122 million passed on day 3", f, ok)
+	}
+	if _, ok := milestone(up, 4, 0); ok {
+		t.Error("without a step, 122 million was a round number")
+	}
+	down := make([]float64, 0, overFor+3)
+	for range overFor + 1 {
+		down = append(down, 122.1e6)
+	}
+	down = append(down, 121.9e6, 121.8e6)
+	f, ok = milestone(down, len(down)-1, 1e6)
+	if !ok || f.Up || f.Round != 122e6 {
+		t.Errorf("down: %+v, %v, want back under 122 million", f, ok)
+	}
+}
+
+// A turn is told on the day a number that grew over every span of 30
+// days for a month shrinks over one, and the day it grows again after a
+// month of shrinking. A number that wavers, shrinking over one span and
+// growing over the next, tells nothing, and nor does any day without a
+// span to turn over.
+func TestATurnComesAfterAMonthOneWay(t *testing.T) {
+	const days = 30
+	var v []float64
+	for i := range days + quiet + 1 {
+		v = append(v, 100+float64(i))
+	}
+	v = append(v, v[len(v)-days]-1)
+	f, ok := turnOn(v, len(v)-1, days)
+	if !ok || f.Up || f.Rule != RuleTurn || f.Days != days {
+		t.Errorf("shrank after a month of growing: %+v, %v", f, ok)
+	}
+	if _, ok := turnOn(v, len(v)-2, days); ok {
+		t.Error("a day still growing was a turn")
+	}
+	if _, ok := turnOn(v, len(v)-1, 0); ok {
+		t.Error("a turn with no span")
+	}
+	wavers := slices.Clone(v)
+	wavers[len(wavers)-5] = wavers[len(wavers)-5-days] - 1
+	if _, ok := turnOn(wavers, len(wavers)-1, days); ok {
+		t.Error("a number that shrank days before turned again")
+	}
+	var back []float64
+	for i := range days + quiet + 1 {
+		back = append(back, 1000-float64(i))
+	}
+	back = append(back, back[len(back)-days]+1)
+	if f, ok := turnOn(back, len(back)-1, days); !ok || !f.Up {
+		t.Errorf("grew after a month of shrinking: %+v, %v", f, ok)
 	}
 }

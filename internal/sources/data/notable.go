@@ -90,6 +90,9 @@ const (
 	// brings so every collection has a number for the judge to weigh, as
 	// Tim chose on 13 December 2026.
 	RuleWeek = "week"
+	// RuleTurn is a number that grew over every span of days for a
+	// while and now shrank over one, or the other way, see turnOn.
+	RuleTurn = "turn"
 )
 
 // The numbers the rules go by, see the decision record
@@ -163,6 +166,14 @@ type rules struct {
 	// number often stood is no news. 0 for any. It follows the level
 	// the number keeps, where from is a fixed number.
 	top float64
+	// round makes the round numbers a milestone passes the multiples of
+	// round, where 0 leaves them 1, 2 or 5 times a power of ten. ETH's
+	// supply passes a whole million about once a year.
+	round float64
+	// turn is the days of a span over which a number that grew for
+	// quiet days in a row now shrank, or the other way, is news. 0 for
+	// none.
+	turn int
 }
 
 // moves says the rules r measure a move of v over days ending on i:
@@ -292,11 +303,14 @@ func notableOn(s store.Series, i int, r rules) (Finding, bool) {
 // anyOn is notableOn, a fall too.
 func anyOn(s store.Series, i int, r rules) (Finding, bool) {
 	v := s.Values
-	if f, ok := milestone(v, i); ok {
+	if f, ok := milestone(v, i, r.round); ok {
 		return f, true
 	}
 	if up, ok := record(v, 0, i); ok && !recordIn(v, 0, i, up) {
 		return Finding{Rule: RuleRecord, At: i, Up: up}, true
+	}
+	if f, ok := turnOn(v, i, r.turn); ok {
+		return f, true
 	}
 	if f, ok := moveOn(s, i, r); ok {
 		return f, true
@@ -504,20 +518,49 @@ func change(v []float64, i, days int) (float64, bool) {
 // milestone is a round number passed on the day before i and still passed
 // on i: one the series was never over before, or one it was over for the
 // overFor days before and has fallen back under.
-func milestone(v []float64, i int) (Finding, bool) {
+// With step, a round number is a multiple of step.
+func milestone(v []float64, i int, step float64) (Finding, bool) {
 	if i < 2 {
 		return Finding{}, false
 	}
+	under, over := roundUnder, roundOver
+	if step > 0 {
+		under = func(x float64) float64 { return math.Floor(x/step) * step }
+		over = func(x float64) float64 { return (math.Floor(x/step) + 1) * step }
+	}
 	low := min(v[i-1], v[i])
-	if m := roundUnder(low); m > 0 && slices.Max(v[:i-1]) < m {
+	if m := under(low); m > 0 && slices.Max(v[:i-1]) < m {
 		return Finding{Rule: RuleMilestone, At: i - 1, Up: true, Round: m}, true
 	}
 	high := max(v[i-1], v[i])
-	m := roundOver(high)
+	m := over(high)
 	if m <= 0 || i-1-overFor < 0 || slices.Min(v[i-1-overFor:i-1]) < m {
 		return Finding{}, false
 	}
 	return Finding{Rule: RuleMilestone, At: i - 1, Up: false, Round: m}, true
+}
+
+// turnOn is a turn on day i over a span of days: v shrank over the span
+// ending on i and grew over each of the quiet spans ending on the days
+// before, or grew and shrank over each, so a number that wavers around
+// no change is news once it has gone one way for a month. Up says it
+// grows again.
+func turnOn(v []float64, i, days int) (Finding, bool) {
+	if days <= 0 || i-quiet-days < 0 {
+		return Finding{}, false
+	}
+	shrank := func(j int) bool { return v[j] < v[j-days] }
+	now := shrank(i)
+	for j := i - quiet; j < i; j++ {
+		if shrank(j) == now {
+			return Finding{}, false
+		}
+	}
+	c, ok := change(v, i, days)
+	if !ok {
+		return Finding{}, false
+	}
+	return Finding{Rule: RuleTurn, At: i, Up: !now, Days: days, Change: c}, true
 }
 
 // roundUnder is the largest round number at most x, 1, 2 or 5 times a
@@ -605,7 +648,7 @@ func (f Finding) stands(floor float64) float64 {
 	breaks := true
 	moved := 0.0
 	switch f.Rule {
-	case RuleMilestone, RuleYear:
+	case RuleMilestone, RuleYear, RuleTurn:
 		rare = 1.0 / year
 	case RuleMove, RuleWeek, RuleMonth, RuleQuarter:
 		// A calendar month or quarter is held against every span of
@@ -707,6 +750,11 @@ func (f Finding) title(name string) string {
 			way = "down"
 		}
 		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), periodName(f.Day, f.Rule))
+	case RuleTurn:
+		if f.Up {
+			return fmt.Sprintf("%s grows over %s again", name, spanName(f.Days))
+		}
+		return fmt.Sprintf("%s shrinks over %s", name, spanName(f.Days))
 	}
 	if f.Up {
 		return fmt.Sprintf("%s at its highest in a year, %s", name, amount(v, unit))
@@ -726,6 +774,19 @@ func (f Finding) text(name string) string {
 	if f.Rule == RuleMove || f.Rule == RuleWeek {
 		if c, ok := change(v, i, f.Days); ok {
 			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))
+		}
+	}
+	if f.Rule == RuleTurn {
+		// The difference of the two as said, so the three numbers add up.
+		fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signedAmount(math.Round(v[i])-math.Round(v[i-f.Days]), unit))
+		verb := "shrank"
+		if f.Up {
+			verb = "grew"
+		}
+		if j, ok := lastTurned(v, i, f.Days, !f.Up); ok {
+			fmt.Fprintf(&b, " The first time it %s over %s since %s.", verb, spanName(f.Days), f.Series.Day(j).Format("January 2006"))
+		} else {
+			fmt.Fprintf(&b, " The first time in the days read, from %s.", f.Series.First.Format("2 January 2006"))
 		}
 	}
 	calendar := f.Rule == RuleMonth || f.Rule == RuleQuarter
@@ -762,8 +823,36 @@ func (f Finding) text(name string) string {
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
+		// How often a step is passed: the day it passed the one before.
+		if step := f.rules.round; step > 0 {
+			if j := slices.IndexFunc(v[:i], func(x float64) bool { return x >= f.Round-step }); j >= 0 && f.Round-step > 0 {
+				// To the month: a day of the series before ultrasound.money's
+				// Merge is a moment of the day, not its end.
+				fmt.Fprintf(&b, " It passed %s in %s.", amount(f.Round-step, unit), f.Series.Day(j).Format("January 2006"))
+			}
+		}
 	}
 	return b.String()
+}
+
+// lastTurned is the last day before the quiet days before i on which v
+// shrank over a span of days, or grew when shrank is false, and whether
+// there was one.
+func lastTurned(v []float64, i, days int, shrank bool) (int, bool) {
+	for j := i - quiet - 1; j >= days; j-- {
+		if (v[j] < v[j-days]) == shrank {
+			return j, true
+		}
+	}
+	return 0, false
+}
+
+// signedAmount says x in its unit with its sign, +84,355 ETH.
+func signedAmount(x float64, unit string) string {
+	if x > 0 {
+		return "+" + amount(x, unit)
+	}
+	return amount(x, unit)
 }
 
 // last is the last day before i the series was as high as v[i], or as
@@ -835,6 +924,12 @@ func amount(x float64, unit string) string {
 			return twoFigures(x) + " ETH"
 		}
 		return num.Figures(x) + " ETH"
+	case ETHWhole:
+		if x != 0 && math.Mod(x, 1e6) == 0 {
+			// A round number a milestone passes, 122 million ETH.
+			return num.Words(x) + " ETH"
+		}
+		return num.Thousands(int(math.Round(x))) + " ETH"
 	case Gwei:
 		if x > 0 && x < 0.1 {
 			return twoFigures(x) + " gwei"

@@ -57,6 +57,9 @@ var recorded = map[string]string{
 	// recorded on 21 December 2026 at 12:56 UTC and cut to the days the
 	// rules read and the fields the reader reads.
 	ultrasoundFees: "ultrasound-base-fee.json",
+	// ETH's supply of every day since the burn began, recorded on 21
+	// December 2026 at 12:56 UTC and cut to the fields the reader reads.
+	ultrasoundSupply: "ultrasound-supply.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",
