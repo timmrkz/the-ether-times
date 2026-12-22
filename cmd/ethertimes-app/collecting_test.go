@@ -890,10 +890,10 @@ func (a answer) Read(context.Context, sources.Request) (sources.Result, error) {
 }
 
 // Bookmarks that could not be read are told while the collection runs,
-// with why, so Today says it where Collect was pressed: a sign-in Tim
-// has to renew, and one X no longer takes. Read, or with X never
-// connected, nothing is told, and neither is a feed that failed, which
-// says so on Sources.
+// with why, and whether the read failed or waits for Tim, so Today says
+// it where Collect was pressed. Which reason is told is the table of
+// kinds' to say, see TestOnlyPicksThatWereNotReadAreTold in
+// internal/collect.
 func TestBookmarksThatWereNotReadAreTold(t *testing.T) {
 	const again = "Press Connect on X account in Settings once more"
 	for name, c := range map[string]struct {
@@ -902,7 +902,6 @@ func TestBookmarksThatWereNotReadAreTold(t *testing.T) {
 	}{
 		"to be connected again": {sources.NotAsked(again), &UnreadPicks{Why: "Your bookmarks on X were not read. " + again}},
 		"signed out":            {errors.New("X did not take the sign-in"), &UnreadPicks{Why: "Your bookmarks on X were not read. X did not take the sign-in", Failed: true}},
-		"never connected":       {xsource.NotConnected, nil},
 		"read":                  {nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
