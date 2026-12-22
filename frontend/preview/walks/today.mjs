@@ -1609,7 +1609,7 @@ try {
   await page.locator(".today .rows .row", { hasText: wasOpen }).click();
   await openIs(wasOpen);
 
-  say("Words selected on any draft are marked in yellow on every other, as Tim chose on 22 December 2026: in a headline and in a blurb, on the card picked and on one that is not, half a word as the whole, the yellow lies behind each line of its words and follows them as the window narrows, a selection that runs out of its card is cut back to it, a drag that selects picks no card and leaves the space bar to Done, a click takes the marks away and picks, and what the picked draft says already is grey on the others");
+  say("Words selected on any draft are marked in yellow on every other, as Tim chose on 22 December 2026: in a headline and in a blurb, on the card picked and on one that is not, half a word as the whole, the yellow lies behind each line of its words and follows them as the window narrows, a selection that runs out of its card is cut back to it, a drag that selects picks no card and leaves the space bar to Done, and a click takes the marks away and picks");
   // The words the page paints as said already, and as found.
   const greyWords = () => page.evaluate(() => [...(CSS.highlights.get("repeated") ?? [])].map((r) => r.toString()));
   const foundWords = () => page.evaluate(() => [...(CSS.highlights.get("found") ?? [])].map((r) => r.toString()));
@@ -1653,7 +1653,17 @@ try {
   expect((await selectWords(1, ".blurb", "the date by which")) === "the date by which", "words of a draft not picked cannot be selected");
   expect((await foundWords()).join() === "date" && (await boxesFit()), `the words found are ${JSON.stringify(await foundWords())}, the yellow round them ${await boxesFit()}`);
   expect((await nowOn()) === 0, "selecting words of a draft picked it");
-  expect(await page.evaluate(() => !document.activeElement?.closest(".pane .card")), "selecting words left the keyboard on their card, where the space bar picks it");
+  // WebKit clears a selection with the focus of what holds it, and
+  // Chromium does not, so the focus staying is what is checked here.
+  expect(await page.evaluate(() => document.activeElement === document.querySelectorAll(".pane .card")[1]), "selecting words took the keyboard off their card, which clears the selection in WebKit");
+  const isDone = () => page.evaluate(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed"));
+  const wasDone = await isDone();
+  await press("Space");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") !== was, wasDone);
+  expect((await nowOn()) === 0 && (await foundWords()).join() === "date", "the space bar picked the draft whose words are selected, or took the marks away");
+  await press("z");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === was, wasDone);
+  await settled();
   const windowWas = page.viewportSize();
   await page.setViewportSize({ width: 1000, height: windowWas.height });
   await settled();

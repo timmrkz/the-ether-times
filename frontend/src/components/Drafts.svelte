@@ -181,8 +181,10 @@
 
   // Words are selected on every card as in any text, and a selection
   // that runs out of its card is cut back to it once let go of. A press
-  // that selected words picks nothing, and leaves the keyboard on no
-  // card, where the space bar would pick it.
+  // that selected words picks nothing, and nor do Enter and the space bar
+  // on that card while they are selected, so the space bar stays Done's.
+  // The keyboard stays on the card: WebKit clears a selection with the
+  // focus of what holds it.
   function select() {
     const at = root && chosenIn(root);
     const draft = at ? [...root!.querySelectorAll(".card")].indexOf(at.el.closest(".card")!) : -1;
@@ -197,13 +199,17 @@
   function released() {
     if (!pressed || !root || held) return;
     keepIn(root);
-    const on = document.activeElement;
-    if (chosenIn(root) && on instanceof HTMLElement && on.matches(".card") && root.contains(on)) on.blur();
   }
+  const selectedIn = (card: EventTarget | null) => !!root && !!card && chosenIn(root)?.el.closest(".card") === card;
   function clickedCard(e: MouseEvent, c: DraftCard) {
     if (drag.dropped) return;
     const moved = pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 3;
-    if (moved && root && chosenIn(root)?.el.closest(".card") === e.currentTarget) return;
+    if (moved && selectedIn(e.currentTarget)) return;
+    pick(c);
+  }
+  function pressedCard(e: KeyboardEvent, c: DraftCard) {
+    if (c.at === typed || (e.key !== "Enter" && e.key !== " ") || selectedIn(e.currentTarget)) return;
+    e.preventDefault();
     pick(c);
   }
 
@@ -762,7 +768,7 @@
       aria-label={names[i]}
       tabindex={on ? -1 : 0}
       onclick={(e) => clickedCard(e, c)}
-      onkeydown={(e) => !on && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(c))}
+      onkeydown={(e) => pressedCard(e, c)}
       onfocusout={on ? left : undefined}
     >
       {#if marked(i)}<Found at={alike[i]} />{/if}
