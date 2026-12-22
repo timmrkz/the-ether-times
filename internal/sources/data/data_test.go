@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -299,6 +300,13 @@ func serve(t testing.TB) *apis {
 	a := &apis{}
 	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		address := "https://" + r.Header.Get("X-Asked-Host") + r.URL.RequestURI()
+		if r.Method == http.MethodPost {
+			// What a POST asks is in its body, so the body is part of
+			// the address it is known by: the address, a space and the
+			// body.
+			body, _ := io.ReadAll(r.Body)
+			address += " " + string(body)
+		}
 		a.mu.Lock()
 		a.asked = append(a.asked, address)
 		status := a.broken[address]
@@ -424,13 +432,14 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	if kinds["protocol-fees"] < 300 || kinds["protocol-volume"] < 50 || kinds["fees-category"] < 10 || kinds["tvl"] != 1 {
 		t.Errorf("the map holds %v", kinds)
 	}
-	// The places followed, and the walk's own.
-	if visited != len(llama.followed)+walkSize {
-		t.Errorf("%d places visited, want %d", visited, len(llama.followed)+walkSize)
+	// The core, the places followed, and the walk's own.
+	every := 2*llamaCoreSize + len(llama.followed)
+	if visited != every+walkSize {
+		t.Errorf("%d places visited, want %d", visited, every+walkSize)
 	}
 	// The index, then one call for each place visited, at most, or two
 	// for a list read from two answers.
-	if len(a.asked) > 2*len(llama.index)+2*(len(llama.followed)+walkSize) {
+	if len(a.asked) > 2*len(llama.index)+2*(every+walkSize) {
 		t.Errorf("asked %d addresses: %v", len(a.asked), a.asked)
 	}
 	for _, it := range res.Items {
@@ -538,7 +547,7 @@ func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 		{"da_fees_paid", "Weekly fees paid for data on Ethereum down 60 % in a week", "/data-availability/fees-paid", "was $5,274 on 11 December 2026"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			places := []store.Place{{Kind: tc.kind, Subject: "da_ethereum_blobs", Name: "Ethereum"}}
+			places := []store.Place{{Kind: tc.kind, Subject: "da_ethereum_blobs", Name: "Ethereum", Core: true}}
 			res, err := read(t, a.reader(5), growthepie.Address, &store.Map{Mapped: 0, Places: places, Version: growthepie.version}, 1)
 			if err != nil {
 				t.Fatal(err)
@@ -574,7 +583,7 @@ func TestAChainsCostsAndThroughputAreRead(t *testing.T) {
 		{"throughput", "", "/fundamentals/throughput", ""},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			places := []store.Place{{Kind: tc.kind, Subject: "ethereum", Name: "Ethereum"}}
+			places := []store.Place{{Kind: tc.kind, Subject: "ethereum", Name: "Ethereum", Core: true}}
 			res, err := read(t, a.reader(5), growthepie.Address, &store.Map{Mapped: 0, Places: places, Version: growthepie.version}, 1)
 			if err != nil {
 				t.Fatal(err)
@@ -696,8 +705,8 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The places followed read the overview of DEX volume and the
-	// tagged list, the walk one answer for each place.
-	if len(a.asked) > 2+walkSize || res.Map.Mapped != 0 {
+	// tagged list, the core and the walk one answer for each place.
+	if len(a.asked) > 2*llamaCoreSize+2+walkSize || res.Map.Mapped != 0 {
 		t.Errorf("the index was read again after %d briefs: %v", remap-1, a.asked)
 	}
 	before := map[string]store.Place{}
@@ -728,7 +737,7 @@ func TestASmallMapIsWalkedWhole(t *testing.T) {
 		site   site
 		places []store.Place
 	}{
-		{growthepie, []store.Place{{Kind: "txcount", Subject: "ethereum", Name: "Ethereum"}, {Kind: "daa", Subject: "ethereum", Name: "Ethereum"}}},
+		{growthepie, []store.Place{{Kind: "txcount", Subject: "ethereum", Name: "Ethereum", Core: true}, {Kind: "daa", Subject: "ethereum", Name: "Ethereum"}}},
 		{ethbeat, []store.Place{{Kind: "tvs", Name: "Value secured by layer 2s"}, {Kind: "activity", Name: "Operations on layer 2s"}}},
 	} {
 		res, err := read(t, a.reader(5), tc.site.Address, &store.Map{Mapped: 0, Places: tc.places, Version: tc.site.version}, 1)
@@ -858,7 +867,7 @@ func TestEverySiteStartsOnceWithANameAndAPage(t *testing.T) {
 func parsers() map[string]parser {
 	out := map[string]parser{}
 	for _, s := range sites {
-		if s.core != nil {
+		if s.core != nil && s.core.recent != "" {
 			out[s.Name+" core"] = parser{address: s.core.recent, parse: func(doc, _ []byte) (int, error) {
 				all, err := s.core.read(doc, []store.Place{{Kind: s.core.kinds[0].key, Subject: "base"}})
 				return len(all), err
@@ -1095,7 +1104,7 @@ func TestAnIndexThatCannotBeReadLeavesTheMapAsItWas(t *testing.T) {
 // has, and only one that stands out, as Tim chose on 16 December 2026.
 func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 	a := serve(t)
-	places := []store.Place{{Kind: "fees-list", Name: "Fees on Ethereum by protocol"}}
+	places := []store.Place{{Kind: "fees-list", Name: "Fees on Ethereum by protocol", Core: true}}
 	first, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Version: llama.version, Places: places}, 1)
 	if err != nil {
 		t.Fatal(err)

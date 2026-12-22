@@ -2,6 +2,9 @@ package data
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,18 +13,53 @@ import (
 )
 
 // spikeClient asks the recorded APIs, the base fee's hours of the 30
-// days to 21 December 2026 among them.
+// days to 21 December 2026 among them, and the receipts of the three
+// blocks that burned the most in the spike of 4 December, with what
+// names their contracts, events and tokens, recorded on 22 December
+// 2026. The receipts are cut to what the trace reads: the logs of the
+// transactions to the four contracts it tells, without their data, and
+// of the rest none. Each node answers alike.
 func spikeClient(t *testing.T) *apis {
 	t.Helper()
 	a := serve(t)
-	b, err := testdata.ReadFile("testdata/ultrasound-base-fee-hours.json")
-	if err != nil {
+	read := func(name string) string {
+		b, err := testdata.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	hours := read("ultrasound-base-fee-hours.json")
+	receipts := map[string]string{}
+	for _, bl := range spikeTopBlocks {
+		receipts[fmt.Sprintf("0x%x", bl.Number)] = read(fmt.Sprintf("node-receipts-%d.json", bl.Number))
+	}
+	coins, events := read("llama-coins-spike.json"), read("sourcify-events.json")
+	var code map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(read("sourcify-spike.json")), &code); err != nil {
 		t.Fatal(err)
 	}
-	hours := string(b)
 	a.instead = func(address string) (int, string, bool) {
-		if address == ultrasoundFees {
+		switch {
+		case address == ultrasoundFees:
 			return 0, hours, true
+		case slices.ContainsFunc(receiptNodes, func(node string) bool { return strings.HasPrefix(address, node+"/ ") }):
+			for tag, body := range receipts {
+				if strings.Contains(address, `"params":["`+tag+`"]`) {
+					return 0, body, true
+				}
+			}
+			return 0, `{"jsonrpc":"2.0","id":1,"result":[]}`, true
+		case strings.HasPrefix(address, llamaPrices+"ethereum:0xd1c6aca7ea7ed44e1873dafa054c28ceb690c7eb,"):
+			return 0, coins, true
+		case strings.HasPrefix(address, sourcifyEvents):
+			return 0, events, true
+		case strings.HasPrefix(address, "https://sourcify.dev/server/v2/contract/1/"):
+			contract, _, _ := strings.Cut(strings.TrimPrefix(address, "https://sourcify.dev/server/v2/contract/1/"), "?")
+			if answer, ok := code[contract]; ok && string(answer) != "null" {
+				return 0, string(answer), true
+			}
+			return 404, "", true
 		}
 		return 0, "", false
 	}
@@ -59,10 +97,85 @@ func TestASpikeIsReadWithItsHours(t *testing.T) {
 			t.Errorf("the breakdown does not say %q:\n%s", want, page.Text)
 		}
 	}
+	for _, want := range spikeTrace("eth.drpc.org") {
+		if !strings.Contains(page.Text, want) {
+			t.Errorf("the breakdown does not say %q:\n%s", want, page.Text)
+		}
+	}
 	for _, never := range []string{"because", "caused", "due to"} {
 		if strings.Contains(strings.ToLower(page.Text), never) {
 			t.Errorf("the breakdown says %q, a cause no page shows:\n%s", never, page.Text)
 		}
+	}
+}
+
+// spikeTrace is what the page says of the three blocks of 4 December
+// 2026 that burned the most, read from node: what their gas was used
+// on, by what free sources name it, and what it did. The contract that
+// used the most gas in all three is named nowhere, and is told by what
+// its transactions made others log: Aave's Pool V3 logged
+// LiquidationCall 16 times, which is what tells the story of the hour
+// after ETH fell, as the user said on 22 December 2026. A contract told
+// before is named again by its name alone.
+func spikeTrace(node string) []string {
+	return []string{
+		"Transaction by transaction, the 3 blocks of 4 December 2026 that burned the most ETH, read from " + node + ": block 26559992 at 23:10, 252 transactions using 57.3 million gas, block 26560013 at 23:14, 222 transactions using 59.9 million gas, block 26559991 at 23:10, 219 transactions using 59.9 million gas. The contracts their transactions used the most gas on, the most first:",
+		" 1. The contract 0xd1c6aca7ea7ed44e1873dafa054c28ceb690c7eb, whose code Sourcify does not have, in all 3 blocks: 8 transactions from 5 accounts used 23.6 million gas. In them Aave: Pool V3 (0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2), as ultrasound.money names it, logged ReserveDataUpdated 32 times, PoolManager (0x000000000004444c5dc75cb358380d2e3de08a90), the name of its verified code on Sourcify, logged Swap 25 times, Aave: Pool V3 logged LiquidationCall 16 times, the token WETH (0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2) logged Withdrawal 11 times and FluidLiquidityProxy (0x52aa899454998be5b000ad077a46bbe360f4e497), the name of its verified code on Sourcify, a proxy for the code of FluidLiquidityDummyImpl, logged LogOperate 10 times. They moved the tokens USDC, WETH, USDT, WBTC, cbBTC and aEthcbBTC, as DefiLlama names them.",
+		" 2. Diamond (0xb300000b72deaeb607a12d5f54773d1c19c7028d), the name of its verified code on Sourcify, in 2 of the 3 blocks: 5 transactions from 3 accounts used 12.8 million gas, and 2 of them failed. In them PoolManager logged Swap 7 times,",
+		"the contract 0x3d90f66b534dd8482b181e24655a9e8265316be9 logged an event Sourcify's list does not name, 0xe5b9f85c, 3 times,",
+		" 3. The contract 0xbe0f8bf5a5f1e9d63c48e32597a2b74e23aa58bd, whose code Sourcify does not have, in all 3 blocks: 6 transactions from 4 accounts used 8.78 million gas. In them the token WETH logged Withdrawal 7 times,",
+		" 4. Bot (0x51c72848c68a965f66fa7a88855f9f7784502a7f), the name of its verified code on Sourcify, in all 3 blocks: 34 transactions from 30 accounts used 8.03 million gas.",
+	}
+}
+
+// When the first node does not answer, the receipts come from the
+// next, so no one service decides whether the page says what the
+// spike's gas was used on, as the user asked on 21 December 2026.
+func TestASpikeReadsItsReceiptsOnTheNextNodeWhenOneFails(t *testing.T) {
+	t.Parallel()
+	a := spikeClient(t)
+	recorded := a.instead
+	a.instead = func(address string) (int, string, bool) {
+		if strings.HasPrefix(address, receiptNodes[0]) {
+			return 429, "", true
+		}
+		return recorded(address)
+	}
+	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
+	if !ok {
+		t.Fatal("no breakdown of the spike")
+	}
+	for _, want := range spikeTrace("rpc.mevblocker.io") {
+		if !strings.Contains(page.Text, want) {
+			t.Errorf("the breakdown does not say %q:\n%s", want, page.Text)
+		}
+	}
+}
+
+// When no block can be read and no name is given, the page says the
+// hours of the spike as before, and of its blocks only what
+// ultrasound.money lists.
+func TestASpikeWithNoBlockReadSaysTheRest(t *testing.T) {
+	t.Parallel()
+	a := spikeClient(t)
+	recorded := a.instead
+	a.instead = func(address string) (int, string, bool) {
+		if slices.ContainsFunc(receiptNodes, func(node string) bool { return strings.HasPrefix(address, node) }) {
+			return 429, "", true
+		}
+		return recorded(address)
+	}
+	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
+	if !ok {
+		t.Fatal("no breakdown of the spike")
+	}
+	if strings.Contains(page.Text, "Transaction by transaction") {
+		t.Errorf("the breakdown tells blocks it could not read:\n%s", page.Text)
+	}
+	if !strings.Contains(page.Text, "block 26559992 at 23:10, 17.6 ETH") {
+		t.Errorf("the breakdown lost the blocks ultrasound.money lists:\n%s", page.Text)
 	}
 }
 
@@ -117,11 +230,11 @@ func TestASpikeOutOfTheHoursHasNoBreakdown(t *testing.T) {
 	}
 }
 
-// What ultrasound.money, Coinbase and DefiLlama answer is untrusted: an
-// answer of any shape reads as a part of the page or as none, and never
-// panics.
+// What ultrasound.money, Coinbase, DefiLlama, the nodes and Sourcify
+// answer is untrusted: an answer of any shape reads as a part
+// of the page or as none, and never panics.
 func FuzzSpikeAnswers(f *testing.F) {
-	for _, name := range []string{"ultrasound-base-fee-hours.json", "ultrasound-grouped.json"} {
+	for _, name := range []string{"ultrasound-base-fee-hours.json", "ultrasound-grouped.json", "llama-coins-spike.json", "sourcify-events.json"} {
 		b, err := testdata.ReadFile("testdata/" + name)
 		if err != nil {
 			f.Fatal(err)
@@ -131,6 +244,7 @@ func FuzzSpikeAnswers(f *testing.F) {
 	f.Add([]byte(`{"d30":[{"timestamp":"2026-12-04T23:00:00Z","wei":1e300}]}`))
 	f.Add([]byte(`{"totalDataChart":[[1796342400,-1],[1e300,5]]}`))
 	f.Add([]byte(`[[1796342400,1,2,3,4,5],[1796346000,1,2,3,0,5]]`))
+	f.Add([]byte(`{"result":[{"blockNumber":"0x19545f8","from":"0x0000000000000000000000000000000000000001","to":"0xD1C6ACA7EA7ED44E1873DAFA054C28CEB690C7EB","gasUsed":"0xffffffffffffffff","status":"0x0","logs":[{"address":"0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2","topics":["0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286"]},{"address":"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48","topics":["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x","0x"]},{"topics":[]}]},{"to":null}],"coins":{"ethereum:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48":{"symbol":"US;DC"}},"compilation":{"name":"x\u0000"},"proxyResolution":{"isProxy":true,"implementations":[{"name":"PoolInstance"}]}}`))
 	f.Add([]byte(`{"leaderboards":{"leaderboard7d":[{"name":"\u0000x","address":"0xZZ","fees":1e30}]},"burnRecords":{"d7":[{"minedAt":"2026-12-04T23:10:23Z","baseFeeSum":1e18,"blockNumber":1}]}}`))
 	day := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	f.Fuzz(func(t *testing.T, body []byte) {
@@ -142,6 +256,17 @@ func FuzzSpikeAnswers(f *testing.F) {
 		closes, _ := ethHours(body, func(string) ([]byte, error) { return body, nil }, day)
 		_ = ethHoursText(closes, "Kraken", hours, day)
 		_ = dexDayText(body, day)
-		_ = burnersText(body, day)
+		blocks, board, span := spikeBlocks(body, day)
+		_ = burnersText(blocks, board, span, day)
+		answer := func(string) ([]byte, error) { return body, nil }
+		_ = traceText(answer, func(string, []byte) ([]byte, error) { return body, nil }, spikeTopBlocks, burnerNames(board), day)
 	})
+}
+
+// spikeTopBlocks is the three blocks that burned the most on 4 December
+// 2026, as ultrasound.money listed them on 21 December.
+var spikeTopBlocks = []ultrasoundBlock{
+	{MinedAt: time.Date(2026, 12, 4, 23, 10, 23, 0, time.UTC), Number: 26559992, Burned: 17.552952892379604e18},
+	{MinedAt: time.Date(2026, 12, 4, 23, 14, 35, 0, time.UTC), Number: 26560013, Burned: 16.365876442816454e18},
+	{MinedAt: time.Date(2026, 12, 4, 23, 10, 11, 0, time.UTC), Number: 26559991, Burned: 16.282903794472173e18},
 }

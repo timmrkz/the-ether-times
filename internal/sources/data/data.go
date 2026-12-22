@@ -193,8 +193,8 @@ type site struct {
 	// followed is the places the user follows, by their key: each walk
 	// visits them, beside the places it draws.
 	followed []string
-	// core is how the places that matter most are read at every
-	// collection, from one answer, nil for a site that has none.
+	// core is how the places that matter most are told from at every
+	// collection, nil for a site that has none.
 	core *core
 	// kept is the answers of the site that change little in a day and
 	// are large, by their address, read about once a day and kept on the
@@ -415,6 +415,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			}
 		}
 	}
+	st = st.keeping(&m)
 	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
 	var all []found
 	var failed []error
@@ -426,11 +427,24 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// that stands out most and was not brought before is brought when
 	// nothing new stands out.
 	var moves []placed
-	visitAll := func(picks []int) error {
-		for _, i := range picks {
+	// visitAll visits the places picks, atOnce at a time, and takes the
+	// findings in them that stand out by least or more.
+	visitAll := func(picks []int, atOnce int, least float64) error {
+		type seen struct {
+			got []found
+			mv  *mover
+			err error
+		}
+		saw := make([]seen, len(picks))
+		together(len(picks), atOnce, func(k int) {
+			got, mv, err := st.visit(fetch, m.Places[picks[k]], from, now)
+			got = slices.DeleteFunc(got, func(f found) bool { return f.item.Stands < least })
+			saw[k] = seen{got, mv, err}
+		})
+		for k, i := range picks {
 			visited[i] = true
 			p := &m.Places[i]
-			got, mv, err := st.visit(fetch, *p, from, now)
+			got, mv, err := saw[k].got, saw[k].mv, saw[k].err
 			p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
 			v := sources.Visit{Place: p.Key(), Name: p.Name}
 			switch {
@@ -483,9 +497,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			follow = append(follow, i)
 		}
 	}
-	// The walk is its own cut-off: the places followed and at most
-	// further+1 rounds of walkSize, a call or two each. Its calls are
-	// counted for the log.
+	// The walk is its own cut-off: the charts of the core, the places
+	// followed and at most further+1 rounds of walkSize, a call or two
+	// each. Its calls are counted for the log.
 	asked.start(0)
 	// The core comes first, so the walk draws from the rest. The history
 	// of it is work that can wait, whose calls count for no read.
@@ -500,10 +514,18 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	for _, i := range read {
 		visited[i] = true
 	}
-	if err := visitAll(follow); err != nil {
+	if charts := st.coreCharts(m); len(charts) > 0 {
+		if err := visitAll(charts, coreAtOnce, coreLeast); err != nil {
+			return sources.Result{}, err
+		}
+		// What the core tells is taken by turns with the walk's, see
+		// taken, and only the walk brings a move.
+		fromCore, all, moves = byStands(all), nil, nil
+	}
+	if err := visitAll(follow, 1, 0); err != nil {
 		return sources.Result{}, err
 	}
-	if err := visitAll(walkOn(m.Places, visited, req.Briefs, req.Ran, rnd)); err != nil {
+	if err := visitAll(walkOn(m.Places, visited, req.Briefs, req.Ran, rnd), 1, 0); err != nil {
 		return sources.Result{}, err
 	}
 	// Where the places visited told nothing, the walk goes on into the
@@ -520,7 +542,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if len(more) == 0 {
 			break
 		}
-		if err := visitAll(more); err != nil {
+		if err := visitAll(more, 1, 0); err != nil {
 			return sources.Result{}, err
 		}
 	}
@@ -642,12 +664,9 @@ func (st site) remap(fetch func(address string) ([]byte, error), m *store.Map, b
 	if st.core != nil && !slices.ContainsFunc(m.Places, inCore) {
 		// Which places are the core could not be read: those marked
 		// before stay, and with none the map is read again at the next
-		// walk, as one of an older version is.
+		// walk, see coreLost.
 		for i, p := range m.Places {
 			m.Places[i].Core = known[p.Key()].Core
-		}
-		if !slices.ContainsFunc(m.Places, inCore) {
-			m.Version = st.version - 1
 		}
 	}
 	return nil
@@ -675,8 +694,8 @@ func (ix index) fetch(fetch func(address string) ([]byte, error)) (listed, error
 // get is st's answer at address, read at now. An answer st keeps, see
 // site.kept, is read past sources.MaxAnswer and cut to what the reader
 // reads, kept on m, and read again only once it is keptFor old. One
-// that cannot be read again is the one kept, however old, while there
-// is one. mu holds what m keeps, since two answers can be asked at once.
+// that cannot be read again is the one kept, while there is one and it
+// is not older than it serves, see keep. mu holds what m keeps, since two answers can be asked at once.
 // asked counts it when it asks the site.
 func (st site) get(ctx context.Context, client *http.Client, asked *calls, m *store.Map, mu *sync.Mutex, now time.Time, address string) ([]byte, error) {
 	k, ok := st.kept[address]
@@ -705,7 +724,7 @@ func (st site) get(ctx context.Context, client *http.Client, asked *calls, m *st
 			return body, nil
 		}
 	}
-	if have && ctx.Err() == nil {
+	if have && ctx.Err() == nil && (k.serves == 0 || now.Sub(old.At) <= k.serves) {
 		return old.Body, nil
 	}
 	return nil, err
@@ -725,19 +744,36 @@ func both(fetch func(address string) ([]byte, error), a, b string) (x, y []byte,
 	return x, y, err
 }
 
-// atOnce runs a here and b on a goroutine of its own, and raises a panic
-// of b again here, so the recover of whoever called it holds for both.
+// atOnce runs a and b at once, and returns when both are done. A panic in
+// either is raised again here, see together.
 func atOnce(a, b func()) {
+	together(2, 2, func(i int) { []func(){a, b}[i]() })
+}
+
+// together does work for each of n, by its index, atOnce of them at a
+// time, and returns once all are done. A panic in one, in the parser of
+// an answer or the cut of a kept one, is raised again here, on the
+// caller's goroutine, so the recover of the collection fails this source
+// alone rather than the app.
+func together(n, atOnce int, work func(i int)) {
 	var wg sync.WaitGroup
-	var fault any
-	wg.Go(func() {
-		defer func() { fault = recover() }()
-		b()
-	})
-	a()
+	faults := make([]any, n)
+	at := make(chan struct{}, atOnce)
+	for i := range n {
+		at <- struct{}{}
+		wg.Go(func() {
+			defer func() {
+				faults[i] = recover()
+				<-at
+			}()
+			work(i)
+		})
+	}
 	wg.Wait()
-	if fault != nil {
-		panic(fault)
+	for _, fault := range faults {
+		if fault != nil {
+			panic(fault)
+		}
 	}
 }
 
@@ -748,10 +784,12 @@ const keptFor = 20 * time.Hour
 
 // A keep is how a site keeps an answer it asks for seldom: the most of
 // it read, and cut, what the reader keeps of it, a smaller document the
-// same parser reads.
+// same parser reads. serves is how long one kept is read while the site
+// cannot be, 0 for however long: past it the failure is said instead.
 type keep struct {
-	most int64
-	cut  func(doc []byte) ([]byte, error)
+	most   int64
+	cut    func(doc []byte) ([]byte, error)
+	serves time.Duration
 }
 
 // visit reads the place p and gives what stands out in it: in a chart

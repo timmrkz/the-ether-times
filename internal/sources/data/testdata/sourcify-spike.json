@@ -1,0 +1,83 @@
+{
+ "0x000000000004444c5dc75cb358380d2e3de08a90": {
+  "address": "0x000000000004444c5dc75cB358380D2e3dE08A90",
+  "compilation": {
+   "name": "PoolManager"
+  },
+  "devdoc": {
+   "title": "PoolManager"
+  },
+  "proxyResolution": {
+   "implementations": [],
+   "isProxy": false,
+   "proxyType": null
+  }
+ },
+ "0x51c72848c68a965f66fa7a88855f9f7784502a7f": {
+  "address": "0x51C72848c68a965f66FA7a88855F9f7784502a7F",
+  "compilation": {
+   "name": "Bot"
+  },
+  "devdoc": {},
+  "proxyResolution": {
+   "implementations": [],
+   "isProxy": false,
+   "proxyType": null
+  }
+ },
+ "0x52aa899454998be5b000ad077a46bbe360f4e497": {
+  "address": "0x52Aa899454998Be5b000Ad077a46Bbe360F4e497",
+  "compilation": {
+   "name": "FluidLiquidityProxy"
+  },
+  "devdoc": {},
+  "proxyResolution": {
+   "implementations": [
+    {
+     "address": "0x8bDD171da967345a23Af927051E8860E6b9fAFe7",
+     "name": "FluidLiquidityDummyImpl"
+    }
+   ],
+   "isProxy": true,
+   "proxyType": "EIP1967Proxy"
+  }
+ },
+ "0x8ad599c3a0ff1de082011efddc58f1908eb6e6d8": {
+  "address": "0x8ad599c3A0ff1De082011EFDDc58f1908eb6e6D8",
+  "compilation": {
+   "name": "UniswapV3Pool"
+  },
+  "devdoc": {},
+  "proxyResolution": {
+   "implementations": [],
+   "isProxy": false,
+   "proxyType": null
+  }
+ },
+ "0xb300000b72deaeb607a12d5f54773d1c19c7028d": {
+  "address": "0xb300000b72DEAEb607a12d5f54773D1C19c7028d",
+  "compilation": {
+   "name": "Diamond"
+  },
+  "devdoc": {},
+  "proxyResolution": {
+   "implementations": [],
+   "isProxy": false,
+   "proxyType": null
+  }
+ },
+ "0xbe0f8bf5a5f1e9d63c48e32597a2b74e23aa58bd": null,
+ "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": {
+  "address": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+  "compilation": {
+   "name": "WETH9"
+  },
+  "devdoc": {},
+  "proxyResolution": {
+   "implementations": [],
+   "isProxy": false,
+   "proxyType": null
+  }
+ },
+ "0xd1c6aca7ea7ed44e1873dafa054c28ceb690c7eb": null
+}

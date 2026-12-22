@@ -25,7 +25,8 @@ import (
 // whose it is. Breakdown reads that for research, as the first page of a
 // data story, see research.Run.Numbers and the decision record of 20
 // December 2026, so its facts are noted with their words like any page's.
-// A spike of the base fee is read with its hours, see spike.go.
+// A spike of the base fee is read with its hours, see spike.go, and
+// with what took the gas of its blocks, see trace.go.
 
 // The addresses Breakdown reads of DefiLlama, each with the chain or the
 // protocol in it, and the pages of DefiLlama that show what they say.
@@ -91,7 +92,12 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.
 		atOnce(func() { pages = movers(most, kind, key, it) }, func() { apps = page(chainBreakdown(fetch, chain)) })
 		return append(pages, apps...)
 	case host == "ultrasound.money" && kind == "base_fee":
-		return page(spikeBreakdown(fetch, it.At))
+		trace := func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()) {
+			within, stop := context.WithTimeout(ctx, traceWait)
+			get, post := askers(within, client)
+			return get, post, stop
+		}
+		return page(spikeBreakdown(fetch, trace, it.At))
 	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
 		if !slug.MatchString(subject) {
 			return nil
@@ -115,6 +121,20 @@ func page(l store.Linked, ok bool) []store.Linked {
 		return nil
 	}
 	return []store.Linked{l}
+}
+
+// askers is how Breakdown asks a source within ctx: get with a GET and
+// post with a POST of JSON, each answer held to breakdownMost.
+func askers(ctx context.Context, client *http.Client) (func(string) ([]byte, error), func(string, []byte) ([]byte, error)) {
+	get := func(address string) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: breakdownMost})
+		return ans.Body, err
+	}
+	post := func(address string, body []byte) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Method: http.MethodPost, Address: address, Header: http.Header{"Content-Type": {"application/json"}}, Body: body, Most: breakdownMost})
+		return ans.Body, err
+	}
+	return get, post
 }
 
 // breakdownMost is the most of an answer Breakdown reads: Ethereum's
