@@ -176,7 +176,6 @@ Design 4.
 - Still open: which apps moved a chain growthepie names no apps of, like
   Ink and Fraxtal. DefiLlama's fees and trades stay the only word on
   them.
-
 - DefiLlama is asked by its own name for a chain, `llamaKeys` in
   `breakdown.go`, since 22 December 2026. It was asked by the name of
   the dashboard, "worldchain", and answers 500 for one it does not know,
