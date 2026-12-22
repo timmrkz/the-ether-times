@@ -18,6 +18,31 @@ export type Place = {
   scroll: boolean;
 };
 
+// drawn is the boxes of a range that hold words, all of them when none
+// does. Where words start a line that broke before them, WebKit's first
+// box of them is an empty one at the end of the line before, and what was
+// placed by it lay over the words, as Tim found on 22 December 2026. No
+// other webview does.
+export function drawn<B extends Pick<Box, "left" | "right">>(boxes: Iterable<B>): B[] {
+  const all = [...boxes];
+  const held = all.filter((b) => b.right > b.left);
+  return held.length > 0 ? held : all;
+}
+
+// placeUnder is where a panel over a card goes that belongs to words of
+// it, tall high, in the card's own pixels: under the last line of the
+// words, or over their first when the app, high, has no room under them
+// and has it over them, so it never covers the words themselves. words
+// is the boxes of the words, one or more for each line they lie on.
+export function placeUnder(words: Box[], card: Box, tall: number, high: number): { top: number | null; bottom: number | null } {
+  const lines = drawn(words);
+  if (lines.length === 0) return { top: 0, bottom: null };
+  const top = Math.min(...lines.map((b) => b.top));
+  const bottom = Math.max(...lines.map((b) => b.bottom));
+  if (high - bottom < tall + 8 && top > tall + 8) return { top: null, bottom: Math.round(card.bottom - top + 4) };
+  return { top: Math.round(bottom - card.top + 4), bottom: null };
+}
+
 // The widths a bubble may take, narrowest first: a short line reads best,
 // a wider one only when the text would not fit otherwise.
 export const widths = [260, 340, 420, 520];
