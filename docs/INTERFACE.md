@@ -20,6 +20,7 @@ here. How the tests of the interface run is in [TESTING.md](TESTING.md).
 | one component for each mark of work in hand | `Rule.svelte`, `Count.svelte` and `RunDown.svelte`, and on Today's rows `Mark.svelte`, whose strokes are the rule's |
 | one list to pick from | `Pick.svelte` |
 | one button that does one of two things | `Split.svelte` |
+| one drag, of whatever is held and carried | `lib/drag.svelte.ts` |
 | the type check and the unit tests | `make interface` |
 | the rules of the layout | Interface rules in `CLAUDE.md` |
 
@@ -234,6 +235,12 @@ the row it adds takes its place.
   stop as the Go side does.
 - An effect that mentions a job is rebuilt about once a second, as every
   job event replaces the job object, see `CLAUDE.md`.
+- A story's row, a source's pill and a sentence of a draft each had a
+  drag of their own, copied from the one before, and they drifted. Only a
+  sentence was called off by Escape, and a pill pressed near its edge and
+  let go of just beside it stayed held and followed an empty hand. All
+  three are the one `Drag` now, and `drag.test.ts` fails on a component
+  that takes the pointer by itself.
 - A drag starting on a word does not refuse the pointer, and lets the word
   go once the hand moves, or the caret never lands where the word was
   clicked.

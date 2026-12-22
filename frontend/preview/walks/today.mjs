@@ -964,6 +964,38 @@ try {
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
 
+  say("Escape calls off the drag of a source and of a story, as it does a sentence's, with nothing changed and the story still open, and a source pressed near its edge and let go of just beside it is no longer held");
+  const offWas = await page.evaluate(() => window.__calls.length);
+  const callsOff = () => page.evaluate((n) => window.__calls.slice(n).filter((c) => ["Split", "SetMain", "OpenItem", "Place", "Decide", "Merge"].includes(c.name)).map((c) => c.name).join(), offWas);
+  const offPill = await pillBox(1);
+  await page.mouse.move(offPill.x + offPill.width / 2, offPill.y + offPill.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(offPill.x + offPill.width / 2, offPill.y + offPill.height * 4, { steps: 6 });
+  expect(await page.evaluate(() => !!document.querySelector(".lifted.out")), "the source dragged out was not held");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => !document.querySelector(".lifted")), "Escape did not let the source go");
+  await page.mouse.up();
+  await settled();
+  const offRow = await page.locator(".today .rows .row").nth(1).boundingBox();
+  await page.mouse.move(offRow.x + 100, offRow.y + offRow.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(offRow.x + 100, offRow.y + offRow.height * 2, { steps: 6 });
+  expect(await page.evaluate(() => !!document.querySelector(".today .rows .row.held")), "the story dragged was not held");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => !document.querySelector(".today .row.held, .today .float, .today .ghost")), "Escape did not let the story go");
+  await page.mouse.up();
+  await settled();
+  // One pixel in from the top edge of the pill, and let go of 2 px over
+  // it, which is no drag and not on the pill.
+  await page.mouse.move(offPill.x + offPill.width / 2, offPill.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(offPill.x + offPill.width / 2, offPill.y - 1);
+  await page.mouse.up();
+  await page.mouse.move(offPill.x + offPill.width / 2, offPill.y + offPill.height * 4, { steps: 6 });
+  expect(await page.evaluate(() => !document.querySelector(".lifted")), "a source let go of just beside it still follows the hand");
+  expect((await callsOff()) === "", `a drag called off did ${await callsOff()}`);
+  await openIs(devnet);
+
   say("A story dragged from the list anywhere onto the pane merges into the story open: the copy that follows the hand is its headline, its acts go and the rest fades under a dashed frame inside the pane, all four edges in sight, with Drop to merge in its middle, the story leaves the list, its sources join, and Z takes it back");
   const otherRow = page.locator(".today .rows .row", { hasNot: page.locator(".untitled") }).filter({ hasNotText: devnet }).first();
   const otherHead = await otherRow.locator(".headline").textContent();

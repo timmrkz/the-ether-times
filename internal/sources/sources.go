@@ -81,6 +81,13 @@ type Request struct {
 	// to the collections after spends no more than that on it. 0 when
 	// there is none.
 	Room time.Duration
+	// Calls is, for a kind that walks a site, how many calls of the
+	// network this read may ask before it begins no more places, worked
+	// out from what its reads usually ask, 0 for no limit, see collect's
+	// cut-off. What it leaves it says by Result.More, and the next
+	// collection goes on with it. A walk with a bound of its own, or a
+	// history filled in Room, needs no other.
+	Calls int
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.
@@ -125,8 +132,12 @@ type Result struct {
 	Walk []Visit
 	// More says the reader stopped at Request.Most while the source had
 	// more, which it never asked for and skips for good: its cursor
-	// carries on from the newest it read.
+	// carries on from the newest it read. For a kind that walks a site it
+	// says the read left places at Request.Calls, for the next collection.
 	More bool
+	// Calls is how many calls of the network a walk asked, but for the
+	// site's index and what it filled in Room, what its cut-off is worked out from.
+	Calls int
 }
 
 // Visit is one place a walk visited: its key and name, how many findings

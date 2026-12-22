@@ -840,6 +840,44 @@ func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
 	}
 }
 
+// A site whose walk could not read some of its places says so in its
+// row on Sources, with how many, the first three by the names Sources
+// gives them and why. One the site says is not there any more is no
+// place that failed. Tim asked for it on 21 December 2026.
+func TestASiteSaysHowManyOfItsPlacesFailed(t *testing.T) {
+	st, c := open(t)
+	id := add(t, st, store.KindData, "site")[0]
+	var m store.Map
+	var walk []sources.Visit
+	for _, name := range []string{"Base", "Ink", "Zora", "Mode", "Linea", "Scroll"} {
+		p := store.Place{Kind: "fees", Subject: name, Name: name, Visited: true}
+		v := sources.Visit{Place: p.Key(), Name: name}
+		switch name {
+		case "Linea":
+		case "Scroll":
+			v.Gone = true
+		default:
+			v.Failed = name + " answered 503."
+		}
+		m.Places, walk = append(m.Places, p), append(walk, v)
+	}
+	walker := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Map: &m, Walk: walk}, nil
+	})
+	col := &Collector{Store: st, Kinds: Kinds{store.KindData: {Reader: walker, Quiet: true, Walks: true, Most: 3,
+		PlaceName: func(_ string, p store.Place) string { return "Fees of " + p.Name }}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := source(st, id)
+	state, words, why := s.HealthAt(c.now())
+	want := "4 of 5 places failed. Fees of Base: Base answered 503. Fees of Ink: Ink answered 503. Fees of Zora: Zora answered 503. And 1 more"
+	if state != store.HealthSome || words != "4 failed" || why != want || !s.NeedsLook(c.now()) || res.Failed != 0 {
+		t.Errorf("%s, %q, %q, a look %v, %d sources failed: want %q", state, words, why, s.NeedsLook(c.now()), res.Failed, want)
+	}
+}
+
 // A finding an earlier build linked to the site's front page links to
 // the page of what it is about once a walk gives it again, and the
 // finding is not written twice.
