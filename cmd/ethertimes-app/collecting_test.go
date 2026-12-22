@@ -698,6 +698,7 @@ func TestQueueingTellsTodayWhatMoved(t *testing.T) {
 	}{
 		{"a data story", review.Queued{Numbers: "pancake"}, 1},
 		{"a story that can wait", review.Queued{Waits: []string{"roadmap"}}, 1},
+		{"a hack the brief had no room for", review.Queued{Hacks: []string{"panoptic"}}, 1},
 		{"one back to Rejected", review.Queued{Out: []string{"plan"}}, 1},
 		{"nothing", review.Queued{}, 0},
 	} {
