@@ -29,7 +29,8 @@
 #   make unit       the Go tests, under the race detector except on a Mac.
 #                   UNITSHARD=1/3 runs a third of them, as CI does, and
 #                   the tests that took over SLOWEST, 5s, are named last
-#   make fuzz       the fuzz targets, FUZZTIME executions each
+#   make fuzz       the fuzz targets, FUZZTIME executions each, or
+#                   FUZZMINUTES for all of them together
 #   make interface  the interface type check, its own tests, and that no
 #                   interface test waits on the clock
 #   make walks      the interface against the real Go side, in Playwright's
@@ -57,6 +58,10 @@ RELEASE = CGO_ENABLED=0 $(GO) run ./cmd/ethertimes-release
 # same thing on a fast machine and a slow one. A duration like 30s also
 # works, for a deep run by hand.
 FUZZTIME ?= 10000x
+# How many minutes the whole fuzzing may take, shared evenly between the
+# targets, in place of FUZZTIME for each. For the night, whose job has a
+# time limit: 30 seconds for each target outgrew it once there were 72.
+FUZZMINUTES ?=
 # Only these fuzz targets, by name and separated by spaces, or all of them.
 FUZZTARGETS ?=
 BIN := bin
@@ -483,12 +488,15 @@ unit: toolchain modules
 CORES := $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 fuzz: toolchain modules
 	@mkdir -p $(STAMPS) && git grep -E '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' -- '*_test.go' | \
-		awk -F: -v only='$(strip $(FUZZTARGETS))' -v all='$(FUZZTIME)' ' \
+		awk -F: -v only='$(strip $(FUZZTARGETS))' -v all='$(FUZZTIME)' \
+		-v minutes='$(strip $(FUZZMINUTES))' -v cores='$(CORES)' ' \
 		BEGIN { split(only, o, " "); for (i in o) want[o[i]] = 1 } \
 		{ dir = $$1; sub(/\/[^\/]*$$/, "", dir); name = $$2; sub(/^func /, "", name); sub(/\(.*/, "", name); \
-			w = all; delete want[name]; \
-			if ((only == "" || index(" " only " ", " " name " ")) && w !~ /^0[xs]?$$/) print "./" dir, name, w } \
-		END { for (w in want) { print "there is no fuzz target called " w >"/dev/stderr"; bad = 1 } exit bad }' \
+			delete want[name]; \
+			if ((only == "" || index(" " only " ", " " name " ")) && all !~ /^0[xs]?$$/) run[++n] = "./" dir " " name } \
+		END { if (minutes != "" && n) { s = int(minutes * 60 / int((n + cores - 1) / cores)); all = (s < 1 ? 1 : s) "s" } \
+			for (i = 1; i <= n; i++) print run[i], all; \
+			for (w in want) { print "there is no fuzz target called " w >"/dev/stderr"; bad = 1 } exit bad }' \
 		>$(STAMPS)/fuzz-runs
 	@PATH="$(TOOLS_FIRST)" xargs -r -P $(CORES) -n 3 sh -c \
 		'out=$$($(GO) test -run "^$$" -fuzz "^$$1\$$" -fuzztime "$$2" -fuzzminimizetime 100x -parallel 1 "$$0" 2>&1) \

@@ -297,7 +297,9 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			"/repos/o/r/releases/tags/dev":        `{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channel-main.json","size":8,"created_at":"2026-11-14T10:00:00Z","updated_at":"2026-11-14T11:00:00Z"}]}`,
 			"/repos/o/r/actions/runs/6/jobs": `{"jobs":[{"name":"unit","conclusion":"failure","html_url":"u"},{"name":"outside","conclusion":"timed_out","html_url":"o"},` +
 				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},` +
-				`{"name":"stopped","conclusion":"cancelled","html_url":"s","runner_id":1000090812,"steps":[{"name":"Set up job"}]},` +
+				// As GitHub left the job linux on 22 December 2026, ended by
+				// its limit of 10 minutes.
+				`{"name":"linux","conclusion":"cancelled","html_url":"s","runner_id":1000090812,"steps":[{"name":"Set up job"}]},` +
 				// Each with one sign of a runner, so each sign counts.
 				`{"name":"begun","conclusion":"cancelled","html_url":"b","runner_id":1000090813,"steps":[]},` +
 				`{"name":"stepped","conclusion":"cancelled","html_url":"t","runner_id":0,"steps":[{"name":"Set up job"}]},` +
@@ -374,7 +376,8 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	b, err := gh.download(as[0])
 	check("a file of the release, where it is stored", string(b), "an entry", err)
 	js, err := gh.failedJobs(6)
-	check("the jobs of a run that failed, ran out of time or found no runner", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o"}, {name: "app", url: "a", unrun: true}}, err)
+	check("the jobs of a run that failed, ran out of time or found no runner", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o", late: true}, {name: "linux", url: "s", late: true},
+		{name: "begun", url: "b", late: true}, {name: "stepped", url: "t", late: true}, {name: "app", url: "a", unrun: true}}, err)
 	g, err := gh.lastGreen(6)
 	check("the commit the run's workflow last passed on", g, "g1", err)
 	mu.Lock()

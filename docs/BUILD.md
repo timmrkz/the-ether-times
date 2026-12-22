@@ -172,6 +172,7 @@ clock, so `make fuzz` gives the shrinking a count too, 100 executions.
 make test                       # 10000 executions per target
 make test FUZZTIME=2000x        # quicker, while working on something else
 make fuzz FUZZTIME=2m           # two minutes per target, on its own
+make fuzz FUZZMINUTES=6         # six minutes in all, shared between the targets
 make fuzz CORES=2               # leave some cores alone
 make fuzz FUZZTARGETS='FuzzSafeChild FuzzParse'   # only these
 ```
@@ -179,16 +180,18 @@ make fuzz FUZZTARGETS='FuzzSafeChild FuzzParse'   # only these
 Every run keeps the inputs it found interesting, in Go's build cache, and
 replays them before it starts fuzzing. `go clean -fuzzcache`, which
 `make clean` also does, puts it back to the seeds. CI keeps that cache
-too, in the Actions cache under `fuzz-v2-`. A push to main and the
+too, in the Actions cache under `fuzz-v3-`, on a Mac `fuzz-v2-`. A push to main and the
 nightly run save it, and every pull request starts from the newest, so a
 run goes on from where the last one stopped. Should the replay ever take
-longer than the fuzzing, raise the `v2` in `ci.yml` and
+longer than the fuzzing, raise the number in `ci.yml` and
 `fuzz-nightly.yml`, which starts the cache over from the seeds.
 
 `.github/workflows/fuzz-nightly.yml` is the long fuzzing, at night on
 main and by hand from the Actions tab, and fuzzes the path target,
 `FuzzSafeChild`, on a Mac too, since the Mac's disk takes names in
-either case and `/var` is a link there. A crash fails the run and leaves
+either case and `/var` is a link there. On Linux it shares
+`FUZZMINUTES` between the targets, so a new one never takes the job past
+its time limit. A crash fails the run and leaves
 the input as an artifact called `crashers`. A failing input is written
 to the target's `testdata/fuzz/`. Keep it, it is the test case for the
 bug, and it becomes a seed for every later run.
@@ -203,7 +206,9 @@ passes. A job no runner took, which GitHub calls cancelled when it has
 no arm64 Mac, is no failure of ours: when that is all that went wrong,
 `again.yml` runs the run's failed jobs once more as it ends, and only a
 second try that finds no runner either is told, with the commit the
-workflow last passed on. Such an issue has no fix of ours and is closed
+workflow last passed on. A job its time limit ended is told by its name
+on the first try, since another would only run out of time again. An
+issue about a missing runner has no fix of ours and is closed
 by hand once a night passes on a Mac again. See
 [2026-11-21-a-failed-night-tells-of-itself.md](decisions/2026-11-21-a-failed-night-tells-of-itself.md).
 

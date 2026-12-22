@@ -1058,7 +1058,9 @@ channel's newest commit by itself, holds it ready and offers
   has no second half.
 - **It is signed ad hoc**, as make signs every build made here, so macOS
   may ask again for the microphone after a build. Signing it with the
-  Developer ID in the keychain is open work of its own.
+  Developer ID is left out on purpose, as the user chose on 22 December
+  2026: a build made here is there for speed, to get round a failure or a
+  lag of GitHub's.
 
 See `updates/build` and `cmd/ethertimes-app/building.go`, and
 [the decision record](decisions/2026-12-17-a-build-made-on-the-mac.md).

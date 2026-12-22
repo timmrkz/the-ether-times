@@ -167,6 +167,12 @@ has no fix in our code: it says the Mac has not been tested since a
 commit, which a session reads before trusting main on a Mac. It is
 closed by hand once a night passes on a Mac again, with that run named.
 
+A job its own time limit ended is called cancelled by GitHub too, but it
+has a runner and steps. Since 22 December 2026 it counts as one that
+failed of itself, told as out of time: that night the fuzzing ran out of
+time beside a Mac no runner took, so both were run again, the fuzzing ran
+out of time again, and the issue named no job.
+
 It was wrong if a run whose Mac was missing passes neither try nor
 reaches an issue, or if such issues come more than twice a month, when
 the Mac jobs want a runner GitHub has more of.

@@ -10,13 +10,11 @@
 //   node preview/walks/settings.mjs http://127.0.0.1:PORT
 //
 // It waits only on what the page shows, never on the clock.
-import { chromium, webkit } from "playwright";
+import { launch } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
-const browser = await (process.env.WALKBROWSER === "webkit" ? webkit : chromium).launch({
-  executablePath: process.env.WALKEXECUTABLE || undefined,
-});
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));

@@ -39,22 +39,28 @@ var failedLabels = []string{"tests", "priority/critical", "size/medium"}
 func failedTitle(workflow string) string { return workflow + " failed on main" }
 
 // failedLine is the line a failure adds: when, the run, the commit, the
-// jobs that failed, each with its link, and the jobs no runner took on
-// the run's second try either, with the commit the workflow last passed
-// on, since.
+// jobs that failed, each with its link, those that ran out of time, and
+// the jobs no runner took on the run's second try either, with the commit
+// the workflow last passed on, since.
 func failedLine(when time.Time, runURL, commit string, jobs []job, since string) string {
-	var failed, unrun []string
+	var failed, late, unrun []string
 	for _, j := range jobs {
 		link := fmt.Sprintf("[`%s`](%s)", j.name, j.url)
-		if j.unrun {
+		switch {
+		case j.unrun:
 			unrun = append(unrun, link)
-		} else {
+		case j.late:
+			late = append(late, link)
+		default:
 			failed = append(failed, link)
 		}
 	}
 	var said []string
 	if len(failed) > 0 {
 		said = append(said, "failed "+strings.Join(failed, ", "))
+	}
+	if len(late) > 0 {
+		said = append(said, "ran out of time in "+strings.Join(late, ", "))
 	}
 	if len(unrun) > 0 {
 		last := "and it never passed on main yet"

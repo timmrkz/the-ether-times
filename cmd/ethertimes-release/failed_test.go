@@ -121,6 +121,28 @@ func TestAJobNoRunnerTookIsToldBesideOneThatFailed(t *testing.T) {
 	}
 }
 
+// A job that ran out of time is told by its name on the first try, and
+// beside one no runner took nothing runs again, since it would only run
+// out of time once more: on 22 December 2026 the fuzzing did, twice, and
+// its issue named no job.
+func TestAJobOutOfTimeIsToldByItsName(t *testing.T) {
+	t.Parallel()
+	jobs := []job{{name: "linux", url: "https://j/l", late: true}, {name: "macos", url: "https://j/m", unrun: true}}
+	gh := &fakeGitHub{green: "0123456789abcdef", jobs: map[int64][]job{5: jobs}}
+	if err := again(gh, "Nightly fuzzing", "https://github.com/o/r/actions/runs/5", "c", 1, night, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(gh.did) != 0 {
+		t.Fatalf("GitHub was asked %q, want nothing run again", gh.did)
+	}
+	if err := failed(gh, "Nightly fuzzing", "https://github.com/o/r/actions/runs/5", "c", true, 1, night, &strings.Builder{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "commit c: ran out of time in [`linux`](https://j/l), and no runner took [`macos`](https://j/m), so it has not passed on main since commit 0123456\n"; len(gh.did) != 1 || !strings.Contains(gh.did[0], want) {
+		t.Errorf("GitHub was told %q, want an issue that holds\n%s", gh.did, want)
+	}
+}
+
 // again runs a run's failed jobs once more only after its first try, and
 // only when its only trouble was jobs no runner took: a job that failed
 // of itself would only fail again.
