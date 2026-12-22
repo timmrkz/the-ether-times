@@ -216,6 +216,12 @@ pointer for two rounds, as WebKit plays a paused animation on from its
 timeline's last frame and Chromium from now. A probe of anything that
 moves runs in Playwright's WebKit too.
 
+WebKit draws no highlight of the page, `CSS.highlights`, on words that
+cannot be selected, and Chromium does. `#app` says none can be, so the
+drafts not picked showed no tag in blue, no unstated number in red and no
+wash of a polish in WebKitGTK 2.52, with every walk in Chromium green.
+What wears a highlight is `.selectable`.
+
 New story under Today's list stayed in sight after the pointer had left
 it, as WebKit on a Mac takes no move of the pointer while another app is
 in front, so what the pointer was on when the app went to the back keeps

@@ -9,14 +9,23 @@
 // each mark: again whenever what it is given changes, and as the text is
 // typed into. What is given holds the text too, only so a new text marks
 // again. The page has one highlight of each name, so it holds the marks
-// of every element shown.
-export function highlighter<T extends { text: string }>(name: string, at: (text: string, given: T) => [number, number][]) {
+// of every element shown. Where two highlights lie over the same words,
+// the colour of the higher rank shows. A mark that no longer fits the
+// text, as it is typed into, waits for the next.
+//
+// WebKit draws no highlight on words that cannot be selected, so what
+// shows one is selectable, see .selectable in app.css.
+export function highlighter<T extends { text: string }>(name: string, at: (text: string, given: T) => [number, number][], rank = 0) {
   const marks = new Map<HTMLElement, Range[]>();
   const draw = () => {
     if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
     const all = [...marks.values()].flat();
     if (all.length === 0) CSS.highlights.delete(name);
-    else CSS.highlights.set(name, new Highlight(...all));
+    else {
+      const highlight = new Highlight(...all);
+      highlight.priority = rank;
+      CSS.highlights.set(name, highlight);
+    }
   };
   return (el: HTMLElement, given: T) => {
     const mark = () => {
@@ -43,7 +52,8 @@ export function highlighter<T extends { text: string }>(name: string, at: (text:
 // nodes it is made of.
 function rangesIn(el: HTMLElement, at: (text: string) => [number, number][]): Range[] {
   // Most cards have nothing to mark, and end here.
-  const spots = at(el.textContent ?? "");
+  const text = el.textContent ?? "";
+  const spots = at(text).filter(([, end]) => end <= text.length);
   if (spots.length === 0) return [];
   const nodes: Text[] = [];
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);

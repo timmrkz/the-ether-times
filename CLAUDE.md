@@ -741,7 +741,10 @@ messages, pull request text, code comments and chat replies.
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove
   it. Every card the user typed or dropped into keeps their words until
-  they change them, and picking another never puts one back. Draft is a split button on every story, its icon
+  they change them, and picking another never puts one back. What
+  the card picked says already is grey on the others, and words selected
+  on any card are marked on every other in the yellow of a search, as
+  the user chose on 22 December 2026. Draft is a split button on every story, its icon
   turning it over between Draft and Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. The polish takes the place of the card's words, washed where it
