@@ -17,7 +17,14 @@ to save.
 So every line, the steps included, is always written, and what keeps the
 disk free is a cap, not a switch. The log is at most 10 MB of lines in
 use and three older files compressed beside it, a few MB more. That
-holds many hours of work. It is never more, whatever happens.
+holds weeks of work. It is never more, whatever happens.
+
+The steps of the language model, what llama-server writes as it works,
+are in a file of their own beside it, `llama-server.log`, with the same
+cap of its own. They were 93 of every 100 bytes of the log, and in it
+they pushed out what the user did after four days. A warning or an error
+of llama-server is in the log itself. Settings counts both files and its
+trash can removes both.
 
 Settings shows the log in an area of its own, Logs: where it is, how
 many files with the older ones, their size and their lines, sent again
@@ -37,7 +44,8 @@ shown in Finder:
 - the pictures attached, as `pictures/1.png` and on
 - the screen recordings attached, as `recordings/1.mov` and on, stored
   as they are, since they are squeezed already
-- the log and its older files, unpacked, in `logs/`
+- the log and its older files, unpacked, in `logs/`, and the steps of
+  the language model, `logs/llama-server.log`, with theirs
 - the trace lines of the last while, which are kept in memory, see
   Levels below, `logs/recent-frames.log`
 - the build, the macOS version, the chip, the memory, the run of the
@@ -98,7 +106,7 @@ Each line is one JSON object, so it can be filtered by any field rather
 than read with the eye:
 
 ```json
-{"level":"info","time":"2026-12-09T13:00:07.512+01:00","run":"9f3a01","from":"updates","act":"a41","build":"0.1.0-main.cf0e18e","msg":"channel picked, its newest build is looked for"}
+{"level":"info","time":"2026-12-22T22:40:07.512+01:00","run":"9f3a01","from":"decisions","act":"a41","seq":812,"did":"queue","brief":"2026-12-22","story":"3fa","msg":"kept in the decision log"}
 ```
 
 | Field | What it is |
@@ -106,7 +114,7 @@ than read with the eye:
 | `time` | the moment, to the millisecond, with the Mac's offset from UTC |
 | `level` | `error`, `warn`, `info`, `debug` or `trace` |
 | `run` | one start of the app, so a restart is seen and two runs never mix |
-| `from` | the part that wrote it: `app`, `window`, `files`, `keys`, `listen`, `model`, `models`, `report`, `updates`, `wails` |
+| `from` | the part that wrote it: `app`, `window`, `decisions`, `files`, `keys`, `listen`, `model`, `models`, `report`, `updates`, `wails` |
 | `act` | what the person did that led to it, see below |
 | `msg` | what happened, in words |
 
@@ -116,16 +124,57 @@ the app started wrote, llama-server, and `build` when the app starts.
 
 ### Acts
 
-What the person did is the thread a fault is followed by. Each act is a
-line at `info` with a short id of its own, named by the control it was
-on: a button by its label or its words, a row of a list by its label
-alone. A row dropped on a story's sources to merge the two, or a source
+What the person did is the thread a fault is followed by. A press can
+be read from the hand to its result, in up to four lines that carry its
+id:
+
+```json
+{"from":"window","act":"a41","msg":"q, Queue of story 3fa, on nothing"}
+{"from":"decisions","act":"a41","seq":812,"did":"queue","story":"3fa","msg":"kept in the decision log"}
+{"from":"window","act":"a41","msg":"shows: story 9bc"}
+{"from":"window","act":"a52","msg":"did: SaveSettings theme"}
+```
+
+1. **The press.** Each act is a line at `info` with a short id of its
+   own, named by the control it was on: `pressed button "Queue" of story
+   3fa`. A control's name is its `data-log`, else its `aria-label`, else
+   its own words, and a row of a list has no words of its own. What it
+   is part of is the nearest `data-of` round it, a story or a source by
+   its id. A key says the act it asks for on Today, whichever key
+   Settings gave it, and the story open.
+2. **What was kept.** An act the decision log took is a line from
+   `decisions`, with its number there, `seq`, and what it did, `did`, so
+   the two logs join and nothing is written twice. What the app does by
+   itself after a Collect, and drafts and research that land minutes
+   later, carry no act.
+3. **What was done.** A call to the Go side that did something else, a
+   setting saved, a model fetched, a page opened, a brief sent, is a
+   line of the window once it went well, `did:` with the method and the
+   names and ids it was about. `frontend/src/lib/calls.ts` lists every
+   call with what it is: a read and typing have no line.
+4. **What is on screen.** The page, the brief, the tab, the story open,
+   the preview and what Publish and Draft are turned to are a line each
+   time one changes, `shows:`, see `frontend/src/lib/shows.ts`.
+
+So a press followed by none of 2 to 4 changed nothing, and stands out.
+
+**A feature brings its lines with it.** What the log does not hold cannot
+be found or made better by reading a report. Three checks keep it so. A
+control the log could not name fails
+`frontend/src/components/named.test.ts`. A call with no line in
+`calls.ts` fails the types. A call marked there as kept by the decision
+log that leaves no line fails
+`TestEveryCallMarkedKeptIsJoinedToTheDecisionLog`. What is new on screen,
+a tab or a button that turns over, says itself with `shows`, which the
+review looks for.
+
+A row dropped on a story's sources to merge the two, or a source
 dragged out of a story to split it, is no press, so the Go side writes
 the merge and the split, and what Undo and Redo took, as a `today` line
 with the ids of the stories and no words. Whatever shows what a story, an item or a note says is marked
-`data-private`, and a control inside it is named by its label alone,
-never by its words, so the log holds none of them. The label is
-written wherever the control is, so a label never holds what a story,
+`data-private`, and a control inside it is named by its `data-log` or
+its label alone, never by its words, so the log holds none of them. Both
+are written wherever the control is, so neither holds what a story,
 an item or a note says, a search made from a story included, see
 `actLabel` in `frontend/src/lib/searches.ts`. A report
 carries them beside the log, in its briefs, see What a person
@@ -154,6 +203,15 @@ read with the click that started it.
 Everything from `debug` up is always written, see above. `trace` lines
 go to memory instead of the file, the last 8000, a few MB at most. A
 report carries them as `logs/recent-frames.log`.
+
+### Errors in the window
+
+The window runs one script made of all our files, so an error in it
+names a place nobody wrote. The build keeps which file and line each of
+its places came from, `dist/lines`, about 300 kB in the app, and the Go
+side writes the error with ours,
+`f@src/components/Story.svelte:350`, see `windowlines.go`. A place it
+does not know stays as the window said it.
 
 ### Lag
 
@@ -192,6 +250,8 @@ The log is JSON lines, read with [jq](https://jqlang.org). For example:
 jq -c 'select(.level == "error" or .level == "warn")' app.log
 # everything one act set off
 jq -c 'select(.act == "a41")' app.log
+# what the user did, and what came of it, with none of the steps between
+jq -c 'select(.level == "info" and (.from == "window" or .from == "decisions")) | {time, act, msg, did, story, seq}' app.log
 # every act on one story, undos included, from the report's folder
 jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
 ```

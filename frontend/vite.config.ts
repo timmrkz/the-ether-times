@@ -1,5 +1,7 @@
 /// <reference types="vitest/config" />
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
@@ -32,6 +34,34 @@ function notices(): Plugin {
       const dist = new URL("../cmd/ethertimes-app/dist/", import.meta.url);
       mkdirSync(dist, { recursive: true });
       writeFileSync(new URL("packages.json", dist), JSON.stringify([...folders].sort(), null, 2) + "\n");
+    },
+  };
+}
+
+// An error in the window names a place in the built script, one file of
+// long lines nobody wrote. So the build keeps, for every script, which
+// place of our own files each of its places came from: its source map
+// without the sources, gzipped into dist/lines, about 300 kB. The app's Go
+// side embeds it and writes the error into the log with the file and the
+// line, see windowlines.go. No map lies beside the scripts the window is
+// served, and none names a folder of the machine it was built on.
+function lines(): Plugin {
+  const frontend = import.meta.dirname;
+  const to = resolve(frontend, "../cmd/ethertimes-app/dist/lines");
+  return {
+    name: "ethertimes-lines",
+    apply: "build",
+    generateBundle(options, bundle) {
+      rmSync(to, { recursive: true, force: true });
+      mkdirSync(to, { recursive: true });
+      for (const [name, output] of Object.entries(bundle)) {
+        if (name.endsWith(".map")) delete bundle[name];
+        if (output.type !== "chunk") continue;
+        if (!output.map) this.error(`${name} has no source map, so an error in it could not name its line`);
+        const from = dirname(resolve(options.dir ?? "", name));
+        const sources = output.map.sources.map((s) => relative(frontend, resolve(from, s ?? "")).replaceAll("\\", "/"));
+        writeFileSync(resolve(to, `${name.slice(name.lastIndexOf("/") + 1)}.map.gz`), gzipSync(JSON.stringify({ sources, mappings: output.map.mappings })));
+      }
     },
   };
 }
@@ -75,6 +105,8 @@ export default defineConfig({
   build: {
     outDir: "../cmd/ethertimes-app/dist/app",
     emptyOutDir: true,
+    // Made for lines above, which takes it out again.
+    sourcemap: "hidden",
     chunkSizeWarningLimit: 1000,
     // Rolldown warns when its plugins took most of a build's time, which
     // depends on how fast the machine is and says nothing about the code.
@@ -93,6 +125,7 @@ export default defineConfig({
       },
     }),
     notices(),
+    lines(),
   ],
   // Which lines the interface's own tests run, counted only when asked,
   // make interface COVERAGE=, for the nightly snapshot in Codecov, see

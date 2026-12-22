@@ -666,7 +666,7 @@ func (f *EtherTimes) Said(lines []SaidLine) {
 	}
 	now := time.Now()
 	for _, line := range lines {
-		text := strings.TrimRight(line.Text, "\n")
+		text := theLines.in(strings.TrimRight(line.Text, "\n"))
 		if len(text) > saidLineMax {
 			text = text[:saidLineMax] + "…"
 		}

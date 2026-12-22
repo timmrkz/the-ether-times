@@ -658,6 +658,31 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("The app's log tells it all: the button and the key by the act and the story, a tab by its name, the story and the page it then shows, never a word of a story and never a press with no name");
+  await tab("queued");
+  await tab("brief");
+  await press("Escape");
+  await until(() => {
+    const said = window.__calls.filter((c) => c.name === "Said").flatMap((c) => c.args[0].map((l) => l.text));
+    return ["shows: page today", "shows: tab queued", "shows: tab brief"].every((l) => said.includes(l)) && said.some((l) => /^shows: story \S+$/.test(l));
+  });
+  const log = await page.evaluate(() => ({
+    acts: window.__calls.filter((c) => c.name === "Acted").map((c) => c.args[0].what),
+    said: window.__calls.filter((c) => c.name === "Said").flatMap((c) => c.args[0].map((l) => l.text)),
+    story: [...document.querySelectorAll(".today .rows .row")].map((r) => r.dataset.id),
+  }));
+  const ofIt = `of story ${log.story[1]}`;
+  for (const act of [`pressed button "Queue" ${ofIt}`, `pressed button.item "Row" ${ofIt}`]) {
+    expect(log.acts.includes(act), `no line of the log says ${act}, but ${log.acts.slice(-12).join(" | ")}`);
+  }
+  expect(log.acts.some((a) => a.startsWith("q, Queue of story ")) && log.acts.some((a) => a.startsWith("z, Undo of story ")), `a key's line leaves out its act: ${log.acts.filter((a) => /^[qz]/.test(a))}`);
+  expect(log.acts.some((a) => a.startsWith('pressed button "Queued"')), "the tab pressed has no name");
+  const nameless = log.acts.filter((a) => a.startsWith("pressed ") && !a.includes('"'));
+  expect(nameless.length === 0, `presses with no name: ${nameless}`);
+  const leaks = [...log.acts, ...log.said].filter((l) => first.some((headline) => l.includes(headline)));
+  expect(leaks.length === 0, `the log holds a headline: ${leaks}`);
+  await tab("brief");
+
   say("A story of the brief is dragged above another, and Z puts it back");
   const rows = page.locator(".today .rows .row");
   const from = await rows.nth(2).boundingBox();
