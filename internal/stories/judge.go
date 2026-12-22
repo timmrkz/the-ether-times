@@ -285,16 +285,63 @@ func spokenOf(word *regexp.Regexp, s store.Story, items map[string]store.Item) (
 	return ours, theirs, headed
 }
 
-// otherChain is the word that names chain, when the model's answer
+// calledToo is the other chains news calls by more than one word: the
+// names of each, and its ticker, which is often all a headline holds,
+// like "540,000 SOL moved to four exchanges". A ticker counts only in
+// capitals, since near, ton and dot are everyday words. A chain that is
+// not here is known by the judge's own word for it alone.
+var calledToo = []struct{ names, tickers []string }{
+	{[]string{"solana"}, []string{"SOL"}},
+	{[]string{"bitcoin"}, []string{"BTC"}},
+	{[]string{"bnb chain", "bnb smart chain", "binance smart chain"}, []string{"BNB", "BSC"}},
+	// Ripple is a company too, whose stablecoin is mostly on Ethereum, so
+	// it names the chain only where the judge calls it that.
+	{[]string{"xrp ledger"}, []string{"XRP", "XRPL"}},
+	{[]string{"ripple"}, []string{"XRP", "XRPL"}},
+	{[]string{"tron"}, []string{"TRX"}},
+	{[]string{"cardano"}, []string{"ADA"}},
+	{[]string{"dogecoin"}, []string{"DOGE"}},
+	{[]string{"avalanche"}, []string{"AVAX"}},
+	{[]string{"hyperliquid", "hyperevm"}, []string{"HYPE"}},
+	{[]string{"sui"}, []string{"SUI"}},
+	{[]string{"aptos"}, []string{"APT"}},
+	{[]string{"the open network", "toncoin"}, []string{"TON"}},
+	{[]string{"near protocol"}, []string{"NEAR"}},
+	{[]string{"polkadot"}, []string{"DOT"}},
+	{[]string{"cosmos", "cosmos hub"}, []string{"ATOM"}},
+	{[]string{"litecoin"}, []string{"LTC"}},
+	{[]string{"bitcoin cash"}, []string{"BCH"}},
+	{[]string{"monero"}, []string{"XMR"}},
+	{[]string{"zcash"}, []string{"ZEC"}},
+	{[]string{"stellar"}, []string{"XLM"}},
+	{[]string{"hedera"}, []string{"HBAR"}},
+	{[]string{"algorand"}, []string{"ALGO"}},
+	{[]string{"internet computer"}, []string{"ICP"}},
+	{[]string{"kaspa"}, []string{"KAS"}},
+	{[]string{"monad"}, []string{"MON"}},
+	{[]string{"celestia"}, []string{"TIA"}},
+	{[]string{"injective"}, []string{"INJ"}},
+	{[]string{"berachain"}, []string{"BERA"}},
+}
+
+// otherChain is the words that name chain, when the model's answer
 // names a chain other than Ethereum, see notChains, and nil when it
-// names none. A name with no letter, "-" or ".", names none: it would
+// names none: the answer itself, and the chain's names and its ticker,
+// see calledToo. A name with no letter, "-" or ".", names none: it would
 // match inside "post-quantum" or "v1.30", found by the review of PR 330.
 func otherChain(chain string) *regexp.Regexp {
 	c := strings.ToLower(strings.TrimSpace(chain))
 	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") || !strings.ContainsFunc(c, unicode.IsLetter) {
 		return nil
 	}
-	word, err := regexp.Compile(`(?i)\b` + regexp.QuoteMeta(c) + `\b`)
+	words := `(?i:` + regexp.QuoteMeta(c)
+	for _, too := range calledToo {
+		if slices.Contains(too.names, c) || slices.Contains(too.tickers, strings.ToUpper(c)) {
+			words += `|` + strings.Join(too.names, `|`) + `)|(?:` + strings.Join(too.tickers, `|`)
+			break
+		}
+	}
+	word, err := regexp.Compile(`\b(?:` + words + `))\b`)
 	if err != nil {
 		return nil
 	}
