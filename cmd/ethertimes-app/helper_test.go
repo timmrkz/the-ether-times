@@ -8,7 +8,7 @@ import (
 
 // A copy of the test binary started the way Wails' updater starts its
 // helper on a restart leaves at once and runs no test. Before, it ran the
-// whole suite again, renders included, and TestUpdatesFromEverywhereAtOnce
+// whole suite again, and TestUpdatesFromEverywhereAtOnce
 // in it could start further copies, see TestMain.
 func TestAnUpdaterHelperCopyOfTheTestsLeavesAtOnce(t *testing.T) {
 	t.Parallel()

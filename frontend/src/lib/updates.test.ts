@@ -224,5 +224,4 @@ describe("the line under the build", () => {
 });
 
 // Relaunch waits for the work the Go side says it waits for, and not for
-// the whole video's transcription, which the app carries on by itself
-// once it opens again.
+// research, which the app starts again by itself once it opens again.

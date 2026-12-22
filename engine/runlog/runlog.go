@@ -1,8 +1,7 @@
 // Package runlog is the log of a run: timestamped lines in the terminal,
-// a progress line one piece of work can hold, steps that say how long
-// they took, and every line and every progress as an event for the app,
-// through one Sink. It knows nothing of the engine above it, see
-// docs/ARCHITECTURE.md.
+// a progress line, steps that say how long they took, and every line and
+// every progress as an event for the app, through one Sink. It knows
+// nothing of the engine above it, see docs/ARCHITECTURE.md.
 package runlog
 
 import (
@@ -12,7 +11,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"ethertimes/engine/num"
@@ -36,11 +34,6 @@ type Log struct {
 	busy    bool
 	stageMu sync.Mutex
 	stages  []string
-	// held is set while one piece of work owns the progress line, a search
-	// above all: what its steps report along the way, ffmpeg reading the
-	// frames of one clip for its crop, would otherwise take the line from
-	// it every half second, and a person would read neither.
-	held atomic.Bool
 }
 
 // New makes a logger writing to w. Colour is only used when w is a
@@ -130,9 +123,6 @@ func (l *Log) Detail(format string, a ...any) {
 // Progress writes a single line that rewrites itself, so a long step visibly
 // ticks. Use it where the share done is not known.
 func (l *Log) Progress(text string) {
-	if l.held.Load() {
-		return
-	}
 	l.showProgress(text)
 	l.send(Event{Kind: EventProgress, Text: text, Fraction: Unknown, Remaining: Unknown})
 }
@@ -140,39 +130,6 @@ func (l *Log) Progress(text string) {
 // ProgressOf reports how far a task is, as a share from 0 to 1 and the
 // seconds left. Either may be Unknown. The terminal shows a bar.
 func (l *Log) ProgressOf(label string, fraction, remaining float64) {
-	l.ProgressTo(label, fraction, remaining, 0, 0)
-}
-
-// ProgressTo reports the same and adds the second of the episode the work
-// has reached, which is 0 where that means nothing. A transcription saves
-// what it has every few seconds, so what is on disk lags a long way behind
-// what the machine has already heard, and the app, if it followed the file
-// alone, would step rather than move.
-func (l *Log) ProgressTo(label string, fraction, remaining, from, covered float64) {
-	l.progress(label, fraction, remaining, from, covered, 0)
-}
-
-// ProgressFound reports how far a search is, with how many clips it has
-// written to its plan so far.
-func (l *Log) ProgressFound(label string, fraction, remaining float64, found int) {
-	l.report(label, fraction, remaining, 0, 0, found)
-}
-
-// HoldProgress gives the progress line to whoever reports through
-// ProgressFound until it is let go, and nothing else is shown on it
-// meanwhile.
-func (l *Log) HoldProgress(hold bool) {
-	l.held.Store(hold)
-}
-
-func (l *Log) progress(label string, fraction, remaining, from, covered float64, found int) {
-	if l.held.Load() {
-		return
-	}
-	l.report(label, fraction, remaining, from, covered, found)
-}
-
-func (l *Log) report(label string, fraction, remaining, from, covered float64, found int) {
 	// math.Min and math.Max hand a NaN straight back, so a share that is
 	// not a number has to be caught before it is held to 0 and 1.
 	fraction = sane(fraction)
@@ -190,7 +147,7 @@ func (l *Log) report(label string, fraction, remaining, from, covered float64, f
 	}
 	l.showProgress(text)
 	l.send(Event{Kind: EventProgress, Text: label, Fraction: num.RoundTo(fraction, 4),
-		Remaining: num.RoundTo(remaining, 1), From: num.RoundTo(from, 3), Covered: num.RoundTo(covered, 3), Found: found})
+		Remaining: num.RoundTo(remaining, 1)})
 }
 
 func (l *Log) showProgress(text string) {
@@ -203,25 +160,9 @@ func (l *Log) showProgress(text string) {
 	l.progressOpen = true
 }
 
-// Underway says which clips the work has on the way, all of them, each
-// time that changes, how many it has written, and whether the list is
-// whole: every clip still to come is on it. The two go in one event,
-// so a clip that is written leaves the list in the same event that counts
-// it, and nothing that adds them up ever sees it twice or not at all. It goes to the app only, since the command line
-// says each clip as it is written.
-func (l *Log) Underway(list []Underway, found int, whole bool) {
-	l.send(Event{Kind: EventUnderway, Underway: append([]Underway{}, list...), Found: found, Whole: whole})
-}
-
 // ClearProgress removes a progress line if one is showing. A sink is told
-// that nothing is in progress any more. While the line is held, it is not
-// this work's to clear: ffmpeg reading the frames of one clip cleared a
-// search's line every time it finished, and the search's fill
-// went and came back half a second later, over and over.
+// that nothing is in progress any more.
 func (l *Log) ClearProgress() {
-	if l.held.Load() {
-		return
-	}
 	l.mu.Lock()
 	l.clearProgressLocked()
 	l.mu.Unlock()
@@ -253,10 +194,7 @@ func (l *Log) Step(name string, fn func() error) error {
 		return err
 	}
 	l.writeLine("+", name+" "+l.c("2", fmt.Sprintf("(%.1fs)", took)), "32")
-	// A step that is done has nothing more in progress, unless the line is
-	// held by the work the step is part of. The app cleared the line on
-	// every step that ended, so a search lost its fill each time a step
-	// inside it did, the model's answer and the fitting after it.
+	// A step that is done has nothing more in progress.
 	l.ClearProgress()
 	l.send(Event{Kind: EventStepDone, Stage: name, Text: name,
 		Duration: took, Fraction: 1, Remaining: 0})

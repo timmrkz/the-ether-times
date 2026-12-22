@@ -52,9 +52,6 @@ func TestQuotePicksTheQuoteTheTextLacks(t *testing.T) {
 			t.Errorf("Quote(%q) = %s, want %s", in, got, want)
 		}
 	}
-	if got := QuoteList([]string{"a", "b"}); got != "['a', 'b']" {
-		t.Errorf("QuoteList = %s, want ['a', 'b']", got)
-	}
 }
 
 // Scrub reads what a model or the network sent, so it is fuzzed: whatever
@@ -79,8 +76,8 @@ func FuzzScrub(f *testing.F) {
 }
 
 func TestFormatFillsItsArguments(t *testing.T) {
-	if got := Format("%d%% of %s", 40, "the video"); got != "40% of the video" {
-		t.Errorf("Format = %q, want %q", got, "40% of the video")
+	if got := Format("%d%% of %s", 40, "the model"); got != "40% of the model" {
+		t.Errorf("Format = %q, want %q", got, "40% of the model")
 	}
 }
 

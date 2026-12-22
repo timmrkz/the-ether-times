@@ -11,10 +11,9 @@ import (
 // ---------------------------------------------------------------------------
 // Words from the audio
 //
-// Every timing in this tool comes from here. The audio is transcribed on the
-// machine, which gives each word a start and an end, and each word is then
-// moved onto the sound it belongs to. Nothing downstream estimates where a
-// word sits. Lines, cuts and captions are all built from these words.
+// The audio of a dictation is transcribed on the machine, which gives each
+// word a start and an end. Two pieces heard one after the other are joined
+// by these times.
 // ---------------------------------------------------------------------------
 
 // Token is one piece of a word as the recogniser returns it. A token that

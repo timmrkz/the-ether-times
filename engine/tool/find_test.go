@@ -12,10 +12,9 @@ import (
 	"ethertimes/internal/standin"
 )
 
-// A bundled app carries its own ffmpeg, built without libx264 so the build
-// is LGPL. Finding Homebrew's on the search path instead undoes the whole
-// point of it: that one is a different build with different encoders, so
-// the short a customer gets is not the short that was tested.
+// A bundled app carries its own llama-server. Finding Homebrew's on the
+// search path instead undoes the whole point of it: that one is another
+// version, so what a customer runs is not what was tested.
 //
 // On the real disk: a tool is a program that is found on the disk and run.
 func TestAToolBesideTheProgramWinsOverTheSearchPath(t *testing.T) {
@@ -213,9 +212,9 @@ func TestAToolBesideTheProgramIsCheckedBeforeItRuns(t *testing.T) {
 }
 
 // The SHA-256 of the tool beside the program is the sum it was checked
-// against, and the file is not read for it again: what keeps the caption
-// ink between runs is stamped with it on every start. Any other file, one
-// the environment named, is read.
+// against, and the file is not read for it again: the
+// sum is what a report says of the tool. Any other file, one the
+// environment named, is read.
 //
 // On the real disk: a tool is a program that is found on the disk.
 func TestTheSumOfACheckedToolIsNotReadAgain(t *testing.T) {

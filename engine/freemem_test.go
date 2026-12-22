@@ -53,8 +53,8 @@ func TestTheMemoryFreeNow(t *testing.T) {
 // Settings names the place Settings has, Language model, and never the
 // clip model of the video app this one began as, which it does not have.
 func TestAModelThatDoesNotFitSaysWhereSettingsPicksOne(t *testing.T) {
-	_, none := onlyModel("/models", nil)
-	_, several := onlyModel("/models", []string{"/models/a.gguf", "/models/b.gguf"})
+	_, none := onlyModel(nil)
+	_, several := onlyModel([]string{"/models/a.gguf", "/models/b.gguf"})
 	cases := map[string]error{
 		"no model":        none,
 		"several models":  several,

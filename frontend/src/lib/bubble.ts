@@ -4,7 +4,7 @@
 // first of those that holds all of it inside the app. A long text that
 // fits nowhere at the narrow width is tried wider, which makes it
 // shorter. Only an app too small for it at any width gets a bubble as
-// tall as the app that scrolls. Tim found the clip timeline's bubble cut
+// tall as the app that scrolls. Tim found a long text's bubble cut
 // off by the foot of the app: it was too tall for the room under its
 // mark and for the room over it, and it went under it anyway.
 

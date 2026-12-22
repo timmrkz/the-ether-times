@@ -3,12 +3,12 @@
 //
 // A test waits on signals, so one whose signal never comes runs until the
 // -timeout, which prints every goroutine of the test binary and nothing of
-// the programs it started: the episode's decoder, ffmpeg and ffprobe. On
-// CI's virtual Mac they are where the wait began, and the Go side's trace
+// the programs it started, a llama-server above all. They can be where the
+// wait began, and the Go side's trace
 // only shows that it waited, never which call inside them stopped. So a
 // little before the -timeout, the binary lists its programs, with their
 // state, and on a Mac samples each with the system's sample tool, which
-// gives the stack of every thread, ffmpeg's and VideoToolbox's included.
+// gives the stack of every thread.
 //
 // Only the tests use it. It changes nothing a test does, only what a test
 // that hangs leaves behind.

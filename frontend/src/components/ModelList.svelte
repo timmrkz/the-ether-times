@@ -165,7 +165,7 @@
           {/if}
         {:else if onremove}
           <!-- Quiet until it is reached, then the colour of what it does,
-               the way the trash can on a clip is. -->
+               the way every trash can is. -->
           <button
             class="quiet danger bin"
             aria-label="Remove {model.title}"
@@ -223,7 +223,7 @@
     /* Each column is as wide as what it holds in any list of models, a
        maker, the memory a model needs, a size and the Download button,
        and no wider for what one list holds. Two lists one above the
-       other, the speech model and the clip model, then line up as one
+       other, the speech model and the language model, then line up as one
        table, to the pixel: a column as wide as its widest word was a
        fraction of a pixel wider in one list than in the other. */
     --maker-w: 64px;

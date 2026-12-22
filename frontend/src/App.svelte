@@ -32,14 +32,14 @@
   // it is pinned. Open, it lies over the workspace rather than pushing it,
   // so the page never changes size while you reach for another.
   let near = $state(false);
-  // The sort list and a video's menu lie over the app, outside the
+  // What the sidebar opens over the app lies outside the
   // sidebar, so moving onto one is leaving the sidebar as far as the
   // pointer can tell, and so is the keyboard going into it. The sidebar
   // stays open while one of its own is. They are counted, not a yes or
-  // no: a video's menu opened while another's is open may hear itself open
+  // no: one opened while another is open may hear itself open
   // before the other hears itself close, and a yes and no let the second
-  // close the sidebar under the menu that was opening, which Tim saw as
-  // the menu squeezed into the rail.
+  // close the sidebar under the one that was opening, which Tim saw as
+  // a menu squeezed into the rail.
   let holding = $state(false);
   let holds = 0;
   const open = $derived(shell.pinned || near || holding);
@@ -206,8 +206,8 @@
 
   // A pointer that lands anywhere else takes the keyboard with it. Clicking
   // the arrows of a number field leaves that field holding the keyboard, and
-  // then the space bar types into it instead of playing the clip, however
-  // much else you did in between. A press in the field's own label
+  // then the space bar types into it instead of marking the story done,
+  // however much else you did in between. A press in the field's own label
   // stays with the field: the label is the field to the hand, and the
   // cross that clears a search stands in it, see SearchField.svelte.
   function handOverFocus(event: PointerEvent) {
@@ -219,9 +219,8 @@
 
   // A button pressed with the pointer does not keep the keyboard, the way
   // a button on the Mac does not. WebKit on the Mac gives it none, and
-  // Chromium, on Windows and in the preview, does, and then Enter, which
-  // opens the word at the playhead, pressed the button again instead: a
-  // click on Highlight, then Enter, switched the highlight back on. A
+  // Chromium, on Windows and in the preview, does, and then the space
+  // bar, which marks the story done, pressed the button again instead. A
   // button pressed with the keyboard keeps it, and so does one that opens
   // a list, which hands the keyboard on to the list itself.
   function letButtonGo(event: MouseEvent) {

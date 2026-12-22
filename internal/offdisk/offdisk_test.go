@@ -29,7 +29,7 @@ var files = map[string]bool{
 }
 
 // Every test that goes to the real disk says why. A test of our own code
-// works in memory, and one that cannot, because ffmpeg or another program
+// works in memory, and one that cannot, because llama-server or another program
 // reads its files, or because the disk itself is what is tested, says so
 // in a comment that starts with "On the real disk", on itself. A reason at
 // the top of a file is not one: it would cover every test added to the

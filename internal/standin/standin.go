@@ -1,15 +1,12 @@
 // Package standin is the one way a test writes a program it then runs: a
-// stand-in for ffmpeg, ffprobe or llama-server, as a shell script.
+// stand-in for llama-server or another program, as a shell script.
 //
 // A program that is open for writing cannot be run. Linux refuses it with
 // "text file busy". The file is open only while it is written, but a fork
 // made by another test in that moment copies the open file into the child,
 // where it stays until the child has started its own program. The tests
 // run side by side and start programs all the time, so now and then a
-// stand-in was refused the first time it was run. That is how
-// TestTheSubtitleSyntaxIsFoundOnceForEveryEngine saw its ffmpeg asked once
-// and not twice: the question for its filters was refused before the
-// script ran.
+// stand-in was refused the first time it was run.
 //
 // Write holds syscall.ForkLock for reading while the file is open. Every
 // fork in Go creates its child while it holds the lock for writing, so no
