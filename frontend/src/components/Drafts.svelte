@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
-  import { drawn, placeUnder } from "../lib/bubble";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, without } from "../lib/brief";
   import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
   import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
@@ -12,6 +11,7 @@
   import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
+  import { drawn, placeUnder } from "../lib/bubble";
   import Found from "./Found.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
