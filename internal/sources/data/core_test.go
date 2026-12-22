@@ -922,3 +922,38 @@ func TestASiteThatKeepsNothingElseKeepsItsCore(t *testing.T) {
 		t.Errorf("it keeps %d answers", len(st.kept))
 	}
 }
+
+// What is no longer news takes no place of a newer finding: a round
+// number is dated the day it was passed, the day before the one read, so
+// Curve's of five days before the brief was read and never offered. The
+// day before that it is still told.
+func TestAFindingTooOldForTheBriefIsNotTold(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	first, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(first.Items, func(it store.Item) bool { return strings.HasPrefix(it.Title, curveUp) })
+	if i < 0 {
+		t.Fatalf("nothing is told of Curve: %+v", first.Items)
+	}
+	passed := first.Items[i].At
+	for _, tc := range []struct {
+		name  string
+		fresh time.Time
+		told  bool
+	}{{"its last day as news", passed, true}, {"the day after", passed.AddDate(0, 0, 1), false}} {
+		res, err := a.reader(1).Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: llama.Address},
+			Since: since, Fresh: tc.fresh})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.ID == first.Items[i].ID }) != tc.told {
+			t.Errorf("on %s Curve's round number is told: %v", tc.name, !tc.told)
+		}
+		if slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.At.Before(tc.fresh) }) {
+			t.Errorf("on %s something older than %s is told: %+v", tc.name, tc.fresh, res.Items)
+		}
+	}
+}
