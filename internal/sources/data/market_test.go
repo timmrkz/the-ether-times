@@ -110,3 +110,110 @@ func TestATokensMoveIsHeldAgainstTheMarket(t *testing.T) {
 		t.Errorf("nine assets say %q", got)
 	}
 }
+
+// On a day the market's fall explains the falls of three tokens or more,
+// ETH's own is told though it stands out less than any story of a price
+// must, or nothing would say the market fell, as on 20 November 2026.
+// Here ETH's price crashed twice before, so its fall is not rare. A day
+// that holds no token back leaves it untold.
+func TestAMarketsFallIsToldThoughETHsIsNotRare(t *testing.T) {
+	t.Parallel()
+	raw, err := testdata.ReadFile("testdata/coinbase-candles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows [][]float64
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		switch time.Unix(int64(r[0]), 0).UTC().Format(time.DateOnly) {
+		case "2026-06-01", "2026-06-02", "2026-06-03", "2026-03-01", "2026-03-02", "2026-03-03":
+			r[4] /= 2.5
+		}
+	}
+	eth, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(seen func(id string) bool) []store.Item {
+		a := serve(t)
+		a.instead = func(address string) (int, string, bool) {
+			if strings.Contains(address, "/products/ETH-USD/candles?granularity=3600") {
+				return 404, "", true
+			}
+			return 0, string(eth), strings.Contains(address, "/products/ETH-USD/candles?granularity=86400")
+		}
+		res, _, _ := readSeen(t, a, coinbase, pricesAt, nil, seen)
+		return res.Items
+	}
+	got := read(nil)
+	if len(got) != 1 || got[0].Title != "ETH down 12 % in a day" || got[0].Stands >= priceBar {
+		t.Fatalf("told %+v, want ETH's fall alone, under the bar", got)
+	}
+	// The tokens' findings are told already, and ETH's is not.
+	if got := read(func(id string) bool { return id != got[0].ID }); len(got) != 0 {
+		t.Errorf("with no token held back, told %+v", got)
+	}
+}
+
+// A record names no days, so a token's own fall to one is told by its
+// last day too: alone and large, it is news though the market fell all
+// month, and small it is the market's.
+func TestATokenThatCrashesAloneToARecordIsItsOwn(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	// series is a token at 100 that moved by month in the days to the
+	// last but one, and by last on the last.
+	series := func(month, last float64) store.Series {
+		s := store.Series{First: first}
+		for i := range quiet {
+			s.Values = append(s.Values, 100*(1+month*float64(i)/float64(quiet-1)))
+		}
+		s.Values = append(s.Values, s.Values[quiet-1]*(1+last))
+		return s
+	}
+	var m market
+	for range marketLeast {
+		m = append(m, series(-0.18, 0))
+	}
+	for _, c := range []struct {
+		name        string
+		month, last float64
+		want        bool
+	}{
+		{"a crash alone after a month it held", 0, -0.15, true},
+		{"a crash alone after a month it fell with the market", -0.18, -0.15, true},
+		{"a small fall after a month it fell with the market", -0.18, -0.02, false},
+	} {
+		s := series(c.month, c.last)
+		if got := m.ownDays(Finding{Rule: RuleRecord, At: quiet, Series: s}); got != c.want {
+			t.Errorf("%s: own %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Kraken's hours are read for a few assets at a Collect, so a move of
+// hours is held against the days it was in, today's by the exchange's
+// last prices, when they are too few to say how the market moved.
+func TestAFewAssetsHoursAreHeldAgainstTheDays(t *testing.T) {
+	t.Parallel()
+	today := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	var days market
+	for range marketLeast {
+		days = append(days, upTo(store.Series{First: today.AddDate(0, 0, -2), Values: []float64{100, 100}}, today, 83))
+	}
+	hours := market{{First: today, Step: time.Hour, Values: []float64{100, 100, 100, 100, 100, 83}}}
+	fell := func(c float64) hourMove { return hourMove{at: today.Add(6 * time.Hour), hours: 4, change: c} }
+	if hours.ownHours(fell(-0.17), days) {
+		t.Error("a fall as large as the market's that day is the token's own")
+	}
+	if !hours.ownHours(fell(-0.40), days) {
+		t.Error("a fall mostly its own is the market's")
+	}
+	// A series that ends before yesterday takes no price of today.
+	old := store.Series{First: today.AddDate(0, 0, -5), Values: []float64{100}}
+	if got := upTo(old, today, 83); len(got.Values) != 1 {
+		t.Errorf("a series that ends on %v took today's price: %v", old.First, got.Values)
+	}
+}

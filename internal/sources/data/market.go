@@ -18,6 +18,11 @@ import (
 // held against its own past with the market's taken out: of the same 90
 // days that left 26 findings of 112, and dropped a fall of 56 % in a
 // month the market explained less than half of.
+//
+// That one story is told even on a day ETH's own fall is not rare enough
+// to be, when it is why marketHeld tokens or more are not: on 20
+// November 2026 seven of Coinbase's fell to a record low with the market,
+// and without it nothing said so.
 
 // marketAsset is the name of the asset whose price tells the market's
 // move, so its findings are told whatever the market did.
@@ -27,6 +32,10 @@ const marketAsset = "ETH"
 // whose median says how the market moved: the middle of fewer is one or
 // two tokens' own news.
 const marketLeast = 10
+
+// marketHeld is how many tokens' findings the market explains away before
+// ETH's own is told under priceBar: one or two may be a sector's news.
+const marketHeld = 3
 
 // A market is the prices of an exchange's assets against the dollar, all
 // daily or all hourly. How it moved is its median asset's move.
@@ -98,8 +107,14 @@ func (f Finding) spanDays() int {
 	return quiet
 }
 
-// ownDays is own for a finding in daily prices.
+// ownDays is own for a finding in daily prices. A finding that names no
+// days, a record, is the token's own too when the last day's move is, of
+// leastMove or more: a token that falls 15 % alone to a record low is
+// news though the whole market fell in the month before.
 func (m market) ownDays(f Finding) bool {
+	if last, ok := change(f.Series.Values, f.At, 1); ok && f.Days == 0 && math.Abs(last) >= leastMove && m.own(last, f.Series.Day(f.At-1), f.Series.Day(f.At)) {
+		return true
+	}
 	c, ok := change(f.Series.Values, f.At, f.spanDays())
 	if !ok || c == 0 {
 		return true
@@ -115,8 +130,23 @@ func (h hourMove) span() (from, to time.Time) {
 	return to.Add(-time.Duration(h.hours) * time.Hour), to
 }
 
-// ownHours is own for a move of hours.
-func (m market) ownHours(h hourMove) bool {
+// ownHours is own for a move of hours. Kraken's hours are read for a few
+// assets at a Collect, too few to say how the market moved, so then the
+// move is held against days, the daily prices with today's last, over the
+// days it was in.
+func (m market) ownHours(h hourMove, days market) bool {
 	from, to := h.span()
+	if _, _, ok := m.move(from, to); !ok {
+		return days.own(h.change, day(from).AddDate(0, 0, -1), day(to))
+	}
 	return m.own(h.change, from, to)
+}
+
+// upTo is the daily prices s with last, an exchange's last price, as the
+// close of today, when s ends on the day before.
+func upTo(s store.Series, today time.Time, last float64) store.Series {
+	if last > 0 && len(s.Values) > 0 && s.Day(len(s.Values)).Equal(today) {
+		s.Values = slices.Concat(s.Values, []float64{last})
+	}
+	return s
 }
