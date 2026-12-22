@@ -5,6 +5,7 @@ import (
 	"iter"
 	"math"
 	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -46,6 +47,9 @@ type Part struct {
 	// links is every link the part has, the first time each, a page of
 	// no words too, so a later part's page of the same link is hidden.
 	links []string
+	// written is how many pages write each word in small letters, and
+	// how many with a capital, see usage.
+	written map[string][2]int
 }
 
 // posting is one page a word is in, and how often it is there.
@@ -70,11 +74,12 @@ const searchDeep = 100
 // and a page of no words not at all, though its link still hides a later
 // part's.
 func partOf(pages iter.Seq[Page]) *Part {
-	p := &Part{terms: map[string][]posting{}}
+	p := &Part{terms: map[string][]posting{}, written: map[string][2]int{}}
 	seen := map[string]bool{}
-	// counts is one page's words, emptied for the next, so a build of
-	// 15,000 items makes one map rather than one each.
-	counts := map[string]int{}
+	// counts is one page's words, and ways how it writes them, emptied
+	// for the next, so a build of 15,000 items makes two maps rather
+	// than two each.
+	counts, ways := map[string]int{}, map[string][2]bool{}
 	for pg := range pages {
 		if pg.Link == "" || seen[pg.Link] {
 			continue
@@ -96,11 +101,53 @@ func partOf(pages iter.Seq[Page]) *Part {
 		p.pages = append(p.pages, pg)
 		p.lens = append(p.lens, n)
 		p.total += n
+		p.write(pg, ways)
 		for w, c := range counts {
 			p.terms[w] = append(p.terms[w], posting{page: at, count: c})
 		}
 	}
 	return p
+}
+
+// write counts how pg writes its words. ways is one page's, whether it
+// writes a word small and whether with a capital, emptied for the next.
+func (p *Part) write(pg Page, ways map[string][2]bool) {
+	clear(ways)
+	for _, text := range [...]string{pg.Title, pg.Text} {
+		for w := range strings.FieldsFuncSeq(text, notLetter) {
+			low := strings.ToLower(w)
+			way := ways[low]
+			if w == low {
+				way[0] = true
+			} else {
+				way[1] = true
+			}
+			ways[low] = way
+		}
+	}
+	for w, way := range ways {
+		n := p.written[w]
+		for i, in := range way {
+			if in {
+				n[i]++
+			}
+		}
+		p.written[w] = n
+	}
+}
+
+// usage is how many pages of the archive write word in small letters,
+// and how many with a capital. A page two briefs have counts in both,
+// which says the same of how it is written.
+func (a *Archive) usage(word string) (small, capital int) {
+	if a == nil {
+		return 0, 0
+	}
+	for _, p := range a.parts {
+		n := p.written[strings.ToLower(word)]
+		small, capital = small+n[0], capital+n[1]
+	}
+	return small, capital
 }
 
 // ItemsOf is the part of the items of b. An item whose words Forget took
