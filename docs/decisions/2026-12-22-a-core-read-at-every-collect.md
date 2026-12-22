@@ -189,3 +189,13 @@ December, when ETH fell and trading surged, they hold 29 strong findings
 of 18 protocols, five of them of Curve. At most 3 come a Collect, so they
 would have filled a few days with one event. It would be wrong if the
 user met such a week as a list of the same story.
+
+## Later: Sources reads the places alone
+
+The same evening. The two cores made the maps grow from 0.3 to 3 MB, and
+Sources, open while a Collect runs, went through both at every ask for
+its list, over 100 times. `store.MapPlaces` now reads a map only as far
+as its places, which stand before what the map keeps, 0.7 ms and 0.4 ms
+in a cloud session where it was 10 ms and 11 ms. And Sources asks once at
+a time, `frontend/src/lib/asking.ts`, and for the news of a run no sooner
+than half a second after the last answer.

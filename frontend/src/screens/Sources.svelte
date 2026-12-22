@@ -34,6 +34,8 @@
   // marks of a player, stop and start a source, and Bring back reads a retired one again. Add,
   // Bring back and Keep move a row out of where it was, so it says so in
   // its place with Undo, as a removed row does.
+  import { onDestroy } from "svelte";
+
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Find from "../components/Find.svelte";
@@ -42,6 +44,7 @@
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
+  import { asking } from "../lib/asking";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { findShows } from "../lib/finding";
@@ -88,21 +91,15 @@
   // removal.
   let gone = $state<{ row: SourceRow; at: number; act?: LifeAct; tab: Tab }[]>([]);
 
-  // A ticket on every read, so an answer older than one already shown is
-  // dropped, see the interface skill. It gives the read, so Undo can wait
-  // for the page that holds the row before the row stops showing Removed.
-  let asked = 0;
-  function load(): Promise<void> {
-    const ticket = ++asked;
-    return api
-      .sources()
-      .then((p) => {
-        if (ticket !== asked) return;
-        page = p;
-        now = new Date();
-      })
-      .catch(() => {});
-  }
+  // The page, asked for once at a time, see asking. load is for the
+  // person's acts and gives the read, so Undo can wait for the page that
+  // holds the row before the row stops showing Removed.
+  const asks = asking(api.sources, (p) => {
+    page = p;
+    now = new Date();
+  });
+  const load = asks.now;
+  onDestroy(asks.leave);
 
   // Read again as a collection reads each source and as it ends, so the
   // rows say what happened while it happens, and as Find sources ends,
@@ -110,7 +107,7 @@
   const reads = $derived(readsWhen(collecting.now, finding.now));
   $effect(() => {
     void reads;
-    load();
+    asks.soon();
   });
 
   // The column the rows are sorted by, kept on this Mac as the sidebar's

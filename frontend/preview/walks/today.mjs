@@ -2942,6 +2942,23 @@ try {
   await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
   await find.waitFor();
 
+  say("Sources asks for its list once at a time: a run that starts and ends while an ask is out has the list asked for once more, and only when that one is answered, issue 455");
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await settled();
+  const listAsks = () => page.evaluate(() => window.__calls.filter((c) => c.name === "Sources").length);
+  const asksBefore = await listAsks();
+  await page.evaluate(() => window.__hold("Sources"));
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await find.waitFor();
+  await pressRun("Find sources");
+  await find.waitFor();
+  expect((await listAsks()) === asksBefore + 1, `${(await listAsks()) - asksBefore} asks for the list are out at once`);
+  await page.evaluate(() => window.__release("Sources"));
+  await until((n) => window.__calls.filter((c) => c.name === "Sources").length === n, asksBefore + 2);
+  await settled();
+  await page.locator('[aria-label="Sources"] .tabs [data-tab="sources"]').click();
+  await page.locator('[aria-label="Sources"] tbody tr').first().waitFor();
+
   say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
   await page.locator('nav.pages button[aria-label="Searches"]').click();
   const S = '[aria-label="Searches"]';

@@ -271,6 +271,11 @@ the row it adds takes its place.
   takes its clicks through `onePress` in `frontend/src/lib/press.ts`,
   which lets only the first click of one press, and `press.test.ts`
   holds them to it.
+- Sources asked for its list at every source a collection read and never
+  waited for the answer before, so 138 asks piled up in one Collect and
+  each took 1.4 seconds. What a screen reads again as news of a run comes
+  goes through `asking` in `frontend/src/lib/asking.ts`: one ask at a
+  time, and an act is answered by one that began after it.
 
 ### Layout and pixels
 
