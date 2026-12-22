@@ -6,25 +6,59 @@ import (
 	"ethertimes/internal/store"
 )
 
-// A story told from a dashboard's numbers, its items the findings of a
-// walk, says so on its row, so its mark is blue, and every other story
-// does not.
-func TestAStoryToldFromNumbersSaysSoOnItsRow(t *testing.T) {
+// Every row says the one place its story came from: a dashboard's
+// numbers, a post Tim bookmarked on X, whatever it is about and whatever
+// else is in the story, or the news. A story with no items, Tim's own,
+// is news.
+func TestEveryRowSaysWhereItsStoryCameFrom(t *testing.T) {
 	t.Parallel()
-	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
-	err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
-		b.Items[1].Kind, b.Items[1].Place = "finding", "projects/layer2/arbitrum"
+	finding := func(it *store.Item) { it.Kind = "finding" }
+	marked := func(it *store.Item) { it.Bookmarked = true }
+	r, brief := briefOf(t)
+	var marks int64
+	if err := r.Store.Update(func(d *store.Data) error {
+		marks = d.NewID()
+		d.Sources = append(d.Sources, &store.Source{ID: marks, Kind: store.KindBookmarks})
 		return nil
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]bool{}
-	for _, row := range today(t, r, brief).InBrief {
-		got[row.ID] = row.Data
+	cases := map[string]struct {
+		want  string
+		items []func(*store.Item)
+	}{
+		"post":            {KindNews, []func(*store.Item){func(*store.Item) {}}},
+		"numbers":         {KindData, []func(*store.Item){finding}},
+		"news-numbers":    {KindData, []func(*store.Item){func(*store.Item) {}, finding}},
+		"waits":           {KindBookmark, []func(*store.Item){marked}},
+		"taken":           {KindBookmark, []func(*store.Item){func(it *store.Item) { it.ByBookmark = true }}},
+		"from-the-source": {KindBookmark, []func(*store.Item){func(it *store.Item) { it.Source = marks }}},
+		"marked-numbers":  {KindBookmark, []func(*store.Item){marked, finding}},
+		"numbers-marked":  {KindBookmark, []func(*store.Item){finding, marked}},
+		"own-mine":        {KindNews, nil},
 	}
-	if got["a"] || !got["b"] {
-		t.Errorf("data on the rows %v, want only b", got)
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for id, c := range cases {
+			s := store.Story{ID: id, Headline: id, Note: id}
+			for i, set := range c.items {
+				it := store.Item{ID: id + string(rune('0'+i)), Title: id}
+				set(&it)
+				b.Items, s.Items = append(b.Items, it), append(s.Items, it.ID)
+			}
+			b.Stories = append(b.Stories, s)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, row := range today(t, r, brief).LeftOut {
+		got[row.ID] = row.Kind
+	}
+	for id, c := range cases {
+		if got[id] != c.want {
+			t.Errorf("%s came from %q, want %q", id, got[id], c.want)
+		}
 	}
 }
 

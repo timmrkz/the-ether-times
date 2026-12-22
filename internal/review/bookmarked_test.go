@@ -125,3 +125,58 @@ func TestABookmarkedStoryGoesUnderTheDone(t *testing.T) {
 		t.Errorf("Brief holds %v, want %v", got, want)
 	}
 }
+
+// A story taken in for a bookmark says it came from one from then on:
+// once Z takes it back out, in the next brief it is queued into, and
+// where the bookmarked post goes as Tim splits it out of the story.
+func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "weak", Score: 1}, store.Story{ID: "plain", Score: 1})
+	kinds := func(brief, when string, want map[string]string) {
+		t.Helper()
+		got, now := map[string]string{}, today(t, r, brief)
+		for _, row := range slices.Concat(now.InBrief, now.Queued, now.LeftOut) {
+			got[row.ID] = row.Kind
+		}
+		for id, k := range want {
+			if got[id] != k {
+				t.Errorf("%s, %s came from %q, want %q", when, id, got[id], k)
+			}
+		}
+	}
+	bookmark(t, r, brief, "weak")
+	if in, err := r.TakeBookmarked(brief); err != nil || !slices.Equal(in, []string{"weak"}) {
+		t.Fatalf("took in %v, %v, want weak", in, err)
+	}
+	want := map[string]string{"weak": KindBookmark, "plain": KindNews}
+	kinds(brief, "taken in", want)
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() {
+		t.Fatalf("Z did %v, %v", undone, err)
+	}
+	kinds(brief, "taken back", want)
+	if err := r.Merge(brief, "plain", "weak"); err != nil {
+		t.Fatal(err)
+	}
+	kinds(brief, "merged", map[string]string{"plain": KindBookmark})
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := story(&b, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Split(brief, "plain", plain.Items[len(plain.Items)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds(brief, "split", map[string]string{"plain": KindNews, out: KindBookmark})
+	if err := r.Queue(brief, out); err != nil {
+		t.Fatal(err)
+	}
+	next, err := r.Store.OpenBrief(b.Day().AddDate(0, 0, 2))
+	if err != nil || next.ID == brief {
+		t.Fatalf("the next brief is %s, %v", next.ID, err)
+	}
+	kinds(next.ID, "in the next brief", map[string]string{out: KindBookmark})
+}

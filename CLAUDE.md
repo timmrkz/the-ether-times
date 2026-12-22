@@ -596,7 +596,7 @@ messages, pull request text, code comments and chat replies.
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
   several stories shows where it still runs. Once the turn on it says
   how far it came, Research or Draft pressed, the ring fills that far in
-  a lighter green and the strokes run only inside the fill, as they run
+  a lighter tone of its colour and the strokes run only inside the fill, as they run
   inside the rule. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
   one small bounce as it fades back to rest. A story waiting its turn
@@ -667,8 +667,8 @@ messages, pull request text, code comments and chat replies.
   colour, in the same place: the head of a group of settings and the head
   of a group of stories are both the head of an area, so they match, and a
   difference between them would read as a hierarchy that is not there.
-- A look of its own: black ink on paper, colour only for status, and
-  plain motion. Libre Caslon Text for headlines and the masthead, Inter
+- A look of its own: black ink on paper, colour only for status
+  and for where a story came from, and plain motion. Libre Caslon Text for headlines and the masthead, Inter
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
@@ -837,9 +837,13 @@ messages, pull request text, code comments and chat replies.
   Remove on its pane, or X, takes it away rather than rejecting it. M held dictates into its note, and
   the slash puts the keyboard in the search, on Sources and Settings too. Those are
   the keys they came with: Settings lists every shortcut on a tile of
-  its own, and each one there takes the key the user gives it. Done and
-  its check are green, the one colour of what is settled, and blue on
-  a story told from a dashboard's numbers, as the user asked.
+  its own, and each one there takes the key the user gives it. Every row
+  wears the colour of where its story came from, on its mark and on an
+  icon at its end, and so does Done on the pane: green quotes for news,
+  blue bars for a story told from a dashboard's numbers, and a magenta
+  bookmark for one with a post the user bookmarked on X, whatever it is
+  about. A story is of one kind, the row itself takes no colour, and the
+  icon never moves, as the user chose on 22 December 2026.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches and Tags at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when

@@ -137,9 +137,9 @@ type Row struct {
 	Drafted bool   `json:"drafted"`
 	// Own is a story Tim added himself, see store.Story.Own.
 	Own bool `json:"own"`
-	// Data is a story told from a dashboard's numbers, its items the
-	// findings of a walk, whose mark is blue.
-	Data bool `json:"data"`
+	// Kind is where the story came from, KindNews, KindData or
+	// KindBookmark, whose colour and icon its row wears.
+	Kind string `json:"kind"`
 	// Unsent says the story still takes Queue and Reject, and their
 	// take back, on the newest brief after it went out, see
 	// Review.Unsent. Today reads it and decides nothing of its own.
@@ -152,6 +152,19 @@ type Row struct {
 	// Tim asked on 17 December 2026.
 	ResearchRuns int `json:"research_runs,omitempty"`
 }
+
+// Where a story came from, Row.Kind. A story is of one kind, as Tim asked
+// on 22 December 2026: the kind says where it came from, not what it is
+// about, so one with a post he bookmarked on X is a bookmark, told from
+// numbers or not.
+const (
+	KindNews = "news"
+	// KindData is a story told from a dashboard's numbers, its items the
+	// findings of a walk.
+	KindData = "data"
+	// KindBookmark is a story with a post Tim bookmarked on X.
+	KindBookmark = "bookmark"
+)
 
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
@@ -187,7 +200,7 @@ func (r *Review) Today(brief string) (Today, error) {
 		// went out only what was done after Publish is, see stacks.
 		t.Undo, t.Redo = false, false
 	}
-	names := r.sourceNames()
+	srcs := r.sources()
 	at := itemsAt(&b)
 	byID := map[string]store.Story{}
 	for _, s := range b.Stories {
@@ -200,16 +213,16 @@ func (r *Review) Today(brief string) (Today, error) {
 		return row
 	}
 	for n, id := range InOrder(&b) {
-		row := rowOf(&b, byID[id], names, at)
+		row := rowOf(&b, byID[id], srcs, at)
 		row.Number = n + 1
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
 	for _, s := range listed(&b, GroupQueued) {
-		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, names, at), *s))
+		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	for _, s := range listed(&b, GroupLeftOut) {
-		t.LeftOut = append(t.LeftOut, unsent(rowOf(&b, *s, names, at), *s))
+		t.LeftOut = append(t.LeftOut, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	return t, nil
 }
@@ -314,9 +327,9 @@ func listIDs(ss []*store.Story) []string {
 // its brief was 60 days old, see store.Forget.
 const Forgotten = "Words removed after 60 days"
 
-func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]int) Row {
+func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]int) Row {
 	from := map[int64]bool{}
-	data := false
+	kind := KindNews
 	find := []string{s.Headline}
 	// The story's items in the brief's order, found by where each is
 	// rather than by reading every item of the brief for every row.
@@ -332,11 +345,17 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 		it := &b.Items[i]
 		gone = gone && it.Forgotten()
 		from[it.Source] = true
-		data = data || it.Kind == "finding"
-		find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
+		// The source is asked too, for a bookmark taken in before items
+		// kept that they had one.
+		if it.Bookmarked || it.ByBookmark || srcs[it.Source].bookmarks {
+			kind = KindBookmark
+		} else if it.Kind == "finding" && kind == KindNews {
+			kind = KindData
+		}
+		find = append(find, it.Title, it.Author, srcs[it.Source].name, siteOf(it.URL))
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
+		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Kind: kind, ToDraft: stories.ToDraft(s)}
 	if f := s.Found(); f != nil {
 		row.ResearchRuns = f.Runs
 	}
@@ -399,15 +418,22 @@ func siteOf(link string) string {
 	return ""
 }
 
-// sourceNames is the name of every source by its ID.
-func (r *Review) sourceNames() map[int64]string {
-	names := map[int64]string{}
+// source is what a row says of a source: its name, and whether it is
+// Tim's bookmarks on X.
+type source struct {
+	name      string
+	bookmarks bool
+}
+
+// sources is every source by its ID.
+func (r *Review) sources() map[int64]source {
+	out := map[int64]source{}
 	r.Store.Read(func(d *store.Data) {
 		for _, src := range d.Sources {
-			names[src.ID] = src.Name
+			out[src.ID] = source{name: src.Name, bookmarks: src.Kind == store.KindBookmarks}
 		}
 	})
-	return names
+	return out
 }
 
 // Story is one story as its pane shows it.
@@ -517,8 +543,8 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
-	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
+	srcs := r.sources()
+	out := Story{Row: rowOf(&b, *s, srcs, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Polishes: stories.Polishes(*s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}
@@ -557,7 +583,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		if !ok {
 			continue
 		}
-		from := names[it.Source]
+		from := srcs[it.Source].name
 		if u, err := url.Parse(it.URL); err == nil && from == "" {
 			from = strings.TrimPrefix(u.Host, "www.")
 		}

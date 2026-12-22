@@ -421,7 +421,7 @@ type StubStory = {
   // store.Story.Done.
   done?: boolean;
   // Told from a dashboard's numbers, as the validator count is.
-  data?: boolean;
+  kind?: "data" | "bookmark";
   note: string;
   // The drafts of the round shown, the one picked, and Tim's own wording.
   drafts: StubDraft[];
@@ -456,7 +456,7 @@ const stubStories: StubStory[] = location.search.includes("nostories")
       sources: sources as number,
       score: score as number,
       state: i < 6 ? "brief" : "",
-      data: i === 9,
+      kind: i === 9 || i === 2 ? "data" : i === 1 || i === 7 ? "bookmark" : undefined,
       note: "",
       drafts: i < 6 ? stubDraftsOf(headline as string) : [],
       picked: 0,
@@ -570,7 +570,7 @@ function stubRow(s: StubStory) {
     seconds: chosen ? stubWords(chosen) : 0,
     drafted: !!chosen,
     own: stubOwn(s),
-    data: !!s.data,
+    kind: s.kind ?? "news",
     find: [chosen?.headline ?? s.headline, s.headline, stubOwn(s) ? stubFirstLine(s.note) : "", ...stubItems(s).flatMap((it) => [it.title, it.source]), chosen?.blurb ?? ""].join(" · "),
   };
 }

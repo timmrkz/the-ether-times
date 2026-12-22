@@ -17,7 +17,7 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   drafted: false,
   find: id,
   own: false,
-  data: false,
+  kind: "news",
   unsent: false,
 });
 

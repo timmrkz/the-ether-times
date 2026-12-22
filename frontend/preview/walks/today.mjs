@@ -231,7 +231,7 @@ try {
   const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
   expect(
-    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .ring").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
+    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .wash").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
     "the rows of the brief show more than a tinted disc each",
   );
 
@@ -2723,6 +2723,61 @@ try {
   // A page it read opens in the browser.
   await page.locator('.pane [aria-label="Research"] .history .page').first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));
+
+  say("Every row says where its story came from, as Tim chose on 22 December 2026: an icon at its end in the colour of its mark, which stays when the story is done, green for news, blue for a dashboard's numbers, magenta for a post he bookmarked, Done on the pane in the same colour, and the headline ends before the icon");
+  await tab("left out");
+  const kindRows = () =>
+    page.evaluate(() => {
+      // A colour as the browser words it, to compare with one it drew.
+      const token = (name) => {
+        const el = document.body.appendChild(document.createElement("i"));
+        el.style.color = `var(${name})`;
+        const c = getComputedStyle(el).color;
+        el.remove();
+        return c;
+      };
+      const colours = { News: token("--ok"), Data: token("--data"), Bookmark: token("--bookmark") };
+      return [...document.querySelectorAll(".today .rows .row")].map((r) => {
+        const icon = r.querySelector(".kind");
+        const word = icon.getAttribute("aria-label");
+        const at = icon.getBoundingClientRect();
+        return {
+          id: r.dataset.id,
+          word,
+          matches: [getComputedStyle(icon).color, getComputedStyle(r.querySelector(".mark .disc")).fill].every((c) => c === colours[word]),
+          last: r.lastElementChild === icon && !!document.querySelector(icon.querySelector("use").getAttribute("href"))?.querySelector("path") && r.querySelector(".headline").getBoundingClientRect().right <= at.left,
+          whole: Number.isInteger(at.top) && at.width === 18 && at.height === 18,
+        };
+      });
+    });
+  let kinds = await kindRows();
+  expect(kinds.length >= 3 && kinds.every((k) => k.word === "News" && k.matches && k.last && k.whole), `the rows of news stand as ${JSON.stringify(kinds)}`);
+  const [plainStory, dataStory, markedStory] = kinds.map((k) => k.id);
+  for (const [id, kind, word] of [
+    [dataStory, "data", "Data"],
+    [markedStory, "bookmark", "Bookmark"],
+  ]) {
+    const took = await fetch(new URL(`/story/${id}/${kind}`, url), { method: "POST" });
+    expect(took.ok, `the story could not be made one of ${kind}`);
+    await until(([id, word]) => document.querySelector(`.today .rows .row[data-id="${id}"] .kind`)?.getAttribute("aria-label") === word, [id, word]);
+  }
+  const wants = { [plainStory]: "News", [dataStory]: "Data", [markedStory]: "Bookmark" };
+  for (const id of [plainStory, dataStory, markedStory]) {
+    await page.locator(`.today .rows .row[data-id="${id}"]`).click();
+    await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, id);
+    await settled();
+    await press("Space");
+    await until((id) => !!document.querySelector(`.today .rows .row[data-id="${id}"] .mark.done`), id);
+    const done = await page.evaluate((id) => {
+      const icon = document.querySelector(`.today .rows .row[data-id="${id}"] .kind`);
+      return { icon: getComputedStyle(icon).color, check: getComputedStyle(document.querySelector(".pane .head .done svg")).color };
+    }, id);
+    kinds = await kindRows();
+    const row = kinds.find((k) => k.id === id);
+    expect(row.word === wants[id] && row.matches && row.last && row.whole && done.icon === done.check, `done, the story of ${wants[id]} stands as ${JSON.stringify({ row, done })}`);
+    await press("z");
+    await until((id) => !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.done`), id);
+  }
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

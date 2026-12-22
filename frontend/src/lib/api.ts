@@ -1142,6 +1142,10 @@ export type Step =
   | "sent"
   | "email copied";
 
+// Where a story came from, the one kind it is of: a post Tim bookmarked on
+// X, a dashboard's numbers, or the news.
+export type StoryKind = "news" | "data" | "bookmark";
+
 export interface StoryRow {
   id: string;
   headline: string;
@@ -1163,8 +1167,8 @@ export interface StoryRow {
   find: string;
   // A story Tim added himself: its sources are the links of its note.
   own: boolean;
-  // A story told from a dashboard's numbers, whose mark is blue.
-  data: boolean;
+  // Where the story came from, see review.Row.Kind.
+  kind: StoryKind;
   // The story still takes Queue and Reject, and their take back, on the
   // newest brief after it went out: one it did not send, as the Go side
   // decides, see review.Unsent.

@@ -16,9 +16,9 @@
   // check, picked by Tim on the canvas of the story rows, 12 December
   // 2026.
   //
-  //   not done   a disc tinted the green of what is settled, with no
-  //              edge, Tim's pick, 13 December 2026
-  //   done       the disc in the full green grows in, and its tick draws
+  //   not done   a disc tinted in the mark's colour, with no edge, Tim's
+  //              pick, 13 December 2026, brighter since 22 December
+  //   done       the disc in the full colour grows in, and its tick draws
   //   working    the strokes of the rule run round the ring while the
   //              language model judges or drafts the story,
   //              see lib/ring.ts, and when its turn is over they run off
@@ -28,11 +28,12 @@
   // The strokes move on the one frame loop, see lib/frames.ts, and only
   // while there are strokes to move, so a list at rest runs nothing. Under
   // Reduce Motion no stroke runs and nothing grows or bounces: a working
-  // mark has its edge in the full green, and Done stands at once.
+  // mark has its edge in the full colour, and Done stands at once.
   //
-  // The disc is green, and blue for a story told from a dashboard's
-  // numbers, data, Tim's pick of 12 December 2026: the one colour set on
-  // --mark, so every state of the mark changes with it.
+  // The mark wears the colour of where its story came from, --kind, which
+  // app.css sets on the row: green for news, blue for a dashboard's
+  // numbers, magenta for a post Tim bookmarked on X. It is the one colour
+  // set on --mark, so every state of the mark changes with it.
   // What the mark says to a screen reader comes from where it stands,
   // Today's to word. It shows no hover text, see No hover text in
   // CLAUDE.md.
@@ -47,21 +48,21 @@
   //              of eight still dashes, for a story waiting its turn of
   //              research behind another. Nothing moves.
   //   how far    fraction, from 0 to 1 once the turn knows it, fills the
-  //              ring from the top in the lighter green, and the strokes
+  //              ring from the top in the lighter colour, and the strokes
   //              run only inside what is filled, as they run inside the
   //              rule's done part, -1 while not known
   //   before     a small dot in the middle of a mark at rest: research
-  //              ran on the story, and what it found is in use
+  //              ran on the story, and what it found is in use. In ink,
+  //              so it reads on the disc
   let {
     done,
     busy,
-    data = false,
     label,
     bare = false,
     place = 0,
     fraction = -1,
     before = false,
-  }: { done: boolean; busy: boolean; data?: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean } = $props();
+  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -158,6 +159,9 @@
   // In line shows while the story waits and nothing else runs on it.
   const waits = $derived(place > 0 && phase === "rest");
   const dot = $derived(before && !waits && !shows && phase === "rest");
+  // Under the strokes and the place in line the disc is faint, so they
+  // read on it.
+  const faint = $derived(waits || phase === "waiting" || phase === "leaving");
 </script>
 
 <!-- The bounce is on the mark itself, an element of the page, whose
@@ -165,7 +169,6 @@
 <span
   class="mark"
   class:done={shows}
-  class:data
   class:working={phase !== "rest"}
   class:bounce={phase === "finishing"}
   class:bare
@@ -177,8 +180,10 @@
   {@attach watch}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-    <g>
-      <circle cx="9" cy="9" r="8" class="wash" class:off={shows} />
+    <circle cx="9" cy="9" r="8" class="wash" class:faint class:off={shows} />
+    <!-- What only a mark at work or in line has is not there at rest, so
+         a list of hundreds of rows opens at once. -->
+    {#if waits || phase !== "rest"}
       <g transform="rotate(-90 9 9)">
         <circle cx="9" cy="9" r="7.35" pathLength="100" class="ring" />
         {#if waits}
@@ -194,24 +199,20 @@
           <circle cx="9" cy="9" r="7.35" pathLength="100" class="fill" />
         {/if}
       </g>
-      {#if waits}
-        <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
-      {:else if dot}
-        <circle cx="9" cy="9" r="1.9" class="dot" />
-      {/if}
-      <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
-      <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
-    </g>
+    {/if}
+    {#if waits}
+      <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
+    {:else if dot}
+      <circle cx="9" cy="9" r="1.9" class="dot" />
+    {/if}
+    <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
+    <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
   </svg>
 </span>
 
 <style>
   .mark {
-    --mark: var(--ok);
-  }
-
-  .mark.data {
-    --mark: var(--data);
+    --mark: var(--kind, var(--ok));
   }
 
   svg {
@@ -221,7 +222,13 @@
 
   .wash {
     fill: color-mix(in srgb, var(--mark) var(--disc), transparent);
-    transition: opacity 200ms ease;
+    transition:
+      opacity 200ms ease,
+      fill 200ms ease;
+  }
+
+  .wash.faint {
+    fill: color-mix(in srgb, var(--mark) var(--disc-faint), transparent);
   }
 
   /* The ring alone: no disc, no tick, and the ink of the words beside
@@ -281,12 +288,12 @@
   }
 
   .dot {
-    fill: var(--mark);
+    fill: var(--text);
   }
 
   /* How far the turn came: what is not done yet faint, what is done the
-     lighter green, and the strokes in ink inside it, as the rule's run
-     in its done part, so they read against the green, found by Tim. The
+     lighter colour, and the strokes in ink inside it, as the rule's run
+     in its done part, so they read against it, found by Tim. The
      fill eases forward as the turn tells it. */
   .track {
     fill: none;
@@ -395,7 +402,7 @@
   }
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
-     works shows an edge in the full green, and its name says what the
+     works shows an edge in the full colour, and its name says what the
      model does, Judging or Drafting. */
   @media (prefers-reduced-motion: reduce) {
     .disc,

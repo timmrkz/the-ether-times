@@ -238,7 +238,7 @@ export type Work = "" | "Judging" | "Drafting" | "Researching";
 const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Drafting" };
 
 // A story Tim marked done is passed over while it is judged, so its
-// green tick stays: that only ranks it, and his Done stands over any
+// check stays: that only ranks it, and his Done stands over any
 // rank.
 export function workOn(t: Today | null, r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Work {
   if (t?.earlier) return "";

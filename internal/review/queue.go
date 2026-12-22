@@ -194,11 +194,12 @@ func byBookmark(b *store.Brief, all []store.Decision) []string {
 	return out
 }
 
-// unmark takes the marks of Tim's bookmarks off the items of b in ids.
+// unmark takes the marks of Tim's bookmarks off the items of b in ids,
+// each of which keeps that it had one.
 func unmark(b *store.Brief, ids []string) {
 	for i := range b.Items {
-		if slices.Contains(ids, b.Items[i].ID) {
-			b.Items[i].Bookmarked = false
+		if b.Items[i].Bookmarked && slices.Contains(ids, b.Items[i].ID) {
+			b.Items[i].Bookmarked, b.Items[i].ByBookmark = false, true
 		}
 	}
 }
