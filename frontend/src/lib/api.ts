@@ -818,6 +818,9 @@ export interface Collecting {
   // How many units of work each step of this run had so far, the
   // sources read as "read", the stories judged or drafted by stage.
   units?: Record<string, number>;
+  // Why this run could not read the posts Tim picked, his bookmarks on
+  // X, and whether that failed or waits for him. Absent when it could.
+  picks?: { why: string; failed: boolean };
   last: CollectionEnd | null;
 }
 

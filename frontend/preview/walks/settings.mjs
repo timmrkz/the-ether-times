@@ -5,8 +5,9 @@
 // it found with the letters it found marked, a shortcut takes the key it
 // is given, leaving the act that had it with none until the arrow gives
 // both theirs back, the theme picked is worn at once, and an X account
-// connected before the app read bookmarks asks for Connect. Publish to is
-// walked in substack.mjs. See The walks in docs/TESTING.md.
+// connected before the app read bookmarks asks for Connect, there and in
+// a toast on Today as Collect runs. Publish to is walked in substack.mjs.
+// See The walks in docs/TESTING.md.
 //
 //   node preview/walks/settings.mjs http://127.0.0.1:PORT
 //
@@ -130,6 +131,19 @@ try {
   const xRow = page.locator(".settings .item", { hasText: "X account" });
   expect(await xRow.getByRole("button", { name: "Connect", exact: true }).isEnabled(), "Connect cannot be pressed");
   expect((await xRow.getByRole("textbox").count()) === 0, "the row asks for the Client ID again");
+
+  say("Collect with that sign-in says on Today that the bookmarks were not read and what to press, once, with no Report, as in Tim's report of 22 December 2026, where they were missing from the brief with nothing said");
+  const added = await page.evaluate(() =>
+    fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.AddSources", args: ["https://x.com/i/bookmarks", false] }) }).then((r) => r.text()),
+  );
+  expect(JSON.parse(added).added === 1, `the bookmarks were not added: ${added}`);
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).click();
+  const unread = page.locator(".toasts .toast", { hasText: "Your bookmarks on X were not read. Press Connect on X account in Settings once more" });
+  await unread.waitFor();
+  expect((await unread.getByRole("button", { name: "Report" }).count()) === 0, "what waits for Connect offers a Report");
+  await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).waitFor();
+  expect((await unread.count()) === 1, `the toast stands ${await unread.count()} times`);
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

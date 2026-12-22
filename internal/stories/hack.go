@@ -67,6 +67,18 @@ func Hack(s store.Story, items map[string]store.Item) bool {
 		hit >= hackSpoken && said >= lossSaid && said*lossOf >= len(strings.Fields(text))
 }
 
+// headlineHack says s is a hack by its headline, or on DefiLlama's list:
+// it may stand before all other news, and an article that speaks of
+// hacks further down is often of another thing. Every hack the judge
+// proposed in Tim's briefs of 14 to 21 December 2026 is one.
+func headlineHack(s store.Story, items map[string]store.Item) bool {
+	if len(s.Items) == 0 {
+		return false
+	}
+	it, ok := items[s.Items[0]]
+	return ok && (listed(it) || loss.MatchString(Headline(it))) && Hack(s, items)
+}
+
 // listed says it is a hack DefiLlama lists, see internal/sources/events.
 func listed(it store.Item) bool { return it.Kind == "event" && strings.Contains(it.Title, " hacked") }
 
@@ -203,8 +215,13 @@ func hackRule(on []string) string {
 // hackOn: a chain only mentioned is enough for the app to take the hack
 // in, and its research then asks which it was.
 func chainlessHack(s store.Story, items map[string]store.Item) bool {
-	if !Hack(s, items) || len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
-		return false
+	return Hack(s, items) && !namesChain(s, items)
+}
+
+// namesChain says something names a chain for the hack s.
+func namesChain(s store.Story, items map[string]store.Item) bool {
+	if len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
+		return true
 	}
-	return !slices.ContainsFunc(s.Items, func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
+	return slices.ContainsFunc(s.Items, func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
 }

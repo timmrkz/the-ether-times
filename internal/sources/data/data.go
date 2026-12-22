@@ -733,12 +733,21 @@ func (st site) get(ctx context.Context, client *http.Client, asked *calls, m *st
 // both asks fetch for the answers at a and b at once, so a place read
 // from two answers waits for the slower one, not for the two one after
 // the other: Ethproofs' two took 16 s, issue 190. It fails with a's
-// error when a failed, else with b's.
+// error when a failed, else with b's. A panic in the cut of a kept answer
+// fails this source alone rather than the app, see atOnce.
 func both(fetch func(address string) ([]byte, error), a, b string) (x, y []byte, err error) {
-	var docs [2][]byte
-	var errs [2]error
-	together(2, 2, func(i int) { docs[i], errs[i] = fetch([]string{a, b}[i]) })
-	return docs[0], docs[1], cmp.Or(errs[0], errs[1])
+	var errB error
+	atOnce(func() { x, err = fetch(a) }, func() { y, errB = fetch(b) })
+	if err == nil {
+		err = errB
+	}
+	return x, y, err
+}
+
+// atOnce runs a and b at once, and returns when both are done. A panic in
+// either is raised again here, see together.
+func atOnce(a, b func()) {
+	together(2, 2, func(i int) { []func(){a, b}[i]() })
 }
 
 // together does work for each of n, by its index, atOnce of them at a
