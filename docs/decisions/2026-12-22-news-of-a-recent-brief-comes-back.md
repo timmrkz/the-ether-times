@@ -40,6 +40,21 @@ back on four layer 2s, two more counts of the year's thefts, a theft
 through a flaw patched before. None is unrelated. The user took in none
 of the 13 and rejected two by hand.
 
+The user's report of 22 December 19:32 held the first two collections with
+the mark. It marked seven stories, five of them old news. The other two
+were the next post of a series: the notes on that day's developers'
+call, tied to those on the call of five days before at 0.28 in words and
+0.79 in meaning, and the day's liquidations. They are written alike each
+time, so they tie, and what they tell is new. A title of the same source
+that begins with the same three words before its first number, and names
+another number than each one told, is therefore the next post of its
+series, and a story that holds one is never marked. Over the briefs of 14
+to 22 December, with the marks worked out afresh, that takes three of 27
+marks away: those two, and Monday's flows of the ETFs, which the app had
+taken in before the mark existed. A daily number told by another source
+each time is still marked, since its titles have nothing in common to go
+by.
+
 ## Five simulations
 
 ### 1. Who may know about whom: the collection drops them

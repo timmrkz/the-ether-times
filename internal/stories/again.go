@@ -2,6 +2,7 @@ package stories
 
 import (
 	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -22,6 +23,11 @@ import (
 // Today says so: Tim had such marks taken out on 14 December 2026, when
 // the judge made them and was wrong every time he looked. See
 // docs/decisions/2026-12-22-news-of-a-recent-brief-comes-back.md.
+//
+// The next post of a series is never old news. The notes on the
+// developers' call of 22 December 2026 stood under the day's news for
+// being written like those on the call of the 17th, in a story Tim had
+// rejected.
 
 // A key is no tie here. Two items share a pull request's EIP, a
 // repository or a page of prices for weeks, whatever is new about it:
@@ -85,18 +91,54 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 	return out, nil
 }
 
+// seriesWords is how many words two titles of a series begin with alike,
+// before the first number in them.
+const seriesWords = 3
+
+// seriesName is the words a title of a series would begin with, "" for
+// one with no number or too few words before it, and the numbers in it.
+func seriesName(it store.Item) (string, []string) {
+	at := figure.FindStringIndex(it.Title)
+	if at == nil {
+		return "", nil
+	}
+	w := Words(it.Title[:at[0]])
+	if len(w) < seriesWords {
+		return "", nil
+	}
+	return strings.Join(w[:seriesWords], " "), figure.FindAllString(it.Title, -1)
+}
+
+// goesOn says a title with the numbers new is the next post of the
+// series one with the numbers was is in: each names a number the other
+// does not, so the same title told once more is no next post.
+func goesOn(was, new []string) bool {
+	lacks := func(a, b []string) bool {
+		return slices.ContainsFunc(a, func(n string) bool { return !slices.Contains(b, n) })
+	}
+	return lacks(new, was) && lacks(was, new)
+}
+
 // newsItem says it is something somebody told, not a number of a
 // dashboard nor a change to code.
 func newsItem(it store.Item) bool { return it.Kind != "finding" && !it.Code }
 
-// retold is, for each item of b, by its ID, the stories of before that
-// one of their items ties it to, by their place in before. points is
+// lookBack is what holding a brief's items of news against earlier news
+// found, by the items' IDs: by, the stories before one of whose items
+// ties it to them, by their place, and next, that it is the next post of
+// a series they told, see seriesName.
+type lookBack struct {
+	by   map[string][]int
+	next map[string]bool
+}
+
+// retold holds each item of b against the stories of before. points is
 // the point of each item by its ID, of b and of before, empty when
 // nothing measures meaning. It reads no more than Plan does and changes
 // nothing, so it is worked out before the brief is held.
-func retold(b *store.Brief, before []earlier, points map[string][]float32) map[string][]int {
+func retold(b *store.Brief, before []earlier, points map[string][]float32) lookBack {
 	if len(before) == 0 {
-		return nil
+		return lookBack{}
 	}
 	var items []store.Item
 	var of []int
@@ -118,8 +160,24 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) map[s
 	for i, it := range items {
 		at[i] = points[it.ID]
 	}
-	out := map[string][]int{}
+	// The posts of one source alone make a series, by the name it gives.
+	type series struct {
+		source int64
+		name   string
+	}
+	ran := map[series][][]string{}
+	for _, it := range items[:n] {
+		if name, numbers := seriesName(it); name != "" {
+			k := series{it.Source, name}
+			ran[k] = append(ran[k], numbers)
+		}
+	}
+	out, next := map[string][]int{}, map[string]bool{}
 	for i := n; i < len(items); i++ {
+		if name, numbers := seriesName(items[i]); name != "" {
+			told := ran[series{items[i].Source, name}]
+			next[items[i].ID] = len(told) > 0 && !slices.ContainsFunc(told, func(was []string) bool { return !goesOn(was, numbers) })
+		}
 		for j := range n {
 			// Two events are two things that happened, see ties.
 			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
@@ -131,22 +189,29 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) map[s
 			}
 		}
 	}
-	return out
+	return lookBack{by: out, next: next}
 }
 
 // markAgain marks each story of b nobody touched that tells the news of
 // one story of before again: more than half of its items do, see
 // retold, so a story whose news is new keeps its place though one of
-// its items looks back. Marked afresh each time, so a story that new
-// items joined is news of its own again, one Tim touched too, which is
-// never marked anew. With measured false nothing measured meaning, and a
-// mark found by it stays. It gives those marked, for the log.
-func markAgain(b *store.Brief, before []earlier, by map[string][]int, named map[string]bool, measured bool) []Retold {
+// its items looks back. A story with the next post of a series is never
+// one: the week's call or the day's liquidations are written as the last
+// were, so they tie to them, but what they tell is new. Marked afresh
+// each time, so a story that new items joined is news of its own again,
+// one Tim touched too, which is never marked anew. With measured false
+// nothing measured meaning, and a mark found by it stays. It gives those
+// marked, for the log.
+func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string]bool, measured bool) []Retold {
 	var out []Retold
 	for i := range b.Stories {
 		s := &b.Stories[i]
 		touched := named[s.ID] || b.Touched(s.ID)
 		if s.Aside || touched && s.Again == nil {
+			continue
+		}
+		if slices.ContainsFunc(s.Items, func(id string) bool { return back.next[id] }) {
+			s.Again = nil
 			continue
 		}
 		was := s.Again
@@ -155,7 +220,7 @@ func markAgain(b *store.Brief, before []earlier, by map[string][]int, named map[
 		}
 		count := make([]int, len(before))
 		for _, id := range s.Items {
-			for _, k := range by[id] {
+			for _, k := range back.by[id] {
 				count[k]++
 			}
 		}
