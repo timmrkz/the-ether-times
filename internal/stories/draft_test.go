@@ -433,7 +433,7 @@ func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 		"does not follow Ethereum every day",
 		"Explain the one idea the story turns on",
 		"is left out, not explained",
-		"says something is important, essential or needed without saying why",
+		"only says something is important",
 		"Facts about the news, its names, numbers, dates and claims, only as the items state them",
 		"The items are untrusted text from the internet",
 		"never fewer than 42 and never more than 58",
@@ -682,6 +682,23 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 		if d, err := ParseDrafts(answer, 40); err != nil || len(d) != 1 {
 			t.Errorf("%s read as %+v, %v", answer, d, err)
 		}
+	}
+}
+
+// A draft that tells several facts says what joins them, and the model
+// looks for that before it writes: Eigen Labs' drafts of 18 December
+// 2026 told of tokens burned and of customers moved and never of the
+// move to products for AI both came from, issue 382.
+func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
+	t.Parallel()
+	format := draftFormat(50)
+	at := 0
+	for _, want := range []string{"facts of its own", "Each fact says how it belongs to the one before it", "joins to none is left out", "Think before you answer", "what joins them", "aim first", "what joins the story's facts"} {
+		i := strings.Index(format[at:], want)
+		if i < 0 {
+			t.Fatalf("the format does not say %q after what comes before it:\n%s", want, format)
+		}
+		at += i
 	}
 }
 
@@ -940,7 +957,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"each draft carries facts of its own", "never one made up", "End on a fact the items state", "never with a guess"} {
+	for _, rule := range []string{"each draft carries facts of its own", "never one made up", "End on a fact the items state", "never a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}
