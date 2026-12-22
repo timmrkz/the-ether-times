@@ -1082,6 +1082,30 @@ try {
   expect(lastSeen.inside && lastSeen.left > 0, `the last pill was not scrolled into view: ${JSON.stringify(lastSeen)}`);
   const mainNow = await pillBox(0);
   expect(mainNow.x === mainAt.x && mainNow.y === mainAt.y, "the main pill moved as the rest scrolled");
+  // It fades out on either side with more to scroll to, the same on both,
+  // as Tim asked on 22 December 2026: a fade grows with the way left, up
+  // to 16 px, and is gone where the cards under it end, not past them.
+  const fades = (at) =>
+    page.evaluate(async (at) => {
+      const rest = document.querySelector(".pane .sources .rest");
+      const most = rest.scrollWidth - rest.clientWidth;
+      rest.scrollLeft = at < 0 ? most + at + 1 : at;
+      for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+      const c = getComputedStyle(rest);
+      const px = (name) => Math.round(parseFloat(c.getPropertyValue(name)));
+      const cut = rest.getBoundingClientRect().right - 4 - document.querySelector(".pane .cards").getBoundingClientRect().right;
+      return { start: px("--fade-start"), end: px("--fade-end"), cut: Math.round(cut), masked: c.maskImage.includes("gradient") };
+    }, at);
+  for (const [at, start, end] of [
+    [0, 0, 16],
+    [8, 8, 16],
+    [40, 16, 16],
+    [-9, 16, 8],
+    [-1, 16, 0],
+  ]) {
+    const f = await fades(at);
+    expect(f.masked && f.start === start && f.end === end && f.cut === 0, `scrolled to ${at}, the sources fade ${JSON.stringify(f)}, not ${start} and ${end}`);
+  }
   // A click on the last one opens it.
   await page.locator(".pane .sources .pill").nth(pillsAll - 1).click();
   await until((n) => window.__calls.some((c) => c.name === "OpenItem" && c.args?.[1] === n - 1), pillsAll);
@@ -1692,7 +1716,7 @@ try {
   expect((await foundWords()).includes(headWord) && (await boxesFit()), `half of "${headWord}" selected in a headline finds ${JSON.stringify(await foundWords())}`);
   const ranOut = await selectWords(0, ".blurb", "the date it takes effect", 0, 160);
   expect(ranOut.startsWith("the date it takes effect") && (await page.locator(".pane .card.on .blurb").textContent()).includes(ranOut), `a selection run out of its card selects "${ranOut}"`);
-  await page.locator(".pane .card").nth(1).locator(".sentence").first().click();
+  await page.locator(".pane .card").nth(1).locator(".blurb").click({ position: { x: 20, y: 8 } });
   await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
   await settled();
   expect((await foundWords()).length === 0 && (await page.evaluate(() => !document.querySelector(".pane .card .found .box"))), "a click left the marks");
@@ -1711,14 +1735,78 @@ try {
   await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
   await settled();
 
+  say("Picking a draft changes its edge and its dot and nothing else, as Tim asked on 22 December 2026: its words are one run of text in every card, which WebKit needs to break its lines at the same places, and the lines stay, the card picked keeps the ground a card has under the pointer, and its headline and blurb show no ground or frame of their own, under the pointer or typed in");
+  const cardLook = (n) =>
+    page.evaluate((n) => {
+      const card = document.querySelectorAll(".pane .card")[n];
+      const fields = [".headline", ".blurb"].map((f) => card.querySelector(f));
+      const lines = fields.map((el) => {
+        const tops = [];
+        const r = document.createRange();
+        const text = el.firstChild;
+        for (let i = 0; i < text.data.length; i++) {
+          if (text.data[i] === " ") continue;
+          r.setStart(text, i);
+          r.setEnd(text, i + 1);
+          const top = Math.round([...r.getClientRects()].at(-1).top - card.getBoundingClientRect().top);
+          if (tops.at(-1)?.[0] !== top) tops.push([top, i]);
+        }
+        return tops;
+      });
+      return {
+        lines: JSON.stringify(lines),
+        whole: fields.every((el) => el.childNodes.length === 1 && el.firstChild instanceof Text),
+        ground: getComputedStyle(card).backgroundColor,
+        fields: fields.map((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).boxShadow}`),
+      };
+    }, n);
+  const bare = "rgba(0, 0, 0, 0) none";
+  const lookAway = await page.locator(".pane .cards").boundingBox();
+  await page.mouse.move(lookAway.x + 4, lookAway.y + lookAway.height + 4);
+  const restLook = await cardLook(1);
+  await page.locator(".pane .card").nth(1).hover();
+  const hoverLook = await cardLook(1);
+  expect(restLook.ground !== hoverLook.ground, "a card under the pointer looks as one at rest");
+  await press("2");
+  await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
+  await page.mouse.move(lookAway.x + 4, lookAway.y + lookAway.height + 4);
+  for (const [where, act] of [
+    ["at rest", async () => {}],
+    ["with the headline typed in", () => page.locator(".pane .card.on .headline").click()],
+    ["with the blurb typed in", () => page.locator(".pane .card.on .blurb").click()],
+  ]) {
+    await act();
+    const look = await cardLook(1);
+    expect(
+      look.lines === restLook.lines && look.whole && restLook.whole && look.ground === hoverLook.ground && look.fields.every((f) => f === bare),
+      `the card picked, ${where}, looks ${JSON.stringify(look)}, not picked ${JSON.stringify(restLook)}, under the pointer ${hoverLook.ground}`,
+    );
+  }
+  await press("Escape");
+  await until(() => !document.activeElement?.closest(".pane .card"));
+  await settled();
+  await press("z");
+  await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
+  await settled();
+
   say("A sentence of another draft dragged with Shift held onto the picked card goes into its blurb where it is let go of, between two of its sentences here, as your words: without Shift it does not drag and the hand that grabs shows only with Shift, as Tim asked on 21 December 2026, the sentence under the pointer is washed in blue, the copy that follows the hand is the sentence, the sentence fades in its draft, a caret stands where it would go only while the hand is over the picked card, no words of the card are marked on the way, the sentence is grey once taken and takes no second drag, and Z takes it back");
   const taken = "Readers who run a validator find the steps to take there, and the date by which to take them.";
-  const sentence = page.locator(".pane .card:not(.on) .sentence", { hasText: "Readers who run a validator" });
+  // Where words of the draft not picked stand, a box for each line, and
+  // the wash over them and the cursor there.
+  const otherAt = (words) =>
+    page.locator(".pane .card:not(.on) .blurb").evaluate((el, w) => {
+      const text = el.firstChild;
+      const at = text.data.indexOf(w);
+      const r = document.createRange();
+      r.setStart(text, at);
+      r.setEnd(text, at + w.length);
+      return [...r.getClientRects()].filter((b) => b.width > 6).map(({ left, top, bottom }) => ({ left, top, bottom }));
+    }, words);
+  const otherWash = () => page.evaluate(() => document.querySelectorAll(".pane .card:not(.on) .wash").length);
+  const otherCursor = () => page.locator(".pane .card:not(.on) .blurb").evaluate((b) => getComputedStyle(b).cursor);
   // Held between two of its lines, where the words leave a gap.
-  const sFrom = await sentence.evaluate((s) => {
-    const [a, b] = s.getClientRects();
-    return { x: b.left + 12, y: (a.bottom + b.top) / 2 };
-  });
+  const [lineOne, lineTwo] = await otherAt(taken);
+  const sFrom = { x: lineTwo.left + 12, y: (lineOne.bottom + lineTwo.top) / 2 };
   const sOnto = await page.locator(".pane .card.on").boundingBox();
   // Let go of on the first letter of the picked blurb's second sentence.
   const between = await page.locator(".pane .card.on .blurb").evaluate((el) => {
@@ -1734,14 +1822,14 @@ try {
   const [tx, ty] = [between.x + 3, between.y];
   await page.mouse.move(sx, sy);
   expect(
-    await sentence.evaluate((s) => getComputedStyle(s).backgroundColor !== "rgba(0, 0, 0, 0)"),
+    (await otherWash()) >= 2,
     "the sentence under the pointer is not washed",
   );
   const editsWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
   // Without Shift it does not drag, as Tim asked on 21 December 2026:
   // the copy never comes, no caret stands, nothing is taken, and no
   // card is picked. With Shift down, the hand that grabs shows.
-  expect((await sentence.evaluate((s) => getComputedStyle(s).cursor)) !== "grab", "a sentence shows the hand that grabs without Shift");
+  expect((await otherCursor()) !== "grab", "a sentence shows the hand that grabs without Shift");
   await page.mouse.down();
   await page.mouse.move(tx, ty, { steps: 6 });
   const unshifted = await page.evaluate(() => !!document.querySelector(".pane .cards ~ .lifted") || !!document.querySelector(".pane .cards ~ .caret"));
@@ -1753,7 +1841,7 @@ try {
   await page.mouse.move(sx, sy);
   await page.keyboard.down("Shift");
   await page.mouse.move(sx + 1, sy);
-  expect((await sentence.evaluate((s) => getComputedStyle(s).cursor)) === "grab", "a sentence does not show the hand that grabs with Shift down");
+  expect((await otherCursor()) === "grab", "a sentence does not show the hand that grabs with Shift down");
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   const takeSteps = [];
@@ -1774,7 +1862,7 @@ try {
             onCard: !!document.elementFromPoint(x, y)?.closest(".pane .card"),
             says: copy?.textContent ?? "",
             follows: !!box && Math.abs(box.left - left) <= 1 && Math.abs(box.top - (Math.round(y) + 12)) <= 1,
-            held: getComputedStyle(document.querySelector(".pane .sentence.held") ?? document.body).opacity !== "1",
+            held: [...(CSS.highlights.get("held") ?? [])].map((r) => r.toString()).join(),
             caret: caret ? { x: caret.left, y: caret.top + caret.height / 2 } : null,
             marked: getSelection()?.toString() ?? "",
           };
@@ -1788,8 +1876,8 @@ try {
   // stands only while the hand is over the picked card.
   for (const [i, m] of takeSteps.entries()) {
     expect(
-      m.says === taken && m.follows && m.held && !!m.caret === m.onCard && m.marked === "",
-      `at move ${i + 1}, over a card ${m.onCard}, the copy says "${m.says}", follows the hand ${m.follows}, the sentence faded ${m.held}, the caret ${JSON.stringify(m.caret)}, marked "${m.marked}"`,
+      m.says === taken && m.follows && m.held === taken && !!m.caret === m.onCard && m.marked === "",
+      `at move ${i + 1}, over a card ${m.onCard}, the copy says "${m.says}", follows the hand ${m.follows}, the words faded "${m.held}", the caret ${JSON.stringify(m.caret)}, marked "${m.marked}"`,
     );
   }
   expect(takeSteps[0].over === false && takeSteps.at(-1).over === true, "the hand was not taken from the other card onto the picked card");
@@ -1814,7 +1902,7 @@ try {
   // The other card was not picked by the let go.
   expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "the drag picked another card");
   // Dragged again, past the end of the picked blurb, it moves there.
-  const again = await sentence.evaluate((s) => s.getClientRects()[1]);
+  const again = (await otherAt(taken))[1];
   const pastEnd = await page.locator(".pane .card.on .blurb").evaluate((el) => {
     const r = document.createRange();
     r.setStart(el.firstChild, el.firstChild.data.length - 1);
@@ -1823,7 +1911,7 @@ try {
     return { x: box.right + 4, y: (box.top + box.bottom) / 2 };
   });
   const editsAgain = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").length);
-  await page.mouse.move(again.x + 12, again.y + again.height / 2);
+  await page.mouse.move(again.left + 12, (again.top + again.bottom) / 2);
   await page.keyboard.down("Shift");
   await page.mouse.down();
   await page.mouse.move(pastEnd.x, pastEnd.y, { steps: 6 });
@@ -1836,6 +1924,93 @@ try {
     await page.evaluate((t) => document.querySelector(".pane .card.on .blurb").textContent.split(t).length === 2, taken),
     "the sentence dragged again was put in twice",
   );
+
+  say("The sentence washed is the one under the hand and the one a press takes: over the space between two sentences on a line too, and with the hand at rest while the words change by Undo or scroll under it");
+  // The words of the card under the pointer that are washed, from where
+  // the first box starts to where the last ends, and whether the hand is
+  // on one of the boxes.
+  const washedAt = ([x, y]) => {
+    const boxes = [...document.querySelectorAll(".pane .card .wash")].map((b) => b.getBoundingClientRect());
+    if (boxes.length === 0) return { words: "", on: false };
+    const blurb = document.querySelector(".pane .card .wash").closest(".card").querySelector(".blurb");
+    const text = blurb.firstChild;
+    const r = document.createRange();
+    let words = "";
+    for (let i = 0; i < text.data.length; i++) {
+      r.setStart(text, i);
+      r.setEnd(text, i + 1);
+      const c = [...r.getClientRects()].at(-1);
+      const [cx, cy] = [(c.left + c.right) / 2, (c.top + c.bottom) / 2];
+      if (boxes.some((b) => cx > b.left + 3 && cx < b.right - 3 && cy > b.top && cy < b.bottom)) words += text.data[i];
+    }
+    return { words: words.trim(), on: boxes.some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) };
+  };
+  const ownWords = () => page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.split(/(?<=[.]) /));
+  // The space between two sentences on one line, on any card.
+  const seam = await page.evaluate(() => {
+    const r = document.createRange();
+    for (const el of document.querySelectorAll(".pane .card .blurb")) {
+      const text = el.firstChild;
+      const box = (i) => (r.setStart(text, i), r.setEnd(text, i + 1), [...r.getClientRects()].at(-1));
+      for (const m of text.data.matchAll(/[.] (?=[A-Z])/g)) {
+        const [a, b] = [box(m.index), box(m.index + 2)];
+        if (a.top === b.top) return { before: [a.left - 20, (a.top + a.bottom) / 2], at: [b.left - 1, (a.top + a.bottom) / 2] };
+      }
+    }
+    return null;
+  });
+  expect(seam, "no card has two sentences on one line");
+  await page.mouse.move(...seam.before);
+  await page.mouse.move(...seam.at);
+  const seamWash = await page.evaluate(washedAt, seam.at);
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.move(seam.at[0] + 30, seam.at[1] + 4, { steps: 3 });
+  const seamHeld = await page.evaluate(() => [...(CSS.highlights.get("held") ?? [])].map((r) => r.toString()).join());
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await settled();
+  expect(seamWash.words && seamWash.words === seamHeld, `washed "${seamWash.words}", held "${seamHeld}"`);
+  // The hand rests on the sentence at the end of the picked card, which
+  // Z puts back in the middle.
+  const restOn = await page.locator(".pane .card.on .blurb").evaluate((el, w) => {
+    const r = document.createRange();
+    const at = el.firstChild.data.indexOf(w);
+    r.setStart(el.firstChild, at);
+    r.setEnd(el.firstChild, at + 3);
+    const b = [...r.getClientRects()].at(-1);
+    return [b.left + 4, (b.top + b.bottom) / 2];
+  }, taken);
+  await page.mouse.move(...restOn);
+  expect((await page.evaluate(washedAt, restOn)).words === taken, "the sentence under the hand is not the one washed");
+  await press("z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
+  await settled();
+  const afterZ = await page.evaluate(washedAt, restOn);
+  expect(afterZ.words === "" || (afterZ.on && (await ownWords()).includes(afterZ.words)), `with the hand at rest, after Z the wash lies on "${afterZ.words}"`);
+  await press("Shift+Z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+  // And while the pane scrolls under it.
+  const fullSize = page.viewportSize();
+  await page.setViewportSize({ width: fullSize.width, height: 360 });
+  // From the first line down to the last, which its last sentence is on.
+  const toLast = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const lines = [...r.getClientRects()].filter((b) => b.width > 20);
+    const [a, b] = [lines[0], lines.at(-1)];
+    return { hand: [b.left + 8, (a.top + a.bottom) / 2], by: b.top - a.top };
+  });
+  await page.mouse.move(...toLast.hand);
+  expect((await page.evaluate(washedAt, toLast.hand)).words !== taken, "the first line is the last sentence's");
+  await page.mouse.wheel(0, toLast.by);
+  await until((by) => Math.abs(document.querySelector(".pane .body").scrollTop - by) < 1, toLast.by);
+  await settled();
+  const underHand = await page.evaluate(washedAt, toLast.hand);
+  expect(underHand.words === taken && underHand.on, `scrolled under the hand, the wash is on "${underHand.words}"`);
+  await page.setViewportSize(fullSize);
+  await until(() => document.querySelector(".pane .body").scrollTop === 0);
 
   say("A sentence of the picked card itself drags with Shift held, as Tim chose on 21 December 2026: the sentence under the pointer is washed with or without Shift, the hand that grabs shows only with Shift, a press with Shift that does not move marks the words from the caret, held and let go of in the card it moves there and is selected with the keyboard still in the field, let go of outside the card it is removed, the copy showing the bin only while outside, the caret left where it was, Escape calls a drag off, and Z brings back each");
   // Where words of the picked blurb stand on screen, the middle of their
@@ -2008,13 +2183,10 @@ try {
   expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"), "Z did not bring the cards back as they were");
 
   say("A sentence of a draft not picked, dragged with Shift out of every card, shows the bin and is removed from its draft, which is picked with the rest of its words, as Tim asked on 21 December 2026, and Z takes back the removing and then the pick");
-  const other = page.locator(".pane .card:not(.on) .sentence").first();
-  const otherWords = (await other.textContent()).trim();
   const otherWas = await page.locator(".pane .card:not(.on) .blurb").textContent();
-  const otherFrom = await other.evaluate((s) => {
-    const r = s.getClientRects()[0];
-    return { x: r.left + 12, y: (r.top + r.bottom) / 2 };
-  });
+  const otherWords = /^.*?[.](?= )/.exec(otherWas)[0];
+  const [otherLine] = await otherAt(otherWords);
+  const otherFrom = { x: otherLine.left + 12, y: (otherLine.top + otherLine.bottom) / 2 };
   const under = await page.locator(".pane .cards").boundingBox();
   const removeOtherEdits = await ownEdits();
   await page.mouse.move(otherFrom.x, otherFrom.y);
@@ -2708,6 +2880,28 @@ try {
   await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, researchedFirst);
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
   await until(() => !!document.querySelector(".today .rows .row.open .mark .dot"));
+  // The tick and the dot wear the ground of the rows in both themes, as
+  // Tim asked on 22 December 2026.
+  const inks = await page.evaluate(() => {
+    const root = document.documentElement;
+    const was = root.dataset.theme;
+    const row = document.querySelector(".today .rows .row.open");
+    const read = ["light", "dark"].map((theme) => {
+      root.dataset.theme = theme;
+      return {
+        rows: getComputedStyle(row.closest(".card")).backgroundColor,
+        dot: getComputedStyle(row.querySelector(".mark .dot")).fill,
+        tick: getComputedStyle(row.querySelector(".mark .tick")).stroke,
+      };
+    });
+    if (was === undefined) delete root.dataset.theme;
+    else root.dataset.theme = was;
+    return read;
+  });
+  expect(
+    inks[0].rows !== inks[1].rows && inks.every((c) => c.dot === c.rows && c.tick === c.rows),
+    `the tick and the dot are not the ground of the rows: ${JSON.stringify(inks)}`,
+  );
   // The line at the foot of the pane says it, and opens on
   // what each run did, the newest first, a run's start at its foot.
   const researchBox = () =>
@@ -2736,7 +2930,7 @@ try {
         el.remove();
         return c;
       };
-      const colours = { News: token("--ok"), Data: token("--data"), Bookmark: token("--bookmark") };
+      const colours = { News: token("--news"), Data: token("--data"), Bookmark: token("--bookmark") };
       return [...document.querySelectorAll(".today .rows .row")].map((r) => {
         const icon = r.querySelector(".kind");
         const word = icon.getAttribute("aria-label");
