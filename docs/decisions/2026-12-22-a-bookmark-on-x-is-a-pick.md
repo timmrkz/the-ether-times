@@ -110,6 +110,10 @@ internal/review      AutoQueue takes its story in and clears the mark
 - **The sign-in** asks for `bookmark.read` too. One from before posts on
   as it did, and Settings asks for Connect once more, with no Client ID
   to paste.
+- **Bookmarks that were not read are said on Today**, in a toast while
+  Collect runs, with what to press. The row on Sources and the line in
+  Settings said it already, and the user, 22 December 2026, saw only a
+  brief with no bookmark in it. X never connected says nothing there.
 
 ## What follows
 
