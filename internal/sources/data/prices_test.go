@@ -63,6 +63,12 @@ func readRoom(t *testing.T, a *apis, st site, now time.Time, m *store.Map, seen 
 // readClock is readRoom with a clock of the test's, now.
 func readClock(t *testing.T, a *apis, st site, now func() time.Time, m *store.Map, seen func(id string) bool, room time.Duration) (sources.Result, []string, []time.Duration) {
 	t.Helper()
+	return readIn(t, a, st, now, m, seen, sources.NewRoom(room, now))
+}
+
+// readIn is readClock in a room of the test's, which it can then ask.
+func readIn(t *testing.T, a *apis, st site, now func() time.Time, m *store.Map, seen func(id string) bool, room *sources.Room) (sources.Result, []string, []time.Duration) {
+	t.Helper()
 	c := sources.Client()
 	c.Transport = to{a.Server}
 	var mu sync.Mutex
@@ -622,6 +628,18 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 		t.Errorf("with room for 4, the next day asked %v", asked)
 	}
 
+	// 25 days on, the hours kept run out in 5. With no room they are read
+	// all the same, two days' share of the assets, and the one call the
+	// history gets with no room is one more. The lowest cut-off on calls
+	// cuts none of them, and all but the history's one are counted in it.
+	on, late := readHeld(t, a, kraken, pricesAt.AddDate(0, 0, 25), m, 1, 0)
+	if on.More || on.Calls != len(late)-1 {
+		t.Errorf("25 days on, %d calls of %d counted, more left %v", on.Calls, len(late), on.More)
+	}
+	if share := (len(m.Places) + 22) / 23; hourCalls(late) != 2*share+1 {
+		t.Errorf("25 days on, with no room, %d assets' hours asked, want %d", hourCalls(late), 2*share+1)
+	}
+
 	a.mu.Lock()
 	a.broken = map[string]int{asked[0]: http.StatusBadGateway}
 	a.mu.Unlock()
@@ -836,7 +854,7 @@ func BenchmarkAnUpToDateRead(b *testing.B) {
 			c.Transport = to{a.Server}
 			r := Reader{Client: c, Now: func() time.Time { return at }, Rand: rand.New(rand.NewPCG(1, 1)),
 				Wait: func(ctx context.Context, d time.Duration) error { return ctx.Err() }}
-			req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Room: room}
+			req := sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address}, Since: pricesSince, Map: m, Briefs: 3, Room: sources.NewRoom(room, r.Now)}
 			res, err := r.Read(context.Background(), req)
 			if err != nil {
 				b.Fatal(err)
@@ -1108,7 +1126,7 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 			r := Reader{Client: sources.Client(), Now: func() time.Time { return tc.at }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
 			r.Client.Transport = to{a.Server}
 			since := time.Date(2026, 8, 18, 12, 0, 0, 0, time.UTC)
-			got, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: tc.st.Address}, Since: since, Map: res.Map, Briefs: 3, Room: plenty})
+			got, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: tc.st.Address}, Since: since, Map: res.Map, Briefs: 3, Room: sources.NewRoom(plenty, r.Now)})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -957,7 +957,7 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 		if err == nil {
 			// Marked sent by hand, it went out now, so its thread is
 			// posted as one sent now is. One found sent before a
-			// collection keeps its thread for Post again.
+			// collection keeps its thread for Post the rest.
 			s.shareAfter(b)
 		}
 		return err

@@ -204,9 +204,7 @@ func keptCloses(fetch func(address string) ([]byte, error), v *site, product str
 				out[t] = x
 			}
 		}
-		// The hours kept end at the last close the exchange gave, so an
-		// hour it had not given yet is asked again.
-		if end := kept.Day(len(kept.Values)); end.After(first) && len(out) > 0 {
+		if end := keptUntil(kept, first); end.After(first) && len(out) > 0 {
 			since = end
 		}
 	}
@@ -220,6 +218,29 @@ func keptCloses(fetch func(address string) ([]byte, error), v *site, product str
 	}
 	maps.Copy(out, got)
 	return out, gapSeries(out, v.kinds["price"].unit), nil
+}
+
+// keptUntil is the hour the hourly closes kept go on from, or first when
+// none after it are kept. They end at the last close the exchange gave,
+// so an hour it had not given yet is asked again.
+func keptUntil(kept store.Series, first time.Time) time.Time {
+	if n := len(kept.Values); kept.Step == time.Hour && n > 0 && kept.Day(n).After(first) {
+		return kept.Day(n)
+	}
+	return first
+}
+
+// callsOf is how many calls keptCloses asks of the exchange v for the
+// hours from first to before to that kept lacks.
+func callsOf(v *site, kept store.Series, first, to time.Time) int {
+	hours := int(to.Sub(keptUntil(kept, first)) / time.Hour)
+	if hours <= 0 {
+		return 0
+	}
+	if v.venue.recent {
+		return 1
+	}
+	return (hours + v.venue.most - 1) / v.venue.most
 }
 
 // gapSeries is the closes as a series of hours from the first to the
@@ -494,7 +515,8 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	now := r.now()
 	m.Kept = maps.Clone(m.Kept)
 	var mu sync.Mutex
-	get := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, &mu, now, address) }
+	asked := &calls{}
+	get := func(address string) ([]byte, error) { return st.get(ctx, r.Client, asked, &m, &mu, now, address) }
 	// A place with no exchanges named was written by a build that did not
 	// keep them.
 	unnamed := slices.ContainsFunc(m.Places, func(p store.Place) bool { return len(p.Sites) == 0 })
@@ -512,8 +534,9 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	for _, v := range st.compares {
 		compared = append(compared, v.venue)
 	}
-	fetch := r.pacers().fetch(ctx, r, compared...)
-	volumes, left, err := traded(fetch, get, st.compares)
+	asked.start(req.Calls)
+	fetch := r.pacers().fetch(ctx, r, asked, compared...)
+	volumes, out, err := traded(fetch, get, st.compares)
 	if err != nil {
 		return sources.Result{}, err
 	}
@@ -529,23 +552,49 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 		asked bool
 	}
 	got := make([]read, len(m.Places))
-	var wg sync.WaitGroup
-	// Every asset is asked at once: the exchanges' pacers keep the calls
-	// apart, so none waits on another asset's turn at another exchange.
+	// The new hours of every asset, a call on each exchange it is
+	// compared on, and of USDT are never cut.
+	planned := int(asked.made.Load())
+	upkeep := planned + 1
 	for i, p := range m.Places {
 		for _, v := range st.compares {
 			if !slices.Contains(p.Sites, v.Address) {
 				continue
 			}
-			if err := left[v]; err != nil {
+			if err := out[v]; err != nil {
 				got[i].notes = append(got[i].notes, err.Error())
 			} else if volumes[v][p.Subject] >= gapVolume {
 				got[i].on = append(got[i].on, v)
 			}
 		}
+		if len(got[i].on) >= 2 {
+			upkeep += len(got[i].on)
+		}
+	}
+	asked.atLeast(upkeep)
+	// left is the assets not read this time, since their calls would go
+	// past the read's cut-off, see calls: many hours of many assets at
+	// once, after weeks without a Collect. One asset at least is read.
+	var left []int
+	begun := false
+	var wg sync.WaitGroup
+	// Every asset is asked at once: the exchanges' pacers keep the calls
+	// apart, so none waits on another asset's turn at another exchange.
+	for _, i := range turns(m.Places) {
+		p := m.Places[i]
 		if len(got[i].on) < 2 {
 			continue
 		}
+		needs := 0
+		for _, v := range got[i].on {
+			needs += callsOf(v, m.Series[closesKey(v, p.Subject)], first, hour)
+		}
+		if begun && !asked.fits(planned, needs) {
+			left = append(left, i)
+			continue
+		}
+		begun = true
+		planned += needs
 		got[i].asked = true
 		got[i].hours = make([]map[time.Time]float64, len(got[i].on))
 		got[i].kept = make([]store.Series, len(got[i].on))
@@ -594,6 +643,12 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 			}
 		}
 		assets = append(assets, got[i].readAsset)
+	}
+	for _, i := range left {
+		for _, v := range got[i].on {
+			key := closesKey(v, m.Places[i].Subject)
+			keep(key, m.Series[key], nil)
+		}
 	}
 	if old, ok := m.Series[rateKey]; ok && rate == nil && rateErr == nil {
 		// USDT's closes, not asked this time, are kept for the next.
@@ -657,7 +712,7 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	if err := ctx.Err(); err != nil {
 		return sources.Result{}, err
 	}
-	res := sources.Result{Map: &m, Walk: []sources.Visit{}}
+	res := sources.Result{Map: &m, Walk: []sources.Visit{}, Calls: int(asked.made.Load()), More: len(left) > 0}
 	var failed []error
 	for i := range m.Places {
 		p := &m.Places[i]

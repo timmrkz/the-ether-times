@@ -437,7 +437,9 @@ internal/store                 maps/<source id>.json: Map, Place. PlaceCounts fr
   its question of history of every story with a finding, from a chart
   or from a list.
 - A place that cannot be read says why on the map, and the source fails
-  only when every place of its walk failed. A place the site says is not
+  only when every place of its walk failed. Its row on Sources says
+  how many failed when some did, 2 failed, as the user asked on 21
+  December 2026. A place the site says is not
   there, a 404, leaves the map. An index that cannot be read leaves the
   map as it was, says why on it, and fails the source only when there is
   no map yet. ETHBEAT's list of its API only names what no reader reads,

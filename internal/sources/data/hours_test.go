@@ -467,6 +467,76 @@ func TestKrakenHoursAreAskedWhereTheyCouldHoldNews(t *testing.T) {
 	}
 }
 
+// Kraken gives an hour for 30 days, so with no room at all, 90 days of
+// collections lose none of any asset's hours, one a day or three, a week
+// away in the middle of them, and no collection asks for more than a
+// few at once. Read a call a collection, 33 of 61 assets lost some at two
+// collections a day. The third of the assets that always could hold news
+// never leaves the calm ones to run out.
+func TestNoHourIsLostWithNoRoom(t *testing.T) {
+	t.Parallel()
+	const assets = 61
+	v := *kraken.venue
+	for _, c := range []struct {
+		aDay int
+		news bool
+		most int
+	}{
+		{1, false, 7}, {3, false, 7}, {1, true, 10}, {3, true, 10},
+	} {
+		now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+		var places []store.Place
+		kept, ranges := map[string]store.Series{}, map[string]store.Range{}
+		for i := range assets {
+			p := store.Place{Kind: "price", Subject: fmt.Sprintf("A%d-USD", i), Name: fmt.Sprintf("A%d", i)}
+			places = append(places, p)
+			h := calmHours(40)
+			if c.news && i%3 == 0 {
+				h = calmHours(100)
+			}
+			h.First = now.Add(-time.Duration(len(h.Values)) * time.Hour)
+			kept[hoursKey(p)] = h
+		}
+		most, calls := 0, 0
+		for n := range 90 * c.aDay {
+			now = now.Add(24 / time.Duration(c.aDay) * time.Hour)
+			if d := n / c.aDay; d >= 40 && d < 46 {
+				continue
+			}
+			today := day(now)
+			for i, p := range places {
+				kept[p.Key()] = store.Series{Unit: Price, First: today.AddDate(0, 0, -400), Values: slices.Repeat([]float64{100}, 400), Whole: true}
+				h := kept[hoursKey(p)]
+				end := h.Day(len(h.Values))
+				if now.Sub(end) > time.Duration(v.most)*time.Hour {
+					t.Fatalf("%+v, %s: %s lost its hours after %s", c, now, p.Name, end)
+				}
+				// A range that does not reach back to the hours' end could
+				// hold anything.
+				if !c.news || i%3 != 0 {
+					ranges[p.Key()] = store.Range{From: end, To: now, Low: 100, High: 101}
+				}
+			}
+			read := func(plan map[string]fill) int {
+				for _, p := range places {
+					if h := kept[hoursKey(p)]; plan[p.Key()].hours > 0 {
+						h.First = now.Add(-time.Duration(len(h.Values)) * time.Hour)
+						kept[hoursKey(p)] = h
+					}
+				}
+				return len(plan)
+			}
+			asked := read(v.keep(places, kept, ranges, now))
+			asked += read(v.plan(places, kept, ranges, now, v.room(places, kept, today, 0, asked), true, nil))
+			most, calls = max(most, asked), calls+asked
+		}
+		t.Logf("%+v: %.1f calls each, %d at most", c, float64(calls)/float64(84*c.aDay), most)
+		if most > c.most {
+			t.Errorf("%+v: one collection asked %d assets at once", c, most)
+		}
+	}
+}
+
 // dueHours is the places whose hours the plan of v asks for, each
 // place's daily closes kept whole to yesterday, so only the hours are
 // planned.
@@ -477,7 +547,7 @@ func dueHours(v venue, places []store.Place, kept map[string]store.Series, range
 		kept[p.Key()] = store.Series{Unit: Price, First: today.AddDate(0, 0, -400), Values: slices.Repeat([]float64{100}, 400), Whole: true}
 	}
 	due := map[string]bool{}
-	for key, f := range v.plan(places, kept, ranges, now, v.room(places, kept, today, room), true, nil) {
+	for key, f := range v.plan(places, kept, ranges, now, v.room(places, kept, today, room, 0), true, nil) {
 		if f.days > 0 {
 			panic("days planned for " + key)
 		}

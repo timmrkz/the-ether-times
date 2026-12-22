@@ -7,7 +7,9 @@
 // with the dot on Updates in the sidebar saying so, and main picked
 // again leaves nothing to relaunch. With GitHub's API down, the list
 // still names the pull request and Up to date turns into GitHub not
-// answering, in the colour of a warning.
+// answering, in the colour of a warning. The icon beside Check turns
+// it over to a build made on this Mac and back, from a builder of the
+// walk's own whose build never ends.
 // See The walks in docs/TESTING.md.
 //
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
@@ -38,13 +40,13 @@ function expect(ok, what) {
 const standing = () =>
   page.evaluate(() => {
     const row = [...document.querySelectorAll("section .item")].find((r) => r.querySelector(".words .head"));
-    return { head: row?.querySelector(".head")?.textContent.trim(), says: row?.querySelector(".words .small")?.textContent.trim(), act: row?.querySelector("button.act")?.textContent.trim() };
+    return { head: row?.querySelector(".head")?.textContent.trim(), says: row?.querySelector(".words .small")?.textContent.trim(), act: row?.querySelector(".split > button")?.textContent.trim() };
   });
 const standsAs = (head, act) =>
   until(
     ([head, act]) => {
       const row = [...document.querySelectorAll("section .item")].find((r) => r.querySelector(".words .head"));
-      return row?.querySelector(".head")?.textContent.trim() === head && row?.querySelector("button.act")?.textContent.trim() === act;
+      return row?.querySelector(".head")?.textContent.trim() === head && row?.querySelector(".split > button")?.textContent.trim() === act;
     },
     [head, act],
   );
@@ -68,7 +70,7 @@ try {
 
   say("Check says Checking at the click, before the Go side answers, and then that the build running is main's newest");
   await page.evaluate(() => window.__hold("CheckForUpdates"));
-  const check = page.locator("section .item button.act");
+  const check = page.locator("section .item .split > button:not(.flip)");
   await check.click();
   expect((await check.textContent()).trim() === "Checking", `Check says ${await check.textContent()} at the click`);
   await page.evaluate(() => window.__release("CheckForUpdates"));
@@ -115,6 +117,22 @@ try {
     const row = [...document.querySelectorAll("section .item")].find((r) => r.querySelector(".words .head"));
     return row?.querySelector(".head")?.textContent.trim() === "Up to date" && !row.textContent.includes(unlisted);
   }, unlisted);
+  await settled();
+
+  say("The icon beside Check says how a newer build comes. One click turns it over to the laptop at once, with no list, and builds here, and one more, while the build runs, ends it and looks on GitHub again, as Tim asked on 21 December 2026, issue 418");
+  const way = page.locator("section .item .flip");
+  const wayIs = (label) => until((l) => document.querySelector("section .item .flip")?.getAttribute("aria-label") === l, label);
+  await wayIs("Update from GitHub. Switch to Build on this Mac");
+  await page.evaluate(() => window.__hold("SetUpdateMode"));
+  await way.click();
+  await wayIs("Build on this Mac. Switch to Update from GitHub");
+  expect((await check.textContent()).trim() === "Checking", `turned over, the button says ${await check.textContent()} before the Go side answers`);
+  expect((await page.locator('[role="option"]').count()) === 0, "the icon beside Check opened a list");
+  await page.evaluate(() => window.__release("SetUpdateMode"));
+  await until(() => document.querySelector("section .item .split > button")?.textContent.trim() === "Building");
+  await way.click();
+  await wayIs("Update from GitHub. Switch to Build on this Mac");
+  await standsAs("Up to date", "Check");
   await settled();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);

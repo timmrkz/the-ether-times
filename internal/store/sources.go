@@ -134,6 +134,9 @@ type Collection struct {
 	// Error is why it failed, empty when it did not.
 	Error string        `json:"error,omitempty"`
 	Took  time.Duration `json:"took"`
+	// Filled is how much of Took went into work that could wait, which
+	// only fills the time the other sources take, see sources.Room.
+	Filled time.Duration `json:"filled,omitempty"`
 	// Cost is what it cost, in millionths of a dollar, and Once the part
 	// of it paid once, see Spend.Once.
 	Cost int64 `json:"cost,omitempty"`
@@ -153,6 +156,17 @@ type Collection struct {
 	// out, so a feed that gives its whole window on every read lets no
 	// more of a burst in on the next Collect.
 	Kept time.Time `json:"kept,omitzero"`
+	// Visited is how many places the walk of a site read or tried to,
+	// and Missed how many of them could not be read while others could,
+	// with Misses the first few by name and why. A walk that could read
+	// none has Error too. All empty for a source that walks no site.
+	Visited int    `json:"visited,omitempty"`
+	Missed  int    `json:"missed,omitempty"`
+	Misses  string `json:"misses,omitempty"`
+	// Calls is how many calls that walk asked, but for the site's index
+	// and a history filled in the room, what the cut-off on them is worked out from. More says it left
+	// places for the next collection there.
+	Calls int `json:"calls,omitempty"`
 }
 
 // Collected keeps what a collection at made of the source: c in its
@@ -198,6 +212,8 @@ const (
 	HealthEmpty = "warn"
 	// HealthFailed failed the last time it was read.
 	HealthFailed = "bad"
+	// HealthSome was read, but for some of the places of its site.
+	HealthSome = "some"
 	// HealthWaiting was not read for want of a key or a budget, no fault
 	// of its own.
 	HealthWaiting = "wait"
@@ -210,9 +226,10 @@ const Empty = 14 * 24 * time.Hour
 // HealthAt says how the source stands at now, as a state, the words
 // Sources shows, and why: OK, New with that it was not collected yet,
 // Failed with how often and what the last failure said, Empty with how
-// long nothing came, Skipped with why it could not be read, or Cut with
-// what its last read left out as far more than usual. The
-// words are one word, so the column of Health is narrow, and why is
+// long nothing came, Skipped with why it could not be read, Cut with
+// what its last read left out as far more than usual, or how many places
+// of its site failed, 2 failed, while others were read. The
+// words are a word or two, so the column of Health is narrow, and why is
 // behind the row's info mark, as Tim asked on 14 December 2026. A source whose last collection failed says so at
 // once, in its row, so the one that failed is the one Tim sees.
 func (s Source) HealthAt(now time.Time) (state, words, why string) {
@@ -233,11 +250,18 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 		}
 		return HealthFailed, "Failed", fmt.Sprintf("Failed %d of the last %d collections: %s", failed, len(s.Health), said)
 	}
+	// Some places of its site failed, as Tim asked on 21 December 2026,
+	// so one that fails at some point is seen before all of them do.
+	if last.Missed > 0 {
+		return HealthSome, fmt.Sprintf("%d failed", last.Missed), fmt.Sprintf("%d of %d places failed. %s", last.Missed, last.Visited, last.Misses)
+	}
 	// A read that gave far more than usual did its work, and says what
 	// it left out, so a burst of spam or a big day is seen.
 	switch {
 	case last.Cut > 0:
 		return HealthGood, "Cut", fmt.Sprintf("Gave far more than usual: kept the newest %d, left out %d", last.Found, last.Cut)
+	case last.More && last.Visited > 0:
+		return HealthGood, "Cut", fmt.Sprintf("Had far more to ask than usual: read %d places and left the rest for the next Collect", last.Visited)
 	case last.More:
 		return HealthGood, "Cut", fmt.Sprintf("Had far more than usual: read %d and left the rest unread", last.Found)
 	}
@@ -267,14 +291,15 @@ func (s Source) Due() bool {
 }
 
 // NeedsLook says Tim should look at the source at now: one collections
-// read failed, is empty, or waits for a key or a budget. Sources lists it under
+// read failed, or some places of it did, is empty, or waits for a key or a
+// budget. Sources lists it under
 // Failing, and the source Today says failed is one of them.
 func (s Source) NeedsLook(now time.Time) bool {
 	if !s.Due() {
 		return false
 	}
 	switch state, _, _ := s.HealthAt(now); state {
-	case HealthFailed, HealthEmpty, HealthWaiting:
+	case HealthFailed, HealthSome, HealthEmpty, HealthWaiting:
 		return true
 	}
 	return false
@@ -287,7 +312,7 @@ type Tally struct {
 	// read, active or on probation, see Source.Due.
 	Listed, Read int
 	// Healthy, Failing, Empty and Waiting count the read sources by their
-	// health, Look the ones that need a look, see NeedsLook.
+	// health, one some places of failed as Failing, Look the ones that need a look, see NeedsLook.
 	Healthy, Failing, Empty, Waiting, Look int
 	Suggested                              int
 }
@@ -322,7 +347,7 @@ func (d *Data) Tally(now time.Time) Tally {
 		switch state, _, _ := src.HealthAt(now); state {
 		case HealthGood:
 			t.Healthy++
-		case HealthFailed:
+		case HealthFailed, HealthSome:
 			t.Failing++
 		case HealthEmpty:
 			t.Empty++

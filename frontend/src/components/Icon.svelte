@@ -27,6 +27,8 @@
   import Search from "@lucide/svelte/icons/search";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Send from "@lucide/svelte/icons/send";
+  import ShieldCheck from "@lucide/svelte/icons/shield-check";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
   import Globe from "@lucide/svelte/icons/globe";
   import Plus from "@lucide/svelte/icons/plus";
   import Ban from "@lucide/svelte/icons/ban";
@@ -83,10 +85,16 @@
     back: Undo2,
     pick: ChevronsUpDown,
     chevron: ChevronRight,
-    // The other half of a split button, which opens what the button may
-    // do instead, as GitHub's merge button does.
-    more: ChevronDown,
-    // How a newer build comes, on the arrow beside Check on Updates, Tim's
+    // What a button that does one of two things does now, on its icon
+    // half, see Split.svelte, Tim's picks of 22 December 2026: a shield
+    // with a check for Send a test, since the email is made sure of first,
+    // the paper plane for Publish, a pencil for Draft and sparkles for
+    // Polish.
+    test: ShieldCheck,
+    publish: Send,
+    draft: Pencil,
+    polish: Sparkles,
+    // How a newer build comes, on the icon beside Check on Updates, Tim's
     // pick of 17 December 2026: the arrow down onto a line of a download,
     // macOS's way of bringing an update in, for GitHub's build, and the
     // laptop for a build made on this Mac.
@@ -125,10 +133,9 @@
     // The acts on a story, alone in a pane too narrow for their words,
     // as Tim asked on 15 December 2026: a clock for Queue, which keeps
     // the story for later, as Mail's Remind Me draws it, eject for
-    // Reject, a pencil for Draft, and the flask of a lab for Research.
+    // Reject, and the flask of a lab for Research.
     queue: Clock,
     reject: Eject,
-    draft: Pencil,
     // The pencil on the main source fixes its link, as a pencil edits
     // in every app on the Mac, as Tim chose on 16 December 2026.
     edit: Pencil,

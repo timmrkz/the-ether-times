@@ -357,7 +357,7 @@ export const api = {
   stopFinding: () => call<SourceFinding>("StopFinding"),
   sourceFinding: () => call<SourceFinding>("SourceFinding"),
   sources: () => call<SourcesPage>("Sources"),
-  addSources: (text: string) => call<AddedSources>("AddSources", text),
+  addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
   sourceAddress: (text: string) => call<string>("SourceAddress", text),
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
@@ -1017,12 +1017,13 @@ export interface SourceRow {
   kind: string;
   address: string;
   state: string;
-  // wait is a source not read for want of a key or a budget.
-  health: "new" | "good" | "warn" | "bad" | "wait";
+  // wait is a source not read for want of a key or a budget, some a site
+  // read but for some of its places.
+  health: "new" | "good" | "warn" | "some" | "bad" | "wait";
   says: string;
   // The rest of what Health says, behind the row's info mark: that it
   // was not collected yet, how often it failed and what the last failure
-  // said, how long nothing new came, or why it was skipped. Empty for OK.
+  // said, which places of a site failed, how long nothing new came, or why it was skipped. Empty for OK.
   why: string;
   // Listed under Failing, as Go judges it.
   look: boolean;
