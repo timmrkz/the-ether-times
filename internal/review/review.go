@@ -803,7 +803,7 @@ func (r *Review) Add(brief, group string) (string, error) {
 		// not on top, where a story moved into the list goes.
 		if group == GroupQueued {
 			was := slices.Clone(b.Hand[group])
-			list := slices.DeleteFunc(listIDs(listed(b, group)), func(o string) bool { return o == id })
+			list := slices.DeleteFunc(listIDs(queued(b)), func(o string) bool { return o == id })
 			list = append(list, id)
 			setHand(b, group, list)
 			before.Hand = &handMark{Group: group, Order: was}
@@ -1052,13 +1052,13 @@ func (r *Review) Move(brief, id string, by int) error {
 // moveInList moves a story of Queued one place up or down in its hand
 // order, as Shift K and Shift J do in the brief, round from either end,
 // which Tim asked for on 14 December 2026. Rejected takes no hand order
-// but the stories moved there, see listed, and a key there changes
+// but the stories moved there, see leftOut, and a key there changes
 // nothing, as at the edge of a section.
 func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
 	if Group(s) != GroupQueued {
 		return mark{}, mark{}, nil
 	}
-	list := listIDs(listed(b, GroupQueued))
+	list := listIDs(queued(b))
 	if len(list) < 2 {
 		return mark{}, mark{}, nil
 	}
@@ -1079,7 +1079,7 @@ func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
 // Place puts a story before the story before in its list, or at the
 // list's end for "", as a drag puts it: in the brief's order for a story
 // of the brief, and in the hand order of Queued for one of Queued, Tim's
-// ask, 13 December 2026. Rejected takes no place, see listed.
+// ask, 13 December 2026. Rejected takes no place, see leftOut.
 func (r *Review) Place(brief, id, before string) error {
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
@@ -1308,7 +1308,7 @@ func ownPlace(b *store.Brief, d store.Decision, m mark) mark {
 	if m.State != nil && *m.State == store.StateRemoved {
 		order = slices.DeleteFunc(slices.Clone(b.Hand[g]), func(o string) bool { return o == d.Story })
 	} else {
-		order = append(slices.DeleteFunc(listIDs(listed(b, g)), func(o string) bool { return o == d.Story }), d.Story)
+		order = append(slices.DeleteFunc(listIDs(queued(b)), func(o string) bool { return o == d.Story }), d.Story)
 	}
 	m.Hand = &handMark{Group: g, Order: order}
 	return m
@@ -1340,7 +1340,7 @@ func placeInList(b *store.Brief, s store.Story, before string) (mark, mark, erro
 	case GroupLeftOut:
 		return mark{}, mark{}, errors.New("a story in Rejected takes no place by hand")
 	}
-	list := listIDs(listed(b, g))
+	list := listIDs(queued(b))
 	list = slices.DeleteFunc(list, func(o string) bool { return o == s.ID })
 	to := len(list)
 	if before != "" {
@@ -1395,7 +1395,7 @@ func pruned(b *store.Brief, was map[string][]string, before, after mark) (mark, 
 // see stories.Order, so wherever a story goes it is seen arriving, as
 // Tim asked on 17 December 2026, and the stories done stay on top, as he
 // asked on 21 December. Queued keeps its whole order then, so the
-// story stands over every other not done, see listed. Rejected keeps
+// story stands over every other not done, see queued. Rejected keeps
 // only the stories Tim moved there, the last first, over the rest in the
 // judge's order. The act's marks carry the list's order as it was and as it is,
 // so Z puts it back and Shift Z on top again. The app's own acts move a
@@ -1481,7 +1481,7 @@ func under(b *store.Brief, s *store.Story) (was, now *handMark) {
 }
 
 // orderOf is a copy of the order an act places a story of the list g in.
-// Queued keeps its whole order, see listed. Rejected keeps only the
+// Queued keeps its whole order, see queued. Rejected keeps only the
 // stories Tim moved or pressed there, over the rest in the judge's
 // order. A story done that the app puts back there is among them, see
 // arrived.
@@ -1490,7 +1490,7 @@ func orderOf(b *store.Brief, g string) []string {
 	case GroupBrief:
 		return slices.Clone(b.Order)
 	case GroupQueued:
-		return listIDs(listed(b, g))
+		return listIDs(queued(b))
 	}
 	return slices.Clone(b.Hand[g])
 }

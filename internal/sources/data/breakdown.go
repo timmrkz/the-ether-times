@@ -50,12 +50,14 @@ var breakdownChain = regexp.MustCompile(`^[a-z0-9][a-z0-9 ._-]{0,39}$`)
 // on ETHBEAT for a chain growthepie does not follow, is another. It
 // answers 500 for a key it does not know, so research of World Chain's
 // rise of 27 % went without its apps, report of 22 December 2026. The
-// keys are those of the live chains, asked of DefiLlama that day.
+// keys are those of the live chains that have numbers there, asked of
+// DefiLlama that day.
 var llamaKeys = map[string]string{
 	"bobanetwork":    "boba",
 	"cronoszkevm":    "cronos zkevm",
 	"derivev3":       "derive v3",
 	"immutablezkevm": "immutable zkevm",
+	"lighter":        "zklighter",
 	"orderly":        "orderly network",
 	"polygon_pos":    "polygon",
 	"worldchain":     "world chain",

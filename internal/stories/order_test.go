@@ -89,6 +89,64 @@ func TestAHackIsReadOnce(t *testing.T) {
 	}
 }
 
+// What an item is counts as its words do: a listed hack is told by its
+// kind and its title, and a change to code is no hack. Undo after
+// Research sets what research found aside, and Redo brings it back, so a
+// hack whose chain only research named goes down and up with them.
+func TestARememberedHackFollowsWhatItsItemsAreAndUndo(t *testing.T) {
+	t.Parallel()
+	const listed = "Black Check hacked: $404,500 lost on Base"
+	hack := store.Item{ID: "a", Title: "Exploit drains Black Check", Text: "The contract and its pool on Base."}
+	code, other, title, kind := hack, hack, hack, hack
+	code.Code = true
+	other.Title = "An exploit course opens its doors"
+	other.Text = "Lessons on Base."
+	title.Kind, title.Title, title.Text = "event", listed, ""
+	kind.Kind, kind.Title, kind.Text = "post", listed, ""
+	chainless := title
+	chainless.Title = "Black Check hacked: $404,500 lost"
+	for _, c := range []struct {
+		name     string
+		up, down store.Item
+	}{
+		{"code", hack, code},
+		{"the title and the text", hack, other},
+		{"the title of a listed hack", title, chainless},
+		{"the kind", title, kind},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ss, items := aHackAndANews()
+			var h Hacks
+			for _, step := range []struct {
+				it   store.Item
+				want string
+			}{{c.up, "hack"}, {c.down, "news"}, {c.up, "hack"}} {
+				items["a"] = step.it
+				if got := first(&h, ss, items); got != step.want {
+					t.Fatalf("%s stands first with %+v, want the %s", got, step.it, step.want)
+				}
+			}
+		})
+	}
+	t.Run("research set aside", func(t *testing.T) {
+		t.Parallel()
+		ss, items := aHackAndANews()
+		found := &store.Research{Facts: []store.Fact{{ID: 1, Quote: "Black Check lives on Base.", Page: "https://a.example"}}}
+		ss[1].Research = found
+		var h Hacks
+		for _, step := range []struct {
+			aside bool
+			want  string
+		}{{false, "hack"}, {true, "news"}, {false, "hack"}} {
+			found.Aside = step.aside
+			if got := first(&h, ss, items); got != step.want {
+				t.Fatalf("%s stands first with the research aside %v, want the %s", got, step.aside, step.want)
+			}
+		}
+	})
+}
+
 // Today is drawn from several goroutines at once, by a key and by each
 // story judged.
 func TestHacksAreRememberedFromSeveralAtOnce(t *testing.T) {

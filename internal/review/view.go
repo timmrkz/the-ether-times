@@ -30,7 +30,7 @@ const (
 // Group is the group of Today's list a story is in: the brief, when Tim
 // took it in, queued, when he queued it, and left out, Rejected, for the
 // rest: what he rejected and what he has not decided, by the judge's
-// score, see listed. The app takes the judge's best news into the brief
+// score, see queued and leftOut. The app takes the judge's best news into the brief
 // after a Collect, see AutoQueue.
 func Group(s store.Story) string {
 	switch {
@@ -218,7 +218,7 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
-	for _, s := range listed(&b, GroupQueued) {
+	for _, s := range queued(&b) {
 		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	for _, s := range leftOut(&b, &r.hacks) {
@@ -227,40 +227,21 @@ func (r *Review) Today(brief string) (Today, error) {
 	return t, nil
 }
 
-// listed is the stories of the list g outside the brief, in the order
-// Today shows them. A story Tim moves into either list goes on top of
-// it, under the stories done, see arrived.
-//
-// Queued: the judge's score first, then Tim's own order, where he
-// dragged the list or moved a story into it: a story it does not hold
-// yet, one the app queued, stands first under the stories done, so what
-// arrives is seen arriving, and the rest follow in the order he gave
-// them.
-//
-// Rejected: the stories Tim moved there, the last first, then the rest
-// by score, from the best to the worst, as Tim asked on 14 December
-// 2026, a hack the judge proposed before them all, stories.Better, so
-// the stories the judge proposes head it, then those that tell the news
-// of a recent brief again, by score too, see store.Story.Again, then
-// the stories of changes to code alone, which are not judged,
-// the largest first, as Tim chose on 17 December 2026, then a story not
-// about Ethereum whose items name it, and last a story grouping set
-// aside as not about crypto at all, as he asked on 16 December 2026. A
-// wire's story about another chain that hardly speaks of Ethereum is not
-// shown, as he asked on 21 December 2026, until it is acted on, see
-// store.Story.Unlisted. It takes no drag.
+// queued is the stories of Queued, in the order Today shows them: the
+// judge's score first, then Tim's own order, where he dragged the list or
+// moved a story into it, on top, under the stories done, see arrived. A
+// story his order does not hold yet, one the app queued, stands first
+// under the stories done, so what arrives is seen arriving, and the rest
+// follow in the order he gave them.
 //
 // They are the brief's own stories, not copies: a story is large, and
 // this is asked at every act.
-func listed(b *store.Brief, g string) []*store.Story {
-	if g == GroupLeftOut {
-		return leftOut(b, new(stories.Hacks))
-	}
-	out := inGroup(b, g)
+func queued(b *store.Brief) []*store.Story {
+	out := inGroup(b, GroupQueued)
 	slices.SortStableFunc(out, func(a, b *store.Story) int {
 		return cmp.Compare(b.Score, a.Score)
 	})
-	hand := b.Hand[g]
+	hand := b.Hand[GroupQueued]
 	if len(hand) == 0 {
 		return out
 	}
@@ -288,7 +269,20 @@ func inGroup(b *store.Brief, g string) []*store.Story {
 	return out
 }
 
-// leftOut is Rejected of listed, with what hacks remembers.
+// leftOut is the stories of Rejected, in the order Today shows them: the
+// stories Tim moved there, the last first, then the rest by score, from
+// the best to the worst, as Tim asked on 14 December 2026, a hack the
+// judge proposed before them all, stories.Better, which hacks remembers,
+// so the stories the judge proposes head it, then those that tell the
+// news of a recent brief again, by score too, see store.Story.Again, then
+// the stories of changes to code alone, which are not judged, the largest
+// first, as Tim chose on 17 December 2026, then a story not about
+// Ethereum whose items name it, and last a story grouping set aside as
+// not about crypto at all, as he asked on 16 December 2026. A wire's
+// story about another chain that hardly speaks of Ethereum is not shown,
+// as he asked on 21 December 2026, until it is acted on, see
+// store.Story.Unlisted. It takes no drag. They are the brief's own
+// stories, as in queued.
 func leftOut(b *store.Brief, hacks *stories.Hacks) []*store.Story {
 	out := slices.DeleteFunc(inGroup(b, GroupLeftOut), func(s *store.Story) bool { return s.Unlisted })
 	items := make(map[string]store.Item, len(b.Items))

@@ -76,6 +76,12 @@ func TestDefiLlamaIsAskedForAChainByItsOwnName(t *testing.T) {
 		{"project-tvs/nova", ethbeat, "arbitrum%20nova"},
 		{"project-tvs/roninnetwork", ethbeat, "ronin"},
 		{"project-tvs/xlayer", ethbeat, "x%20layer"},
+		{"project-activity/lighter", ethbeat, "zklighter"},
+		{"project-tvs/bobanetwork", ethbeat, "boba"},
+		{"project-tvs/cronoszkevm", ethbeat, "cronos%20zkevm"},
+		{"project-tvs/derivev3", ethbeat, "derive%20v3"},
+		{"project-tvs/immutablezkevm", ethbeat, "immutable%20zkevm"},
+		{"project-tvs/orderly", ethbeat, "orderly%20network"},
 		{"project-tvs/ink", ethbeat, "ink"},
 	} {
 		t.Run(c.place, func(t *testing.T) {
