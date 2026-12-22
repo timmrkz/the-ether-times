@@ -99,3 +99,34 @@ Design 4.
 - A breakdown for the kinds of DefiLlama's lists, like the protocols of
   one kind of DEX, uses the same function, and is the next likely
   change.
+
+## Later: the hours of a spike of the base fee
+
+- On 21 December 2026 the user asked that the app link a spike of the
+  base fee to what happened in its hours by itself: ETH's price, the
+  trading on the DEXs, what burned the most. The spike of 4 December
+  2026 is the case: 192 gwei in the hour from 23:00 UTC, against 0.12
+  in the usual hour, the hour after ETH's largest fall of the day on
+  Coinbase, -6.3 %, while the DEXs traded 2.47 times their usual day.
+- `Breakdown` gives a finding of the base fee of ultrasound.money that
+  page, `spikeBreakdown` in `spike.go`: the hours of its day over 10
+  times the median hour of the 30 days, from the site's hourly
+  averages, followed up to 12 hours past the day while they stay over
+  it, since that spike ran on to 03:00 on the 5th. Then ETH's move in
+  each on Coinbase, or on Kraken when Coinbase does not answer, and its
+  largest move of an hour over the day and the spike. Then the day's
+  DEX volume on Ethereum against the median of the 30 before on
+  DefiLlama. Last the blocks of the day among those that burned the most
+  in the last 7 or 30 days, the span that holds the day, and what
+  burned the most over that whole span, said as the whole span so the
+  usual names, Tether and USDC, are not read as the spike's.
+- It reads four answers at once, about 285 KB as they come compressed,
+  0.4 s from the cloud, one run each, only for research of a base fee
+  story. The page has the finding's own link, so research joins it onto
+  the ultrasound.money page, about 1,500 characters more to read.
+- It says what happened when, side by side, and never why. A contract
+  ultrasound.money does not name is given by its address, for research,
+  and later the trace to its project, to look up.
+- The base fee's hours have one source, ultrasound.money. Where it does
+  not answer there is no page, and research goes on without it, as it
+  does for a spike older than the 30 days of hours.
