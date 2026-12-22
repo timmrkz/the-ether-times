@@ -3,7 +3,7 @@
 // typed is kept a moment after the last key and logged once the story is
 // left, as on its card, see Drafts.svelte.
 
-import { api, errorText } from "./api";
+import { api, errorText, type EmailWords } from "./api";
 import { live } from "./brief";
 import { preview } from "./preview.svelte";
 import { afterRest } from "./rest";
@@ -15,9 +15,13 @@ class MailTyping {
   story = $state("");
   // How many stories left are still on their way into their drafts.
   private keeping = $state(0);
+  // What the email read there as its draft was last kept, which says what
+  // was typed since, see brief.Typed on the Go side. One for each time a
+  // story is gone into.
+  private kept: { words: EmailWords } | null = null;
   // The words as last typed, not kept yet, and whether any were typed
   // since the story was gone into.
-  private words: { headline: string; blurb: string } | null = null;
+  private words: EmailWords | null = null;
   private changed = false;
   private timer: number | null = null;
 
@@ -28,16 +32,18 @@ class MailTyping {
     return !!this.story || this.keeping > 0;
   }
 
-  // into says the keyboard went into a story, or into none for "".
-  into(story: string) {
+  // into says the keyboard went into a story, which reads words, or into
+  // none for "".
+  into(story: string, words?: EmailWords) {
     if (story === this.story) return;
     this.left();
     this.story = story;
+    this.kept = words ? { words } : null;
     if (story) today.stand(story);
   }
 
   // typed keeps what the story reads now, once the hand rests.
-  typed(story: string, headline: string, blurb: string) {
+  typed(story: string, words: EmailWords) {
     if (!story || story !== this.story) return;
     if (!this.changed) {
       // The marks of a polish go once the card is changed.
@@ -45,7 +51,7 @@ class MailTyping {
       today.seen(story, cards.find((c) => c.at === live(cards, null)));
     }
     this.changed = true;
-    this.words = { headline, blurb };
+    this.words = words;
     if (this.timer) clearTimeout(this.timer);
     this.timer = afterRest(() => this.save(), 300);
   }
@@ -53,12 +59,14 @@ class MailTyping {
   private save() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (!this.words) return;
-    const { headline, blurb } = this.words;
-    const story = this.story;
+    const { story, words, kept } = this;
+    if (!words || !kept) return;
     this.words = null;
     // Every act waits for it, see today.notes.
-    today.notes = today.notes.then(() => api.editEmail(story, headline, blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    today.notes = today.notes
+      .then(() => api.editEmail(story, kept.words, words))
+      .then(() => void (kept.words = words))
+      .catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 
   // left lets go of the story: the last words are kept, logged as one

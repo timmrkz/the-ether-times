@@ -1056,7 +1056,8 @@ const Answers = {
           if (!st.mine) st.ownOf = st.picked;
         }
         (window as any).__editing = true;
-        st.own = { headline: String(args[1]), blurb: String(args[2]), asked: "" };
+        const typed = method === "EditEmail" ? (args[2] as { headline: string; blurb: string }) : { headline: String(args[1]), blurb: String(args[2]) };
+        st.own = { ...typed, asked: "" };
         st.mine = true;
         return null;
       }

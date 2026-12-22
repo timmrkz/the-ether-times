@@ -274,48 +274,83 @@ func (ts Tags) Named(text string) string {
 // copied from an item, loses its @, so nothing goes out as a mention
 // the app did not choose, and the two a brief and ten days hold.
 func (ts Tags) Out(text string, keep func(Tag) bool) (string, *Tag) {
-	swaps, kept := ts.Swaps(text, keep)
-	if len(swaps) == 0 {
+	found := tokens(text)
+	if len(found) == 0 {
 		return text, nil
 	}
 	var b strings.Builder
-	last := 0
-	for _, s := range swaps {
-		b.WriteString(text[last:s.Start])
-		b.WriteString(s.Words)
-		last = s.End
+	var kept *Tag
+	first, last := true, 0
+	for _, tok := range found {
+		b.WriteString(text[last:tok.Start])
+		last = tok.End
+		t, ok := ts.tagOf(text[tok.Start+1 : tok.End])
+		switch {
+		case !ok:
+			b.WriteString(text[tok.Start+1 : tok.End])
+		case first && keep != nil && keep(*t):
+			kept = new(*t)
+			b.WriteString("@" + t.Handle())
+		default:
+			b.WriteString(t.Name)
+		}
+		if ok {
+			first = false
+		}
 	}
 	b.WriteString(text[last:])
 	return b.String(), kept
 }
 
 // Swap is a token of a text, from Start to End in bytes, and the words
-// that stand in its place as the text goes out.
+// that stand in its place where the text is shown.
 type Swap struct {
 	Start, End int
 	Words      string
 }
 
-// Swaps is what Out puts in place of what, every token of text in
-// order, and the tag it keeps, so what is typed into words that go out
-// finds its place in the text they came from, see brief.Typed.
-func (ts Tags) Swaps(text string, keep func(Tag) bool) ([]Swap, *Tag) {
-	var out []Swap
-	var kept *Tag
-	first := true
-	for _, tok := range tokens(text) {
-		s := Swap{Start: tok.Start, End: tok.End, Words: text[tok.Start+1 : tok.End]}
-		if t, ok := ts.tagOf(s.Words); ok {
-			s.Words = t.Name
-			if first && keep != nil && keep(*t) {
-				kept = new(*t)
-				s.Words = "@" + t.Handle()
-			}
-			first = false
+// Shown is every token of text with what it reads in shown, which is
+// text as it stood in a brief: a tag there is its handle or its name,
+// see Out, and a handle just typed is still as it was typed. False when
+// shown is no such reading of text, and then nothing is known of its
+// tokens.
+func (ts Tags) Shown(text, shown string) ([]Swap, bool) {
+	found := tokens(text)
+	out := make([]Swap, len(found))
+	// from reads the tokens from the place i on, with last where the one
+	// before ends in text and at where it ends in shown.
+	var from func(i, last, at int) bool
+	from = func(i, last, at int) bool {
+		if i == len(found) {
+			return shown[at:] == text[last:]
 		}
-		out = append(out, s)
+		tok := found[i]
+		if !strings.HasPrefix(shown[at:], text[last:tok.Start]) {
+			return false
+		}
+		at += tok.Start - last
+		raw := text[tok.Start:tok.End]
+		reads := []string{raw}
+		if t, ok := ts.tagOf(raw[1:]); ok {
+			reads = append(reads, "@"+t.Handle(), t.Name)
+		} else {
+			reads = append(reads, raw[1:])
+		}
+		for j, words := range reads {
+			if slices.Contains(reads[:j], words) || !strings.HasPrefix(shown[at:], words) {
+				continue
+			}
+			out[i] = Swap{Start: tok.Start, End: tok.End, Words: words}
+			if from(i+1, tok.End, at+len(words)) {
+				return true
+			}
+		}
+		return false
 	}
-	return out, kept
+	if !from(0, 0, 0) {
+		return nil, false
+	}
+	return out, true
 }
 
 // Free says a tag may be tagged now: Tim keeps it and no brief tagged it

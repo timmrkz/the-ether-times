@@ -560,10 +560,13 @@ Five ways to keep what is typed were worked through.
    every change. The caret and the place scrolled to go each time.
 5. **The page in the frame takes typing, and Go puts it in the draft.**
    The email stays the HTML Kit sends. The frame says what a headline
-   and a blurb read now, `brief.Typed` finds what changed against what
-   the email said and changes that in the draft, so a tag shown as a
-   name stays a tag, and `review.EditEmail` is the edit of a card, with
-   its line in the log and its Undo.
+   and a blurb read now and what they read when they were kept last,
+   `brief.Typed` finds what changed between the two and changes that in
+   the draft, so a tag shown as a name stays a tag, and
+   `review.EditEmail` is the edit of a card, with its line in the log
+   and its Undo. What was read before has to come from the window: made
+   again now, the email can read otherwise, since a word typed a moment
+   ago can turn a tag into a name, or a name into a tag.
 
 The fifth was built. The frame keeps its opaque origin and its one
 script, which now also hears the email in a message, so a new email is

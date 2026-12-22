@@ -10,16 +10,16 @@
 // review.EditEmail. The app then shows the email made from it, put in in
 // one step with the page where it was scrolled to.
 
-import type { PreviewField } from "./api";
+import type { EmailWords, PreviewField } from "./api";
 
 // What the frame says, by kind.
 export type FromFrame =
   // The page is there, and shows what it is told from now on.
   | { kind: "ethertimes-ready" }
-  // The story typed into, "" once it is left.
-  | { kind: "ethertimes-typing"; story: string }
+  // The story gone into and what it reads, "" once it is left.
+  | { kind: "ethertimes-typing"; story: string; words: EmailWords }
   // What the email reads there now.
-  | { kind: "ethertimes-typed"; story: string; headline: string; blurb: string }
+  | { kind: "ethertimes-typed"; story: string; words: EmailWords }
   // Cmd and a key that is Today's, pressed in a field.
   | { kind: "ethertimes-key"; key: string }
   // A click on a tag, on a link, and on nothing that takes it.
@@ -44,6 +44,10 @@ export function emailFrame() {
   const root = document.documentElement;
   const fieldOf = (at: EventTarget | null) => (at instanceof Element ? at.closest<HTMLElement>("[data-field]") : null);
   const byStory = (story: string, name: string) => document.querySelector<HTMLElement>(`[data-field="${name}"][data-story="${CSS.escape(story)}"]`);
+
+  // innerText, as a card's blurb is read: a paragraph is an empty line
+  // apart from the next, and a line broken is one.
+  const words = (story: string): EmailWords => ({ headline: byStory(story, "headline")?.textContent ?? "", blurb: byStory(story, "blurb")?.innerText ?? "" });
 
   // The story typed into, "" for none.
   let typing = "";
@@ -153,21 +157,19 @@ export function emailFrame() {
     const story = fieldOf(e.target)?.dataset.story ?? "";
     if (story === typing) return;
     typing = story;
-    say({ kind: "ethertimes-typing", story });
+    say({ kind: "ethertimes-typing", story, words: words(story) });
   });
   document.addEventListener("focusout", (e) => {
     if (!typing || fieldOf(e.relatedTarget)) return;
     typing = "";
-    say({ kind: "ethertimes-typing", story: "" });
+    say({ kind: "ethertimes-typing", story: "", words: words("") });
     if (later && !touched) show(later);
   });
   document.addEventListener("input", (e) => {
     const story = fieldOf(e.target)?.dataset.story;
     if (!story) return;
     touched = true;
-    // innerText, as a card's blurb is read: a paragraph is an empty line
-    // apart from the next, and a line broken is one.
-    say({ kind: "ethertimes-typed", story, headline: byStory(story, "headline")?.textContent ?? "", blurb: byStory(story, "blurb")?.innerText ?? "" });
+    say({ kind: "ethertimes-typed", story, words: words(story) });
   });
 
   // The keys of a field are those of a card, see Drafts.svelte: Enter in

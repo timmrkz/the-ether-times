@@ -418,6 +418,39 @@ try {
   await settled();
   expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z the email does not read as before");
 
+  say("Straight from one story on to the next, the caret and every word typed stay while the first is kept and the email read again, on the same page of the frame, and Cmd and N keeps the words before the new story");
+  const firstHead = frame.locator('h3[data-field="headline"]').nth(0);
+  await (await mail()).evaluate(() => void (window.__page = "the same"));
+  const onFrom = await page.evaluate(() => window.__calls.length);
+  await firstHead.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" one");
+  await second.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" tw");
+  await until((n) => {
+    const names = window.__calls.slice(n).map((c) => c.name);
+    return names.includes("EditDone") && names.lastIndexOf("Preview") > names.indexOf("EditDone");
+  }, onFrom);
+  await settled();
+  await page.keyboard.type("o");
+  const reads = await (await mail()).evaluate(() => [window.__page, document.activeElement?.textContent, document.querySelector("h3").textContent.endsWith(" one")]);
+  expect(JSON.stringify(reads) === JSON.stringify(["the same", `${secondWas} two`, true]), `typing on in the second story, the frame holds ${JSON.stringify(reads)}`);
+  await page.keyboard.press("Meta+n");
+  await until((n) => window.__calls.slice(n).some((c) => c.name === "AddStory"), onFrom);
+  await settled();
+  const actsAsked = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone", "AddStory"].includes(c.name)).map((c) => c.name), onFrom);
+  expect(actsAsked.slice(-3).join() === "EditEmail,EditDone,AddStory" && actsAsked.filter((n) => n === "EditDone").length === 2, `Cmd and N in the email asked ${actsAsked.join(", ")}`);
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < 3; i++) {
+    await press("z");
+    await settled();
+  }
+  if (!(await page.$(".pane iframe.email"))) await press("p");
+  await mailShows((h) => document.querySelectorAll("h3[data-field]")[1]?.textContent === h, secondWas);
+  await settled();
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z three times the email does not read as before");
+
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
     page.evaluate(() => {

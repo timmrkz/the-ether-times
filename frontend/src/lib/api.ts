@@ -453,9 +453,9 @@ export const api = {
   nextDraft: (id: string) => call<Today>("NextDraft", id),
   editDraft: (id: string, headline: string, blurb: string) =>
     call<void>("EditDraft", id, headline, blurb),
-  // What the email reads where a story was typed into in Preview.
-  editEmail: (id: string, headline: string, blurb: string) =>
-    call<void>("EditEmail", id, headline, blurb),
+  // What the email reads where a story was typed into in Preview, and
+  // what it read there when that was last kept, or gone into.
+  editEmail: (id: string, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
@@ -960,6 +960,12 @@ export interface PreviewTag {
 
 // A story of the email whose words may be typed into where they stand:
 // its place among the email's stories, from 0, and its headline there.
+// What a story reads in the email.
+export interface EmailWords {
+  headline: string;
+  blurb: string;
+}
+
 export interface PreviewField {
   story: string;
   at: number;

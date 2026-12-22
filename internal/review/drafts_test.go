@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -986,10 +987,13 @@ func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
 		t.Errorf("the headline %d of the email is %q", p.Fields[0].At, h3[p.Fields[0].At])
 	}
 
+	shown := thebrief.Words{Headline: "One", Blurb: "@dwr ships it. Dan Romero is glad."}
 	for _, words := range []string{"@dwr sh it. Dan Romero is glad.", "@dwr shows it. Dan Romero is glad."} {
-		if err := r.EditEmail(brief, "a", "One more", words); err != nil {
+		typed := thebrief.Words{Headline: "One more", Blurb: words}
+		if err := r.EditEmail(brief, "a", shown, typed); err != nil {
 			t.Fatal(err)
 		}
+		shown = typed
 	}
 	if err := r.EditDone(brief, "a"); err != nil {
 		t.Fatal(err)
@@ -1004,7 +1008,7 @@ func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
 	if d, _ := new(stored(t, r, brief, "a")).Chosen(); d != s.Drafts[0] {
 		t.Errorf("after Z the draft reads %+v", d)
 	}
-	if err := r.EditEmail(brief, "b", "Typed", ""); err == nil {
+	if err := r.EditEmail(brief, "b", thebrief.Words{}, thebrief.Words{Headline: "Typed"}); err == nil {
 		t.Error("a story with no wording was typed into")
 	}
 }

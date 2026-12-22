@@ -190,13 +190,16 @@
         break;
       case "ethertimes-typing":
         tagMenu = null;
-        mailTyping.into(today.readOnly ? "" : m.story);
+        mailTyping.into(today.readOnly ? "" : m.story, m.words);
         if (!m.story) letGo();
         break;
       case "ethertimes-typed":
-        mailTyping.typed(m.story, m.headline, m.blurb);
+        mailTyping.typed(m.story, m.words);
         break;
       case "ethertimes-key":
+        // The words are kept and logged before what the key does.
+        mailTyping.left();
+        letGo();
         window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, metaKey: true, cancelable: true }));
         break;
       case "ethertimes-tag":
@@ -272,7 +275,7 @@
   // 2 px of the ink, and nothing round it moves. Its place is said in the
   // frame's pixels, which the zoom makes 0.8 of the app's. The colours of
   // a tag lie over its words, see dress in lib/emailframe.ts.
-  const fields = `[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
+  const fields = `[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}[data-field]:empty{min-height:1lh}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
   const fit = (paper: string, ink: string, faces: string, edge: string) =>
     `<style>${faces}html,body{background:${paper}!important;color:${ink}}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}${fields}</style>`;
   // The email names no colour of its own, see internal/brief. A brief that
@@ -346,8 +349,11 @@
   }
   // It is made with the email as it is then, so it is never blank, and
   // again only when what it wears changes: a new email is told to it.
+  // Only what it wears is read here, never the preview, which is another
+  // at every read: a page made again loses the caret and the words typed.
+  const most = $derived(p?.cashtags_a_post ?? 0);
   const page = $derived.by(() => {
-    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(p?.cashtags_a_post ?? 0, err)}`;
+    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}`;
     return untrack(() => {
       const { brief, top } = preview.place;
       return `<!doctype html><html data-brief="${p?.brief ?? ""}" data-top="${brief === p?.brief ? top : 0}"><head><meta charset="utf-8">${policy}${script}${worn}</head><body>${p?.html ?? ""}</body></html>`;
