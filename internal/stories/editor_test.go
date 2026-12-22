@@ -333,7 +333,7 @@ func TestTheJudgeIsNotAskedWhy(t *testing.T) {
 	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
 	s := store.Story{ID: "a", Items: []string{"i"}, Headline: "Fork date set"}
 	items := map[string]store.Item{"i": {ID: "i", Title: "Fork date set", At: now}}
-	ask := JudgeAsk(s, "The brief.", "", now, items, nil)
+	ask := JudgeAsk(s, "The brief.", "", nil, now, items, nil)
 	if strings.Contains(ask.Schema, `"why"`) || strings.Contains(strings.ToLower(ask.System), "why") {
 		t.Errorf("the judge is still asked why:\n%s\n%s", ask.System, ask.Schema)
 	}
@@ -351,7 +351,7 @@ func TestTheJudgeKnowsTheSubjectsTimFollows(t *testing.T) {
 	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
 	s := store.Story{ID: "a", Items: []string{"i"}, Headline: "EEZ core contracts audited"}
 	items := map[string]store.Item{"i": {ID: "i", Title: "EEZ core contracts audited", At: now}}
-	ask := JudgeAsk(s, (&store.Data{}).Text(store.EditorialBrief), "", now, items, nil)
+	ask := JudgeAsk(s, (&store.Data{}).Text(store.EditorialBrief), "", nil, now, items, nil)
 	for _, subject := range []string{"Ethereum Economic Zone", "prop AMMs"} {
 		if !strings.Contains(ask.System, subject) {
 			t.Errorf("the judge is not told to follow %s:\n%s", subject, ask.System)
@@ -369,9 +369,10 @@ func FuzzParseJudgement(f *testing.F) {
 	// day: the grammar never writes it, so it is no answer to this ask.
 	f.Add(`{"chain":"","section":"protocol","score":3,"why":"It matters."}`)
 	f.Add(elsewhere())
+	f.Add(`{"chain":"","subject":"tokenized","section":"defi","score":4}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		j, err := ParseJudgement(s)
-		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || strings.ContainsAny(j.Chain, "\n\r")) {
+		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || strings.ContainsAny(j.Chain, "\n\r") || (j.Subject != "" && subjectName(j.Subject) == "")) {
 			t.Errorf("a judgement that does not fit: %+v", j)
 		}
 	})
@@ -577,7 +578,7 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 		{"Solana", []string{"missing"}, false},
 		{"(", []string{"solana"}, false},
 	} {
-		if got := Elsewhere(c.chain, store.Story{Items: c.items}, items); got != c.out {
+		if got := Elsewhere(c.chain, "", store.Story{Items: c.items}, items); got != c.out {
 			t.Errorf("chain %q of %v: out %v, want %v", c.chain, c.items, got, c.out)
 		}
 	}

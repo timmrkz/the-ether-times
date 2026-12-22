@@ -133,6 +133,10 @@ type Result struct {
 	// and what each gave, for the log to say why a walk found what it
 	// found. Nil for a kind that walks no site.
 	Walk []Visit
+	// Shares is how much of each part of the industry runs on Ethereum,
+	// from a dashboard that counts it, for the collection to put on the
+	// brief. Nil for every other source, and when none could be read.
+	Shares []store.Share
 	// More says the reader stopped at Request.Most while the source had
 	// more, which it never asked for and skips for good: its cursor
 	// carries on from the newest it read. For a kind that walks a site it

@@ -253,16 +253,22 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
-// tie no chain to it the one that looks for it, see stories.HackQuestion.
+// tie no chain to it the one that looks for it, see stories.HackQuestion,
+// and of news of tokenized assets the one that looks for Ethereum's share
+// of them, see stories.ShareQuestion.
 func questionsOf(settings []string, s store.Story, items []store.Item) []string {
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
 		byID[it.ID] = it
 	}
-	if !stories.Hack(s, byID) || len(stories.HackedOn(s, byID)) > 0 {
-		return settings
+	asked := slices.Clone(settings)
+	if stories.Hack(s, byID) && len(stories.HackedOn(s, byID)) == 0 {
+		asked = append(asked, stories.HackQuestion)
 	}
-	return append(slices.Clone(settings), stories.HackQuestion)
+	if q := stories.ShareQuestion(s); q != "" {
+		asked = append(asked, q)
+	}
+	return asked
 }
 
 // keepPages gives KeepPages the pages given the model since it last

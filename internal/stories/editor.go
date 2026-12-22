@@ -514,7 +514,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		ask := JudgeAsk(s, set.brief, decisions, today, items, names)
+		ask := JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names)
 		j, err := askFor(ctx, e.Model, ask, ParseJudgement, tries)
 		switch {
 		case errors.Is(err, ErrNoFit):
@@ -522,13 +522,17 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		case err != nil:
 			return err
 		default:
-			out := Elsewhere(j.Chain, s, items)
+			out := Elsewhere(j.Chain, j.Subject, s, items)
 			unlisted := out && Unlisted(j.Chain, s, items, wires)
+			var share *store.Share
+			if !out {
+				share = shareIn(j.Subject, b.Shares)
+			}
 			fp := Judged(s, set.brief)
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
-						st.Section, st.Score = j.Section, j.Score
+						st.Section, st.Score, st.Share = j.Section, j.Score, share
 						// A story Today showed after it was judged, or one
 						// Tim acted on, is never gone from it when it is
 						// judged again.

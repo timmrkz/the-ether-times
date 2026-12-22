@@ -819,6 +819,10 @@ messages, pull request text, code comments and chat replies.
   that only wires told, whose headline names that chain and which hardly
   speaks of Ethereum, is not on Today at all, as the user asked on 21
   December 2026.
+  News of a whole part of the industry, like stablecoins or tokenized
+  stocks, counts as Ethereum's own where most of that part runs on
+  Ethereum, though it never names it, and its drafts say where Ethereum
+  stands, also where it is losing, as the user asked on 22 December 2026.
   In each Collect, once the stories are grouped and before the judge
   starts, every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, under the stories

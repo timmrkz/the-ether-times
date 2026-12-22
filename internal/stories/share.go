@@ -1,0 +1,175 @@
+package stories
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"ethertimes/internal/store"
+)
+
+// News of a whole part of the industry, stablecoins or tokenized stocks,
+// is Ethereum's story where most of that part runs on Ethereum, though
+// its text never names it, as Tim said on 22 December 2026: "it's not
+// just about reading the text and looking for the word Ethereum. It's
+// about understanding the context". So the judge says which part of the
+// industry a story is news of, beside a list of Ethereum's share of
+// each, see store.Share, and weighs the news by it. The story keeps its
+// share, so its drafts say where Ethereum stands, also where another chain
+// leads, and research looks for it where no dashboard counts it. See the
+// decision record 2026-12-22-ethereums-share-of-the-industry.md,
+// issue 451.
+
+// Subject is one part of the industry a story may be news of: Key is
+// what the judge answers, and Name what the model is told it is.
+type Subject struct{ Key, Name string }
+
+const (
+	// subjectTokenized is the subject no dashboard counts for the app,
+	// whose share research looks for, see ShareQuestion.
+	subjectTokenized = "tokenized"
+	// subjectNone is the judge's answer for a story of one chain, one
+	// project or one incident, which most are.
+	subjectNone = "none"
+)
+
+// Subjects are the parts of the industry the judge knows, in the order
+// it is told them. Each but the last has its share from a dashboard,
+// while one was read.
+var Subjects = []Subject{
+	{store.ShareDeFi, "DeFi as a whole"},
+	{store.ShareStablecoins, "stablecoins"},
+	{store.ShareLending, "lending on chain"},
+	{store.ShareExchanges, "decentralized exchanges"},
+	{store.ShareStaking, "liquid staking"},
+	{store.SharePerps, "perpetual futures on chain"},
+	{store.SharePredictions, "prediction markets"},
+	{store.ShareOptions, "options on chain"},
+	{subjectTokenized, "tokenized stocks, funds, bonds and gold"},
+}
+
+// subjectName is what the subject key is called, "" for none.
+func subjectName(key string) string {
+	for _, s := range Subjects {
+		if s.Key == key {
+			return s.Name
+		}
+	}
+	return ""
+}
+
+// subjectEnum is the judge's answers for the subject, as its schema has
+// them.
+func subjectEnum() string {
+	keys := []string{`"` + subjectNone + `"`}
+	for _, s := range Subjects {
+		keys = append(keys, `"`+s.Key+`"`)
+	}
+	return "[" + strings.Join(keys, ",") + "]"
+}
+
+// shareIn is what the story keeps of the subject key the judge answered:
+// Ethereum's share of it from shares, only the subject where none counts
+// it, and nil for no subject.
+func shareIn(key string, shares []store.Share) *store.Share {
+	if subjectName(key) == "" {
+		return nil
+	}
+	if i := slices.IndexFunc(shares, func(s store.Share) bool { return s.Subject == key }); i >= 0 {
+		s := shares[i]
+		return &s
+	}
+	return &store.Share{Subject: key}
+}
+
+// percentSaid is a share as a text says it, a whole percent.
+func percentSaid(p float64) string {
+	if p < 0.5 {
+		return "under 1 %"
+	}
+	return fmt.Sprintf("%.0f %%", math.Round(p))
+}
+
+// standing is where Ethereum stands in a subject a dashboard counts:
+// its share, its layer 2s' and the next chain's.
+func standing(s store.Share) string {
+	text := "Ethereum " + percentSaid(s.Ethereum)
+	if s.Layer2 >= 0.5 {
+		text += ", its layer 2s " + percentSaid(s.Layer2)
+	}
+	if s.Next != "" {
+		text += ", " + s.Next + " " + percentSaid(s.NextShare)
+	}
+	return text
+}
+
+// subjectAsk is what the judge is told of the subjects: what counts as
+// news of one, the list with Ethereum's share of each, and how it weighs
+// the news. Like the rest of the system turn it is the same for every
+// story of a run, so the model reads it once.
+func subjectAsk(shares []store.Share) string {
+	var b strings.Builder
+	b.WriteString("subject: the part of the industry the story is news of, when it is about all of that part, wherever it runs: its size or growth, a rule or a law for it, or a company or product that brings it to more people. " +
+		subjectNone + " for news of one chain or one protocol, of a hack, a token or a price, and for every other story. " +
+		"One of the list below, with how much of it runs on Ethereum")
+	if i := slices.IndexFunc(shares, store.Share.Counted); i >= 0 {
+		b.WriteString(", by the value it holds, as " + shares[i].By + " counts it")
+	}
+	b.WriteString(":\n")
+	for _, s := range Subjects {
+		fmt.Fprintf(&b, "- %s: %s", s.Key, s.Name)
+		if share := shareIn(s.Key, shares); share.Counted() {
+			b.WriteString(". " + standing(*share))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// subjectScore is how the judge weighs news of a subject, after the
+// scale. Where nothing counts the share, the items may say it, and else
+// the news counts as Ethereum's: most of what the industry builds runs
+// there, which is what Tim wants the brief to tell.
+const subjectScore = "News of a subject is Ethereum's own news where Ethereum and its layer 2s hold the most of it, though the items never name Ethereum: score it by how much it says of where the industry goes, as you would news of Ethereum. " +
+	"Where another chain holds more, by the list or by the items, score it one lower, unless the news is how Ethereum gains or loses there. Where neither says, count it as Ethereum's."
+
+// shareText is what the drafting and the fact check of news of a subject
+// read after its sources: Ethereum's share of it, with who counts it and
+// when. "" where no dashboard counts it, and for any other story.
+func shareText(s store.Story) string {
+	if s.Share == nil || !s.Share.Counted() {
+		return ""
+	}
+	return fmt.Sprintf("\nEthereum's share of %s, by the value held, as %s counts it on %s: %s.\n",
+		subjectName(s.Share.Subject), cut(s.Share.By, 80), s.Share.At.Format("2 January 2006"), standing(*s.Share))
+}
+
+// shareRule is what the drafting of news of a subject is told, after its
+// sources: that its readers learn where Ethereum stands in it, also
+// where it falls behind, and only as a source states it. "" for any other story.
+func shareRule(s store.Story) string {
+	if s.Share == nil || subjectName(s.Share.Subject) == "" {
+		return ""
+	}
+	return "\nThis is news of the whole industry, not of one chain, and its readers follow Ethereum. " +
+		"So the core also holds where Ethereum stands in it as the sources state it: its share or its size, and which chain leads or comes next. Say it plainly when another chain leads or Ethereum's share falls. " +
+		"Where the sources say nothing of Ethereum's part, leave it out, never guess it.\n"
+}
+
+// shareAsked is ShareQuestion's words.
+var shareAsked = "How much of all " + subjectName(subjectTokenized) + " is on Ethereum, which chain leads, and is Ethereum's share growing or falling?"
+
+// ShareQuestion is what research asks of news of a subject no dashboard
+// counts, beside the questions of Settings, "" for every other story:
+// one whose share is known needs no page read for it. Only a fact that
+// names Ethereum answers it, see AsksShare.
+func ShareQuestion(s store.Story) string {
+	if s.Share == nil || s.Share.Counted() || s.Share.Subject != subjectTokenized {
+		return ""
+	}
+	return shareAsked
+}
+
+// AsksShare says the question text of research is ShareQuestion's.
+func AsksShare(text string) bool { return text == shareAsked }

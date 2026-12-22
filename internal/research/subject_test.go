@@ -328,3 +328,39 @@ func FuzzSubject(f *testing.F) {
 		s.in(text)
 	})
 }
+
+// Research of news of tokenized assets, whose share no dashboard counts,
+// asks where Ethereum stands, and only a fact that names Ethereum
+// answers it: the pages on the tokenized stocks of 17 December 2026 told
+// of BNB Chain, and the fact that Ethereum held the most stood in the
+// story's own article, where nothing asked for it, issue 451. One
+// retelling leaves the question open, so research looks for the count
+// itself. News whose share is counted, and any other story, asks nothing
+// more.
+func TestResearchOfTokenizedAssetsAsksForEthereumsShare(t *testing.T) {
+	t.Parallel()
+	ask := func(share *store.Share, text string) []store.Question {
+		s := store.Story{ID: "s", Items: []string{"a"}, Headline: "Tokenized stocks grow", Share: share}
+		items := []store.Item{{ID: "a", URL: "https://news.example/stocks", Title: "Tokenized stocks grow", Text: text}}
+		m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+			return `{"facts":[{"quote":"` + text + `","answers":[1]}],"links":[],"note":"a page"}`
+		}}
+		res, _, err := Run{Model: m.ask, Read: pages{}.read}.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Questions
+	}
+	tokenized := &store.Share{Subject: "tokenized"}
+	if qs := ask(tokenized, "Ethereum still holds the most tokenized assets at $18.8 billion."); len(qs) != 1 || qs[0].Text != stories.ShareQuestion(store.Story{Share: tokenized}) || !slices.Equal(qs[0].Answer, []int{1}) {
+		t.Errorf("%+v, want Ethereum's share asked for and the fact kept for it", qs)
+	}
+	if qs := ask(tokenized, "BNB Chain leads the trading of tokenized stocks."); len(qs) != 1 || len(qs[0].Answer) != 0 {
+		t.Errorf("%+v, want Ethereum's share asked for and no fact kept for it", qs)
+	}
+	for _, share := range []*store.Share{nil, {Subject: store.ShareStablecoins, Ethereum: 47, By: "DefiLlama"}} {
+		if qs := ask(share, "Ethereum still holds the most tokenized assets."); len(qs) != 0 {
+			t.Errorf("a story with the share %+v asks %+v", share, qs)
+		}
+	}
+}

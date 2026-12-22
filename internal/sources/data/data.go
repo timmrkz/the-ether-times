@@ -200,6 +200,11 @@ type site struct {
 	// are large, by their address, read about once a day and kept on the
 	// map between, see site.get.
 	kept map[string]keep
+	// shares works out how much of each part of the industry runs on
+	// Ethereum from the site's answers, for a site that counts it, nil
+	// for every other, see shares.go. What it cannot read it leaves out,
+	// and says why.
+	shares func(get func(address string) ([]byte, error)) ([]store.Share, error)
 	// venue is how an exchange is asked, for a site of prices, whose
 	// places are all read at every collection rather than walked, see
 	// prices.go. nil for a dashboard.
@@ -579,6 +584,19 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	res := sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load())}
 	for _, f := range taken(fromCore, all, known) {
 		res.Items = append(res.Items, f.item)
+	}
+	if st.shares != nil {
+		var err error
+		if res.Shares, err = st.shares(fetch); err != nil {
+			if ctx.Err() != nil {
+				return sources.Result{}, ctx.Err()
+			}
+			// The walk stands without them, and the brief keeps those it
+			// has. The log says why.
+			res.Walk = append(res.Walk, sources.Visit{Place: "shares/", Name: "Ethereum's share of the industry", Failed: short(err.Error())})
+		}
+		res.Shares = dated(res.Shares, m.Kept, now)
+		res.Calls = int(asked.made.Load())
 	}
 	return res, nil
 }

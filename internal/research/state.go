@@ -342,10 +342,14 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // about says the fact may answer q: it names one of the terms of q's
 // subject, in its quote, its page's link or its page's title, see names,
 // or, for the question of a hack's chain, a chain, see
-// stories.HackQuestion. A question with no subject takes every fact.
+// stories.HackQuestion, and for the one of Ethereum's share, Ethereum,
+// see stories.ShareQuestion. A question with no subject takes every fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
+	}
+	if stories.AsksShare(q.Text) {
+		return names(f.Quote+"\n"+st.titles[f.Page], "Ethereum")
 	}
 	if len(q.Subject) == 0 {
 		return true

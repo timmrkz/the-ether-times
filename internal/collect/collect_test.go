@@ -840,6 +840,33 @@ func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
 	}
 }
 
+// Ethereum's shares a dashboard gave stand on the brief for the judge,
+// on a Collect that found no item too, and stay there when the next one
+// read none.
+func TestTheSharesADashboardGaveStandOnTheBrief(t *testing.T) {
+	t.Parallel()
+	st, _ := open(t)
+	add(t, st, store.KindData, "site")
+	want := []store.Share{{Subject: store.ShareLending, Ethereum: 55.6, By: "DefiLlama", At: start}}
+	gives := want
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Quiet: true, Walks: true, Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Shares: gives, Map: &store.Map{}}, nil
+	})}}}
+	for _, read := range []string{"read", "not read"} {
+		if _, err := col.Collect(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		briefs, err := st.Briefs()
+		if err != nil || len(briefs) != 1 {
+			t.Fatalf("%d briefs, %v", len(briefs), err)
+		}
+		if b, err := st.Brief(briefs[0]); err != nil || !slices.Equal(b.Shares, want) {
+			t.Errorf("with the shares %s the brief holds %+v, %v, want %+v", read, b.Shares, err, want)
+		}
+		gives = nil
+	}
+}
+
 // A site whose walk could not read some of its places says so in its
 // row on Sources, with how many, the first three by the names Sources
 // gives them and why. One the site says is not there any more is no

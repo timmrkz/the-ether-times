@@ -411,6 +411,11 @@ type Story struct {
 	// takes it away for good, so a story he had is never gone from every
 	// list.
 	Unlisted bool `json:"unlisted,omitempty"`
+	// Share is the part of the industry the story is news of, as the
+	// judge found, and Ethereum's share of it on the day, for research
+	// and the drafts to say where Ethereum stands. nil for a story of one
+	// chain or one project, which most are. The judge writes it.
+	Share *Share `json:"share,omitempty"`
 	// Aside is a story of one item grouping found is not about crypto at
 	// all, by its words, its meaning and its source, as Tim asked on 16
 	// December 2026: never grouped, never judged, and at the very foot
@@ -572,6 +577,10 @@ type Brief struct {
 	Hand    map[string][]string `json:"hand,omitempty"`
 	Items   []Item              `json:"items"`
 	Stories []Story             `json:"stories"`
+	// Shares is how much of each part of the industry runs on Ethereum,
+	// as the brief's latest collection read it, by which the judge reads
+	// news of the whole industry. Empty where no dashboard was read.
+	Shares []Share `json:"shares,omitempty"`
 	// Post is the ID of the brief's broadcast in the newsletter service,
 	// and Step how far publishing got, one of the Step constants,
 	// written before each call so a retry never sends twice, with
