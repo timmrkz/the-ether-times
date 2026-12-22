@@ -512,7 +512,7 @@
         />
       {/if}
     {:else}
-      <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
+      <div class="rows" class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
           {#snippet story(row: StoryRow)}
             {@const doing = working(row)}
@@ -549,7 +549,7 @@
                   <span class="headline untitled">New story</span>
                 {/if}
               </span>
-              <Kind kind={row.kind} on={kind === row.kind} />
+              <Kind kind={row.kind} />
             </button>
           {/snippet}
           <!-- Every row is keyed by the brief too: a story queued into the
@@ -577,7 +577,7 @@
               <div class="item row" data-kind={dragging.kind}>
                 <Mark done={dragging.accepted} busy={!!working(dragging)} label="" />
                 <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
-                <Kind kind={dragging.kind} on={kind === dragging.kind} />
+                <Kind kind={dragging.kind} />
               </div>
             </div>
           {/if}</div>{/if}
