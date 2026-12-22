@@ -52,7 +52,7 @@ func (x *X) Takes(text string) error {
 }
 
 // ErrCashtags is a post with more cashtags than X takes.
-var ErrCashtags = errors.New("X takes one cashtag in a post. The preview shows those too many in red")
+var ErrCashtags = errors.New("X takes one cashtag in a post")
 
 // Fit is text cut to one post, see Fit.
 func (x *X) Fit(text string, long bool) string { return Fit(text, most(long)) }

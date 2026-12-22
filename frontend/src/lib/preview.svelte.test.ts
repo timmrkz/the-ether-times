@@ -9,6 +9,10 @@ const go = vi.hoisted(() => ({
   told: null as ((p: Preview) => void) | null,
   answer: null as ((p: Preview) => void) | null,
   said: [] as [boolean, number][],
+  // What was asked of a thread, in order, and what a save of its words
+  // waits for.
+  asked: [] as string[],
+  keep: Promise.resolve() as Promise<unknown>,
 }));
 vi.mock("./api", () => ({
   api: {
@@ -16,6 +20,15 @@ vi.mock("./api", () => ({
     previewing: (on: boolean, seq: number) => {
       go.said.push([on, seq]);
       return Promise.resolve();
+    },
+    rewordPost: async (_: string, network: string, text: string) => {
+      go.asked.push(`${network}: ${text}`);
+      await go.keep;
+      return { brief: "b", threads: [] };
+    },
+    postAgain: async () => {
+      go.asked.push("post");
+      return { brief: "b", threads: [] };
     },
   },
   errorText: (e: unknown) => String(e),
@@ -45,6 +58,30 @@ describe("preview", () => {
     go.answer!(made(8, "read again"));
     await again;
     expect(preview.now?.title).toBe("read again");
+  });
+
+  // Post the rest pressed while the words typed for a post X refused are
+  // being saved posts those words, never the ones before, and posts
+  // nothing when they could not be saved. Issue 419.
+  test("Post the rest waits for the words of the post, and stops when they are not kept", async () => {
+    let done = () => {};
+    go.keep = new Promise<void>((ok) => (done = ok));
+    preview.words = preview.reword("b", "X", "mine");
+    const posting = preview.postAgain();
+    expect(preview.reposting).toBe(true);
+    await Promise.resolve();
+    expect(go.asked).toEqual(["X: mine"]);
+    done();
+    await posting;
+    expect(go.asked).toEqual(["X: mine", "post"]);
+    expect(preview.reposting).toBe(false);
+
+    go.keep = Promise.reject(new Error("the disk is full"));
+    // As Note says a save that failed, in a toast.
+    preview.words = preview.reword("b", "X", "lost").catch(() => {});
+    await preview.postAgain();
+    expect(go.asked).toEqual(["X: mine", "post", "X: lost"]);
+    expect(preview.reposting).toBe(false);
   });
 
   // The page can load again with the Go side running, after WebKit's

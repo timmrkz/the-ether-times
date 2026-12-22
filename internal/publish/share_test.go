@@ -274,6 +274,113 @@ func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
 	}
 }
 
+// The post a thread stopped at goes out in the words the user gave it,
+// as a reply to the one before, once, and the posts out before it and
+// those after stay. A post whose answer was lost is looked for in the
+// words it was asked for with, so rewording never posts it twice, and
+// words the network would refuse are refused before a call that costs
+// money. Issue 419.
+func TestAPostAThreadStoppedAtIsReworded(t *testing.T) {
+	t.Parallel()
+	n, m := &network{lose: map[string]bool{}, fail: map[string]bool{}}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	posts := send(t, p, id).Threads[0].Posts
+	reword := func(text string) store.Thread {
+		t.Helper()
+		if err := p.Reword(id, store.PaidX, text); err != nil {
+			t.Fatal(err)
+		}
+		b, err := p.Store.Brief(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Threads[0]
+	}
+	if err := p.Reword(id, store.PaidX, "Not yet"); err == nil {
+		t.Error("a post of a thread that never stopped was reworded")
+	}
+	n.fail[posts[2].Text] = true
+	if _, err := p.Share(context.Background(), id); err == nil {
+		t.Fatal("the third post was not refused")
+	}
+
+	// Words the network would refuse are kept, and say why.
+	n.banned = "$ARB"
+	if th := reword("Fees in $ARB"); th.Posts[2].Text != "Fees in $ARB" || th.Failed != errBanned.Error() || th.Stopped() != 2 {
+		t.Errorf("words not taken left the thread %+v", th)
+	}
+	spent := m.spent
+	if _, err := p.Share(context.Background(), id); !errors.Is(err, errBanned) || len(n.said()) != 2 || m.spent != spent+60_000 {
+		t.Errorf("words not taken gave %v, X holds %d posts, spent %d more than the look up", err, len(n.said()), m.spent-spent-60_000)
+	}
+	if th := reword(strings.Repeat("a", 2001)); !strings.Contains(th.Failed, "longer than X takes") {
+		t.Errorf("a post too long says %q", th.Failed)
+	}
+	// Emptied, the brief's own words are back.
+	if th := reword(" \n"); th.Posts[2].Text != posts[2].Text || th.Failed != "" || th.Stopped() != 2 {
+		t.Errorf("emptied, the thread keeps %+v", th)
+	}
+	// Longer than a short post, it keeps a short one beside it.
+	if th := reword(strings.Repeat("b", 300)); len(th.Posts[2].Short) != 280 {
+		t.Errorf("a long post keeps %d letters for a short one", len(th.Posts[2].Short))
+	}
+	th := reword("  Fees, in my words ")
+	if th.Posts[2].Text != "Fees, in my words" || th.Posts[2].Short != "" || th.Posts[1] != (store.ThreadPost{Text: posts[1].Text, Asked: true, ID: "101"}) || th.Posts[3] != posts[3] {
+		t.Errorf("reworded, the thread keeps %+v", th.Posts)
+	}
+	b, err := p.Share(context.Background(), id)
+	said := n.said()
+	if err != nil || !b.Threads[0].Posted() || len(said) != 4 || said[2].text != "Fees, in my words" || said[2].replyTo != said[1].id || said[3].text != posts[3].Text {
+		t.Fatalf("gave %v, X holds %+v", err, said)
+	}
+	if err := p.Reword(id, store.PaidX, "Too late"); err == nil {
+		t.Error("a post that is out was reworded")
+	}
+
+	// The first post, which only its words find again: out, with its
+	// answer lost, it stays as it went, and nothing goes twice.
+	n2 := &network{lose: map[string]bool{}}
+	p2, _, id2 := threeStories(t, n2, &month{room: 1_000_000})
+	first := send(t, p2, id2).Threads[0].Posts[0].Text
+	n2.lose[first] = true
+	if _, err := p2.Share(context.Background(), id2); err == nil {
+		t.Fatal("the first post's answer was not lost")
+	}
+	for _, words := range []string{"One", "Two"} {
+		if err := p2.Reword(id2, store.PaidX, words); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err = p2.Share(context.Background(), id2)
+	if err != nil || len(n2.said()) != 4 || b.Threads[0].Posts[0] != (store.ThreadPost{Text: first, Asked: true, ID: "100"}) {
+		t.Errorf("a lost post reworded gave %v, the thread keeps %+v, X holds %+v", err, b.Threads[0].Posts[0], n2.said())
+	}
+}
+
+// Rewording waits for no thread: while one is posting it is refused, and
+// signed out it says where to sign in.
+func TestAPostIsNotRewordedWhileAThreadIsPosting(t *testing.T) {
+	t.Parallel()
+	n := &network{}
+	p, _, id := threeStories(t, n, &month{room: 0})
+	send(t, p, id)
+	if _, err := p.Share(context.Background(), id); err == nil {
+		t.Fatal("a month with no room posted")
+	}
+	p.sharing.Lock()
+	if err := p.Reword(id, store.PaidX, "Mine"); !errors.Is(err, ErrPosting) {
+		t.Errorf("while a thread posts, rewording gave %v", err)
+	}
+	p.sharing.Unlock()
+	if err := p.Reword(id, store.PaidX, "Mine"); err != nil {
+		t.Errorf("a post the budget stopped is not reworded: %v", err)
+	}
+	p.Networks = nil
+	if err := p.Reword(id, store.PaidX, "Mine"); err == nil || !strings.Contains(err.Error(), "not signed in to X") {
+		t.Errorf("signed out, rewording gave %v", err)
+	}
+}
+
 // A brief with a post the network does not take is not published, by none
 // of the ways there are: the newsletter service is asked for nothing, and
 // the brief stays open with the words as they are. The network refusing

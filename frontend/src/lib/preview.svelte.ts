@@ -178,6 +178,24 @@ class PreviewState {
     }
   }
 
+  // reword gives the post a thread stopped at the words typed in the
+  // panel of the preview's head, and words is every save of them so far,
+  // which Post the rest waits for, so it never posts the words before.
+  // One that failed keeps it from posting, and says why in a toast.
+  words: Promise<unknown> = Promise.resolve();
+  private unkept = false;
+  async reword(brief: string, network: string, text: string) {
+    const ticket = ++this.asked;
+    try {
+      const p = await api.rewordPost(brief, network, text);
+      this.unkept = false;
+      if (ticket === this.asked && p.brief === this.now?.brief) this.now = p;
+    } catch (e) {
+      this.unkept = true;
+      throw e;
+    }
+  }
+
   // postAgain posts what is left of the brief's threads, once its email
   // went out, see Publish.svelte. The window is told each post as it
   // goes, so an answer older than one of those is dropped.
@@ -185,6 +203,15 @@ class PreviewState {
     if (this.reposting || threadState(this.now?.threads)?.posting) return;
     this.reposting = true;
     this.again = this.now?.brief ?? "";
+    await this.words;
+    if (this.unkept) {
+      // The toast of the save said why. The next press posts the words
+      // kept, which the panel shows again.
+      this.unkept = false;
+      this.again = "";
+      this.reposting = false;
+      return;
+    }
     const ticket = ++this.asked;
     try {
       const p = await api.postAgain();

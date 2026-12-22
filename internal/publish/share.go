@@ -1,9 +1,11 @@
 package publish
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"ethertimes/internal/brief"
 	"ethertimes/internal/store"
@@ -215,7 +217,7 @@ func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 		if n == nil {
 			// Signed out since Publish: said on the thread, kept for
 			// when it is signed in again.
-			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post the rest", store.NetworkTitle(t.Network))))
+			errs = append(errs, p.failed(id, i, notOn(t.Network)))
 			continue
 		}
 		if err := p.thread(ctx, id, i, n); err != nil {
@@ -238,6 +240,69 @@ func (p *Publisher) network(name string) Network {
 		if n.Name() == name {
 			return n
 		}
+	}
+	return nil
+}
+
+// notOn is a thread whose network the app is signed out of, or that is
+// switched off.
+func notOn(network string) error {
+	return fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post the rest", store.NetworkTitle(network))
+}
+
+// ErrPosting is a post reworded while a thread is posting.
+var ErrPosting = errors.New("the brief is being posted, so its words can't be changed now")
+
+// Reword gives the post the thread of the brief id on network stopped at
+// the words text, so a post the network refused goes out in the user's
+// own words by the next Share, as they asked on 21 December 2026. Empty
+// words are the brief's own again. It posts nothing. The words are kept
+// as typed, and those n would refuse are said on the thread, as why it
+// stopped is. Posts that are out, and those after the next, stay.
+func (p *Publisher) Reword(id, network, text string) error {
+	if !p.sharing.TryLock() {
+		return ErrPosting
+	}
+	defer p.sharing.Unlock()
+	n := p.network(network)
+	if n == nil {
+		return notOn(network)
+	}
+	return p.Store.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Threads {
+			t := &b.Threads[i]
+			j := t.Stopped()
+			if t.Network != network || j < 0 {
+				continue
+			}
+			post := &t.Posts[j]
+			if post.Was == "" {
+				post.Was = post.Text
+			}
+			post.Text, post.Short, t.Failed = strings.TrimSpace(text), "", ""
+			if post.Text == "" {
+				post.Text = post.Was
+			}
+			if cut := n.Fit(post.Text, false); cut != post.Text {
+				post.Short = cut
+			}
+			if err := refuses(n, post.Text); err != nil {
+				t.Failed = err.Error()
+			}
+			return nil
+		}
+		return fmt.Errorf("the brief has no post on %s that stopped", store.NetworkTitle(network))
+	})
+}
+
+// refuses says why n takes no post of text, nil when it does, known
+// before a call that costs money.
+func refuses(n Network, text string) error {
+	if err := n.Takes(text); err != nil {
+		return err
+	}
+	if !n.Fits(text, true) {
+		return fmt.Errorf("the post is longer than %s takes", n.Title())
 	}
 	return nil
 }
@@ -271,8 +336,16 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 		got := ""
 		if post.Asked {
 			// Asked for before, and its answer never came back: it may
-			// be there.
-			if got, err = p.find(ctx, n, post.Text, replyTo); err != nil {
+			// be there, in the words it was asked for with.
+			if got, err = p.find(ctx, n, cmp.Or(post.Was, post.Text), replyTo); err != nil {
+				return err
+			}
+			if got != "" && post.Was != "" {
+				post.Text, post.Short = post.Was, ""
+			}
+		}
+		if got == "" {
+			if err := refuses(n, post.Text); err != nil {
 				return err
 			}
 		}
@@ -293,7 +366,8 @@ func (p *Publisher) thread(ctx context.Context, id string, i int, n Network) err
 			}
 		}
 		if err := p.step(id, func(b *store.Brief) {
-			b.Threads[i].Posts[j].ID = got
+			post.ID, post.Asked, post.Was = got, true, ""
+			b.Threads[i].Posts[j] = post
 			b.Threads[i].Failed = ""
 		}); err != nil {
 			return err
@@ -320,7 +394,7 @@ func (p *Publisher) post(ctx context.Context, id string, i, j int, n Network, te
 	if held < cost {
 		return "", spent(n)
 	}
-	if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j].Asked = true }); err != nil {
+	if err := p.step(id, func(b *store.Brief) { b.Threads[i].Posts[j].Asked, b.Threads[i].Posts[j].Was = true, "" }); err != nil {
 		return "", err
 	}
 	got, err := n.Post(ctx, text, replyTo)

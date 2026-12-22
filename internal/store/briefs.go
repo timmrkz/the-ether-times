@@ -591,9 +591,12 @@ type Thread struct {
 // as long as an account that pays for long posts may post, and Short
 // the post as every account may, empty when Text is that already: the
 // thread takes Short in place of Text once the network refuses a post
-// as too long.
+// as too long. Was is the words before the user changed them, once a
+// post did not go out, kept until it is asked for with the new ones: the
+// post that may be out already says Was, so that is what is looked for.
 type ThreadPost struct {
 	Text  string `json:"text"`
+	Was   string `json:"was,omitempty"`
 	Short string `json:"short,omitempty"`
 	Asked bool   `json:"asked,omitempty"`
 	ID    string `json:"id,omitempty"`
@@ -627,6 +630,17 @@ func NetworkTitle(name string) string {
 		return "Farcaster"
 	}
 	return name
+}
+
+// Stopped is the index of the post t stopped at, the first that is not
+// out, once posting it was tried or the user reworded it, and -1 for a
+// thread posted whole or never begun.
+func (t Thread) Stopped() int {
+	j := slices.IndexFunc(t.Posts, func(p ThreadPost) bool { return p.ID == "" })
+	if j < 0 || t.Failed == "" && !t.Posts[j].Asked && t.Posts[j].Was == "" {
+		return -1
+	}
+	return j
 }
 
 // Posted says whether every post of t has its ID.

@@ -315,6 +315,27 @@ func (s *EtherTimes) PostAgain() (review.Preview, error) {
 	return s.previewOf(id)
 }
 
+// RewordPost gives the post the thread of the brief id on network, as
+// people name it, stopped at the words text, typed in the panel of the
+// preview's head, see publish.Reword, and gives the preview with them.
+func (s *EtherTimes) RewordPost(id, network, text string) (review.Preview, error) {
+	if s.xSign.posting.on(id) {
+		return review.Preview{}, publish.ErrPosting
+	}
+	b, err := s.store.data.Brief(id)
+	if err != nil {
+		return review.Preview{}, err
+	}
+	i := slices.IndexFunc(b.Threads, func(t istore.Thread) bool { return istore.NetworkTitle(t.Network) == network })
+	if i < 0 {
+		return review.Preview{}, fmt.Errorf("the brief has no thread on %s", network)
+	}
+	if err := s.publisher().Reword(id, b.Threads[i].Network, text); err != nil {
+		return review.Preview{}, err
+	}
+	return s.previewOf(id)
+}
+
 // startPosting marks the brief id as posting and posts its threads in the
 // background, unless they are posting already.
 func (s *EtherTimes) startPosting(id string) {

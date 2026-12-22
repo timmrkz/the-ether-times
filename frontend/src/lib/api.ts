@@ -485,6 +485,9 @@ export const api = {
   // postAgain posts what is left of the brief's threads, once its email
   // went out, and gives the preview at once, saying it is posting.
   postAgain: () => call<Preview>("PostAgain"),
+  // rewordPost gives the post the brief's thread on network stopped at
+  // the words text, and gives the preview with them.
+  rewordPost: (id: string, network: string, text: string) => call<Preview>("RewordPost", id, network, text),
   // Every brief, the oldest first, for the calendar by the date,
   // and the one to show on Today, "" for the newest.
   days: () => call<Day[]>("Days"),
@@ -1273,10 +1276,11 @@ export interface Preview {
 
 // The brief's thread on one network, see review.PreviewThread: each post
 // by its first line, why posting stopped, whether it is posting now, and
-// the page of its first post once that is out.
+// the page of its first post once that is out. words is the whole post,
+// for the one the thread stopped at, which the user may change.
 export interface PreviewThread {
   network: string;
-  posts: { line: string; posted: boolean }[];
+  posts: { line: string; posted: boolean; words?: string }[];
   failed: string;
   posting: boolean;
   link: string;

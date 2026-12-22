@@ -685,10 +685,13 @@ type PreviewThread struct {
 	Link    string        `json:"link"`
 }
 
-// PreviewPost is one post of a thread as the preview names it.
+// PreviewPost is one post of a thread as the preview names it. Words
+// are the whole post, given only for the one the thread stopped at,
+// which the user may change, see publish.Reword.
 type PreviewPost struct {
 	Line   string `json:"line"`
 	Posted bool   `json:"posted"`
+	Words  string `json:"words"`
 }
 
 // threadsOf is how the threads of b stand at now, once its email is
@@ -700,9 +703,14 @@ func threadsOf(b *store.Brief, now time.Time) []PreviewThread {
 	}
 	for _, t := range b.Threads {
 		pt := PreviewThread{Network: store.NetworkTitle(t.Network), Failed: t.Failed, Posts: []PreviewPost{}}
-		for _, p := range t.Posts {
+		at := t.Stopped()
+		for j, p := range t.Posts {
 			line, _, _ := strings.Cut(p.Text, "\n")
-			pt.Posts = append(pt.Posts, PreviewPost{Line: line, Posted: p.ID != ""})
+			post := PreviewPost{Line: line, Posted: p.ID != ""}
+			if j == at {
+				post.Words = p.Text
+			}
+			pt.Posts = append(pt.Posts, post)
 		}
 		threads = append(threads, pt)
 	}

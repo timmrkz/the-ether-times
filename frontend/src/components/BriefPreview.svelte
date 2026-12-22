@@ -37,6 +37,7 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+  import Note from "./Note.svelte";
   import TagPop from "./TagPop.svelte";
   import Publish from "./Publish.svelte";
   import ReadingTime from "./ReadingTime.svelte";
@@ -440,6 +441,26 @@
                           {#if g.why}
                             <li class="why selectable">{g.why}</li>
                           {/if}
+                          {#if g.stop.words && p}
+                            <!-- The words of the post it stopped at, the
+                                 only one that can still change, so one
+                                 X refused goes out in Tim's own, as he
+                                 asked on 21 December 2026. Kept as they
+                                 are typed, and Post the rest waits for
+                                 them. Emptied, the words before are back. -->
+                            {@const brief = p.brief}
+                            {@const network = g.e.network}
+                            <li class="reword">
+                              <Note
+                                value={g.stop.words}
+                                label={`The words of the post on ${network}`}
+                                placeholder="The words before come back"
+                                save={(text) => preview.reword(brief, network, text)}
+                                done={() => Promise.resolve()}
+                                track={(kept) => (preview.words = kept)}
+                              />
+                            </li>
+                          {/if}
                         {/if}
                         {#if g.left > 0}
                           <li class="row"><span class="sign">·</span><span class="line muted">{g.left === 1 ? "1 more waits" : `${g.left} more wait`}, in the brief’s order</span></li>
@@ -599,9 +620,12 @@
   }
 
   /* The panel of the thread's posts, a row each as tall as a control, the
-     width the mockup gives it, room for a headline before its ellipsis. */
+     width the mockup gives it, room for a headline before its ellipsis. In
+     a window too low for all of it, it scrolls, so the field of the post
+     it stopped at is always reached. */
   .thread {
-    overflow: hidden;
+    overflow: hidden auto;
+    max-height: calc(100dvh - var(--head-h) - 2 * var(--edge));
     width: 30em;
     max-width: calc(100dvw - 2 * var(--edge));
     font-size: var(--size-s);
@@ -700,6 +724,10 @@
     padding: 2px 10px 10px 32px;
     color: var(--err);
     line-height: 1.5;
+  }
+
+  .reword {
+    padding: 2px 10px 10px 32px;
   }
 
   .foot {
