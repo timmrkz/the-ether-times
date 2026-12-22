@@ -45,6 +45,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -667,6 +668,32 @@ func TestWalks(t *testing.T) {
 				}
 				at := last.Day().AddDate(0, 0, 1)
 				if _, err := s.store.data.OpenBrief(at); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
+			})
+			// A story made one of another kind, as if its first item came
+			// from a dashboard, "data", or from Tim's bookmarks,
+			// "bookmark", which the walk's one source does not give.
+			mux.HandleFunc("POST /story/{id}/{kind}", func(w http.ResponseWriter, r *http.Request) {
+				err := s.store.data.UpdateBrief(s.newest(), func(b *istore.Brief) error {
+					at := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == r.PathValue("id") })
+					if at < 0 || len(b.Stories[at].Items) == 0 {
+						return errors.New("there is no story with an item to change")
+					}
+					for i := range b.Items {
+						if it := &b.Items[i]; it.ID == b.Stories[at].Items[0] {
+							if r.PathValue("kind") == review.KindData {
+								it.Kind = "finding"
+							} else {
+								it.ByBookmark = true
+							}
+						}
+					}
+					return nil
+				})
+				if err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}

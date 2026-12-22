@@ -365,7 +365,7 @@
     <button
       class="done"
       class:on={row.accepted}
-      class:data={row.data}
+      data-kind={row.kind}
       aria-pressed={row.accepted}
       onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
@@ -621,26 +621,15 @@
     }
   }
 
-  .done {
-    --tint: var(--ok);
-    --tint-wash: var(--ok-wash);
-  }
-
-  /* A story told from a dashboard's numbers wears the blue of its mark. */
-  .done.data {
-    --tint: var(--data);
-    --tint-wash: var(--data-wash);
-  }
-
-  /* Done pressed wears the colour of the check on its row. */
+  /* Done pressed wears the colour of the check on its row, --kind. */
   .done.on,
   .done.on:hover:not(:disabled) {
-    border-color: var(--tint);
-    background: var(--tint-wash);
+    border-color: var(--kind);
+    background: var(--kind-wash);
   }
 
   .done.on :global(svg) {
-    color: var(--tint);
+    color: var(--kind);
   }
 
   .close {

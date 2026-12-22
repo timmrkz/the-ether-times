@@ -63,7 +63,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?updatesoff` | updating turned off |
 | `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
-| `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
+| `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Kit first |

@@ -45,6 +45,9 @@
   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import LaptopMinimal from "@lucide/svelte/icons/laptop-minimal";
   import AtSign from "@lucide/svelte/icons/at-sign";
+  import Quote from "@lucide/svelte/icons/quote";
+  import ChartNoAxesColumn from "@lucide/svelte/icons/chart-no-axes-column";
+  import Bookmark from "@lucide/svelte/icons/bookmark";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import type { Component } from "svelte";
 
@@ -143,10 +146,18 @@
     // A story dragged onto the pane of another, two paths joining into
     // one, as Tim chose on 16 December 2026.
     merge: Merge,
+    // Where a story came from, at the end of its row, see Kind.svelte,
+    // Tim's picks of 22 December 2026: the quotes of what somebody said
+    // for news, three bars for a dashboard's numbers, and the bookmark of
+    // X itself for a post he bookmarked there.
+    news: Quote,
+    data: ChartNoAxesColumn,
+    bookmark: Bookmark,
   };
 
-  // The marks drawn filled, as Frame Fairy drew play and pause.
-  const solid = new Set<string>(["pause", "play"]);
+  // The marks drawn filled, as Frame Fairy drew play and pause, and those
+  // of a story's kind, small and to be told apart at a glance.
+  const solid = new Set<string>(["pause", "play", "news", "bookmark"]);
 </script>
 <script lang="ts">
   // They take the colour of the text around them, and a line one and a

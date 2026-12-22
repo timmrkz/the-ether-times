@@ -24,6 +24,7 @@
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
   import Mark from "../components/Mark.svelte";
+  import Kind from "../components/Kind.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
@@ -501,6 +502,7 @@
               class:open={(today.open ?? today.last) === row.id}
               class:held={drag?.moved && drag.id === row.id}
               data-id={row.id}
+              data-kind={row.kind}
               data-drafted={row.drafted}
               onclick={() => choose(row)}
               onpointerdown={(e) => grab(e, row)}
@@ -514,7 +516,6 @@
               <Mark
                 done={row.accepted}
                 busy={!!doing && !place}
-                data={row.data}
                 {place}
                 fraction={turnOf(row.id, doing)}
                 before={!!row.research_runs}
@@ -527,6 +528,7 @@
                   <span class="headline untitled">New story</span>
                 {/if}
               </span>
+              <Kind kind={row.kind} />
             </button>
           {/snippet}
           <!-- Every row is keyed by the brief too: a story queued into the
@@ -551,9 +553,10 @@
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
-              <div class="item row">
-                <Mark done={dragging.accepted} busy={!!working(dragging)} data={dragging.data} label="" />
+              <div class="item row" data-kind={dragging.kind}>
+                <Mark done={dragging.accepted} busy={!!working(dragging)} label="" />
                 <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
+                <Kind kind={dragging.kind} />
               </div>
             </div>
           {/if}</div>{/if}

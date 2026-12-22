@@ -121,6 +121,14 @@ describe.each([
     },
   );
 
+  // The icon at the end of a story's row says where it came from, and is
+  // read like a word, on every ground a row takes.
+  test.each(
+    ["--data", "--bookmark"].flatMap((k) => grounds.map((g) => [k, g])),
+  )("%s reads at 4.5 to 1 on %s", (k, g) => {
+    expect(contrast(hex(k), hex(g))).toBeGreaterThanOrEqual(4.5);
+  });
+
   // The page on screen in the sidebar holds only its icon and its name.
   test.each([
     ["--text", "--rail-on"],

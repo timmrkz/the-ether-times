@@ -10,6 +10,7 @@
   import { onMount } from "svelte";
   import Count from "../../src/components/Count.svelte";
   import Mark from "../../src/components/Mark.svelte";
+  import Kind from "../../src/components/Kind.svelte";
   import Rule from "../../src/components/Rule.svelte";
   import RunDown from "../../src/components/RunDown.svelte";
 
@@ -118,6 +119,21 @@
       </div>
     </section>
     <section>
+      <h3>Where a story came from</h3>
+      <div class="card">
+        {#each ["news", "data", "bookmark"] as const as kind (kind)}
+          <div class="item kinds" data-kind={kind}>
+            <Mark done={false} busy={false} label="" />
+            <Mark done={false} busy={false} before label="" />
+            <Mark done={false} busy={false} place={2} label="" />
+            <Mark done={ticked} busy={false} label="" />
+            <Mark done={false} busy={drafting} label="" />
+            <Kind {kind} />
+          </div>
+        {/each}
+      </div>
+    </section>
+    <section>
       <h3>Run-down</h3>
       <div class="card">
         {#key round}
@@ -184,6 +200,10 @@
 
   .muted {
     color: var(--faint);
+  }
+
+  .kinds {
+    gap: 4px;
   }
 
   .marks {
