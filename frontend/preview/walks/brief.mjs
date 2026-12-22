@@ -13,7 +13,7 @@
 // It waits only on what the page shows, never on the clock.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "../walk-browser.mjs";
+import { iconStands, launch } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -394,14 +394,14 @@ try {
 
   // The icon half of Publish, which turns it over.
   const flip = page.locator(".pane .head .flip");
-  say("Publish is one split button, Send a test at first, the shield with a check beside its word: it sends to the test tag only, at once, and the head of the preview says so");
+  say("Publish is one split button, Send a test at first, the shield with a check left of its word: it sends to the test tag only, at once, and the head of the preview says so");
   expect(
     await page.evaluate(() => {
       const split = document.querySelector(".pane .head .split");
       const [main, icon] = split ? [...split.children] : [];
       const a = main?.getBoundingClientRect();
       const b = icon?.getBoundingClientRect();
-      return main?.textContent.trim() === "Send a test" && icon?.getAttribute("aria-label") === "Send a test. Switch to Publish" && !!icon.querySelector(".lucide-shield-check") && !!a && !!b && Math.abs(a.right - b.left) <= 1 && a.height === b.height;
+      return main?.textContent.trim() === "Send a test" && icon?.getAttribute("aria-label") === "Send a test. Switch to Publish" && !!icon.querySelector(".lucide-shield-check") && !!a && !!b && Math.abs(b.right - a.left) <= 1 && a.height === b.height;
     }),
     "Publish is not one split button saying Send a test at first",
   );
@@ -436,7 +436,7 @@ try {
   expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
 
-  say("One click on the icon turns the button over to Publish and its paper plane at once, with no list, as Tim asked on 21 December 2026, issue 418, another click turns it back, and it is kept: the app opened again still publishes");
+  say("One click on the icon turns the button over to Publish and its paper plane at once, with no list, as Tim asked on 21 December 2026, issue 418, another click turns it back, the icon stays under the pointer as the words change length, and it is kept: the app opened again still publishes");
   // Read in the frame of the click, the word, what the icon says and that
   // nothing opened over the app.
   const turned = () =>
@@ -446,8 +446,12 @@ try {
       await new Promise((done) => requestAnimationFrame(done));
       return [split.querySelector("button").textContent.trim(), split.querySelector(".flip").getAttribute("aria-label"), !!document.querySelector('[role="listbox"]')].join(" / ");
     });
+  const stood = await iconStands(page, ".pane .head .split");
+  expect(stood.startsWith("left "), `the icon of Send a test stands ${stood}, want it on the left, the end that stays put`);
   let turn = await turned();
   expect(turn === "Publish / Publish. Switch to Send a test / false", `turned over, the button is ${turn}`);
+  let stands = await iconStands(page, ".pane .head .split");
+  expect(stands === stood, `turned over to Publish, the icon stands ${stands}, and stood ${stood}`);
   turn = await turned();
   expect(turn === "Send a test / Send a test. Switch to Publish / false", `turned back, the button is ${turn}`);
   await flip.click();
@@ -462,6 +466,9 @@ try {
   say("In both themes the two halves of Publish wear the face of a plain button, never the white of a highlighted one beside a grey half");
   // Tim found the second half white beside a greyed Publish in the dark theme,
   // and the whole button white once stories came in, 14 December 2026.
+  // The pointer is still on the icon that turned the button over, whose
+  // face under it is another one.
+  await page.mouse.move(700, 300);
   for (const scheme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: scheme });
     const faces = await page.evaluate(() => {

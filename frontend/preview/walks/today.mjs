@@ -11,7 +11,7 @@
 // says what it expects and waits for the page to show it.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "../walk-browser.mjs";
+import { iconStands, launch } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -1990,7 +1990,7 @@ try {
   // Research or Draft put it.
   const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
 
-  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, one click on its icon turns it over to Polish, R then polishes that draft in its place, Yours with its switch to the Original, the marks stay as its words are read and go once it is typed into, the button stays on Polish, and Z brings the draft back, then the story's place");
+  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, one click on its icon, left of the word, turns it over to Polish and the icon stays under the pointer, R then polishes that draft in its place, Yours with its switch to the Original, the marks stay as its words are read and go once it is typed into, the button stays on Polish, and Z brings the draft back, then the story's place");
   expect((await drafts()) === "Draft" && (await draftIcon()) === asDraft, `with a draft picked the button says ${await drafts()}, its icon ${await draftIcon()}`);
   const draftBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   const draftsBefore = await cardsNow();
@@ -1998,7 +1998,10 @@ try {
     await page.locator(".pane .head .flip").click();
     await until((a) => document.querySelector(".pane .head .split > button")?.textContent.trim() === a, aim);
   };
+  const iconStood = await iconStands(page, ".pane .head .split");
   await pickAim("Polish");
+  const iconNow = await iconStands(page, ".pane .head .split");
+  expect(iconStood.startsWith("left ") && iconNow === iconStood, `turned over to Polish, the icon stands ${iconNow}, and stood ${iconStood}, want it left of the word and still`);
   const polishedBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
   await press("r");
   await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishedBefore);

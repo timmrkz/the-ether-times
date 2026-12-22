@@ -17,3 +17,13 @@ export function launch() {
   if (process.env.WALKBROWSER === "webkit") return webkit.launch({ executablePath });
   return chromium.launch({ executablePath, args: ["--disable-site-isolation-trials"] });
 }
+
+// Where the icon half of a split button stands: the side of the word it is
+// on, and its own two edges, which a click on it never moves, whatever the
+// words beside it, see Split.svelte.
+export function iconStands(page, split) {
+  return page.evaluate((s) => {
+    const [word, icon] = [`${s} > button:not(.flip)`, `${s} > .flip`].map((b) => document.querySelector(b).getBoundingClientRect());
+    return `${icon.left < word.left ? "left" : "right"} ${icon.left} ${icon.right}`;
+  }, split);
+}

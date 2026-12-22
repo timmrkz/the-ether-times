@@ -15,7 +15,7 @@
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
 //
 // It waits only on what the page shows, never on the clock.
-import { launch } from "../walk-browser.mjs";
+import { iconStands, launch } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -117,10 +117,12 @@ try {
   }, unlisted);
   await settled();
 
-  say("The icon beside Check says how a newer build comes. One click turns it over to the laptop at once, with no list, and builds here, and one more, while the build runs, ends it and looks on GitHub again, as Tim asked on 21 December 2026, issue 418");
+  say("The icon beside Check says how a newer build comes. It stands right of the word, at the end of the row, and never moves as the word changes. One click turns it over to the laptop at once, with no list, and builds here, and one more, while the build runs, ends it and looks on GitHub again, as Tim asked on 21 December 2026, issue 418");
   const way = page.locator("section .item .flip");
   const wayIs = (label) => until((l) => document.querySelector("section .item .flip")?.getAttribute("aria-label") === l, label);
   await wayIs("Update from GitHub. Switch to Build on this Mac");
+  const stood = await iconStands(page, "section .item .split");
+  expect(stood.startsWith("right "), `the icon beside Check stands ${stood}, want it on the right, the end that stays put`);
   await page.evaluate(() => window.__hold("SetUpdateMode"));
   await way.click();
   await wayIs("Build on this Mac. Switch to Update from GitHub");
@@ -128,6 +130,8 @@ try {
   expect((await page.locator('[role="option"]').count()) === 0, "the icon beside Check opened a list");
   await page.evaluate(() => window.__release("SetUpdateMode"));
   await until(() => document.querySelector("section .item .split > button")?.textContent.trim() === "Building");
+  const stands = await iconStands(page, "section .item .split");
+  expect(stands === stood, `beside Building the icon stands ${stands}, and beside Check it stood ${stood}`);
   await way.click();
   await wayIs("Update from GitHub. Switch to Build on this Mac");
   await standsAs("Up to date", "Check");
