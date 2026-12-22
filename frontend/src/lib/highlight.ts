@@ -28,9 +28,12 @@ export function highlighter<T extends { text: string }>(name: string, at: (text:
     }
   };
   return (el: HTMLElement, given: T) => {
+    // Most fields hold no mark before or after, and draw nothing.
     const mark = () => {
-      marks.set(el, rangesIn(el, (text) => at(text, given)));
-      draw();
+      const now = rangesIn(el, (text) => at(text, given));
+      const none = now.length === 0 && !marks.get(el)?.length;
+      marks.set(el, now);
+      if (!none) draw();
     };
     mark();
     el.addEventListener("input", mark);

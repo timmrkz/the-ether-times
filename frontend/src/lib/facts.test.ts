@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { found, readDrafts, repeated, wordsOf, type Field } from "./facts";
+import { found, readDraft, repeated, together, wordsOf, type Field } from "./facts";
 
 // Four drafts the app wrote on 21 December 2026, as they were.
 const PANOPTIC = [
@@ -29,13 +29,14 @@ type Draft = { headline: string; blurb: string };
 
 // The words repeated names in each draft with the draft of number picked,
 // counted from 0, picked.
-const grey = (drafts: Draft[], picked = 0) => repeated(readDrafts(drafts), picked).map((spans, i) => spans.map(([s, e]) => drafts[i].blurb.slice(s, e)));
+const read = (drafts: Draft[]) => together(drafts.map(readDraft));
+const grey = (drafts: Draft[], picked = 0) => repeated(read(drafts), picked).map((spans, i) => spans.map(([s, e]) => drafts[i].blurb.slice(s, e)));
 
 // The words found marks in each draft for words selected in one.
 function marks(drafts: Draft[], draft: number, words: string, field: Field = "blurb") {
   const start = drafts[draft][field].indexOf(words);
   if (start < 0) throw new Error(`draft ${draft} does not say "${words}"`);
-  return found(readDrafts(drafts), { draft, field, start, end: start + words.length }).map((at, i) => ({
+  return found(read(drafts), { draft, field, start, end: start + words.length }).map((at, i) => ({
     headline: at.headline.map(([s, e]) => drafts[i].headline.slice(s, e)),
     blurb: at.blurb.map(([s, e]) => drafts[i].blurb.slice(s, e)),
   }));
@@ -107,18 +108,17 @@ describe("found", () => {
     expect(marks(blurbs("Kraken delays GALA.", "It asked Kraken. GALA fell."), 0, "Kraken delays GALA")[1].blurb).toEqual(["Kraken", "GALA"]);
   });
 
-  it("marks nothing for small words, a space, or nothing selected", () => {
+  it("marks nothing for small words or a space", () => {
     const none = { headline: [], blurb: [] };
     expect(marks(PANOPTIC, 0, "was")).toEqual([none, none, none, none]);
     expect(marks(PANOPTIC, 0, " ")).toEqual([none, none, none, none]);
-    expect(found(readDrafts(PANOPTIC), null)).toEqual([none, none, none, none]);
   });
 
   // Every selection of up to four words of the drafts marks something
   // elsewhere when one of its words stands there, as Tim could not rely
   // on the first mockup.
   it("never stays silent when a word selected stands in another draft", () => {
-    const drafts = readDrafts(PANOPTIC);
+    const drafts = read(PANOPTIC);
     let tried = 0;
     PANOPTIC.forEach((d, draft) => {
       for (const field of ["headline", "blurb"] as const) {

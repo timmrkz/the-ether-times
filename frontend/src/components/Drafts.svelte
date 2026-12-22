@@ -3,7 +3,7 @@
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, without } from "../lib/brief";
   import { chosenIn, keepIn } from "../lib/chosen";
-  import { found, readDrafts, repeated, type Chosen, type Span } from "../lib/facts";
+  import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
   import { highlighter } from "../lib/highlight";
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
@@ -170,11 +170,14 @@
   // The drafts as they stand, the blurb typed into as its field holds it,
   // and what they say alike.
   let inField = $state<string | null>(null);
-  const drafts = $derived(readDrafts(cards.map((c) => ({ headline: c.headline, blurb: c.at === editing && inField !== null ? inField : c.blurb }))));
+  const read = $derived(cards.map(readDraft));
+  const drafts = $derived(together(cards.map((c, i) => (c.at === editing && inField !== null ? readDraft({ headline: c.headline, blurb: inField }) : read[i]))));
   const known = $derived(repeated(drafts, cards.findIndex((c) => c.at === typed)));
   let chosen = $state<Chosen | null>(null);
-  const alike = $derived(found(drafts, chosen));
-  const marked = (i: number) => !!alike[i] && alike[i].headline.length + alike[i].blurb.length > 0;
+  const alike = $derived(chosen && found(drafts, chosen));
+  const nowhere = { headline: [], blurb: [] };
+  const alikeIn = (i: number) => alike?.[i] ?? nowhere;
+  const marked = (i: number) => alikeIn(i).headline.length + alikeIn(i).blurb.length > 0;
   type Marks = { at: Span[]; text: string };
   const grey = highlighter("repeated", (_, given: Marks) => given.at, -1);
   const yellow = highlighter("found", (_, given: Marks) => given.at, 1);
@@ -190,10 +193,11 @@
     const draft = at ? [...root!.querySelectorAll(".card")].indexOf(at.el.closest(".card")!) : -1;
     chosen = at && draft >= 0 ? { draft, field: at.field, start: at.start, end: at.end } : null;
   }
-  // Cards that changed hold other words where the selection was.
+  // Cards that changed hold other words where the selection was. With
+  // none there is nothing to read, and reading it lays the page out.
   $effect(() => {
     void cards;
-    untrack(select);
+    untrack(() => chosen && select());
   });
   let pressed: { x: number; y: number } | null = null;
   function released() {
@@ -771,7 +775,7 @@
       onkeydown={(e) => pressedCard(e, c)}
       onfocusout={on ? left : undefined}
     >
-      {#if marked(i)}<Found at={alike[i]} />{/if}
+      {#if marked(i)}<Found at={alikeIn(i)} />{/if}
       <span class="top">
         <span class="name"><span class="dot" aria-hidden="true"></span>{names[i]}</span>
         <span class="end">
@@ -797,7 +801,7 @@
           use:tagged={inHeadline(c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.headline }}
           use:polished={{ was: was?.headline ?? null, text: c.headline }}
-          use:yellow={{ at: alike[i].headline, text: c.headline }}
+          use:yellow={{ at: alikeIn(i).headline, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
         ></span>
@@ -814,7 +818,7 @@
           use:tagged={inBlurb(c.blurb, c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
-          use:yellow={{ at: alike[i].blurb, text: c.blurb }}
+          use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
           class:grab={!!grip && shift}
           class:grabbing={held?.own && held.moved}
           oninput={changed}
@@ -877,7 +881,7 @@
           use:unstated={{ numbers: c.unstated, text: c.headline }}
           use:tagged={inHeadline(c.headline)}
           use:polished={{ was: was?.headline ?? null, text: c.headline }}
-          use:yellow={{ at: alike[i].headline, text: c.headline }}>{c.headline}</span
+          use:yellow={{ at: alikeIn(i).headline, text: c.headline }}>{c.headline}</span
         >
         <span
           class="blurb selectable"
@@ -885,7 +889,7 @@
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:tagged={inBlurb(c.blurb, c.headline)}
           use:grey={{ at: known[i], text: c.blurb }}
-          use:yellow={{ at: alike[i].blurb, text: c.blurb }}
+          use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
           >{#each sentences(c.blurb) as words, k (k)}{@const said = words.trimEnd()}<span
               class="sentence"
               class:held={held?.moved && held.from === c.at && held.words === words}

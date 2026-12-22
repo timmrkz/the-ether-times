@@ -25,7 +25,7 @@ type Sentence = { start: number; end: number; words: Word[] };
 
 // A draft's words, read once. saying is what each sentence of its blurb
 // holds, counted from the blurb's start.
-type Read = { headline: Word[]; blurb: Word[]; text: string; saying: Sentence[] };
+export type Read = { headline: Word[]; blurb: Word[]; text: string; saying: Sentence[] };
 
 // The drafts of a story, read together, since how much a word says
 // depends on how many of their sentences hold it.
@@ -96,13 +96,15 @@ export function wordsOf(text: string): Word[] {
   return out;
 }
 
-// readDrafts reads the drafts of a story as they stand.
-export function readDrafts(drafts: readonly { headline: string; blurb: string }[]): Drafts {
-  const read = drafts.map(({ headline, blurb }) => {
-    const words = wordsOf(blurb);
-    const saying = spans(blurb).map((s) => ({ start: s.start, end: s.end, words: words.filter((w) => w.start >= s.start && w.start < s.end) }));
-    return { headline: wordsOf(headline), blurb: words, text: blurb, saying };
-  });
+// readDraft reads one draft, so a key typed into it reads no other again.
+export function readDraft({ headline, blurb }: { headline: string; blurb: string }): Read {
+  const words = wordsOf(blurb);
+  const saying = spans(blurb).map((s) => ({ start: s.start, end: s.end, words: words.filter((w) => w.start >= s.start && w.start < s.end) }));
+  return { headline: wordsOf(headline), blurb: words, text: blurb, saying };
+}
+
+// together weighs the words of a story's drafts against each other.
+export function together(read: Read[]): Drafts {
   const all = read.flatMap((r) => r.saying);
   const held = new Map<string, number>();
   for (const s of all) for (const k of new Set(s.words.map((w) => w.k))) held.set(k, (held.get(k) ?? 0) + 1);
@@ -156,9 +158,9 @@ export function repeated({ read, weight }: Drafts, picked: number): Span[][] {
 // never finds less, and half a word counts as the whole. A word a third
 // of the sentences hold, like the story's own name, is marked only
 // beside a rarer one of the selection, while it has one that is found.
-export function found({ read, weight, common }: Drafts, chosen: Chosen | null): Record<Field, Span[]>[] {
+export function found({ read, weight, common }: Drafts, chosen: Chosen): Record<Field, Span[]>[] {
   const none = read.map(() => ({ headline: [], blurb: [] }));
-  if (!chosen || !read[chosen.draft]) return none;
+  if (!read[chosen.draft]) return none;
   const words = read[chosen.draft][chosen.field].filter((w) => w.end > chosen.start && w.start < chosen.end);
   if (words.length === 0) return none;
   const others = new Set(read.flatMap((r, i) => (i === chosen.draft ? [] : [...r.headline, ...r.blurb])).map((w) => w.k));
