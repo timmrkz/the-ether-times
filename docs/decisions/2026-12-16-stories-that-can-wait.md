@@ -204,3 +204,10 @@ What follows:
   goes to Queued by `auto_queue`, not counted among the five that can wait, since left in
   Rejected it is not put before the user. Taking it into the brief past
   the least was turned down: the user chose that number.
+- Today asks for this order at every act, and reading the words of a hack
+  for its chain each time was about a third of drawing the brief of 22
+  December 2026. So `stories.Hacks` remembers the answer with the print
+  of the words it was read from, and reads a story again only when an
+  item or what research found has changed. A mark on the story itself
+  was turned down: every place that changes a story's items or research
+  would have to keep it right.

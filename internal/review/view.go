@@ -221,7 +221,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	for _, s := range listed(&b, GroupQueued) {
 		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
-	for _, s := range listed(&b, GroupLeftOut) {
+	for _, s := range leftOut(&b, &r.hacks) {
 		t.LeftOut = append(t.LeftOut, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	return t, nil
@@ -253,45 +253,10 @@ func (r *Review) Today(brief string) (Today, error) {
 // They are the brief's own stories, not copies: a story is large, and
 // this is asked at every act.
 func listed(b *store.Brief, g string) []*store.Story {
-	var out []*store.Story
-	for i := range b.Stories {
-		s := &b.Stories[i]
-		if Group(*s) != g || (g == GroupLeftOut && s.Unlisted) {
-			continue
-		}
-		out = append(out, s)
-	}
 	if g == GroupLeftOut {
-		items := make(map[string]store.Item, len(b.Items))
-		for _, it := range b.Items {
-			items[it.ID] = it
-		}
-		moved := make(map[string]int, len(b.Hand[g]))
-		for i, id := range b.Hand[g] {
-			moved[id] = i + 1
-		}
-		// at is the place of a story Tim moved there, from 1, and the
-		// rest follow them. Each is worked out once.
-		type placed struct {
-			*store.Story
-			at, code int
-		}
-		order := make([]placed, len(out))
-		for i, s := range out {
-			order[i] = placed{s, cmp.Or(moved[s.ID], len(moved)+1), boolInt(stories.Code(*s, items))}
-		}
-		better := stories.Better(items)
-		slices.SortStableFunc(order, func(a, b placed) int {
-			if c := cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(a.code, b.code), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
-				return c
-			}
-			return better(a.Story, b.Story)
-		})
-		for i, p := range order {
-			out[i] = p.Story
-		}
-		return out
+		return leftOut(b, new(stories.Hacks))
 	}
+	out := inGroup(b, g)
 	slices.SortStableFunc(out, func(a, b *store.Story) int {
 		return cmp.Compare(b.Score, a.Score)
 	})
@@ -309,6 +274,51 @@ func listed(b *store.Brief, g string) []*store.Story {
 		return fresh
 	}
 	slices.SortStableFunc(out, func(a, b *store.Story) int { return cmp.Compare(at(a), at(b)) })
+	return out
+}
+
+// inGroup is the stories of b whose list is g, in the order b holds them.
+func inGroup(b *store.Brief, g string) []*store.Story {
+	var out []*store.Story
+	for i := range b.Stories {
+		if s := &b.Stories[i]; Group(*s) == g {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// leftOut is Rejected of listed, with what hacks remembers.
+func leftOut(b *store.Brief, hacks *stories.Hacks) []*store.Story {
+	out := slices.DeleteFunc(inGroup(b, GroupLeftOut), func(s *store.Story) bool { return s.Unlisted })
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	moved := make(map[string]int, len(b.Hand[GroupLeftOut]))
+	for i, id := range b.Hand[GroupLeftOut] {
+		moved[id] = i + 1
+	}
+	// at is the place of a story Tim moved there, from 1, and the
+	// rest follow them. Each is worked out once.
+	type placed struct {
+		*store.Story
+		at, code int
+	}
+	order := make([]placed, len(out))
+	for i, s := range out {
+		order[i] = placed{s, cmp.Or(moved[s.ID], len(moved)+1), boolInt(stories.Code(*s, items))}
+	}
+	better := hacks.Better(items)
+	slices.SortStableFunc(order, func(a, b placed) int {
+		if c := cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(a.code, b.code), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
+			return c
+		}
+		return better(a.Story, b.Story)
+	})
+	for i, p := range order {
+		out[i] = p.Story
+	}
 	return out
 }
 

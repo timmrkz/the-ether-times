@@ -58,6 +58,9 @@ type Review struct {
 	// wording now being typed into it, by brief/story, logged with the
 	// wording once it is done, see Edit.
 	typing map[string]mark
+	// hacks remembers which stories of Rejected are hacks put forward, so
+	// Today, drawn at every act, does not read their words each time.
+	hacks stories.Hacks
 }
 
 // book is the acts of one brief done, oldest first, and undone, the
