@@ -605,6 +605,89 @@ func TestANewerCommitThatDoesNotBuildIsSaidBesideTheReadyOne(t *testing.T) {
 	}
 }
 
+// A look that could not reach GitHub says so only until one that did: the
+// build made here waits with nothing beside it again, and a commit that
+// did not build is what the line says, as before the look. "Could not
+// reach GitHub" stood there for good, issue 471.
+func TestGitHubAnsweringAgainPutsTheLineBack(t *testing.T) {
+	broken := "2222222" + pushed[7:]
+	for name, c := range map[string]struct {
+		ready, fails   bool
+		phase, problem string
+	}{
+		"a build ready":                             {ready: true, phase: "ready"},
+		"a commit that did not build":               {fails: true, phase: "failed", problem: "2222222 did not build. Retry builds it again."},
+		"a build ready and a newer one that failed": {ready: true, fails: true, phase: "ready", problem: "2222222 did not build. Check builds it again."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+			f := &fakeBuilder{}
+			u := buildingAs(t, cs, f, "main")
+			github := func(newest string, fail error) {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				f.newest, f.fail = newest, fail
+			}
+			newest, builds := pushed, 0
+			if c.ready {
+				github(pushed, nil)
+				u.check()
+				builds++
+			}
+			if c.fails {
+				newest = broken
+				github(broken, errors.New("make: *** [app] Error 2"))
+				u.check()
+				builds++
+			}
+			said := u.State()
+			if said.Phase != c.phase || said.Problem != c.problem {
+				t.Fatalf("before the look that failed: %+v", said)
+			}
+			github("", nil)
+			u.check()
+			if s := u.State(); s.Phase != c.phase || !strings.HasPrefix(s.Problem, "Could not reach GitHub") {
+				t.Fatalf("with GitHub out of reach: %+v", s)
+			}
+			github(newest, errors.New("nothing is built again"))
+			u.check()
+			if s := u.State(); s.Phase != said.Phase || s.Problem != said.Problem || s.Detail != said.Detail {
+				t.Errorf("GitHub answering again says %q %q %q, want %q %q %q", s.Phase, s.Problem, s.Detail, said.Phase, said.Problem, said.Detail)
+			}
+			if got := f.builds(); len(got) != builds {
+				t.Errorf("built %v, want no build again", got)
+			}
+		})
+	}
+}
+
+// A newer commit found while a build is ready takes the line's words away
+// as its own build starts: they were of the look or the commit before.
+func TestANewerCommitBuildingBesideAReadyOneSaysNothingOfTheLast(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"})
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "main")
+	c.check()
+	f.mu.Lock()
+	f.newest = ""
+	f.mu.Unlock()
+	c.check()
+	f.mu.Lock()
+	f.newest = "2222222" + pushed[7:]
+	f.hold, f.started = make(chan struct{}), make(chan string)
+	f.mu.Unlock()
+	done := make(chan struct{})
+	go func() { defer close(done); c.check() }()
+	<-f.started
+	if s := c.State(); s.Phase != "ready" || s.Problem != "" {
+		t.Errorf("while the newer commit is built: %+v", s)
+	}
+	close(f.hold)
+	<-done
+}
+
 // Whether a pull request is this repository's own never changes, so one
 // found to be is built while GitHub's API cannot be asked, and the build
 // here is all there is. One never found to be is not. The channel list

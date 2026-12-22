@@ -203,9 +203,10 @@ type updating struct {
 	// builder makes a build on this Mac, in the mode build, nil where
 	// there is none. builtFailed is the commit whose build here last
 	// failed, which is not built again by itself, only by Check or a
-	// pick, so a broken commit does not take the processor every minute.
+	// pick, so a broken commit does not take the processor every minute,
+	// and why it failed, for a look to say it again, see notBuilt.
 	builder     localBuilder
-	builtFailed string
+	builtFailed struct{ commit, why string }
 	// passedHere is set once GitHub had a build of this build's own
 	// channel that may take the place of the one made here, see
 	// newerThanHere.
