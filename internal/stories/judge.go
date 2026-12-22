@@ -202,6 +202,39 @@ func Elsewhere(chain string, s store.Story, items map[string]store.Item) bool {
 	return false
 }
 
+// ethereumWords are the names of Ethereum, its test networks and its
+// largest layer 2s, as notChains lists them. Those that are everyday
+// words too, like base and scroll, count only written as names.
+var ethereumWords = regexp.MustCompile(`(?i:\b(?:ethereum|ether|sepolia|holesky|hoodi|arbitrum|op mainnet|zksync|starknet|linea|taiko|unichain)\b)|\b(?:ETH|Base|Optimism|Scroll|L2s?|[Ll]ayer 2s?|EIP-\d+)\b`)
+
+// Unlisted says a story the judge took out, see Elsewhere, is not shown
+// on Today at all: no item names Ethereum in its title, and all their
+// texts together name it once at most. The judge is sometimes wrong. Of
+// the 227 stories it took out from 16 to 21 December 2026, those that
+// were Ethereum's after all, a token minted through a bridge on
+// Ethereum or an options protocol losing 68 ETH, name it in the title
+// or again and again. One mention alone is mostly a list of chains.
+func Unlisted(s store.Story, items map[string]store.Item) bool {
+	said := 0
+	for _, id := range s.Items {
+		it, ok := items[id]
+		if !ok {
+			continue
+		}
+		if ethereumWords.MatchString(it.Title) {
+			return false
+		}
+		said += len(ethereumWords.FindAllStringIndex(it.Text, 2))
+		for _, l := range it.Linked {
+			said += len(ethereumWords.FindAllStringIndex(l.Title, 2)) + len(ethereumWords.FindAllStringIndex(l.Text, 2))
+		}
+		if said > 1 {
+			return false
+		}
+	}
+	return true
+}
+
 // otherChain is the word that names chain, when the model's answer
 // names a chain other than Ethereum, see notChains, and nil when it
 // names none. A name with no letter, "-" or ".", names none: it would

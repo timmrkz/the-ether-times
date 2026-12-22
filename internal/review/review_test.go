@@ -655,12 +655,33 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 	})
 }
 
+// A story about another chain that Today does not show stays once Tim
+// acted on it, as one he took in and rejected, and the others do not
+// come with it.
+func TestAStoryOfAnotherChainShowsOnlyOnceTimActedOnIt(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t,
+		store.Story{ID: "aptos", Elsewhere: true, Unlisted: true},
+		store.Story{ID: "bitcoin", Elsewhere: true, Unlisted: true},
+		store.Story{ID: "rejected", Elsewhere: true, Unlisted: true, State: store.StateReject},
+		store.Story{ID: "noted", Elsewhere: true, Unlisted: true, Note: "Not ours"},
+		store.Story{ID: "in", Elsewhere: true, Unlisted: true, State: store.StateBrief})
+	td := today(t, r, brief)
+	if got := ids(td.LeftOut); !slices.Equal(got, []string{"rejected", "noted"}) {
+		t.Errorf("Rejected lists %v, want only what Tim acted on", got)
+	}
+	if got := ids(td.InBrief); !slices.Equal(got, []string{"in"}) {
+		t.Errorf("the brief holds %v, want what Tim took in", got)
+	}
+}
+
 // Rejected is in score order, from the best to the worst, as Tim asked
 // on 14 December 2026: the judge's score, then the story of more items,
 // then the news of a recent brief told again, whatever its score, then
 // the stories of changes to code alone, unjudged, as he chose on
-// 17 December, then a story not about Ethereum, and last a story set
-// aside as not about crypto at all, as he asked on 16 December. A story
+// 17 December, then a story not about Ethereum whose items name it, and
+// last a story set aside as not about crypto at all, as he asked on 16
+// December. One whose items hardly name Ethereum is not there. A story
 // Tim rejects goes on top, whatever its score, as he asked on 17
 // December, and Z takes it back into the brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {
@@ -670,6 +691,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 		store.Story{ID: "low", Score: 2},
 		store.Story{ID: "aside", Aside: true},
 		store.Story{ID: "chain", Score: 5, Elsewhere: true},
+		store.Story{ID: "aptos", Score: 5, Elsewhere: true, Unlisted: true},
 		store.Story{ID: "pr"},
 		store.Story{ID: "prs"},
 		store.Story{ID: "gala", Score: 5, Again: &store.Again{Brief: "2026-12-09", Story: "bridge"}},

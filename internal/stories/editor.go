@@ -111,10 +111,11 @@ type Result struct {
 	// rather than judged, see byNumbers.
 	Numbered int `json:"numbered"`
 	// Elsewhere is how many stories this run's judge found are not about
-	// Ethereum, Aside how many items grouping set aside as not about
+	// Ethereum, Unlisted how many of them Today does not show, Aside how many items grouping set aside as not about
 	// crypto, see aside.go, and Joins the stories grouping joined to
 	// another, for the log.
 	Elsewhere int      `json:"elsewhere"`
+	Unlisted  int      `json:"unlisted"`
 	Aside     int      `json:"aside"`
 	Joins     []Joined `json:"joins,omitempty"`
 	// Again is the stories in the brief that tell the news of a recent
@@ -509,12 +510,13 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			return err
 		default:
 			out := Elsewhere(j.Chain, s, items)
+			unlisted := out && Unlisted(s, items)
 			fp := Judged(s, set.brief)
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
 						st.Section, st.Score = j.Section, j.Score
-						st.Elsewhere = out
+						st.Elsewhere, st.Unlisted = out, unlisted
 						st.Judged = fp
 						// Judged, it is a story like any other: grouped,
 						// in Rejected by its score, weak only by it.
@@ -528,6 +530,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			}
 			if out {
 				r.Elsewhere++
+			}
+			if unlisted {
+				r.Unlisted++
 			}
 			r.Judged++
 		}

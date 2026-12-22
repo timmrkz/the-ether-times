@@ -485,7 +485,8 @@ func elsewhere() string {
 }
 
 // A story the judge finds is not about Ethereum is not proposed and
-// waits at the foot of Rejected, however high its score, as Tim asked on 13 December 2026 of a protocol on Solana. The
+// is not shown on Today, however high its score, as Tim asked on 13 and
+// 21 December 2026 of a protocol on Solana. The
 // run says how many it found, and a story judged again as Ethereum's
 // comes back.
 func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
@@ -509,8 +510,8 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Judged != 2 || r.Elsewhere != 1 {
-		t.Errorf("judged %d, elsewhere %d, want 2 and 1", r.Judged, r.Elsewhere)
+	if r.Judged != 2 || r.Elsewhere != 1 || r.Unlisted != 1 {
+		t.Errorf("judged %d, elsewhere %d, unlisted %d, want 2, 1 and 1", r.Judged, r.Elsewhere, r.Unlisted)
 	}
 	b, _ := st.Brief(id)
 	solana := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.Headline == "Lender opens on Solana" })
@@ -518,10 +519,10 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 	if solana < 0 || fork < 0 {
 		t.Fatalf("stories %+v", b.Stories)
 	}
-	if s := b.Stories[solana]; !s.Elsewhere || Proposed(s) {
-		t.Errorf("the story on Solana: elsewhere %v, proposed %v", s.Elsewhere, Proposed(s))
+	if s := b.Stories[solana]; !s.Elsewhere || !s.Unlisted || Proposed(s) {
+		t.Errorf("the story on Solana: elsewhere %v, unlisted %v, proposed %v", s.Elsewhere, s.Unlisted, Proposed(s))
 	}
-	if s := b.Stories[fork]; s.Elsewhere || !Proposed(s) {
+	if s := b.Stories[fork]; s.Elsewhere || s.Unlisted || !Proposed(s) {
 		t.Errorf("the fork: elsewhere %v, want it proposed", s.Elsewhere)
 	}
 
@@ -538,8 +539,8 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = st.Brief(id)
-	if s := b.Stories[solana]; s.Elsewhere || len(s.Items) != 2 || !Proposed(s) {
-		t.Errorf("judged again as Ethereum's: elsewhere %v, items %v", s.Elsewhere, s.Items)
+	if s := b.Stories[solana]; s.Elsewhere || s.Unlisted || len(s.Items) != 2 || !Proposed(s) {
+		t.Errorf("judged again as Ethereum's: elsewhere %v, unlisted %v, items %v", s.Elsewhere, s.Unlisted, s.Items)
 	}
 }
 
@@ -577,6 +578,41 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 	} {
 		if got := Elsewhere(c.chain, store.Story{Items: c.items}, items); got != c.out {
 			t.Errorf("chain %q of %v: out %v, want %v", c.chain, c.items, got, c.out)
+		}
+	}
+}
+
+// Of the stories the judge took out, Today still shows one that names
+// Ethereum in a title or more than once in its texts, since the judge
+// is wrong about some of them. A mention in passing shows none, and
+// neither does an everyday word a layer 2 is called by.
+func TestAStoryThatNamesEthereumIsStillListed(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{
+		"title":    item("title", "https://a.example/1", "3 billion DOGE minted on Ethereum", ""),
+		"l2":       item("l2", "https://a.example/2", "Neon moves to Base", ""),
+		"twice":    item("twice", "https://a.example/3", "Panoptic pool drained", "The pool lost 68 ETH. The team paused its contracts on Unichain."),
+		"passing":  item("passing", "https://a.example/4", "Monad unlocks 170 million MON", "Aptos, Solana and Ethereum saw none this week."),
+		"aptos":    item("aptos", "https://a.example/5", "Aptos founder on Solana", "Scroll down for the base case, with optimism."),
+		"passing2": item("passing2", "https://a.example/6", "", "More on Monad, not on Ethereum."),
+		"linked": {ID: "linked", URL: "https://a.example/7", Text: "Big day", Linked: []store.Linked{
+			{URL: "https://d.example", Title: "Bridge on Arbitrum", Text: "Funds left the layer 2 at noon", Followed: true}}},
+	}
+	for _, c := range []struct {
+		items    []string
+		unlisted bool
+	}{
+		{[]string{"title"}, false},
+		{[]string{"l2"}, false},
+		{[]string{"twice"}, false},
+		{[]string{"linked"}, false},
+		{[]string{"passing"}, true},
+		{[]string{"aptos"}, true},
+		{[]string{"passing", "passing2"}, false},
+		{[]string{"aptos", "missing"}, true},
+	} {
+		if got := Unlisted(store.Story{Items: c.items}, items); got != c.unlisted {
+			t.Errorf("%v: unlisted %v, want %v", c.items, got, c.unlisted)
 		}
 	}
 }

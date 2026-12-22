@@ -206,3 +206,26 @@ apart. The run's log said why, in numbers.
   the pairs the list named, those the second question kept apart and
   those kept because the user acted on both, so the next report says
   which.
+
+## Later, 22 December 2026
+
+The user read stories about Bitcoin, Aptos and Solana at the foot of
+Rejected and wrote that they should not even be there. The briefs of 16
+to 21 December held 227 of them. Showing none was not safe, because the
+judge is wrong about some: a token minted on Ethereum through a bridge
+of its own chain, an options protocol that lost 68 ETH.
+
+- `stories.Unlisted` reads the story's items once more as the judge's
+  answer is kept. A story that names Ethereum in a title, or more than
+  once in its texts, stays at the foot of Rejected. Every other is
+  written `unlisted` and Today does not show it.
+- It says nothing of what the user did. `listed` in `internal/review`
+  shows a story he acted on wherever it belongs.
+- Nothing is thrown away. The story stays in the brief's file, and the
+  run's log line counts them, `unlisted` beside `elsewhere`.
+- Sources needed nothing new. A source whose last stories were mostly
+  about other chains or scored lowest already becomes a wire, with the
+  numbers said in its row, see `Data.Age` in `internal/store/life.go`.
+
+It was wrong if the user misses Ethereum news that a report then shows
+as `unlisted`. The words are `ethereumWords` in `judge.go`.
