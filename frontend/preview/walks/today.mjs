@@ -1508,6 +1508,28 @@ try {
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  // Typed where the second line starts, the list lies under that line,
+  // never over the words typed, as Tim found on 22 December 2026.
+  await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    const r = document.createRange();
+    const top = (i) => (r.setStart(t, i), r.setEnd(t, i + 1), [...r.getClientRects()].findLast((b) => b.width > 0)?.top);
+    let at = 0;
+    while (at < t.length && (top(at) ?? top(0)) <= top(0) + 4) at++;
+    if (at === t.length) throw new Error("the blurb has one line");
+    getSelection().collapse(t, at);
+  });
+  await page.keyboard.type("@");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  const clear = await page.evaluate(() => {
+    const s = getSelection();
+    const r = document.createRange();
+    r.setStart(s.focusNode, s.focusOffset - 1);
+    r.setEnd(s.focusNode, s.focusOffset);
+    return document.querySelector(".pane .card.on .pop").getBoundingClientRect().top - [...r.getClientRects()].at(-1).bottom;
+  });
+  expect(clear > 0 && clear < 8, `the list lies ${clear} px under the words typed`);
+  await page.keyboard.press("Backspace");
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" @");
   await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
