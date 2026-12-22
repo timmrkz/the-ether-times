@@ -15,8 +15,9 @@ const threadHeadlines = 3
 // story in the brief's order, its headline on a line of its own and its
 // blurb under it. No links, no bold and no names of sources, as the
 // user chose on 17 December 2026. The first post names fewer headlines
-// when fits, the network's own measure, says it is too long with three,
-// so where the newsletter is always stays in it. nil fits any post. A
+// when fits, the network's own measure, says it takes no post with three,
+// too long or with a cashtag too many on X, so where the newsletter is
+// always stays in it. nil fits any post. A
 // brief with no stories has no thread.
 // A story that tags somebody tags them as network knows them, PaidX or
 // store.NetworkFarcaster, @ and their handle there, or names them where

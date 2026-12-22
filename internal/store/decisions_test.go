@@ -38,7 +38,7 @@ func yearOfLog(tb testing.TB, files afero.Fs, n int) {
 // takes back is found and an undo appended.
 func BenchmarkAnUndoOnAYearOfLog(b *testing.B) {
 	files := afero.NewMemMapFs()
-	s, err := Open(files, "/app", nil)
+	s, err := Open(files, "/app", stopped)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func BenchmarkAnUndoOnAYearOfLog(b *testing.B) {
 // Collect and Undo on Sources, on a log of a year.
 func BenchmarkAllOfAYearOfLog(b *testing.B) {
 	files := afero.NewMemMapFs()
-	s, err := Open(files, "/app", nil)
+	s, err := Open(files, "/app", stopped)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func (r *reads) Open(name string) (afero.File, error) {
 // disk has them, those appended since it was read and the undo too.
 func TestTheLogIsReadOnce(t *testing.T) {
 	files := &reads{Fs: afero.NewMemMapFs()}
-	s, err := Open(files, "/app", nil)
+	s, err := Open(files, "/app", stopped)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func (syncFails) Sync() error { return errors.New("the drive did not answer") }
 // from the raw fields its caller gave.
 func TestTheLogHeldFollowsAFailedFlush(t *testing.T) {
 	files := &unflushed{Fs: afero.NewMemMapFs()}
-	s, err := Open(files, "/app", nil)
+	s, err := Open(files, "/app", stopped)
 	if err != nil {
 		t.Fatal(err)
 	}

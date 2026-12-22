@@ -1104,6 +1104,12 @@ mark {
   color: var(--err);
 }
 
+/* What a polish changed on its card, in the blue a sentence is washed in
+   where it landed, see lib/polished.ts. */
+::highlight(polished) {
+  background-color: var(--hold-wash);
+}
+
 /* What explains an area waits until the pointer is on that area. The area
    is .asks, the mark in it is .ask, and .corner puts the mark in its top
    right corner. One mark explains one thing, where that thing is. */

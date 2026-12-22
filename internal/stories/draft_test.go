@@ -463,25 +463,28 @@ func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {
 }
 
 // The drafting reads Tim's own blurbs: what he wrote by hand and what
-// went out, never a draft of a brief that did not go out.
+// went out, never a draft of a brief that did not go out, nor a polish,
+// which is the model's writing, until it went out.
 func TestBlurbsAreTimsOwn(t *testing.T) {
 	t.Parallel()
 	mine := store.Draft{Headline: "Typed", Blurb: "Written by hand."}
 	open := store.Brief{Order: []string{"a", "b"}, Stories: []store.Story{
 		{ID: "a", HandEdit: &mine, Mine: true},
 		{ID: "b", Drafts: []store.Draft{{Headline: "Only drafted", Blurb: "Never went out."}}},
+		{ID: "e", HandEdit: &store.Draft{Headline: "Polish alone", Blurb: "Not his.", From: store.Words{Headline: "Draft"}}, Mine: true},
 	}}
-	out := store.Brief{Step: store.StepSent, Order: []string{"c"}, Stories: []store.Story{
+	out := store.Brief{Step: store.StepSent, Order: []string{"c", "f"}, Stories: []store.Story{
 		{ID: "c", Drafts: []store.Draft{{Headline: "Went out", Blurb: "Published."}}},
 		{ID: "d", Drafts: []store.Draft{{Headline: "Left out", Blurb: "Not in it."}}},
+		{ID: "f", HandEdit: &store.Draft{Headline: "Polish out", Blurb: "Published too.", From: store.Words{Headline: "Draft"}}, Mine: true},
 	}}
 	got := Blurbs([]store.Brief{open, out})
-	for _, want := range []string{"Typed: Written by hand.", "Went out: Published."} {
+	for _, want := range []string{"Typed: Written by hand.", "Went out: Published.", "Polish out: Published too."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
 	}
-	for _, not := range []string{"Only drafted", "Left out"} {
+	for _, not := range []string{"Only drafted", "Left out", "Polish alone"} {
 		if strings.Contains(got, not) {
 			t.Errorf("%q is no blurb of Tim's:\n%s", not, got)
 		}
@@ -1062,5 +1065,23 @@ func TestARedraftCarriesEveryCardTypedInto(t *testing.T) {
 	}
 	if want := "One kept, New, Three kept marked, Newer"; strings.Join(got, ", ") != want {
 		t.Errorf("drafts %s, want %s", strings.Join(got, ", "), want)
+	}
+}
+
+// New drafts are never told to write as a polish does, as if Tim had
+// written it: it is kept, and the model's own writing.
+func TestAPolishIsNoWayToWriteForNewDrafts(t *testing.T) {
+	t.Parallel()
+	polish := store.Draft{Headline: "Polished", Blurb: "As one.", From: store.Words{Headline: "Draft"}}
+	ask := func(s store.Story) string {
+		return DraftAsk(s, "", "", "", Angles[:1], 40, time.Time{}, nil, nil, "shorter", nil).User
+	}
+	alone := ask(store.Story{Mine: true, HandEdit: &polish})
+	if !strings.Contains(alone, "Polished for Tim: Polished: As one.") || strings.Contains(alone, "Tim's own") || strings.Contains(alone, "the way he wrote his") {
+		t.Errorf("a polish alone is asked as his writing:\n%s", alone)
+	}
+	both := ask(store.Story{Mine: true, HandEdit: &polish, Edits: []store.Edit{{Of: 1, Draft: store.Draft{Headline: "Typed", Blurb: "His."}}}})
+	if !strings.Contains(both, "Polished for Tim: Polished") || !strings.Contains(both, "Tim's own: Typed: His.") || !strings.Contains(both, "the way he wrote his") {
+		t.Errorf("a polish beside his own words:\n%s", both)
 	}
 }

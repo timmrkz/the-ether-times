@@ -290,11 +290,9 @@ type Store struct {
 }
 
 // Open reads the app's folder dir on files, or starts a new one there.
-// now is the clock, nil for the real one.
+// now is the clock the app's days go by, time.Now in the app. A test hands
+// in one of its own, since the rules of a brief's day read it.
 func Open(files afero.Fs, dir string, now func() time.Time) (*Store, error) {
-	if now == nil {
-		now = time.Now
-	}
 	if err := files.MkdirAll(filepath.Join(dir, BriefsDir), 0o700); err != nil {
 		return nil, err
 	}

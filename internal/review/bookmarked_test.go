@@ -30,7 +30,7 @@ func bookmark(t *testing.T, r *Review, brief string, ids ...string) {
 }
 
 // Every story with a post Tim bookmarked is taken into the brief, on
-// top and over the app's own picks: one the judge scored lowest, one set
+// top of those not done and over the app's own picks: one the judge scored lowest, one set
 // aside, one about another chain, one in Queued and one he rejected
 // before, since the bookmark is the newer word. One in the brief stays
 // where it is. Each bookmark counts once: a story he takes back with Z,
@@ -83,5 +83,32 @@ func TestAStoryWithABookmarkedPostIsTakenIntoTheBrief(t *testing.T) {
 		if g := groupOf(t, r, brief, id); g != GroupLeftOut {
 			t.Errorf("%s is in %s, want Rejected", id, g)
 		}
+	}
+}
+
+// What Tim bookmarked goes under the stories done, a bookmarked one done
+// itself among them, and the app's own picks go under it.
+func TestABookmarkedStoryGoesUnderTheDone(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "open", Score: 4}, store.Story{ID: "done", Score: 4}, store.Story{ID: "one", Score: 1},
+		store.Story{ID: "checked", Score: 4}, store.Story{ID: "two", Score: 1}, store.Story{ID: "best", Score: 5})
+	for _, do := range []func() error{
+		func() error { return r.TakeIn(brief, "open") },
+		func() error { return r.TakeIn(brief, "done") },
+		func() error { return r.Accept(brief, "done") },
+		func() error { return r.Queue(brief, "checked") },
+		func() error { return r.Accept(brief, "checked") },
+	} {
+		if err := do(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bookmark(t, r, brief, "one", "checked", "two")
+	least(t, r, 6)
+	if _, err := r.AutoQueue(brief, 7); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ids(today(t, r, brief).InBrief), []string{"done", "checked", "one", "two", "best", "open"}; !slices.Equal(got, want) {
+		t.Errorf("Brief holds %v, want %v", got, want)
 	}
 }

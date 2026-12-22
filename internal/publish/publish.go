@@ -235,6 +235,16 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	if err != nil {
 		return b, err
 	}
+	// The threads as they are now, so what is posted once the email went
+	// out is what Tim saw when he pressed Publish, and before the service
+	// is asked for anything, since a post a network does not take stops
+	// the send. A send asked for again keeps the threads of the first ask.
+	var threads []store.Thread
+	if !b.Out() && b.Step != store.StepSending {
+		if threads, err = p.threadsOf(out); err != nil {
+			return b, err
+		}
+	}
 	switch b.Step {
 	case store.StepScheduled, store.StepSent:
 		return b, ErrOut
@@ -282,13 +292,6 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	// reading time too.
 	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Tags: out.Tagged()}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
-	// The threads too, as they are now, so what is posted once the email
-	// went out is what Tim saw when he pressed Publish. A send asked for
-	// again keeps the threads of the first ask.
-	var threads []store.Thread
-	if b.Step != store.StepSending {
-		threads = p.threadsOf(out)
-	}
 	if err := p.step(id, func(b *store.Brief) {
 		if b.Step != store.StepSending {
 			b.Threads = threads

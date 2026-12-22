@@ -27,7 +27,7 @@ import (
 func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	// A brief that went out before told of the rollup's fees already.
-	sent, err := s.store.data.NewBrief(time.Now().Add(-72*time.Hour), time.Now().Add(-96*time.Hour))
+	sent, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -915,7 +915,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 		ago   time.Duration
 		title string
 	}{{96 * time.Hour, "Quicknode takes Google's customers, old words"}, {48 * time.Hour, "Quicknode takes Google's customers"}} {
-		b, err := s.store.data.NewBrief(time.Now().Add(-c.ago), time.Now().Add(-c.ago-24*time.Hour))
+		b, err := s.store.data.NewBrief(testNow.Add(-c.ago), testNow.Add(-c.ago-24*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1478,7 +1478,7 @@ func TestTurnHandsOnOnlyWithinARoomThatShrank(t *testing.T) {
 // earlier story again, about 50 texts.
 func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 	s, idle, _ := todayWith(t)
-	sent, err := s.store.data.NewBrief(time.Now().Add(-72*time.Hour), time.Now().Add(-96*time.Hour))
+	sent, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

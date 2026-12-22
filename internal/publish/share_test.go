@@ -13,8 +13,9 @@ import (
 )
 
 // network stands in for X: it keeps every post it took, refuses a post
-// that says what one before said, and loses the answer of a post named
-// in lose, as a dropped connection loses it. A post named in fail is
+// that says what one before said, finds a reply by the post it answers,
+// whatever its words, as X's look up does, and loses the answer of a post
+// named in lose, as a dropped connection loses it. A post named in fail is
 // refused outright. A post is 280 letters, 2000 long, and with
 // shortOnly a post over 280 is refused as too long, counted in tooLong.
 type network struct {
@@ -25,7 +26,11 @@ type network struct {
 	finds     int
 	shortOnly bool
 	tooLong   int
+	// banned is a word a post may not hold.
+	banned string
 }
+
+var errBanned = errors.New("not that word")
 
 type netPost struct{ id, text, replyTo string }
 
@@ -34,6 +39,12 @@ func (n *network) Title() string                    { return "X" }
 func (n *network) Fits(text string, long bool) bool { return len(text) <= netMost(long) }
 func (n *network) Fit(text string, long bool) string {
 	return text[:min(len(text), netMost(long))]
+}
+func (n *network) Takes(text string) error {
+	if n.banned != "" && strings.Contains(text, n.banned) {
+		return errBanned
+	}
+	return nil
 }
 func (n *network) Cost(text string) int64 { return 15_000 }
 func (n *network) FindCost() int64        { return 60_000 }
@@ -80,7 +91,7 @@ func (n *network) Find(_ context.Context, text, replyTo string) (string, error) 
 	defer n.mu.Unlock()
 	n.finds++
 	for _, p := range n.posts {
-		if p.text == text && p.replyTo == replyTo {
+		if p.replyTo == replyTo && (replyTo != "" || p.text == text) {
 			return p.id, nil
 		}
 	}
@@ -241,6 +252,56 @@ func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
 	n2.posts = append(n2.posts, netPost{"99", first, ""})
 	if b, err := p2.Share(context.Background(), id2); err != nil || b.Threads[0].Posts[0].ID != "99" || len(n2.said()) != 4 {
 		t.Errorf("a post said already gave %v, the first post is %+v, X holds %d", err, b.Threads[0].Posts[0], len(n2.said()))
+	}
+}
+
+// A post the user added by hand, as a reply to the post before, after the
+// network refused the app's, is found by Post the rest, whatever its words,
+// and not posted a second time.
+func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
+	t.Parallel()
+	n, m := &network{}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	posts := send(t, p, id).Threads[0].Posts
+	n.fail = map[string]bool{posts[3].Text: true}
+	if _, err := p.Share(context.Background(), id); err == nil {
+		t.Fatal("the last post was not refused")
+	}
+	n.posts = append(n.posts, netPost{"99", "The bridge story, in my words", n.said()[2].id})
+	b, err := p.Share(context.Background(), id)
+	if err != nil || !b.Threads[0].Posted() || b.Threads[0].Posts[3].ID != "99" || len(n.said()) != 4 {
+		t.Errorf("Post the rest gave %v, X holds %+v, the thread keeps %+v", err, n.said(), b.Threads[0])
+	}
+}
+
+// A brief with a post the network does not take is not published, by none
+// of the ways there are: the newsletter service is asked for nothing, and
+// the brief stays open with the words as they are. The network refusing
+// it once the email went out left a thread nobody could mend, on 21
+// December 2026.
+func TestABriefWithAPostNotTakenIsNotPublished(t *testing.T) {
+	t.Parallel()
+	n, m := &network{banned: "bridge."}, &month{room: 1_000_000}
+	p, kit, id := threeStories(t, n, m)
+	for name, publish := range map[string]func() error{
+		"Send":      func() error { _, err := p.Send(context.Background(), id, time.Time{}, ""); return err },
+		"PostOnly":  func() error { _, err := p.PostOnly(id, ""); return err },
+		"CopyEmail": func() error { _, _, err := p.CopyEmail(id); return err },
+	} {
+		if err := publish(); !errors.Is(err, errBanned) {
+			t.Errorf("%s gave %v, want %v", name, err, errBanned)
+		}
+		b, err := p.Store.Brief(id)
+		if err != nil || b.Step != "" || b.Out() || len(b.Threads) != 0 {
+			t.Errorf("%s left the brief %q with %d threads, %v", name, b.Step, len(b.Threads), err)
+		}
+	}
+	if kit.post.Marker != "" || kit.sent != nil || len(n.said()) != 0 {
+		t.Errorf("Kit holds %+v and sent %v, X holds %+v", kit.post, kit.sent, n.said())
+	}
+	n.banned = ""
+	if b := send(t, p, id); len(b.Threads) != 1 {
+		t.Errorf("once X takes it, the brief went out with %d threads", len(b.Threads))
 	}
 }
 

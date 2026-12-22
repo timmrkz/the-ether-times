@@ -250,7 +250,7 @@ func TestQuittingWithABuildReadyInstallsIt(t *testing.T) {
 // On the real disk: what is tested is the age the system gives a file.
 func TestOldLeftoversAreRemoved(t *testing.T) {
 	dir := t.TempDir()
-	now := time.Now()
+	now := time.Now() //nolint:forbidigo // the disk gives a file its time by the real clock
 	put := func(name, content string, age time.Duration) string {
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {

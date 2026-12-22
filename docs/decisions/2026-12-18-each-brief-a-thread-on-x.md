@@ -69,6 +69,13 @@ What was found on the code and on X as they are.
   for an account without the plan. docs.x.com could not be read from
   where this was written, so the thread keeps each post's 280 form
   beside it and falls back to it on that refusal.
+- X takes at most one cashtag in a post, `$ETH`, and refused the last
+  post of the brief of 21 December 2026 for a second one. The app never
+  changes the words for it, as the user asked the same day. A story's
+  cashtags are coloured as its tag is, those past the first in red, on
+  its cards and in the preview, and while the brief is posted on X it is
+  not published until none is red, `Network.Takes`. The first post, which
+  the app words itself, names fewer headlines instead.
 - Prices, from guides and not seen in X's console: $0.015 a post, $0.20
   a post with a link, $0.005 a post read. A brief of eight stories is
   nine posts, $0.135, about $4 a month, in the monthly X budget of

@@ -1,16 +1,18 @@
-// The tag of a draft in X's blue, as Tim chose on 20 December 2026: the
+// The tag and the cashtags of a draft in X's blue, as Tim chose on 20 December 2026: the
 // words stay the words of the field Tim types in, and a highlight of
 // the CSS Custom Highlight API colours the tag's token over them, so
 // no element is put into a field being typed into. One highlight, tag,
 // for every element that shows a draft, each with the ranges of its own
 // text, see ::highlight(tag) in app.css. A tag that would go out as
 // its name, see staysOut in lib/tags.ts, is in the red of what went
-// wrong, the highlight tag-out, as Tim asked on 21 December 2026.
+// wrong, the highlight tag-out, as Tim asked on 21 December 2026. So is
+// a cashtag past the one X takes in a post, which keeps the brief from
+// going out, as he asked the same day: the words are his to change.
 
-import { firstTag, type TagSpan } from "./tags";
+import { findCashtags, firstTag, type TagSpan } from "./tags";
 import type { TagRow } from "./api";
 
-const marked = new Map<Element, { range: Range; out: boolean }>();
+const marked = new Map<Element, { range: Range; out: boolean }[]>();
 
 function paint() {
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
@@ -18,7 +20,7 @@ function paint() {
     ["tag", false],
     ["tag-out", true],
   ] as const) {
-    const all = [...marked.values()].filter((m) => m.out === out).map((m) => m.range);
+    const all = [...marked.values()].flat().filter((m) => m.out === out).map((m) => m.range);
     if (all.length === 0) CSS.highlights.delete(name);
     else CSS.highlights.set(name, new Highlight(...all));
   }
@@ -51,14 +53,31 @@ export function tagIn(el: Element, tags: TagRow[]): TagSpan | null {
   return firstTag(el.textContent ?? "", tags);
 }
 
-// mark colours the tag of el's text, red when out says it would not go
-// out, and again whenever it is called, as Tim types, or the text, the
-// tags or the brief change.
-export function mark(el: Element, tags: TagRow[], out: (t: TagRow) => boolean = () => false) {
+// What is coloured in an element: the tags kept and whether one would not
+// go out, none for a headline, which tags nobody, and of the post it is
+// part of, how many cashtags stand before it and how many the post may
+// hold, 0 for as many as it likes.
+export interface Marks {
+  tags: TagRow[];
+  out?: (t: TagRow) => boolean;
+  before?: number;
+  most?: number;
+}
+
+// mark colours the tag and the cashtags of el's text, red those that
+// would not go out or keep the brief from going out, and again whenever
+// it is called, as Tim types, or the text, the tags or the brief change.
+export function mark(el: Element, { tags, out = () => false, before = 0, most = 0 }: Marks) {
+  const all: { range: Range; out: boolean }[] = [];
+  const put = (at: { start: number; end: number }, out: boolean) => {
+    const range = rangeOf(el, at.start, at.end);
+    if (range) all.push({ range, out });
+  };
   const span = tagIn(el, tags);
-  const range = span && rangeOf(el, span.start, span.end);
-  if (range) marked.set(el, { range, out: out(span.tag) });
-  else marked.delete(el);
+  if (span) put(span, out(span.tag));
+  findCashtags(el.textContent ?? "").forEach((at, i) => put(at, most > 0 && before + i >= most));
+  if (all.length > 0) marked.set(el, all);
+  else if (!marked.delete(el)) return;
   paint();
 }
 
@@ -67,15 +86,15 @@ export function unmark(el: Element) {
 }
 
 // The action: use:tagged={{ text, tags, out }} on an element that
-// shows a blurb. The text is given so the action runs again when it
-// changes.
-type Tagged = { text: string; tags: TagRow[]; out?: (t: TagRow) => boolean };
+// shows a draft's words. The text is given so the action runs again when
+// it changes.
+type Tagged = Marks & { text: string };
 export function tagged(el: HTMLElement, p: Tagged) {
-  queueMicrotask(() => mark(el, p.tags, p.out));
+  queueMicrotask(() => mark(el, p));
   return {
     update(next: Tagged) {
       p = next;
-      queueMicrotask(() => mark(el, p.tags, p.out));
+      queueMicrotask(() => mark(el, p));
     },
     destroy() {
       unmark(el);

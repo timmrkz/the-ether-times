@@ -182,6 +182,12 @@ func merge(b *store.Brief, keep, gone string) error {
 		k.Merged = append(k.Merged, gone)
 	}
 	from, to := Group(*k), Group(*g)
+	// placed says keep stands among the stories done of its list once
+	// merged: it did already, or takes the place there of gone, done.
+	placed := k.Done
+	if rank(to) < rank(from) {
+		placed = g.Done
+	}
 	// keep takes the place gone had, in the brief's order or in its
 	// list's hand order, when gone's list is the better one.
 	if rank(to) < rank(from) {
@@ -208,6 +214,11 @@ func merge(b *store.Brief, keep, gone string) error {
 	b.Stories = slices.DeleteFunc(b.Stories, func(s store.Story) bool { return s.ID == gone })
 	b.Order = slices.DeleteFunc(b.Order, func(id string) bool { return id == gone })
 	stories.Order(b)
+	// A story done by the merge, or that came done to the place of one
+	// that was not, goes with the stories done, which stand on top.
+	if k, err = story(b, keep); err == nil && k.Done && !placed {
+		under(b, k)
+	}
 	return nil
 }
 

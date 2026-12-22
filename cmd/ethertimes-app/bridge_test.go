@@ -32,6 +32,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -297,6 +298,9 @@ var walkTeams = []string{"Geth", "Nethermind", "Besu", "Erigon", "Reth", "Lighth
 // walkAgain is the title of the second report of the devnet.
 const walkAgain = "Devnet for the next fork live, as its client teams tell it"
 
+// walkPolish is what a polish of the walk's model adds to a blurb.
+const walkPolish = " It reads as one."
+
 // walkModel answers as the local model would: a rollup is layer 2 and
 // the rest protocol, the first three judged 5, the close calls 4 and the
 // validator count 2, so Rejected lists them in that order after a
@@ -305,13 +309,14 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
-	// A polish of Tim's own wording keeps his blurb and says so in its
-	// headline, for the walk to see which card is the polish.
+	// A polish keeps the blurb it is given but for its end, and says so in
+	// its headline, for the walk to see which card is the polish and what
+	// it changed.
 	case strings.Contains(a.Schema, `"blurb"`):
 		headline, _, _ := strings.Cut(strings.TrimPrefix(a.User, "Tim's headline: "), "\n")
 		_, blurb, _ := strings.Cut(a.User, "Tim's blurb:\n")
 		blurb, _, _ = strings.Cut(blurb, "\n")
-		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, "Polished: "+firstWords(headline, 3), blurb), nil
+		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, "Polished: "+firstWords(headline, 3), blurb+walkPolish), nil
 	// Research finds nothing beyond the story's items, and stops.
 	case strings.Contains(a.Schema, `"quote"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
@@ -372,7 +377,7 @@ func firstWords(title string, n int) string {
 func bridgeService(t *testing.T) *EtherTimes {
 	t.Helper()
 	s, _, _, _ := collectingWith(t, walkItems{})
-	s.review = &review.Review{Store: s.store.data}
+	s.review = &review.Review{Store: s.store.data, OnX: s.xOn}
 	s.askModel = walkModel
 	// The kinds name each source and give its page, as in the app. The
 	// walk adds no source, so nothing asks the internet.
@@ -506,6 +511,26 @@ func (nowhere) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("a walk asks the internet nothing")
 }
 
+// pageClock starts the page's clock at the time the store goes by, see
+// testNow, and lets it run from there. The page and the Go side are on
+// one clock in the app, and a page on the machine's own would say a brief
+// sent now went out days ago, and otherwise at midnight.
+const pageClock = `<script>
+{
+  const real = Date;
+  const ahead = real.now() - %d;
+  window.Date = class extends real {
+    constructor(...at) {
+      super(...(at.length ? at : [real.now() - ahead]));
+    }
+    static now() {
+      return real.now() - ahead;
+    }
+  };
+}
+</script>
+`
+
 // The walks, see frontend/preview/walks: each walk is a script Node runs
 // against the bridge, with a fresh app for each. Only with make walks,
 // which builds the interface for the bridge first.
@@ -519,9 +544,11 @@ func TestWalks(t *testing.T) {
 	}
 	dist := filepath.Join(frontend, "preview", "dist-bridge")
 	// On the real disk: the interface the walks open is the one vite built.
-	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
+	page, err := os.ReadFile(filepath.Join(dist, "index.html"))
+	if err != nil {
 		t.Fatalf("the interface for the bridge is not built, run make walks: %v", err)
 	}
+	page = bytes.Replace(page, []byte("<head>"), fmt.Appendf([]byte("<head>"), pageClock, testNow.UnixMilli()), 1)
 	walks, err := filepath.Glob(filepath.Join(frontend, "preview", "walks", "*.mjs"))
 	if err != nil || len(walks) == 0 {
 		t.Fatalf("no walks in %s: %v", frontend, err)
@@ -641,8 +668,8 @@ func TestWalks(t *testing.T) {
 				}
 				posts := &xPosts{stopAt: stop}
 				srv := posts.server(t)
-				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
-				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: time.Now().Add(time.Hour)} //nolint:forbidigo // the sign-in is good for an hour of the real clock, which Session reads
+				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
+				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: testNow.Add(time.Hour)}
 				if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 				}
@@ -695,8 +722,10 @@ func TestWalks(t *testing.T) {
 			})
 			files := http.FileServer(http.Dir(dist))
 			mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-				if _, err := os.Stat(filepath.Join(dist, filepath.Clean(r.URL.Path))); errors.Is(err, os.ErrNotExist) {
-					r.URL.Path = "/"
+				if _, err := os.Stat(filepath.Join(dist, filepath.Clean(r.URL.Path))); r.URL.Path == "/" || errors.Is(err, os.ErrNotExist) {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					_, _ = w.Write(page)
+					return
 				}
 				files.ServeHTTP(w, r)
 			})

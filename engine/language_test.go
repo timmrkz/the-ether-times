@@ -690,7 +690,7 @@ func TestADownloadThatStopsArrivingGivesUp(t *testing.T) {
 		m := NewMachine(afero.NewMemMapFs())
 		m.network = stopsAfter(make([]byte, 100))
 
-		began := time.Now()
+		began := time.Now() //nolint:forbidigo // synctest bubble
 		_, err := m.download(context.Background(), runlog.New(io.Discard, false, false), "http://models", 1000, path, "the model", span{})
 		if err == nil {
 			t.Fatal("a download that stopped arriving finished")

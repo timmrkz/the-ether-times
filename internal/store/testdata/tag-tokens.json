@@ -1,5 +1,5 @@
 {
-  "_": "What a tag's token is, read by internal/store's tags_test.go and frontend/src/lib/tags.test.ts alike, so Go and the interface read a draft the same: each case's text and the tokens in it of the tags kept, in order, as they stand in the text.",
+  "_": "What a tag's token is, read by internal/store's tags_test.go and frontend/src/lib/tags.test.ts alike, so Go and the interface read a draft the same: each case's text and the tokens in it of the tags kept, in order, as they stand in the text, and in cashtags each text and its cashtags.",
   "tags": [
     { "name": "Austin Griffith", "x": "austingriffith", "farcaster": "" },
     { "name": "Vitalik Buterin", "x": "VitalikButerin", "farcaster": "vitalik.eth" },
@@ -25,5 +25,14 @@
     { "text": "@base-chain is not Base's handle", "want": [] },
     { "text": "Line one\n@dwr on line two", "want": ["@dwr"] },
     { "text": "🙂@dwr and 🙂 @austingriffith", "want": ["@dwr", "@austingriffith"] }
+  ],
+  "cashtags": [
+    { "text": "Fees fall on rollups.", "want": [] },
+    { "text": "Binance recovered $12.61 million in $ETH and $7.9 million in $ARB.", "want": ["$ETH", "$ARB"] },
+    { "text": "$ONDO falls\n\nThe DAO uses $ONDO, and $eth too.", "want": ["$ONDO", "$ONDO", "$eth"] },
+    { "text": "($ETH/$ARB) and $BRK.B", "want": ["$ETH", "$ARB", "$BRK"] },
+    { "text": "A$AP, US$5, é$ETH, _$ETH and $$ETH", "want": [] },
+    { "text": "$ alone, $1INCH and a last $", "want": [] },
+    { "text": "🙂$USDC's supply, $W3's not", "want": ["$USDC", "$W3"] }
   ]
 }

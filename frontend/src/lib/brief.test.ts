@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
-import { cardNames, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
+import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, sendWords, socialWords, stepWords, threadState, wentWords } from "./brief";
 
-const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [] });
+const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [], was: null });
 
 describe("the brief", () => {
   // The bar over the list says the reading time against the cap, and
@@ -143,6 +143,17 @@ describe("the brief", () => {
     ];
     expect(paneChecks(checks, true).map((f) => f.kind)).toEqual(["links"]);
     expect(paneChecks(checks, false).map((f) => f.kind)).toEqual(["credits", "links"]);
+  });
+
+  // The cards show the cashtags too many in red, so the pane says nothing
+  // more, and Publish waits, but for a brief whose email was copied.
+  test("cashtags too many hold Publish and are no line of the pane", () => {
+    const over = { kind: "cashtags", story: "a", headline: "Funds are back", says: "2, X takes 1 a post" } as Finding;
+    expect(paneChecks([over], false)).toEqual([]);
+    expect(cashtagsHold({ step: "", findings: [over] as Finding[] } as Preview)).toBe(true);
+    expect(cashtagsHold({ step: "email copied", findings: [over] as Finding[] } as Preview)).toBe(false);
+    expect(cashtagsHold({ step: "", findings: [{ kind: "length", says: "" }] as Finding[] } as Preview)).toBe(false);
+    expect(cashtagsHold(null)).toBe(false);
   });
 
   // No story's pane says it has no wording yet, the cards waiting for

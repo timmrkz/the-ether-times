@@ -151,7 +151,7 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 		entry := updates.Build{
 			Channel: channel, Name: "#" + channel, Version: version, Commit: "abc1234",
 			URL: cs.srv.URL + path, Size: size, SHA256: hex.EncodeToString(digest),
-			Signature: updates.Sign(cs.key, digest), Published: time.Now(),
+			Signature: updates.Sign(cs.key, digest), Published: testNow,
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
 		if at, ok := cs.made[version]; ok {
@@ -1019,14 +1019,16 @@ func TestAPickStopsTheDownloadBefore(t *testing.T) {
 
 	before := len(sent(nil))
 	_ = c.Follow("pr-20")
-	after := len(sent(nil))
 	// At once, before any check has answered: the state the pick itself
 	// sends. The state read after Follow returns is no proof of that,
 	// since the check Follow starts may already have found pr-20 and be
-	// downloading it, which is how this failed on CI's Mac.
-	if picked := sent(nil)[before:after]; len(picked) == 0 {
-		t.Errorf("the pick sent no state")
-	} else if s := picked[0]; s.Picked != "pr-20" || s.Phase != "checking" || s.Next != "" || s.Follows != "pr-20" {
+	// downloading it, which is how this failed on CI's Mac. And main's
+	// download may say once more that it runs just before the pick.
+	pick := slices.IndexFunc(sent(nil)[before:], func(s UpdateState) bool { return s.Picked == "pr-20" })
+	if pick < 0 {
+		t.Fatal("the pick sent no state")
+	}
+	if s := sent(nil)[before+pick]; s.Phase != "checking" || s.Next != "" || s.Follows != "pr-20" {
 		t.Errorf("right after the pick: %+v", s)
 	}
 	s := waitFor(t, c, "ready with pr-20", func(s UpdateState) bool {
@@ -1035,7 +1037,7 @@ func TestAPickStopsTheDownloadBefore(t *testing.T) {
 	if s.Follows != "pr-20" || s.Problem != "" {
 		t.Errorf("%+v", s)
 	}
-	for _, st := range sent(nil)[after:] {
+	for _, st := range sent(nil)[before+pick:] {
 		if st.Next == "0.3.0-main.5" || st.Phase == "failed" {
 			t.Errorf("after the pick the screen was told %+v", st)
 		}

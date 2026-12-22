@@ -30,7 +30,7 @@ const (
 	ActMove     = "move"
 	ActHandEdit = "hand_edit"
 	ActRedraft  = "redraft"
-	// ActPolish shows a polish of Tim's own wording and picks it, see
+	// ActPolish puts a polish of a card's words in their place, see
 	// stories.Polish. It has no note: the polish reads none.
 	ActPolish    = "polish"
 	ActVariant   = "variant"
@@ -108,7 +108,7 @@ const (
 	ActBookmark = "bookmark"
 	// ActWork is Research or Draft pressed on a story, which stays in its
 	// list: it marks the story worked on, Story.Began, and puts it under
-	// the stories done and those worked on now, see review.Work, which Z
+	// the stories done, see review.Work, which Z
 	// takes back.
 	ActWork = "work"
 )

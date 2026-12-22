@@ -67,7 +67,7 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 
 	var shown []string
 
-	st, err := openStoreIn(afero.NewOsFs(), t.TempDir())
+	st, err := openStoreIn(afero.NewOsFs(), t.TempDir(), testClock)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"ethertimes/internal/brief"
 )
 
 // A post is counted as X counts it, or more, never less, so a post the
@@ -71,6 +73,26 @@ func TestAStoryTooLongIsCutAtAWholeWord(t *testing.T) {
 	word := strings.Repeat("a", 300)
 	if got := Fit(word, Most); got != strings.Repeat("a", 278)+"…" {
 		t.Errorf("Fit of one long word gave %d letters: %q", len(got), got)
+	}
+}
+
+// X takes one cashtag in a post, so one with more is no post as it is,
+// however short, and its words are never changed for it. A thread's first
+// post then names fewer headlines.
+func TestAPostWithTwoCashtagsIsNotTaken(t *testing.T) {
+	t.Parallel()
+	x := &X{}
+	one, two := "It lost $12 million in $ETH.", "It lost $ETH and $ARB."
+	if x.Takes(one) != nil || !x.Fits(one, false) {
+		t.Errorf("one cashtag is refused: %v", x.Takes(one))
+	}
+	if !errors.Is(x.Takes(two), ErrCashtags) || x.Fits(two, true) || x.Fit(two, true) != two {
+		t.Errorf("two cashtags: takes %v, fits %v, as %q", x.Takes(two), x.Fits(two, true), x.Fit(two, true))
+	}
+	b := brief.Brief{Title: "Monday", Sections: []brief.Section{{Entries: []brief.Entry{{Headline: "$ETH falls"}, {Headline: "Fees fall"}, {Headline: "$ARB too"}}}}}
+	first := brief.Thread(b, x.Name(), func(p string) bool { return x.Fits(p, true) })[0]
+	if want := "Monday\n\n$ETH falls\nFees fall\n\n3 stories below. Full newsletter: link in bio."; first != want {
+		t.Errorf("the first post is %q, want %q", first, want)
 	}
 }
 

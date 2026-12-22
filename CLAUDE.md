@@ -699,19 +699,23 @@ messages, pull request text, code comments and chat replies.
   on a copy button shows on the subject and the email while the pointer
   is on them, and with Kit off Publish marks the brief sent. With no
   place that emails switched on, Publish posts the brief now on the
-  social networks alone, as the user chose on 19 December 2026. The space bar marks the story open done, and pressed again
-  takes the mark off and leaves the story where it is. Done is the
+  social networks alone, as the user chose on 19 December 2026. The app
+  never changes the words of a draft for a network. A story's cashtags,
+  `$ETH`, are coloured as its tag is, on its cards and in the preview,
+  and X takes one in a post, so with X on those past the first are red
+  and Publish cannot be pressed while one is, as the user asked on 21
+  December 2026. The space bar marks the story open done, and pressed again
+  takes the mark off and leaves the story in its list, under the lowest
+  story still done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not
   done unless it was done already. Done, Research and Draft never move
   a story to another list, and in every list Done puts it under the
-  lowest story done, or on top, and Research or Draft under the lowest
-  done or worked on now, as the user chose on 19 December 2026. When
-  the drafts of that Research or Draft land, the story goes under the
-  lowest story done or finished since its work began, over those still
-  worked on, so the latest finished stands first, and of work run
-  together what finished first, as the user asked the same day. Every
+  lowest story done, or on top, and so do Research, Draft and Polish,
+  and again when their drafts land, whatever else is worked on there, so
+  the latest stands first under the stories done, as the user asked on 21
+  December 2026. Every
   press does this again, on a story finished before too, and only a
   story done keeps its place. Work that ends with no drafts, stopped
   or failed, no longer counts as worked on. Research the app runs by
@@ -734,7 +738,9 @@ messages, pull request text, code comments and chat replies.
   they change them, and picking another never puts one back. Draft is a split button on every story, its icon
   turning it over between Draft and Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
-  2026. It shows Polish first with the user's own wording picked, and R
+  2026. The polish takes the place of the card's words, washed where it
+  changed them until the card is changed or the story left, and every
+  other card stays, as the user asked the same day. It shows Polish first with the user's own wording picked, and R
   presses what it shows, as the user chose on 20 December 2026. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back. The
   press itself is an act too, so the next Undo takes back the story's
@@ -777,7 +783,10 @@ messages, pull request text, code comments and chat replies.
   stories it took in stay on its day, since what was in the brief on
   its day is what counts, as the user chose on 19 December 2026. A story moved to Brief, Queued or Rejected, by a key,
   a button or a drop on a tab, goes on top of it, whatever its score,
-  as the user asked on 17 December 2026, and New story adds at the
+  as the user asked on 17 December 2026, but under the lowest story
+  done, and so does what the app puts there: the stories done stand on
+  top of every list, and only a drag or Shift J and K put another over
+  them, as the user asked on 21 December 2026. New story adds at the
   end. Rejected holds under the stories moved there the rest in the
   order of the judge's score, the best on top and the worst at the
   foot, and takes no drag.
@@ -787,13 +796,13 @@ messages, pull request text, code comments and chat replies.
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
   After each Collect every story with a post the user bookmarked on X as
-  the account connected in Settings goes into the brief, on top, whatever
-  the judge made of it, each bookmark once, as the user asked on 22
-  December 2026, and Z takes each back. A Collect looks at the newest
+  the account connected in Settings goes into the brief, under the stories
+  done, whatever the judge made of it, each bookmark once, as the user
+  asked on 22 December 2026, and Z takes each back. A Collect looks at the newest
   bookmark alone, reads on only while they are new, four at most, and
   pays for no author the app knows, as the user asked the same day.
   Then the app takes the news the judge scored best into
-  the brief, the best on top, up to the least Settings asks for, and Z
+  the brief, the best first, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
@@ -915,7 +924,8 @@ messages, pull request text, code comments and chat replies.
   under test offers only the clock, the code gains the signal. The
   linters hold it, and CI fails a wait on the clock: golangci-lint in
   `make lint` for a Go test, a context with a deadline and a check on
-  how long something took included, over
+  how long something took included, and the time of day, `time.Now`, since
+  a test that reads it fails at its own hour in Berlin, over
   the whole tree, where a line that keeps the real clock on purpose says
   why on the line, and ESLint in `make interface` for an interface test,
   which passes the uses counted in `frontend/eslint-suppressions.json`.

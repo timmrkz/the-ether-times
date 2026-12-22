@@ -25,6 +25,11 @@ type Network interface {
 	// cast on Farcaster. A long post refused is posted again short.
 	Fits(text string, long bool) bool
 	Fit(text string, long bool) string
+	// Takes says why the network refuses text whatever its length, nil
+	// when it takes it: X a second cashtag. The app never changes the
+	// words for it, as the user asked on 21 December 2026. It publishes
+	// nothing until they did, see threadsOf.
+	Takes(text string) error
 	// Cost is what posting text costs, and FindCost the most looking a
 	// post up costs, in millionths of a dollar.
 	Cost(text string) int64
@@ -120,7 +125,10 @@ func (p *Publisher) PostOnly(id, want string) (store.Brief, error) {
 	if want != "" && Version(post) != want {
 		return b, ErrChanged
 	}
-	threads := p.threadsOf(out)
+	threads, err := p.threadsOf(out)
+	if err != nil {
+		return b, err
+	}
 	if len(threads) == 0 {
 		return b, ErrNoNetwork
 	}
@@ -147,10 +155,11 @@ func spent(n Network) error {
 // threadsOf is the brief out as a thread on each network the app is
 // signed in to, every post fitted to it: long, as the user's account
 // pays for, X Premium since 19 December 2026, and short beside it, for
-// when the network refuses the long one.
-func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
+// when the network refuses the long one. A post a network does not take,
+// see Network.Takes, is an error, before anything goes out.
+func (p *Publisher) threadsOf(out brief.Brief) ([]store.Thread, error) {
 	if p.Networks == nil {
-		return nil
+		return nil, nil
 	}
 	var threads []store.Thread
 	for _, n := range p.Networks() {
@@ -161,6 +170,9 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 		}
 		t := store.Thread{Network: n.Name()}
 		for j, text := range long {
+			if err := n.Takes(text); err != nil {
+				return nil, err
+			}
 			post := store.ThreadPost{Text: n.Fit(text, true)}
 			if cut := n.Fit(short[j], false); cut != post.Text {
 				post.Short = cut
@@ -169,7 +181,7 @@ func (p *Publisher) threadsOf(out brief.Brief) []store.Thread {
 		}
 		threads = append(threads, t)
 	}
-	return threads
+	return threads, nil
 }
 
 // Share posts the threads of the brief id, once the newsletter service

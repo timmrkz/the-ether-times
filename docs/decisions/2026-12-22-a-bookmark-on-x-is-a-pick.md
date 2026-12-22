@@ -99,8 +99,8 @@ internal/review      AutoQueue takes its story in and clears the mark
 - **A post the app has.** The mark goes onto the item in the open brief.
   One an earlier brief left out comes into this one. One whose story was
   in an earlier brief does not come twice.
-- **Once.** The story goes into the brief on top, whatever the judge made
-  of it, one line of the log, `bookmark`, which Z takes back. The mark
+- **Once.** The story goes into the brief under those done, whatever the
+  judge made of it, one line of the log, `bookmark`, which Z takes back. The mark
   goes in the same write, so a story the user takes out stays out. Where
   two briefs have the item, only the newer one's mark counts. It is
   researched and drafted like any story taken in.

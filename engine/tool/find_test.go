@@ -194,7 +194,7 @@ func TestAToolBesideTheProgramIsCheckedBeforeItRuns(t *testing.T) {
 
 	// The same name, other bytes, a moment later: what somebody who put
 	// their own file there would leave.
-	later := time.Now().Add(2 * time.Second)
+	later := time.Now().Add(2 * time.Second) //nolint:forbidigo // the disk gives a file its time by the real clock
 	if err := standin.Write(ffmpeg, []byte("#!/bin/sh\necho somebody else\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

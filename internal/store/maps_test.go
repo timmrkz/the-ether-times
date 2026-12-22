@@ -14,7 +14,7 @@ import (
 // read is none, so the walk starts over instead of failing for good.
 func TestAMapIsKeptForItsSource(t *testing.T) {
 	files := afero.NewMemMapFs()
-	s, err := Open(files, "/app", time.Now)
+	s, err := Open(files, "/app", stopped)
 	if err != nil {
 		t.Fatal(err)
 	}

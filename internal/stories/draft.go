@@ -295,7 +295,8 @@ const ExampleBlurbs = 20
 
 // Blurbs is Tim's own blurbs as the drafting reads them: what went out in
 // the briefs he published and what he wrote by hand, the newest first,
-// at most ExampleBlurbs. briefs are the newest first. Empty before the
+// at most ExampleBlurbs. A polish is the model's writing, so it counts
+// once it went out, as a draft does. briefs are the newest first. Empty before the
 // first.
 func Blurbs(briefs []store.Brief) string {
 	var b strings.Builder
@@ -312,7 +313,7 @@ func Blurbs(briefs []store.Brief) string {
 			s := &br.Stories[i]
 			var d store.Draft
 			switch {
-			case s.HandEdit != nil:
+			case s.HandEdit != nil && s.HandEdit.From == store.Words{}:
 				d = *s.HandEdit
 			case br.Out() && order[s.ID]:
 				var ok bool
@@ -419,12 +420,25 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if own := s.Worded(); len(own) > 0 {
 		user.WriteString("\n")
+		wrote := false
 		for _, d := range own {
-			fmt.Fprintf(&user, "Tim's own: %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
+			whose := "Tim's own"
+			if d.From != (store.Words{}) {
+				whose = "Polished for Tim"
+			} else {
+				wrote = true
+			}
+			fmt.Fprintf(&user, "%s: %s: %s\n", whose, cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 		}
 		// His cards stay, and what he changed is the clearest word
 		// of what he wants, as he asked on 12 December 2026.
-		user.WriteString("Tim rewrote drafts himself, those marked Tim's own, and keeps them. They show what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
+		// A polish is the model's writing, so it is kept, never a way to
+		// write.
+		if wrote {
+			user.WriteString("Tim rewrote drafts himself, those marked Tim's own, and keeps them. They show what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
+		} else {
+			user.WriteString("Tim keeps those polished for him. Write the new drafts each its own way, never their words again.\n")
+		}
 	}
 	user.WriteString(anglesAsked(angles))
 	// His note comes last, after everything it speaks of, so it is the

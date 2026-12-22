@@ -125,7 +125,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// The note was emptied while the run waited.
 		return review.Today{}, stories.ErrNothingToResearch
 	}
-	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
+	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: s.store.data.Now()}, clock: s.store.data.Now}
 	s.reads.start(brief, id)
 	defer s.reads.end(brief, id)
 	tell(0)
@@ -135,6 +135,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	run := research.Run{
 		Model: e.Model,
 		Read:  s.readPage,
+		Now:   s.store.data.Now,
 		// A data story reads what DefiLlama says behind its finding first,
 		// on the client the collection reads the dashboards with.
 		Numbers: func(ctx context.Context, finding istore.Item) (istore.Linked, bool) {
@@ -237,7 +238,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 		return review.Today{}, err
 	}
-	if err := s.review.DraftsLanded(brief, id, time.Now()); err != nil {
+	if err := s.review.DraftsLanded(brief, id, s.store.data.Now()); err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
 	}
 	draft(1)
@@ -638,11 +639,13 @@ type liveRun struct {
 	since    time.Time
 	reading  string
 	fraction float64
+	// clock is the store's, which the run is dated by.
+	clock func() time.Time
 }
 
 // now starts step, with the page it reads for research.StepReading.
 func (l *liveRun) now(step, link string) {
-	l.step, l.reading, l.since = step, link, time.Now()
+	l.step, l.reading, l.since = step, link, l.clock()
 }
 
 // liveReads is the pages each run going now kept, by its brief and
