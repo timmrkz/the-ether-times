@@ -116,11 +116,11 @@ var judgeFormat = func() string {
 // subjects the editorial brief follows closely are named among the 4s,
 // since most of their news is of no large protocol or sum.
 const scoreScale = "score: from 1 to 5, how much the readers the brief is for need to know it today. " +
-	"News is something that happened or was decided: a launch, an upgrade or the date of one, a hack or a flaw found, a vote passed, a ruling or a rule, a company coming or going, a sum or a number that moved far or set a record. " +
+	"News is something that happened or was decided: a launch, an upgrade or the date of one, a hack or a flaw found, a vote passed, a ruling or a rule, a company coming or going, a sum or a number that moved far or set a record, a research report or a study out with results of its own. " +
 	"1 is no news at all: an opinion, a discussion, a question or a call for help, a reply in a thread, a podcast, a video or an interview, an advert or a call to sign up, a welcome or a regular update. " +
 	"2 is news that changes little outside its own team: a small release, a draft, a minor partnership, an event. " +
 	"3 is worth a line: real news of a known project, but small or expected. " +
-	"4 is one of the day's stories: news of a large protocol, company, regulator or sum, a first, or real news of a subject the brief follows closely. " +
+	"4 is one of the day's stories: news of a large protocol, company, regulator or sum, a first, a report that measures a whole part of Ethereum, or real news of a subject the brief follows closely. " +
 	"5 is the story of the day, news that changes something for most people who hold, use or build on Ethereum."
 
 // Judgement is the judge's verdict on one story.
@@ -224,8 +224,9 @@ func otherChain(chain string) *regexp.Regexp {
 // leaves it, since no story judged before reads any different, and so
 // does taking out a part of the answer that came after the score, like
 // why on 14 December 2026, since the score was decided before it.
-// 7 is scoreScale, 19 December 2026.
-const judgeVersion = "7"
+// 7 is scoreScale, 19 December 2026, and 8 its research reports, 22
+// December 2026.
+const judgeVersion = "8"
 
 // Judged is the fingerprint of what the judge reads of s with brief:
 // the way it is asked, the brief and the story's items. A story whose
