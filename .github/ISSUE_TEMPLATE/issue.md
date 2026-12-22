@@ -33,7 +33,8 @@ THE THREE KINDS
   `problem`, and its incidents are its sub-issues on GitHub. It closes
   last, after its last sub-issue, and is reopened when the cause comes
   back.
-- Work: a feature the user asked for. Something that goes wrong is an
+- Work: a feature, or a change to the build, the tests or the code, where
+  nothing goes wrong for a person. Something that goes wrong is an
   incident, also when the user asks for the fix, see Bug or feature
   below. Work that takes more than one pull request has a Progress list
   at the top, one line per pull request, ticked with its number as each
@@ -44,15 +45,20 @@ BUG OR FEATURE
 Ask what the user saw, never who asked for it or how much new code the
 fix takes.
 
-- `bug`: something the app is there for goes wrong, is missing or is of
-  no use. It is one even when the code does exactly what it was written
-  to do, and when the user says how they want it instead. A story that is
+- `bug`: something the app already does, or was said to do, goes wrong,
+  is left out or is of no use. It is one even when the code does exactly
+  what it was written to do, and it stays one when the user also says how
+  they want it instead. A story that is
   no news, a draft that leaves out what it is about and a search that
   finds nothing worth keeping are bugs.
 - `feature`: something new the app was never meant to do before, or
-  another way of doing what already works. Nothing goes wrong without it.
-  A new source, a new key and a new place to publish are features.
-- Never both. One that could be either is a `bug`.
+  another way of doing what already works. Nothing goes wrong without
+  it, the user only wishes for it. A new source, a new key and merging
+  two stories by hand are features.
+- Never both. When the user says something goes wrong and also wishes for
+  something new, it is a `bug`.
+- Both are about the app. What only the tests, the build or the shipping
+  is about carries its own label alone.
 
 The title says what goes wrong or what is asked, in plain words, as a
 sentence a person would say, never a name from the code alone. Every

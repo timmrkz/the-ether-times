@@ -131,9 +131,9 @@ you ask for in a session's thread goes into its open pull request, as a
 commit of its own. Something that pull request did not cause, and that
 cannot be done now, is logged as a GitHub issue, labelled bug,
 feature, tests, reliability, performance or shipping, with a priority
-and a size. What goes wrong is a bug, never a feature, see Bug or
-feature in [the issue template](../.github/ISSUE_TEMPLATE/issue.md). It
-is taken up in turn: the highest priority first, the smallest and then
+and a size. What goes wrong in the app is a bug, never a feature, see
+Bug or feature in
+[the issue template](../.github/ISSUE_TEMPLATE/issue.md). It is taken up in turn: the highest priority first, the smallest and then
 the oldest within it, unless you reorder them. A test that has just
 failed on main, or an issue that comes with its trace or its log, goes
 before that order.
@@ -165,7 +165,7 @@ Whoever opens an issue sets both, by judgement from the table. The user moves
 any label they see differently, and their label stands. Someone else who
 sees one differently says so in a comment on the issue, as Kubernetes
 asks. The weekly [triage](TRIAGE.md) labels every open issue that
-lacks one. The table itself changes only when the user says so.
+lacks one, and turns a session's `feature` that is a bug into a `bug`. The table itself changes only when the user says so.
 
 ## The review skill in this project
 

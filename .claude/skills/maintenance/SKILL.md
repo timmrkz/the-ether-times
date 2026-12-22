@@ -111,9 +111,9 @@ decision records are.
 - **Log only what someone can meet,** saying who and what breaks. "Can",
   "may" and "likely" are not evidence.
 - **A bug or a feature goes by what the user saw,** never by who asked or
-  how much new code the fix takes. Something the product is there for
-  that goes wrong, is missing or is of no use is a bug, even when the
-  code does what it was written to do. A feature is something new, or
+  how much new code the fix takes. Something the product already
+  does, or was said to do, that goes wrong, is left out or is of no use
+  is a bug, even when the code does what it was written to do. A feature is something new, or
   another way of doing what works, and nothing goes wrong without it.
   Labelled a feature, a bug is passed over whenever bugs are picked.
 - **Labels from an established scheme,** priority and size, each with a
