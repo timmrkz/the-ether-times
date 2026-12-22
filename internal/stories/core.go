@@ -39,18 +39,7 @@ const (
 // to the drafts he edited was what a number compares with, its record,
 // its peers or its share, so the core asks for it.
 const coreFormat = "Every draft carries the core, the one to three facts the story stands on, each in a few words with its numbers as the sources state them: what happened, and what a number compares with, its record, peers, share or what it was before. " +
-	"An answer the sources give to Tim's note is in the core. Beyond it, each draft carries facts of its own, a number, a name, a date or a detail no other draft has. " +
-	joinRule
-
-// joinRule holds a draft that tells several facts to say what joins
-// them. Asked for the core and for facts no other draft has, and for
-// nothing between them, a draft on Eigen Labs said on 18 December 2026
-// that it burns 60 million tokens and then that six customers move to
-// another service, though the items said both follow from its move to
-// products for AI, issue 382. The thinking and the aim look for what
-// joins them first, see draftFormat, since a model that writes the facts
-// first finds nothing between them after.
-const joinRule = "Each fact says how it belongs to the one before it, its cause, its aim or its result, as the sources state it. One that joins to none is left out, however good. "
+	"An answer the sources give to Tim's note is in the core. Beyond it, each draft carries facts of its own, a number, a name or a date no other draft has. "
 
 // An amount is a number a text states that counts as a fact: one with a
 // unit, a per cent, a dollar sign or a word of size, or one of 32 or

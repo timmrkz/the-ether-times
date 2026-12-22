@@ -118,10 +118,10 @@ var headlineRule = fmt.Sprintf("three to %d words that say who did what, in word
 // its facts do, which the fact check checks, see namedThings.
 func draftFormat(words int) string {
 	least, most := Band(words)
-	return fmt.Sprintf("You write one story of today's brief: a headline and a blurb, in the drafts the message asks for.\n"+
+	return fmt.Sprintf("You write the drafts of one story of today's brief, each a headline and a blurb.\n"+
 		"Each draft opens on what its angle puts first. Two drafts never share a sentence, an opening or a run of more than three words, but for names and a data story's first sentence. "+
 		coreFormat+
-		"With too few facts for that, a draft tells one of another's in its own words, never one made up.\n\n"+
+		"With too few, a draft tells one of another's in its own words, never one made up.\n\n"+
 		"The reader is curious and sharp but does not follow Ethereum every day, so the brief explains the world in plain words. "+
 		"After a blurb they can tell a friend what happened and why it matters.\n\n"+
 		"headline: "+headlineRule+"\n"+
@@ -152,8 +152,21 @@ func draftFormat(words int) string {
 // first ask that thought. In the system turn, as they were, the angles
 // made an ask for other angles read the whole prompt again.
 func anglesAsked(angles []Angle) string {
-	return fmt.Sprintf("\nWrite %d drafts, one from each of these angles, in this order:\n%s", len(angles), anglesList(angles))
+	return fmt.Sprintf("\nWrite %d drafts from these angles, in this order. %s:\n%s", len(angles), joinRule, anglesList(angles))
 }
+
+// joinRule has a draft that tells several facts say what joins them.
+// Asked for the core and for facts no other draft has, and for nothing
+// between them, a draft on Eigen Labs said on 18 December 2026 that it
+// burns 60 million tokens and then that six customers move to another
+// service, though the items said both follow from its move to products
+// for AI, issue 382. The thinking and the aim look for what joins the
+// facts first, see draftFormat, since a model that writes the facts first
+// finds nothing between them after. It stands beside the angles: in the
+// format, thousands of tokens before the drafts, a small model listed
+// facts as before. Told to say in every draft what its facts come from,
+// it made a cause up, so the words are the sources' or the fact goes.
+const joinRule = "Each tells one thing from start to end. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own. A fact on something else gives its place to one that belongs"
 
 // Angle is one way of telling a story: Key is what a draft answers,
 // Says what the model is told it puts first, and Numbers what it puts
@@ -177,7 +190,7 @@ var Angles = []Angle{
 	{"change", "what happened, and what it changes and for whom, as the items say", "the change the finding states, from what to what"},
 	{"how", "how the thing works, as the items tell it and as you would explain it to a friend", "what the number counts, and what one of it is"},
 	{"why", "why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own", "the cause of the change the items state, or else how the number stands against its record"},
-	{"fact", "the one fact or number of the items that tells it best, and the facts around it", "how rare a move this large is, or else the number against the one span before it the finding states"},
+	{"fact", "the one fact or number of the items that tells it best, the decision or event of the items it comes from, and what the items say it means", "how rare a move this large is, or else the number against the one span before it the finding states"},
 	{"who", "who is behind it, and what they say they set out to do", "who the number is about, and what they do"},
 	{"before", "how it differs from what there was before", "the number against the one span before it, or its rank before, as the finding states"},
 	{"user", "what a person who uses Ethereum notices of it, as the items tell it", "what a person who uses it notices of the change, as the items tell it"},

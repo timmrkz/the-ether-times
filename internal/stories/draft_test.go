@@ -685,20 +685,24 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 }
 
-// A draft that tells several facts says what joins them, and the model
-// looks for that before it writes: Eigen Labs' drafts of 18 December
-// 2026 told of tokens burned and of customers moved and never of the
-// move to products for AI both came from, issue 382.
+// A draft that tells several facts says what joins them: the thinking
+// and the aim look for it, and the rule stands beside the angles, the
+// last thing read. Eigen Labs' drafts of 18 December 2026 told of tokens
+// burned and of customers moved and never of the move to products for AI
+// both came from, issue 382. A link is only ever the sources' own.
 func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	t.Parallel()
-	format := draftFormat(50)
-	at := 0
-	for _, want := range []string{"facts of its own", "Each fact says how it belongs to the one before it", "joins to none is left out", "Think before you answer", "what joins them", "aim first", "what joins the story's facts"} {
-		i := strings.Index(format[at:], want)
-		if i < 0 {
-			t.Fatalf("the format does not say %q after what comes before it:\n%s", want, format)
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
+	for _, want := range []string{"what joins them, and what each angle puts first", "what joins the story's facts"} {
+		if !strings.Contains(a.System, want) {
+			t.Errorf("the format does not say %q:\n%s", want, a.System)
 		}
-		at += i
+	}
+	end := a.User[strings.LastIndex(a.User, "\nWrite 4 drafts"):]
+	for _, want := range []string{"how it follows from the one before, in the words of the sources, never by a link of your own", "the decision or event of the items it comes from"} {
+		if !strings.Contains(end, want) {
+			t.Errorf("the end of the ask does not say %q:\n%s", want, end)
+		}
 	}
 }
 
@@ -783,7 +787,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.HasSuffix(a.User, "Write 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.Contains(a.User, "\nWrite 2 drafts from these angles, in this order. ") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
