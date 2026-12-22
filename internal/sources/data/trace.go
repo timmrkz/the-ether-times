@@ -22,7 +22,8 @@ import (
 // names none and Sourcify has the code of two. So the user chose on 22
 // December 2026 that the page say what they did: traceText reads the
 // blocks of the spike that burned the most, transaction by transaction,
-// and says which contracts their gas went to, how many accounts called
+// and says to which contracts their transactions allowed the most gas,
+// how many accounts called
 // them, with which methods, and which tokens the calls name. A name is
 // given where a free source has one: ultrasound.money, DefiLlama's
 // tokens, or the contract's verified code on Sourcify. Research reads
@@ -42,8 +43,8 @@ const (
 
 // traceBlocks is how many of the spike's blocks are read, the most
 // burned first: the three of 4 December 2026 burned 16.3 to 17.6 ETH
-// each, about half a megabyte of transactions each, and the same
-// contract took the most gas in all three. traceContracts is how many
+// each, about half a megabyte of transactions each, and the
+// transactions of the same contract allowed the most gas in all three. traceContracts is how many
 // contracts the page tells, the most gas first, and traceTokens how many
 // tokens it names for each.
 const (
@@ -51,6 +52,12 @@ const (
 	traceContracts = 4
 	traceTokens    = 6
 )
+
+// traceWait is the longest the trace may take, blocks and names
+// together: each call may take sources.Timeout, and a node, then
+// Routescan, then the names, each waiting that long, would hold research
+// a minute and a half. On 4 December 2026 it took 1.1 s.
+const traceWait = 15 * time.Second
 
 // traceAsk is the most addresses asked of DefiLlama in one call, about
 // 3 kB of address. The calls of the four contracts of 4 December 2026
@@ -213,8 +220,11 @@ func namedAddresses(data string) []string {
 // of names, and contracts by their verified code on Sourcify. unverified
 // is a contract Sourcify answered it has no code of.
 type traceNames struct {
-	tokens     map[string]string
-	methods    map[string]string
+	tokens  map[string]string
+	methods map[string]string
+	// unfit is a method whose only names on the list do not fit its
+	// calls.
+	unfit      map[string]bool
 	code       map[string]sourcifyCode
 	unverified map[string]bool
 }
@@ -236,7 +246,7 @@ type sourcifyCode struct {
 // methods, and Sourcify for the code of each contract named nowhere
 // else, all at once. A source that does not answer names nothing.
 func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map[string]string) traceNames {
-	n := traceNames{tokens: map[string]string{}, methods: map[string]string{}, code: map[string]sourcifyCode{}, unverified: map[string]bool{}}
+	n := traceNames{tokens: map[string]string{}, methods: map[string]string{}, unfit: map[string]bool{}, code: map[string]sourcifyCode{}, unverified: map[string]bool{}}
 	var ask, methods []string
 	given := map[string]bool{}
 	seen := map[string]bool{}
@@ -303,7 +313,8 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 			mu.Lock()
 			defer mu.Unlock()
 			for _, m := range methods {
-				for _, f := range a.Result.Function[m] {
+				found := a.Result.Function[m]
+				for _, f := range found {
 					// Four bytes are easily made to match: a name that
 					// takes nothing, for a method called with more, is
 					// one made to match, as IBribe2MuchZ7650399733()
@@ -313,6 +324,9 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 						n.methods[m] = name
 						break
 					}
+				}
+				if len(found) > 0 && n.methods[m] == "" {
+					n.unfit[m] = true
 				}
 			}
 		})
@@ -372,8 +386,11 @@ func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]
 			continue
 		}
 		byNumber[bl.Number] = read[i]
-		used, _ := hexUint(read[i].GasUsed)
-		said = append(said, fmt.Sprintf("block %d at %s, %s using %s gas", bl.Number, bl.MinedAt.UTC().Format("15:04"), plural(len(read[i].Txs), "transaction"), num.Words(float64(used))))
+		one := fmt.Sprintf("block %d at %s, %s", bl.Number, bl.MinedAt.UTC().Format("15:04"), plural(len(read[i].Txs), "transaction"))
+		if used, ok := hexUint(read[i].GasUsed); ok {
+			one += " using " + num.Words(float64(used)) + " gas"
+		}
+		said = append(said, one)
 		if !slices.Contains(from, venues[i]) {
 			from = append(from, venues[i])
 		}
@@ -401,14 +418,17 @@ func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]
 			in = "the block"
 		}
 		fmt.Fprintf(&b, ", in %s: %s from %s allowed %s gas", in, plural(g.txs, "transaction"), plural(len(g.from), "account"), num.Words(float64(g.gas)))
-		var calls, unknown []string
+		var calls, unknown, unfit []string
 		for _, m := range mostFirst(g.methods)[:min(len(g.methods), 2)] {
 			if !selectorOK.MatchString(m) {
 				continue
 			}
-			if name := names.methods[m]; name != "" {
-				calls = append(calls, fmt.Sprintf("%s (%s)", name, m))
-			} else {
+			switch {
+			case names.methods[m] != "":
+				calls = append(calls, fmt.Sprintf("%s (%s)", names.methods[m], m))
+			case names.unfit[m]:
+				unfit = append(unfit, m)
+			default:
 				unknown = append(unknown, m)
 			}
 		}
@@ -417,6 +437,12 @@ func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]
 			calls = append(calls, unknown[0]+", a method Sourcify's list of names does not know")
 		case len(unknown) > 1:
 			calls = append(calls, andList(unknown)+", methods Sourcify's list of names does not know")
+		}
+		switch {
+		case len(unfit) == 1:
+			calls = append(calls, unfit[0]+", a method whose names on Sourcify's list do not fit its calls")
+		case len(unfit) > 1:
+			calls = append(calls, andList(unfit)+", methods whose names on Sourcify's list do not fit their calls")
 		}
 		if len(calls) > 0 {
 			fmt.Fprintf(&b, ", calling %s", strings.Join(calls, " and "))

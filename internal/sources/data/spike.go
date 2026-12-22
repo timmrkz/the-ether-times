@@ -109,11 +109,12 @@ type ultrasoundGroups struct {
 // when Coinbase does not answer, the DEXs' trading on Ethereum that day,
 // the blocks of the day that burned the most and what burned the most
 // in the days that hold it, and what took the gas of those blocks, see
-// traceText, as far as each source answers. ok is
+// traceText, as far as each source answers. trace gives the ways to ask
+// for that, within traceWait, and their end. ok is
 // false when the day is no longer among the base fee's hours, the 30
 // days before now, or none of its hours was a spike's. Every answer is
 // untrusted, read by code made for it.
-func spikeBreakdown(fetch func(string) ([]byte, error), post func(string, []byte) ([]byte, error), day time.Time) (store.Linked, bool) {
+func spikeBreakdown(fetch func(string) ([]byte, error), trace func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()), day time.Time) (store.Linked, bool) {
 	day = day.UTC().Truncate(24 * time.Hour)
 	from, to := day.Add(-spikeReach-time.Hour), day.Add(24*time.Hour+spikeReach)
 	asks := []string{
@@ -148,8 +149,13 @@ func spikeBreakdown(fetch func(string) ([]byte, error), post func(string, []byte
 	if s := burnersText(blocks, board, span, day); s != "" {
 		parts = append(parts, s)
 	}
-	if s := traceText(fetch, post, blocks, burnerNames(board), day); s != "" {
-		parts = append(parts, s)
+	if len(blocks) > 0 {
+		get, post, stop := trace()
+		s := traceText(get, post, blocks, burnerNames(board), day)
+		stop()
+		if s != "" {
+			parts = append(parts, s)
+		}
 	}
 	return store.Linked{
 		URL:   ultrasoundPage,

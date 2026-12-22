@@ -178,9 +178,13 @@ Design 4.
 - A method's four bytes are easily made to match a name, so a name
   that takes nothing, for a method called with more, is not said:
   Sourcify's list gave IBribe2MuchZ7650399733() for 0xca8bd1f9 on 4
-  December.
+  December, and the page says its names do not fit its calls.
+- The trace may take 15 s in all, blocks and names. Each call may take
+  30 s, so a node, Routescan and the names that all hang would
+  otherwise hold research a minute and a half.
 - On 4 December it says that the contract 0xd1c6…c7eb, whose code
-  Sourcify does not have, took the most gas in all 3 blocks, 8
+  Sourcify does not have, had the transactions that allowed the most
+  gas in all 3 blocks, 8
   transactions from 5 accounts, with one method no list names, calls
   naming USDC, cbBTC, USDT, WBTC, USDe and LBTC. Research reads on from
   there. It names no project it cannot show.

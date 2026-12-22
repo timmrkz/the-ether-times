@@ -69,14 +69,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.L
 		return store.Linked{}, false
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
-	fetch := func(address string) ([]byte, error) {
-		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: breakdownMost})
-		return ans.Body, err
-	}
-	post := func(address string, body []byte) ([]byte, error) {
-		ans, err := sources.Fetch(ctx, client, sources.Call{Method: http.MethodPost, Address: address, Header: http.Header{"Content-Type": {"application/json"}}, Body: body, Most: breakdownMost})
-		return ans.Body, err
-	}
+	fetch, _ := askers(ctx, client)
 	switch {
 	case host == "growthepie.com" || (host == "ethbeat.org" && strings.HasPrefix(kind, "project-")):
 		chain := strings.ToLower(strings.ReplaceAll(subject, "_", " "))
@@ -85,7 +78,12 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.L
 		}
 		return chainBreakdown(fetch, chain)
 	case host == "ultrasound.money" && kind == "base_fee":
-		return spikeBreakdown(fetch, post, it.At)
+		trace := func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()) {
+			within, stop := context.WithTimeout(ctx, traceWait)
+			get, post := askers(within, client)
+			return get, post, stop
+		}
+		return spikeBreakdown(fetch, trace, it.At)
 	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
 		if !slug.MatchString(subject) {
 			return store.Linked{}, false
@@ -101,6 +99,20 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.L
 		return protocolBreakdown(body, subject)
 	}
 	return store.Linked{}, false
+}
+
+// askers is how Breakdown asks a source within ctx: get with a GET and
+// post with a POST of JSON, each answer held to breakdownMost.
+func askers(ctx context.Context, client *http.Client) (func(string) ([]byte, error), func(string, []byte) ([]byte, error)) {
+	get := func(address string) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: breakdownMost})
+		return ans.Body, err
+	}
+	post := func(address string, body []byte) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Method: http.MethodPost, Address: address, Header: http.Header{"Content-Type": {"application/json"}}, Body: body, Most: breakdownMost})
+		return ans.Body, err
+	}
+	return get, post
 }
 
 // breakdownMost is the most of an answer Breakdown reads: Ethereum's

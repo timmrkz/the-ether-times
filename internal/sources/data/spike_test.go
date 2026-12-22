@@ -108,7 +108,8 @@ func TestASpikeIsReadWithItsHours(t *testing.T) {
 // spikeTrace is what the page says of the three blocks of 4 December
 // 2026 that burned the most, read from venue: what took their gas, by
 // what free sources name it, or by what it did where none does. The
-// contract that took the most in all three is named nowhere, and is told
+// contract whose transactions allowed the most gas in all three is
+// named nowhere, and is told
 // by its method and the tokens its calls name. The one method name
 // Sourcify's list gives, IBribe2MuchZ7650399733() for 0xca8bd1f9, takes
 // nothing while the calls gave it more, so it is not said.
@@ -118,7 +119,7 @@ func spikeTrace(venue string) []string {
 		"1. The contract 0xd1c6aca7ea7ed44e1873dafa054c28ceb690c7eb, whose code Sourcify does not have, in all 3 blocks: 8 transactions from 5 accounts allowed 44.6 million gas, calling 0x9eb723c7, a method Sourcify's list of names does not know, and the calls name the tokens USDC, cbBTC, USDT, WBTC, USDe and LBTC, as DefiLlama calls them.",
 		"2. Diamond (0xb300000b72deaeb607a12d5f54773d1c19c7028d), the name of its verified code on Sourcify, in 2 of the 3 blocks: 5 transactions from 3 accounts allowed 24.1 million gas, calling 0x810c705b, a method Sourcify's list of names does not know.",
 		"3. The contract 0xbe0f8bf5a5f1e9d63c48e32597a2b74e23aa58bd, whose code Sourcify does not have, in all 3 blocks: 6 transactions from 4 accounts allowed 19.1 million gas, calling 0x4a5a0570 and 0x575a0670, methods Sourcify's list of names does not know.",
-		"4. The contract 0x36331e299247e5d0d3261e1d9852f6e0cffee95c, whose code Sourcify does not have, in 2 of the 3 blocks: 6 transactions from 5 accounts allowed 15.4 million gas, calling 0xca8bd1f9, a method Sourcify's list of names does not know, and the calls name the tokens WETH and USDT, as DefiLlama calls them.",
+		"4. The contract 0x36331e299247e5d0d3261e1d9852f6e0cffee95c, whose code Sourcify does not have, in 2 of the 3 blocks: 6 transactions from 5 accounts allowed 15.4 million gas, calling 0xca8bd1f9, a method whose names on Sourcify's list do not fit its calls, and the calls name the tokens WETH and USDT, as DefiLlama calls them.",
 	}
 }
 
