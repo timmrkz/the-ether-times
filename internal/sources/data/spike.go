@@ -107,12 +107,14 @@ type ultrasoundGroups struct {
 // finding it: the hours over spikeTimes its usual hour, followed past
 // the day while they last, ETH's moves in them on Coinbase, or on Kraken
 // when Coinbase does not answer, the DEXs' trading on Ethereum that day,
-// and the blocks of the day that burned the most and what burned the
-// most in the days that hold it, as far as each source answers. ok is
+// the blocks of the day that burned the most and what burned the most
+// in the days that hold it, and what took the gas of those blocks, see
+// traceText, as far as each source answers. trace gives the ways to ask
+// for that, within traceWait, and their end. ok is
 // false when the day is no longer among the base fee's hours, the 30
 // days before now, or none of its hours was a spike's. Every answer is
 // untrusted, read by code made for it.
-func spikeBreakdown(fetch func(string) ([]byte, error), day time.Time) (store.Linked, bool) {
+func spikeBreakdown(fetch func(string) ([]byte, error), trace func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()), day time.Time) (store.Linked, bool) {
 	day = day.UTC().Truncate(24 * time.Hour)
 	from, to := day.Add(-spikeReach-time.Hour), day.Add(24*time.Hour+spikeReach)
 	asks := []string{
@@ -143,8 +145,17 @@ func spikeBreakdown(fetch func(string) ([]byte, error), day time.Time) (store.Li
 	if s := dexDayText(bodies[2], day); s != "" {
 		parts = append(parts, s)
 	}
-	if s := burnersText(bodies[3], day); s != "" {
+	blocks, board, span := spikeBlocks(bodies[3], day)
+	if s := burnersText(blocks, board, span, day); s != "" {
 		parts = append(parts, s)
+	}
+	if len(blocks) > 0 {
+		get, post, stop := trace()
+		s := traceText(get, post, blocks, burnerNames(board), day)
+		stop()
+		if s != "" {
+			parts = append(parts, s)
+		}
 	}
 	return store.Linked{
 		URL:   ultrasoundPage,
@@ -364,21 +375,21 @@ func dexDayText(body []byte, day time.Time) string {
 		day.Format("2 January 2006"), amount(that, USD), ratio(that/usual), amount(usual, USD))
 }
 
-// burnersText says the blocks of day among those that burned the most
-// ETH in the last 7 days, or else in the last 30, and what burned the
-// most over the same days:
+// spikeBlocks is the blocks of day among those that burned the most
+// ETH in the last 7 days, or else in the last 30, the most burned first,
+// the burners of the same days, and how many days that is:
 // ultrasound.money lists only the days up to now, so the list that holds
-// the spike is the one whose blocks are of its day. Nothing when neither
-// is.
-func burnersText(body []byte, day time.Time) string {
+// the spike is the one whose blocks are of its day. No blocks when
+// neither is.
+func spikeBlocks(body []byte, day time.Time) ([]ultrasoundBlock, []ultrasoundBurner, string) {
 	var g ultrasoundGroups
 	if body == nil || json.Unmarshal(body, &g) != nil {
-		return ""
+		return nil, nil, ""
 	}
 	onDay := func(blocks []ultrasoundBlock) []ultrasoundBlock {
 		var out []ultrasoundBlock
 		for _, bl := range blocks {
-			if bl.MinedAt.UTC().Truncate(24*time.Hour).Equal(day) && bl.Burned > 0 && float64(bl.Burned) <= maxValue*1e18 {
+			if bl.MinedAt.UTC().Truncate(24*time.Hour).Equal(day) && bl.Burned > 0 && float64(bl.Burned) <= maxValue*1e18 && bl.Number > 0 {
 				out = append(out, bl)
 			}
 		}
@@ -389,10 +400,34 @@ func burnersText(body []byte, day time.Time) string {
 		board, blocks, span = g.Boards.Month, onDay(g.Blocks.Month), "30"
 	}
 	if len(blocks) == 0 {
+		return nil, nil, ""
+	}
+	slices.SortStableFunc(blocks, func(x, y ultrasoundBlock) int { return cmp.Compare(y.Burned, x.Burned) })
+	return blocks, board, span
+}
+
+// burnerNames is the names ultrasound.money gives the contracts of
+// board, by address.
+func burnerNames(board []ultrasoundBurner) map[string]string {
+	out := map[string]string{}
+	for _, r := range board {
+		if r.Name != nil && r.Address != nil && contractAddress.MatchString(*r.Address) {
+			if name := clip(*r.Name); name != "" {
+				out[*r.Address] = name
+			}
+		}
+	}
+	return out
+}
+
+// burnersText says the blocks of the spike's day that burned the most,
+// as spikeBlocks gives them, and what burned the most over the same
+// span of days. Nothing when there are no blocks.
+func burnersText(blocks []ultrasoundBlock, board []ultrasoundBurner, span string, day time.Time) string {
+	if len(blocks) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	slices.SortStableFunc(blocks, func(x, y ultrasoundBlock) int { return cmp.Compare(y.Burned, x.Burned) })
 	var said []string
 	for _, bl := range blocks[:min(len(blocks), burnersShown)] {
 		said = append(said, fmt.Sprintf("block %d at %s, %s", bl.Number, bl.MinedAt.UTC().Format("15:04"), amount(float64(bl.Burned)*1e-18, ETH)))
