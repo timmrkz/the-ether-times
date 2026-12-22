@@ -459,6 +459,47 @@ func TestAHackOnNoKnownChainIsNotTakenIn(t *testing.T) {
 	}
 }
 
+// A hack stands before every other story, whatever its score among those
+// the judge proposed, since the judge gives two dozen stories of a day
+// the same score, and one the brief has no room for goes to Queued, as
+// Tim asked on 19 December 2026: he could not tell the day's best story,
+// and hacks were not suggested. A hack nothing names the chain of, or one
+// the judge did not propose, stands by its score, and Z takes one queued
+// back for good.
+func TestHacksArePutForwardFirst(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "vote", Score: 5}, store.Story{ID: "small", Score: 3}, store.Story{ID: "nowhere", Score: 4},
+		store.Story{ID: "bridge", Score: 4}, store.Story{ID: "pool", Score: 4}, store.Story{ID: "fork", Score: 4})
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for i, where := range map[int]string{1: " on Base", 2: "", 3: " on Ethereum", 4: " on Arbitrum"} {
+			b.Items[i].Title, b.Items[i].Text = "Exploit drains a bridge", "The attacker emptied the contract"+where+" and its pool."
+		}
+		// The one with more items is the better of two hacks.
+		b.Items = append(b.Items, store.Item{ID: "more", URL: "https://b.example/pool", Title: "pool", At: now})
+		b.Stories[4].Items = append(b.Stories[4].Items, "more")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ids(today(t, r, brief).LeftOut), []string{"pool", "bridge", "vote", "nowhere", "fork", "small"}; !slices.Equal(got, want) {
+		t.Errorf("Rejected holds %v, want %v", got, want)
+	}
+	least(t, r, 1)
+	q, err := r.AutoQueue(brief, 7)
+	if err != nil || !slices.Equal(q.Brief, []string{"pool"}) || !slices.Equal(q.Hacks, []string{"bridge"}) {
+		t.Fatalf("took in %v and queued %v, %v, want pool in the brief and bridge queued", q.Brief, q.Hacks, err)
+	}
+	if got := today(t, r, brief); !slices.Equal(ids(got.InBrief), []string{"pool"}) || !slices.Equal(ids(got.Queued), []string{"bridge"}) {
+		t.Errorf("Brief holds %v and Queued %v, want pool and bridge", ids(got.InBrief), ids(got.Queued))
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "bridge") != GroupLeftOut {
+		t.Fatalf("Z took back %v, %v, want bridge back in Rejected", undone, err)
+	}
+	if q, err = r.AutoQueue(brief, 7); err != nil || len(q.Hacks) != 0 || len(q.Brief) != 0 {
+		t.Errorf("after Z the app took in %v and queued %v, %v, want none", q.Brief, q.Hacks, err)
+	}
+}
+
 // A story in Queued whose news began store.FreshDays before the brief
 // goes back to Rejected after the next Collect, however lately and by
 // whomever it was queued, and Z brings it back only until the Collect

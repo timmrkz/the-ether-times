@@ -31,9 +31,10 @@ const HackQuestion = "On which chain did the hack happen?"
 // are no loss: they stand in news of arrests and yearly sums, which
 // happened on no one chain.
 var (
-	loss    = regexp.MustCompile(`(?i)\b(hacks?|hacked|exploit(s|ed|ers?|ing)?|drain(s|ed|ing)?|attackers?|stole|stolen|heist)\b`)
-	onchain = regexp.MustCompile(`(?i)\b((smart )?contracts?|pools?|bridges?|vaults?|mint(s|ed)?|liquidity|on-?chain|nfts?|flash loans?)\b`)
-	inTitle = regexp.MustCompile(`(?i)\b(protocols?|defi)\b`)
+	lossWords = strings.Fields("hack hacks hacked exploit exploits exploited exploiter exploiters exploiting drain drains drained draining attacker attackers stole stolen heist")
+	loss      = regexp.MustCompile(`(?i)\b(` + strings.Join(lossWords, "|") + `)\b`)
+	onchain   = regexp.MustCompile(`(?i)\b((smart )?contracts?|pools?|bridges?|vaults?|mint(s|ed)?|liquidity|on-?chain|nfts?|flash loans?)\b`)
+	inTitle   = regexp.MustCompile(`(?i)\b(protocols?|defi)\b`)
 )
 
 // A story is of a hack when its headline says so and names what was hit,
@@ -62,9 +63,63 @@ func Hack(s store.Story, items map[string]store.Item) bool {
 		return true
 	}
 	title, text := Headline(it), textOf(it)
-	said, hit := len(loss.FindAllString(text, -1)), len(onchain.FindAllString(text, -1))
-	return loss.MatchString(title) && (onchain.MatchString(title) || hit+len(inTitle.FindAllString(title, -1)) >= hackNamed) ||
-		hit >= hackSpoken && said >= lossSaid && said*lossOf >= len(strings.Fields(text))
+	// Today asks this of every story the judge proposed at every act, so
+	// a text is read once for its loss, and for what was hit only when it
+	// tells of one.
+	told := loss.MatchString(title)
+	if told && onchain.MatchString(title) {
+		return true
+	}
+	said := lossesIn(text)
+	spoken := said >= lossSaid && said*lossOf >= len(strings.Fields(text))
+	if !told && !spoken {
+		return false
+	}
+	hit := len(onchain.FindAllString(text, -1))
+	return told && hit+len(inTitle.FindAllString(title, -1)) >= hackNamed || spoken && hit >= hackSpoken
+}
+
+// lossesIn is how many times text says loss, counted a word at a time:
+// the pattern takes many times as long over an article.
+func lossesIn(text string) int {
+	n := 0
+	var word [lossMost + 1]byte
+	size := 0
+	for i := range len(text) + 1 {
+		if i < len(text) && wordByte(text[i]) {
+			if size < len(word) {
+				word[size] = text[i] | 0x20
+				size++
+			}
+			continue
+		}
+		if size >= lossLeast && isLoss[string(word[:size])] {
+			n++
+		}
+		size = 0
+	}
+	return n
+}
+
+// isLoss is lossWords, to look one up.
+var isLoss = func() map[string]bool {
+	out := map[string]bool{}
+	for _, w := range lossWords {
+		out[w] = true
+	}
+	return out
+}()
+
+// lossLeast and lossMost are the letters of the shortest and the longest
+// of lossWords.
+const (
+	lossLeast = len("hack")
+	lossMost  = len("exploiters")
+)
+
+// wordByte says c is part of a word as a pattern's \b takes it.
+func wordByte(c byte) bool {
+	return 'a' <= c|0x20 && c|0x20 <= 'z' || '0' <= c && c <= '9' || c == '_'
 }
 
 // listed says it is a hack DefiLlama lists, see internal/sources/events.
@@ -203,8 +258,13 @@ func hackRule(on []string) string {
 // hackOn: a chain only mentioned is enough for the app to take the hack
 // in, and its research then asks which it was.
 func chainlessHack(s store.Story, items map[string]store.Item) bool {
-	if !Hack(s, items) || len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
-		return false
+	return Hack(s, items) && !namesChain(s, items)
+}
+
+// namesChain says something names a chain for the hack s.
+func namesChain(s store.Story, items map[string]store.Item) bool {
+	if len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
+		return true
 	}
-	return !slices.ContainsFunc(s.Items, func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
+	return slices.ContainsFunc(s.Items, func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
 }

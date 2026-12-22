@@ -172,3 +172,34 @@ What follows:
 - Wrong if the user takes back with Z, or moves into the brief that
   same day, more than one in fifty of the stories queued, the limit
   this record set for the mark. Then the margin of meaning goes up.
+
+## Later: hacks first
+
+- On 19 December 2026 the user could not tell which story was the day's
+  best, and found that hacks, one of the most important things, were
+  neither queued nor suggested. 24 stories of that brief had the judge's
+  top score, 4, and nothing ranked them but how many items each had.
+- Since that evening the app takes the judge's best news into the brief
+  after each Collect, hacks among it. What was left was the order.
+  `stories.Better` now puts a hack the judge proposed before every other
+  story, if something names its chain. `stories.Hack` tells one in Go, so
+  no model is asked.
+- Measured on the user's 8 briefs of 14 to 21 December 2026: of 155
+  stories of news the judge proposed and that need not wait, he kept 37
+  in the brief.
+
+  | Kept among the | By items | Hacks first | Change |
+  | --- | ---: | ---: | --- |
+  | first | 1 | 3 | 200 % more |
+  | first 3 | 3 | 7 | 133 % more |
+  | first 5 | 9 | 12 | 33 % more |
+  | first 8 | 14 | 19 | 36 % more |
+
+- How many sources told a story, how new its first item is, and whether
+  an article or a post told it were tried beside it. None put a story he
+  kept before one he did not more often than chance, 0.45 to 0.54 of the
+  pairs, so none is used, and stories that are no hack still tie.
+- A hack found once the brief holds its least goes to Queued by
+  `auto_queue`, not counted among the five that can wait, since left in
+  Rejected it is not put before the user. Taking it into the brief past
+  the least was turned down: the user chose that number.

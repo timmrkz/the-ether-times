@@ -167,6 +167,12 @@ func TestTheStoriesThatCanWaitScoredHighestAreQueued(t *testing.T) {
 		}(), nil, nil, nil},
 		{"none once five the app queued wait in Queued", fiveApp, nil, byApp, nil},
 		{"five Tim queued himself do not count", fiveTims, nil, nil, []string{"roadmap"}},
+		{"a hack the app queued does not count", func() *store.Brief {
+			b, _ := five(true)
+			b.Items[len(b.Items)-1] = store.Item{ID: "n-q4", Kind: "event", Title: "Panoptic V2 hacked: $404,500 lost on Ethereum"}
+			b.Stories[len(b.Stories)-1].Score = 4
+			return b
+		}(), nil, byApp, []string{"roadmap"}},
 		{"data stories the app queued do not count", func() *store.Brief {
 			b := fiveQueued()
 			b.Items = append(b.Items, store.Item{ID: "n-plan", Kind: "post"})

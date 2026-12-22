@@ -10,12 +10,13 @@ import (
 )
 
 // Queued is what AutoQueue did: the data story it queued, "" for none,
-// the stories that can wait it queued, the stories it took back to
-// Rejected, the stories it took into the brief since Tim bookmarked a
+// the stories that can wait it queued, the hacks the brief had no room
+// for it queued, the stories it took back to Rejected, the stories it took into the brief since Tim bookmarked a
 // post of them on X, and the ones it took in by the judge's score.
 type Queued struct {
 	Numbers    string
 	Waits      []string
+	Hacks      []string
 	Out        []string
 	Bookmarked []string
 	Brief      []string
@@ -33,8 +34,9 @@ type Queued struct {
 // wait the judge scored highest, as many as fill Queued up to its five,
 // stories.WaitsToQueue, each ActAutoQueue. Last it takes the judge's
 // best news of the rest into the brief, up to the least stories
-// Settings asks for, stories.ToTakeIn, each ActAutoTakeIn, as Tim chose
-// on 19 December 2026.
+// Settings asks for, hacks first, stories.ToTakeIn, each ActAutoTakeIn,
+// as Tim chose on 19 December 2026, and queues each hack left over,
+// ActAutoQueue.
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
@@ -125,11 +127,18 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	// The best is taken in first, under the stories done and what Tim
 	// bookmarked, and each next under the one before, so Z takes back the
 	// app's lowest pick first.
-	for _, id := range stories.ToTakeIn(&b, acted, skip, least) {
+	in, hacks := stories.ToTakeIn(&b, acted, skip, least)
+	for _, id := range in {
 		if err := r.autoTakeIn(brief, id, store.ActAutoTakeIn, slices.Concat(q.Bookmarked, q.Brief)); err != nil {
 			return q, err
 		}
 		q.Brief = append(q.Brief, id)
+	}
+	for _, id := range hacks {
+		if err := r.autoMove(brief, id, store.ActAutoQueue, store.StateQueued); err != nil {
+			return q, err
+		}
+		q.Hacks = append(q.Hacks, id)
 	}
 	return q, nil
 }

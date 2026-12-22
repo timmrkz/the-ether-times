@@ -578,7 +578,8 @@ func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
 // autoQueue puts in Queued the data story that stands out most of the
 // brief and its best stories that can wait, as Tim chose on 16 December
 // 2026, and takes the judge's best news into the brief up to Settings'
-// least, as he chose on 19 December 2026, once for each Collect: on the first run of the work on the stories that runs through after
+// least, as he chose on 19 December 2026, and queues the hacks left over,
+// once for each Collect: on the first run of the work on the stories that runs through after
 // it, a Continue or a run an act asks for included, while the last
 // collection says it has not queued yet, store.CollectionEnd's Queue.
 // It says each story in the log by its ID.
@@ -601,13 +602,16 @@ func (c *collecting) autoQueue(brief string) {
 	for _, w := range q.Waits {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", w).Msg("a story that can wait was queued by itself")
 	}
+	for _, h := range q.Hacks {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", h).Msg("a hack the brief had no room for was queued by itself")
+	}
 	for _, in := range q.Bookmarked {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story with a post bookmarked on X was taken into the brief")
 	}
 	for _, in := range q.Brief {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story was taken into the brief by itself")
 	}
-	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 || len(q.Bookmarked) > 0 || len(q.Brief) > 0 {
+	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Hacks) > 0 || len(q.Out) > 0 || len(q.Bookmarked) > 0 || len(q.Brief) > 0 {
 		if c.changed != nil {
 			c.changed()
 		}

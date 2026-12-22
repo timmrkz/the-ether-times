@@ -85,7 +85,8 @@ const (
 	// ActFixLink gives the main source of a story the link Tim typed in
 	// place of the one it was collected with, see review.FixLink.
 	ActFixLink = "fix_link"
-	// ActAutoQueue is a data story or a story that can wait the app put
+	// ActAutoQueue is a data story, a story that can wait or a hack the
+	// brief had no room for the app put
 	// in Queued by itself after a Collect, see review.AutoQueue. It is the app's act, not
 	// Tim's, so what measures his decisions leaves it out, and Z takes
 	// it back like an act of his.

@@ -20,11 +20,57 @@ func InBrief(s store.Story) bool {
 	return s.State == store.StateAccept || s.State == store.StateBrief
 }
 
-// Better orders two stories out of the brief, the better first: the
-// judge's higher score, then the one with more items. It is the order
-// of Rejected on Today.
-func Better(a, b *store.Story) int {
-	return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
+// Better orders two stories out of the brief, the better first: a hack
+// put forward, see forward, then the judge's higher score, then the one
+// with more items. items is every item of the brief by its ID. It is the
+// order of Rejected on Today, and the best of a Collect's news is the
+// first of it.
+//
+// A hack goes first since the judge gives two dozen stories of a day the
+// same 4, and Tim said on 19 December 2026 that he could not tell which
+// was the best, and that hacks are one of the most important things. Over
+// his 8 briefs of 14 to 21 December, of the news the judge proposed, the
+// first story was one he kept in the brief on 1 day and is on 3 with
+// hacks first, and the first 8 held 14 of the 37 he kept and hold 19.
+// How many sources told a story, how new it is and what kind of source
+// it came from told his picks no better than chance.
+func Better(items map[string]store.Item) func(a, b *store.Story) int {
+	hacks := map[string]bool{}
+	hack := func(s *store.Story) int {
+		if !Proposed(*s) {
+			return 0
+		}
+		is, known := hacks[s.ID]
+		if !known {
+			is = forward(*s, items)
+			hacks[s.ID] = is
+		}
+		if is {
+			return 1
+		}
+		return 0
+	}
+	return func(a, b *store.Story) int {
+		if first := cmp.Compare(hack(b), hack(a)); first != 0 {
+			return first
+		}
+		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
+	}
+}
+
+// forward says s is a hack the app puts before any other news: one the
+// judge proposed, whose chain something names, see chainlessHack.
+func forward(s store.Story, items map[string]store.Item) bool {
+	return Proposed(s) && Hack(s, items) && namesChain(s, items)
+}
+
+// itemsOf is every item of b by its ID.
+func itemsOf(b *store.Brief) map[string]store.Item {
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	return items
 }
 
 // Code says every item of s is a change to code, see store.Item.Code,
@@ -91,7 +137,9 @@ func Order(b *store.Brief) {
 			fresh = append(fresh, s)
 		}
 	}
-	slices.SortStableFunc(fresh, Better)
+	if len(fresh) > 1 {
+		slices.SortStableFunc(fresh, Better(itemsOf(b)))
+	}
 	b.Order = slices.Insert(kept, Under(b, kept, Done), idsOf(fresh)...)
 }
 
@@ -131,19 +179,17 @@ func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
 // past, store.Brief.Aged, since the brief is the day's news, nor a hack
 // no source names the chain of, see chainlessHack. The taking
 // in itself is review.AutoQueue.
-func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
-	items := make(map[string]store.Item, len(b.Items))
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
-	in := 0
+//
+// queue is the hacks among the rest, for which the brief had no room:
+// they go to Queued, so a hack found once the brief is full is put before
+// Tim and not left in Rejected, as he asked on 19 December 2026.
+func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) (in, queue []string) {
+	items := itemsOf(b)
+	room := least
 	for _, s := range b.Stories {
 		if InBrief(s) {
-			in++
+			room--
 		}
-	}
-	if in >= least {
-		return nil
 	}
 	old := b.Aged()
 	var best []*store.Story
@@ -154,8 +200,14 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 		}
 		best = append(best, s)
 	}
-	slices.SortStableFunc(best, Better)
-	return idsOf(best[:min(len(best), least-in)])
+	slices.SortStableFunc(best, Better(items))
+	room = min(len(best), max(0, room))
+	for _, s := range best[room:] {
+		if forward(*s, items) {
+			queue = append(queue, s.ID)
+		}
+	}
+	return idsOf(best[:room]), queue
 }
 
 // untouched says the judge judged s and nobody acted on it since: not

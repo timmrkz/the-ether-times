@@ -60,6 +60,26 @@ func TestAHackIsToldFromItsItemsAndSoIsItsChain(t *testing.T) {
 	}
 }
 
+// What a text says of a loss is counted a word at a time, and counts
+// what the pattern finds.
+func TestALossIsCountedAsWholeWords(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]int{
+		"":     0,
+		"hack": 1,
+		"Hacked! The exploiters' EXPLOIT was un-hacked, then drained.": 5,
+		"A hackathon, hack_day, hackers, exploitations and shack2":     0,
+		"Le hack, volé — stolen":                                       2,
+	} {
+		if got := lossesIn(text); got != want {
+			t.Errorf("%q says a loss %d times, want %d", text, got, want)
+		}
+		if got := len(loss.FindAllString(text, -1)); got != want {
+			t.Errorf("the pattern finds %d losses in %q, want %d", got, text, want)
+		}
+	}
+}
+
 // What a hack's drafts are written from names its chains, also when
 // research kept no fact that does, and its drafting asks every draft to
 // say where it happened. With no chain named it asks for no guess.

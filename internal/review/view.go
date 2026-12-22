@@ -226,8 +226,8 @@ func (r *Review) Today(brief string) (Today, error) {
 //
 // Rejected: the stories Tim moved there, the last first, then the rest
 // by score, from the best to the worst, as Tim asked on 14 December
-// 2026, stories.Better, so the stories the judge proposes head
-// it, then those that tell the news of a recent brief again, by score
+// 2026, a hack the judge proposed before them all, stories.Better, so
+// the stories the judge proposes head it, then those that tell the news of a recent brief again, by score
 // too, see store.Story.Again, then the stories of changes to code alone, which are not judged,
 // the largest first, as Tim chose on 17 December 2026, then a story not
 // about Ethereum, and last a story grouping set aside as not about
@@ -244,6 +244,7 @@ func listed(b *store.Brief, g string) []store.Story {
 		for _, it := range b.Items {
 			items[it.ID] = it
 		}
+		better := stories.Better(items)
 		code := make(map[string]bool, len(out))
 		for _, s := range out {
 			code[s.ID] = stories.Code(s, items)
@@ -254,16 +255,28 @@ func listed(b *store.Brief, g string) []store.Story {
 		}
 		// at is the place of a story Tim moved there, from 1, and the
 		// rest follow them.
-		at := func(s store.Story) int {
+		at := func(s *store.Story) int {
 			if i := moved[s.ID]; i > 0 {
 				return i
 			}
 			return len(moved) + 1
 		}
-		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil)), stories.Better(&a, &b))
+		// Sorted by where they are, since a story is large to move.
+		order := make([]*store.Story, len(out))
+		for i := range out {
+			order[i] = &out[i]
+		}
+		slices.SortStableFunc(order, func(a, b *store.Story) int {
+			if c := cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
+				return c
+			}
+			return better(a, b)
 		})
-		return out
+		sorted := make([]store.Story, len(out))
+		for i, s := range order {
+			sorted[i] = *s
+		}
+		return sorted
 	}
 	slices.SortStableFunc(out, func(a, b store.Story) int {
 		return cmp.Compare(b.Score, a.Score)

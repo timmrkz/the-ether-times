@@ -321,17 +321,14 @@ func looksAt(b *store.Brief, s store.Story, items map[string]store.Item) bool {
 // judge scored highest, and of two scored the same the one whose
 // headline leans further toward later first. They are as many as fill
 // Queued up to queuedMost of the stories that can wait the app queued,
-// byApp. A data story is never one, see NumbersToQueue, nor one whose
+// byApp, the hacks it queued not counted, see ToTakeIn. A data story is never one, see NumbersToQueue, nor one whose
 // news is past, store.Brief.Aged. The queueing itself is
 // review.AutoQueue.
 func WaitsToQueue(b *store.Brief, acted, byApp map[string]bool) []string {
-	items := make(map[string]store.Item, len(b.Items))
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
+	items := itemsOf(b)
 	queued := 0
 	for _, s := range b.Stories {
-		if s.State == store.StateQueued && byApp[s.ID] && !DataStory(s, items) {
+		if s.State == store.StateQueued && byApp[s.ID] && !DataStory(s, items) && !forward(s, items) {
 			queued++
 		}
 	}
