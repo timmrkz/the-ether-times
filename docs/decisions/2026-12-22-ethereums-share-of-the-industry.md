@@ -25,11 +25,15 @@ the same day:
 - Another item of that story says Ethereum holds the most tokenized
   assets, $18.8 billion, and that its share falls. Research never lifted
   it, since nothing asked, and no draft said it.
-- Ethereum itself holds 55 % of DeFi, 47 % of stablecoins, 56 % of
-  lending, 34 % of what decentralized exchanges hold and 76 % of liquid
-  staking. It holds under 1 % of perpetual futures and none of the
-  prediction markets. So industry news is not Ethereum's as such: the
-  number decides.
+- Ethereum itself holds 55 % of DeFi, 47 % of stablecoins, 55 % of
+  lending, 31 % of what decentralized exchanges hold, where BNB Chain
+  comes next with 18 %, and 76 % of liquid staking. Of the prediction
+  markets it holds 1 %, and Polygon 93 %. So industry news is not
+  Ethereum's as such: the number decides.
+- Perpetual futures and options have no share worth telling. DefiLlama
+  counts the $5.4 billion on Hyperliquid's exchange as a bridge, so its
+  category of $1.5 billion names Solana as the first, and 93 % of what
+  options hold is one protocol's.
 - No free answer counts tokenized assets by chain. DefiLlama serves it to
   paying readers, and its free category counts $2.2 billion of about $50
   billion. rwa.xyz wants a key.
@@ -68,7 +72,7 @@ its own. Dropped.
 Each share an item of the brief, like every other number the app reads.
 Judging and research read items already, so nothing new crosses a
 boundary. But an item is news: it is grouped, judged, shown and rejected,
-and eight that say nothing new would come at every Collect. To hide them
+and six that say nothing new would come at every Collect. To hide them
 everywhere, every reader of items would need to know them. Dropped: a
 kind of its own hidden under another's name.
 
@@ -105,25 +109,31 @@ collection writes it, the stories read it. Kept.
     internal/store        Share, Brief.Shares, Story.Share
 
 - **A share** is one part of the industry, how much of it Ethereum, its
-  layer 2s and the next chain hold, who counts it and when. Eight have
+  layer 2s and the next chain hold, who counts it and when. Six have
   one: DeFi, stablecoins, lending, decentralized exchanges, liquid
-  staking, perpetual futures, prediction markets and options.
+  staking and prediction markets. A subject is only one whose category
+  holds what people would name first in it.
 - **The judge** answers `subject` beside the chain, and leaves it out for
   every story of one chain or one protocol, which most are. It reads the
   list with the shares in the turn that is the same for every story. News of a
   part most of which Ethereum and its layer 2s hold counts as Ethereum's
-  own. Where another chain holds more it scores one lower.
+  own. Where another chain holds more it scores one lower. A part whose
+  share was not read is weighed by the items alone, but for tokenized
+  assets, which count as Ethereum's until the items say otherwise.
 - **News of a part of the industry goes out** as another chain's only
   when one of its titles names that chain, the rule Today's list has
-  since the same day for what the wires told.
+  since the same day for what the wires told, or when its texts name that
+  chain three times or more and Ethereum less than half as often.
 - **The story keeps its share**, so its drafts and their fact check read
   it as a source with a name and a day, and are told to say where
-  Ethereum stands, also when it is losing.
+  Ethereum stands, also when it is losing, where the news is of the
+  whole of that part and not of one project.
 - **Tokenized assets** have no share. The judge is told the subject and
   weighs what the items say, and research asks how much of it is on
   Ethereum. Only a fact that names Ethereum answers that.
 - **What fails, fails alone.** An answer not read leaves its shares out,
-  the brief keeps those it had, and an answer kept serves for a week.
+  the brief keeps the one it had of each, `Brief.TakeShares`, and an
+  answer kept serves for a week.
   Sources says so in the row of DefiLlama.
 
 A hack without a chain already works this way: its items' chain is told

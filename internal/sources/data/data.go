@@ -592,7 +592,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 				return sources.Result{}, ctx.Err()
 			}
 			// The walk stands without them, and the brief keeps those it
-			// has. The log says why.
+			// has of a subject, see store.Brief.TakeShares. The log says why.
 			res.Walk = append(res.Walk, sources.Visit{Place: "shares/", Name: "Ethereum's share of the industry", Failed: short(err.Error())})
 		}
 		res.Shares = dated(res.Shares, m.Kept, now)

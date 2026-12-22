@@ -22,7 +22,12 @@ import (
 // every chain, and what every protocol holds on each chain, which the
 // reader reads about once a day already for the kinds of DEX.
 //
-// Tokenized stocks, funds and gold are not among them. DefiLlama serves
+// Perpetual futures and options are not among them. DefiLlama counts the
+// $5.4 billion on Hyperliquid's exchange as a bridge, so its category of
+// derivatives, $1.5 billion on 22 December 2026, would have Solana lead
+// it, and one protocol held 93 % of options.
+//
+// Tokenized stocks, funds and gold are not either. DefiLlama serves
 // what each chain holds of them only to paying readers, and its category
 // RWA counted $2.2 billion on 22 December 2026, of about $50 billion, so
 // its share would say something wrong. Research looks for that one, see
@@ -50,9 +55,7 @@ var llamaSubjects = map[string]string{
 	"Lending":           store.ShareLending,
 	"Dexs":              store.ShareExchanges,
 	"Liquid Staking":    store.ShareStaking,
-	"Derivatives":       store.SharePerps,
 	"Prediction Market": store.SharePredictions,
-	"Options":           store.ShareOptions,
 }
 
 // held is what each chain holds of one thing, in dollars, by its name.
@@ -228,23 +231,12 @@ func heldCut(doc []byte) ([]byte, error) {
 }
 
 // heldByCategory is what the protocols of each category of llamaSubjects
-// hold on each chain, by the names DefiLlama's list of every protocol,
-// doc, gives, but for those with a hyphen, "Ethereum-borrowed", which
-// are parts of a chain's sum.
-func heldByCategory(doc []byte) (map[string]held, error) {
-	var v struct {
-		Protocols []struct {
-			Category string `json:"category"`
-			Chains   map[string]*struct {
-				Now *float64 `json:"tvl"`
-			} `json:"chainTvls"`
-		} `json:"protocols"`
-	}
-	if err := decode(doc, &v); err != nil {
-		return nil, err
-	}
+// hold on each chain, by the names DefiLlama's list of every protocol
+// gives, but for those with a hyphen, "Ethereum-borrowed", which are
+// parts of a chain's sum.
+func heldByCategory(protocols []wholeProtocol) map[string]held {
 	out := map[string]held{}
-	for _, p := range v.Protocols {
+	for _, p := range protocols {
 		if _, ok := llamaSubjects[p.Category]; !ok {
 			continue
 		}
@@ -253,7 +245,7 @@ func heldByCategory(doc []byte) (map[string]held, error) {
 			of = held{}
 			out[p.Category] = of
 		}
-		for name, c := range p.Chains {
+		for name, c := range p.On {
 			if c != nil && or0(c.Now) > 0 && !strings.Contains(name, "-") {
 				of[name] += or0(c.Now)
 			}
@@ -264,5 +256,5 @@ func heldByCategory(doc []byte) (map[string]held, error) {
 			of[name] = math.Round(usd)
 		}
 	}
-	return out, nil
+	return out
 }

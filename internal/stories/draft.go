@@ -152,7 +152,7 @@ func draftFormat(words int) string {
 // first ask that thought. In the system turn, as they were, the angles
 // made an ask for other angles read the whole prompt again.
 func anglesAsked(angles []Angle) string {
-	return fmt.Sprintf("\nWrite %d drafts from these angles, in this order. %s:\n%s", len(angles), joinRule, anglesList(angles))
+	return fmt.Sprintf("\n%s.\nWrite %d drafts from these angles, in this order:\n%s", joinRule, len(angles), anglesList(angles))
 }
 
 // joinRule has a draft that tells several facts say what joins them.
@@ -166,7 +166,7 @@ func anglesAsked(angles []Angle) string {
 // format, thousands of tokens before the drafts, a small model listed
 // facts as before. Told to say in every draft what its facts come from,
 // it made a cause up, so the words are the sources' or the fact goes.
-const joinRule = "Each tells one thing from start to end. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own. A fact on something else gives its place to one that belongs"
+const joinRule = "Each draft tells one thing from start to end. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own. A fact on something else gives its place to one that belongs"
 
 // Angle is one way of telling a story: Key is what a draft answers,
 // Says what the model is told it puts first, and Numbers what it puts

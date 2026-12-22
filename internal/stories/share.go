@@ -38,9 +38,7 @@ var Subjects = []Subject{
 	{store.ShareLending, "lending on chain"},
 	{store.ShareExchanges, "decentralized exchanges"},
 	{store.ShareStaking, "liquid staking"},
-	{store.SharePerps, "perpetual futures on chain"},
 	{store.SharePredictions, "prediction markets"},
-	{store.ShareOptions, "options on chain"},
 	{subjectTokenized, "tokenized stocks, funds, bonds and gold"},
 }
 
@@ -128,11 +126,12 @@ func subjectAsk(shares []store.Share) string {
 }
 
 // subjectScore is how the judge weighs news of a subject, after the
-// scale. Where nothing counts the share, the items may say it, and else
-// the news counts as Ethereum's: most of what the industry builds runs
-// there, which is what Tim wants the brief to tell.
+// scale. Tokenized assets, which nothing counts for the app, are
+// Ethereum's where the items do not say either: it holds the most of
+// them, and Tim said so of tokenization on 22 December 2026. Of any
+// other subject whose share was not read nothing is assumed.
 const subjectScore = "News of a subject is Ethereum's own news where Ethereum and its layer 2s hold the most of it, though the items never name Ethereum: score it by how much it says of where the industry goes, as you would news of Ethereum. " +
-	"Where another chain holds more, by the list or by the items, score it one lower, unless the news is how Ethereum gains or loses there. Where neither says, count it as Ethereum's."
+	"Where another chain holds more, by the list or by the items, score it one lower, unless the news is how Ethereum gains or loses there. Where neither says, count " + subjectTokenized + " as Ethereum's, and score any other by the items alone."
 
 // shareText is what the drafting and the fact check of news of a subject
 // read after its sources: Ethereum's share of it, with who counts it and
@@ -147,14 +146,17 @@ func shareText(s store.Story) string {
 
 // shareRule is what the drafting of news of a subject is told, after its
 // sources: that its readers learn where Ethereum stands in it, also
-// where it falls behind, and only as a source states it. "" for any other story.
+// where it falls behind, and only as a source states it. The judge names
+// a subject for news of one project now and then, a new lender or a new
+// stablecoin, whose readers need no share of the whole, so the rule says
+// which news it is for. "" for any other story.
 func shareRule(s store.Story) string {
 	if s.Share == nil || subjectName(s.Share.Subject) == "" {
 		return ""
 	}
-	return "\nThis is news of the whole industry, not of one chain, and its readers follow Ethereum. " +
-		"So the core also holds where Ethereum stands in it as the sources state it: its share or its size, and which chain leads or comes next. Say it plainly when another chain leads or Ethereum's share falls. " +
-		"Where the sources say nothing of Ethereum's part, leave it out, never guess it.\n"
+	return "\nThe readers follow Ethereum. Where the news is of " + subjectName(s.Share.Subject) + " as a whole, " +
+		"the core also holds where Ethereum stands in it as the sources state it: its share or its size, and which chain leads or comes next. Say it plainly when another chain leads or Ethereum's share falls. " +
+		"Leave it out where the news is of one project, and where the sources say nothing of Ethereum's part. Never guess it.\n"
 }
 
 // shareAsked is ShareQuestion's words.

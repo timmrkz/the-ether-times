@@ -832,9 +832,7 @@ func (w *writer) flush() {
 			for _, it := range w.picks {
 				pick(b, it, ran)
 			}
-			if len(w.shares) > 0 {
-				b.Shares = w.shares
-			}
+			b.TakeShares(w.shares)
 			if w.at.After(b.Window.To) {
 				b.Window.To = w.at
 			}
@@ -949,9 +947,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		}
 		w.maps[src.ID] = *r.res.Map
 	}
-	if len(r.res.Shares) > 0 {
-		w.shares = r.res.Shares
-	}
+	w.shares = append(w.shares, r.res.Shares...)
 	// What src gave waits for the end of the reading, see flush, and
 	// counts as seen at once, so no later source gives it again.
 	w.pending = append(w.pending, fresh...)

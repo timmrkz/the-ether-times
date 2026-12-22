@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Share is how much of one part of the industry runs on Ethereum, in
 // percent of the value a dashboard counts there, so news of all of
@@ -30,6 +33,19 @@ type Share struct {
 // Counted says a dashboard counts the subject, so the share has numbers.
 func (s Share) Counted() bool { return s.By != "" }
 
+// TakeShares puts the shares a collection read on the brief, each in
+// place of the one the brief had of its subject. One not read this time
+// stays as it was read last.
+func (b *Brief) TakeShares(read []Share) {
+	for _, s := range read {
+		if i := slices.IndexFunc(b.Shares, func(had Share) bool { return had.Subject == s.Subject }); i >= 0 {
+			b.Shares[i] = s
+		} else {
+			b.Shares = append(b.Shares, s)
+		}
+	}
+}
+
 // The subjects a dashboard counts the shares of, keys of
 // stories.Subjects, which the reader gives and the judge answers.
 const (
@@ -38,7 +54,5 @@ const (
 	ShareLending     = "lending"
 	ShareExchanges   = "exchanges"
 	ShareStaking     = "staking"
-	SharePerps       = "perps"
 	SharePredictions = "predictions"
-	ShareOptions     = "options"
 )

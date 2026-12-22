@@ -193,7 +193,8 @@ var notChains = []string{
 // are Ethereum's own, and the judge only guessed. So a post on a
 // change to Ethereum that never says Ethereum is never out, and a
 // lender on Solana whose post says Solana is. News of a part of the
-// industry, subject, is out only when a title names the chain: the judge
+// industry, subject, is out only when a title names the chain, or its
+// texts keep coming back to it and hardly speak of Ethereum: the judge
 // put tokenized stocks on BNB Chain on 17 December 2026, where one of
 // its articles said most of them trade, issue 451.
 func Elsewhere(chain, subject string, s store.Story, items map[string]store.Item) bool {
@@ -202,7 +203,8 @@ func Elsewhere(chain, subject string, s store.Story, items map[string]store.Item
 		return false
 	}
 	if subject != "" {
-		return slices.ContainsFunc(s.Items, func(id string) bool { return word.MatchString(items[id].Title) })
+		ours, theirs, headed := spokenOf(word, s, items)
+		return headed || theirs >= 3 && 2*ours < theirs
 	}
 	for _, id := range s.Items {
 		it, ok := items[id]
@@ -250,7 +252,19 @@ func Unlisted(chain string, s store.Story, items map[string]store.Item, wires ma
 	if word == nil {
 		return false
 	}
-	ours, theirs, headed := 0, 0, false
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && (!wires[it.Source] || ethereumWords.MatchString(it.Title)) {
+			return false
+		}
+	}
+	ours, theirs, headed := spokenOf(word, s, items)
+	return headed && (ours < 2 || 2*ours < theirs)
+}
+
+// spokenOf counts how often the items of s and the pages they link name
+// Ethereum, ours, and the chain word names, theirs, and says whether a
+// title of an item names that chain.
+func spokenOf(word *regexp.Regexp, s store.Story, items map[string]store.Item) (ours, theirs int, headed bool) {
 	count := func(text string) {
 		ours += len(ethereumWords.FindAllStringIndex(text, -1))
 		theirs += len(word.FindAllStringIndex(text, -1))
@@ -260,9 +274,6 @@ func Unlisted(chain string, s store.Story, items map[string]store.Item, wires ma
 		if !ok {
 			continue
 		}
-		if !wires[it.Source] || ethereumWords.MatchString(it.Title) {
-			return false
-		}
 		headed = headed || word.MatchString(it.Title)
 		count(it.Title)
 		count(it.Text)
@@ -271,7 +282,7 @@ func Unlisted(chain string, s store.Story, items map[string]store.Item, wires ma
 			count(l.Text)
 		}
 	}
-	return headed && (ours < 2 || 2*ours < theirs)
+	return ours, theirs, headed
 }
 
 // otherChain is the word that names chain, when the model's answer

@@ -16,9 +16,8 @@ import (
 func countedOn() []store.Share {
 	at := time.Date(2026, 12, 22, 16, 30, 0, 0, time.UTC)
 	return []store.Share{
-		{Subject: store.ShareLending, Ethereum: 55.6, Layer2: 13.5, Next: "Tron", NextShare: 6.8, By: "DefiLlama", At: at},
+		{Subject: store.ShareLending, Ethereum: 55.2, Layer2: 13.5, Next: "Tron", NextShare: 6.8, By: "DefiLlama", At: at},
 		{Subject: store.SharePredictions, Ethereum: 0.9, Next: "Polygon", NextShare: 93, By: "DefiLlama", At: at},
-		{Subject: store.SharePerps, Ethereum: 0.2, Next: "Solana", NextShare: 60, By: "DefiLlama", At: at},
 	}
 }
 
@@ -32,9 +31,9 @@ func TestTheJudgeIsToldEthereumsShares(t *testing.T) {
 	ask := JudgeAsk(store.Story{ID: "s", Items: []string{"i"}}, "The brief.", "", countedOn(), now, items, nil)
 	for _, want := range []string{
 		"as DefiLlama counts it",
-		"- lending: lending on chain. Ethereum 56 %, its layer 2s 14 %, Tron 7 %\n",
+		"- lending: lending on chain. Ethereum 55 %, its layer 2s 14 %, Tron 7 %\n",
 		"- predictions: prediction markets. Ethereum 1 %, Polygon 93 %\n",
-		"- perps: perpetual futures on chain. Ethereum under 1 %, Solana 60 %\n",
+		"- stablecoins: stablecoins\n",
 		"- tokenized: tokenized stocks, funds, bonds and gold\n",
 	} {
 		if !strings.Contains(ask.System, want) {
@@ -59,6 +58,7 @@ func TestNewsOfTheIndustryKeepsItsShare(t *testing.T) {
 		item("stocks", "https://a.example/1", "Tokenized Stocks Nearly Catch Tokenized Gold", "Most of them trade on BNB Chain."),
 		item("rule", "https://b.example/2", "A rule for on-chain loans passes", "Lenders welcome it."),
 		item("bnb", "https://c.example/3", "BNB Chain leads stock tokens", "BNB Chain grows."),
+		item("lender", "https://f.example/6", "Marginfi opens loans to everyone", "The lender on Solana grew. Solana users can borrow, and Solana wallets show it."),
 		item("fork", "https://d.example/4", "Clients ship the fork", ""),
 		item("hack", "https://e.example/5", "DeFi protocol hacked, $3 million drained from its lending pool", "An attacker drained the contract."))
 	if err := st.UpdateBrief(id, func(b *store.Brief) error { b.Shares = countedOn(); return nil }); err != nil {
@@ -81,6 +81,8 @@ func TestNewsOfTheIndustryKeepsItsShare(t *testing.T) {
 			return answer("", "lending")
 		case strings.Contains(user, "DeFi protocol hacked"):
 			return answer("", "lending")
+		case strings.Contains(user, "Marginfi"):
+			return answer("Solana", "lending")
 		case strings.Contains(user, "leads stock tokens"):
 			return answer("BNB Chain", "tokenized")
 		}
@@ -103,8 +105,12 @@ func TestNewsOfTheIndustryKeepsItsShare(t *testing.T) {
 	if s := stories["rule"]; s.Share == nil || *s.Share != countedOn()[0] {
 		t.Errorf("the rule for loans keeps the share %+v, want %+v", s.Share, countedOn()[0])
 	}
-	if s := stories["bnb"]; !s.Elsewhere || s.Share != nil {
-		t.Errorf("the story a title of which names BNB Chain: elsewhere %v, share %+v", s.Elsewhere, s.Share)
+	// Out are a story a title of which names BNB Chain, and one whose text
+	// speaks of Solana alone.
+	for _, id := range []string{"bnb", "lender"} {
+		if s := stories[id]; !s.Elsewhere || s.Share != nil {
+			t.Errorf("%s: elsewhere %v, share %+v", id, s.Elsewhere, s.Share)
+		}
 	}
 	for _, id := range []string{"fork", "hack"} {
 		if s := stories[id]; s.Elsewhere || s.Share != nil {
@@ -128,7 +134,7 @@ func TestADraftIsToldWhereEthereumStands(t *testing.T) {
 	const stands = "Ethereum's share of prediction markets, by the value held, as DefiLlama counts it on 22 December 2026: Ethereum 1 %, Polygon 93 %."
 	counted := countedOn()[1]
 	s, ask := drafting(&counted)
-	if !strings.Contains(ask.User, stands) || !strings.Contains(ask.User, "news of the whole industry") {
+	if !strings.Contains(ask.User, stands) || !strings.Contains(ask.User, "Where the news is of prediction markets as a whole") {
 		t.Errorf("the drafting is not told where Ethereum stands:\n%s", ask.User)
 	}
 	d := store.Draft{Headline: "Polygon holds prediction markets", Blurb: "Polygon holds 93 % of all prediction markets."}
@@ -138,11 +144,11 @@ func TestADraftIsToldWhereEthereumStands(t *testing.T) {
 	if check := BackedAsk(s, []store.Draft{d}, items, nil, "", nil); !strings.Contains(check.User, stands) {
 		t.Errorf("the fact check does not read the share:\n%s", check.User)
 	}
-	if _, ask = drafting(&store.Share{Subject: "tokenized"}); strings.Contains(ask.User, "share of tokenized") || !strings.Contains(ask.User, "never guess it") {
+	if _, ask = drafting(&store.Share{Subject: "tokenized"}); strings.Contains(ask.User, "share of tokenized") || !strings.Contains(ask.User, "Never guess it") {
 		t.Errorf("the drafting of a subject nothing counts reads:\n%s", ask.User)
 	}
-	if _, ask = drafting(nil); strings.Contains(ask.User, "industry") {
-		t.Errorf("the drafting of any other story reads of the industry:\n%s", ask.User)
+	if _, ask = drafting(nil); strings.Contains(ask.User, "readers follow Ethereum") {
+		t.Errorf("the drafting of any other story reads of a subject:\n%s", ask.User)
 	}
 }
 

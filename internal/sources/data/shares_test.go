@@ -55,12 +55,9 @@ func TestTheSharesAreWhatTheChainsHold(t *testing.T) {
 	want := []store.Share{
 		share(store.ShareDeFi, llamaHeldPage, 54.6, 11.5, "Solana", 6.8),
 		share(store.ShareStablecoins, llamaStablePage, 46.8, 4.2, "Tron", 32.5),
-		share(store.SharePerps, llamaHeldPage, 0.5, 28, "Solana", 47),
 		share(store.ShareExchanges, llamaHeldPage, 33.7, 12, "BNB Chain", 19.4),
 		share(store.ShareLending, llamaHeldPage, 55.6, 13.5, "Tron", 6.8),
 		share(store.ShareStaking, llamaHeldPage, 76.2, 0, "Solana", 9.3),
-		// The venues recorded that hold enough are all on Ethereum.
-		share(store.ShareOptions, llamaHeldPage, 100, 0, "", 0),
 		share(store.SharePredictions, llamaHeldPage, 0, 0, "Polygon", 100),
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -73,7 +70,7 @@ func TestTheSharesAreWhatTheChainsHold(t *testing.T) {
 // since only it says which names are chains.
 func TestAnAnswerNotReadLeavesItsSharesOut(t *testing.T) {
 	t.Parallel()
-	for address, want := range map[string]int{llamaChainTokens: 1, llamaStableHeld: 7, llamaTagged: 2, llamaChains: 0} {
+	for address, want := range map[string]int{llamaChainTokens: 1, llamaStableHeld: 5, llamaTagged: 2, llamaChains: 0} {
 		got, err := recordedShares(t, map[string][]byte{address: nil})
 		if err == nil || len(got) != want {
 			t.Errorf("without %s it gave %d shares, want %d, and said %v", address, len(got), want, err)
