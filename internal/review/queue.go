@@ -11,32 +11,29 @@ import (
 
 // Queued is what AutoQueue did: the data story it queued, "" for none,
 // the stories that can wait it queued, the hacks the brief had no room
-// for it queued, the stories it took back to Rejected, the stories it took into the brief since Tim bookmarked a
-// post of them on X, and the ones it took in by the judge's score.
+// for it queued, the stories it took back to Rejected, and the ones it
+// took into the brief by the judge's score.
 type Queued struct {
-	Numbers    string
-	Waits      []string
-	Hacks      []string
-	Out        []string
-	Bookmarked []string
-	Brief      []string
+	Numbers string
+	Waits   []string
+	Hacks   []string
+	Out     []string
+	Brief   []string
 }
 
 // AutoQueue is what the app does to Queued by itself after a Collect,
 // as Tim chose on 16 December 2026. First it takes back to Rejected
 // each story that waited store.FreshDays in Queued, or whose news began
 // that long before, see waited, ActAutoUnqueue, so the queue holds what
-// is still news and makes room for a better story.
-// Then it takes every story with a post Tim bookmarked on X since into
-// the brief, on top, ActBookmark, wherever it stands and whatever the
-// judge made of it, see bookmarked. Then it queues the data story that
+// is still news and makes room for a better story. Then it queues the data story that
 // stands out most, stories.NumbersToQueue, and the stories that can
 // wait the judge scored highest, as many as fill Queued up to its five,
 // stories.WaitsToQueue, each ActAutoQueue. Last it takes the judge's
 // best news of the rest into the brief, up to the least stories
 // Settings asks for, hacks first, stories.ToTakeIn, each ActAutoTakeIn,
-// as Tim chose on 19 December 2026, and queues each hack left over,
-// ActAutoQueue.
+// as Tim chose on 19 December 2026, under those he bookmarked, which are
+// in the brief already, see TakeBookmarked, and queues each hack left
+// over, ActAutoQueue.
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
@@ -81,20 +78,6 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 			delete(app, id)
 		}
 	}
-	if q.Bookmarked, err = r.takeBookmarked(&b); err != nil {
-		return q, err
-	}
-	if len(q.Bookmarked) > 0 {
-		if b, err = r.Store.Brief(brief); err != nil {
-			return q, err
-		}
-		if all, err = r.Store.Decisions().All(); err != nil {
-			return q, err
-		}
-		for _, id := range q.Bookmarked {
-			delete(app, id)
-		}
-	}
 	acted, err := r.actedOn(ids[max(0, at-back+1):at+1], all)
 	if err != nil {
 		return q, err
@@ -127,9 +110,10 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	// The best is taken in first, under the stories done and what Tim
 	// bookmarked, and each next under the one before, so Z takes back the
 	// app's lowest pick first.
+	picks := byBookmark(&b, all)
 	in, hacks := stories.ToTakeIn(&b, acted, skip, least)
 	for _, id := range in {
-		if err := r.autoTakeIn(brief, id, store.ActAutoTakeIn, slices.Concat(q.Bookmarked, q.Brief)); err != nil {
+		if err := r.autoTakeIn(brief, id, store.ActAutoTakeIn, slices.Concat(picks, q.Brief)); err != nil {
 			return q, err
 		}
 		q.Brief = append(q.Brief, id)
@@ -143,14 +127,24 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	return q, nil
 }
 
-// takeBookmarked takes each story of b with a post Tim bookmarked,
-// store.Item.Bookmarked, into the brief, under the stories done in the
-// order its posts were collected, as he asked on 22 December 2026, and gives the ones it
-// took. The marks of a story go in the same write, one already in the
+// TakeBookmarked takes each story of brief with a post Tim bookmarked on
+// X, store.Item.Bookmarked, into the brief, ActBookmark, wherever it
+// stands, under the stories done in the order its posts were collected,
+// as he asked on 22 December 2026, and gives the ones it took. It needs
+// the items grouped into stories and no judgement, so the app calls it
+// before the judge starts: a bookmark is Tim's own pick, and he looks
+// for it as soon as the sources are read, as he asked the same day.
+// The marks of a story go in the same write, one already in the
 // brief too, so a bookmark counts once and a story he takes out stays
-// out. A post in no story yet keeps its mark for the next Collect.
-// Called with r.mu held.
-func (r *Review) takeBookmarked(b *store.Brief) ([]string, error) {
+// out. A post in no story yet keeps its mark for the next Collect. A
+// brief that went out changes nothing.
+func (r *Review) TakeBookmarked(brief string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil || b.Out() {
+		return nil, err
+	}
 	marked := map[string]bool{}
 	for _, it := range b.Items {
 		if it.Bookmarked {
@@ -181,6 +175,23 @@ func (r *Review) takeBookmarked(b *store.Brief) ([]string, error) {
 		in = append(in, s.ID)
 	}
 	return in, nil
+}
+
+// byBookmark is the stories in the brief of b that a bookmark brought
+// and no line of the log names since: Tim did nothing with them yet, so
+// they stand where TakeBookmarked put them.
+func byBookmark(b *store.Brief, all []store.Decision) []string {
+	last := map[string]string{}
+	for _, d := range all {
+		last[d.Story] = d.Act
+	}
+	var out []string
+	for _, id := range b.Order {
+		if last[id] == store.ActBookmark {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // unmark takes the marks of Tim's bookmarks off the items of b in ids.

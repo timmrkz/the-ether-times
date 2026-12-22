@@ -806,17 +806,18 @@ messages, pull request text, code comments and chat replies.
   with each other and judged only once taken up, as the user chose on
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
-  After each Collect every story with a post the user bookmarked on X as
+  In each Collect, once the stories are grouped and before the judge
+  starts, every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, under the stories
-  done, whatever the judge made of it, each bookmark once, as the user
+  done, each bookmark once, as the user
   asked on 22 December 2026, and Z takes each back. A Collect looks at the newest
   bookmark alone, reads on only while they are new, four at most, and
   pays for no author the app knows, as the user asked the same day.
-  Then the app takes the news the judge scored best into
-  the brief, hacks before the rest and the best first, up to the least
-  Settings asks for, and Z
+  Once all is judged the app takes the news the judge scored best into
+  the brief under them, hacks before the rest and the best first, up to
+  the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
-  2026. So the first row it adds is the best story of that Collect, and a
+  2026. So the first row it adds that way is the best story of that Collect, and a
   hack the brief has no room for goes to Queued. It takes in no hack whose chain nothing names, as the user asked
   on 20 December 2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as

@@ -13,6 +13,7 @@ import (
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/events"
+	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 )
 
@@ -689,4 +690,27 @@ func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
 			t.Errorf("the sources are %+v", d.Sources)
 		}
 	})
+}
+
+// Bookmarks that were not read are told on Today with why: a sign-in Tim
+// has to renew, and one X no longer takes. Read, or with X never
+// connected, nothing is told, and neither is any other source that
+// failed, which says so in its row on Sources.
+func TestOnlyPicksThatWereNotReadAreTold(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind             store.SourceKind
+		skipped, failure string
+		want             string
+	}{
+		"to be connected again": {store.KindBookmarks, "Press Connect once more", "", "Your bookmarks on X were not read. Press Connect once more"},
+		"refused by X":          {store.KindBookmarks, "", "X did not take the sign-in", "Your bookmarks on X were not read. X did not take the sign-in"},
+		"never connected":       {store.KindBookmarks, x.NotConnected.Error(), "", ""},
+		"read":                  {store.KindBookmarks, "", "", ""},
+		"an account on X":       {store.KindX, "", "X did not take the key", ""},
+	} {
+		o := Outcome{Kind: c.kind, Address: x.BookmarksPage, Collection: store.Collection{Skipped: c.skipped, Error: c.failure}}
+		if got := kinds.UnreadPicks(o); got != c.want {
+			t.Errorf("%s: told %q, want %q", name, got, c.want)
+		}
+	}
 }

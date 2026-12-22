@@ -148,6 +148,10 @@ type Editor struct {
 	// brief now, nil when none is. The first drafts leave such a story
 	// to it, so it is not drafted twice, see draft.
 	Drafting func(brief, story string) bool
+	// Grouped is told the brief once its items are in stories, before
+	// any is judged, for what needs a story and no judgement, like a
+	// post Tim bookmarked, see review.TakeBookmarked. Nil tells nobody.
+	Grouped func(brief string)
 	// Embed asks the embedding model what items mean, nil when there is
 	// none: then items are grouped by their keys and words alone, see
 	// meaning.go. Embedder names what makes its points, see
@@ -292,6 +296,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	tell(Progress{Stage: StageGroup})
 	if err := e.group(ctx, id, &r); err != nil {
 		return e.ended(ctx, r, err)
+	}
+	if e.Grouped != nil {
+		e.Grouped(id)
 	}
 	b, err := e.Store.Brief(id)
 	if err != nil {
