@@ -25,7 +25,8 @@ package main
 // call of the model. POST /sources/hold holds the reading of the
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
-// earlier brief that never went out. GET /report/made says what each
+// earlier brief that never went out, and the stories queued there are in
+// both. GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
 // of the outside. POST /github/down makes GitHub's API answer 503 to the
 // open pull requests in the walk of Updates, until POST /github/up.
@@ -382,6 +383,11 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// The kinds name each source and give its page, as in the app. The
 	// walk adds no source, so nothing asks the internet.
 	s.kinds = collect.Readers(http.DefaultClient)
+	// The bookmarks are read as the account a walk connects, as in the
+	// app, once a walk adds them. The sign-in a walk keeps may not read
+	// them, so nothing asks X.
+	s.kinds.SignedIn(&http.Client{Transport: nowhere{}}, s.xOwner, s.xAuthors)
+	s.collecting.collector.Kinds[istore.KindBookmarks] = s.kinds[istore.KindBookmarks]
 	// Kit and the web stood in for: a walk publishes into memory, and
 	// every link of the brief answers.
 	s.service = &fakeKit{}
@@ -625,7 +631,8 @@ func TestWalks(t *testing.T) {
 			// A brief opened after the newest, the day after it goes
 			// out, so the one that was newest is an earlier brief that
 			// never went out, as a build before the briefs of every day
-			// could leave. A collection opens none while one is open.
+			// could leave. It opens the way a collection of that day
+			// opens it, with what waited in Queued.
 			mux.HandleFunc("POST /brief/new", func(w http.ResponseWriter, r *http.Request) {
 				last, err := s.store.data.Brief(s.newest())
 				if err != nil {
@@ -642,6 +649,14 @@ func TestWalks(t *testing.T) {
 					if before, err = s.store.data.Brief(ids[len(ids)-2]); err == nil {
 						err = s.store.data.UpdateBrief(last.ID, func(b *istore.Brief) error {
 							b.Stories = before.Stories
+							// Research left a question open on what waits
+							// in Queued, which both briefs then hold, so
+							// Searches has a search of a story of two.
+							for i := range b.Stories {
+								if st := &b.Stories[i]; review.Group(*st) == review.GroupQueued {
+									st.Research = &istore.Research{Questions: []istore.Question{{Text: "Who runs it?", Own: true, State: istore.QuestionUnfound}}}
+								}
+							}
 							return nil
 						})
 					}
@@ -651,7 +666,7 @@ func TestWalks(t *testing.T) {
 					return
 				}
 				at := last.Day().AddDate(0, 0, 1)
-				if _, err := s.store.data.NewBrief(at, last.Window.To); err != nil {
+				if _, err := s.store.data.OpenBrief(at); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}

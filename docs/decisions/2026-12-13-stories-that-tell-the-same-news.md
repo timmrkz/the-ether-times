@@ -229,7 +229,8 @@ of its own chain, an options protocol that lost 68 ETH.
   which names no Ethereum at all. The words cannot tell it from the rest.
 - A story once seen is never gone from every list. Any act on it, the
   user's or the app's, takes `unlisted` away for good, after Undo too, and
-  the judge never sets it on a story that was shown or acted on before.
+  the judge never sets it on a story it judged and showed before, or on
+  one an act still stands on.
 - Nothing is thrown away. The story stays in the brief's file, and the
   run's log line counts them, `unlisted` beside `elsewhere`.
 - No source is marked on Sources for this. The five sources with the most

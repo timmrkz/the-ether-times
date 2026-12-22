@@ -682,14 +682,14 @@ func TestAStoryOfAnotherChainStaysOnceItWasActedOn(t *testing.T) {
 	if err := r.Queue(brief, "old"); err != nil {
 		t.Fatal(err)
 	}
-	q, err := r.AutoQueue(brief, 1)
-	if err != nil || !slices.Equal(q.Bookmarked, []string{"marked"}) || !slices.Equal(q.Out, []string{"old"}) {
-		t.Fatalf("the app did %+v, %v, want marked taken in and old taken out of Queued", q, err)
+	if q, err := r.AutoQueue(brief, 1); err != nil || !slices.Equal(q.Out, []string{"old"}) {
+		t.Fatalf("the app did %+v, %v, want old taken out of Queued", q, err)
 	}
-	for groupOf(t, r, brief, "marked") == GroupBrief {
-		if undone, err := r.Undo(brief); err != nil || !undone.Did() {
-			t.Fatalf("Z did %v, %v", undone, err)
-		}
+	if in, err := r.TakeBookmarked(brief); err != nil || !slices.Equal(in, []string{"marked"}) {
+		t.Fatalf("the app took in %v, %v, want marked", in, err)
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "marked") == GroupBrief {
+		t.Fatalf("Z did %v, %v, want marked out of the brief", undone, err)
 	}
 	got := ids(today(t, r, brief).LeftOut)
 	slices.Sort(got)

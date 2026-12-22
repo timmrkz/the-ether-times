@@ -152,6 +152,7 @@ func main() {
 	svc.holdBehind = svc.store.machine.HoldBehind
 	svc.collecting.ahead = svc.holdBehind
 	svc.collecting.queue = svc.afterCollect
+	svc.collecting.picks = svc.bookmarked
 	svc.collecting.changed = svc.storiesChanged
 	svc.collecting.handed = svc.sentFromSubstack
 	// A language model that arrives judges what waited for one.

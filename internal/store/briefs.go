@@ -97,10 +97,10 @@ type Item struct {
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`
 	// Bookmarked says Tim bookmarked the post on X and the app has not
-	// taken its story into the brief yet. After a Collect, once grouping
+	// taken its story into the brief yet. In a Collect, once grouping
 	// put the item in a story, the app takes that story in and the mark
 	// goes, so each bookmark counts once: a story he then takes out stays
-	// out. See review.AutoQueue.
+	// out. See review.TakeBookmarked.
 	Bookmarked bool `json:"bookmarked,omitempty"`
 }
 

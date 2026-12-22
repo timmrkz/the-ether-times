@@ -155,6 +155,10 @@ type Kind struct {
 	// bookmarked, so neither the cut-off nor the day's share of the
 	// month holds one back. Its reader keeps a limit of its own.
 	Picked bool
+	// Unset is why a source of this kind is not read before Tim sets it
+	// up, so nobody expects an item of it, see Kinds.UnreadPicks. Empty
+	// for a kind that needs no more than its key.
+	Unset sources.NotAsked
 	// Walks says a source of this kind is a site the reader walks, a few
 	// of its places at a time, by a map of them it keeps between
 	// collections, see store.Map and internal/sources/data.
