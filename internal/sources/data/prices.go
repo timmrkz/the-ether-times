@@ -1049,7 +1049,14 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			}
 		}
 	})
-	// Then what stands out, in each asset read.
+	// Then what stands out, in each asset read, and for a token only what
+	// is its own rather than the market's, see market.go.
+	var days, hours market
+	for i, p := range m.Places {
+		if p.Kind == "price" && got[i].err == nil {
+			days, hours = append(days, got[i].series), append(hours, got[i].hours)
+		}
+	}
 	each(func(i int, p store.Place) {
 		s, h := got[i].series, got[i].hours
 		if got[i].err != nil || len(s.Values) == 0 {
@@ -1072,13 +1079,26 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		// stands out more, so one asset never takes two of the few a
 		// collection keeps.
 		var best *found
+		token := p.Kind == "price" && p.Name != marketAsset
 		// A history still being read could tell a record or a round
 		// number it is not, so its days tell nothing until it is whole.
-		if f, ok := strongest(s, from, prices, func(f Finding) bool { return seen(f.Item(ser).ID) }); ok && s.Whole && f.stands(0) >= priceBar {
+		if f, ok := strongest(s, from, prices, func(f Finding) bool {
+			return token && !days.ownDays(f) || seen(f.Item(ser).ID)
+		}); ok && s.Whole && f.stands(0) >= priceBar {
 			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}
+			if p.Kind == "price" {
+				a, b := f.span()
+				best.item.Text += days.said(st.Name, a, b)
+			}
 		}
-		if mv, ok := strongestHour(h, told, func(m hourMove) bool { return seen(m.item(ser, st.Name, s).ID) }); ok && mv.stands() >= priceBar && (best == nil || mv.stands() > best.item.Stands) {
+		if mv, ok := strongestHour(h, told, func(m hourMove) bool {
+			return token && !hours.ownHours(m) || seen(m.item(ser, st.Name, s).ID)
+		}); ok && mv.stands() >= priceBar && (best == nil || mv.stands() > best.item.Stands) {
 			best = &found{item: mv.item(ser, st.Name, s), weight: ruleWeight[RuleMove]}
+			if p.Kind == "price" {
+				a, b := mv.span()
+				best.item.Text += hours.said(st.Name, a, b)
+			}
 		}
 		if best != nil {
 			best.item.Place, best.item.Section = p.Key(), st.Section
