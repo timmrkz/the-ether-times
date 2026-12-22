@@ -1925,6 +1925,93 @@ try {
     "the sentence dragged again was put in twice",
   );
 
+  say("The sentence washed is the one under the hand and the one a press takes: over the space between two sentences on a line too, and with the hand at rest while the words change by Undo or scroll under it");
+  // The words of the card under the pointer that are washed, from where
+  // the first box starts to where the last ends, and whether the hand is
+  // on one of the boxes.
+  const washedAt = ([x, y]) => {
+    const boxes = [...document.querySelectorAll(".pane .card .wash")].map((b) => b.getBoundingClientRect());
+    if (boxes.length === 0) return { words: "", on: false };
+    const blurb = document.querySelector(".pane .card .wash").closest(".card").querySelector(".blurb");
+    const text = blurb.firstChild;
+    const r = document.createRange();
+    let words = "";
+    for (let i = 0; i < text.data.length; i++) {
+      r.setStart(text, i);
+      r.setEnd(text, i + 1);
+      const c = [...r.getClientRects()].at(-1);
+      const [cx, cy] = [(c.left + c.right) / 2, (c.top + c.bottom) / 2];
+      if (boxes.some((b) => cx > b.left + 3 && cx < b.right - 3 && cy > b.top && cy < b.bottom)) words += text.data[i];
+    }
+    return { words: words.trim(), on: boxes.some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) };
+  };
+  const ownWords = () => page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.split(/(?<=[.]) /));
+  // The space between two sentences on one line, on any card.
+  const seam = await page.evaluate(() => {
+    const r = document.createRange();
+    for (const el of document.querySelectorAll(".pane .card .blurb")) {
+      const text = el.firstChild;
+      const box = (i) => (r.setStart(text, i), r.setEnd(text, i + 1), [...r.getClientRects()].at(-1));
+      for (const m of text.data.matchAll(/[.] (?=[A-Z])/g)) {
+        const [a, b] = [box(m.index), box(m.index + 2)];
+        if (a.top === b.top) return { before: [a.left - 20, (a.top + a.bottom) / 2], at: [b.left - 1, (a.top + a.bottom) / 2] };
+      }
+    }
+    return null;
+  });
+  expect(seam, "no card has two sentences on one line");
+  await page.mouse.move(...seam.before);
+  await page.mouse.move(...seam.at);
+  const seamWash = await page.evaluate(washedAt, seam.at);
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.move(seam.at[0] + 30, seam.at[1] + 4, { steps: 3 });
+  const seamHeld = await page.evaluate(() => [...(CSS.highlights.get("held") ?? [])].map((r) => r.toString()).join());
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await settled();
+  expect(seamWash.words && seamWash.words === seamHeld, `washed "${seamWash.words}", held "${seamHeld}"`);
+  // The hand rests on the sentence at the end of the picked card, which
+  // Z puts back in the middle.
+  const restOn = await page.locator(".pane .card.on .blurb").evaluate((el, w) => {
+    const r = document.createRange();
+    const at = el.firstChild.data.indexOf(w);
+    r.setStart(el.firstChild, at);
+    r.setEnd(el.firstChild, at + 3);
+    const b = [...r.getClientRects()].at(-1);
+    return [b.left + 4, (b.top + b.bottom) / 2];
+  }, taken);
+  await page.mouse.move(...restOn);
+  expect((await page.evaluate(washedAt, restOn)).words === taken, "the sentence under the hand is not the one washed");
+  await press("z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.includes(` effect. ${t} Nodes that`), taken);
+  await settled();
+  const afterZ = await page.evaluate(washedAt, restOn);
+  expect(afterZ.words === "" || (afterZ.on && (await ownWords()).includes(afterZ.words)), `with the hand at rest, after Z the wash lies on "${afterZ.words}"`);
+  await press("Shift+Z");
+  await until((t) => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
+  // And while the pane scrolls under it.
+  const fullSize = page.viewportSize();
+  await page.setViewportSize({ width: fullSize.width, height: 360 });
+  // From the first line down to the last, which its last sentence is on.
+  const toLast = await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const lines = [...r.getClientRects()].filter((b) => b.width > 20);
+    const [a, b] = [lines[0], lines.at(-1)];
+    return { hand: [b.left + 8, (a.top + a.bottom) / 2], by: b.top - a.top };
+  });
+  await page.mouse.move(...toLast.hand);
+  expect((await page.evaluate(washedAt, toLast.hand)).words !== taken, "the first line is the last sentence's");
+  await page.mouse.wheel(0, toLast.by);
+  await until((by) => Math.abs(document.querySelector(".pane .body").scrollTop - by) < 1, toLast.by);
+  await settled();
+  const underHand = await page.evaluate(washedAt, toLast.hand);
+  expect(underHand.words === taken && underHand.on, `scrolled under the hand, the wash is on "${underHand.words}"`);
+  await page.setViewportSize(fullSize);
+  await until(() => document.querySelector(".pane .body").scrollTop === 0);
+
   say("A sentence of the picked card itself drags with Shift held, as Tim chose on 21 December 2026: the sentence under the pointer is washed with or without Shift, the hand that grabs shows only with Shift, a press with Shift that does not move marks the words from the caret, held and let go of in the card it moves there and is selected with the keyboard still in the field, let go of outside the card it is removed, the copy showing the bin only while outside, the caret left where it was, Escape calls a drag off, and Z brings back each");
   // Where words of the picked blurb stand on screen, the middle of their
   // first letter.

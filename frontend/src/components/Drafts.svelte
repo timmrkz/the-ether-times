@@ -435,7 +435,9 @@
   // card's field as the hand passes over it.
   function hold(e: PointerEvent & { currentTarget: HTMLElement }, c: DraftCard) {
     if (e.button !== 0 || !e.shiftKey || typed === null) return;
-    const g = gripAt(e.currentTarget, c, e.clientX, e.clientY);
+    // The sentence washed is the one taken, also where the next reaches
+    // under the hand.
+    const g = onGrip(e, c) ? grip : gripAt(e.currentTarget, c, e.clientX, e.clientY);
     if (!g) return;
     e.preventDefault();
     const own = c.at === typed;
@@ -529,10 +531,18 @@
     }
     return null;
   }
-  // Drafts that come in under a hand at rest hold other words.
+  // Other words come under a hand at rest as the pane scrolls and as the
+  // cards change, by Undo or by drafts that land: the sentence there now
+  // is the one washed.
+  function lookAgain() {
+    if (!grip || held) return;
+    const field = document.elementFromPoint(lastX, lastY)?.closest<HTMLElement>(".blurb");
+    const card = field && root?.contains(field) ? [...root.querySelectorAll(".card")].indexOf(field.closest(".card")!) : -1;
+    grip = field && cards[card] ? gripAt(field, cards[card], lastX, lastY) : null;
+  }
   $effect(() => {
-    const on = grip && cards.find((c) => c.at === grip!.card);
-    if (on && on.at !== typed && !on.blurb.startsWith(grip!.words, grip!.start)) grip = null;
+    void cards;
+    untrack(lookAgain);
   });
   // Whether the hand is still on the sentence washed, which is then not
   // looked for again, nor drawn again.
@@ -547,8 +557,8 @@
   // Only a hand that moves looks again: the webview may send a move of
   // its own, where the pointer stands, as the words under it change
   // while Tim types.
-  let lastX = NaN;
-  let lastY = NaN;
+  let lastX = -1;
+  let lastY = -1;
   function hovered(e: PointerEvent & { currentTarget: HTMLElement }, c: DraftCard) {
     const same = e.clientX === lastX && e.clientY === lastY;
     lastX = e.clientX;
@@ -786,11 +796,10 @@
   }}
   onpointerup={released}
 />
-<svelte:document onselectionchange={select} />
+<svelte:document onselectionchange={select} onscrollcapture={lookAgain} />
 
 <div
   class="cards"
-  class:shift
   role={cards.length > 0 ? "radiogroup" : "group"}
   aria-label="Drafts"
   bind:this={root}
