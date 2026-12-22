@@ -87,6 +87,10 @@ var recorded = map[string]string{
 	// what each protocol held on Ethereum on 21 December 2026 at 10:35
 	// UTC added, as llamaTaggedCut keeps it.
 	llamaTagged: "llama-tagged.json",
+	// Recorded on 22 December 2026, at 16:30 UTC: the stablecoins on
+	// every chain, cut to the fields the reader reads. What each chain
+	// holds is of that hour too, in llama-chain-tokens.json.
+	llamaStableHeld: "llama-stable-held.json",
 	// Recorded on 17 December 2026: the overview of options at 17:49 UTC,
 	// cut to its venues and the fields the reader reads, and the index of
 	// chains at 16:09 UTC, as llamaChainsCut keeps it.

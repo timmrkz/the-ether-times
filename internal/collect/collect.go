@@ -782,6 +782,8 @@ type writer struct {
 	moves   map[string]movedTo
 	late    map[string]lateLinks
 	maps    map[int64]store.Map
+	// shares is Ethereum's shares a dashboard gave, see store.Share.
+	shares  []store.Share
 	cursors map[int64]string
 }
 
@@ -806,7 +808,7 @@ type movedTo struct {
 func (w *writer) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.pending) > 0 || len(w.moves) > 0 || len(w.late) > 0 || len(w.picks) > 0 {
+	if len(w.pending) > 0 || len(w.moves) > 0 || len(w.late) > 0 || len(w.picks) > 0 || len(w.shares) > 0 {
 		ran, err := w.ran()
 		if err != nil {
 			w.failed(err)
@@ -831,6 +833,7 @@ func (w *writer) flush() {
 			for _, it := range w.picks {
 				pick(b, it, ran)
 			}
+			b.TakeShares(w.shares)
 			if w.at.After(b.Window.To) {
 				b.Window.To = w.at
 			}
@@ -842,14 +845,14 @@ func (w *writer) flush() {
 			// went out. What was read is not kept, cursors and maps
 			// neither, so the next collection reads it again into the
 			// next brief.
-			w.pending, w.moves, w.late, w.picks, w.maps, w.cursors = nil, nil, nil, nil, nil, nil
+			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.cursors = nil, nil, nil, nil, nil, nil, nil
 			return
 		}
 		if err != nil {
 			w.failed(err)
 			return
 		}
-		w.pending, w.moves, w.late, w.picks = nil, nil, nil, nil
+		w.pending, w.moves, w.late, w.picks, w.shares = nil, nil, nil, nil, nil
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why. One that
@@ -945,6 +948,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		}
 		w.maps[src.ID] = *r.res.Map
 	}
+	w.shares = append(w.shares, r.res.Shares...)
 	// What src gave waits for the end of the reading, see flush, and
 	// counts as seen at once, so no later source gives it again.
 	w.pending = append(w.pending, fresh...)

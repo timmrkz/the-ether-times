@@ -25,7 +25,7 @@ func TestTheJudgeReadsAFindingWithItsSeries(t *testing.T) {
 	items := map[string]store.Item{"f": finding, "n": news}
 	today := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
 
-	ask := JudgeAsk(store.Story{ID: "s", Items: []string{"f"}}, "The brief.", "", today, items, nil)
+	ask := JudgeAsk(store.Story{ID: "s", Items: []string{"f"}}, "The brief.", "", nil, today, items, nil)
 	want := "\nThe series of the newest finding. Its value each week from 26 November 2026: $70.0B, $77.0B, $84.0B.\n"
 	if !strings.Contains(ask.User, want) {
 		t.Errorf("the judge reads\n%s\nwant the series a week at a time, ending on the finding's day:\n%s", ask.User, want)
@@ -40,7 +40,7 @@ func TestTheJudgeReadsAFindingWithItsSeries(t *testing.T) {
 	older.ID, older.At = "o", finding.At.AddDate(0, 0, -3)
 	older.Series = &store.Series{Unit: "usd", First: first, Values: values[:8]}
 	items["o"] = older
-	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"o", "f"}}, "The brief.", "", today, items, nil)
+	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"o", "f"}}, "The brief.", "", nil, today, items, nil)
 	if n := strings.Count(ask.User, "each week"); n != 1 || !strings.Contains(ask.User, want) {
 		t.Errorf("the judge reads %d series, want the newest finding's once:\n%s", n, ask.User)
 	}
@@ -55,14 +55,14 @@ func TestTheJudgeReadsAFindingWithItsSeries(t *testing.T) {
 	// A finding from a ranking has no series, and is asked of as a
 	// finding all the same.
 	items["r"] = store.Item{ID: "r", Kind: "finding", Place: "fees-list//Morpho", Title: "Morpho climbs to 4th in fees paid on Ethereum, from 9th"}
-	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"r"}}, "The brief.", "", today, items, nil)
+	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"r"}}, "The brief.", "", nil, today, items, nil)
 	if !strings.Contains(ask.User, findingAsk) || strings.Contains(ask.User, "each week") {
 		t.Errorf("a finding from a ranking is asked of as:\n%s", ask.User)
 	}
 
 	// A story of news alone reads as it did before findings, so no
 	// story judged before is judged again.
-	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"n"}}, "The brief.", "", today, items, nil)
+	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"n"}}, "The brief.", "", nil, today, items, nil)
 	if strings.Contains(ask.User, findingAsk) || strings.Contains(ask.User, "each week") {
 		t.Errorf("a story without a finding is asked of one:\n%s", ask.User)
 	}

@@ -62,11 +62,14 @@
 //     forget.go, and internal/review, as the user fixes the link of a
 //     story's main source, see Item.Fixed, and as the story of a post
 //     the user bookmarked is taken in, see Item.Bookmarked.
+//   - Ethereum's shares of the industry, Brief.Shares: only the
+//     collection, internal/collect, from what a dashboard's reader gave.
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.
-//   - What the model said of a story, whether it could wait, and its
-//     drafts: only internal/stories.
+//   - What the model said of a story, Ethereum's share of what it is
+//     news of, Story.Share, whether it could wait, and its drafts: only
+//     internal/stories.
 //   - A story's state, its note, the draft picked, the user's own
 //     wording, a story of the user's own, and the brief's title, note
 //     and order: only internal/review. After the brief went out, only

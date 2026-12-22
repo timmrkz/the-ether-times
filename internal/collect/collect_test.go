@@ -843,6 +843,42 @@ func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
 	}
 }
 
+// Ethereum's shares a dashboard gave stand on the brief for the judge,
+// on a Collect that found no item too, and stay there when the next one
+// read none.
+func TestTheSharesADashboardGaveStandOnTheBrief(t *testing.T) {
+	t.Parallel()
+	st, _ := open(t)
+	add(t, st, store.KindData, "site")
+	lending := store.Share{Subject: store.ShareLending, Ethereum: 55, By: "DefiLlama", At: start}
+	stable := store.Share{Subject: store.ShareStablecoins, Ethereum: 47, By: "DefiLlama", At: start}
+	grown := lending
+	grown.Ethereum = 60
+	var gives []store.Share
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Quiet: true, Walks: true, Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Shares: gives, Map: &store.Map{}}, nil
+	})}}}
+	// The second Collect did not get the answer on stablecoins, the third
+	// got none.
+	for _, c := range []struct{ gives, want []store.Share }{
+		{[]store.Share{lending, stable}, []store.Share{lending, stable}},
+		{[]store.Share{grown}, []store.Share{grown, stable}},
+		{nil, []store.Share{grown, stable}},
+	} {
+		gives = c.gives
+		if _, err := col.Collect(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		briefs, err := st.Briefs()
+		if err != nil || len(briefs) != 1 {
+			t.Fatalf("%d briefs, %v", len(briefs), err)
+		}
+		if b, err := st.Brief(briefs[0]); err != nil || !slices.Equal(b.Shares, c.want) {
+			t.Errorf("given %+v the brief holds %+v, %v, want %+v", gives, b.Shares, err, c.want)
+		}
+	}
+}
+
 // A site whose walk could not read some of its places says so in its
 // row on Sources, with how many, the first three by the names Sources
 // gives them and why. One the site says is not there any more is no

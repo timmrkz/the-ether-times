@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import Bar from "../components/Bar.svelte";
   import Landing from "../components/Landing.svelte";
+  import Page from "../components/Page.svelte";
   import Report from "./Report.svelte";
   import Toasts from "../components/Toasts.svelte";
   import { titleBar } from "../lib/chrome.svelte";
@@ -25,7 +26,9 @@
 
 <div class="shell" style={titleBar.style}>
   <Bar title="Report a Problem" />
-  <Report />
+  <Page name="Report a Problem" report={false}>
+    <Report />
+  </Page>
   <!-- What went wrong, over the window, see Toasts.svelte. -->
   <Toasts />
   <!-- Where a picture dragged over the window would land: all of it. -->
