@@ -231,7 +231,7 @@ try {
   const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
   expect(
-    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .ring").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
+    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .wash").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
     "the rows of the brief show more than a tinted disc each",
   );
 

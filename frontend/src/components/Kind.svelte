@@ -20,7 +20,7 @@
   //
   // With no kind it draws nothing on screen but holds the three icons,
   // once for the page, which every row then points at. Built anew for each
-  // row they took half as long as the rest of a list of 300 rows.
+  // row they took as long as the rest of a list of 300 rows.
   let { kind }: { kind?: StoryKind } = $props();
 </script>
 

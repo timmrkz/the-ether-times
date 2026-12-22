@@ -863,10 +863,6 @@
     text-align: left;
     color: var(--text);
     touch-action: none;
-    /* What is in a row out of sight is not laid out or painted until it
-       scrolls near, so Rejected opens at once with hundreds of stories.
-       The row itself keeps its place: its height is .card .item's. */
-    content-visibility: auto;
   }
 
   .row:first-child {

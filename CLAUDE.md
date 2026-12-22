@@ -596,7 +596,7 @@ messages, pull request text, code comments and chat replies.
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
   several stories shows where it still runs. Once the turn on it says
   how far it came, Research or Draft pressed, the ring fills that far in
-  a lighter green and the strokes run only inside the fill, as they run
+  a lighter tone of its colour and the strokes run only inside the fill, as they run
   inside the rule. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
   one small bounce as it fades back to rest. A story waiting its turn
@@ -662,8 +662,8 @@ messages, pull request text, code comments and chat replies.
   colour, in the same place: the head of a group of settings and the head
   of a group of stories are both the head of an area, so they match, and a
   difference between them would read as a hierarchy that is not there.
-- A look of its own: black ink on paper, colour only for status, and
-  plain motion. Libre Caslon Text for headlines and the masthead, Inter
+- A look of its own: black ink on paper, colour only for status
+  and for where a story came from, and plain motion. Libre Caslon Text for headlines and the masthead, Inter
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window

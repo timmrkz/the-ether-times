@@ -41,6 +41,17 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+// The colour share of a over b, as color-mix in srgb paints it.
+function mix(a: string, b: string, share: number): string {
+  const one = (i: number) => {
+    const [x, y] = [a, b].map((c) => parseInt(c.slice(i, i + 2), 16));
+    return Math.round(x * share + y * (1 - share))
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${one(1)}${one(3)}${one(5)}`;
+}
+
 const light = tokens(":root {");
 const dark = tokens(':root[data-theme="dark"] {');
 
@@ -127,6 +138,22 @@ describe.each([
     ["--data", "--bookmark"].flatMap((k) => grounds.map((g) => [k, g])),
   )("%s reads at 4.5 to 1 on %s", (k, g) => {
     expect(contrast(hex(k), hex(g))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The disc of a story not done yet is brighter than the one under a
+  // mark at work or in line, whose strokes and number would not read on
+  // it: the strokes at 3 to 1, as a picture, the number at 4.5 to 1.
+  test.each(
+    ["--ok", "--data", "--bookmark"].flatMap((k) =>
+      ["--ink-1", "--rail-on"].map((g) => [k, g]),
+    ),
+  )("a mark in %s at work or in line reads on %s", (k, g) => {
+    const share = (name: string) => parseFloat(theme.get(name)!) / 100;
+    expect(share("--disc")).toBeGreaterThan(share("--disc-faint"));
+    const disc = mix(hex(k), hex(g), share("--disc-faint"));
+    expect(contrast(hex(k), disc)).toBeGreaterThanOrEqual(3);
+    const number = mix(hex("--muted"), hex("--text"), 0.5);
+    expect(contrast(number, disc)).toBeGreaterThanOrEqual(4.5);
   });
 
   // The page on screen in the sidebar holds only its icon and its name.

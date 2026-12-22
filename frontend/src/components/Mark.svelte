@@ -180,8 +180,10 @@
   {@attach watch}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-    <g>
-      <circle cx="9" cy="9" r="8" class="wash" class:faint class:off={shows} />
+    <circle cx="9" cy="9" r="8" class="wash" class:faint class:off={shows} />
+    <!-- What only a mark at work or in line has is not there at rest, so
+         a list of hundreds of rows opens at once. -->
+    {#if waits || phase !== "rest"}
       <g transform="rotate(-90 9 9)">
         <circle cx="9" cy="9" r="7.35" pathLength="100" class="ring" />
         {#if waits}
@@ -197,14 +199,14 @@
           <circle cx="9" cy="9" r="7.35" pathLength="100" class="fill" />
         {/if}
       </g>
-      {#if waits}
-        <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
-      {:else if dot}
-        <circle cx="9" cy="9" r="1.9" class="dot" />
-      {/if}
-      <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
-      <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
-    </g>
+    {/if}
+    {#if waits}
+      <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
+    {:else if dot}
+      <circle cx="9" cy="9" r="1.9" class="dot" />
+    {/if}
+    <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
+    <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
   </svg>
 </span>
 
