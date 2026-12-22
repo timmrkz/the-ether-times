@@ -110,12 +110,20 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 // research's, comes after it, named. Which of its findings tells the
 // story, the most noteworthy or a newer one, the model chooses case by
 // case, as Tim asked on 19 December 2026. Each draft still opens on what
-// its angle puts first, see draftFormat. A story of news with a finding
+// its angle puts first, see draftFormat, after it said what the thing is.
+// Of the 71 drafts of ten such stories on the briefs of 16 to 21 December
+// 2026 only 7 did, and he wrote of Goliath AMM's that all of them
+// should lead with it being a prop AMM, issue 381. The finding's list
+// names the kind, "Prop AMM volume on Ethereum", so it is there to be
+// said, and the words that say it are the one thing drafts may share. A
+// draft that leaves it out is kept, never asked for again. A story of news with a finding
 // grouped into it is told nothing, so the news leads. Only the drafting
 // reads it: the fact check says nothing of what a draft leaves out.
 const numbersRule = "\nThis is a data story, told from its findings above. Every draft is about the thing the first finding is about. " +
-	"Of its findings about that thing, choose the change that tells the story best, the most noteworthy or a newer one that changes the picture, and say it with that finding's numbers and day before any other number, in words of its own. " +
-	"A number about anything else, from another finding or the research, comes after it, named for what it counts, never in its place or in the headline.\n"
+	"Each blurb's first sentence says what that thing is before any number: its name, kind and chain, as the finding's list or the research has them, in words the drafts may share. " +
+	"Then the change of it that tells the story best, the most noteworthy or a newer one, with that finding's numbers and day. " +
+	"Say plainly what such a kind does. " +
+	"A number about anything else comes after, named for what it counts, never in the headline.\n"
 
 // numbersText is the findings of s, the numbers a dashboard shows, as a
 // story is drafted and checked from them, each with its day: those of

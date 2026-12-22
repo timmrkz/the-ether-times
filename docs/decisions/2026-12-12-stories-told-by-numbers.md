@@ -785,6 +785,18 @@ fell and grew.
   finding of the headline's place, and it reads one finding for each
   dashboard page a story's findings link to, the last of them.
 
+## Later: a data story says what moved
+
+- Since 22 December 2026 the first sentence of every draft of a data
+  story says what the thing is before its number: its name, its kind and
+  its chain, as the finding's list or the research names them. The user
+  wrote of Goliath AMM that all the drafts should lead with it being a
+  prop AMM, and explain what that is. Of 71 drafts of ten data stories on
+  the briefs of 16 to 21 December, 7 said it.
+- It is a line of `numbersRule`, and nothing is checked after. A draft
+  that leaves it out is kept and never asked for again, as the user
+  decided for drafting on 20 December.
+
 ## Later: the layers of data availability
 
 - Since 20 December 2026 growthepie's map holds a place for each metric
