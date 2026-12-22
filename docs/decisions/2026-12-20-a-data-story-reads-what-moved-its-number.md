@@ -157,37 +157,40 @@ Design 4.
 - They converge on design 2, the only one that says something true of
   every contract, with 1 inside it. 3 and 4 can be later sources of
   names inside it. The user chose it on 22 December 2026.
-- `traceText` in `trace.go` reads the 3 blocks of the spike's day that
-  burned the most, whole, from a public node of Ethereum,
-  ethereum-rpc.publicnode.com, and from Routescan's keyless API when
-  the node does not answer. It adds up the transactions by contract,
-  and tells the 4 that their transactions allowed the most gas: in how
-  many of the blocks, from how many accounts, which methods they call,
-  and which tokens the calls name, as DefiLlama knows them. A contract
-  is named by ultrasound.money, as a token by DefiLlama, or by its
-  verified code on Sourcify, with the title and author the code gives,
-  and a method by Sourcify's list of method names.
-- Different from the doc: a public node answers a block from the
-  cloud, where Routescan answered "too many requests", so the node
-  comes first and Routescan second. Neither gives the logs of a block
-  that old, the tokens a transaction moved, so the tokens are the ones
-  the calls name. And a block says the most gas a transaction may use,
-  not what each used, so the page says allowed, never used. No key is
-  read yet: Blockscout and Etherscan with a key of the user's are a
-  later step, for the logs.
-- A method's four bytes are easily made to match a name, so a name
-  that takes nothing, for a method called with more, is not said:
-  Sourcify's list gave IBribe2MuchZ7650399733() for 0xca8bd1f9 on 4
-  December, and the page says its names do not fit its calls.
-- The trace may take 15 s in all, blocks and names. Each call may take
-  30 s, so a node, Routescan and the names that all hang would
-  otherwise hold research a minute and a half.
+- `traceText` in `trace.go` reads the receipts of the 3 blocks of the
+  spike's day that burned the most, whole, from a public node that
+  keeps old blocks, eth.drpc.org, and from rpc.mevblocker.io when it
+  does not answer. It adds up the transactions by contract, and tells
+  the 4 whose transactions used the most gas: in how many of the
+  blocks, from how many accounts, how many failed, what the contracts
+  they reached logged, by name and how often, and the tokens they
+  moved. A contract is named by ultrasound.money, as a token by
+  DefiLlama, or by its verified code on Sourcify, with the title and
+  author the code gives and the code behind a proxy, and an event by
+  Sourcify's list of event names, which knows an event by the whole of
+  its hash.
+- The first build read the blocks and not their receipts, since
+  ethereum-rpc.publicnode.com gives no receipts of a block that old:
+  the methods the calls named and the tokens in their words, ranked by
+  the gas a transaction may use. The user read what it made of 4
+  December and said on 22 December 2026 that it missed the story: it
+  could not say Aave, so it could not get to liquidations. The
+  receipts can, as a fact and not a guess: in them Aave's Pool V3
+  logged LiquidationCall 16 times. Of 8 free nodes tried from the
+  cloud, two gave them with no key.
+- Different from the doc: Routescan answered "too many requests" to
+  the cloud, so two nodes take its place. No key is read: Blockscout
+  and Etherscan with a key of the user's would be a third source.
+- The trace may take 15 s in all, receipts and names. Each call may
+  take 30 s, so two nodes and the names that all hang would otherwise
+  hold research a minute and a half.
 - On 4 December it says that the contract 0xd1c6…c7eb, whose code
-  Sourcify does not have, had the transactions that allowed the most
-  gas in all 3 blocks, 8
-  transactions from 5 accounts, with one method no list names, calls
-  naming USDC, cbBTC, USDT, WBTC, USDe and LBTC. Research reads on from
-  there. It names no project it cannot show.
-- It costs about 1.6 MB of blocks, 3 calls at once, then up to 6 calls
-  for names at once, 1.1 s from the cloud, one run, only for research
-  of a base fee story with a spike, 11 stories in two years.
+  Sourcify does not have, used the most gas in all 3 blocks, 23.6
+  million in 8 transactions from 5 accounts, and that in them Aave:
+  Pool V3 logged LiquidationCall 16 times, beside swaps on Uniswap's
+  PoolManager, while they moved USDC, WETH, USDT, WBTC, cbBTC and
+  aEthcbBTC. That ETH fell 6.3 % the hour before is on the same page.
+  The page states no cause: research and the drafts may join them.
+- It costs about 3.5 MB of receipts, 3 calls at once, then up to 10
+  calls for names at once, 1.7 s from the cloud, one run, only for
+  research of a base fee story with a spike, 11 stories in two years.

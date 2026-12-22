@@ -21,104 +21,126 @@ import (
 // of the seven behind the spike of 4 December 2026, ultrasound.money
 // names none and Sourcify has the code of two. So the user chose on 22
 // December 2026 that the page say what they did: traceText reads the
-// blocks of the spike that burned the most, transaction by transaction,
-// and says to which contracts their transactions allowed the most gas,
-// how many accounts called
-// them, with which methods, and which tokens the calls name. A name is
-// given where a free source has one: ultrasound.money, DefiLlama's
-// tokens, or the contract's verified code on Sourcify. Research reads
-// on from there, and a contract no one names is still told by what it
-// did. A block comes from a public node of Ethereum, and from Routescan
-// when that does not answer, so no one service decides whether the page
-// says it, as the user asked on 21 December 2026.
+// receipts of the blocks of the spike that burned the most, transaction
+// by transaction, and says which contracts their gas was used on, how
+// many accounts called them, what the contracts their calls reached
+// logged, by name, and which tokens they moved. On 4 December that is
+// what makes the story: the contract that used the most gas, named
+// nowhere, made Aave's Pool V3 log LiquidationCall 16 times in the hour
+// after ETH fell 6.3 %, and the user asked the same day that the page
+// carry what proves it. A name is given where a free source has one:
+// ultrasound.money, DefiLlama's tokens, a contract's verified code on
+// Sourcify, and Sourcify's list of event names. The receipts come from
+// two public nodes that keep old blocks, one after the other, so no one
+// service decides whether the page says it, as the user asked on 21
+// December 2026.
 
-// The addresses traceText reads. A block is asked of the node with a
-// POST, of Routescan with its number on the end of the address.
+// The addresses traceText reads besides the nodes, which are asked with
+// a POST.
 const (
-	publicNode       = "https://ethereum-rpc.publicnode.com"
-	routescanBlock   = "https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api?module=proxy&action=eth_getBlockByNumber&boolean=true&tag="
-	sourcifyContract = "https://sourcify.dev/server/v2/contract/1/%s?fields=compilation.name,devdoc"
-	sourcifyMethods  = "https://api.4byte.sourcify.dev/signature-database/v1/lookup?filter=true&function="
+	sourcifyContract = "https://sourcify.dev/server/v2/contract/1/%s?fields=compilation.name,devdoc,proxyResolution"
+	sourcifyEvents   = "https://api.4byte.sourcify.dev/signature-database/v1/lookup?filter=true&event="
 )
+
+// receiptNodes are the public nodes asked for a block's receipts, in
+// turn: on 22 December 2026 both gave the receipts of the blocks of 4
+// December, about a megabyte a block, with no key, where
+// ethereum-rpc.publicnode.com, Cloudflare's, Ankr's and 1RPC's did not.
+// A block whose receipts are over breakdownMost, 4 MB, is not read.
+var receiptNodes = []string{"https://eth.drpc.org", "https://rpc.mevblocker.io"}
 
 // traceBlocks is how many of the spike's blocks are read, the most
 // burned first: the three of 4 December 2026 burned 16.3 to 17.6 ETH
-// each, about half a megabyte of transactions each, and the
-// transactions of the same contract allowed the most gas in all three. traceContracts is how many
-// contracts the page tells, the most gas first, and traceTokens how many
-// tokens it names for each.
+// each, and the transactions of the same contract used the most gas in
+// all three. traceContracts is how many contracts the page tells, the
+// most gas first, traceEvents how many kinds of events it names for
+// each and traceTokens how many tokens.
 const (
 	traceBlocks    = 3
 	traceContracts = 4
+	traceEvents    = 5
 	traceTokens    = 6
 )
 
-// traceWait is the longest the trace may take, blocks and names
-// together: each call may take sources.Timeout, and a node, then
-// Routescan, then the names, each waiting that long, would hold research
-// a minute and a half. On 4 December 2026 it took 1.1 s.
+// traceWait is the longest the trace may take, receipts and names
+// together: each call may take sources.Timeout, and two nodes, then the
+// names, each waiting that long, would hold research a minute and a
+// half. On 4 December 2026 it took about 1.5 s.
 const traceWait = 15 * time.Second
 
 // traceAsk is the most addresses asked of DefiLlama in one call, about
-// 3 kB of address. The calls of the four contracts of 4 December 2026
-// named 31.
-const traceAsk = 60
-
-// The forms of what the answers give: a number of the node in hex, a
-// method's first four bytes, a method's name, a contract's name in its
-// code, and a token's symbol.
-var (
-	hexNumber  = regexp.MustCompile(`^0x[0-9a-f]{1,16}$`)
-	selectorOK = regexp.MustCompile(`^0x[0-9a-f]{8}$`)
-	methodName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]{0,63}$`)
-	codeName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
-	tokenName  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,19}$`)
-	hexInput   = regexp.MustCompile(`^0x[0-9a-f]*$`)
+// 3 kB of address, and traceCode the most contracts asked of Sourcify.
+const (
+	traceAsk  = 60
+	traceCode = 8
 )
 
-// nodeBlock is a block as the node gives it, with what traceText reads
-// of each transaction: who sent it, to which contract, the most gas it
-// allowed, and its call.
-type nodeBlock struct {
-	Number  string `json:"number"`
-	GasUsed string `json:"gasUsed"`
-	Txs     []struct {
-		From  string  `json:"from"`
-		To    *string `json:"to"`
-		Gas   string  `json:"gas"`
-		Input string  `json:"input"`
-	} `json:"transactions"`
+// The events every token logs, which the page tells as the tokens moved
+// or not at all: a transfer and an approval of ERC-20.
+const (
+	transferEvent = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+	approvalEvent = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925"
+)
+
+// The forms of what the answers give: a number of a node in hex, an
+// event's hash, an event's name, a contract's name in its code, and a
+// token's symbol.
+var (
+	hexNumber = regexp.MustCompile(`^0x[0-9a-f]{1,16}$`)
+	topicOK   = regexp.MustCompile(`^0x[0-9a-f]{64}$`)
+	eventName = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]{0,63}$`)
+	codeName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+	tokenName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,19}$`)
+)
+
+// receipt is what a node says a transaction did: who sent it, to which
+// contract, the gas it used, whether it went through, and what the
+// contracts it reached logged.
+type receipt struct {
+	Block   string  `json:"blockNumber"`
+	From    string  `json:"from"`
+	To      *string `json:"to"`
+	GasUsed string  `json:"gasUsed"`
+	Status  string  `json:"status"`
+	Logs    []struct {
+		Address string   `json:"address"`
+		Topics  []string `json:"topics"`
+	} `json:"logs"`
 }
 
-// readBlock is the block of number from the node, or from Routescan when
-// the node does not answer, with the name of the one that answered, ok
-// false when neither did with that block.
-func readBlock(fetch func(string) ([]byte, error), post func(string, []byte) ([]byte, error), number int64) (nodeBlock, string, bool) {
+// readReceipts is the receipts of block number from the first node of
+// receiptNodes that gives them, with the node's host, ok false when none
+// did.
+func readReceipts(post func(string, []byte) ([]byte, error), number int64) ([]receipt, string, bool) {
 	tag := "0x" + strconv.FormatInt(number, 16)
-	ask := fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":[%q,true]}`, tag)
-	if body, err := post(publicNode, ask); err == nil {
-		if b, ok := parseBlock(body, tag); ok {
-			return b, "ethereum-rpc.publicnode.com", true
+	ask := fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"method":"eth_getBlockReceipts","params":[%q]}`, tag)
+	for _, node := range receiptNodes {
+		body, err := post(node, ask)
+		if err != nil {
+			continue
+		}
+		if rs, ok := parseReceipts(body, tag); ok {
+			return rs, strings.TrimPrefix(node, "https://"), true
 		}
 	}
-	if body, err := fetch(routescanBlock + tag); err == nil {
-		if b, ok := parseBlock(body, tag); ok {
-			return b, "Routescan", true
-		}
-	}
-	return nodeBlock{}, "", false
+	return nil, "", false
 }
 
-// parseBlock is the block of an answer of the node, ok only when it is
-// the block tag asked for.
-func parseBlock(body []byte, tag string) (nodeBlock, bool) {
+// parseReceipts is the receipts of a node's answer, ok only when there
+// are some and each is of the block tag asked for.
+func parseReceipts(body []byte, tag string) ([]receipt, bool) {
 	var a struct {
-		Result *nodeBlock `json:"result"`
+		Result []receipt `json:"result"`
 	}
-	if json.Unmarshal(body, &a) != nil || a.Result == nil || a.Result.Number != tag {
-		return nodeBlock{}, false
+	if json.Unmarshal(body, &a) != nil || len(a.Result) == 0 {
+		return nil, false
 	}
-	return *a.Result, true
+	for _, r := range a.Result {
+		if r.Block != tag {
+			return nil, false
+		}
+	}
+	return a.Result, true
 }
 
 // hexUint is a number of the node, 0 and false for one it cannot read.
@@ -130,57 +152,67 @@ func hexUint(s string) (uint64, bool) {
 	return n, err == nil
 }
 
-// gasTaker is a contract the transactions of the blocks went to: in how
-// many blocks, how many transactions from how many accounts, the gas
-// they allowed in all, the methods they called and the addresses their
-// calls name, each with how often.
+// logged is an event a contract logged: the contract and the event's
+// hash.
+type logged struct {
+	by, event string
+}
+
+// gasTaker is a contract the transactions of the blocks were sent to: in
+// how many blocks, how many transactions from how many accounts, how
+// many of them failed, the gas they used in all, what the contracts
+// they reached logged and the tokens they moved, each with how often.
 type gasTaker struct {
 	address string
 	blocks  map[int64]bool
 	txs     int
+	failed  int
 	from    map[string]bool
 	gas     uint64
-	methods map[string]int
-	words   map[string]int
-	// given is the methods called with more than their four bytes.
-	given map[string]bool
+	events  map[logged]int
+	tokens  map[string]int
 }
 
-// gasTakers is the contracts the transactions of blocks went to, the
-// most gas they allowed first. A transaction that makes a contract, or
+// gasTakers is the contracts the transactions of blocks were sent to,
+// the most gas used first. A transaction that makes a contract, or
 // whose sender, contract or gas the node gave in no form it knows, is
-// passed over.
-func gasTakers(blocks map[int64]nodeBlock) []*gasTaker {
+// passed over, and so is a log of no form it knows.
+func gasTakers(blocks map[int64][]receipt) []*gasTaker {
 	by := map[string]*gasTaker{}
-	for number, b := range blocks {
-		for _, tx := range b.Txs {
-			if tx.To == nil {
+	for number, rs := range blocks {
+		for _, r := range rs {
+			if r.To == nil {
 				continue
 			}
-			to, sender, input := strings.ToLower(*tx.To), strings.ToLower(tx.From), strings.ToLower(tx.Input)
-			if !contractAddress.MatchString(to) || !contractAddress.MatchString(sender) {
-				continue
-			}
-			gas, ok := hexUint(tx.Gas)
-			if !ok {
+			to, sender := strings.ToLower(*r.To), strings.ToLower(r.From)
+			gas, ok := hexUint(r.GasUsed)
+			if !contractAddress.MatchString(to) || !contractAddress.MatchString(sender) || !ok {
 				continue
 			}
 			g := by[to]
 			if g == nil {
-				g = &gasTaker{address: to, blocks: map[int64]bool{}, from: map[string]bool{}, methods: map[string]int{}, words: map[string]int{}, given: map[string]bool{}}
+				g = &gasTaker{address: to, blocks: map[int64]bool{}, from: map[string]bool{}, events: map[logged]int{}, tokens: map[string]int{}}
 				by[to] = g
 			}
 			g.blocks[number] = true
 			g.txs++
 			g.from[sender] = true
 			g.gas += gas
-			if len(input) >= 10 && hexInput.MatchString(input) {
-				g.methods[input[:10]]++
-				if len(input) > 10 {
-					g.given[input[:10]] = true
+			if r.Status != "0x1" {
+				g.failed++
+			}
+			for _, l := range r.Logs {
+				address := strings.ToLower(l.Address)
+				if len(l.Topics) == 0 || !contractAddress.MatchString(address) {
+					continue
 				}
-				for _, w := range namedAddresses(input[10:]) {
-					g.words[w]++
+				event := strings.ToLower(l.Topics[0])
+				switch {
+				case !topicOK.MatchString(event) || event == approvalEvent:
+				case event == transferEvent && len(l.Topics) == 3:
+					g.tokens[address]++
+				default:
+					g.events[logged{address, event}]++
 				}
 			}
 		}
@@ -192,45 +224,29 @@ func gasTakers(blocks map[int64]nodeBlock) []*gasTaker {
 	return out
 }
 
-// namedAddresses is the words of a call, after its method, that hold an
-// address: twelve bytes of nothing, then twenty not mostly nothing. A
-// number fills the word from its right, so an amount up to about 10^36
-// leaves more than ten noughts at the start of the twenty and is passed
-// over, and so is the four bytes of a method followed by noughts, while
-// an address made to start with eight noughts, as
-// 0x0000000071727de22e5e9d8baf0edac6f37da032 does, is kept.
-func namedAddresses(data string) []string {
-	var out []string
-	for i := 0; i+64 <= len(data); i += 64 {
-		w := data[i : i+64]
-		if strings.Trim(w[:24], "0") != "" {
-			continue
-		}
-		a := w[24:]
-		if len(a)-len(strings.TrimLeft(a, "0")) > 10 || len(a)-len(strings.TrimRight(a, "0")) > 10 {
-			continue
-		}
-		out = append(out, "0x"+a)
-	}
-	return out
+// shownEvents is the events of g the page tells, the most logged first.
+func shownEvents(g *gasTaker) []logged {
+	keys := slices.Collect(maps.Keys(g.events))
+	slices.SortFunc(keys, func(a, b logged) int {
+		return cmp.Or(cmp.Compare(g.events[b], g.events[a]), strings.Compare(a.by, b.by), strings.Compare(a.event, b.event))
+	})
+	return keys[:min(len(keys), traceEvents)]
 }
 
-// traceNames is what the free sources call the contracts, methods and
-// tokens of the blocks: tokens by DefiLlama, methods by Sourcify's list
-// of names, and contracts by their verified code on Sourcify. unverified
-// is a contract Sourcify answered it has no code of.
+// traceNames is what the free sources call the contracts, events and
+// tokens of the blocks: tokens by DefiLlama, events by Sourcify's list
+// of names, and contracts by their verified code on Sourcify.
+// unverified is a contract Sourcify answered it has no code of.
 type traceNames struct {
-	tokens  map[string]string
-	methods map[string]string
-	// unfit is a method whose only names on the list do not fit its
-	// calls.
-	unfit      map[string]bool
+	tokens     map[string]string
+	events     map[string]string
 	code       map[string]sourcifyCode
 	unverified map[string]bool
 }
 
 // sourcifyCode is what a contract's verified code says of itself: its
-// name, and the title and author its comments give.
+// name, the title and author its comments give, and the name of the
+// code it hands its calls to, when it is a proxy.
 type sourcifyCode struct {
 	Compilation struct {
 		Name string `json:"name"`
@@ -239,16 +255,39 @@ type sourcifyCode struct {
 		Title  string `json:"title"`
 		Author string `json:"author"`
 	} `json:"devdoc"`
+	Proxy struct {
+		IsProxy bool `json:"isProxy"`
+		Behind  []struct {
+			Name string `json:"name"`
+		} `json:"implementations"`
+	} `json:"proxyResolution"`
 }
 
-// readNames asks DefiLlama for the tokens among the contracts and the
-// addresses their calls name, Sourcify's list for the names of their
-// methods, and Sourcify for the code of each contract named nowhere
-// else, all at once. A source that does not answer names nothing.
+// name is the name of the code, "" when it is not a name.
+func (c sourcifyCode) name() string {
+	if codeName.MatchString(c.Compilation.Name) {
+		return c.Compilation.Name
+	}
+	return ""
+}
+
+// behind is the name of the code a proxy hands its calls to, "" when it
+// is no proxy or does not say: FluidLiquidityProxy hands them to
+// FluidLiquidityDummyImpl, and Aave's Pool V3 to PoolInstance.
+func (c sourcifyCode) behind() string {
+	if c.Proxy.IsProxy && len(c.Proxy.Behind) > 0 && codeName.MatchString(c.Proxy.Behind[0].Name) {
+		return c.Proxy.Behind[0].Name
+	}
+	return ""
+}
+
+// readNames asks DefiLlama for the tokens among the contracts, Sourcify's
+// list for the names of the events, and Sourcify for the code of each
+// contract named nowhere else, all at once. A source that does not
+// answer names nothing.
 func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map[string]string) traceNames {
-	n := traceNames{tokens: map[string]string{}, methods: map[string]string{}, unfit: map[string]bool{}, code: map[string]sourcifyCode{}, unverified: map[string]bool{}}
-	var ask, methods []string
-	given := map[string]bool{}
+	n := traceNames{tokens: map[string]string{}, events: map[string]string{}, code: map[string]sourcifyCode{}, unverified: map[string]bool{}}
+	var ask, events, code []string
 	seen := map[string]bool{}
 	add := func(a string) {
 		if !seen[a] && len(ask) < traceAsk {
@@ -258,16 +297,22 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 	}
 	for _, g := range takers {
 		add(g.address)
+		if named[g.address] == "" {
+			code = append(code, g.address)
+		}
 	}
 	for _, g := range takers {
-		for _, w := range mostFirst(g.words) {
-			add(w)
-		}
-		for _, m := range mostFirst(g.methods)[:min(len(g.methods), 2)] {
-			if selectorOK.MatchString(m) && !slices.Contains(methods, m) {
-				methods = append(methods, m)
+		for _, e := range shownEvents(g) {
+			add(e.by)
+			if named[e.by] == "" && !slices.Contains(code, e.by) && len(code) < traceCode {
+				code = append(code, e.by)
 			}
-			given[m] = given[m] || g.given[m]
+			if !slices.Contains(events, e.event) {
+				events = append(events, e.event)
+			}
+		}
+		for _, t := range mostFirst(g.tokens) {
+			add(t)
 		}
 	}
 	var mu sync.Mutex
@@ -294,17 +339,17 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 			}
 		}
 	})
-	if len(methods) > 0 {
+	if len(events) > 0 {
 		wg.Go(func() {
-			body, err := fetch(sourcifyMethods + strings.Join(methods, ","))
+			body, err := fetch(sourcifyEvents + strings.Join(events, ","))
 			if err != nil {
 				return
 			}
 			var a struct {
 				Result struct {
-					Function map[string][]struct {
+					Event map[string][]struct {
 						Name string `json:"name"`
-					} `json:"function"`
+					} `json:"event"`
 				} `json:"result"`
 			}
 			if json.Unmarshal(body, &a) != nil {
@@ -312,40 +357,30 @@ func readNames(fetch func(string) ([]byte, error), takers []*gasTaker, named map
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			for _, m := range methods {
-				found := a.Result.Function[m]
-				for _, f := range found {
-					// Four bytes are easily made to match: a name that
-					// takes nothing, for a method called with more, is
-					// one made to match, as IBribe2MuchZ7650399733()
-					// was for 0xca8bd1f9 on 4 December 2026.
-					name, params, _ := strings.Cut(f.Name, "(")
-					if methodName.MatchString(name) && (params != ")" || !given[m]) {
-						n.methods[m] = name
-						break
+			for _, e := range events {
+				// An event is known by the whole of its hash, which no
+				// name is made to match, so the first name is its own.
+				if found := a.Result.Event[e]; len(found) > 0 {
+					name, _, _ := strings.Cut(found[0].Name, "(")
+					if eventName.MatchString(name) {
+						n.events[e] = name
 					}
-				}
-				if len(found) > 0 && n.methods[m] == "" {
-					n.unfit[m] = true
 				}
 			}
 		})
 	}
-	for _, g := range takers {
-		if named[g.address] != "" {
-			continue
-		}
+	for _, address := range code {
 		wg.Go(func() {
-			body, err := fetch(fmt.Sprintf(sourcifyContract, g.address))
+			body, err := fetch(fmt.Sprintf(sourcifyContract, address))
 			mu.Lock()
 			defer mu.Unlock()
 			var c sourcifyCode
 			switch {
 			case errors.Is(err, sources.ErrMissing):
-				n.unverified[g.address] = true
-			case err == nil && json.Unmarshal(body, &c) == nil && codeName.MatchString(c.Compilation.Name):
+				n.unverified[address] = true
+			case err == nil && json.Unmarshal(body, &c) == nil && c.name() != "":
 				c.Devdoc.Title, c.Devdoc.Author = clip(c.Devdoc.Title), clip(c.Devdoc.Author)
-				n.code[g.address] = c
+				n.code[address] = c
 			}
 		})
 	}
@@ -360,39 +395,41 @@ func mostFirst(counts map[string]int) []string {
 	return keys
 }
 
-// traceText says what the blocks of the spike that burned the most
-// went to: each block read, with its transactions and the gas they
-// used, then the contracts their transactions allowed the most gas, what
-// each is called where a free source names it, and what it did. named is
-// ultrasound.money's names of the burners. Nothing when no block could be
-// read.
+// traceText says what the blocks of the spike that burned the most were
+// used for: each block read, with its transactions and the gas they
+// used, then the contracts their transactions used the most gas on,
+// what each is called where a free source names it, and what it did:
+// what the contracts its transactions reached logged, by name, and the
+// tokens they moved. named is ultrasound.money's names of the burners.
+// Nothing when no block could be read.
 func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]byte, error), blocks []ultrasoundBlock, named map[string]string, day time.Time) string {
 	blocks = blocks[:min(len(blocks), traceBlocks)]
-	read := make([]nodeBlock, len(blocks))
-	venues := make([]string, len(blocks))
+	read := make([][]receipt, len(blocks))
+	nodes := make([]string, len(blocks))
 	var wg sync.WaitGroup
 	for i, bl := range blocks {
 		wg.Go(func() {
-			if b, venue, ok := readBlock(fetch, post, bl.Number); ok {
-				read[i], venues[i] = b, venue
+			if rs, node, ok := readReceipts(post, bl.Number); ok {
+				read[i], nodes[i] = rs, node
 			}
 		})
 	}
 	wg.Wait()
-	byNumber := map[int64]nodeBlock{}
+	byNumber := map[int64][]receipt{}
 	var said, from []string
 	for i, bl := range blocks {
-		if venues[i] == "" {
+		if nodes[i] == "" {
 			continue
 		}
 		byNumber[bl.Number] = read[i]
-		one := fmt.Sprintf("block %d at %s, %s", bl.Number, bl.MinedAt.UTC().Format("15:04"), plural(len(read[i].Txs), "transaction"))
-		if used, ok := hexUint(read[i].GasUsed); ok {
-			one += " using " + num.Words(float64(used)) + " gas"
+		var used uint64
+		for _, r := range read[i] {
+			gas, _ := hexUint(r.GasUsed)
+			used += gas
 		}
-		said = append(said, one)
-		if !slices.Contains(from, venues[i]) {
-			from = append(from, venues[i])
+		said = append(said, fmt.Sprintf("block %d at %s, %s using %s gas", bl.Number, bl.MinedAt.UTC().Format("15:04"), plural(len(read[i]), "transaction"), num.Words(float64(used))))
+		if !slices.Contains(from, nodes[i]) {
+			from = append(from, nodes[i])
 		}
 	}
 	if len(byNumber) == 0 {
@@ -404,12 +441,12 @@ func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]
 		return ""
 	}
 	names := readNames(fetch, takers, named)
+	told := map[string]bool{}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Transaction by transaction, the %s of %s that burned the most ETH, read from %s: %s.",
+	fmt.Fprintf(&b, "Transaction by transaction, the %s of %s that burned the most ETH, read from %s: %s. The contracts their transactions used the most gas on, the most first:",
 		plural(len(byNumber), "block"), day.Format("2 January 2006"), andList(from), strings.Join(said, ", "))
-	b.WriteString(" A transaction says the most gas it may use, and a block does not say what each used, so the contracts are told by the gas their transactions allowed, the most first:")
 	for i, g := range takers {
-		fmt.Fprintf(&b, " %d. %s", i+1, takerName(g, named, names))
+		fmt.Fprintf(&b, " %d. %s", i+1, contractName(g.address, true, told, named, names))
 		in := fmt.Sprintf("all %d blocks", len(byNumber))
 		if len(g.blocks) < len(byNumber) {
 			in = fmt.Sprintf("%d of the %d blocks", len(g.blocks), len(byNumber))
@@ -417,75 +454,85 @@ func traceText(fetch func(string) ([]byte, error), post func(string, []byte) ([]
 		if len(byNumber) == 1 {
 			in = "the block"
 		}
-		fmt.Fprintf(&b, ", in %s: %s from %s allowed %s gas", in, plural(g.txs, "transaction"), plural(len(g.from), "account"), num.Words(float64(g.gas)))
-		var calls, unknown, unfit []string
-		for _, m := range mostFirst(g.methods)[:min(len(g.methods), 2)] {
-			if !selectorOK.MatchString(m) {
-				continue
+		fmt.Fprintf(&b, " in %s: %s from %s used %s gas", in, plural(g.txs, "transaction"), plural(len(g.from), "account"), num.Words(float64(g.gas)))
+		if g.failed > 0 {
+			fmt.Fprintf(&b, ", and %d of them failed", g.failed)
+		}
+		b.WriteString(".")
+		var logs []string
+		for _, e := range shownEvents(g) {
+			what := names.events[e.event]
+			if what == "" {
+				what = "an event Sourcify's list does not name, " + e.event[:10] + ","
 			}
-			switch {
-			case names.methods[m] != "":
-				calls = append(calls, fmt.Sprintf("%s (%s)", names.methods[m], m))
-			case names.unfit[m]:
-				unfit = append(unfit, m)
-			default:
-				unknown = append(unknown, m)
-			}
+			logs = append(logs, fmt.Sprintf("%s logged %s %s", contractName(e.by, false, told, named, names), what, howOften(g.events[e])))
 		}
-		switch {
-		case len(unknown) == 1:
-			calls = append(calls, unknown[0]+", a method Sourcify's list of names does not know")
-		case len(unknown) > 1:
-			calls = append(calls, andList(unknown)+", methods Sourcify's list of names does not know")
-		}
-		switch {
-		case len(unfit) == 1:
-			calls = append(calls, unfit[0]+", a method whose names on Sourcify's list do not fit its calls")
-		case len(unfit) > 1:
-			calls = append(calls, andList(unfit)+", methods whose names on Sourcify's list do not fit their calls")
-		}
-		if len(calls) > 0 {
-			fmt.Fprintf(&b, ", calling %s", strings.Join(calls, " and "))
+		if len(logs) > 0 {
+			fmt.Fprintf(&b, " In them %s.", andList(logs))
 		}
 		var tokens []string
-		for _, w := range mostFirst(g.words) {
-			if t := names.tokens[w]; t != "" && w != g.address && !slices.Contains(tokens, t) && len(tokens) < traceTokens {
-				tokens = append(tokens, t)
+		for _, t := range mostFirst(g.tokens) {
+			if s := names.tokens[t]; s != "" && !slices.Contains(tokens, s) && len(tokens) < traceTokens {
+				tokens = append(tokens, s)
 			}
 		}
 		if len(tokens) > 0 {
-			fmt.Fprintf(&b, ", and the calls name the tokens %s, as DefiLlama calls them", andList(tokens))
+			fmt.Fprintf(&b, " They moved the tokens %s, as DefiLlama names them.", andList(tokens))
 		}
-		b.WriteString(".")
 	}
 	return b.String()
 }
 
-// takerName is what a contract is called and by whom: ultrasound.money's
+// contractName is what a contract is called and by whom: ultrasound.money's
 // name, a token's symbol on DefiLlama, or the name of its verified code
 // on Sourcify, with the title and author the code gives, or its address
-// alone and that Sourcify has no code of it, where it answered so.
-func takerName(g *gasTaker, named map[string]string, names traceNames) string {
-	if name := named[g.address]; name != "" {
-		return fmt.Sprintf("%s (%s), as ultrasound.money names it", name, g.address)
+// alone and that Sourcify has no code of it, where it answered so, each
+// ending in a comma where more is said of it. A contract told before,
+// as told keeps them, is said by its name alone. first says it starts a
+// sentence.
+func contractName(address string, first bool, told map[string]bool, named map[string]string, names traceNames) string {
+	the := "the"
+	if first {
+		the = "The"
 	}
-	if t := names.tokens[g.address]; t != "" {
-		return fmt.Sprintf("The token %s (%s), as DefiLlama names it", t, g.address)
-	}
-	if c, ok := names.code[g.address]; ok {
-		s := fmt.Sprintf("%s (%s), the name of its verified code on Sourcify", c.Compilation.Name, g.address)
-		if c.Devdoc.Title != "" {
+	again := told[address]
+	told[address] = true
+	c, verified := names.code[address]
+	switch {
+	case named[address] != "" && again:
+		return named[address]
+	case named[address] != "":
+		return fmt.Sprintf("%s (%s), as ultrasound.money names it,", named[address], address)
+	case names.tokens[address] != "" && again:
+		return the + " token " + names.tokens[address]
+	case names.tokens[address] != "":
+		return fmt.Sprintf("%s token %s (%s)", the, names.tokens[address], address)
+	case verified && again:
+		return c.name()
+	case verified:
+		s := fmt.Sprintf("%s (%s), the name of its verified code on Sourcify", c.name(), address)
+		if c.behind() != "" {
+			s += ", a proxy for the code of " + c.behind()
+		}
+		if c.Devdoc.Title != "" && c.Devdoc.Title != c.name() {
 			s += ", whose title says " + strconv.Quote(c.Devdoc.Title)
 		}
 		if c.Devdoc.Author != "" {
 			s += ", by " + c.Devdoc.Author + " as its code says"
 		}
-		return s
+		return s + ","
+	case names.unverified[address] && !again:
+		return the + " contract " + address + ", whose code Sourcify does not have,"
 	}
-	if names.unverified[g.address] {
-		return "The contract " + g.address + ", whose code Sourcify does not have"
+	return the + " contract " + address
+}
+
+// howOften is how often, in words: once, 16 times.
+func howOften(n int) string {
+	if n == 1 {
+		return "once"
 	}
-	return "The contract " + g.address
+	return fmt.Sprintf("%d times", n)
 }
 
 // plural is n things in words: 1 block, 3 blocks.
