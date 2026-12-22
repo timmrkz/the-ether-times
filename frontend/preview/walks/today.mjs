@@ -2757,6 +2757,19 @@ try {
   await settled();
   // Taken back, Brief counts one fewer once Today is told so.
   await countIs("brief", inBrief + 1);
+  // One left for the preview goes too, the preview stays, and closing it
+  // shows the story that took its place, not the one gone, issue 472.
+  await press("c");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await press("Escape");
+  await press("p");
+  await countIs("brief", inBrief + 1);
+  await until(() => document.querySelector(".today .rows .row.open .headline:not(.untitled)"));
+  await page.getByRole("region", { name: "Preview", exact: true }).waitFor();
+  await press("p");
+  await page.getByRole("region", { name: "Story", exact: true }).waitFor();
+  const [rowSays, paneSays] = await page.evaluate(() => [".today .rows .row.open .headline", ".today .pane .headline"].map((s) => document.querySelector(s)?.textContent.trim()));
+  expect(!!rowSays && paneSays === rowSays, `after the preview closed the row open says ${rowSays}, the pane ${paneSays}`);
   // Written in, it is a story, no longer one being added, and the slot
   // shows again with the pointer on it. X takes it away.
   await page.mouse.move(700, 300);

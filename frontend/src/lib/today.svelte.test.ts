@@ -6,8 +6,15 @@ import type { StoryRow, Today } from "./api";
 const merged = vi.hoisted(() => [] as string[][]);
 // The stories the pane read from the Go side, by ID.
 const read = vi.hoisted(() => [] as string[]);
+// Tells the window that a check landed, as the Go side does. Today hears
+// it only in a window, so there is one before it is made.
+const told = vi.hoisted(() => {
+  vi.stubGlobal("window", {});
+  return { preview: () => {} };
+});
 vi.mock("./api", () => ({
   api: {
+    today: () => new Promise(() => {}),
     story: (id: string) => {
       read.push(id);
       return new Promise(() => {});
@@ -18,7 +25,11 @@ vi.mock("./api", () => ({
     },
   },
   errorText: (e: unknown) => String(e),
-  onPreview: () => () => {},
+  onDrafting: () => () => {},
+  onPreview: (heard: () => void) => {
+    told.preview = heard;
+    return () => {};
+  },
   onResearch: () => () => {},
   onToday: () => () => {},
 }));
@@ -152,5 +163,58 @@ describe("the place a story closed leaves", () => {
     today.take(brief({ in_brief: [], queued: [], left_out: [] }));
     expect(today.open).toBeNull();
     expect(today.last).toBeNull();
+  });
+});
+
+// Issue 472: the checks of the links run as the preview opens, and one
+// that found a link that does not work was never in the story's pane
+// once the preview closed, nor did a story that left the list meanwhile
+// leave the pane.
+describe("the story under the preview", () => {
+  beforeEach(() => {
+    today.close();
+    today.now = brief({ in_brief: [row("a", "brief"), row("b", "brief")] });
+    today.show("a");
+    today.shown = "a";
+    today.preview(true);
+    read.length = 0;
+  });
+
+  test("checks that land under the preview are read once, as it closes", () => {
+    told.preview();
+    told.preview();
+    expect(read).toEqual([]);
+    today.preview(false);
+    expect(read).toEqual(["a"]);
+    today.preview(true);
+    today.preview(false);
+    expect(read).toEqual(["a"]);
+  });
+
+  test("a click on the story's row closes the preview on the same", () => {
+    told.preview();
+    today.show("a");
+    expect(today.previewing).toBe(false);
+    expect(read).toEqual(["a"]);
+  });
+
+  test("a story read again under the preview for another reason is not read twice", () => {
+    told.preview();
+    today.take(brief({ in_brief: [row("a", "brief"), row("b", "brief")] }));
+    today.preview(false);
+    expect(read).toEqual(["a"]);
+  });
+
+  test("a story that leaves the list gives its place to the next, and the preview stays", () => {
+    today.take(brief({ in_brief: [row("b", "brief")] }));
+    expect(today.open).toBe("b");
+    expect(today.previewing).toBe(true);
+    expect(read).toEqual(["b"]);
+  });
+
+  test("the last story of its list leaves nothing open under the preview", () => {
+    today.take(brief({ in_brief: [] }));
+    expect(today.open).toBeNull();
+    expect(today.previewing).toBe(true);
   });
 });

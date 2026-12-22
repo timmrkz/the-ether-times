@@ -76,9 +76,11 @@ class TodayState {
     onResearch((r) => this.heard(r));
     onDrafting((d) => (this.drafted = heardDraft(this.drafted, this.redrafting, d.story, d.fraction)));
     // A check that lands tells the preview, and the open story shows its
-    // own checks, so it is read again.
+    // own checks, so it is read again, one under the preview once that
+    // closes, see uncover.
     onPreview(() => {
-      if (this.open && !this.previewing) this.read(this.open);
+      if (this.previewing) this.behind = true;
+      else if (this.open) this.read(this.open);
     });
     this.load();
   }
@@ -140,7 +142,7 @@ class TodayState {
       this.last = null;
       this.follow(before, t);
     }
-    else if (this.open && !this.previewing && !rowOf(t, this.open)) this.gone(before, this.open);
+    else if (this.open && !rowOf(t, this.open)) this.gone(before, this.open);
     else if (this.open && (!told || storyKey(before, this.open) !== storyKey(t, this.open))) this.read(this.open);
   }
 
@@ -148,12 +150,15 @@ class TodayState {
   // Tim's own removed or taken back, to the story that took its place, as
   // an act does, see act: a story left as it came is taken back with
   // Today told and no answer, and Z may take back the act that added it.
-  // With nothing left in its list the story closes.
+  // With nothing left in its list the story closes. A preview over it
+  // stays, as it does in follow.
   private gone(before: Today | null, id: string) {
     const next = before ? after(before, this.now!, id) : id;
-    if (next !== id) this.show(next);
+    if (next !== id) this.goTo(next);
     else {
+      const previewing = this.previewing;
       this.close();
+      this.previewing = previewing;
       this.last = null;
     }
   }
@@ -181,11 +186,14 @@ class TodayState {
   // not to the one the pane showed before it.
   show(id: string) {
     if (id === this.open && this.shown === id) {
-      this.previewing = false;
+      this.preview(false);
       return;
     }
     this.leaving = this.previewing;
-    if (id === this.open) return;
+    if (id !== this.open) this.goTo(id);
+  }
+
+  private goTo(id: string) {
     this.leave();
     // Where the story open stood holds only while it stays open, see
     // stepTo.
@@ -209,6 +217,17 @@ class TodayState {
   preview(on: boolean) {
     this.previewing = on;
     this.leaving = false;
+    if (!on) this.uncover();
+  }
+
+  // Whether a check landed under the preview that the story open has not
+  // been read since.
+  private behind = false;
+
+  // uncover reads the story the preview gave way to, when a check landed
+  // under it.
+  private uncover() {
+    if (this.behind && this.open) this.read(this.open);
   }
 
   // Whether the preview gives way once the story asked for has come.
@@ -229,6 +248,7 @@ class TodayState {
 
   private read(id: string) {
     const ticket = ++this.storyAsked;
+    this.behind = false;
     api
       .story(id)
       .then((s) => {
