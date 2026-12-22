@@ -18,14 +18,19 @@
   // apart at a glance down the list, as Tim chose on 22 December 2026. It
   // stands still: he tried a bounce and wanted none.
   //
+  // A click on it shows the stories of its kind alone, see Today. It is
+  // no button of its own: it stands in the row, which is one, and a second
+  // for each row would be three hundred more to draw. on says its kind is
+  // the one shown.
+  //
   // With no kind it draws nothing on screen but holds the three icons,
   // once for the page, which every row then points at. Built anew for each
   // row they took as long as the rest of a list of 300 rows.
-  let { kind }: { kind?: StoryKind } = $props();
+  let { kind, on = false }: { kind?: StoryKind; on?: boolean } = $props();
 </script>
 
 {#if kind}
-  <svg class="kind" width="18" height="18" role="img" aria-label={kinds[kind].word}><use href="#kind-{kind}" /></svg>
+  <svg class="kind" class:on width="18" height="18" role="img" aria-label={kinds[kind].word}><use href="#kind-{kind}" /></svg>
 {:else}
   <svg class="held" width="0" height="0" aria-hidden="true">
     {#each Object.entries(kinds) as [k, { icon, line }] (k)}<g id="kind-{k}"><Icon name={icon} size={18} {line} /></g>{/each}
@@ -37,6 +42,20 @@
     display: block;
     flex: none;
     color: var(--kind);
+    /* A round of 30 px to press, which takes only the icon's 18 px of
+       the row, so the headline ends where it did. */
+    box-sizing: content-box;
+    padding: 6px;
+    margin: -6px;
+    border-radius: 50%;
+  }
+
+  /* A faint round under the hand and while its kind is the one shown, as
+     a kind on Sources has a pill. --lift lies over whatever the row wears,
+     its own under the hand and its face when open. */
+  .kind:hover,
+  .kind.on {
+    background: var(--lift);
   }
 
   .held {

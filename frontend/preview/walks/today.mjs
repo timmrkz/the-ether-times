@@ -2768,7 +2768,8 @@ try {
           word,
           matches: [getComputedStyle(icon).color, getComputedStyle(r.querySelector(".mark .disc")).fill].every((c) => c === colours[word]),
           last: r.lastElementChild === icon && !!document.querySelector(icon.querySelector("use").getAttribute("href"))?.querySelector("path") && r.querySelector(".headline").getBoundingClientRect().right <= at.left,
-          whole: Number.isInteger(at.top) && at.width === 18 && at.height === 18,
+          // The icon is 18 px in the middle of a round of 30 to press.
+          whole: Number.isInteger(at.top) && at.width === 30 && at.height === 30,
         };
       });
     });
@@ -2800,6 +2801,42 @@ try {
     await press("z");
     await until((id) => !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.done`), id);
   }
+
+  say("A click on the icon of a row shows the stories of its kind alone, kind:data in the search, on every tab, and opens no story. A second click, Escape and the cross in the search each show every kind again, and Escape keeps the story open, as Tim asked on 22 December 2026");
+  const everyKind = (await kindRows()).map((k) => k.id);
+  const stories = page.locator('[aria-label="Search the stories"]');
+  const icon = (id) => page.locator(`.today .rows .row[data-id="${id}"] .kind`);
+  const openId = () => page.evaluate(() => document.querySelector(".today .rows .row.open")?.dataset.id ?? null);
+  const showing = (ids) => until((ids) => [...document.querySelectorAll(".today .rows .row")].map((r) => r.dataset.id).join() === ids, ids.join());
+  const stayed = await openId();
+  expect(stayed === markedStory, `the story open is ${stayed}`);
+  await icon(dataStory).click();
+  await showing([dataStory]);
+  expect((await stories.inputValue()) === "kind:data", `the search says ${await stories.inputValue()}`);
+  const counted = await page.evaluate(() => [...document.querySelectorAll(".today .tabs .count")].map((c) => Number(c.textContent)));
+  expect(counted.join() === "0,0,1", `the tabs count ${counted} stories told from numbers`);
+  expect(await page.evaluate(() => document.querySelector(".pane .title, .pane .head") !== null), "the click on the icon closed the story");
+  await icon(dataStory).click();
+  await showing(everyKind);
+  expect((await stories.inputValue()) === "" && (await openId()) === stayed, "a second click left the search or opened another story");
+  await icon(markedStory).click();
+  await showing([markedStory]);
+  await press("Escape");
+  await showing(everyKind);
+  expect((await stories.inputValue()) === "" && (await openId()) === stayed, "Escape left the search or put the story away");
+  await icon(plainStory).click();
+  await showing(everyKind.filter((id) => id !== dataStory && id !== markedStory));
+  // The words typed stay as Escape takes the kind away.
+  await stories.fill("kind:data zzz");
+  await until(() => document.querySelectorAll(".today .rows .row").length === 0);
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("Escape");
+  expect((await stories.inputValue()) === "zzz", `Escape left ${await stories.inputValue()}`);
+  await stories.fill("");
+  await icon(dataStory).click();
+  await showing([dataStory]);
+  await page.locator('.today .search [aria-label="Clear"]').click();
+  await showing(everyKind);
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

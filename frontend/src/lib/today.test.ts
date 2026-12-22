@@ -135,6 +135,24 @@ describe("Today", () => {
     expect(tally(searched(t, ""))).toEqual({ brief: 1, queued: 1, "left out": 2 });
   });
 
+  // A click on a row's icon puts kind:data in the search, which shows
+  // the stories of that kind alone, with the words typed kept, as Tim
+  // asked on 22 December 2026.
+  test("a kind asked for shows the stories of that kind alone, and the tabs count them", () => {
+    const of = (id: string, group: StoryRow["group"], kind: StoryRow["kind"], find = id) => ({ ...row(id, group), kind, find });
+    const t = today([], [], []);
+    t.in_brief = [of("a", "brief", "news", "Lido news"), of("b", "brief", "data", "Lido deposits"), of("c", "brief", "data", "Base fees")];
+    t.queued = [of("d", "queued", "bookmark")];
+    t.left_out = [of("e", "left out", "data"), of("f", "left out", "news", "kinds of data")];
+    expect(ids(walked(t, "brief", "kind:data"))).toEqual(["b", "c"]);
+    expect(ids(walked(t, "brief", "kind:data lido"))).toEqual(["b"]);
+    expect(ids(walked(t, "brief", "kind:news"))).toEqual(["a"]);
+    expect(tally(searched(t, "kind:bookmark"))).toEqual({ brief: 0, queued: 1, "left out": 0 });
+    expect(tally(searched(t, "kind:data"))).toEqual({ brief: 2, queued: 0, "left out": 1 });
+    // A kind still being typed narrows nothing yet.
+    expect(ids(walked(t, "brief", "kind:"))).toEqual(["a", "b", "c"]);
+  });
+
   // What the search works out is kept between keys, see found, and it
   // must never answer for a story's old words or for a search before.
   test("a story told again is searched in its new words, and each search answers for itself", () => {

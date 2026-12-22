@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
-import { addedProblem, oneLine, wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { addedProblem, oneLine, wires, actSaid, agoSaid, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { asked, withKind } from "./kindsearch";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
