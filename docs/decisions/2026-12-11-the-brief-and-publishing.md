@@ -537,3 +537,36 @@ taken out on 11 December. It runs on the model's drafts before the user
 sees them, never on the user's own wording, it takes the facts of the
 user's note as sources, and it shows nothing: a draft it cannot back is
 written again, see `checked` in `internal/stories/backed.go`.
+
+## Later: the email is typed into where it stands
+
+On 22 December 2026 the user read the email that was about to go out,
+saw words to change and had no way from it to the story. Of four
+mockups they chose the one where the email itself takes the caret,
+with only the field typed into changed. It has the line under it the
+subject has, and no icon and no frame.
+
+Five ways to keep what is typed were worked through.
+
+1. **The email becomes its own copy of the words**, kept beside the
+   drafts. The email and the card of a story then say different things,
+   and the next draft or tag has two places to change.
+2. **The window works the draft out from the email's words.** It would
+   need the rules of tags, which are Go's, a second time.
+3. **The email is drawn from the cards**, by components of the app, and
+   Kit gets the HTML. What is read is then no longer what is sent, which
+   is what the preview is for.
+4. **The frame's page is made again after every key**, as it was after
+   every change. The caret and the place scrolled to go each time.
+5. **The page in the frame takes typing, and Go puts it in the draft.**
+   The email stays the HTML Kit sends. The frame says what a headline
+   and a blurb read now, `brief.Typed` finds what changed against what
+   the email said and changes that in the draft, so a tag shown as a
+   name stays a tag, and `review.EditEmail` is the edit of a card, with
+   its line in the log and its Undo.
+
+The fifth was built. The frame keeps its opaque origin and its one
+script, which now also hears the email in a message, so a new email is
+put in place without a new page. No new email comes while a story is
+typed into or on its way into its draft, see `lib/typing.svelte.ts`.
+The list of names after an @ and dictation stay on the story's page.

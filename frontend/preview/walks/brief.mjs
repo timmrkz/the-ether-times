@@ -40,7 +40,12 @@ async function collect() {
 function expect(ok, what) {
   if (!ok) throw new Error(what);
 }
-const email = () => page.evaluate(() => document.querySelector(".pane iframe.email")?.srcdoc ?? "");
+// The page the email's frame holds, and what it shows now: a new email is
+// told to the page and put in in place, so the frame's srcdoc is only
+// what it opened with.
+const mail = async () => (await page.waitForSelector(".pane iframe.email")).contentFrame();
+const email = async () => (await mail()).evaluate(() => document.body.innerHTML);
+const mailShows = async (fn, arg) => (await mail()).waitForFunction(fn, arg);
 
 try {
   await page.addInitScript(() => {
@@ -104,7 +109,7 @@ try {
   say("P shows the email in the pane, with the stories as they go out, the headlines linked, nothing over it but the subject, and its head says how long the brief takes to read");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+  await mailShows(() => document.querySelectorAll("h3[data-field]").length === 5);
   await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".pane .head .meter")?.textContent.trim() ?? ""));
   const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   const html = await email();
@@ -112,7 +117,8 @@ try {
   expect(!html.includes("seconds to read"), "the email says its reading time");
   // The sender names the newsletter, so the email does not again.
   expect(!html.includes("The Ether Times"), "the email names the newsletter again");
-  for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
+  const linked = await (await mail()).evaluate(() => [...document.querySelectorAll("h3")].filter((h) => h.dataset.link?.startsWith("https://")).map((h) => h.textContent));
+  for (const h of headlines) expect(linked.includes(h), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
   say("Reading time, at most, changed in Settings is the cap the head of the preview says back on Today, at once and with no act on a story, both up and down again");
@@ -226,10 +232,9 @@ try {
   await until(() => !document.querySelector(".today .rows .break"));
 
   say("With the email open, a story dragged in the brief and Z taking it back read nothing again: the email comes in its new order, and back, as the Go side tells it, issue 225");
-  const emailNow = () => page.evaluate(() => document.querySelector(".pane iframe.email")?.srcdoc ?? "");
   const inOrder = (html, a, b) => html.indexOf(a) >= 0 && html.indexOf(b) >= 0 && html.indexOf(a) < html.indexOf(b);
   const firstTwo = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].slice(0, 2).map((h) => h.textContent.trim()));
-  expect(inOrder(await emailNow(), firstTwo[0], firstTwo[1]), `the email does not have ${JSON.stringify(firstTwo)} in the order of the rows`);
+  expect(inOrder(await email(), firstTwo[0], firstTwo[1]), `the email does not have ${JSON.stringify(firstTwo)} in the order of the rows`);
   const askedFrom = await page.evaluate(() => window.__calls.length);
   const topRow = await rowBox(0);
   const secondRow = await rowBox(1);
@@ -238,13 +243,13 @@ try {
   await page.mouse.move(topRow.x, topRow.y + 8);
   await page.mouse.move(secondRow.x, secondRow.y + secondRow.h / 4, { steps: 8 });
   await page.mouse.up();
-  await until(([a, b]) => {
-    const html = document.querySelector(".pane iframe.email")?.srcdoc ?? "";
+  await mailShows(([a, b]) => {
+    const html = document.body.innerHTML;
     return html.indexOf(b) >= 0 && html.indexOf(b) < html.indexOf(a);
   }, firstTwo);
   await press("z");
-  await until(([a, b]) => {
-    const html = document.querySelector(".pane iframe.email")?.srcdoc ?? "";
+  await mailShows(([a, b]) => {
+    const html = document.body.innerHTML;
     return html.indexOf(a) >= 0 && html.indexOf(a) < html.indexOf(b);
   }, firstTwo);
   await settled();
@@ -317,24 +322,30 @@ try {
   });
   expect(Math.abs(under - side) <= 1, `the email keeps ${under} px under its last words, and ${side} px at its sides`);
 
-  say("A link in the email opens in the browser, and the preview stays");
+  say("A click on a headline with Cmd opens its source in the browser, and the preview stays");
   expect(
-    /Content-Security-Policy" content="default-src 'none'; script-src 'nonce-[0-9a-f]{32}'/.test(await email()),
+    /Content-Security-Policy" content="default-src 'none'; script-src 'nonce-[0-9a-f]{32}'/.test(await page.evaluate(() => document.querySelector(".pane iframe.email").srcdoc)),
     "the email's frame runs scripts with no policy to hold it to ours",
   );
   const frame = page.frameLocator(".pane iframe.email");
-  const href = await frame.locator("h3 a").first().getAttribute("href");
-  await frame.locator("h3 a").first().click();
+  const href = await frame.locator("h3").first().getAttribute("data-link");
+  await page.keyboard.down("Meta");
+  await frame.locator("h3").first().hover();
+  await mailShows(() => getComputedStyle(document.querySelector("h3")).textDecorationLine === "underline");
+  await frame.locator("h3").first().click();
+  await page.keyboard.up("Meta");
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
+  expect(await (await mail()).evaluate(() => !document.activeElement?.closest("[data-field]")), "the click that opened the source went into the headline");
 
-  say("After a click in the email, Today's keys work at once: P closes the preview and P opens it again, issue 229");
-  await frame.locator("body").click({ position: { x: 2, y: 2 } });
+  say("After a click in the email beside its words, Today's keys work at once: P closes the preview and P opens it again, issue 229");
+  const foot = await page.locator(".pane iframe.email").boundingBox();
+  await page.mouse.click(foot.x + 4, foot.y + foot.height - 4);
   await until(() => document.activeElement?.tagName !== "IFRAME");
   await press("p");
   await until(() => !document.querySelector(".pane iframe.email"));
   await press("p");
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+  await mailShows(() => !!document.querySelector("h3[data-field]"));
 
   say("A double-click that selects a word in the email leaves the keyboard there, so Cmd+C copies it");
   // The two clicks as a hand makes them, the first heard by the app
@@ -342,13 +353,70 @@ try {
   const words = frame.locator("p").first();
   const at = await words.boundingBox();
   await page.mouse.click(at.x + 4, at.y + 4);
-  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await mailShows(() => !!document.activeElement?.closest("[data-field]"));
   await page.mouse.down({ clickCount: 2 });
   await page.mouse.up({ clickCount: 2 });
   await settled();
   const kept = await page.evaluate(() => document.activeElement?.tagName);
   const chosen = await words.evaluate(() => getSelection().toString());
   expect(kept === "IFRAME" && chosen.trim() !== "", `after the double-click the keyboard is on ${kept} with "${chosen}" selected`);
+
+  say("A story is typed into where it stands in the email: a click puts the caret there and marks its row, only the field typed into changes, by a line under it as the subject's, no word of another moves, and what is typed is the story's draft, as Tim asked on 22 December 2026");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  // Where every line of every headline and paragraph stands, and what
+  // each field wears.
+  const emailLines = async () =>
+    (await mail()).evaluate(() =>
+      [...document.querySelectorAll("h3, p")].map((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return JSON.stringify([...r.getClientRects()].map((q) => [q.left, q.top, q.height]));
+      }),
+    );
+  const worn = async () => (await mail()).evaluate(() => [...document.querySelectorAll("[data-field]")].map((f) => getComputedStyle(f).boxShadow));
+  const atRest = await emailLines();
+  expect((await worn()).every((w) => w === "none"), `at atRest a field of the email wears ${JSON.stringify(await worn())}`);
+  const second = frame.locator('[data-field="headline"]').nth(1);
+  const secondWas = await second.textContent();
+  const editedFrom = await page.evaluate(() => window.__calls.length);
+  await second.click();
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, secondWas);
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "the words of the email moved as the caret went into a headline");
+  const lined = (await worn()).map((w, i) => (w === "none" ? null : i)).filter((i) => i !== null);
+  expect(lined.length === 1 && lined[0] === 2, `the caret in the second headline lit the fields ${lined.join(", ")}`);
+  await page.keyboard.press("End");
+  await page.keyboard.type(", more");
+  await page.keyboard.press("Enter");
+  await mailShows(() => document.activeElement?.dataset.field === "blurb");
+  await page.keyboard.type(" Typed here.");
+  const typedOver = await emailLines();
+  // The first story, and the headline typed into on its one line.
+  expect(typedOver[0] === atRest[0] && typedOver[1] === atRest[1] && JSON.parse(typedOver[2])[0][1] === JSON.parse(atRest[2])[0][1], "typing into the second story moved the first");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, more`);
+  await settled();
+  const askedFor = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone"].includes(c.name)).map((c) => c.name), editedFrom);
+  expect(askedFor.includes("EditEmail") && askedFor.filter((n) => n === "EditDone").length === 1 && askedFor.at(-1) === "EditDone", `the story typed into asked ${askedFor.join(", ")}, want it logged once, last`);
+  expect((await email()).includes(`${secondWas}, more`), "the email lost what was typed into it");
+
+  say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await (await mail()).evaluate(() => scrollTo(0, 60));
+  await mailShows(() => scrollY === 60);
+  await settled();
+  await press("p");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${secondWas}, more`);
+  expect(await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" Typed here.")), "the card does not hold the blurb typed in the email");
+  await press("p");
+  await mailShows(() => !!document.querySelector("h3[data-field]") && scrollY === 60);
+  await press("z");
+  await mailShows((h) => document.querySelectorAll("h3")[1]?.textContent === h && !document.body.textContent.includes("Typed here."), secondWas);
+  expect((await (await mail()).evaluate(() => scrollY)) === 60, "Z scrolled the email away from where it was");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settled();
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z the email does not read as before");
 
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
@@ -369,8 +437,8 @@ try {
   const app = await page.evaluate(() => getComputedStyle(document.body).color);
   const drawn = await (await page.$(".pane iframe.email")).contentFrame();
   await drawn.waitForFunction((app) => {
-    const a = document.querySelector("h3 a");
-    return a && getComputedStyle(a).color === app;
+    const h = document.querySelector("h3");
+    return h && getComputedStyle(h).color === app;
   }, app);
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
@@ -596,14 +664,7 @@ try {
   await page.keyboard.press("Escape");
   await settled();
   await press("p");
-  // Closed and opened again once the email is there as it is now: headless
-  // Chromium draws a frame blank whose page was replaced while it loaded,
-  // whatever the words, which the walk read here on 21 December 2026.
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes('data-cashtag="2"'));
-  await press("p");
-  await press("p");
-  const cash = page.frameLocator(".pane iframe.email").locator("[data-cashtag]");
-  await cash.nth(1).waitFor();
+  await mailShows(() => CSS.highlights.get("tag-out")?.size === 1);
   const err = await page.evaluate(() => {
     const el = document.createElement("i");
     el.style.color = "var(--err)";
@@ -612,14 +673,16 @@ try {
     el.remove();
     return c;
   });
-  const inks = await cash.evaluateAll((all) => all.map((el) => `${el.textContent} ${getComputedStyle(el).color}`));
+  const inks = await (await mail()).evaluate(() =>
+    ["tag", "tag-out"].flatMap((name) => [...CSS.highlights.get(name)].map((r) => `${r} ${getComputedStyle(r.startContainer.parentElement, `::highlight(${name})`).color}`)),
+  );
   expect(inks.join("|") === `$OP rgb(29, 155, 240)|$ETH ${err}`, `the email's cashtags are ${JSON.stringify(inks)}`);
   await until(() => document.querySelector(".pane .head .split > button")?.disabled);
   await press("p");
   await press("z");
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
-  await until(() => !document.querySelector(".pane iframe.email")?.srcdoc.includes('data-cashtag="1">'));
+  await mailShows(() => CSS.highlights.get("tag")?.size === 0 && CSS.highlights.get("tag-out")?.size === 0);
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Publish");
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
@@ -1141,7 +1204,7 @@ try {
   );
   await press("h");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
-  await until((h) => document.querySelector(".pane iframe.email")?.srcdoc.includes(h), headlines[0]);
+  await mailShows((h) => document.body.textContent.includes(h), headlines[0]);
 
   say("The checks landing on the newest brief leave the email of the earlier brief shown in the preview");
   const shownEmail = await email();

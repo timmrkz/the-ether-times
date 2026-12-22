@@ -274,32 +274,48 @@ func (ts Tags) Named(text string) string {
 // copied from an item, loses its @, so nothing goes out as a mention
 // the app did not choose, and the two a brief and ten days hold.
 func (ts Tags) Out(text string, keep func(Tag) bool) (string, *Tag) {
-	found := tokens(text)
-	if len(found) == 0 {
+	swaps, kept := ts.Swaps(text, keep)
+	if len(swaps) == 0 {
 		return text, nil
 	}
 	var b strings.Builder
-	var kept *Tag
-	first, last := true, 0
-	for _, tok := range found {
-		b.WriteString(text[last:tok.Start])
-		last = tok.End
-		t, ok := ts.tagOf(text[tok.Start+1 : tok.End])
-		switch {
-		case !ok:
-			b.WriteString(text[tok.Start+1 : tok.End])
-		case first && keep != nil && keep(*t):
-			kept = new(*t)
-			b.WriteString("@" + t.Handle())
-		default:
-			b.WriteString(t.Name)
-		}
-		if ok {
-			first = false
-		}
+	last := 0
+	for _, s := range swaps {
+		b.WriteString(text[last:s.Start])
+		b.WriteString(s.Words)
+		last = s.End
 	}
 	b.WriteString(text[last:])
 	return b.String(), kept
+}
+
+// Swap is a token of a text, from Start to End in bytes, and the words
+// that stand in its place as the text goes out.
+type Swap struct {
+	Start, End int
+	Words      string
+}
+
+// Swaps is what Out puts in place of what, every token of text in
+// order, and the tag it keeps, so what is typed into words that go out
+// finds its place in the text they came from, see brief.Typed.
+func (ts Tags) Swaps(text string, keep func(Tag) bool) ([]Swap, *Tag) {
+	var out []Swap
+	var kept *Tag
+	first := true
+	for _, tok := range tokens(text) {
+		s := Swap{Start: tok.Start, End: tok.End, Words: text[tok.Start+1 : tok.End]}
+		if t, ok := ts.tagOf(s.Words); ok {
+			s.Words = t.Name
+			if first && keep != nil && keep(*t) {
+				kept = new(*t)
+				s.Words = "@" + t.Handle()
+			}
+			first = false
+		}
+		out = append(out, s)
+	}
+	return out, kept
 }
 
 // Free says a tag may be tagged now: Tim keeps it and no brief tagged it

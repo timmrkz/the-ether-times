@@ -729,6 +729,7 @@ function stubPreview() {
     cashtags_a_post: stubBrief.step ? 0 : 1,
     no_email: false,
     tags: stubBrief.step ? [] : shown.tags,
+    fields: stubBrief.step ? [] : rows.flatMap((r, at) => (r.drafted ? [{ story: r.id, at, headline: stubChosen(stubById(r.id))?.headline ?? r.headline }] : [])),
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -1047,6 +1048,7 @@ const Answers = {
           else if (st.own) st.mine = true;
           else st.picked = 0;
         });
+      case "EditEmail":
       case "EditDraft": {
         const st = stubById(String(args[0]));
         if (!(window as any).__editing) {

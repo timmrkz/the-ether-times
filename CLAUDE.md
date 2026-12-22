@@ -703,6 +703,12 @@ messages, pull request text, code comments and chat replies.
   for, each break a line with its number in the middle, as the user
   chose on 16 December 2026, so nobody counts rows. A brief that went
   out shows none, since Settings now is not what it went out under.
+  The email in the preview is typed into where it stands: a click on a
+  headline or a blurb puts the caret there, with a line under it as the
+  subject has and nothing else changed, it goes into the story's draft,
+  and P goes to the page of that story and back to the same place. A
+  click with Cmd on a headline opens its source, as the user chose on 22
+  December 2026.
   Publish, one split button whose icon turns it over between Send a test
   and Publish, kept, is first in the head of the preview of the email and
   nowhere else, as the user asked on 15 December 2026. It goes to every

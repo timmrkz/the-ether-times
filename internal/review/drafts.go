@@ -340,6 +340,39 @@ func (r *Review) Edit(brief, id, headline, blurb string) error {
 	})
 }
 
+// EditEmail keeps what the user typed into a story where it stands in
+// the email, as Edit keeps what is typed into its card: headline and
+// blurb are what the email reads there now, put into the draft the
+// brief runs, see brief.Typed.
+func (r *Review) EditEmail(brief, id, headline, blurb string) error {
+	// An earlier brief takes no act, and its email is not worked out.
+	if err := r.Store.Newest(brief); err != nil {
+		return err
+	}
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return err
+	}
+	s, err := story(&b, id)
+	if err != nil {
+		return err
+	}
+	is, err := thebrief.IssueOf(r.Store, &b)
+	if err != nil {
+		return err
+	}
+	out := thebrief.Of(&b, is)
+	for _, e := range out.Stories() {
+		if e.Story != id || !e.Drafted {
+			continue
+		}
+		was, _ := s.Wording()
+		d := thebrief.Typed(was, e, is.Tags, headline, blurb)
+		return r.Edit(brief, id, d.Headline, d.Blurb)
+	}
+	return fmt.Errorf("the email has no words of the story %s to type into", id)
+}
+
 // EditDone logs the wording Tim typed into a story, or into the brief's
 // title and opening line for "", once he left the field.
 func (r *Review) EditDone(brief, id string) error {

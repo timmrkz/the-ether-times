@@ -1,0 +1,82 @@
+// The story typed into where it stands in the email of the preview, as
+// the user asked on 22 December 2026, see lib/emailframe.ts. What is
+// typed is kept a moment after the last key and logged once the story is
+// left, as on its card, see Drafts.svelte.
+
+import { api, errorText } from "./api";
+import { live } from "./brief";
+import { preview } from "./preview.svelte";
+import { afterRest } from "./rest";
+import { today } from "./today.svelte";
+import { toasts } from "./toast.svelte";
+
+class MailTyping {
+  // The story the keyboard is in, "" for none.
+  story = $state("");
+  // How many stories left are still on their way into their drafts.
+  private keeping = $state(0);
+  // The words as last typed, not kept yet, and whether any were typed
+  // since the story was gone into.
+  private words: { headline: string; blurb: string } | null = null;
+  private changed = false;
+  private timer: number | null = null;
+
+  // holds says the email shown stays as the hand has it: a new one would
+  // take the caret away, and the one from before what was typed is kept
+  // would bring the old words back for a moment.
+  get holds(): boolean {
+    return !!this.story || this.keeping > 0;
+  }
+
+  // into says the keyboard went into a story, or into none for "".
+  into(story: string) {
+    if (story === this.story) return;
+    this.left();
+    this.story = story;
+    if (story) today.stand(story);
+  }
+
+  // typed keeps what the story reads now, once the hand rests.
+  typed(story: string, headline: string, blurb: string) {
+    if (!story || story !== this.story) return;
+    if (!this.changed) {
+      // The marks of a polish go once the card is changed.
+      const cards = today.story?.id === story ? today.story.cards : [];
+      today.seen(story, cards.find((c) => c.at === live(cards, null)));
+    }
+    this.changed = true;
+    this.words = { headline, blurb };
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = afterRest(() => this.save(), 300);
+  }
+
+  private save() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.words) return;
+    const { headline, blurb } = this.words;
+    const story = this.story;
+    this.words = null;
+    // Every act waits for it, see today.notes.
+    today.notes = today.notes.then(() => api.editEmail(story, headline, blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+  }
+
+  // left lets go of the story: the last words are kept, logged as one
+  // act, and the email is read with them in it before it is shown.
+  left() {
+    const story = this.story;
+    this.save();
+    this.story = "";
+    if (!this.changed) return;
+    this.changed = false;
+    this.keeping++;
+    today.notes = today.notes
+      .then(() => api.editDone(story))
+      .catch((e) => toasts.say("today", errorText(e), { report: true }))
+      .then(() => preview.load())
+      .then(() => today.load())
+      .finally(() => this.keeping--);
+  }
+}
+
+export const mailTyping = new MailTyping();

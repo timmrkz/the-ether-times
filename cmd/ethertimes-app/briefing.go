@@ -48,6 +48,12 @@ func (s *EtherTimes) EditDraft(id, headline, blurb string) error {
 	return s.review.Edit(s.shown(), id, headline, blurb)
 }
 
+// EditEmail keeps what the user typed into a story in the email of
+// Preview, see review.EditEmail, and EditDone logs it once it is left.
+func (s *EtherTimes) EditEmail(id, headline, blurb string) error {
+	return s.review.EditEmail(s.shown(), id, headline, blurb)
+}
+
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and tells the window
 // Today, which has an act more to undo.
