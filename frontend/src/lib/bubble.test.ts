@@ -109,6 +109,10 @@ describe("where a panel over a card goes", () => {
     expect(placeUnder([line(0, 300, 300), line(1, 60, 82)], card, 76, 250)).toEqual({ top: null, bottom: 135 });
   });
 
+  test("under the place of words that take no room", () => {
+    expect(placeUnder([line(1, 60, 60)], card, 76, 900)).toEqual({ top: 89, bottom: null });
+  });
+
   test("under the words when there is room neither under nor over them", () => {
     expect(placeUnder([line(1, 60, 82)], card, 300, 400)).toEqual({ top: 89, bottom: null });
   });

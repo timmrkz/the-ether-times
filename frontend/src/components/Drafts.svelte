@@ -5,14 +5,14 @@
   import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
   import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
   import { highlighter } from "../lib/highlight";
-  import { apart, linesOf } from "../lib/lines";
+  import { apart, linesOf, type Line } from "../lib/lines";
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
-  import { drawn, placeUnder } from "../lib/bubble";
+  import { placeUnder } from "../lib/bubble";
   import Found from "./Found.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
@@ -597,12 +597,13 @@
       const end = at >= text.trimEnd().length && at > 0;
       const i = end ? at - 1 : at;
       const part = parts.findLast((p) => p.start <= i && i < p.start + (p.node as Text).data.length);
-      let box: DOMRect | undefined;
+      let box: Line | undefined;
       if (part) {
         const r = document.createRange();
         r.setStart(part.node, i - part.start);
         r.setEnd(part.node, i - part.start + 1);
-        box = drawn(r.getClientRects())[0];
+        const rects = r.getClientRects();
+        box = linesOf(rects)[0] ?? rects[0];
       }
       box ??= el.getBoundingClientRect();
       const x = end && part ? box.right : box.left;
