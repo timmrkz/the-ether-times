@@ -227,4 +227,11 @@ func TestDraftsOfADataStoryShareWhatTheThingIs(t *testing.T) {
 	if yes, _ := echoed(again, round, true); !yes {
 		t.Error("a draft that tells the same change in the same words is no echo")
 	}
+	// Short after its first number, a draft is held to no more than the
+	// whole of it is.
+	short := store.Draft{Headline: "Codex falls", Blurb: "Codex is a layer 2 for exchanging currencies, run by a team in New York that serves banks, and it holds $2.64 million on 15 December."}
+	other := store.Draft{Headline: "A year's low", Blurb: "The value people keep on Codex, where stablecoins of many countries trade, has halved within a week to $2.64 million on 15 December."}
+	if yes, phrase := echoed(short, []store.Draft{other}, true); yes {
+		t.Errorf("two drafts alike only in their one number echo by %q", phrase)
+	}
 }

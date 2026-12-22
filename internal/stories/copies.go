@@ -135,20 +135,21 @@ const headlineEcho = 100
 // echoed says whether d echoes a draft of round, its blurb sharing
 // echoShare of its words or its headline headlineEcho, and gives the
 // longest run of words they share, to name in the ask again. The drafts
-// of a data story, told, are compared from their first number on: before
-// it they all say what the thing is, in the same words, as numbersRule
-// asks, and one was left out for "Goliath AMM, a market maker that".
+// of a data story, told, echo only when they share as much from their
+// first number on: before it they all say what the thing is, in the same
+// words, as numbersRule asks, and one was left out for "Goliath AMM, a
+// market maker that".
 func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
-	if told {
-		d.Blurb = introduced(d.Blurb)
-	}
 	for _, r := range round {
+		mine, theirs := d.Blurb, r.Blurb
+		same := alike(mine, theirs)
 		if told {
-			r.Blurb = introduced(r.Blurb)
+			mine, theirs = introduced(mine), introduced(theirs)
+			same = min(same, alike(mine, theirs))
 		}
 		switch {
-		case alike(d.Blurb, r.Blurb) >= echoShare:
-			return true, sharedRun(d.Blurb, r.Blurb)
+		case same >= echoShare:
+			return true, sharedRun(mine, theirs)
 		case alike(d.Headline, r.Headline) >= headlineEcho:
 			return true, sharedRun(d.Headline, r.Headline)
 		}
