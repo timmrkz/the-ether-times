@@ -176,17 +176,31 @@ func sameCommit(a, b string) bool {
 // API: until then the build made here stays. Should neither answer, it
 // stays too. Tim got GitHub's build of the commit before put in its
 // place, which went in when he quit.
+//
+// A yes holds for as long as the app runs: an entry never goes back to an
+// older build, see updates.Order, so every later one is newer too. Asked
+// again after a push, the answer was no, and the build that was ready was
+// thrown away.
 func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool {
 	c.mu.Lock()
-	here, running, b := c.state.Here, c.state.Commit, c.builder
+	here, running, b, passed := c.state.Here, c.state.Commit, c.builder, c.passedHere
 	c.mu.Unlock()
-	if !here || rel.Channel != c.own {
+	if !here || rel.Channel != c.own || passed {
 		return true
 	}
 	commit, _ := rel.Metadata["commit"].(string)
-	if sameCommit(commit, running) {
-		return true
+	if !sameCommit(commit, running) && !c.isNewest(ctx, b, commit) {
+		return false
 	}
+	c.mu.Lock()
+	c.passedHere = true
+	c.mu.Unlock()
+	return true
+}
+
+// isNewest says whether commit is the newest of this build's own channel,
+// as git names it through b, nil with no git on this Mac.
+func (c *updating) isNewest(ctx context.Context, b localBuilder, commit string) bool {
 	// With no git to ask on this Mac any more, GitHub's API names the
 	// channel's newest commit, with the token from Settings.
 	newest := func(ctx context.Context, channel string) (string, error) {
@@ -198,7 +212,7 @@ func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool
 	if b != nil {
 		newest = b.Newest
 	}
-	head, err := newest(ctx, updates.Followed(c.picked(), c.own))
+	head, err := newest(ctx, c.own)
 	return err == nil && sameCommit(head, commit)
 }
 

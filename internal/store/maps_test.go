@@ -1,8 +1,10 @@
 package store
 
 import (
+	"bytes"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -49,6 +51,14 @@ func TestAMapIsKeptForItsSource(t *testing.T) {
 	}
 	if m, err := s.Map(7); err != nil || m.Mapped != -1 {
 		t.Errorf("a broken map gave %+v, %v", m, err)
+	}
+	for _, broken := range []string{"{broken", "", "[]", `{"mapped":3,"places":[`, `{"mapped":3`} {
+		if err := afero.WriteFile(files, filepath.Join("/app", MapsDir, "7.json"), []byte(broken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if m, err := s.MapPlaces(7); err != nil || !reflect.DeepEqual(m, Map{Mapped: -1}) {
+			t.Errorf("the places of the broken map %q are %+v, %v", broken, m, err)
+		}
 	}
 }
 
@@ -157,6 +167,48 @@ func TestRanPlacesAreWhatTheLastBriefsHeld(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%d briefs back ran %v, want %v", c.back, got, c.want)
+		}
+	}
+}
+
+// Sources asks for the places of every site at once, again and again
+// while a collection runs, so MapPlaces reads a map only as far as its
+// places: what the map keeps of the site's answers, nearly all of it, is
+// not read, whichever part of it stands first, and what another build
+// wrote before the places is passed over.
+func TestThePlacesAreReadWithoutWhatTheMapKeeps(t *testing.T) {
+	files := afero.NewMemMapFs()
+	s, err := Open(files, "/app", stopped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Map{Mapped: 3, Version: 2, Places: []Place{{Kind: "tvl", Name: "Value locked"}}, Unread: []string{"news"}, Unmapped: "index down"}
+	path := filepath.Join("/app", MapsDir, "7.json")
+	for name, keep := range map[string]func(m *Map){
+		"answers": func(m *Map) { m.Kept = map[string]Kept{"held": {}} },
+		"prices":  func(m *Map) { m.Series = map[string]Series{"held": {}} },
+		"ranges":  func(m *Map) { m.Ranges = map[string]Range{"held": {}} },
+	} {
+		full := want
+		keep(&full)
+		if err := s.WriteMap(7, full); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := afero.ReadFile(files, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// What is kept is made unreadable, so reading on would fail.
+		before, _, ok := bytes.Cut(raw, []byte(`"held"`))
+		if !ok {
+			t.Fatalf("the map keeps no %s: %s", name, raw)
+		}
+		raw = slices.Concat([]byte(`{"later":{"kept":[1]},`), before[1:], []byte("not read"))
+		if err := afero.WriteFile(files, path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.MapPlaces(7); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("of a map that keeps %s, the places read are %+v, %v", name, got, err)
 		}
 	}
 }

@@ -362,6 +362,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{}, fmt.Errorf("%q is no site the app knows", req.Source.Address)
 	}
 	st.bars = req.Bars
+	// After days without a Collect the window begins before what is still
+	// news.
+	if req.Since.Before(req.Fresh) {
+		req.Since = req.Fresh
+	}
 	m := store.Map{Mapped: -1}
 	if req.Map != nil {
 		m = *req.Map
@@ -490,7 +495,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// the one that stands out most, and only one that stands out at
 	// least moveLeast, as Tim chose on 16 December 2026: a move a series
 	// makes every other week is no news.
-	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
+	// What is too old for the brief counts as known, see Request.Fresh: a
+	// round number is dated the day before the one that shows it held,
+	// and a chart can stop days ago.
+	old := func(f found) bool { return f.item.At.Before(req.Fresh) }
+	known := func(f found) bool { return old(f) || req.Seen != nil && req.Seen(f.item.ID) }
 	news := func() bool { return slices.ContainsFunc(all, func(f found) bool { return !known(f) }) }
 	brought := func() (found, placed, bool) { return bringing(moves, known) }
 	// The places the user follows are visited every walk, before the
@@ -578,7 +587,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
 	res := sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load())}
 	for _, f := range taken(fromCore, all, known) {
-		res.Items = append(res.Items, f.item)
+		if !old(f) {
+			res.Items = append(res.Items, f.item)
+		}
 	}
 	return res, nil
 }

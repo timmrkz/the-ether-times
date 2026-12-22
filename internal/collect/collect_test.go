@@ -802,6 +802,9 @@ func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
 	fail := false
 	walker := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
 		got = append(got, req.Map)
+		if want := store.FreshFrom(start); !req.Fresh.Equal(want) {
+			t.Errorf("the walk was told news is fresh from %s, want %s", req.Fresh, want)
+		}
 		m := store.Map{Mapped: req.Briefs, Places: []store.Place{{Kind: "tvl", Name: "Value locked", Visited: true}}}
 		if fail {
 			m.Places[0].Failed = "down"

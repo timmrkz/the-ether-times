@@ -1152,3 +1152,47 @@ func TestETHAgainstBitcoinIsReadOnEveryExchange(t *testing.T) {
 		t.Errorf("the gaps compare %+v", m.Places)
 	}
 }
+
+// A round number an exchange's asset passed is told while it is news, by
+// the day it was passed, and not a day longer, whatever the day read.
+func TestAnExchangesRoundNumberTooOldForTheBriefIsNotTold(t *testing.T) {
+	t.Parallel()
+	raw, err := testdata.ReadFile("testdata/coinbase-candles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows [][]float64
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatal(err)
+	}
+	passed := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	for _, r := range rows {
+		if int64(r[0]) >= passed.Unix() {
+			r[4] = 12_000
+		}
+	}
+	candles, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := serve(t)
+	a.instead = func(address string) (int, string, bool) {
+		return 0, string(candles), strings.Contains(address, "/products/ETH-USD/candles?granularity=86400")
+	}
+	for _, tc := range []struct {
+		name  string
+		fresh time.Time
+		told  bool
+	}{{"its last day as news", passed, true}, {"the day after", passed.AddDate(0, 0, 1), false}} {
+		r := a.reader(1)
+		r.Now = func() time.Time { return pricesAt }
+		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address},
+			Since: pricesSince, Fresh: tc.fresh, Briefs: 3, Room: sources.NewRoom(plenty, r.Now)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(res.Items, func(it store.Item) bool { return it.At.Equal(passed) }) != tc.told {
+			t.Errorf("on %s ETH's round number is told: %v, %+v", tc.name, !tc.told, res.Items)
+		}
+	}
+}

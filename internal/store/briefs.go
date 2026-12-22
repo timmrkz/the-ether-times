@@ -1336,13 +1336,18 @@ func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
 // none, and one in Queued goes back to Rejected after a Collect, as
 // does one that waited that many days there, see review.AutoQueue, so
 // the next brief starts without it. A finding that old is not carried,
-// see collect's carry. See Aged.
+// see collect's carry, and none is collected, see sources.Request.Fresh.
+// See Aged.
 const FreshDays = 5
+
+// FreshFrom is the first day whose news is still news at now, by the
+// dates in Berlin, as midnight UTC.
+func FreshFrom(now time.Time) time.Time { return DateOf(now).AddDate(0, 0, 1-FreshDays) }
 
 // Old says at is FreshDays or more days before the day of b, by their
 // dates in Berlin. A zero time is never old.
 func (b *Brief) Old(at time.Time) bool {
-	return !at.IsZero() && DateOf(b.Day()).Sub(DateOf(at)) >= FreshDays*24*time.Hour
+	return !at.IsZero() && DateOf(at).Before(FreshFrom(b.Day()))
 }
 
 // Aged is the stories of b whose news began FreshDays or more days

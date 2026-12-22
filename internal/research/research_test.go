@@ -715,7 +715,7 @@ func TestAFindingIsReadBeforeItsDashboardsPage(t *testing.T) {
 		{ID: "f", Kind: "finding", URL: "https://ethbeat.org/scaling/projects/bob", Title: "Weekly operations on BOB down 83 % in a week", Text: finding},
 		{ID: "n", Kind: "article", URL: "https://news.example/bob", Text: "BOB opens a gateway."},
 	}
-	st := newState(&store.Research{}, store.Story{}, items, nil)
+	st := newState(&store.Research{}, store.Story{}, items, nil, nil)
 	read := func(_ context.Context, link string) (Page, error) {
 		return Page{Link: link, Title: "BOB", Text: dashboard}, nil
 	}
@@ -999,7 +999,7 @@ func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 		{ID: 1, Says: "Devnet 3 started on Monday", Page: "https://a.example"},
 		{ID: 2, Says: "The call was long", Page: "https://a.example"},
 	}}
-	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	pool := []store.Fact{
 		{ID: 3, Says: "Devnet 3 began Monday", Page: "https://b.example"},
 		{ID: 4, Says: "It holds nine EIPs", Page: "https://b.example"},
@@ -1051,7 +1051,7 @@ func TestASecondRunKeepsTheFactsItsDraftsAndQuestionsNeed(t *testing.T) {
 		{ID: 26, Says: "Fraxtal runs on the OP Stack", Page: "https://docs.frax.com"},
 		{ID: 27, Says: "Abstract's fees rose", Page: "https://abs.example"},
 	}}
-	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	res.Questions[0].Answer = []int{26}
 	m := &model{narrow: func(string) string {
 		return `{"core":"Fraxtal's transactions rose","background":"","drop":[24,25,26,27],"same":[],"sides":[],"maker":""}`
@@ -1082,7 +1082,7 @@ func TestAFullFileKeepsTheFactBehindADraftsNumber(t *testing.T) {
 		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
 	}
 	full.Facts[0].Says = "DEX volume on Fraxtal was $18.1 million in a week"
-	st := newState(&full, s, items, []string{"What exactly happened?"})
+	st := newState(&full, s, items, []string{"What exactly happened?"}, nil)
 	m := &model{narrow: func(string) string {
 		return `{"core":"c","background":"","drop":[1],"same":[],"sides":[],"maker":""}`
 	}}
@@ -1106,7 +1106,7 @@ func TestAFullFileCutsWhatAnswersNothingFirst(t *testing.T) {
 	for i := range maxFacts {
 		full.Facts = append(full.Facts, store.Fact{ID: i + 1, Says: "an old fact", Page: "https://a.example"})
 	}
-	st := newState(&full, s, items, []string{"What exactly happened?"})
+	st := newState(&full, s, items, []string{"What exactly happened?"}, nil)
 	m := &model{narrow: keepAll}
 	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{1: {maxFacts + 1}})
 	if err != nil {
@@ -1129,7 +1129,7 @@ func TestThePlanReadsEachFactOnce(t *testing.T) {
 	res := store.Research{Core: "A devnet started", Facts: []store.Fact{
 		{ID: 1, Says: "Devnet 3 started on Monday", Quote: "started devnet 3 on Monday", Page: "https://a.example", Kind: "news"},
 	}}
-	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	var asked string
 	m := &model{plan: func(user string) string {
 		asked = user
@@ -1249,7 +1249,7 @@ func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 			t.Errorf("%s is never read", link)
 		}
 	}
-	st := newState(&store.Research{}, store.Story{}, []store.Item{{ID: "a", URL: "https://news.example/a", Links: []string{"https://twitter.com/intent/tweet?url=x", "https://report.example/b"}}}, nil)
+	st := newState(&store.Research{}, store.Story{}, []store.Item{{ID: "a", URL: "https://news.example/a", Links: []string{"https://twitter.com/intent/tweet?url=x", "https://report.example/b"}}}, nil, nil)
 	var leads []string
 	for _, l := range st.res.Frontier {
 		leads = append(leads, l.Link)
@@ -1268,7 +1268,7 @@ func TestAListOfHeadlinesIsReadLast(t *testing.T) {
 	t.Parallel()
 	list, other, news := "https://wire.example/tags/uniswap", "https://wire.example/category/ethereum", "https://wire.example/about-the-hack"
 	items := []store.Item{{ID: "a", URL: "https://wire.example/a", Links: []string{list, other, news}}}
-	st := newState(&store.Research{}, store.Story{}, items, []string{"What exactly happened?"})
+	st := newState(&store.Research{}, store.Story{}, items, []string{"What exactly happened?"}, nil)
 	st.drop("https://wire.example/a")
 	st.forLead(list, 1)
 	links := func(picks []pick) string {
@@ -1294,7 +1294,7 @@ func TestAListOfHeadlinesIsReadLast(t *testing.T) {
 
 	// Nor is a list read, or shown to the plan, before articles that lie
 	// farther from the story, all for one question.
-	far := newState(&store.Research{}, store.Story{}, nil, []string{"What exactly happened?"})
+	far := newState(&store.Research{}, store.Story{}, nil, []string{"What exactly happened?"}, nil)
 	far.lead(store.Lead{Link: list, Step: 1, For: []int{1}})
 	for i := range 3 {
 		far.lead(store.Lead{Link: fmt.Sprintf("https://wire.example/news-%d", i), Step: 2, For: []int{1}})
@@ -1381,7 +1381,7 @@ func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
 	link := "https://defillama.com/protocol/bopamm"
 	items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-volume/bopamm", URL: link, Title: "bopAMM up 40 % in a week", At: day, Text: "bopAMM traded $1.2 million in a week, +40 %."}}
 	s := store.Story{ID: "d", Items: []string{"f"}, Headline: "bopAMM up 40 % in a week"}
-	st := newState(&store.Research{}, s, items, nil)
+	st := newState(&store.Research{}, s, items, nil, nil)
 	st.numbers(context.Background(), func(context.Context, store.Item) []store.Linked {
 		return []store.Linked{{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}}
 	}, s, items)
@@ -1399,7 +1399,7 @@ func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
 func TestShareButtonsKeptBeforeAreLeftOut(t *testing.T) {
 	t.Parallel()
 	res := &store.Research{Frontier: []store.Lead{{Link: "https://twitter.com/intent/tweet?url=a"}, {Link: "https://report.example/b"}}}
-	newState(res, store.Story{}, nil, nil)
+	newState(res, store.Story{}, nil, nil, nil)
 	if len(res.Frontier) != 1 || res.Frontier[0].Link != "https://report.example/b" {
 		t.Errorf("the frontier is %+v, want the report alone", res.Frontier)
 	}
