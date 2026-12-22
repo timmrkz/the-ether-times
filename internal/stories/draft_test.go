@@ -689,7 +689,9 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 // and the aim look for it, and the rule stands beside the angles, the
 // last thing read. Eigen Labs' drafts of 18 December 2026 told of tokens
 // burned and of customers moved and never of the move to products for AI
-// both came from, issue 382. A link is only ever the sources' own.
+// both came from, issue 382. A link is only ever the sources' own, and
+// a fact of other news the research read is left out: a draft of 22
+// December on the costs of layer 2s ended on the price of ETH.
 func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
@@ -698,8 +700,8 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 			t.Errorf("the format does not say %q:\n%s", want, a.System)
 		}
 	}
-	end := a.User[strings.LastIndex(a.User, "\nEach draft tells one thing"):]
-	for _, want := range []string{"how it follows from the one before, in the words of the sources, never by a link of your own", "the decision or event of the items it comes from"} {
+	end := a.User[strings.LastIndex(a.User, "\nEvery draft tells the core's news"):]
+	for _, want := range []string{"and no other news the sources hold", "how it follows from the one before, in the words of the sources, never by a link of your own", "the decision or event of the items it comes from"} {
 		if !strings.Contains(end, want) {
 			t.Errorf("the end of the ask does not say %q:\n%s", want, end)
 		}
@@ -961,7 +963,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"each draft carries facts of its own", "never one made up", "End on a fact the items state", "never a guess"} {
+	for _, rule := range []string{"a draft tells only facts about the core, where there are enough one no other draft has", "never one made up", "End on a fact the items state", "never a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}

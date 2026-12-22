@@ -108,7 +108,8 @@ var headlineRule = fmt.Sprintf("three to %d words that say who did what, in word
 // round told the same facts in that order and a third of them ended on
 // a sentence of what the news affects that no item said, report of 17
 // December 2026, issue 203. So past the one fact the story is about,
-// each draft carries facts of its own, and ends on one. Told to explain
+// each draft tells a fact about it no other has, while there are
+// enough, and ends on one, see coreFormat. Told to explain
 // every term, the drafts explained USDT, stablecoins and governance and
 // left the story's hard idea unsaid, and 12 of Sky's 13 drafts of 17
 // December called its savings vault a reserve backing USDS, from what
@@ -156,17 +157,21 @@ func anglesAsked(angles []Angle) string {
 }
 
 // joinRule has a draft that tells several facts say what joins them.
-// Asked for the core and for facts no other draft has, and for nothing
-// between them, a draft on Eigen Labs said on 18 December 2026 that it
+// Asked for the core and for facts no other draft has, whatever they were
+// about, and for nothing between them, a draft on Eigen Labs said on 18 December 2026 that it
 // burns 60 million tokens and then that six customers move to another
 // service, though the items said both follow from its move to products
-// for AI, issue 382. The thinking and the aim look for what joins the
+// for AI, issue 382. On 22 December one on the costs of layer 2s ended on
+// the price of ETH and the Fear and Greed Index, from an article research
+// had read, and Tim took them out by hand. The thinking and the aim look for what joins the
 // facts first, see draftFormat, since a model that writes the facts first
 // finds nothing between them after. It stands beside the angles: in the
 // format, thousands of tokens before the drafts, a small model listed
 // facts as before. Told to say in every draft what its facts come from,
-// it made a cause up, so the words are the sources' or the fact goes.
-const joinRule = "Each draft tells one thing from start to end. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own. A fact on something else gives its place to one that belongs"
+// it made a cause up, so the words are the sources'. Told that each draft
+// tells one thing, two drafts of a round on those costs told of Bitcoin's
+// miners and of a new app instead, so it is the core's news each tells.
+const joinRule = "Every draft tells the core's news from start to end, and no other news the sources hold. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own"
 
 // Angle is one way of telling a story: Key is what a draft answers,
 // Says what the model is told it puts first, and Numbers what it puts
