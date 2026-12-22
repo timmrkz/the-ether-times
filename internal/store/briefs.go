@@ -96,6 +96,10 @@ type Item struct {
 	// goes, so each bookmark counts once: a story he then takes out stays
 	// out. See review.TakeBookmarked.
 	Bookmarked bool `json:"bookmarked,omitempty"`
+	// ByBookmark says Bookmarked was there and went, and stays with the
+	// item, so its story still shows on Today where it came from, see
+	// review.Row.Kind.
+	ByBookmark bool `json:"by_bookmark,omitempty"`
 }
 
 // Series is a number a source gives day by day: Values, one a day from
