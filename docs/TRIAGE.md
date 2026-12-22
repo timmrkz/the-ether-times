@@ -41,7 +41,13 @@ this order, because what happens now comes first:
 2. **Labels.** Every open issue without a priority or a size gets one
    from the table in [WORKFLOW.md](WORKFLOW.md#priority-and-size). An
    issue whose facts changed is looked at again, a flaky test seen
-   failing again for example.
+   failing again for example. Every open `feature` is read against Bug
+   or feature in [the issue template](../.github/ISSUE_TEMPLATE/issue.md),
+   and one that reports something going wrong becomes a `bug`. The user's
+   own label stays. Sessions write as the user's account, so whose it is
+   shows in the issue's `labeled` event: `performed_via_github_app` is
+   `claude` on a session's and empty on the user's own. An `unlabeled`
+   event is empty on both and says nothing.
 3. **Who it happens to.** Every open issue that reports a problem is
    checked for who it happens to, in the user's report logs first. One that only a test's
    environment causes, a CI runner's virtual hardware, a stand-in or a

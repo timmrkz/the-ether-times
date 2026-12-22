@@ -64,6 +64,7 @@ or the doc of its part.
 | triage on a schedule | [Every week](TRIAGE.md#every-week) |
 | labels from an established scheme | `priority/critical`, `priority/important`, `priority/backlog` and `size/small`, `size/medium`, `size/large`, see [Priority and size](WORKFLOW.md#priority-and-size) |
 | the architecture, and what not to copy | [ARCHITECTURE.md](ARCHITECTURE.md), its [Not to copy](ARCHITECTURE.md#not-to-copy) and [Changing the architecture](ARCHITECTURE.md#changing-the-architecture), with five candidates |
+| a bug or a feature | the labels `bug` and `feature`, see Bug or feature in [the issue template](../.github/ISSUE_TEMPLATE/issue.md) |
 | a decision record | `docs/decisions/`, see its README |
 | a test that reads the docs | `internal/naming` |
 | the unused-code check without the tests | `make lint`, see [No code nothing calls](BUILD.md#no-code-nothing-calls) |
