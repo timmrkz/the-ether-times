@@ -206,6 +206,10 @@ type updating struct {
 	// pick, so a broken commit does not take the processor every minute.
 	builder     localBuilder
 	builtFailed string
+	// passedHere is set once GitHub had a build of this build's own
+	// channel that may take the place of the one made here, see
+	// newerThanHere.
+	passedHere bool
 	// github reads what is happening on GitHub with the token from
 	// Settings, one for both ways of updating. Nil reads nothing.
 	github askGitHub
@@ -1399,11 +1403,7 @@ func (c *updating) checkOnce() {
 		})
 		return
 	}
-	// Asked only until a build of the channel is ready: that one was newer
-	// than the build made here, and an entry never goes back to an older
-	// one, see updates.Order. Asked again after a push, the answer was no,
-	// and the build that was ready was thrown away.
-	if rel != nil && was != "ready" && !c.newerThanHere(ctx, rel) {
+	if rel != nil && !c.newerThanHere(ctx, rel) {
 		rel = nil
 	}
 	c.mu.Lock()

@@ -470,11 +470,14 @@ func TestPickingAnotherChannelLeavesTheBuildMadeHereAtOnce(t *testing.T) {
 	}
 }
 
-// GitHub's build that is ready stays ready when a newer commit is pushed,
-// and the next build GitHub has takes its place, whatever was pushed
-// since. On 22 December 2026 main's build was ready on a build Tim had
-// made here, another pull request was merged two minutes later, and the
-// ready build was thrown away: quitting installed nothing.
+// GitHub's build that is ready on a build made here of the same channel
+// stays ready when a newer commit is pushed, also after the way updates
+// come or the channel was turned over and back, and the next build GitHub
+// has takes its place, whatever was pushed since. On 22 December 2026 Tim
+// lost main's ready build that way on a pull request's build made here:
+// another pull request was merged two minutes later, and quitting
+// installed nothing. Picking another channel no longer asks the question,
+// see above, and this is the same loss on the build's own channel.
 //
 // On the real disk: an update is a program that is downloaded, unpacked and run.
 func TestAPushLeavesTheBuildThatIsReady(t *testing.T) {
@@ -500,6 +503,24 @@ func TestAPushLeavesTheBuildThatIsReady(t *testing.T) {
 	if s := u.State(); s.Phase != "ready" || s.Next != first || staged == "" || u.staged() != staged {
 		t.Errorf("after a push: %+v, staged %q, was %q", s, u.staged(), staged)
 	}
+
+	// There and back, each looking at once by itself.
+	ready := func(s UpdateState) bool { return s.Phase == "ready" || s.Phase == "current" }
+	for _, turn := range []struct {
+		name string
+		do   func() error
+	}{
+		{"to Build on this Mac and back", func() error { return errors.Join(u.SetMode("build"), u.SetMode("")) }},
+		{"to a pull request and back", func() error { return errors.Join(u.Follow("pr-20"), u.Follow("main")) }},
+	} {
+		if err := turn.do(); err != nil {
+			t.Fatal(err)
+		}
+		if s := waitDone(t, u, turn.name, ready); s.Phase != "ready" || s.Next != first {
+			t.Errorf("after a push, %s: %+v", turn.name, s)
+		}
+	}
+	staged = u.staged()
 
 	cs.publish(t, [3]string{"main", second, "two"})
 	u.check()
