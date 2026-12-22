@@ -27,9 +27,9 @@
 // with why and its newest item only when it gave one, for the user to
 // add on Sources or remove for good. A post on X is where news can
 // start, so an account on X the kept stories link to, or posted, or
-// started at, is suggested,
-// unread, since it costs money to read, and only as far as X's budget
-// has room, see room in paid.go and
+// started at, or the user bookmarked two posts of, is suggested, unread,
+// since it costs money to read, and only as far as X's budget has room,
+// see room in paid.go and
 // docs/decisions/2026-12-16-posts-on-x-where-news-starts.md. What it
 // gives once added is judged by its life, store.Data.Age.
 //
@@ -201,6 +201,10 @@ const (
 	ByResearch = "Research"
 	// ByField is a home of a maker on the field, see Field.
 	ByField = "Field"
+	// ByPicks is a source as many of whose posts the user picked
+	// himself as its kind needs, the ones he bookmarked on X, see
+	// collect.Kind.Picks.
+	ByPicks = "Picks"
 	// ByModel is the local language model, named when asking it failed.
 	ByModel = "the language model"
 )
@@ -841,6 +845,8 @@ type tally struct {
 	stories int
 	wires   int
 	posted  string
+	// picked is how many of its posts the user picked himself.
+	picked int
 }
 
 // Candidates is what the briefs point at by now, worked out without the
@@ -853,6 +859,11 @@ type tally struct {
 // to by 1, unless a story of a brief that went out counts it, and what
 // only wires point at needs WireItems of them, see store.Wire. A wire's link to a site of leave, a reteller, see
 // sources.Retold, points at nothing: it is a wire linking another wire.
+//
+// A post the user picked himself, bookmarked on X, points at its author
+// only once he picked as many of its posts as its kind needs, two, in a
+// brief or not, as he asked on 22 December 2026, see collect.Kind.Picks.
+// It then stands before every other source found, see ranked.
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, leave []string, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
@@ -880,6 +891,25 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		}
 		t.weight += weight
 		return t
+	}
+	picks := map[int64]bool{}
+	for _, s := range have {
+		kd := table[s.Kind]
+		if kd.Picks == nil {
+			continue
+		}
+		picks[s.ID] = true
+		if !s.Due() {
+			continue
+		}
+		for link, n := range kd.Picks(s) {
+			kind, address, _ := k.candidate(link)
+			if need := table[kind].Suggest; kind != "" && n >= need {
+				if t := point(kind, address, n); t != nil {
+					t.picked = n
+				}
+			}
+		}
 	}
 	for _, b := range briefs {
 		items := make(map[string]store.Item, len(b.Items))
@@ -957,9 +987,14 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 						w *= 2
 					}
 					// The item's own page names who posted it, which
-					// points at its source as much as its kind needs.
+					// points at its source as much as its kind needs. One
+					// the user picked is counted with his picks above, and
+					// a link of it to its own author, to its picture, says
+					// no more.
 					kind, address, mine := k.candidate(it.URL)
 					switch {
+					case kind != "" && picks[it.Source]:
+						once[keyOf(kind, address)] = true
 					case kind != "":
 						if t := point(kind, address, table[kind].Suggest); t != nil && t.posted == "" {
 							t.posted = b.ID
@@ -992,10 +1027,14 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 	var out Found
 	for _, t := range tallies {
 		need := table[t.kind].Suggest
-		if need == 0 || t.weight < need || t.stories == 0 && t.posted == "" && t.wires < WireItems {
+		if need == 0 || t.weight < need || t.picked == 0 && t.stories == 0 && t.posted == "" && t.wires < WireItems {
 			continue
 		}
-		out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: t.kind, Address: t.address, Why: t.why()}, Weight: t.weight})
+		by := ""
+		if t.picked > 0 {
+			by = ByPicks
+		}
+		out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: t.kind, Address: t.address, Why: t.why(), By: by}, Weight: t.weight})
 	}
 	least := 0
 	if p := k.probing(); len(p) > 0 {
@@ -1032,7 +1071,8 @@ func firstFirst(ids []string, items map[string]store.Item) []string {
 	return append(out, ids[first+1:]...)
 }
 
-// Ranked is the sources found, the most pointed at first, those found
+// Ranked is the sources found, those the user picked first, then the
+// most pointed at, those found
 // where a story started before those as much pointed at, then by kind
 // and address, so a run always suggests the same ones first.
 func Ranked(found []Candidate) []store.Source {
@@ -1044,10 +1084,18 @@ func Ranked(found []Candidate) []store.Source {
 	return out
 }
 
-// ranked is Ranked as the candidates, a new list.
+// ranked is Ranked as the candidates, a new list. What the user picked
+// himself comes before all of it, so neither the few sources a run reads
+// nor the room in X's budget goes to another first.
 func ranked(found []Candidate) []Candidate {
 	c := slices.Clone(found)
 	slices.SortStableFunc(c, func(a, b Candidate) int {
+		if ap, bp := a.Source.By == ByPicks, b.Source.By == ByPicks; ap != bp {
+			if ap {
+				return -1
+			}
+			return 1
+		}
 		if a.Weight != b.Weight {
 			return b.Weight - a.Weight
 		}
@@ -1126,6 +1174,9 @@ func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, o
 
 func (t *tally) why() string {
 	var parts []string
+	if t.picked > 0 {
+		parts = append(parts, fmt.Sprintf("You bookmarked %d of its posts", t.picked))
+	}
 	if t.posted != "" {
 		parts = append(parts, "Posted in a story of the brief of "+dayOf(t.posted))
 	}

@@ -1,5 +1,9 @@
 # Posts on X are where news can start
 
+Partly replaced on 22 December 2026: a post the user bookmarked suggests
+its author once two of its posts are, not by one in a brief that went
+out, see `Candidates` in `internal/discover/discover.go`.
+
 16 December 2026. Partly replaces [Finding sources is a run the user starts](2026-12-12-finding-sources-on-demand.md)
 on one point: a source of a paid kind, an account on X, is suggested again.
 

@@ -820,7 +820,9 @@ messages, pull request text, code comments and chat replies.
   done, each bookmark once, as the user
   asked on 22 December 2026, and Z takes each back. A Collect looks at the newest
   bookmark alone, reads on only while they are new, four at most, and
-  pays for no author the app knows, as the user asked the same day.
+  pays for no author the app knows, as the user asked the same day. An
+  author with two posts bookmarked is suggested on Sources, as the user
+  asked that day too, and is read only once the user adds it.
   Once all is judged the app takes the news the judge scored best into
   the brief under them, hacks before the rest and the best first, up to
   the least Settings asks for, and Z
