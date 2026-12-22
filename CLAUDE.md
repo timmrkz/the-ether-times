@@ -126,7 +126,7 @@ thing belongs. In short:
   When in doubt, smaller. About 100 changed lines is a usual size and
   1000 too many, and a change spread over many files counts as bigger.
   The review agent and the user may ask for a pull request to be split for
-  its size alone. A refactoring usually goes in a pull request of its
+  its size alone, but for things the user asked for together, see below. A refactoring usually goes in a pull request of its
   own, before the change that needs it. A small one, and small cleanups
   like a name, a doc line or a rule the change made wrong, go in with
   the change. Where the line falls is the judgement of the session and
@@ -134,6 +134,12 @@ thing belongs. In short:
   its base, so its diff shows only its own change, or it waits until the
   first is merged. The same commits are never pushed into two pull
   requests.
+- **Things asked for together are one pull request, always.** When the
+  user asks for an agent to work on three things, that agent does all
+  three in one pull request, a commit and a paragraph for each. This
+  comes before the size above: nobody splits them, suggests it, or asks
+  whether to, neither the session nor its review agent. Only the user
+  splits them.
 - **One session, one pull request at a time.** A session works on one
   open pull request and opens the next only once that one is merged or
   closed. Two at once from one session split its attention, and the user

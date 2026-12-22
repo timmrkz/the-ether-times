@@ -126,7 +126,8 @@ separate areas of the code, so the pull requests don't conflict. Each
 session works on one pull request at a time, and opens the next only
 once that one is merged or closed. Each pull request is one
 self-contained change, the way Google's code review guide draws it, and
-what it leaves behind is cleaned up before it is merged. A small thing
+what it leaves behind is cleaned up before it is merged. Things you ask
+for together are one pull request, a commit each, always. A small thing
 you ask for in a session's thread goes into its open pull request, as a
 commit of its own. Something that pull request did not cause, and that
 cannot be done now, is logged as a GitHub issue, labelled bug,
