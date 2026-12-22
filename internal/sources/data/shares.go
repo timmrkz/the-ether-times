@@ -176,7 +176,7 @@ func chainSaid(name string) string {
 }
 
 // percentOf is part of all in percent, to a tenth.
-func percentOf(part, all float64) float64 { return math.Round(1000*part/all) / 10 }
+func percentOf(part, all float64) float64 { return math.Round(1000*(part/all)) / 10 }
 
 // readChains reads what each chain holds from DefiLlama's list of chains,
 // their tvl, or its list of the stablecoins on each, the sum of every

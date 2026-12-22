@@ -152,6 +152,10 @@ func TestACollectGivesTheShares(t *testing.T) {
 func FuzzShares(f *testing.F) {
 	addresses := []string{llamaChainTokens, llamaStableHeld, llamaTagged, llamaChains}
 	f.Add(0, []byte(`[{"name":"Ethereum","tvl":6e7},{"name":"A\nchain","tvl":1e308},{"name":"B","tvl":1e308}]`))
+	// Found by the fuzzing of 22 December 2026: a sum near the largest
+	// number there is, times 1,000 before it was divided, was a share
+	// without end.
+	f.Add(1, []byte(`[{"name":"B","tvl":1e307}]`))
 	f.Add(1, []byte(`[{"name":"Tron","totalCirculatingUSD":{"peggedUSD":8e10,"peggedEUR":null}}]`))
 	f.Add(2, []byte(`{"protocols":[{"name":"A","tags":["Prop AMM"],"category":"Lending","chainTvls":{"Ethereum":{"tvl":7e7},"Tron":{"tvl":-5},"borrowed":{"tvl":9e9},"Base":null}}]}`))
 	f.Add(3, []byte(`{"chainCoingeckoIds":{"Base":{"parent":{"chain":"Ethereum"}}}}`))
