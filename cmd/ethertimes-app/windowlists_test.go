@@ -119,11 +119,11 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	}
 	sent = append(sent, days)
 	// What adding said, of one source and of a paste of several.
-	one, err := s.AddSources("https://x.com/one")
+	one, err := s.AddSources("https://x.com/one", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	several, err := s.AddSources("https://x.com/one https://x.com/home")
+	several, err := s.AddSources("https://x.com/one https://x.com/home", false)
 	if err != nil {
 		t.Fatal(err)
 	}
