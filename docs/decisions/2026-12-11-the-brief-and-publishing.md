@@ -389,6 +389,11 @@ merge button is: Publish is a split button, its arrow half is
 what the main half does. A brief that went out shows Sent and its time
 on the main half, and the arrow still switches to Send a test.
 
+The arrow and its list went on 22 December 2026. A list of
+two was one click too many and the arrow said nothing, so the second
+half wears the icon of what the button does and one click turns it over,
+`Split.svelte`, the same for Draft and Polish and on Updates.
+
 A test the user sent read 14 December on the 11th, because a test was
 dated by the send day in Settings, while the brief they had published
 was dated the day it went. A test is now the very email Send now sends,

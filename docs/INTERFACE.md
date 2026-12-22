@@ -19,6 +19,7 @@ here. How the tests of the interface run is in [TESTING.md](TESTING.md).
 | a test of the boundary typed on one side | `cmd/ethertimes-app/bindings_test.go` and `cmd/ethertimes-app/channel_test.go` |
 | one component for each mark of work in hand | `Rule.svelte`, `Count.svelte` and `RunDown.svelte`, and on Today's rows `Mark.svelte`, whose strokes are the rule's |
 | one list to pick from | `Pick.svelte` |
+| one button that does one of two things | `Split.svelte` |
 | one drag, of whatever is held and carried | `lib/drag.svelte.ts` |
 | the type check and the unit tests | `make interface` |
 | the rules of the layout | Interface rules in `CLAUDE.md` |
@@ -60,14 +61,14 @@ The query of the page tells the fake Go side what to pretend,
 | `?unbuilt` | a build to update to that is still being made |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
-| `?canbuild` | a Mac with what a build needs, so the icon beside Check offers Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
+| `?canbuild` | a Mac with what a build needs, so the icon beside Check turns it over to Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Kit first |
 | `?substack` | Kit is switched off and Substack on, so the subject and the email show a copy button under the pointer, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
-| `?xstopped` | with `?sent`, the brief's thread on X stopped at its fourth post, so the head of the preview says so and Publish offers Post again, which posts one post every 0.4 s |
+| `?xstopped` | with `?sent`, the brief's thread on X stopped at its fourth post, so the head of the preview says so and Publish offers Post the rest, which posts one post every 0.4 s |
 | `?xwaits` | with `?sent`, the brief's thread on X never posted, as a brief scheduled is not |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
 | `?nobriefs` | there is no brief before the one of the day. Otherwise two went out before it, which the arrows and the calendar of the date in the head of Today go to |

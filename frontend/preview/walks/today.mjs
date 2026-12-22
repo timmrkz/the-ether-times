@@ -296,7 +296,7 @@ try {
         sources: !!p?.querySelector(".sources"),
         title: p?.querySelector("h2.headline")?.textContent ?? null,
         headline: p?.querySelector(".card.on .headline")?.textContent ?? null,
-        buttons: p ? [...p.querySelectorAll(".head button:not(.close, .pick)")].map((b) => b.textContent.trim()).join() : null,
+        buttons: p ? [...p.querySelectorAll(".head button:not(.close, .flip)")].map((b) => b.textContent.trim()).join() : null,
       };
     };
   });
@@ -558,7 +558,7 @@ try {
   await tab("brief");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
-  const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close, .pick)")].map((b) => b.textContent.trim()));
+  const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close, .flip)")].map((b) => b.textContent.trim()));
   expect(named.join() === "Queue,Reject,Research,Draft,Done", `the pane's head reads ${named}`);
   const paneHead = await page.evaluate(() => {
     const words = document.querySelector(".pane .head").textContent.replace(/\s+/g, " ").trim();
@@ -1270,7 +1270,7 @@ try {
   await settled();
   expect((await picked()) === "Draft 1", `a 2 typed in the note picked ${await picked()}`);
 
-  say("At its widest the pane shows the drafts two side by side and its acts in words. Dragged to its narrowest, 30 % of the window, the drafts stand one under the other, the whole width of the pane, and each act is its icon alone, named by its words, every one in the pane, as Tim asked on 15 December 2026");
+  say("At its widest the pane shows the drafts two side by side and its acts in words. Dragged to its narrowest, 30 % of the window, the drafts stand one under the other, the whole width of the pane, and each act is its icon alone, named by its words, every one in the pane, as Tim asked on 15 December 2026, but Draft, which keeps its word beside its icon");
   // What the pane shows: how many columns its cards stand in, how wide
   // the first is against the pane's text, the acts' names and widths, and
   // how far its head runs past its right edge.
@@ -1280,8 +1280,8 @@ try {
       const pad = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
       const cards = [...document.querySelectorAll(".pane .card")].map((c) => c.getBoundingClientRect());
       const head = document.querySelector(".pane .head");
-      const acts = [...head.querySelectorAll("button:not(.close, .pick)")];
-      const arrow = head.querySelector('[aria-label="What Draft does"]')?.getBoundingClientRect();
+      const acts = [...head.querySelectorAll(":scope > button:not(.close)")];
+      const [draft, flip] = [...head.querySelectorAll(".split > button")];
       return {
         columns: new Set(cards.map((r) => Math.round(r.left))).size,
         full: Math.round(cards[0].width) === Math.round(body.clientWidth - pad),
@@ -1290,7 +1290,11 @@ try {
         past: head.scrollWidth - head.clientWidth,
         close: Math.round(head.querySelector(".close").getBoundingClientRect().width),
         square: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")),
-        arrow: arrow ? Math.round(arrow.height) : 0,
+        draft: draft.textContent.trim(),
+        // All of the word in its half, and its half and the icon's as
+        // high as every act.
+        whole: draft.scrollWidth <= draft.clientWidth && [draft, flip].every((b) => b.getBoundingClientRect().height === head.querySelector(".close").getBoundingClientRect().height),
+        icons: draft.querySelectorAll("svg").length + flip.querySelectorAll("svg").length,
       };
     });
   const edge = page.getByRole("separator", { name: "Width of the story" });
@@ -1306,7 +1310,7 @@ try {
   expect(laid.words.every((w) => !w), `at its narrowest the pane's acts still show their words: ${laid.words}`);
   expect(laid.past <= 0, `at its narrowest the pane's head runs ${laid.past} px past its edge`);
   expect(laid.widths.concat(laid.close).every((w) => w === laid.square), `at its narrowest the pane's buttons are ${laid.widths},${laid.close} px wide, want ${laid.square}`);
-  expect(laid.arrow === laid.square, `at its narrowest Draft's arrow is ${laid.arrow} px high, want ${laid.square}`);
+  expect(laid.draft === "Draft" && laid.whole && laid.icons === 1, `at its narrowest Draft is ${JSON.stringify(laid)}, want its word and one icon`);
   for (const name of ["Queue", "Reject", "Draft", "Done"]) await page.getByRole("button", { name, exact: true }).waitFor();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
@@ -1904,10 +1908,15 @@ try {
 
   say("With your own card picked, Draft's split button shows Polish first, as Tim chose on 20 December 2026: R polishes your card alone, the polish is picked, your card stays beside it, the button shows Draft first again, and Z takes the polish back, then the story's place");
   const mineBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
-  // The button says what it will do, its arrow beside it.
-  const drafts = () => page.evaluate(() => [...document.querySelectorAll(".pane .head button .word")].map((w) => w.textContent.trim()).filter((w) => /^(Draft|Polish)/.test(w)).join());
-  const draftArrow = () => page.evaluate(() => !!document.querySelector('.pane .head .split [aria-label="What Draft does"]'));
-  await until(() => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === "Polish"));
+  // The button says what it will do, the icon of that beside it.
+  const drafts = () => page.evaluate(() => document.querySelector(".pane .head .split > button").textContent.trim());
+  // Read once the icon before has rolled out.
+  const draftIcon = async () => {
+    await until(() => document.querySelectorAll(".pane .head .flip svg").length === 1);
+    return page.evaluate(() => document.querySelector(".pane .head .flip").getAttribute("aria-label") + (document.querySelector(".pane .head .flip .lucide-sparkles") ? ", sparkles" : ", pencil"));
+  };
+  const [asDraft, asPolish] = ["Draft. Switch to Polish, pencil", "Polish. Switch to Draft, sparkles"];
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Polish");
   const polishesWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
   await press("r");
   await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishesWas);
@@ -1916,8 +1925,8 @@ try {
   const polishCards = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   expect(polishCards === "Draft 1,Yours", `after R the cards are ${polishCards}, want the polish and your card`);
   // With the polish picked, R writes new drafts again, and says Draft,
-  // its arrow still beside it, as on every story.
-  expect((await drafts()) === "Draft" && (await draftArrow()), `with the polish picked the button says ${await drafts()}, with an arrow ${await draftArrow()}`);
+  // its icon with it, as on every story.
+  expect((await drafts()) === "Draft" && (await draftIcon()) === asDraft, `with the polish picked the button says ${await drafts()}, its icon ${await draftIcon()}`);
   expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "the polish is not of your blurb");
   expect(
     (await page.evaluate(() => document.querySelector(".pane .card:not(.on) .blurb").textContent)) === mineBlurb,
@@ -1927,7 +1936,7 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Polished: ")));
   expect((await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent)) === mineBlurb, "Z did not bring back your card as it was");
-  expect((await drafts()) === "Polish" && (await draftArrow()), `your card back, the button says ${await drafts()}, with an arrow ${await draftArrow()}`);
+  expect((await drafts()) === "Polish" && (await draftIcon()) === asPolish, `your card back, the button says ${await drafts()}, its icon ${await draftIcon()}`);
   // Its place among the stories worked on.
   await press("z");
   await press("z");
@@ -1941,13 +1950,12 @@ try {
   // Research or Draft put it.
   const openOnTop = () => until(() => !!document.querySelector(".today .rows .row")?.classList.contains("open"));
 
-  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, its arrow picks Polish, R then polishes that draft, which stands beside the polish, and Z takes the polish back, then the story's place");
-  expect((await drafts()) === "Draft" && (await draftArrow()), `with a draft picked the button says ${await drafts()}, with an arrow ${await draftArrow()}`);
+  say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, one click on its icon turns it over to Polish, R then polishes that draft, which stands beside the polish, and Z takes the polish back, then the story's place");
+  expect((await drafts()) === "Draft" && (await draftIcon()) === asDraft, `with a draft picked the button says ${await drafts()}, its icon ${await draftIcon()}`);
   const draftBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   const pickAim = async (aim) => {
-    await page.locator('.pane .head [aria-label="What Draft does"]').click();
-    await page.locator('[role="option"]', { hasText: aim }).click();
-    await until((a) => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === a), aim);
+    await page.locator(".pane .head .flip").click();
+    await until((a) => document.querySelector(".pane .head .split > button")?.textContent.trim() === a, aim);
   };
   await pickAim("Polish");
   const polishedBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
@@ -2046,7 +2054,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
 
-  say("Draft picked on the arrow, R leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
+  say("Draft picked on the icon, R leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
   const cardNames = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   await press("e");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
@@ -2057,11 +2065,10 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   expect((await cardNames()) === "Yours,Draft 2", `before R the cards are ${await cardNames()}`);
   // Words typed into it are his own too, so Draft shows Polish first,
-  // and its arrow picks Draft.
-  await until(() => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === "Polish"));
-  await page.locator('.pane .head [aria-label="What Draft does"]').click();
-  await page.locator('[role="option"]', { hasText: "Draft" }).click();
-  await until(() => [...document.querySelectorAll(".pane .head .split button .word")].some((w) => w.textContent.trim() === "Draft"));
+  // and its icon turns it over to Draft.
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Polish");
+  await page.locator(".pane .head .flip").click();
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Draft");
   await press("r");
   await until(() => [...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Shorter: ")));
   expect((await cardNames()) === "Yours,Draft 2", `after R the cards are ${await cardNames()}, want your card first and one new draft`);
@@ -2192,6 +2199,7 @@ try {
   await page.keyboard.press("r");
   await until(() => document.querySelector(".today .rows .row .headline")?.textContent.startsWith("Close call: wallet"));
   await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Drafting"));
+  expect(await page.evaluate(() => document.querySelector(".pane .head .flip").disabled), "the icon beside Drafting takes a click while it drafts");
   await page.keyboard.press("r");
   await until(() => !!document.querySelector("dialog[open]"));
   const drafting = await box();
@@ -2295,7 +2303,7 @@ try {
   // A story of your own is removed, not rejected: its pane says Remove,
   // X takes it away to no list, and Z brings it back.
   expect(
-    await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.pick)")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Draft,Done,"),
+    await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.flip)")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Draft,Done,"),
     "the pane of a story of your own does not read Queue, Remove, Research, Draft, Done",
   );
   const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);

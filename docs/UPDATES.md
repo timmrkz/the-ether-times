@@ -980,8 +980,8 @@ minutes. Once a channel is picked, another channel is what follows it.
 
 A push reaches the app in about five minutes through GitHub, and in
 twenty or more when Actions waits for a Mac or stops. So the button on
-Updates has a second half, the way Publish has, that picks how a newer
-build comes: **Update from GitHub**, as above, or **Build on this Mac**.
+Updates has a second half, the way Publish has, that a click turns over
+between the two ways a newer build comes: **Update from GitHub**, as above, or **Build on this Mac**.
 It wears the icon of the way picked, an arrow down onto a line or a
 laptop, so the button says which way checks and relaunches. The
 pick is kept in `updates.json` beside the channel. Everything else works

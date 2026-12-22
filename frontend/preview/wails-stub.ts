@@ -183,8 +183,8 @@ const editorSettings = [
   { key: "publish_kit", value: !location.search.includes("substack"), description: "Publish emails every subscriber through Kit", kind: "switch", group: "publish" },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
-  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", kind: "switch", group: "publish" },
-  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, Post again casts it", kind: "switch", group: "publish" },
+  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
+  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
   { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
@@ -623,11 +623,11 @@ const stubOn = (key: string) => editorSettings.find((e) => e.key === key)?.value
 
 // The brief's thread on X, once it went out: ?xstopped, a thread X
 // stopped at its fourth post, and ?xwaits, one never posted, a brief
-// scheduled. Post again posts one post every 400 ms.
+// scheduled. Post the rest posts one post every 400 ms.
 const stubThread = {
   on: location.search.includes("xstopped") || location.search.includes("xwaits"),
   posted: location.search.includes("xstopped") ? 3 : 0,
-  failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post again." : "",
+  failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post the rest." : "",
   posting: false,
 };
 function stubThreads(title: string, lines: string[]) {
@@ -1587,7 +1587,7 @@ const updNow = () => {
     // A channel gone is the phase gone, whatever else, the way settle in
     // updates.go keeps it.
     phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",
-    // ?canbuild: a Mac with what a build needs, so the arrow offers Build
+    // ?canbuild: a Mac with what a build needs, so the icon offers Build
     // on this Mac. ?buildmode: that mode picked already.
     mode: location.search.includes("buildmode") ? "build" : "",
     canBuild: location.search.includes("canbuild") || location.search.includes("buildmode"),

@@ -199,7 +199,9 @@ It is built in four pull requests, each one self-contained:
    "Not on X yet" for a brief sent at a set time, and opens a panel of
    the posts. Publish says Post again whatever its arrow picked, so a
    stopped thread is never behind Send a test, `PostAgain` posts what
-   is left, and a toast says once that it stopped.
+   is left, and a toast says once that it stopped. Since 22 December
+   2026 the button says Post the rest, because Post again read as the
+   whole brief going out twice.
 5. X is a tile under Publish to in Settings, beside Kit and Substack,
    as the user asked on 19 December 2026 once the tiles came with
    Substack, so its switch, `publish_x`, now turns posting on and off,

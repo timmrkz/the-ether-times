@@ -48,14 +48,6 @@
     // work yet wears a frame in the colour of a warning, the way a field
     // that needs something does, so it is seen on the control itself.
     tone = undefined,
-    // What the trigger shows: the name of what is picked, or only its icon,
-    // for a list in a place with no room for words, the way a toolbar on the
-    // Mac shows a sort menu as an icon. The rows still say their names.
-    face = "text",
-    // The icon an icon face always wears, whatever is picked, for a list
-    // whose trigger says what it does rather than what it holds. Without
-    // it the face shows the icon of what is picked.
-    icon = undefined,
     // Told when the list opens and closes. The list lies over the app,
     // outside whatever the trigger stands in, so a sidebar that closes when
     // the pointer leaves it has to be told the pointer is still its own.
@@ -93,15 +85,6 @@
     // data-private round its trigger, so it says so itself, see
     // docs/LOGGING.md.
     private: secret = false,
-    // The other half of a split button, the button before it in the row:
-    // what the button does is picked here and kept, as the merge button
-    // on GitHub picks how it merges, which Tim asked for on 11 December
-    // 2026. It wears the face of a button, its face is the arrow down,
-    // and the two halves meet with no corners between them. It once wore
-    // the ink of a highlighted button, which is white in the dark theme,
-    // and stood white beside a Publish that could not be pressed, found
-    // by Tim on 14 December 2026: both halves are plain buttons now.
-    split = false,
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -131,7 +114,6 @@
       detail?: string;
       warn?: boolean;
       group?: string;
-      icon?: string;
       mark?: { icon: string; label: string; faint?: boolean };
       font?: string;
       weight?: number;
@@ -146,8 +128,6 @@
     align?: "left" | "right";
     disabled?: boolean;
     tone?: "warn" | "err";
-    face?: "text" | "icon";
-    icon?: string;
     onopenchange?: (open: boolean) => void;
     refuse?: () => boolean;
     placeholder?: string;
@@ -155,7 +135,6 @@
     search?: string;
     hang?: "left" | "right";
     private?: boolean;
-    split?: boolean;
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -203,7 +182,7 @@
   // names down the left and what goes with them down the right. Names that
   // end in one line with the trigger's only work while a name is all a row
   // holds.
-  const columns = $derived(options.some((o) => o.detail || o.group || o.icon));
+  const columns = $derived(options.some((o) => o.detail || o.group));
   // And a list hung on the left edge reads from the left, whatever the
   // trigger does, so its names start in one line with the edge.
   const fromRight = $derived(align === "right" && edge === "end" && !columns);
@@ -311,9 +290,6 @@
     {...props}
     bind:this={button}
     class="pick"
-    class:face={face === "icon"}
-    class:quiet={face === "icon" && !split}
-    class:split
     class:right={align === "right"}
     class:fit
     class:warn={tone === "warn"}
@@ -322,24 +298,20 @@
     {id}
     data-private={secret ? "" : undefined}
   >
-    {#if face === "icon"}
-      <Icon name={icon ?? picked?.icon ?? "pick"} />
-    {:else}
-      <span class="said">
-        {#if !fit}<span class="room" aria-hidden="true">{longest}</span>{/if}
-        <span
-          class:unpicked
-          class:shown={!!picked?.font}
-          style:font-family={picked?.font}
-          style:font-weight={picked?.font ? picked.weight : undefined}><Marked text={shown} /></span
-        >
-      </span>
-      <span class="mark"><Icon name="pick" size={12} /></span>
-    {/if}
+    <span class="said">
+      {#if !fit}<span class="room" aria-hidden="true">{longest}</span>{/if}
+      <span
+        class:unpicked
+        class:shown={!!picked?.font}
+        style:font-family={picked?.font}
+        style:font-weight={picked?.font ? picked.weight : undefined}><Marked text={shown} /></span
+      >
+    </span>
+    <span class="mark"><Icon name="pick" size={12} /></span>
   </button>
 {/snippet}
 
-<!-- A row read from the left: the tick, the icon, the name and what goes
+<!-- A row read from the left: the tick, the name and what goes
      with it. The name is drawn in its own face where it has one. -->
 {#snippet row(option: (typeof options)[number], selected: boolean)}
   {#if option.mark}
@@ -350,9 +322,6 @@
     <span class="tick">
       {#if selected && !marked}<Icon name="check" size={12} />{/if}
     </span>
-  {/if}
-  {#if option.icon}
-    <span class="glyph"><Icon name={option.icon} /></span>
   {/if}
   <span
     class="what"
@@ -552,41 +521,6 @@
     width: max-content;
   }
 
-  /* Only the icon of what is picked, in a box as wide as it is high plus
-     the room the rail gives every icon, and as quiet as the icons beside
-     it until the pointer is on it. */
-  .pick.face {
-    justify-content: center;
-    width: 36px;
-    padding: 0;
-    color: var(--muted);
-  }
-
-  .pick.face:hover:not(:disabled),
-  .pick.face[aria-expanded="true"] {
-    color: var(--text);
-  }
-
-  /* The arrow half of a split button, a plain button like the one it
-     belongs to, whose edge it shares: the face, the edge and the hover
-     are a button's own, from app.css. */
-  .pick.face.split {
-    width: auto;
-    margin-left: calc(-1 * var(--line-w));
-    padding: 0 6px;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-    color: var(--text);
-  }
-
-  .pick.face.split[aria-expanded="true"] {
-    background: var(--ink-3);
-  }
-
-  .pick.face.split:disabled {
-    color: var(--faint);
-  }
-
   .pick.warn {
     border-color: var(--warn);
   }
@@ -769,12 +703,6 @@
 
   .tick.faint {
     color: var(--muted);
-  }
-
-  /* The icon a row shares with the trigger, in the colour of its name. */
-  .glyph {
-    display: flex;
-    flex: none;
   }
 
   .what {

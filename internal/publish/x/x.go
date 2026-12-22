@@ -40,7 +40,7 @@ const answerMost = 1 << 20
 
 // looked is how many of the account's latest posts are looked through
 // for one whose answer was lost. X charges each post read, and the post
-// looked for was made moments before, or when Post again is pressed
+// looked for was made moments before, or when Post the rest is pressed
 // after a failure.
 const looked = 10
 
