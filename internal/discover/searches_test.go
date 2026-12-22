@@ -15,6 +15,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // keptSearches is the searches the store keeps, by key.
@@ -138,6 +139,72 @@ func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 	}
 	if !slices.Equal(e.asked, []string{"Blob streaming"}) {
 		t.Errorf("after the resume the run asked %q", e.asked)
+	}
+}
+
+// A story waiting in Queued is in the brief of its day, one that never
+// went out, and in the next day's. Its search and those of its gaps are
+// on Searches once and asked once, as the newest brief has the story, so
+// one rejected since is not asked. The user's report of 22 December 2026
+// showed the page empty: a list with one key twice draws nothing.
+func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
+	f.Model = func() stories.Model { return m.ask }
+	const share = "What share of blobs do rollups post?"
+	today, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(today.ID, func(b *store.Brief) error {
+		for _, id := range []string{"waits", "rejected since"} {
+			b.Items = append(b.Items, store.Item{ID: id, Source: 3, URL: "https://x.com/Someone/status/" + id, At: now.Add(-time.Hour), Kind: "post"})
+			b.Stories = append(b.Stories, store.Story{ID: "s " + id, Items: []string{id}, Headline: id, State: store.StateQueued,
+				Research: &store.Research{Questions: []store.Question{{ID: 1, Text: share + " " + id, State: store.QuestionUnfound, Own: true}}}})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := st.OpenBrief(now.Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.Stories) != 2 || next.ID == today.ID {
+		t.Fatalf("the next day's brief %s starts with %d stories, want the two queued", next.ID, len(next.Stories))
+	}
+	err = st.UpdateBrief(next.ID, func(b *store.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == "s rejected since" {
+				b.Stories[i].State = store.StateReject
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]int{}
+	for _, r := range list.Rows {
+		keys[r.Key]++
+	}
+	gap := gapKey("s waits", store.Question{Text: share + " waits"})
+	if keys["s waits"] != 1 || keys[gap] != 1 || keys["s rejected since"] != 0 || len(keys) != len(list.Rows) {
+		t.Errorf("Searches lists %v, want each search once and none of the story rejected since", keys)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	// Exa is paid by the search, so none is asked twice.
+	if want := []string{share + " waits", "waits", "Blob streaming", "New client"}; !slices.Equal(e.asked, want) {
+		t.Errorf("the run asked %q, want %q", e.asked, want)
 	}
 }
 
