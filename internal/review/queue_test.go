@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -463,17 +464,19 @@ func TestAHackOnNoKnownChainIsNotTakenIn(t *testing.T) {
 // the judge proposed, since the judge gives two dozen stories of a day
 // the same score, and one the brief has no room for goes to Queued, as
 // Tim asked on 19 December 2026: he could not tell the day's best story,
-// and hacks were not suggested. A hack nothing names the chain of, or one
-// the judge did not propose, stands by its score, and Z takes one queued
-// back for good.
+// and hacks were not suggested. One that can wait goes there too when the
+// app's five fill Queued. A hack nothing names the chain of, one the judge
+// did not propose, or one told only down in the text, stands by its
+// score, and Z takes one queued back for good.
 func TestHacksArePutForwardFirst(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, store.Story{ID: "vote", Score: 5}, store.Story{ID: "small", Score: 3}, store.Story{ID: "nowhere", Score: 4},
-		store.Story{ID: "bridge", Score: 4}, store.Story{ID: "pool", Score: 4}, store.Story{ID: "fork", Score: 4})
+		store.Story{ID: "bridge", Score: 4}, store.Story{ID: "pool", Score: 4}, store.Story{ID: "fork", Score: 4}, store.Story{ID: "report", Score: 4})
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		for i, where := range map[int]string{1: " on Base", 2: "", 3: " on Ethereum", 4: " on Arbitrum"} {
 			b.Items[i].Title, b.Items[i].Text = "Exploit drains a bridge", "The attacker emptied the contract"+where+" and its pool."
 		}
+		b.Items[6].Title, b.Items[6].Text = "The year in security", strings.Repeat("A hack drained a pool and a bridge on Ethereum. ", 5)
 		// The one with more items is the better of two hacks.
 		b.Items = append(b.Items, store.Item{ID: "more", URL: "https://b.example/pool", Title: "pool", At: now})
 		b.Stories[4].Items = append(b.Stories[4].Items, "more")
@@ -481,7 +484,7 @@ func TestHacksArePutForwardFirst(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ids(today(t, r, brief).LeftOut), []string{"pool", "bridge", "vote", "nowhere", "fork", "small"}; !slices.Equal(got, want) {
+	if got, want := ids(today(t, r, brief).LeftOut), []string{"pool", "bridge", "vote", "nowhere", "fork", "report", "small"}; !slices.Equal(got, want) {
 		t.Errorf("Rejected holds %v, want %v", got, want)
 	}
 	least(t, r, 1)

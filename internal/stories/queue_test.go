@@ -98,6 +98,17 @@ func waiting(id string, score int, meaning float32) store.Story {
 		Wait: &store.Wait{Of: "j", Meaning: meaning, Would: true}}
 }
 
+// A hack that can wait is among what goes to Queued however many wait
+// there, and is never taken into the brief.
+func TestAHackThatCanWaitIsQueuedPastFive(t *testing.T) {
+	t.Parallel()
+	b := newsBrief(waiting("hack", 4, 0.05), waiting("plan", 4, 0.05))
+	b.Items[len(b.Items)-2] = store.Item{ID: "n-hack", Kind: "event", Title: "Panoptic V2 hacked: $404,500 lost on Ethereum"}
+	if in, queue := ToTakeIn(b, nil, nil, 5); len(in) != 0 || !slices.Equal(queue, []string{"hack"}) {
+		t.Errorf("took in %q and queued %q, want the hack queued", in, queue)
+	}
+}
+
 // newsBrief is a brief of the stories given, each with an item of news
 // of its own, and a data story, findings, about Base.
 func newsBrief(ss ...store.Story) *store.Brief {

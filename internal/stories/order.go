@@ -59,9 +59,10 @@ func Better(items map[string]store.Item) func(a, b *store.Story) int {
 }
 
 // forward says s is a hack the app puts before any other news: one the
-// judge proposed, whose chain something names, see chainlessHack.
+// judge proposed, by its headline, see headlineHack, whose chain
+// something names, see chainlessHack.
 func forward(s store.Story, items map[string]store.Item) bool {
-	return Proposed(s) && Hack(s, items) && namesChain(s, items)
+	return Proposed(s) && headlineHack(s, items) && namesChain(s, items)
 }
 
 // itemsOf is every item of b by its ID.
@@ -180,9 +181,10 @@ func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
 // no source names the chain of, see chainlessHack. The taking
 // in itself is review.AutoQueue.
 //
-// queue is the hacks among the rest, for which the brief had no room:
-// they go to Queued, so a hack found once the brief is full is put before
-// Tim and not left in Rejected, as he asked on 19 December 2026.
+// queue is the hacks among the rest, for which the brief had no room, or
+// that can wait and found Queued full, see forward: they go to Queued, so
+// such a hack is put before Tim and not left in Rejected, as he asked on
+// 19 December 2026.
 func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) (in, queue []string) {
 	items := itemsOf(b)
 	room := least
@@ -195,7 +197,13 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) (in, queue
 	var best []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || CanWait(*s) || chainlessHack(*s, items) {
+		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || chainlessHack(*s, items) {
+			continue
+		}
+		if CanWait(*s) {
+			if forward(*s, items) {
+				queue = append(queue, s.ID)
+			}
 			continue
 		}
 		best = append(best, s)

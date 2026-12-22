@@ -182,8 +182,9 @@ What follows:
 - Since that evening the app takes the judge's best news into the brief
   after each Collect, hacks among it. What was left was the order.
   `stories.Better` now puts a hack the judge proposed before every other
-  story, if something names its chain. `stories.Hack` tells one in Go, so
-  no model is asked.
+  story, if its headline tells of the hack and something names its chain.
+  `stories.Hack` tells one in Go, so no model is asked. In the briefs
+  below 8 stories are such hacks, and each one is a hack.
 - Measured on the user's 8 briefs of 14 to 21 December 2026: of 155
   stories of news the judge proposed and that need not wait, he kept 37
   in the brief.
@@ -199,7 +200,7 @@ What follows:
   an article or a post told it were tried beside it. None put a story he
   kept before one he did not more often than chance, 0.45 to 0.54 of the
   pairs, so none is used, and stories that are no hack still tie.
-- A hack found once the brief holds its least goes to Queued by
-  `auto_queue`, not counted among the five that can wait, since left in
+- A hack found once the brief holds its least, or one that can wait,
+  goes to Queued by `auto_queue`, not counted among the five that can wait, since left in
   Rejected it is not put before the user. Taking it into the brief past
   the least was turned down: the user chose that number.
