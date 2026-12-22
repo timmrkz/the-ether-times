@@ -52,9 +52,11 @@ func TestAStoryWithABookmarkedPostIsTakenIntoTheBrief(t *testing.T) {
 	picks := []string{"weak", "aside", "solana", "waits", "no"}
 	bookmark(t, r, brief, append([]string{"in"}, picks...)...)
 	least(t, r, 7)
-	q, err := r.AutoQueue(brief, 7)
-	if err != nil || !slices.Equal(q.Bookmarked, picks) || !slices.Equal(q.Brief, []string{"best"}) {
-		t.Fatalf("took in %+v, %v, want the bookmarked %v and then best", q, err, picks)
+	if in, err := r.TakeBookmarked(brief); err != nil || !slices.Equal(in, picks) {
+		t.Fatalf("took in %v, %v, want the bookmarked %v", in, err, picks)
+	}
+	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Brief, []string{"best"}) {
+		t.Fatalf("then took in %+v, %v, want best", q, err)
 	}
 	want := append(slices.Clone(picks), "best", "in")
 	if got := today(t, r, brief); !slices.Equal(ids(got.InBrief), want) {
@@ -76,8 +78,8 @@ func TestAStoryWithABookmarkedPostIsTakenIntoTheBrief(t *testing.T) {
 		}
 	}
 	least(t, r, 0)
-	if q, err = r.AutoQueue(brief, 7); err != nil || len(q.Bookmarked) != 0 {
-		t.Errorf("after he took them out the app took in %+v, %v", q, err)
+	if in, err := r.TakeBookmarked(brief); err != nil || len(in) != 0 {
+		t.Errorf("after he took them out the app took in %v, %v", in, err)
 	}
 	for _, id := range []string{"no", "in", "weak"} {
 		if g := groupOf(t, r, brief, id); g != GroupLeftOut {
@@ -87,7 +89,9 @@ func TestAStoryWithABookmarkedPostIsTakenIntoTheBrief(t *testing.T) {
 }
 
 // What Tim bookmarked goes under the stories done, a bookmarked one done
-// itself among them, and the app's own picks go under it.
+// itself among them, and the app's own picks go under it. One Tim did
+// something with since, a note while the judge worked, is his like any
+// other, and the app's picks go over it.
 func TestABookmarkedStoryGoesUnderTheDone(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, store.Story{ID: "open", Score: 4}, store.Story{ID: "done", Score: 4}, store.Story{ID: "one", Score: 1},
@@ -105,10 +109,19 @@ func TestABookmarkedStoryGoesUnderTheDone(t *testing.T) {
 	}
 	bookmark(t, r, brief, "one", "checked", "two")
 	least(t, r, 6)
+	if _, err := r.TakeBookmarked(brief); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Note(brief, "two", "Ask who pays."); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.NoteDone(brief, "two"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := r.AutoQueue(brief, 7); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ids(today(t, r, brief).InBrief), []string{"done", "checked", "one", "two", "best", "open"}; !slices.Equal(got, want) {
+	if got, want := ids(today(t, r, brief).InBrief), []string{"done", "checked", "one", "best", "two", "open"}; !slices.Equal(got, want) {
 		t.Errorf("Brief holds %v, want %v", got, want)
 	}
 }

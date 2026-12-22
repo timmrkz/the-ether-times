@@ -935,3 +935,55 @@ func TestBookmarksThatWereNotReadAreTold(t *testing.T) {
 		})
 	}
 }
+
+// bookmarkedPost is the two posts, the rollup's one Tim bookmarked.
+type bookmarkedPost struct{ twoPosts }
+
+func (p bookmarkedPost) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	res, err := p.twoPosts.Read(ctx, req)
+	res.Items[1].Bookmarked = true
+	return res, err
+}
+
+// A story with a post Tim bookmarked on X is in the brief before the
+// judge is asked anything, and Today is told it, since the bookmark is
+// his pick and needs no judgement: on his Mac it came a minute and three
+// quarters after the sources were read, his words of 22 December 2026.
+// Stopped while it judges, the Collect leaves it there.
+func TestABookmarkedStoryIsInTheBriefBeforeTheJudgeStarts(t *testing.T) {
+	s, idle, told := todayWith(t)
+	s.collecting.collector.Kinds[istore.KindFeed] = collect.Kind{Reader: bookmarkedPost{}}
+	s.collecting.picks = s.bookmarked
+	var once sync.Once
+	var before []review.Today
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"score"`) {
+			once.Do(func() {
+				before = told()
+				s.StopCollecting()
+			})
+			return "", context.Canceled
+		}
+		return standInModel(ctx, a)
+	}
+	s.Collect()
+	if end := ended(t, s, idle); end.Last == nil || !end.Last.Stopped {
+		t.Fatalf("ended %+v, want stopped while it judged", end.Last)
+	}
+	// By its post, since its drafts, written beside, give it a headline.
+	b, err := s.store.data.Brief(mustToday(t, s).Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return slices.Contains(st.Items, "feed:2") })
+	if i < 0 {
+		t.Fatalf("the bookmarked post is in no story of %+v", b.Stories)
+	}
+	rollup := func(td review.Today) bool { return len(td.InBrief) == 1 && td.InBrief[0].ID == b.Stories[i].ID }
+	if len(before) == 0 || !rollup(before[len(before)-1]) {
+		t.Errorf("as the judge started Today was told %+v, want the bookmarked story in the brief", before)
+	}
+	if now := mustToday(t, s); !rollup(now) {
+		t.Errorf("the stopped Collect left %+v in the brief", now.InBrief)
+	}
+}

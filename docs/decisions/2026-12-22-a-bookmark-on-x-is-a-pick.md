@@ -65,7 +65,7 @@ internal/sources/x   Bookmarks, what is new since the cursor
         |
 internal/store       Item.Bookmarked
         ^
-internal/review      AutoQueue takes its story in and clears the mark
+internal/review      TakeBookmarked takes its story in and clears the mark
 ```
 
 - **What is new.** The cursor keeps the numbers of the newest 100
@@ -104,6 +104,14 @@ internal/review      AutoQueue takes its story in and clears the mark
   goes in the same write, so a story the user takes out stays out. Where
   two briefs have the item, only the newer one's mark counts. It is
   researched and drafted like any story taken in.
+- **Before the judge.** The story goes in as soon as the posts are
+  grouped, `stories.Editor.Grouped`, not once the judge is done. The user, 22
+  December 2026: "after collection, it should already be clear". It
+  needs grouping, since a post alone is no story yet, and no judgement.
+  In that day's log grouping ended 1 s after the reading and judging
+  another 104 s later. The research on it still waits for the model
+  until the judge is done. The judge's own picks go in under every
+  bookmarked story the user has done nothing with yet.
 - **The user's own picks are not held back.** `Kind.Picked` takes the
   kind out of the cut-off and out of the day's share of the month. The
   month itself holds, and one read asks for four at most.

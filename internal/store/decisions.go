@@ -100,9 +100,9 @@ const (
 	// Settings asks for, as Tim chose on 19 December 2026, see
 	// review.AutoQueue. It is the app's act too, and Z takes it back.
 	ActAutoTakeIn = "auto_take_in"
-	// ActBookmark is a story the app took into the brief after a Collect
+	// ActBookmark is a story the app took into the brief in a Collect
 	// since Tim bookmarked a post of it on X, as he asked on 22 December
-	// 2026, see review.AutoQueue. The app makes the act and Z takes it
+	// 2026, see review.TakeBookmarked. The app makes the act and Z takes it
 	// back, but the pick is Tim's, so what learns from his decisions
 	// reads it as one, unlike the app's picks above.
 	ActBookmark = "bookmark"
