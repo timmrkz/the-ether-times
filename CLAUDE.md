@@ -623,7 +623,12 @@ messages, pull request text, code comments and chat replies.
   turns it over to the other at one click, with no list, as the user
   asked on 21 December 2026: Publish and Send a test, Draft and Polish,
   and the way a newer build comes on Updates. With one thing to do it
-  has no icon half.
+  has no icon half. The icon stands at the end of the button that stays
+  put, so it never moves as the words change length, as the user asked
+  on 22 December 2026: on the left where the button grows to the right,
+  as on Publish and Draft, and on the right where it grows to the left,
+  as on Updates. The row says which, `--room-before` in `app.css`, never
+  the button.
 - **One list to pick from.** Every list a person picks from in the app is
   `Pick.svelte`, and there is no `<select>` anywhere. A `<select>` is drawn
   by the system: on macOS the webview hands the whole list to AppKit, which

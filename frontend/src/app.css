@@ -169,6 +169,12 @@
   --control-h: 28px;
   /* The room on either side of the words in a button or a field. */
   --control-pad: 10px;
+  /* Whether the room of a row comes before its controls, 1, so they hang
+     on its right end and one that changes its words grows to the left, or
+     after them, 0, so they grow to the right. The row that lays them out
+     says it, beside what gives the room away, and Split.svelte puts its
+     icon at the end that stays put. */
+  --room-before: 0;
   /* The bar at the top of the app. Where the system draws its own
      title bar, which is everywhere but macOS, this is the whole story and
      the bar is an ordinary header. On macOS the bar is the title bar, and
@@ -1196,6 +1202,9 @@ mark {
 }
 
 .card .item {
+  /* Its words take the room, so what follows them hangs on the row's
+     right end and grows to the left, see :root. */
+  --room-before: 1;
   display: flex;
   align-items: center;
   gap: 12px;

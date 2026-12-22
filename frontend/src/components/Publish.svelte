@@ -135,18 +135,17 @@
   // calendar: only the newest is published or tested.
   const missed = $derived(!!t?.earlier && !gone && !earlierCopied);
   // What the button may be turned over to. A thread that stopped, or was
-  // never posted, is one button until it is posted, so it is never hidden
-  // behind Send a test. While it posts, the button wears the plane of
-  // Publish, whose work it is, whatever was picked.
-  const sides = $derived(!places.kit || missed || (thread && !thread.posting) ? [] : aims);
+  // never posted, is one button until it is out, so it is never hidden
+  // behind Send a test, and Posting stands where Post the rest was pressed.
+  const sides = $derived(!places.kit || missed || thread ? [] : aims);
   const checks = $derived(failing(asking));
 </script>
 
 <Split
   options={sides}
-  value={thread ? "all" : preview.to}
+  value={preview.to}
   onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
-  disabled={!t?.brief || busy || preview.testing || !!thread}
+  disabled={!t?.brief || busy || preview.testing}
   on={thread ? thread.posting : testing ? preview.testing : busy}
   fraction={thread?.posting ? thread.posted / thread.total : -1}
 >

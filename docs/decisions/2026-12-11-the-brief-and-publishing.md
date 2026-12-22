@@ -392,7 +392,10 @@ on the main half, and the arrow still switches to Send a test.
 The arrow and its list went on 22 December 2026. A list of
 two was one click too many and the arrow said nothing, so the second
 half wears the icon of what the button does and one click turns it over,
-`Split.svelte`, the same for Draft and Polish and on Updates.
+`Split.svelte`, the same for Draft and Polish and on Updates. The icon
+first stood on the right everywhere, and moved from under the pointer as
+the words changed length. Since later that day it stands at the end of
+the button that stays put, on the left on Publish and Draft.
 
 A test the user sent read 14 December on the 11th, because a test was
 dated by the send day in Settings, while the brief they had published
