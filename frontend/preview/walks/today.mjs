@@ -1532,6 +1532,28 @@ try {
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  // Typed where the second line starts, the list lies under that line,
+  // never over the words typed, as Tim found on 22 December 2026.
+  await page.locator(".pane .card.on .blurb").evaluate((el) => {
+    const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    const r = document.createRange();
+    const top = (i) => (r.setStart(t, i), r.setEnd(t, i + 1), [...r.getClientRects()].findLast((b) => b.width > 0)?.top);
+    let at = 0;
+    while (at < t.length && (top(at) ?? top(0)) <= top(0) + 4) at++;
+    if (at === t.length) throw new Error("the blurb has one line");
+    getSelection().collapse(t, at);
+  });
+  await page.keyboard.type("@");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  const clear = await page.evaluate(() => {
+    const s = getSelection();
+    const r = document.createRange();
+    r.setStart(s.focusNode, s.focusOffset - 1);
+    r.setEnd(s.focusNode, s.focusOffset);
+    return document.querySelector(".pane .card.on .pop").getBoundingClientRect().top - [...r.getClientRects()].at(-1).bottom;
+  });
+  expect(clear > 0 && clear < 8, `the list lies ${clear} px under the words typed`);
+  await page.keyboard.press("Backspace");
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" @");
   await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
@@ -2940,7 +2962,8 @@ try {
           word,
           matches: [getComputedStyle(icon).color, getComputedStyle(r.querySelector(".mark .disc")).fill].every((c) => c === colours[word]),
           last: r.lastElementChild === icon && !!document.querySelector(icon.querySelector("use").getAttribute("href"))?.querySelector("path") && r.querySelector(".headline").getBoundingClientRect().right <= at.left,
-          whole: Number.isInteger(at.top) && at.width === 18 && at.height === 18,
+          // The icon is 18 px in the middle of a round of 30 to press.
+          whole: Number.isInteger(at.top) && at.width === 30 && at.height === 30,
         };
       });
     });
@@ -2972,6 +2995,59 @@ try {
     await press("z");
     await until((id) => !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.done`), id);
   }
+
+  say("A click on the icon of a row shows the stories of its kind alone, kind:data in the search, on every tab, and opens no story. A second click, Escape and the cross in the search each show every kind again, and Escape keeps the story open, as Tim asked on 22 December 2026");
+  const everyKind = (await kindRows()).map((k) => k.id);
+  const stories = page.locator('[aria-label="Search the stories"]');
+  const icon = (id) => page.locator(`.today .rows .row[data-id="${id}"] .kind`);
+  const openId = () => page.evaluate(() => document.querySelector(".today .rows .row.open")?.dataset.id ?? null);
+  const showing = (ids) => until((ids) => [...document.querySelectorAll(".today .rows .row")].map((r) => r.dataset.id).join() === ids, ids.join());
+  const stayed = await openId();
+  expect(stayed === markedStory, `the story open is ${stayed}`);
+  await icon(dataStory).click();
+  await showing([dataStory]);
+  expect((await stories.inputValue()) === "kind:data", `the search says ${await stories.inputValue()}`);
+  const counted = await page.evaluate(() => [...document.querySelectorAll(".today .tabs .count")].map((c) => Number(c.textContent)));
+  expect(counted.join() === "0,0,1", `the tabs count ${counted} stories told from numbers`);
+  expect(await page.evaluate(() => document.querySelector(".pane .title, .pane .head") !== null), "the click on the icon closed the story");
+  await icon(dataStory).click();
+  await showing(everyKind);
+  expect((await stories.inputValue()) === "" && (await openId()) === stayed, "a second click left the search or opened another story");
+  // While one kind is shown its icons wear the round they have under the
+  // hand, and none does otherwise.
+  const round = (id) => icon(id).evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.mouse.move(4, 4);
+  const plain = await round(markedStory);
+  await icon(markedStory).click();
+  await showing([markedStory]);
+  await page.mouse.move(4, 4);
+  expect(plain === "rgba(0, 0, 0, 0)" && (await round(markedStory)) !== plain, `the icon's round is ${plain}, then ${await round(markedStory)}`);
+  // With the preview open too, Escape takes the kind away first.
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Preview");
+  await press("Escape");
+  await showing(everyKind);
+  expect(await page.evaluate(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Preview"), "the first Escape closed the preview");
+  await press("Escape");
+  await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Story");
+  await icon(markedStory).click();
+  await showing([markedStory]);
+  await press("Escape");
+  await showing(everyKind);
+  expect((await stories.inputValue()) === "" && (await openId()) === stayed, "Escape left the search or put the story away");
+  await icon(plainStory).click();
+  await showing(everyKind.filter((id) => id !== dataStory && id !== markedStory));
+  // The words typed stay as Escape takes the kind away.
+  await stories.fill("kind:data zzz");
+  await until(() => document.querySelectorAll(".today .rows .row").length === 0);
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("Escape");
+  expect((await stories.inputValue()) === "zzz", `Escape left ${await stories.inputValue()}`);
+  await stories.fill("");
+  await icon(dataStory).click();
+  await showing([dataStory]);
+  await page.locator('.today .search [aria-label="Clear"]').click();
+  await showing(everyKind);
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

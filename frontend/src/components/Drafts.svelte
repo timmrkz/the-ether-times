@@ -12,6 +12,7 @@
   import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
+  import { drawn, placeUnder } from "../lib/bubble";
   import Found from "./Found.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
@@ -273,12 +274,8 @@
   // the window has no room under them, in the card's own pixels.
   function placed(range: Range, rows: number): { top: number | null; bottom: number | null } {
     const card = blurb?.closest(".card");
-    const at = range.getClientRects()[0] ?? range.getBoundingClientRect();
     if (!card) return { top: 0, bottom: null };
-    const box = card.getBoundingClientRect();
-    const tall = 48 + rows * 28;
-    if (innerHeight - at.bottom < tall + 8 && at.top > tall + 8) return { top: null, bottom: Math.round(box.bottom - at.top + 4) };
-    return { top: Math.round(at.bottom - box.top + 4), bottom: null };
+    return placeUnder([...range.getClientRects()], card.getBoundingClientRect(), 48 + rows * 28, innerHeight);
   }
 
   // The caret's place in the blurb, counted as its text is, or null.
@@ -605,7 +602,7 @@
         const r = document.createRange();
         r.setStart(part.node, i - part.start);
         r.setEnd(part.node, i - part.start + 1);
-        box = r.getClientRects()[0];
+        box = drawn(r.getClientRects())[0];
       }
       box ??= el.getBoundingClientRect();
       const x = end && part ? box.right : box.left;
