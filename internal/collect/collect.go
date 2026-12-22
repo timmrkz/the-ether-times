@@ -829,7 +829,7 @@ func (w *writer) ran() (map[string]bool, error) {
 	if len(w.picks) == 0 {
 		return nil, nil
 	}
-	return w.c.Store.RanItems(w.brief)
+	return w.c.Store.RanItems(w.brief, w.at.Add(-Kept))
 }
 
 // pick marks it, a post Tim bookmarked, in b, where another source gave

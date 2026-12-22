@@ -62,6 +62,10 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 		return 0, err
 	}
 	var offered []store.Item
+	// newer is the items of the briefs after b: a post Tim bookmarked
+	// that came into a later brief counts by its mark there alone, which
+	// goes once its story was taken in.
+	newer := map[string]bool{}
 	for _, b := range before {
 		ran, err := c.Store.RanPlaces(b.ID, store.Carried)
 		if err != nil {
@@ -72,7 +76,7 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 			// see store.Forget, and is nothing to offer again.
 			// Nor is one store.FreshDays old, as Tim asked on 21 December
 			// 2026, whichever brief it came in.
-			if it.Bookmarked && !done[it.ID] && !it.Forgotten() {
+			if it.Bookmarked && !newer[it.ID] && !done[it.ID] && !it.Forgotten() {
 				// A post Tim bookmarked that a brief took in too late to
 				// use, as one published during a Collect, still counts.
 				done[it.ID] = true
@@ -83,6 +87,9 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 				done[it.ID] = true
 				offered = append(offered, it)
 			}
+		}
+		for _, it := range b.Items {
+			newer[it.ID] = true
 		}
 	}
 	if len(offered) == 0 {

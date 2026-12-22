@@ -634,3 +634,24 @@ func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
 		t.Errorf("switched off, the preview names X %v (%v)", p.Places.X, err)
 	}
 }
+
+// A report names no bookmark of the user's, which X shows to nobody
+// else, and leaves the app's own cursor as it is.
+func TestAReportNamesNoBookmark(t *testing.T) {
+	st := memoryStore().data
+	if err := st.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: 1, Kind: istore.KindBookmarks, Address: "https://x.com/i/bookmarks", Cursor: `{"user":"42","known":["2003000000000000004"]}`},
+			&istore.Source{ID: 2, Kind: istore.KindX, Address: "https://x.com/a", Cursor: "since-7"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(reportSources(st)); strings.Contains(got, "2003000000000000004") || !strings.Contains(got, "i/bookmarks") || !strings.Contains(got, "since-7") {
+		t.Errorf("sources.json is %s", got)
+	}
+	st.Read(func(d *istore.Data) {
+		if d.Sources[0].Cursor == "" {
+			t.Error("making a report took the app's own cursor away")
+		}
+	})
+}

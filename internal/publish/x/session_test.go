@@ -179,6 +179,44 @@ func TestARunOutTokenIsRefreshedOnceAndKeptFirst(t *testing.T) {
 	}
 }
 
+// stopping ends a Collect as X has taken the refresh token and its
+// answer is still on the way, the moment Stop would lose the new pair.
+type stopping struct {
+	next http.RoundTripper
+	stop func()
+}
+
+func (s stopping) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := s.next.RoundTrip(r)
+	s.stop()
+	if r.Context().Err() != nil {
+		return nil, r.Context().Err()
+	}
+	return resp, err
+}
+
+// Stop pressed on a Collect while the sign-in is refreshed for it keeps
+// the new pair: X takes the old one no more, so without it the account
+// would be signed out.
+func TestAStopWhileTheTokenIsRefreshedKeepsTheNewPair(t *testing.T) {
+	t.Parallel()
+	f := &fake{refresh: "refresh-7", refreshes: 7}
+	x := client(t, f)
+	ctx, cancel := context.WithCancel(context.Background())
+	c := *x.Client
+	next := c.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	c.Transport = stopping{next, cancel}
+	x.Client = &c
+	kept := Saved{ClientID: "client-id", Refresh: "refresh-7", Account: "me"}
+	session := &Session{X: x, Load: func() (Saved, error) { return kept, nil }, Keep: func(s Saved) error { kept = s; return nil }}
+	if token, err := session.Token(ctx); err != nil || token != "good-token" || kept.Refresh != "refresh-8" || ctx.Err() == nil {
+		t.Errorf("stopped mid-refresh it gave %q, %v, and keeps %q", token, err, kept.Refresh)
+	}
+}
+
 // What the key file holds is read as untrusted: a file that is no
 // sign-in asks to connect again.
 func TestAKeptSignInThatIsNoneAsksToConnect(t *testing.T) {

@@ -16,9 +16,11 @@ account the app is signed in to already.
 
 What X gives, from its API reference and price list on 22 December 2026:
 
-- `GET /2/users/{id}/bookmarks` lists them, the newest first, to the
-  account's own sign-in with the scope `bookmark.read`, 1 to 100 a call.
-  It does not say when a post was bookmarked.
+- `GET /2/users/{id}/bookmarks` lists them to the account's own
+  sign-in with the scope `bookmark.read`, 1 to 100 a call. It does not
+  say when a post was bookmarked, and the reference does not name the
+  order. That the newest comes first is from X's post as the call came
+  out, "up to 800 of your most recent", and is not checked.
 - A bookmark costs $0.001 when the account owns the developer app, and
   $0.005, a post read, when it does not. The author sent with a post may
   cost $0.010. X charges each once a day.
@@ -67,8 +69,11 @@ internal/review      AutoQueue takes its story in and clears the mark
 ```
 
 - **What is new.** The cursor keeps the numbers of the newest 100
-  bookmarks read. A read asks for one, and only when it is new for 10
-  and then 50, from the newest again, until one it knows comes.
+  bookmarks read. A read peeks at two, and only when something changed
+  asks for 10 and then 50, from the newest again, until the page ends in
+  one it knows. New is every post it does not know that stands over one
+  it does, so an old bookmark put on again hides none under it. That old
+  one is no new pick.
 - **The first read** cannot tell new from old, so of the newest 20 it
   takes the posts made in the last two days. So does a read that meets
   no post it knows, unless it knew every bookmark there was.
@@ -77,7 +82,8 @@ internal/review      AutoQueue takes its story in and clears the mark
   in an earlier brief does not come twice.
 - **Once.** The story goes into the brief on top, whatever the judge made
   of it, one line of the log, `bookmark`, which Z takes back. The mark
-  goes in the same write, so a story the user takes out stays out. It is
+  goes in the same write, so a story the user takes out stays out. Where
+  two briefs have the item, only the newer one's mark counts. It is
   researched and drafted like any story taken in.
 - **The user's own picks are not held back.** `Kind.Picked` takes the
   kind out of the cut-off and out of the day's share of the month. The
@@ -88,10 +94,14 @@ internal/review      AutoQueue takes its story in and clears the mark
 
 ## What follows
 
-- The kind costs half a cent for each Collect with nothing new, and 16
+- The kind costs a cent for each Collect with nothing new, and about 16
   cents at most for one new post, by the highest prices.
 - The sign-in kept on the Mac reads the account's bookmarks as well as
-  posting as it. It cannot change them.
+  posting as it. It cannot change them. The cursor names the newest 100,
+  so a report leaves it out.
+- X's token lasts two hours, so nearly every Collect now refreshes the
+  sign-in, which only publishing did before. X takes a refresh token
+  once, so Stop does not cut a refresh off.
 - Pausing or removing the source on Sources turns it off.
 - It is wrong if X stops listing the newest bookmark first: posts then
   come late or not at all, and a read asks for 50 every time.

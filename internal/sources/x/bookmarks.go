@@ -19,14 +19,18 @@ import (
 // the address of the one source of the kind.
 const BookmarksPage = "https://x.com/i/bookmarks"
 
-// How many bookmarks one ask is for. X gives the newest first, so one
-// post says whether anything is new, and only then more are asked for,
-// from the newest again, until one read before comes. X charges a post
-// once a day however often it is asked for, and its next page is not
-// relied on. A first read asks once, for firstAsk.
-var asks = []int{1, 10, 50}
+// How many bookmarks one ask is for. X gives the newest first, so a
+// peek at the first two says whether anything is new, two so one X no
+// longer shows does not hide that, and only then more are asked for,
+// from the newest again, until one read before ends the page. X charges
+// a post once a day however often it is asked for, and its next page is
+// not relied on. A first read asks once, for firstAsk.
+const (
+	peek     = 2
+	firstAsk = 20
+)
 
-const firstAsk = 20
+var asks = []int{peek, 10, 50}
 
 // recent is how old a post may be to be taken from a read that cannot
 // tell new bookmarks from old, the first one above all: X does not say
@@ -107,38 +111,62 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 	if was.User != owner.User {
 		was, sizes = kept{User: owner.User}, []int{firstAsk}
 	}
+	known := map[string]bool{}
+	for _, id := range was.Known {
+		known[id] = true
+	}
 	var page Posts
-	fresh, met, whole := 0, false, false
+	// ended says the page reaches down to a post read before, and whole
+	// that it is every bookmark there is.
+	ended, whole := false, false
 	for _, n := range sizes {
 		if page, err = b.ask(ctx, req.Budget, owner, n); err != nil {
 			return sources.Result{}, err
 		}
-		fresh = slices.IndexFunc(page.IDs, func(id string) bool { return slices.Contains(was.Known, id) })
-		if met = fresh >= 0; !met {
-			fresh = len(page.IDs)
-		}
-		// A post X no longer shows is left out of its answer, so an ask
-		// for one that gives none says nothing yet.
-		whole = n > 1 && page.Returned < n && page.Next == ""
-		if met || whole {
+		got := len(page.IDs)
+		// A post X no longer shows is left out of its answer, so a peek
+		// that gives fewer says nothing yet.
+		whole = n > peek && page.Returned < n && page.Next == ""
+		// An older bookmark taken off and put on again stands over newer
+		// ones, so a peek ends the read only at the very newest known.
+		ended = got > 0 && known[page.IDs[got-1]] && (n > peek || page.IDs[0] == was.Known[0])
+		if ended || whole {
 			break
 		}
 	}
+	// New is every post not read before that stands over one that was.
+	// What stands under them all was bookmarked before, unless every
+	// bookmark had been read. A page with none known cannot tell.
+	fresh := page.IDs
 	since := time.Time{}
-	if !met && !was.All {
-		since = b.now().Add(-recent)
+	if !was.All {
+		low := len(fresh) - 1
+		for low >= 0 && !known[fresh[low]] {
+			low--
+		}
+		if low >= 0 {
+			fresh = fresh[:low]
+		} else {
+			since = b.now().Add(-recent)
+		}
+	}
+	picked := map[string]bool{}
+	for _, id := range fresh {
+		if !known[id] {
+			picked[sources.ItemID("x", id)] = true
+		}
 	}
 	var items []store.Item
 	for _, it := range page.Items {
-		if !slices.ContainsFunc(page.IDs[:fresh], func(id string) bool { return sources.ItemID("x", id) == it.ID }) || it.At.Before(since) {
+		if !picked[it.ID] || it.At.Before(since) {
 			continue
 		}
 		it.Source, it.Bookmarked = req.Source.ID, true
 		items = append(items, it)
 	}
-	next := kept{User: owner.User, Known: slices.Clone(page.IDs), All: whole || was.All && met}
+	next := kept{User: owner.User, Known: slices.Clone(page.IDs), All: whole || was.All && ended}
 	for _, id := range was.Known {
-		if !slices.Contains(next.Known, id) {
+		if !slices.Contains(page.IDs, id) {
 			next.Known = append(next.Known, id)
 		}
 	}
@@ -149,14 +177,14 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 	return sources.Result{Items: items, Cursor: string(cursor)}, nil
 }
 
-// ask asks X for the newest n bookmarks, and for more than one with who
+// ask asks X for the newest n bookmarks, and for more than a peek with who
 // wrote each, which X may charge as an account looked up. What is held
 // is the most it may cost: a bookmark costs a fifth of a post when the
 // account signed in owns the developer app, which X does not say.
 func (b Bookmarks) ask(ctx context.Context, budget sources.Budget, owner Owner, n int) (Posts, error) {
 	each := int64(PostCost)
 	q := url.Values{"max_results": {strconv.Itoa(n)}, "tweet.fields": {"created_at,entities,note_tweet,author_id,in_reply_to_user_id,referenced_tweets"}}
-	if n > 1 {
+	if n > peek {
 		each += LookupCost
 		q.Set("expansions", "author_id")
 		q.Set("user.fields", "username,name")

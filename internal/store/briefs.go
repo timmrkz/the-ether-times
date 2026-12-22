@@ -1484,10 +1484,11 @@ func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
 }
 
 // RanItems is the items of every story that was in a brief before the
-// brief id, whether it went out or not, see RanPlaces.
-func (s *Store) RanItems(id string) (map[string]bool, error) {
+// brief id, from the day of since on, whether it went out or not, see
+// RanPlaces.
+func (s *Store) RanItems(id string, since time.Time) (map[string]bool, error) {
 	ran := map[string]bool{}
-	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
+	err := s.briefsSince(since, func(x *briefIndex) {
 		if x.id == id {
 			return
 		}

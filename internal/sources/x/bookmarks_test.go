@@ -26,6 +26,8 @@ type shelf struct {
 	*httptest.Server
 	posts []shelved
 	sizes []string
+	// hidden is a post X no longer shows, left out of its answer.
+	hidden int
 	// whole is a fixture answered in place of posts, when set.
 	whole []byte
 }
@@ -55,6 +57,9 @@ func serveShelf(t *testing.T) *shelf {
 		}
 		var data []map[string]any
 		for _, p := range s.posts[:min(n, len(s.posts))] {
+			if p.id == s.hidden {
+				continue
+			}
 			data = append(data, map[string]any{"id": strconv.Itoa(p.id), "text": "post", "author_id": "7", "created_at": p.at})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": meta})
@@ -118,10 +123,12 @@ func TestTheFirstReadOfTheBookmarksTakesTheFreshOnes(t *testing.T) {
 	}
 }
 
-// With nothing new a read asks for one post. A new bookmark is given
+// With nothing new a read asks for two posts. A new bookmark is given
 // once, however old its post is, and as many as were made since come
 // at once. A bookmark removed brings none back, and one no longer known
-// is no old one taken for new.
+// is no old one taken for new. An old one bookmarked again hides none
+// made before it, and once a newest one X shows no more is read past, a
+// read asks for two again.
 func TestABookmarkIsGivenOnce(t *testing.T) {
 	t.Parallel()
 	old := night.Add(-90 * 24 * time.Hour)
@@ -132,14 +139,25 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 		want  []string
 		sizes []string
 	}{
-		{"nothing new", 30, func(*shelf) {}, nil, []string{"1"}},
-		{"one new, of an old post", 30, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "10"}},
+		{"nothing new", 30, func(*shelf) {}, nil, []string{"2"}},
+		{"one new, of an old post", 30, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"2", "10"}},
 		{"twelve new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912) },
-			[]string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "912"}, []string{"1", "10", "50"}},
-		{"the newest removed", 30, func(s *shelf) { s.posts = s.posts[1:] }, nil, []string{"1"}},
-		{"every known one removed", 90, func(s *shelf) { s.posts = s.posts[firstAsk:] }, nil, []string{"1", "10", "50"}},
-		{"the first one ever", 0, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "10"}},
-		{"all removed, then one", 3, func(s *shelf) { s.posts = nil; s.put(old, 901) }, []string{"901"}, []string{"1", "10"}},
+			[]string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "912"}, []string{"2", "10", "50"}},
+		{"the newest removed", 30, func(s *shelf) { s.posts = s.posts[1:] }, nil, []string{"2", "10"}},
+		{"the newest shown no more", 30, func(s *shelf) { s.hidden = s.posts[0].id }, nil, []string{"2", "10"}},
+		{"an old one again over a new one", 30, func(s *shelf) {
+			s.put(old, 901)
+			again := s.posts[5]
+			s.posts = slices.Insert(slices.Delete(s.posts, 5, 6), 0, again)
+		}, []string{"901"}, []string{"2", "10"}},
+		{"an old one again over many new ones", 90, func(s *shelf) {
+			s.put(old, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911)
+			again := s.posts[12]
+			s.posts = slices.Insert(slices.Delete(s.posts, 12, 13), 0, again)
+		}, []string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911"}, []string{"2", "10", "50"}},
+		{"every known one removed", 90, func(s *shelf) { s.posts = s.posts[firstAsk:] }, nil, []string{"2", "10", "50"}},
+		{"the first one ever", 0, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"2", "10"}},
+		{"all removed, then one", 3, func(s *shelf) { s.posts = nil; s.put(old, 901) }, []string{"901"}, []string{"2", "10"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -165,10 +183,36 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 			if !slices.Equal(got, c.want) || !slices.Equal(s.sizes, c.sizes) {
 				t.Errorf("gave %v asking for %v, want %v asking for %v", got, s.sizes, c.want, c.sizes)
 			}
-			if last, err := s.read(t, res.Cursor, b); err != nil || len(last.Items) != 0 {
-				t.Errorf("the read after gave %+v, %v", last.Items, err)
+			if last, err := s.read(t, res.Cursor, b); err != nil || len(last.Items) != 0 || !slices.Equal(s.sizes, []string{"2"}) {
+				t.Errorf("the read after gave %+v, %v, asking for %v", last.Items, err, s.sizes)
 			}
 		})
+	}
+}
+
+// Once every bookmark is known it stays so while new ones come, so when
+// the known ones are all taken off, one of an old post is still new.
+func TestEveryBookmarkStaysKnown(t *testing.T) {
+	t.Parallel()
+	old := night.Add(-90 * 24 * time.Hour)
+	s := serveShelf(t)
+	s.put(old, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112)
+	b := &budget{room: 10 * store.Micros}
+	first, err := s.read(t, "", b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.put(old, 201)
+	second, err := s.read(t, first.Cursor, b)
+	if err != nil || len(second.Items) != 1 {
+		t.Fatalf("the second read gave %+v, %v", second.Items, err)
+	}
+	s.posts = nil
+	for i := range 60 {
+		s.put(old, 301+i)
+	}
+	if third, err := s.read(t, second.Cursor, b); err != nil || len(third.Items) != 50 {
+		t.Errorf("the third read gave %d, %v, want the 50 of one read", len(third.Items), err)
 	}
 }
 

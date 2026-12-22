@@ -80,7 +80,10 @@ func (s *Session) Token(ctx context.Context) (string, error) {
 	if s.X.now().Add(time.Minute).Before(saved.Expires) && saved.Access != "" {
 		return saved.Access, nil
 	}
-	t, err := s.X.Refresh(ctx, saved.ClientID, saved.Refresh)
+	// A Collect stopped by hand ends its calls. This one runs to its end,
+	// within the client's own time: X takes the old token as it answers,
+	// so an answer cut off would sign the account out.
+	t, err := s.X.Refresh(context.WithoutCancel(ctx), saved.ClientID, saved.Refresh)
 	if err != nil {
 		return "", err
 	}

@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -101,6 +102,47 @@ func TestABookmarkABriefTookInTooLateIsInTheNext(t *testing.T) {
 	}
 	if got := items(t, st, next.Brief); next.Brief == first.Brief || len(got) != 1 || !got[0].Bookmarked {
 		t.Errorf("the next brief %s has %+v", next.Brief, got)
+	}
+	// Taken in there and back out with Z, it is not in the one after,
+	// though the first brief still has its mark.
+	if err := st.UpdateBrief(next.Brief, func(b *store.Brief) error {
+		b.Items[0].Bookmarked = false
+		b.Stories = []store.Story{{ID: "late", Items: []string{"late"}}}
+		b.Step = store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.move(24 * time.Hour)
+	last, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := items(t, st, last.Brief); last.Brief == next.Brief || len(got) != 0 {
+		t.Errorf("the brief after that %s has %+v", last.Brief, got)
+	}
+}
+
+// A night with far more bookmarks than usual loses none to the cut-off.
+func TestNoBookmarkIsCutOff(t *testing.T) {
+	t.Parallel()
+	st, c := open(t)
+	marks := &shelf{}
+	id := add(t, st, store.KindBookmarks, "https://x.com/i/bookmarks")[0]
+	col := &Collector{Store: st, Kinds: Kinds{store.KindBookmarks: {Reader: marks, Picked: true, Quiet: true}}}
+	for i := range 6 {
+		if i == 5 {
+			for n := range 20 {
+				marks.posts = append(marks.posts, bookmarked(fmt.Sprint("p", n)))
+			}
+		}
+		if _, err := col.Collect(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		c.move(time.Hour)
+	}
+	if h := source(st, id).Health; h[len(h)-1].Found != 20 || h[len(h)-1].Cut != 0 {
+		t.Errorf("the last read is %+v, want all 20 kept", h[len(h)-1])
 	}
 }
 
