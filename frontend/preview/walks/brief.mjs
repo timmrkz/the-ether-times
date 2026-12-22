@@ -2,9 +2,9 @@
 // cmd/ethertimes-app/bridge_test.go, with Kit stood in for: a collection
 // drafts the brief, P shows the email with its checks, the title is typed
 // into, the split button sends a test to the test tag only, and with
-// Publish picked on its arrow it asks first, sends once and is never
+// turned over to Publish by its icon it asks first, sends once and is never
 // offered again. With X connected, stood in for, the thread X stopped
-// says so in the head of the preview and Post again posts the rest. The next collection opens the next brief, and the
+// says so in the head of the preview and Post the rest posts what is missing. The next collection opens the next brief, and the
 // arrows beside the date go back to the one that went out, read only,
 // and forward again. See The walks in docs/TESTING.md.
 //
@@ -394,20 +394,22 @@ try {
   await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
   await settled();
 
-  say("Publish is one split button, Send a test at first: it sends to the test tag only, at once, and the head of the preview says so");
+  // The icon half of Publish, which turns it over.
+  const flip = page.locator(".pane .head .flip");
+  say("Publish is one split button, Send a test at first, the shield with a check beside its word: it sends to the test tag only, at once, and the head of the preview says so");
   expect(
     await page.evaluate(() => {
       const split = document.querySelector(".pane .head .split");
-      const [main, arrow] = split ? [...split.children] : [];
+      const [main, icon] = split ? [...split.children] : [];
       const a = main?.getBoundingClientRect();
-      const b = arrow?.getBoundingClientRect();
-      return main?.textContent.trim() === "Send a test" && arrow?.getAttribute("aria-label") === "What the button does" && !!a && !!b && Math.abs(a.right - b.left) <= 1 && a.height === b.height;
+      const b = icon?.getBoundingClientRect();
+      return main?.textContent.trim() === "Send a test" && icon?.getAttribute("aria-label") === "Send a test. Switch to Publish" && !!icon.querySelector(".lucide-shield-check") && !!a && !!b && Math.abs(a.right - b.left) <= 1 && a.height === b.height;
     }),
     "Publish is not one split button saying Send a test at first",
   );
   // Clicked inside the page, and the rule read the moment it comes, since
   // the bridge answers a test before the next frame: the rule of the
-  // work runs along both halves, not up to the arrow.
+  // work runs along both halves, not up to the icon.
   expect(
     await page.evaluate(
       () =>
@@ -422,29 +424,45 @@ try {
             const [a, b] = [frame.getBoundingClientRect(), split.getBoundingClientRect()];
             // and the half the work runs from stands at rest, not greyed.
             const busy = [getComputedStyle(main).color, getComputedStyle(main).backgroundColor].join();
-            done(Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1 && busy === rest);
+            // Nor does the icon half take a click until the test is sent.
+            const held = split.querySelector(".flip").disabled;
+            done(held && Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1 && busy === rest);
           });
           seen.observe(split, { childList: true, subtree: true });
           main.click();
         }),
     ),
-    "the rule of a test does not run along both halves of the split button, or the button greys while it runs",
+    "the rule of a test does not run along both halves of the split button, the button greys while it runs, or its icon takes a click meanwhile",
   );
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
   expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
 
-  say("Publish is picked on the arrow, and kept: the app opened again still publishes");
-  await page.locator('.pane .head [aria-label="What the button does"]').click();
-  await page.locator('[role="option"]', { hasText: "Publish" }).click();
-  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Publish"));
+  say("One click on the icon turns the button over to Publish and its paper plane at once, with no list, as Tim asked on 21 December 2026, issue 418, another click turns it back, and it is kept: the app opened again still publishes");
+  // Read in the frame of the click, the word, what the icon says and that
+  // nothing opened over the app.
+  const turned = () =>
+    page.evaluate(async () => {
+      const split = document.querySelector(".pane .head .split");
+      split.querySelector(".flip").click();
+      await new Promise((done) => requestAnimationFrame(done));
+      return [split.querySelector("button").textContent.trim(), split.querySelector(".flip").getAttribute("aria-label"), !!document.querySelector('[role="listbox"]')].join(" / ");
+    });
+  let turn = await turned();
+  expect(turn === "Publish / Publish. Switch to Send a test / false", `turned over, the button is ${turn}`);
+  turn = await turned();
+  expect(turn === "Send a test / Send a test. Switch to Publish / false", `turned back, the button is ${turn}`);
+  await flip.click();
+  // The shield has rolled out, and the plane stands alone.
+  await until(() => [...document.querySelectorAll(".pane .head .flip svg")].map((s) => s.classList.contains("lucide-send")).join() === "true");
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))) && !(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "turning the button over published, or asked to");
   expect(
     await page.evaluate(() => localStorage.getItem("send-to") === "all"),
     "the pick of Publish is not kept",
   );
 
   say("In both themes the two halves of Publish wear the face of a plain button, never the white of a highlighted one beside a grey half");
-  // Tim found the arrow white beside a greyed Publish in the dark theme,
+  // Tim found the second half white beside a greyed Publish in the dark theme,
   // and the whole button white once stories came in, 14 December 2026.
   for (const scheme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -455,11 +473,11 @@ try {
       // Preview may be pressed.
       const plain = document.createElement("button");
       document.querySelector(".pane .head").append(plain);
-      const seen = { publish: face(split.querySelector(":scope > button")), arrow: face(split.querySelector('[aria-label="What the button does"]')), plain: face(plain) };
+      const seen = { publish: face(split.querySelector(":scope > button")), icon: face(split.querySelector(".flip")), plain: face(plain) };
       plain.remove();
       return seen;
     });
-    expect(faces.publish === faces.arrow && faces.arrow === faces.plain, `in the ${scheme} theme the faces are ${JSON.stringify(faces)}`);
+    expect(faces.publish === faces.icon && faces.icon === faces.plain, `in the ${scheme} theme the faces are ${JSON.stringify(faces)}`);
   }
 
   say("Publish asks first, Cancel sends nothing, and Send now sends it once");
@@ -609,7 +627,7 @@ try {
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
 
-  say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post again, as Tim chose on 17 December 2026");
+  say("X stopping at the thread's second post says so after the time in the head of the preview, in red, once in a toast, and Publish says Post the rest, alone, since Post again sounded like the whole brief once more");
   await until(() => / · X stopped at 2 of 6$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   expect(
     await page.evaluate(() => {
@@ -621,8 +639,8 @@ try {
   await until(() => document.querySelector(".toast")?.textContent.includes("X stopped at 2 of 6. X says: X is over capacity."));
   await page.locator(".toast .close").first().click();
   expect(
-    await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post again"),
-    "Publish does not offer Post again",
+    await page.evaluate(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest" && !document.querySelector(".pane .head .flip")),
+    "Publish does not offer Post the rest alone, with no icon half",
   );
 
   say("The status opens a panel over the email, the email not moving: the posts that went, the one X stopped at with why, and how many wait, and Escape closes it");
@@ -650,7 +668,14 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post again says Posting in the frame it is pressed, posts the rest, and the head goes back to the time alone, Publish to Sent");
+  say("Post the rest says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
+  await page.evaluate(() => localStorage.setItem("send-to", "test"));
+  await page.reload();
+  await page.locator(".today .rows .row").first().waitFor();
+  await press("p");
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest");
+  // The posting held, so both frames are read while it posts.
+  await page.evaluate(() => window.__hold("PostAgain"));
   const frames = await page.evaluate(
     () =>
       new Promise((done) => {
@@ -658,15 +683,19 @@ try {
         const out = [];
         b.click();
         const tick = () => {
-          out.push(b.textContent.trim());
+          const icon = document.querySelector(".pane .head .flip");
+          out.push([b.textContent.trim(), icon?.getAttribute("aria-label").split(".")[0], icon?.disabled].join(" "));
           out.length < 2 ? requestAnimationFrame(tick) : done(out);
         };
         requestAnimationFrame(tick);
       }),
   );
-  expect(frames.every((f) => f === "Posting"), `after Post again the button said ${frames.join(", ")}`);
+  expect(frames.every((f) => f === "Posting Publish true"), `after Post the rest the button said ${frames.join(", ")}`);
+  await page.evaluate(() => window.__release("PostAgain"));
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");
+  await flip.click();
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");
 
   say("The time it went out opens the panel of where the brief is out, its page on Kit and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
@@ -731,15 +760,15 @@ try {
   say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");
   await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
-  await page.locator('.pane .head [aria-label="What the button does"]').click();
-  await page.locator('[role="option"]', { hasText: "Send a test" }).click();
+  await flip.click();
   const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
+  const publishes = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
   for (const n of [1, 2]) {
     await page.locator(".pane .head button", { hasText: "Send a test" }).click();
     await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n, tests + n);
   }
   expect(
-    await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length === 1),
+    await page.evaluate((n) => window.__calls.filter((c) => c.name === "Publish").length === n, publishes),
     "a test of the sent brief published it",
   );
   await press("p");
@@ -936,8 +965,8 @@ try {
     "an earlier brief that never went out offers to be sent",
   );
   expect(
-    await page.evaluate(() => document.querySelector('.pane .head .split [aria-label="What the button does"]')?.disabled === true),
-    "the arrow of the split button still picks for an earlier brief that never went out",
+    await page.evaluate(() => !document.querySelector(".pane .head .flip")),
+    "an earlier brief that never went out still has an icon to turn Publish over",
   );
   await press("p");
   let seen = await page.evaluate(() => window.__calls.length);

@@ -215,7 +215,7 @@ func (p *Publisher) Share(ctx context.Context, id string) (store.Brief, error) {
 		if n == nil {
 			// Signed out since Publish: said on the thread, kept for
 			// when it is signed in again.
-			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post again", store.NetworkTitle(t.Network))))
+			errs = append(errs, p.failed(id, i, fmt.Errorf("the app is not signed in to %s, or it is switched off. Set it up under Publish to in Settings, then press Post the rest", store.NetworkTitle(t.Network))))
 			continue
 		}
 		if err := p.thread(ctx, id, i, n); err != nil {

@@ -206,7 +206,7 @@ describe("the brief's thread", () => {
     expect(threadState([thread(3, 9, { posting: true })])).toMatchObject({ words: "Posting on X, 4 of 9", posting: true, stopped: false, posted: 3, total: 9 });
   });
 
-  test("Post again pressed says posting in the same frame", () => {
+  test("Post the rest pressed says posting in the same frame", () => {
     expect(threadState([thread(3, 9, { failed: "X says no" })], true)).toMatchObject({ words: "Posting on X, 4 of 9", posting: true });
   });
 
@@ -216,7 +216,7 @@ describe("the brief's thread", () => {
     expect(threadState([thread(3, 9)])).toMatchObject({ words: "X stopped at 4 of 9", stopped: true });
   });
 
-  test("a thread never posted waits for Post again", () => {
+  test("a thread never posted waits for Post the rest", () => {
     expect(threadState([thread(0, 9)])).toMatchObject({ words: "Not on X yet", stopped: false, posting: false });
   });
 
@@ -231,10 +231,10 @@ describe("the brief's thread", () => {
     expect(threadState([thread(9, 9), cast(0)])).toMatchObject({ words: "Not on Farcaster yet", network: "Farcaster", stopped: false });
   });
 
-  // Post again posts every thread left, so its box names them all, the
+  // Post the rest posts every thread left, so its box names them all, the
   // account on X, casts on Farcaster, and only what is left of a thread
   // partly out.
-  test("Post again's box names every thread left", () => {
+  test("the box of Post the rest names every thread left", () => {
     const cast = { ...thread(0, 3), network: "Farcaster" };
     expect(postWords([thread(0, 9), cast], "ethertimes")).toEqual({
       title: "Post the brief on X and Farcaster?",

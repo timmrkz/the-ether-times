@@ -244,7 +244,7 @@ func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	}
 }
 
-// Polish is on Draft's arrow on every story, as Tim asked on 21
+// Polish is behind Draft's icon on every story, as Tim asked on 21
 // December 2026, so a draft of the model's picked is polished too. It
 // shows Draft first, Polishes false. The round holds the polish, the
 // draft polished beside it, and the draft under his card, which his card

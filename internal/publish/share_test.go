@@ -256,7 +256,7 @@ func TestAThreadCutOffGoesOnAndPostsNothingTwice(t *testing.T) {
 }
 
 // A post the user added by hand, as a reply to the post before, after the
-// network refused the app's, is found by Post again, whatever its words,
+// network refused the app's, is found by Post the rest, whatever its words,
 // and not posted a second time.
 func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
 	t.Parallel()
@@ -270,7 +270,7 @@ func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
 	n.posts = append(n.posts, netPost{"99", "The bridge story, in my words", n.said()[2].id})
 	b, err := p.Share(context.Background(), id)
 	if err != nil || !b.Threads[0].Posted() || b.Threads[0].Posts[3].ID != "99" || len(n.said()) != 4 {
-		t.Errorf("Post again gave %v, X holds %+v, the thread keeps %+v", err, n.said(), b.Threads[0])
+		t.Errorf("Post the rest gave %v, X holds %+v, the thread keeps %+v", err, n.said(), b.Threads[0])
 	}
 }
 

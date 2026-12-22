@@ -409,7 +409,7 @@ func TestThePreviewLinksTheThreadOnceOut(t *testing.T) {
 }
 
 // A brief scheduled for later keeps its thread and posts nothing by
-// itself, as Tim chose: Post again posts it.
+// itself, as Tim chose: Post the rest posts it.
 func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	s, _, posts := connectedToX(t)
 	// A set time on the same day in Berlin, as the window offers one: an
@@ -432,7 +432,7 @@ func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 		t.Errorf("a scheduled brief is %s, keeps %+v, and X took %d", b.Step, b.Threads, len(posts.said()))
 	}
 	if _, err := s.PostAgain(); err == nil || len(posts.said()) != 0 {
-		t.Errorf("Post again before the email went gave %v and X took %d", err, len(posts.said()))
+		t.Errorf("Post the rest before the email went gave %v and X took %d", err, len(posts.said()))
 	}
 	// Kit sent it at its time, as a look at Kit reads it.
 	if err := s.store.data.UpdateBrief(p.Brief, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
@@ -445,12 +445,12 @@ func TestAScheduledBriefIsNotPostedByItself(t *testing.T) {
 	p, err = s.PostAgain()
 	b, _ = s.store.data.Brief(p.Brief)
 	if err != nil || !b.Threads[0].Posted() || len(posts.said()) != len(b.Threads[0].Posts) {
-		t.Errorf("Post again gave %v, the brief keeps %+v, X took %d", err, b.Threads, len(posts.said()))
+		t.Errorf("Post the rest gave %v, the brief keeps %+v, X took %d", err, b.Threads, len(posts.said()))
 	}
 }
 
 // A thread X stopped says so in the preview, where it stopped and why,
-// and Post again posts the rest: the preview says it is posting at
+// and Post the rest posts what is missing: the preview says it is posting at
 // once, a second press while it posts starts nothing, the window is
 // told each post as it goes, and the preview after it says all went.
 func TestPostAgainPostsWhatIsLeftOfAThreadThatStopped(t *testing.T) {
@@ -478,23 +478,23 @@ func TestPostAgainPostsWhatIsLeftOfAThreadThatStopped(t *testing.T) {
 		return true
 	})
 	if p, err = s.PostAgain(); err != nil || !p.Threads[0].Posting {
-		t.Fatalf("Post again gave %+v, %v", p.Threads, err)
+		t.Fatalf("Post the rest gave %+v, %v", p.Threads, err)
 	}
 	if _, err := s.PostAgain(); err != nil || len(later) != 1 {
-		t.Fatalf("Post again pressed twice gave %v and posts %d times", err, len(later))
+		t.Fatalf("Post the rest pressed twice gave %v and posts %d times", err, len(later))
 	}
 	later[0]()
 	p, err = s.Preview()
 	left := len(th.Posts) - 1
 	if err != nil || p.Threads[0].Posting || p.Threads[0].Failed != "" || len(posts.said()) != len(th.Posts) || told != left+1 {
-		t.Errorf("after Post again the preview says %+v, X took %d, the window was told %d times for %d posts", p.Threads, len(posts.said()), told, left)
+		t.Errorf("after Post the rest the preview says %+v, X took %d, the window was told %d times for %d posts", p.Threads, len(posts.said()), told, left)
 	}
 	if _, err := s.PostAgain(); err == nil {
-		t.Error("Post again on a thread posted whole went through")
+		t.Error("Post the rest on a thread posted whole went through")
 	}
 }
 
-// Post again pressed from many places at once, while the window reads
+// Post the rest pressed from many places at once, while the window reads
 // the preview and is told it, posts each post once, on goroutines of
 // their own as in the app, and leaves the brief not posting.
 func TestPostAgainAtOnceWithThePreviewPostsEachPostOnce(t *testing.T) {

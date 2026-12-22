@@ -797,8 +797,8 @@ func (ps *pacers) get(host string, every time.Duration) *pacer {
 // any other at once. Once a venue's host says its limit of requests is
 // spent, it is asked nothing more by this fetch, a collection's read,
 // since an exchange bans an address for longer each time it is asked on,
-// as Binance does.
-func (ps *pacers) fetch(ctx context.Context, r Reader, venues ...*venue) func(address string) ([]byte, error) {
+// as Binance does. asked counts what it asks.
+func (ps *pacers) fetch(ctx context.Context, r Reader, asked *calls, venues ...*venue) func(address string) ([]byte, error) {
 	every := map[string]time.Duration{}
 	for _, v := range venues {
 		if u, err := url.Parse(v.stats); err == nil {
@@ -828,7 +828,7 @@ func (ps *pacers) fetch(ctx context.Context, r Reader, venues ...*venue) func(ad
 				return nil, err
 			}
 		}
-		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
+		ans, err := asked.fetch(ctx, r.Client, sources.Call{Address: address})
 		if paced && errors.Is(err, sources.ErrLimited) {
 			mu.Lock()
 			limited[u.Host] = err
@@ -850,16 +850,12 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// errRoomOver is a call of a venue's history not made, since the room
-// of the collection is over. The history goes on from what was read at
-// the next collection, so it fails nothing.
-var errRoomOver = errors.New("the collection's room is over")
-
 // readPrices reads every asset of the venue st: its map again from
 // DefiLlama and the venue every remap briefs, then each asset's days it
 // lacks, and what stands out in them from a day before since on.
 func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m store.Map) (sources.Result, error) {
 	now := r.now()
+	asked := &calls{}
 	m.Kept, m.Series, m.Ranges = maps.Clone(m.Kept), maps.Clone(m.Series), maps.Clone(m.Ranges)
 	if m.Series == nil {
 		m.Series = map[string]store.Series{}
@@ -868,7 +864,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		// The map's answers are asked one after another here, so the
 		// lock get takes on what the map keeps is only ever this one's.
 		var mu sync.Mutex
-		fetch := func(address string) ([]byte, error) { return st.get(ctx, r.Client, &m, &mu, now, address) }
+		fetch := func(address string) ([]byte, error) { return st.get(ctx, r.Client, asked, &m, &mu, now, address) }
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
@@ -887,7 +883,11 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			delete(m.Ranges, key)
 		}
 	}
-	fetch := r.pacers().fetch(ctx, r, st.venue)
+	// Keeping every asset up to date for a day takes the one call for
+	// many products and a call an asset, and is never cut.
+	asked.start(req.Calls)
+	asked.atLeast(len(m.Places) + 1)
+	fetch := r.pacers().fetch(ctx, r, asked, st.venue)
 	today := now.UTC().Truncate(24 * time.Hour)
 	// The day Since falls on closes after it: its move is the window's.
 	from := req.Since.UTC().Truncate(24 * time.Hour)
@@ -908,7 +908,8 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	v := st.venue
 	// The map, its remap and the tickers were read in the room too, so
 	// what they took is not the fill's.
-	left := v.room(m.Places, m.Series, today, req.Room-r.now().Sub(now))
+	keep := v.keep(m.Places, m.Series, m.Ranges, now)
+	left := v.room(m.Places, m.Series, today, req.Room.Left(), len(keep))
 	type read struct {
 		series, hours store.Series
 		// hoursRead says the hours of a venue that gives only its recent
@@ -918,15 +919,15 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		err       error
 	}
 	got := make([]read, len(m.Places))
-	// each does work for every place, pricesAtOnce at a time.
+	// each does work for every place in its turn, pricesAtOnce at a time.
 	each := func(work func(i int, p store.Place)) {
 		var wg sync.WaitGroup
 		at := make(chan struct{}, pricesAtOnce)
-		for i, p := range m.Places {
+		for _, i := range turns(m.Places) {
+			at <- struct{}{}
 			wg.Go(func() {
-				at <- struct{}{}
 				defer func() { <-at }()
-				work(i, p)
+				work(i, m.Places[i])
 			})
 		}
 		wg.Wait()
@@ -934,9 +935,13 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// First what keeps every asset up to date: the days it lacks, on
 	// Coinbase with the hours since the last kept, asked with the day the
 	// daily closes lack, so a collection later the same day asks nothing.
-	// Hours that could not be read leave the days to their own call.
+	// Hours that could not be read leave the days to their own call. An
+	// asset that lacks many days asks many calls, after weeks without a
+	// Collect, so once the read's cut-off is spent the rest are left as
+	// they are for the next collection, see calls.
 	each(func(i int, p store.Place) {
 		k := st.kinds[p.Kind]
+		fetch := asked.begun(fetch)
 		known := map[time.Time]float64{}
 		if o := ticks[p.Subject].open; o > 0 {
 			known[today.AddDate(0, 0, -1)] = o
@@ -958,46 +963,29 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		s, err := v.grow(fetch, k, p.Subject, kept, known, today, 0)
 		got[i] = read{series: s, hours: h, err: err}
 	})
-	// Then what is missing, as many calls as fit in the room, planned
+	// Then the recent hours a venue will not give for long, see keep, and
+	// what is missing, as many calls as fit in the room, planned
 	// again with the calls a round left, since an asset's history may
 	// end before the calls planned for it. What failed, or read nothing
 	// new, is not asked again at this collection, so a round always
 	// asks less than the one before, and one call that fails costs one
 	// call.
 	//
-	// The fill ends with the room too: a call it would ask after the room
-	// is over is not made, but for the first, so the history fills with
-	// no room as well. The calls of one asset are asked one after
+	// The fill ends with the room too, see sources.Room: a call it would
+	// ask after the room is over is not made, but for the first, so the
+	// history fills with no room as well. The calls of one asset are asked one after
 	// another, so once few assets are left to fill they take the time
 	// the exchange takes to answer, longer than its pace.
-	end := now.Add(req.Room)
-	var made atomic.Int64
-	over := func() bool { return made.Load() > 0 && r.now().After(end) }
 	skip := map[string]bool{}
 	for i, p := range m.Places {
 		if got[i].err != nil {
 			skip[p.Key()], skip[hoursKey(p)] = true, true
 		}
 	}
-	for first := true; ctx.Err() == nil && !over(); first = false {
-		held := maps.Clone(m.Series)
-		for i, p := range m.Places {
-			held[p.Key()], held[hoursKey(p)] = got[i].series, got[i].hours
-		}
-		plan := v.plan(m.Places, held, m.Ranges, now, left, first, skip)
-		if len(plan) == 0 {
-			break
-		}
-		var used atomic.Int64
-		counted := func(address string) ([]byte, error) {
-			if over() {
-				return nil, errRoomOver
-			}
-			made.Add(1)
-			used.Add(1)
-			return fetch(address)
-		}
-		var mu sync.Mutex
+	var mu sync.Mutex
+	// ask reads what plan has for each asset, back or on from what was
+	// read of it, through get.
+	ask := func(plan map[string]fill, get func(address string) ([]byte, error)) {
 		each(func(i int, p store.Place) {
 			k := st.kinds[p.Kind]
 			f := plan[p.Key()]
@@ -1011,26 +999,56 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 			if f.hours > 0 {
 				// What a failed call left read is kept, and the next
 				// collection goes on from it.
-				grown, err := v.growHours(counted, k, p.Subject, got[i].hours, now, f.hours)
+				grown, err := v.growHours(get, k, p.Subject, got[i].hours, now, f.hours)
 				done(hoursKey(p), got[i].hours, grown, err)
 				if len(grown.Values) > 0 {
 					got[i].hours, got[i].hoursRead = grown, v.recent
 				}
 			}
 			if f.days > 0 {
-				s, err := v.grow(counted, k, p.Subject, got[i].series, nil, today, f.days)
+				s, err := v.grow(get, k, p.Subject, got[i].series, nil, today, f.days)
 				done(p.Key(), got[i].series, s, err)
 				if len(s.Values) > 0 {
 					got[i].series = s
-				} else if err != nil && !errors.Is(err, errRoomOver) && len(got[i].series.Values) == 0 {
+				} else if err != nil && !errors.Is(err, sources.ErrRoomOver) && len(got[i].series.Values) == 0 {
 					got[i].err = err
 				}
 			}
 		})
-		if left -= int(used.Load()); left <= 0 {
-			break
-		}
 	}
+	// The recent hours that would be lost are no work that can wait, so
+	// they are read before the room is filled.
+	maps.DeleteFunc(keep, func(key string, _ fill) bool { return skip[key] })
+	ask(keep, fetch)
+	// They are counted, being the exchange's own upkeep, but asked after
+	// what the cut-off is on, so they are never cut. The history filled
+	// below is neither counted nor cut: its bound is the room, time the
+	// slowest source takes anyway, and counted it would raise what the
+	// exchange usually asks.
+	calls := int(asked.made.Load())
+	req.Room.Fill(func() {
+		for first := true; ctx.Err() == nil && (first || req.Room.Left() > 0); first = false {
+			held := maps.Clone(m.Series)
+			for i, p := range m.Places {
+				held[p.Key()], held[hoursKey(p)] = got[i].series, got[i].hours
+			}
+			plan := v.plan(m.Places, held, m.Ranges, now, left, first, skip)
+			if len(plan) == 0 {
+				break
+			}
+			var used atomic.Int64
+			ask(plan, func(address string) ([]byte, error) {
+				if !req.Room.Take() {
+					return nil, sources.ErrRoomOver
+				}
+				used.Add(1)
+				return fetch(address)
+			})
+			if left -= int(used.Load()); left <= 0 {
+				break
+			}
+		}
+	})
 	// Then what stands out, in each asset read.
 	each(func(i int, p store.Place) {
 		s, h := got[i].series, got[i].hours
@@ -1073,8 +1091,13 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	var all []found
 	var failed []error
 	visits := []sources.Visit{}
+	cut := false
 	for i := range m.Places {
 		p := &m.Places[i]
+		if errors.Is(got[i].err, errCallsSpent) {
+			cut = true
+			continue
+		}
 		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
 		v := sources.Visit{Place: p.Key(), Name: p.Name}
 		if err := got[i].err; err != nil {
@@ -1097,11 +1120,11 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		}
 		visits = append(visits, v)
 	}
-	if len(failed) > 0 && len(failed) == len(m.Places) {
-		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
+	if len(failed) > 0 && len(failed) == len(visits) {
+		return sources.Result{Map: &m, Walk: visits, Calls: calls}, errors.Join(failed...)
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.item.Stands, a.item.Stands) })
-	res := sources.Result{Map: &m, Walk: visits}
+	res := sources.Result{Map: &m, Walk: visits, Calls: calls, More: cut}
 	for _, f := range all {
 		res.Items = append(res.Items, f.item)
 	}

@@ -612,6 +612,12 @@ messages, pull request text, code comments and chat replies.
   copied**: a copy made to look alike drifts the day either is changed,
   and then the two do not look the same. A change to how work looks is
   made once and is true everywhere.
+- **A button that does one of two things is `Split.svelte`.** Its word
+  half does what it shows, and its icon half wears the icon of that and
+  turns it over to the other at one click, with no list, as the user
+  asked on 21 December 2026: Publish and Send a test, Draft and Polish,
+  and the way a newer build comes on Updates. With one thing to do it
+  has no icon half.
 - **One list to pick from.** Every list a person picks from in the app is
   `Pick.svelte`, and there is no `<select>` anywhere. A `<select>` is drawn
   by the system: on macOS the webview hands the whole list to AppKit, which
@@ -685,8 +691,8 @@ messages, pull request text, code comments and chat replies.
   for, each break a line with its number in the middle, as the user
   chose on 16 December 2026, so nobody counts rows. A brief that went
   out shows none, since Settings now is not what it went out under.
-  Publish, one split button whose arrow picks Send a test or
-  Publish, kept, is first in the head of the preview of the email and
+  Publish, one split button whose icon turns it over between Send a test
+  and Publish, kept, is first in the head of the preview of the email and
   nowhere else, as the user asked on 15 December 2026. It goes to every
   place switched on under Publish to in Settings, a tile each, as the
   user chose on 18 December 2026. Substack lets no app post, so with it
@@ -729,8 +735,8 @@ messages, pull request text, code comments and chat replies.
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove
   it. Every card the user typed or dropped into keeps their words until
-  they change them, and picking another never puts one back. Draft is a split button on every story, its arrow
-  picking Draft or Polish, which makes the card picked alone read as one
+  they change them, and picking another never puts one back. Draft is a split button on every story, its icon
+  turning it over between Draft and Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. It shows Polish first with the user's own wording picked, and R
   presses what it shows, as the user chose on 20 December 2026. Undo after Research takes its drafts back
@@ -851,9 +857,10 @@ messages, pull request text, code comments and chat replies.
   once a day, as the user asked on 19 and 21 December 2026. A source
   reads no more than its cut-off, `sources.Request.Most`, worked out
   from what it usually gives once its health holds enough collections,
-  the circuit breaker of the sources. A reader that can leave work to
-  the next Collect spends no more than its room, `sources.Request.Room`,
-  which today reaches the kinds that walk a site. An answer
+  the circuit breaker of the sources, which is `sources.Request.Calls`
+  on an exchange, whose items do not say what it read. Work that can
+  wait goes through the one primitive for it, `sources.Room`, which
+  every reader is handed and which says whether one more piece fits. An answer
   that comes only whole is read as seldom as its news allows and kept.
   Work that runs again in the maintenance skill says how, and where the
   rule stops. Nobody asks the user whether to batch.

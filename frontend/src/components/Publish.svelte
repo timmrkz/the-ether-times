@@ -12,16 +12,18 @@
   // offered again: the button then says how far it went, see
   // internal/publish, which sends nothing twice.
   //
-  // It is one split button, as GitHub's merge button is, which Tim asked
-  // for on 11 December 2026: its arrow half picks what the button does,
-  // and the pick is kept between runs, see lib/preview.svelte.ts. Send a
-  // test sends the email to the test tag in Kit only, at once and as
-  // often as he likes, exactly the email Send now would send, a sent
-  // brief as it went. Publish sends to every subscriber and asks first.
-  // The rule of its work runs along the foot of both halves, since the
-  // two are one button, and stopping at the arrow read as broken, Tim
-  // found on 12 December 2026. Both halves are plain buttons, as Preview
-  // is, in every state: the white of a highlighted button in
+  // It is one split button, which Tim asked for on 11 December 2026: its
+  // icon half turns it over between Send a test and Publish, see
+  // Split.svelte, and which it shows is kept between runs, see
+  // lib/preview.svelte.ts. A test goes by email, so with Kit off there is
+  // nothing to turn over to and no icon half, and none on a brief that
+  // cannot go out any more or whose thread stopped. Send a test sends the
+  // email to the test tag in Kit only, at once and as often as he likes,
+  // exactly the email Send now would send, a sent brief as it went.
+  // Publish sends to every subscriber and asks first. The rule of its
+  // work runs along the foot of both halves, since stopping at the second
+  // read as broken, Tim found on 12 December 2026. Both halves are plain
+  // buttons, as Preview is, in every state: the white of a highlighted button in
   // the dark theme stood on one half and not the other, and came and went
   // as stories came into the brief during a collection, found by Tim on
   // 14 December 2026. A half that cannot be pressed says so by its words.
@@ -33,9 +35,8 @@
   // brief went out on Substack. With neither on, it posts the brief on
   // the social networks alone, now, as Tim chose on 19 December 2026. Its box says only where the brief goes
   // and what needs Tim, which he found too noisy before, the same day.
-  import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
-  import Rule from "./Rule.svelte";
+  import Split from "./Split.svelte";
   import { api } from "../lib/api";
   import { cashtagsHold, failedStories, failing, later, out, placeWords, postWords, publishWords, sendWords, socialWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
@@ -45,7 +46,7 @@
 
   let asking = $state<Preview | null>(null);
   let reading = $state(false);
-  // The account on X a thread is posted as, read as Post again asks
+  // The account on X a thread is posted as, read as Post the rest asks
   // before a thread's first post, so its box names who posts it.
   let xAccount = $state("");
 
@@ -72,13 +73,13 @@
   const held = $derived(preview.now?.brief === t?.brief && cashtagsHold(preview.now));
   const earlierCopied = $derived(!!t?.earlier && markOnly && step === "email copied");
   // The brief's thread on X once the email went out, while a post of it
-  // is not out, so Publish offers Post again in its place, and says
+  // is not out, so Publish offers Post the rest in its place, and says
   // Posting with its rule filling post by post, as the mockup "When X
   // stops" draws it.
   const thread = $derived(gone ? preview.thread : null);
   // A thread none of whose posts is out yet, a brief sent at a set time,
-  // was never named in the box Publish asked in, so Post again asks
-  // first, as everything that goes out in Tim's name does. Post again
+  // was never named in the box Publish asked in, so Post the rest asks
+  // first, as everything that goes out in Tim's name does. Post the rest
   // posts every thread left, so the box names them all.
   let askingPost = $state(false);
   const left = $derived((preview.now?.threads ?? []).filter((t) => t.posts.some((p) => !p.posted)));
@@ -127,74 +128,50 @@
   const now = () => new Date();
   const testing = $derived(preview.to === "test" && places.kit);
   const aims = [
-    { value: "test", label: "Send a test", detail: "to the test tag" },
-    { value: "all", label: "Publish", detail: "to everyone, asks first" },
+    { value: "test", label: "Send a test", icon: "test" },
+    { value: "all", label: "Publish", icon: "publish" },
   ];
+  // An earlier brief that never went out, chosen by the arrows or the
+  // calendar: only the newest is published or tested.
+  const missed = $derived(!!t?.earlier && !gone && !earlierCopied);
+  // What the button may be turned over to. A thread that stopped, or was
+  // never posted, is one button until it is posted, so it is never hidden
+  // behind Send a test. While it posts, the button wears the plane of
+  // Publish, whose work it is, whatever was picked.
+  const sides = $derived(!places.kit || missed || (thread && !thread.posting) ? [] : aims);
   const checks = $derived(failing(asking));
 </script>
 
-{#if markOnly}
-  {#if t?.earlier && !gone && !earlierCopied}
+<Split
+  options={sides}
+  value={thread ? "all" : preview.to}
+  onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
+  disabled={!t?.brief || busy || preview.testing || !!thread}
+  on={thread ? thread.posting : testing ? preview.testing : busy}
+  fraction={thread?.posting ? thread.posted / thread.total : -1}
+>
+  {#if missed}
     <button disabled>Not sent</button>
   {:else if thread}
-    <!-- What is left of the brief's thread on X, posted where it stopped,
-         or the thread of a brief scheduled, never posted by itself. -->
-    <button disabled={thread.posting} onclick={postAgain}
-      >{thread.posting ? "Posting" : "Post again"}<Rule on={thread.posting} fraction={thread.posting ? thread.posted / thread.total : -1} /></button
-    >
+    <!-- What is left of the brief's thread on X, posted where it
+         stopped, or the thread of a brief scheduled, never posted by
+         itself. -->
+    <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post the rest"}</button>
+  {:else if testing}
+    <button disabled={preview.testing || !t?.brief} onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button>
   {:else if gone && t?.brief}
+    <!-- Sent, the brief stays on Today, read only, and Publish gives way
+         to how it went out, as Tim picked on 11 December 2026, see
+         review.Today's Went. Its time is in the head of the preview, as
+         Tim asked on 12 December 2026: on the button it squeezed the
+         search. -->
     <button disabled>{publishWords(step, link, false)}</button>
   {:else}
-    <button disabled={busy || held || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
-      >{preview.marking ? "Marking" : "Publish"}<Rule on={busy} /></button
+    <button disabled={busy || noPlace || held || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
+      >{markOnly ? (preview.marking ? "Marking" : "Publish") : publishWords(step, link, busy)}</button
     >
   {/if}
-{:else}
-  <span class="split">
-    {#if t?.earlier && !gone}
-      <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
-           only the newest is published or tested, so the button says so. -->
-      <button disabled>Not sent</button>
-    {:else if thread}
-      <!-- What is left of the brief's thread on X, posted where it
-           stopped, or the thread of a brief scheduled, never posted by
-           itself. It stands whatever the arrow picked, so a stopped
-           thread is never hidden behind Send a test. -->
-      <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post again"}</button>
-    {:else if testing}
-      <button
-        disabled={preview.testing || !t?.brief}
-        onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button
-      >
-    {:else if gone && t?.brief}
-      <!-- Sent, the brief stays on Today, read only, and Publish gives way
-           to how it went out, as Tim picked on 11 December 2026, see
-           review.Today's Went. Its time is in the head of the preview, as
-           Tim asked on 12 December 2026: on the button it squeezed the
-           search. -->
-      <button disabled>{publishWords(step, link, false)}</button>
-    {:else}
-      <button
-        disabled={busy || noPlace || held || !t?.brief || (t?.in_brief.length ?? 0) === 0}
-        onclick={ask}>{publishWords(step, link, busy)}</button
-      >
-    {/if}
-    <Pick
-      value={preview.to}
-      options={aims}
-      onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
-      label="What the button does"
-      face="icon"
-      icon="more"
-      split
-      disabled={!t?.brief || (t?.earlier && !gone) || noEmail}
-    />
-    <Rule
-      on={thread ? thread.posting : testing ? preview.testing : busy}
-      fraction={thread?.posting ? thread.posted / thread.total : -1}
-    />
-  </span>
-{/if}
+</Split>
 
 {#if askingPost && thread}
   {@const words = postWords(left, xAccount)}
@@ -234,7 +211,7 @@
       {#if social && scheduled}
         <!-- Only Send now posts by itself, as Tim chose on 18 December
              2026: nothing runs on a timer. -->
-        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} for Post again.</p>
+        <p>Sent at a set time, {social} {places.x && places.farcaster ? "wait" : "waits"} until you press Post the rest.</p>
       {/if}
     {/if}
     {#if checks.failed.length > 0}

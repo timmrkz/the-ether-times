@@ -17,8 +17,8 @@ import (
 // 2026-12-11-what-a-link-leads-to.md. A repository is two requests to
 // GitHub: 240 a collection are a small part of the 5000 an hour GitHub
 // allows a key, and 16 leave most of the 60 it allows without one to
-// the GitHub sources. A link left over is not read later: the item it
-// is in is seen by then.
+// the GitHub sources. A link left over waits on its item, Item.Later,
+// and the next collection reads it first, see followLate.
 const (
 	FollowMost       = 120
 	FollowWithoutKey = 8
@@ -31,31 +31,47 @@ type follower struct {
 	c     *Collector
 	mu    sync.Mutex
 	links map[string]*followed
-	left  int
-	// done counts what became of the links of new items, for the log.
+	// left is how many more links the collection may read, and aside how
+	// many of its most are kept for those left over before, so the new
+	// items read beside them take none of theirs.
+	left, aside int
+	// done counts what became of the links, for the log.
 	done Following
+	// late is what followLate read, by the item's ID, for the flush.
+	late map[string]lateLinks
 	// waiting, when a test sets it, is told that an asker waits for the
 	// read another started, before it waits.
 	waiting func(link string)
 }
 
-// Following is what became of the links of a collection's new items:
-// how many were read, could not be read, were left over once the most
-// a collection reads were read or the API's limit was spent, and were on
-// a site no kind follows, which keep what their source said of them.
+// Following is what became of the links of a collection's new items, and
+// of those the collection before left over: how many were read, Late of
+// them left over before, could not be read, were left over for the next
+// collection once the most a collection reads were read, the API's limit
+// was spent or the collection stopped, and were on a site no kind
+// follows, which keep what their source said of them.
 type Following struct {
 	Read    int `json:"read"`
+	Late    int `json:"late"`
 	Unread  int `json:"unread"`
 	Left    int `json:"left"`
 	Unknown int `json:"unknown"`
 }
 
 // followed is one link being read, or read: done is closed once got and
-// ok say what it gave.
+// ok say what it gave. left says it was not read after all, the API's
+// limit spent or the collection stopped, and waits for the next.
 type followed struct {
-	done chan struct{}
-	got  store.Linked
-	ok   bool
+	done     chan struct{}
+	got      store.Linked
+	ok, left bool
+}
+
+// lateLinks is what followLate made of the links an item was left with:
+// what those read lead to, and those left over still.
+type lateLinks struct {
+	got  []store.Linked
+	left []string
 }
 
 // newFollower starts from what the brief's items already followed, so a
@@ -71,6 +87,7 @@ func newFollower(c *Collector, b store.Brief) *follower {
 		}
 	}
 	for _, it := range b.Items {
+		f.aside += len(it.Later)
 		for _, l := range it.Linked {
 			if l.Followed {
 				done := make(chan struct{})
@@ -79,23 +96,26 @@ func newFollower(c *Collector, b store.Brief) *follower {
 			}
 		}
 	}
+	f.aside = min(f.aside, f.left)
+	f.left -= f.aside
 	return f
 }
 
 // follow reads the links of items not seen before, each up to
 // followPerItem of them, and puts what they lead to in the item's Linked,
 // in place of what its source said of the same link. A link that cannot
-// be read leaves the item as it was: it is no failure of its source.
+// be read leaves the item as it was: it is no failure of its source. One
+// left over is kept in the item's Later.
 func (f *follower) follow(ctx context.Context, items []store.Item, seen func(id string) bool) {
 	for i := range items {
 		it := &items[i]
 		if len(it.Links) == 0 || seen(it.ID) {
 			continue
 		}
-		var linked []store.Linked
+		var got []store.Linked
 		n := 0
 		for _, link := range it.Links {
-			if n == followPerItem || ctx.Err() != nil {
+			if n == followPerItem {
 				break
 			}
 			kind, ok := f.kindFor(link)
@@ -104,18 +124,102 @@ func (f *follower) follow(ctx context.Context, items []store.Item, seen func(id 
 				continue
 			}
 			n++
-			if got, ok := f.get(ctx, link, kind); ok {
-				if linked == nil {
-					linked = slices.Clone(it.Linked)
-				}
-				linked = slices.DeleteFunc(linked, func(l store.Linked) bool { return l.URL == link })
-				linked = append(linked, got)
+			switch l, ok, left := f.get(ctx, link, kind, false); {
+			case ok:
+				got = append(got, l)
+			case left:
+				it.Later = append(it.Later, link)
+				f.count(func(d *Following) { d.Left++ })
 			}
 		}
-		if linked != nil {
-			it.Linked = linked
+		it.Linked = withLinks(it.Linked, got)
+	}
+}
+
+// withLinks is linked with what got's links lead to, in place of what
+// linked said of the same links.
+func withLinks(linked, got []store.Linked) []store.Linked {
+	if len(got) == 0 {
+		return linked
+	}
+	out := slices.DeleteFunc(slices.Clone(linked), func(l store.Linked) bool {
+		return slices.ContainsFunc(got, func(g store.Linked) bool { return g.URL == l.URL })
+	})
+	return append(out, got...)
+}
+
+// followLate reads the links the collection before left over on items,
+// Item.Later, those of the newest item first, readers at a time, as many
+// as fit in room and within the most a collection reads, and keeps what
+// each item got for the flush. It runs beside the reading of the
+// sources, and the new items' links take none of the reads kept for
+// these, see follower.aside.
+func (f *follower) followLate(ctx context.Context, items []store.Item, room *sources.Room, readers int) {
+	type wait struct{ item, link string }
+	items = slices.DeleteFunc(slices.Clone(items), func(it store.Item) bool { return len(it.Later) == 0 })
+	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
+	var line []wait
+	for _, it := range items {
+		for _, link := range it.Later {
+			line = append(line, wait{it.ID, link})
 		}
 	}
+	out := map[string]lateLinks{}
+	var mu sync.Mutex
+	next := 0
+	// take is the next link to read, and whether the room has time for
+	// it: those it has none for are left over again.
+	take := func() (wait, bool, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if next == len(line) {
+			return wait{}, false, false
+		}
+		next++
+		return line[next-1], room.Take(), true
+	}
+	var wg sync.WaitGroup
+	for range min(readers, len(line)) {
+		wg.Go(func() {
+			for {
+				w, time, more := take()
+				if !more {
+					return
+				}
+				var got store.Linked
+				ok, left := false, true
+				if kind, known := f.kindFor(w.link); !known {
+					left = false
+				} else if time {
+					got, ok, left = f.get(ctx, w.link, kind, true)
+				}
+				mu.Lock()
+				l := out[w.item]
+				if ok {
+					l.got = append(l.got, got)
+				}
+				if left {
+					l.left = append(l.left, w.link)
+				}
+				out[w.item] = l
+				mu.Unlock()
+				f.count(func(d *Following) {
+					if ok {
+						d.Late++
+					}
+					if left {
+						d.Left++
+					}
+				})
+			}
+		})
+	}
+	wg.Wait()
+	f.mu.Lock()
+	f.late = out
+	// What the room had no time for goes to the new items' links.
+	f.left, f.aside = f.left+f.aside, 0
+	f.mu.Unlock()
 }
 
 // kindFor is the first kind, in one order, that follows link.
@@ -128,23 +232,29 @@ func (f *follower) kindFor(link string) (Kind, bool) {
 	return Kind{}, false
 }
 
-// get is what link leads to, read once: a second asker waits for the
-// first, and once FollowMost links were read the rest are left.
-func (f *follower) get(ctx context.Context, link string, kind Kind) (store.Linked, bool) {
+// get is what link leads to, read once, and whether it could be read: a
+// second asker waits for the first. left says it was not read and waits
+// for the next collection: FollowMost links were read, the API's limit
+// is spent or the collection stopped. late says link was left over
+// before.
+func (f *follower) get(ctx context.Context, link string, kind Kind, late bool) (got store.Linked, ok, left bool) {
 	f.mu.Lock()
-	e, ok := f.links[link]
-	if !ok {
-		if f.left == 0 {
-			f.done.Left++
-			f.mu.Unlock()
-			return store.Linked{}, false
+	e, asked := f.links[link]
+	if !asked {
+		most := &f.left
+		if late && f.aside > 0 {
+			most = &f.aside
 		}
-		f.left--
+		if *most == 0 || ctx.Err() != nil {
+			f.mu.Unlock()
+			return store.Linked{}, false, true
+		}
+		*most--
 		e = &followed{done: make(chan struct{})}
 		f.links[link] = e
 		f.mu.Unlock()
 		f.read1(ctx, link, kind, e)
-		return e.got, e.ok
+		return e.got, e.ok, e.left
 	}
 	f.mu.Unlock()
 	if f.waiting != nil {
@@ -152,9 +262,9 @@ func (f *follower) get(ctx context.Context, link string, kind Kind) (store.Linke
 	}
 	select {
 	case <-e.done:
-		return e.got, e.ok
+		return e.got, e.ok, e.left
 	case <-ctx.Done():
-		return store.Linked{}, false
+		return store.Linked{}, false, true
 	}
 }
 
@@ -181,10 +291,16 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 	}
 	got, err := kind.Follow.Follow(ctx, link, key)
 	if err != nil {
+		// A link refused for the limit, or cut short by the stop, is no
+		// link that cannot be read, so it is read at the next collection.
+		limited := errors.Is(err, sources.ErrLimited)
+		e.left = limited || ctx.Err() != nil
 		f.count(func(d *Following) {
-			d.Unread++
-			if errors.Is(err, sources.ErrLimited) {
-				f.left = 0
+			if limited {
+				f.left, f.aside = 0, 0
+			}
+			if !e.left {
+				d.Unread++
 			}
 		})
 		return

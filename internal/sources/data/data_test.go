@@ -930,7 +930,7 @@ func BenchmarkMapASite(b *testing.B) {
 			m := &store.Map{Mapped: 0}
 			var mu sync.Mutex
 			fetch := func(address string) ([]byte, error) {
-				return st.get(context.Background(), r.Client, m, &mu, recordedAt, address)
+				return st.get(context.Background(), r.Client, &calls{}, m, &mu, recordedAt, address)
 			}
 			if err := st.remap(fetch, m, remap); err != nil {
 				b.Fatal(err)

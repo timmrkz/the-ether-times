@@ -15,7 +15,7 @@
   // has the pane, as Tim asked on 11 December 2026. Publish is first in
   // the head, and only there, as Tim asked on 15 December 2026: the brief
   // is sent from where it is read. A test is sent from it, with Send a
-  // test picked on its arrow, see Publish.svelte, and the head says when
+  // test picked on its icon, see Publish.svelte, and the head says when
   // the last went.
   //
   // With Substack switched on in Settings, a copy button shows at the end
@@ -341,7 +341,7 @@
       const at = posts.findIndex((post) => !post.posted);
       // A brief sent at a set time, which is never posted by itself, or
       // one the app quit on before its first post.
-      const lead = e.stopped ? `The thread on ${e.network} stopped after ${e.posted} of its ${e.total} posts.` : `Its thread on ${e.network} is not posted yet. Post again posts it.`;
+      const lead = e.stopped ? `The thread on ${e.network} stopped after ${e.posted} of its ${e.total} posts.` : `Its thread on ${e.network} is not posted yet. Post the rest posts it.`;
       return { e, lead, why: e.thread.failed, out: posts.slice(0, at), stop: posts[at], first: at === 0, left: posts.length - at - 1 };
     });
   });

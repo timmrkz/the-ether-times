@@ -543,6 +543,9 @@ func TestWalks(t *testing.T) {
 				cs.publish(t, [3]string{"main", "0.4.0-main.1111111", "main"}, [3]string{"pr-20", "0.4.0-pr20.2222222", "twenty"})
 				u := updatingFor(t, cs, false, "main", "", "0.4.0-main.1111111", func(u UpdateState) { updatesEvent.to(s.tell, u) })
 				cleanStaged(t, u)
+				// A Mac that can build, whose build never ends by itself.
+				u.builder = &fakeBuilder{newest: pushed, hold: make(chan struct{})}
+				u.state.CanBuild = true
 				s.updates, o.updates = u, true
 			}
 			g := &gate{}

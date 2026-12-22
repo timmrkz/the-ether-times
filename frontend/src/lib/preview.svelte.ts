@@ -32,17 +32,17 @@ class PreviewState {
   // test went, so the pane says it where it was asked for.
   testing = $state(false);
   publishing = $state(false);
-  // Post again from the moment it is pressed until the Go side's answer
+  // Post the rest from the moment it is pressed until the Go side's answer
   // says it is posting, so the click shows in its frame.
   reposting = $state(false);
-  // The brief Post again was pressed on, until its thread is out or
+  // The brief Post the rest was pressed on, until its thread is out or
   // stopped again: only then is its posting counted on screen, since X
   // shows nowhere while all went, as Tim chose on 17 December 2026.
   private again = $state("");
 
   // How the brief's thread on X stands as the preview's head and Publish
   // show it, see lib/brief's threadState: nothing while the thread of a
-  // brief just sent posts as it should, and the count while Post again
+  // brief just sent posts as it should, and the count while Post the rest
   // posts.
   get thread(): ThreadState | null {
     const p = this.now;
@@ -73,7 +73,7 @@ class PreviewState {
     }
   }
 
-  // A ticket on Publish and Post again, whose answers carry no count of
+  // A ticket on Publish and Post the rest, whose answers carry no count of
   // their own, so one older than a preview told meanwhile is dropped,
   // see the interface skill. A read is kept by its count, see older.
   private asked = 0;
@@ -164,7 +164,7 @@ class PreviewState {
   // was to now, why with it, so the head of the preview is not the only
   // place it shows, as the mockup "When X stops" asks. The head keeps
   // saying it until the thread is out.
-  // Publish and Post again count as posting until their answer, which
+  // Publish and Post the rest count as posting until their answer, which
   // may come after the thread stopped.
   private stopped(was: Preview | null, now: Preview) {
     if (was?.brief !== now.brief) return;

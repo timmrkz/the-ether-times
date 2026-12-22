@@ -277,7 +277,7 @@ func (s *EtherTimes) xOn() bool {
 
 // shareAfter posts the threads of the brief b, which Publish just sent,
 // once its email went out or at once with no email, see publish.Share. Only a brief sent now is
-// posted by itself: one scheduled keeps its thread for Post again, by
+// posted by itself: one scheduled keeps its thread for Post the rest, by
 // hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
 func (s *EtherTimes) shareAfter(b istore.Brief) {
 	if !unposted(b) || s.publisher().Shareable(b.ID) != nil {

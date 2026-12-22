@@ -183,8 +183,8 @@ const editorSettings = [
   { key: "publish_kit", value: !location.search.includes("substack"), description: "Publish emails every subscriber through Kit", kind: "switch", group: "publish" },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
-  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, Post again posts it", kind: "switch", group: "publish" },
-  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, Post again casts it", kind: "switch", group: "publish" },
+  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, its headline first and then a post for each story, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
+  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, its headline first in the channel and then a cast for each story, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
   { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
@@ -248,8 +248,8 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   state: "active",
   health,
   says,
-  look: health === "bad" || health === "warn",
-  why: health === "bad" ? "Failed 3 of the last 10 collections: the source answered with an error, 502 Bad Gateway" : health === "warn" ? "Nothing new for 14 days" : health === "new" ? "Not collected yet" : "",
+  look: health === "bad" || health === "warn" || health === "some",
+  why: health === "bad" ? "Failed 3 of the last 10 collections: the source answered with an error, 502 Bad Gateway" : health === "some" ? "1 of 4 places failed. Weekly fees paid by users of Fraxtal: api.growthepie.com answered 403 Forbidden" : health === "warn" ? "Nothing new for 14 days" : health === "new" ? "Not collected yet" : "",
   checked: at630(),
   items,
   in_briefs: inBriefs,
@@ -320,7 +320,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "x.com/example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty", 0, 0, -1),
-      srcSite(srcRow(17, "growthepie", "Data", "good", "OK", 9, 1, -1)),
+      srcSite(srcRow(17, "growthepie", "Data", "some", "1 failed", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
       srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
@@ -341,7 +341,7 @@ const sourcesNow = () => ({
   on_course: 46_000_000,
   read: srcRows.filter((r) => r.state === "active" || r.state === "probation").length,
   healthy: srcRows.filter((r) => (r.state === "active" || r.state === "probation") && r.health === "good").length,
-  failing: srcRows.filter((r) => r.health === "bad").length,
+  failing: srcRows.filter((r) => r.health === "bad" || r.health === "some").length,
   empty: srcRows.filter((r) => r.health === "warn").length,
   look: srcRows.filter((r) => r.look).length,
   suggested: srcRows.filter((r) => r.state === "suggested" || r.costly).length,
@@ -623,11 +623,11 @@ const stubOn = (key: string) => editorSettings.find((e) => e.key === key)?.value
 
 // The brief's thread on X, once it went out: ?xstopped, a thread X
 // stopped at its fourth post, and ?xwaits, one never posted, a brief
-// scheduled. Post again posts one post every 400 ms.
+// scheduled. Post the rest posts one post every 400 ms.
 const stubThread = {
   on: location.search.includes("xstopped") || location.search.includes("xwaits"),
   posted: location.search.includes("xstopped") ? 3 : 0,
-  failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post again." : "",
+  failed: location.search.includes("xstopped") ? "X says: You are not permitted to perform this action. Connect X again in Settings, then press Post the rest." : "",
   posting: false,
 };
 function stubThreads(title: string, lines: string[]) {
@@ -1381,13 +1381,13 @@ const Answers = {
         // there already counts as there, and one refused stays with why.
         const parts = String(args[0]).split(/[\s,;]+/).filter(Boolean);
         if (parts.length < 2 || !parts.every((p) => /^(https?:\/\/)?[^\s/:]+\.[^\s/:]+/i.test(p))) {
-          const row = Answers.ByName("AddSource", args[0]) as { id: number };
+          const row = Answers.ByName("AddSource", args[0], args[1]) as { id: number };
           return { added: 1, ids: [row.id], there: 0, left: "", why: "" };
         }
         const out = { added: 0, ids: [] as number[], there: 0, left: [] as string[], why: [] as string[] };
         for (const p of parts) {
           try {
-            out.ids.push((Answers.ByName("AddSource", p) as { id: number }).id);
+            out.ids.push((Answers.ByName("AddSource", p, args[1]) as { id: number }).id);
             out.added++;
           } catch (e) {
             const why = String((e as Error).message);
@@ -1413,7 +1413,7 @@ const Answers = {
                   ? "Feed"
                   : "";
         if (!kind) throw new Error("this names no source. A search is added as search: and its words");
-        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "New", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
+        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "New", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string, ...(args[1] ? { state: "wire" } : {}) };
         srcRows.push(row);
         return { ...row };
       }
@@ -1588,7 +1588,7 @@ const updNow = () => {
     // A channel gone is the phase gone, whatever else, the way settle in
     // updates.go keeps it.
     phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",
-    // ?canbuild: a Mac with what a build needs, so the arrow offers Build
+    // ?canbuild: a Mac with what a build needs, so the icon offers Build
     // on this Mac. ?buildmode: that mode picked already.
     mode: location.search.includes("buildmode") ? "build" : "",
     canBuild: location.search.includes("canbuild") || location.search.includes("buildmode"),

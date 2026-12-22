@@ -126,7 +126,7 @@ function where(
   // there is is still offered, it is the newest there is, but never as
   // the newest commit: a build of the commit before was once tested as
   // the fix it did not have yet.
-  // Builds made on this Mac, the mode Tim picks on the arrow beside
+  // Builds made on this Mac, the mode Tim picks on the icon beside
   // Check, as he asked on 17 December 2026. GitHub's builds then say
   // nothing here: a commit being built there, or failed there, is not
   // what this Mac waits for.

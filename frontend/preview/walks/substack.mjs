@@ -152,14 +152,18 @@ try {
   await page.locator('.today .tabs [data-tab="brief"]').click();
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 1);
 
-  say("The preview's Publish is one button with no arrow, since nothing offers a test with Kit off");
+  say("The preview's Publish is one button with no icon half, since nothing offers a test with Kit off");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
-  await page.locator(".pane .head > button", { hasText: "Publish" }).waitFor();
-  expect((await page.locator(".pane .head .split").count()) === 0, "Publish still has its arrow with Kit off");
+  await page.locator(".pane .head .split > button", { hasText: "Publish" }).waitFor();
+  const alone = await page.evaluate(() => {
+    const b = document.querySelector(".pane .head .split > button");
+    return { halves: b.parentElement.querySelectorAll("button").length, corners: getComputedStyle(b).borderTopRightRadius === getComputedStyle(b).borderTopLeftRadius };
+  });
+  expect(alone.halves === 1 && alone.corners, `with Kit off Publish is ${JSON.stringify(alone)}`);
 
   say("Publish before the email was copied opens no box, says so in a toast, and marks nothing");
-  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
   await page.locator(".toast", { hasText: "Copy the email first" }).waitFor();
   expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "a box opened before the email was copied");
   expect((await called("MarkSent")) === 0, "Mark sent was asked before the email was copied");
@@ -184,7 +188,7 @@ try {
   expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
   say("Publish asks first, Sent on Substack?, naming the failing check (one story where Settings asks for 8 to 12), and Cancel marks nothing");
-  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
   await page.locator("dialog", { hasText: "Sent on Substack?" }).waitFor();
   expect((await page.locator("dialog .failed li").count()) === 1, "the box does not name the failing check");
   expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Kit off");
@@ -193,7 +197,7 @@ try {
   expect((await called("MarkSent")) === 0, "Cancel marked the brief sent");
 
   say("Mark sent, said yes to in the box, marks the brief sent, read only, and nothing went through Kit");
-  await page.locator(".pane .head > button", { hasText: "Publish" }).click();
+  await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
   await page.locator("dialog button.danger", { hasText: "Mark sent" }).click();
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Kit");
