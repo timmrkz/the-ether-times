@@ -534,6 +534,16 @@
     const on = grip && cards.find((c) => c.at === grip!.card);
     if (on && on.at !== typed && !on.blurb.startsWith(grip!.words, grip!.start)) grip = null;
   });
+  // Whether the hand is still on the sentence washed, which is then not
+  // looked for again, nor drawn again.
+  function onGrip(e: PointerEvent & { currentTarget: HTMLElement }, c: DraftCard): boolean {
+    const card = grip?.card === c.at && e.currentTarget.closest<HTMLElement>(".card");
+    if (!card) return false;
+    const at = card.getBoundingClientRect();
+    const x = e.clientX - at.left - card.clientLeft;
+    const y = e.clientY - at.top - card.clientTop;
+    return grip!.boxes.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+  }
   // Only a hand that moves looks again: the webview may send a move of
   // its own, where the pointer stands, as the words under it change
   // while Tim types.
@@ -543,7 +553,7 @@
     const same = e.clientX === lastX && e.clientY === lastY;
     lastX = e.clientX;
     lastY = e.clientY;
-    if (held || same) return;
+    if (held || same || onGrip(e, c)) return;
     grip = gripAt(e.currentTarget, c, e.clientX, e.clientY);
   }
 
