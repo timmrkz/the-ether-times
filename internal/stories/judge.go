@@ -79,7 +79,7 @@ func sectionEnum() string {
 // 2026, and the asks for them out with them. Subject, 22 December 2026,
 // is the part of the industry the story is news of, see subjectAsk.
 func judgeSchema() string {
-	return `{"type":"object","additionalProperties":false,"required":["chain","subject","section","score"],"properties":{` +
+	return `{"type":"object","additionalProperties":false,"required":["chain","section","score"],"properties":{` +
 		`"chain":{"type":"string","maxLength":` + strconv.Itoa(chainMost) + `},` +
 		`"subject":{"enum":` + subjectEnum() + `},"section":{"enum":` + sectionEnum() + `},"score":{"type":"integer","minimum":1,"maximum":5}}}`
 }
@@ -148,8 +148,7 @@ func ParseJudgement(answer string) (Judgement, error) {
 		Chain   *string `json:"chain"`
 		Section *string `json:"section"`
 		Score   *int    `json:"score"`
-		// An answer without it still reads, as one of no subject, so a
-		// stand-in model needs none.
+		// Most answers have none, see subjectAsk.
 		Subject string `json:"subject"`
 	}
 	if err := decode(answer, &raw); err != nil {
@@ -164,11 +163,8 @@ func ParseJudgement(answer string) (Judgement, error) {
 		return Judgement{}, errors.New("its score is not from 1 to 5")
 	case utf8.RuneCountInString(*raw.Chain) > chainMost:
 		return Judgement{}, errors.New("its chain is longer than the schema allows")
-	case raw.Subject != "" && raw.Subject != subjectNone && subjectName(raw.Subject) == "":
+	case raw.Subject != "" && subjectName(raw.Subject) == "":
 		return Judgement{}, errors.New("its subject is none of the list")
-	}
-	if raw.Subject == subjectNone {
-		raw.Subject = ""
 	}
 	return Judgement{Chain: oneLine(*raw.Chain), Section: *raw.Section, Score: *raw.Score, Subject: raw.Subject}, nil
 }

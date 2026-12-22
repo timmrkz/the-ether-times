@@ -59,12 +59,18 @@ func TestNewsOfTheIndustryKeepsItsShare(t *testing.T) {
 		item("stocks", "https://a.example/1", "Tokenized Stocks Nearly Catch Tokenized Gold", "Most of them trade on BNB Chain."),
 		item("rule", "https://b.example/2", "A rule for on-chain loans passes", "Lenders welcome it."),
 		item("bnb", "https://c.example/3", "BNB Chain leads stock tokens", "BNB Chain grows."),
-		item("fork", "https://d.example/4", "Clients ship the fork", ""))
+		item("fork", "https://d.example/4", "Clients ship the fork", ""),
+		item("hack", "https://e.example/5", "DeFi protocol hacked, $3 million drained from its lending pool", "An attacker drained the contract."))
 	if err := st.UpdateBrief(id, func(b *store.Brief) error { b.Shares = countedOn(); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	answer := func(chain, subject string) string {
-		b, _ := json.Marshal(map[string]any{"chain": chain, "subject": subject, "section": "defi", "score": 4})
+		b, _ := json.Marshal(struct {
+			Chain   string `json:"chain"`
+			Subject string `json:"subject,omitempty"`
+			Section string `json:"section"`
+			Score   int    `json:"score"`
+		}{chain, subject, "defi", 4})
 		return string(b)
 	}
 	m := &model{judge: func(user string) string {
@@ -73,10 +79,12 @@ func TestNewsOfTheIndustryKeepsItsShare(t *testing.T) {
 			return answer("BNB Chain", "tokenized")
 		case strings.Contains(user, "on-chain loans"):
 			return answer("", "lending")
+		case strings.Contains(user, "DeFi protocol hacked"):
+			return answer("", "lending")
 		case strings.Contains(user, "leads stock tokens"):
 			return answer("BNB Chain", "tokenized")
 		}
-		return answer("", "none")
+		return answer("", "")
 	}}
 	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -98,8 +106,10 @@ func TestNewsOfTheIndustryKeepsItsShare(t *testing.T) {
 	if s := stories["bnb"]; !s.Elsewhere || s.Share != nil {
 		t.Errorf("the story a title of which names BNB Chain: elsewhere %v, share %+v", s.Elsewhere, s.Share)
 	}
-	if s := stories["fork"]; s.Elsewhere || s.Share != nil {
-		t.Errorf("the fork: elsewhere %v, share %+v", s.Elsewhere, s.Share)
+	for _, id := range []string{"fork", "hack"} {
+		if s := stories[id]; s.Elsewhere || s.Share != nil {
+			t.Errorf("the %s: elsewhere %v, share %+v", id, s.Elsewhere, s.Share)
+		}
 	}
 }
 
@@ -142,7 +152,6 @@ func TestTheJudgesSubjectIsOneOfTheList(t *testing.T) {
 	t.Parallel()
 	for answer, want := range map[string]string{
 		`{"chain":"","subject":"lending","section":"defi","score":3}`: "lending",
-		`{"chain":"","subject":"none","section":"defi","score":3}`:    "",
 		`{"chain":"","section":"defi","score":3}`:                     "",
 	} {
 		if j, err := ParseJudgement(answer); err != nil || j.Subject != want {

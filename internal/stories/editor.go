@@ -525,7 +525,8 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			out := Elsewhere(j.Chain, j.Subject, s, items)
 			unlisted := out && Unlisted(j.Chain, s, items, wires)
 			var share *store.Share
-			if !out {
+			// A hack is news of what was hacked, whatever part it is of.
+			if !out && !Hack(s, items) {
 				share = shareIn(j.Subject, b.Shares)
 			}
 			fp := Judged(s, set.brief)

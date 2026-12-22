@@ -25,14 +25,9 @@ import (
 // what the judge answers, and Name what the model is told it is.
 type Subject struct{ Key, Name string }
 
-const (
-	// subjectTokenized is the subject no dashboard counts for the app,
-	// whose share research looks for, see ShareQuestion.
-	subjectTokenized = "tokenized"
-	// subjectNone is the judge's answer for a story of one chain, one
-	// project or one incident, which most are.
-	subjectNone = "none"
-)
+// subjectTokenized is the subject no dashboard counts for the app, whose
+// share research looks for, see ShareQuestion.
+const subjectTokenized = "tokenized"
 
 // Subjects are the parts of the industry the judge knows, in the order
 // it is told them. Each but the last has its share from a dashboard,
@@ -62,7 +57,7 @@ func subjectName(key string) string {
 // subjectEnum is the judge's answers for the subject, as its schema has
 // them.
 func subjectEnum() string {
-	keys := []string{`"` + subjectNone + `"`}
+	var keys []string
 	for _, s := range Subjects {
 		keys = append(keys, `"`+s.Key+`"`)
 	}
@@ -105,13 +100,18 @@ func standing(s store.Share) string {
 }
 
 // subjectAsk is what the judge is told of the subjects: what counts as
-// news of one, the list with Ethereum's share of each, and how it weighs
-// the news. Like the rest of the system turn it is the same for every
-// story of a run, so the model reads it once.
+// news of one, and the list with Ethereum's share of each. It leaves the
+// subject out for most stories: made to answer none for them, a smaller
+// Gemma named one for every story of 22, a hack and a proposal of one
+// protocol among them, and each answer was 8 tokens longer. Told that
+// most stories have none, it left it out of the tokenized stocks of 17
+// December 2026 too, so it is told when to name one first. Like the rest
+// of the system turn it is the same for every story of a run, so the
+// model reads it once.
 func subjectAsk(shares []store.Share) string {
 	var b strings.Builder
-	b.WriteString("subject: the part of the industry the story is news of, when it is about all of that part, wherever it runs: its size or growth, a rule or a law for it, or a company or product that brings it to more people. " +
-		subjectNone + " for news of one chain or one protocol, of a hack, a token or a price, and for every other story. " +
+	b.WriteString("subject: only for news of a whole part of the industry, wherever it runs: its size or growth, a law, a rule or a licence for it, or a company or product that brings it to more people. " +
+		"Name the part whenever the news is of one, though the items name no chain. Leave subject out for news of one chain or one protocol, of a hack or of a token's price, and for all else. " +
 		"One of the list below, with how much of it runs on Ethereum")
 	if i := slices.IndexFunc(shares, store.Share.Counted); i >= 0 {
 		b.WriteString(", by the value it holds, as " + shares[i].By + " counts it")

@@ -108,8 +108,9 @@ collection writes it, the stories read it. Kept.
   layer 2s and the next chain hold, who counts it and when. Eight have
   one: DeFi, stablecoins, lending, decentralized exchanges, liquid
   staking, perpetual futures, prediction markets and options.
-- **The judge** answers `subject` beside the chain, and reads the list
-  with the shares in the turn that is the same for every story. News of a
+- **The judge** answers `subject` beside the chain, and leaves it out for
+  every story of one chain or one protocol, which most are. It reads the
+  list with the shares in the turn that is the same for every story. News of a
   part most of which Ethereum and its layer 2s hold counts as Ethereum's
   own. Where another chain holds more it scores one lower.
 - **News of a part of the industry goes out** as another chain's only
@@ -131,10 +132,10 @@ primitive for another question.
 
 ## What follows
 
-- Two calls more a day to DefiLlama, 16 KB compressed. The shares by kind
+- Two calls more a day to DefiLlama, 20 KB compressed. The shares by kind
   of protocol come from the list the reader fetches once a day already.
-- The judge reads about 450 tokens more, once a run, and writes 5 more
-  for each story.
+- The judge reads about 400 tokens more, once a run. It writes 8 more for
+  a story of one of the parts and none for the rest.
 - Another dashboard that counts a subject gives it through
   `Result.Shares`, and nothing above the collection changes. One that
   counts tokenized assets would retire the question to research.
