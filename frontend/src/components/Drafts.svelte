@@ -845,7 +845,6 @@
           use:text={c.headline}
           use:tagged={inHeadline(c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.headline }}
-          use:polished={{ was: was?.headline ?? null, text: c.headline }}
           use:yellow={{ at: alikeIn(i).headline, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
@@ -914,7 +913,6 @@
           class="headline selectable"
           use:unstated={{ numbers: c.unstated, text: c.headline }}
           use:tagged={inHeadline(c.headline)}
-          use:polished={{ was: was?.headline ?? null, text: c.headline }}
           use:yellow={{ at: alikeIn(i).headline, text: c.headline }}>{c.headline}</span
         >
         <span
