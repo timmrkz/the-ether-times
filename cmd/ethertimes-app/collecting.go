@@ -14,6 +14,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
+	xsource "ethertimes/internal/sources/x"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -45,8 +46,19 @@ type Collecting struct {
 	// Units is how many units of work each step of this run had so far,
 	// see store.Units, so the rule shares the run by them.
 	Units istore.Units `json:"units,omitempty"`
+	// Picks says why this run could not read the posts Tim picked
+	// himself, his bookmarks on X, null when it could, see unreadPicks.
+	Picks *UnreadPicks `json:"picks,omitempty"`
 	// Last is how the last collection ended, null before the first.
 	Last *CollectionEnd `json:"last"`
+}
+
+// UnreadPicks is why the posts Tim picked could not be read, in words,
+// and whether the read failed, rather than waits for something only Tim
+// can do.
+type UnreadPicks struct {
+	Why    string `json:"why"`
+	Failed bool   `json:"failed"`
 }
 
 // CollectionEnd is how one collection ended.
@@ -475,6 +487,9 @@ func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (Collect
 		ahead.Add(p.New)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
+		if picks := unreadPicks(c.collector.Kinds[p.Last.Kind], p.Last); picks != nil {
+			c.state.Picks = picks
+		}
 		c.unlockTell()
 	})
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
@@ -490,6 +505,21 @@ func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (Collect
 		Int("follow_late", res.Followed.Late).Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
 	return end, res.Brief
+}
+
+// unreadPicks is why o, one source's reading, did not bring the posts Tim
+// picked, nil when it did or its kind gives none he picked. Any other
+// source that was not read says so in its row on Sources, but a bookmark
+// was put there to be in the brief, and Tim looks for it on Today, where
+// he pressed Collect. His report of 22 December 2026 was of bookmarks
+// that were missing with nothing said there. X never connected is no
+// such reason: nobody expects a bookmark then.
+func unreadPicks(kind collect.Kind, o collect.Outcome) *UnreadPicks {
+	why := cmp.Or(o.Error, o.Skipped)
+	if !kind.Picked || why == "" || why == string(xsource.NotConnected) {
+		return nil
+	}
+	return &UnreadPicks{Why: kind.Title(o.Address) + " were not read. " + why, Failed: o.Error != ""}
 }
 
 // edit is the work after a collection: the stories grouped and judged,

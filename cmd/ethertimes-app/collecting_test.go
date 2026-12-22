@@ -22,6 +22,7 @@ import (
 	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	xsource "ethertimes/internal/sources/x"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -879,4 +880,59 @@ type readFunc func(ctx context.Context, req sources.Request) (sources.Result, er
 
 func (f readFunc) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	return f(ctx, req)
+}
+
+// answer is a source that gives nothing but its error.
+type answer struct{ err error }
+
+func (a answer) Read(context.Context, sources.Request) (sources.Result, error) {
+	return sources.Result{}, a.err
+}
+
+// Bookmarks that could not be read are told while the collection runs,
+// with why, so Today says it where Collect was pressed: a sign-in Tim
+// has to renew, and one X no longer takes. Read, or with X never
+// connected, nothing is told, and neither is a feed that failed, which
+// says so on Sources.
+func TestBookmarksThatWereNotReadAreTold(t *testing.T) {
+	const again = "Press Connect on X account in Settings once more"
+	for name, c := range map[string]struct {
+		err  error
+		want *UnreadPicks
+	}{
+		"to be connected again": {sources.NotAsked(again), &UnreadPicks{Why: "Your bookmarks on X were not read. " + again}},
+		"signed out":            {errors.New("X did not take the sign-in"), &UnreadPicks{Why: "Your bookmarks on X were not read. X did not take the sign-in", Failed: true}},
+		"never connected":       {xsource.NotConnected, nil},
+		"read":                  {nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, heard, mu, idle := collectingWith(t, answer{errors.New("the feed is gone")})
+			kind := collect.Readers(nil)[istore.KindBookmarks]
+			kind.Reader, kind.Paid = answer{c.err}, ""
+			s.collecting.collector.Kinds[istore.KindBookmarks] = kind
+			err := s.store.data.Update(func(d *istore.Data) error {
+				d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindBookmarks, Address: xsource.BookmarksPage, State: istore.Active})
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.Collect()
+			end := <-idle
+			if end.Last.Sources != 2 || end.Last.Failed == 0 {
+				t.Fatalf("the collection ended as %+v, want both sources read and the feed failed", end.Last)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			var got *UnreadPicks
+			for _, st := range *heard {
+				if st.Picks != nil {
+					got = st.Picks
+				}
+			}
+			if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+				t.Errorf("the window was told %+v, want %+v", got, c.want)
+			}
+		})
+	}
 }
