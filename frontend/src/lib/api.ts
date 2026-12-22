@@ -379,7 +379,7 @@ export const api = {
   // taken back by forgetTag.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
-  addTagAs: (link: string, name: string, x: string, farcaster: string) => call<TagRow>("AddTagAs", link, name, x, farcaster),
+  addTagAs: (name: string, x: string, farcaster: string) => call<TagRow>("AddTagAs", name, x, farcaster),
   addTags: (text: string) => call<AddedTags>("AddTags", text),
   editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),

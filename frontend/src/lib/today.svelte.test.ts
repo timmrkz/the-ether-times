@@ -6,6 +6,12 @@ import type { StoryRow, Today } from "./api";
 const merged = vi.hoisted(() => [] as string[][]);
 // The stories the pane read from the Go side, by ID.
 const read = vi.hoisted(() => [] as string[]);
+// Answers the reads so far, each with its story.
+const answers = vi.hoisted(() => [] as (() => void)[]);
+async function answered() {
+  for (const answer of answers.splice(0)) answer();
+  await Promise.resolve();
+}
 // Tells the window that a check landed, as the Go side does. Today hears
 // it only in a window, so there is one before it is made.
 const told = vi.hoisted(() => {
@@ -17,7 +23,7 @@ vi.mock("./api", () => ({
     today: () => new Promise(() => {}),
     story: (id: string) => {
       read.push(id);
-      return new Promise(() => {});
+      return new Promise((done) => answers.push(() => done({ id })));
     },
     merge: (keep: string, gone: string) => {
       merged.push([keep, gone]);
@@ -166,10 +172,9 @@ describe("the place a story closed leaves", () => {
   });
 });
 
-// Issue 472: the checks of the links run as the preview opens, and one
-// that found a link that does not work was never in the story's pane
-// once the preview closed, nor did a story that left the list meanwhile
-// leave the pane.
+// Issue 472: a check that found a link that does not work while the
+// preview was open was not in the story's pane once it closed, and a
+// story that left the list meanwhile was still there.
 describe("the story under the preview", () => {
   beforeEach(() => {
     today.close();
@@ -178,6 +183,7 @@ describe("the story under the preview", () => {
     today.shown = "a";
     today.preview(true);
     read.length = 0;
+    answers.length = 0;
   });
 
   test("checks that land under the preview are read once, as it closes", () => {
@@ -205,11 +211,21 @@ describe("the story under the preview", () => {
     expect(read).toEqual(["a"]);
   });
 
-  test("a story that leaves the list gives its place to the next, and the preview stays", () => {
+  test("a story that leaves the list gives its place to the next, and the preview stays", async () => {
     today.take(brief({ in_brief: [row("b", "brief")] }));
     expect(today.open).toBe("b");
-    expect(today.previewing).toBe(true);
     expect(read).toEqual(["b"]);
+    await answered();
+    expect(today.shown).toBe("b");
+    expect(today.previewing).toBe(true);
+  });
+
+  test("a check that lands while the story clicked is read is not lost", async () => {
+    today.show("b");
+    told.preview();
+    await answered();
+    expect(today.previewing).toBe(false);
+    expect(read).toEqual(["b", "b"]);
   });
 
   test("the last story of its list leaves nothing open under the preview", () => {

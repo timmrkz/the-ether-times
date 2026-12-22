@@ -1396,13 +1396,16 @@ const Answers = {
       // A suggestion as typed over it, added or refused whole, as
       // AddTagAs in tags.go does it.
       case "AddTagAs": {
-        const t = Answers.ByName("AddTag", args[0], "", false) as TagRow;
+        const t: TagRow = { id: ++stubTagID, name: "", x: "", farcaster: "", handle: "", link: "", tagged: null, free: true, from: "", met: "" };
+        stubTags.push(t);
         try {
-          return Answers.ByName("EditTag", t.id, args[1], args[2], args[3]);
+          Answers.ByName("EditTag", t.id, args[0], args[1], args[2]);
         } catch (e) {
           Answers.ByName("ForgetTag", t.id);
           throw e;
         }
+        t.link = t.x ? `https://x.com/${t.x}` : `https://farcaster.xyz/${t.farcaster}`;
+        return t;
       }
       case "EditTag": {
         const t = stubTags.find((t) => t.id === Number(args[0]));

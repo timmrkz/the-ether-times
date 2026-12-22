@@ -105,8 +105,10 @@
 
   // A row's act, shown in the row's place with Undo, then the list read.
   function acted(r: TagRow, what: string, act: Promise<unknown>, undo: () => Promise<void>) {
-    const at = listed.findIndex((x) => keyOf(x) === keyOf(r));
-    gone = [...gone, { row: r, at: Math.max(0, at), tab, what, undo }];
+    // The list the row is of, whichever tab shows by now.
+    const of: TagsTab = r.id ? "tags" : "suggested";
+    const at = (tags.now?.[of] ?? []).findIndex((x) => keyOf(x) === keyOf(r));
+    gone = [...gone, { row: r, at: Math.max(0, at), tab: of, what, undo }];
     act.then(() => tags.load()).catch((e) => {
       gone = gone.filter((g) => keyOf(g.row) !== keyOf(r));
       failed(e);
@@ -159,7 +161,7 @@
     saving = true;
     const { row, name, x, farcaster } = ed;
     try {
-      const tag = await (row.id ? api.editTag(row.id, name, x, farcaster) : api.addTagAs(row.link, name, x, farcaster));
+      const tag = await (row.id ? api.editTag(row.id, name, x, farcaster) : api.addTagAs(name, x, farcaster));
       if (editing === ed) editing = null;
       if (row.id) void tags.load();
       else taken(row, "Added to Tags", Promise.resolve(tag));

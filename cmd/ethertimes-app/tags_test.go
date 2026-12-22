@@ -199,26 +199,25 @@ func TestAPasteOfProfilesSaysWhyNothingWasAdded(t *testing.T) {
 	}
 }
 
-// A suggestion is added as typed over it with its pencil,
-// one line in the log, or not at all: a handle or a name a
-// tag may not have adds nothing. The window added it with the words it
-// was suggested with and dropped what was typed, issue 475.
+// A suggestion is added as typed over it with its pencil, with one line
+// in the log, or not at all: a handle or a name a tag may not have adds
+// nothing. The window added it with the words it was suggested with and
+// dropped what was typed, issue 475.
 func TestASuggestionIsAddedAsTypedOrNotAtAll(t *testing.T) {
 	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
 	if _, err := s.AddTags("https://x.com/lido"); err != nil {
 		t.Fatal(err)
 	}
-	const link = "https://x.com/austingriffith"
 	for name, typed := range map[string][3]string{
 		"no handle X allows": {"Austin", "not a handle", ""},
 		"another tag's":      {"Austin", "lido", ""},
 		"no name":            {" ", "austingriffith", ""},
 	} {
-		if _, err := s.AddTagAs(link, typed[0], typed[1], typed[2]); err == nil {
+		if _, err := s.AddTagAs(typed[0], typed[1], typed[2]); err == nil {
 			t.Errorf("%s was added", name)
 		}
 	}
-	got, err := s.AddTagAs(link, "Austin Griffith", "austingriffith", "austin")
+	got, err := s.AddTagAs("Austin Griffith", "austingriffith", "austin")
 	if err != nil {
 		t.Fatal(err)
 	}

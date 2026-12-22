@@ -119,16 +119,14 @@ func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
 	})
 }
 
-// AddTagAs adds the account of a suggestion's link as a tag with the name
-// and the handles Tim typed over it with its pencil, in one act: a handle
-// EditTag refuses adds nothing.
-func (s *EtherTimes) AddTagAs(link, name, x, farcaster string) (TagRow, error) {
+// AddTagAs adds a suggestion with the name and the handles Tim typed over
+// it with its pencil, in one act: what EditTag refuses adds nothing. Only
+// what was typed counts, so a handle of the suggestion that a tag has on
+// the other network is no reason to refuse the one typed in its place.
+func (s *EtherTimes) AddTagAs(name, x, farcaster string) (TagRow, error) {
 	return s.addOne(func(d *istore.Data) (tagAct, error) {
-		act, err := addTag(d, link, "", false, s.store.data.Now())
-		if err == nil {
-			_, act.after, err = d.EditTag(act.after.ID, name, x, farcaster)
-		}
-		return act, err
+		after, err := d.AddTypedTag(name, x, farcaster, s.store.data.Now())
+		return tagAct{after: after}, err
 	})
 }
 

@@ -269,9 +269,7 @@ class TodayState {
   }
 
   private giveWay() {
-    if (!this.leaving) return;
-    this.leaving = false;
-    this.previewing = false;
+    if (this.leaving) this.preview(false);
   }
 
   // act does an act on a story and shows Today as it is after it. A
