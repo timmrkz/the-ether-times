@@ -264,12 +264,22 @@ type foundInReport struct {
 }
 
 // reportSources is sources.json: the sources and searches as they are,
-// and how the last run of Find sources ended.
+// and how the last run of Find sources ended. The cursor of the user's
+// bookmarks on X is left out: X shows a person's bookmarks to nobody
+// else, and it names them.
 func reportSources(st *istore.Store) []byte {
 	var b []byte
 	st.Read(func(d *istore.Data) {
+		srcs := slices.Clone(d.Sources)
+		for i, src := range srcs {
+			if src.Kind == istore.KindBookmarks {
+				bare := *src
+				bare.Cursor = ""
+				srcs[i] = &bare
+			}
+		}
 		b, _ = json.MarshalIndent(foundInReport{
-			Sources: d.Sources, Searches: d.Searches, Excluded: d.Excluded,
+			Sources: srcs, Searches: d.Searches, Excluded: d.Excluded,
 			Found: d.Found,
 		}, "", "  ")
 	})

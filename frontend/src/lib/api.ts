@@ -131,6 +131,9 @@ export interface KeyState {
   saved: boolean;
   connect: boolean;
   account?: string;
+  // For the sign-in to X: whether it is to be connected once more so the
+  // app may read its bookmarks, with the Client ID it has.
+  again?: boolean;
   // For the sign-in to X: whether one waits for X, and why the last one
   // failed, until the next Connect.
   connecting?: boolean;

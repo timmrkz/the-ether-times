@@ -889,7 +889,7 @@ func TestTheDoneStandOnTopWhateverIsDone(t *testing.T) {
 				case GroupQueued:
 					return app(func() error { return r.autoMove(brief, id, store.ActAutoUnqueue, "") })
 				case GroupLeftOut:
-					return app(func() error { return r.autoTakeIn(brief, id, 0) })
+					return app(func() error { return r.autoTakeIn(brief, id, store.ActAutoTakeIn, nil) })
 				}
 				return nil
 			}},
@@ -936,8 +936,8 @@ func TestWhatTheAppMovesGoesUnderTheDone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	app(func() error { return r.autoTakeIn(brief, "x", 0) })
-	app(func() error { return r.autoTakeIn(brief, "y", 1) })
+	app(func() error { return r.autoTakeIn(brief, "x", store.ActAutoTakeIn, nil) })
+	app(func() error { return r.autoTakeIn(brief, "y", store.ActAutoTakeIn, []string{"x"}) })
 	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"d", "x", "y", "w"}) {
 		t.Errorf("Brief is %v, want the app's picks under d", got)
 	}

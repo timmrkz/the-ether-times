@@ -11,12 +11,14 @@ import (
 
 // Queued is what AutoQueue did: the data story it queued, "" for none,
 // the stories that can wait it queued, the stories it took back to
-// Rejected, and the stories it took into the brief.
+// Rejected, the stories it took into the brief since Tim bookmarked a
+// post of them on X, and the ones it took in by the judge's score.
 type Queued struct {
-	Numbers string
-	Waits   []string
-	Out     []string
-	Brief   []string
+	Numbers    string
+	Waits      []string
+	Out        []string
+	Bookmarked []string
+	Brief      []string
 }
 
 // AutoQueue is what the app does to Queued by itself after a Collect,
@@ -24,7 +26,9 @@ type Queued struct {
 // each story that waited store.FreshDays in Queued, or whose news began
 // that long before, see waited, ActAutoUnqueue, so the queue holds what
 // is still news and makes room for a better story.
-// Then it queues the data story that
+// Then it takes every story with a post Tim bookmarked on X since into
+// the brief, on top, ActBookmark, wherever it stands and whatever the
+// judge made of it, see bookmarked. Then it queues the data story that
 // stands out most, stories.NumbersToQueue, and the stories that can
 // wait the judge scored highest, as many as fill Queued up to its five,
 // stories.WaitsToQueue, each ActAutoQueue. Last it takes the judge's
@@ -75,6 +79,20 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 			delete(app, id)
 		}
 	}
+	if q.Bookmarked, err = r.takeBookmarked(&b); err != nil {
+		return q, err
+	}
+	if len(q.Bookmarked) > 0 {
+		if b, err = r.Store.Brief(brief); err != nil {
+			return q, err
+		}
+		if all, err = r.Store.Decisions().All(); err != nil {
+			return q, err
+		}
+		for _, id := range q.Bookmarked {
+			delete(app, id)
+		}
+	}
 	acted, err := r.actedOn(ids[max(0, at-back+1):at+1], all)
 	if err != nil {
 		return q, err
@@ -104,10 +122,11 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	}
 	least := 0
 	r.Store.Read(func(d *store.Data) { least = d.Int(stories.StoryCountMin) })
-	// The best is taken in first, under the stories done, and each next
-	// under the one before, so Z takes back the app's lowest pick first.
-	for at, id := range stories.ToTakeIn(&b, acted, skip, least) {
-		if err := r.autoTakeIn(brief, id, at); err != nil {
+	// The best is taken in first, under the stories done and what Tim
+	// bookmarked, and each next under the one before, so Z takes back the
+	// app's lowest pick first.
+	for _, id := range stories.ToTakeIn(&b, acted, skip, least) {
+		if err := r.autoTakeIn(brief, id, store.ActAutoTakeIn, slices.Concat(q.Bookmarked, q.Brief)); err != nil {
 			return q, err
 		}
 		q.Brief = append(q.Brief, id)
@@ -115,15 +134,66 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	return q, nil
 }
 
-// autoTakeIn takes the story id of brief into the brief, at place at
-// under the lowest story done, as the app's own act. Called with r.mu held.
-func (r *Review) autoTakeIn(brief, id string, at int) error {
-	act := store.ActAutoTakeIn
+// takeBookmarked takes each story of b with a post Tim bookmarked,
+// store.Item.Bookmarked, into the brief, under the stories done in the
+// order its posts were collected, as he asked on 22 December 2026, and gives the ones it
+// took. The marks of a story go in the same write, one already in the
+// brief too, so a bookmark counts once and a story he takes out stays
+// out. A post in no story yet keeps its mark for the next Collect.
+// Called with r.mu held.
+func (r *Review) takeBookmarked(b *store.Brief) ([]string, error) {
+	marked := map[string]bool{}
+	for _, it := range b.Items {
+		if it.Bookmarked {
+			marked[it.ID] = true
+		}
+	}
+	if len(marked) == 0 {
+		return nil, nil
+	}
+	var in []string
+	for _, s := range b.Stories {
+		if !slices.ContainsFunc(s.Items, func(id string) bool { return marked[id] }) {
+			continue
+		}
+		if stories.InBrief(s) {
+			err := r.Store.UpdateOpen(b.ID, func(b *store.Brief) error {
+				unmark(b, s.Items)
+				return nil
+			})
+			if err != nil {
+				return in, err
+			}
+			continue
+		}
+		if err := r.autoTakeIn(b.ID, s.ID, store.ActBookmark, in); err != nil {
+			return in, err
+		}
+		in = append(in, s.ID)
+	}
+	return in, nil
+}
+
+// unmark takes the marks of Tim's bookmarks off the items of b in ids.
+func unmark(b *store.Brief, ids []string) {
+	for i := range b.Items {
+		if slices.Contains(ids, b.Items[i].ID) {
+			b.Items[i].Bookmarked = false
+		}
+	}
+}
+
+// autoTakeIn takes the story id of brief into the brief as the app's own
+// act, under the lowest story done, and one not done under those of over
+// too, which were taken in before it. Called with r.mu held.
+func (r *Review) autoTakeIn(brief, id, act string, over []string) error {
 	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := stand(b, s)
 		s.State = store.StateBrief
-		at = min(stories.Under(b, b.Order, stories.Done)+at, len(b.Order))
-		b.Order = slices.Insert(b.Order, at, id)
+		unmark(b, s.Items)
+		b.Order = slices.Insert(b.Order, stories.Under(b, b.Order, func(o store.Story) bool {
+			return o.Done || !s.Done && slices.Contains(over, o.ID)
+		}), id)
 		return before, stand(b, s), nil
 	})
 }

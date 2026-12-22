@@ -508,7 +508,7 @@ func forgetsUndone(act string) bool { return !appAct(act) }
 
 // appAct says the act is the app's own, not Tim's.
 func appAct(act string) bool {
-	return act == store.ActAutoQueue || act == store.ActAutoUnqueue || act == store.ActAutoTakeIn
+	return act == store.ActAutoQueue || act == store.ActAutoUnqueue || act == store.ActAutoTakeIn || act == store.ActBookmark
 }
 
 // Accept marks the story done and leaves it in its list, Brief, Queued
@@ -1152,7 +1152,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActPolish, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActWork:
+		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue, store.ActAutoTakeIn, store.ActBookmark, store.ActWork:
 		return true
 	}
 	return false

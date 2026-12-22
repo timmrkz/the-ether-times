@@ -19,6 +19,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/publish/x"
+	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 )
 
@@ -165,6 +166,63 @@ func TestConnectXKeepsTheSignInAndNamesTheAccount(t *testing.T) {
 	}
 }
 
+// An account connected before the app read bookmarks still posts, and
+// its bookmarks are not read: Settings asks for Connect once more, which
+// needs no Client ID, and the bookmarks are then read with the app's one
+// session. With no account the source says to connect one.
+func TestAnAccountConnectedBeforeBookmarksIsConnectedOnceMore(t *testing.T) {
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	srv := xServer(t, nil)
+	s := &EtherTimes{store: memoryStore(), tell: &heardKeys{}}
+	s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL}
+	var not sources.NotAsked
+	if _, err := s.xOwner(context.Background()); !errors.As(err, &not) || !strings.HasPrefix(string(not), "Connect X in Settings") {
+		t.Fatalf("with no account the bookmarks gave %v", err)
+	}
+	old := x.Saved{ClientID: "client-id", Access: "old", Refresh: "refresh-0", Account: "ethertimes"}
+	if err := s.store.keys.Keep(keys.XPosting, old.Text()); err != nil {
+		t.Fatal(err)
+	}
+	if row := xRow(s); !row.Again || row.Account != "ethertimes" {
+		t.Errorf("Settings shows %+v, want it to ask for Connect again", row)
+	}
+	if _, err := s.xOwner(context.Background()); !errors.As(err, &not) || !strings.Contains(string(not), "once more") {
+		t.Errorf("with the old sign-in the bookmarks gave %v", err)
+	}
+	if n := s.networks(); len(n) != 1 {
+		t.Errorf("the old sign-in posts on %v, want X still", n)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.xSign.listen = func() (net.Listener, error) { return ln, nil }
+	s.xSign.open = func(page string) error {
+		u, _ := url.Parse(page)
+		if q := u.Query(); q.Get("client_id") != "client-id" || !strings.Contains(q.Get("scope"), "bookmark.read") {
+			t.Errorf("X was asked with %s", page)
+		}
+		go func() {
+			resp, err := http.Get("http://" + ln.Addr().String() + "/x?state=" + url.QueryEscape(u.Query().Get("state")) + "&code=the-code")
+			if err == nil {
+				resp.Body.Close()
+			}
+		}()
+		return nil
+	}
+	if err := s.ConnectX(""); err != nil {
+		t.Fatal(err)
+	}
+	if row := xRow(s); !row.Saved || row.Again {
+		t.Errorf("after Connect Settings shows %+v", row)
+	}
+	if owner, err := s.xOwner(context.Background()); err != nil || owner.User != "42" || owner.Token != "access-1" {
+		t.Errorf("the bookmarks are read as %+v, %v", owner, err)
+	}
+}
+
 // Connecting pressed again calls the sign-in off: that is no failure,
 // so the row goes back to Not connected with nothing in red. A sign-in
 // that failed says why on the row until the next Connect.
@@ -227,7 +285,7 @@ func TestTheBriefPostsOnXOnlyOnceConnected(t *testing.T) {
 		t.Fatalf("connected, the brief is posted on %v", n)
 	}
 	// The kept token ran out: the post's call refreshes it first.
-	account, err := s.xPosting().Me(context.Background())
+	account, _, err := s.xPosting().Me(context.Background())
 	kept, _ := s.xSaved()
 	if err != nil || account != "ethertimes" || kept.Refresh != "refresh-1" || kept.Access != "access-1" {
 		t.Errorf("the call gave %q, %v, and the key file keeps %+v", account, err, kept)
@@ -567,4 +625,25 @@ func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
 	if p, err := s.Preview(); err != nil || p.Places.X {
 		t.Errorf("switched off, the preview names X %v (%v)", p.Places.X, err)
 	}
+}
+
+// A report names no bookmark of the user's, which X shows to nobody
+// else, and leaves the app's own cursor as it is.
+func TestAReportNamesNoBookmark(t *testing.T) {
+	st := memoryStore().data
+	if err := st.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: 1, Kind: istore.KindBookmarks, Address: "https://x.com/i/bookmarks", Cursor: `{"user":"42","known":["2003000000000000004"]}`},
+			&istore.Source{ID: 2, Kind: istore.KindX, Address: "https://x.com/a", Cursor: "since-7"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(reportSources(st)); strings.Contains(got, "2003000000000000004") || !strings.Contains(got, "i/bookmarks") || !strings.Contains(got, "since-7") {
+		t.Errorf("sources.json is %s", got)
+	}
+	st.Read(func(d *istore.Data) {
+		if d.Sources[0].Cursor == "" {
+			t.Error("making a report took the app's own cursor away")
+		}
+	})
 }

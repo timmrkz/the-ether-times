@@ -60,7 +60,8 @@
 //   - Its items: the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
 //     forget.go, and internal/review, as the user fixes the link of a
-//     story's main source, see Item.Fixed.
+//     story's main source, see Item.Fixed, and as the story of a post
+//     the user bookmarked is taken in, see Item.Bookmarked.
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.

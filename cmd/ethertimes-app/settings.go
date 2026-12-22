@@ -210,6 +210,10 @@ type KeyState struct {
 	// Account is the account a sign-in posts as, for a key made by
 	// connecting.
 	Account string `json:"account,omitempty"`
+	// Again says the sign-in is from before the app read the account's
+	// bookmarks, so Connect is to be pressed once more, with no Client
+	// ID to paste.
+	Again bool `json:"again,omitempty"`
 	// Connecting is true while a sign-in waits for X, and Failed says
 	// why the last one failed, for a key made by connecting.
 	Connecting bool   `json:"connecting,omitempty"`
@@ -224,7 +228,8 @@ func (s *EtherTimes) Keys() []KeyState {
 		if a.Kind == keys.XPosting {
 			k.Connecting, k.Failed = s.xSign.waiting()
 			if k.Saved {
-				k.Account = s.xAccount()
+				saved, err := s.xSaved()
+				k.Account, k.Again = saved.Account, err == nil && !saved.ReadsBookmarks()
 			}
 		}
 		out = append(out, k)

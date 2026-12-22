@@ -150,18 +150,21 @@ const keyList = [
   { kind: "farcaster-signer", title: "Farcaster signer", where: "dev.neynar.com, your app, Agents and bots, the signer UUID of the account the brief is cast from" },
   {
     kind: "x-posting",
-    title: "X posting",
+    title: "X account",
     where: "console.x.com, your app's OAuth 2.0 Client ID under keys and tokens, with Read and write and the callback http://127.0.0.1:47817/x",
     connect: true,
   },
 ];
 const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
+// With xagain the sign-in to X is one from before the app read bookmarks.
+let xAgain = location.search.includes("xagain");
 const keysNow = () =>
   keyList.map((k) => ({
     connect: false,
     ...k,
     saved: keysSaved.has(k.kind),
     account: k.kind === "x-posting" && keysSaved.has(k.kind) ? "ethertimes" : undefined,
+    again: k.kind === "x-posting" && keysSaved.has(k.kind) && xAgain,
     connecting: k.kind === "x-posting" && connectingX !== null,
   }));
 // The sign-in to X under way, which X answers after a few seconds, as a
@@ -910,7 +913,7 @@ const Answers = {
         tellKeys();
         return keysNow();
       case "ConnectX": {
-        if (!/^[A-Za-z0-9._~+/=-]+$/.test(String(args[0]).trim())) {
+        if (!xAgain && !/^[A-Za-z0-9._~+/=-]+$/.test(String(args[0]).trim())) {
           throw new Error("that does not look like a Client ID. Copy the OAuth 2.0 Client ID from console.x.com, under your app's keys and tokens");
         }
         if (connectingX) throw new Error("X is being connected already");
@@ -918,6 +921,7 @@ const Answers = {
           const timer = setTimeout(() => {
             connectingX = null;
             keysSaved.add("x-posting");
+            xAgain = false;
             tellKeys();
             done(null);
           }, 3000);

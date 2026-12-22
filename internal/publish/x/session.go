@@ -1,6 +1,7 @@
 package x
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,27 +11,40 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
 // Saved is the sign-in to X as the app keeps it, in the key file of
 // keys.XPosting: the app's Client ID, the pair of tokens and when the
-// access token runs out, and the account it posts as.
+// access token runs out, the account it posts as with its user ID, and
+// what X lets it do. The last two are empty for a sign-in from before 22
+// December 2026.
 type Saved struct {
 	ClientID string    `json:"client_id"`
 	Access   string    `json:"access"`
 	Refresh  string    `json:"refresh"`
 	Expires  time.Time `json:"expires"`
 	Account  string    `json:"account"`
+	User     string    `json:"user,omitempty"`
+	Scope    string    `json:"scope,omitempty"`
+}
+
+// ReadsBookmarks says whether the sign-in may read the account's
+// bookmarks. One from before the app asked for it may not until X is
+// connected again.
+func (s Saved) ReadsBookmarks() bool {
+	return s.User != "" && slices.Contains(strings.Fields(s.Scope), bookmarkRead)
 }
 
 // ReadSaved is a kept sign-in, read from what the key file holds.
 func ReadSaved(raw string) (Saved, error) {
 	var s Saved
 	if err := json.Unmarshal([]byte(raw), &s); err != nil || !tokenLike.MatchString(s.ClientID) || !tokenLike.MatchString(s.Refresh) ||
-		!handle.MatchString(s.Account) || (s.Access != "" && !tokenLike.MatchString(s.Access)) {
+		!handle.MatchString(s.Account) || (s.User != "" && !userID.MatchString(s.User)) || (s.Access != "" && !tokenLike.MatchString(s.Access)) {
 		return Saved{}, ErrSignedOut
 	}
 	return s, nil
@@ -66,7 +80,10 @@ func (s *Session) Token(ctx context.Context) (string, error) {
 	if s.X.now().Add(time.Minute).Before(saved.Expires) && saved.Access != "" {
 		return saved.Access, nil
 	}
-	t, err := s.X.Refresh(ctx, saved.ClientID, saved.Refresh)
+	// A Collect stopped by hand ends its calls. This one runs to its end,
+	// within the client's own time: X takes the old token as it answers,
+	// so an answer cut off would sign the account out.
+	t, err := s.X.Refresh(context.WithoutCancel(ctx), saved.ClientID, saved.Refresh)
 	if err != nil {
 		return "", err
 	}
@@ -87,20 +104,24 @@ func (x *X) now() time.Time {
 // handle is an account's name on X, as X allows it.
 var handle = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
 
-// Me is the name of the account the token is for.
-func (x *X) Me(ctx context.Context) (string, error) {
+// userID is an account's number on X.
+var userID = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+// Me is the name of the account the token is for, and its user ID.
+func (x *X) Me(ctx context.Context) (name, user string, err error) {
 	var me struct {
 		Data *struct {
+			ID       string `json:"id"`
 			Username string `json:"username"`
 		} `json:"data"`
 	}
 	if err := x.call(ctx, http.MethodGet, "/2/users/me", nil, nil, &me); err != nil {
-		return "", err
+		return "", "", err
 	}
-	if me.Data == nil || !handle.MatchString(me.Data.Username) {
-		return "", errors.New("X did not say which account signed in")
+	if me.Data == nil || !handle.MatchString(me.Data.Username) || !userID.MatchString(me.Data.ID) {
+		return "", "", errors.New("X did not say which account signed in")
 	}
-	return me.Data.Username, nil
+	return me.Data.Username, me.Data.ID, nil
 }
 
 // Connect signs in to X for s: it opens X's page with open, waits on ln
@@ -139,11 +160,12 @@ func (x *X) Connect(ctx context.Context, s SignIn, ln net.Listener, open func(st
 	}
 	signed := *x
 	signed.Token = func(context.Context) (string, error) { return t.Access, nil }
-	account, err := signed.Me(ctx)
+	account, user, err := signed.Me(ctx)
 	if err != nil {
 		return Saved{}, err
 	}
-	return Saved{ClientID: s.ClientID, Access: t.Access, Refresh: t.Refresh, Expires: t.Expires, Account: account}, nil
+	// X leaves the scopes out when it lets the app do all it asked.
+	return Saved{ClientID: s.ClientID, Access: t.Access, Refresh: t.Refresh, Expires: t.Expires, Account: account, User: user, Scope: cmp.Or(t.Scope, Scopes)}, nil
 }
 
 // answer is what X sent the user back with: a code, or why there is none.

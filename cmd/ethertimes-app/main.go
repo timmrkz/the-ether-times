@@ -111,6 +111,7 @@ func main() {
 	// The kinds of source, and the collection that reads them with the
 	// keys of the app, made once, see collecting.go.
 	svc.kinds = collect.Readers(sources.Client())
+	svc.kinds.SignedIn(sources.Client(), svc.xOwner, svc.xAuthors)
 	svc.browsers = &browserFiles{fs: afero.NewOsFs(), support: browser.Support()}
 	// The months of the paid APIs are held once for the app, so a
 	// collection and Find sources running at once never both spend the

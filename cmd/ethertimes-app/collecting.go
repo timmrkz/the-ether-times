@@ -3,8 +3,10 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -555,12 +557,21 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 // carried through istore.Carried briefs, so the app looks that far back
 // for an act on it before it queues one. A story the app takes into the
 // brief is researched and drafted as one Tim takes in is, behind his own
-// work, see takenIn.
+// work, see takenIn, but for a bookmarked one that has its drafts.
 func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
 	q, err := s.review.AutoQueue(brief, istore.Carried)
-	if len(q.Brief) > 0 {
-		s.takenIn(brief, q.Brief, true)
+	in := slices.Concat(q.Bookmarked, q.Brief)
+	if len(in) == 0 {
+		return q, err
 	}
+	b, readErr := s.store.data.Brief(brief)
+	if readErr != nil {
+		return q, errors.Join(err, readErr)
+	}
+	drafted := func(id string) bool {
+		return !slices.ContainsFunc(b.Stories, func(st istore.Story) bool { return st.ID == id && stories.ToDraft(st) })
+	}
+	s.takenIn(brief, slices.DeleteFunc(in, drafted), true)
 	return q, err
 }
 
@@ -590,10 +601,13 @@ func (c *collecting) autoQueue(brief string) {
 	for _, w := range q.Waits {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", w).Msg("a story that can wait was queued by itself")
 	}
+	for _, in := range q.Bookmarked {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story with a post bookmarked on X was taken into the brief")
+	}
 	for _, in := range q.Brief {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", in).Msg("a story was taken into the brief by itself")
 	}
-	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 || len(q.Brief) > 0 {
+	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 || len(q.Bookmarked) > 0 || len(q.Brief) > 0 {
 		if c.changed != nil {
 			c.changed()
 		}

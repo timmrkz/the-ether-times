@@ -438,9 +438,14 @@ func ParseUser(doc []byte) (id, name string, err error) {
 // Posts is one page of X's answer of an account's posts: the posts,
 // oldest first, the IDs of the newest and the oldest X returned, the
 // token of the next page when there are more, and how many posts X
-// returned, which is what it charges for, given with an error too.
+// returned, which is what it charges for, given with an error too. IDs
+// is the ID of every post it returned, in X's order, one with nothing to
+// read too, and By who wrote each item and what it answers, by the
+// item's ID, for posts of any account.
 type Posts struct {
 	Items          []store.Item
+	IDs            []string
+	By             map[string]byline
 	Newest, Oldest string
 	Next           string
 	Returned       int
@@ -451,7 +456,47 @@ var pageToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
 
 // ParsePosts reads X's answer of an account's posts, of the account
 // name, at most most of them.
-func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
+func ParsePosts(doc []byte, name string, most int) (Posts, error) {
+	if !handle.MatchString(name) {
+		return Posts{Returned: returned(doc)}, fmt.Errorf("%q is not an X account", name)
+	}
+	return parsePosts(doc, name, most)
+}
+
+// returned is how many posts X returned in doc, also in an answer this
+// build cannot read whole, since X charges for every one, issue 218.
+func returned(doc []byte) int {
+	var raw struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(doc, &raw) != nil {
+		return 0
+	}
+	return len(raw.Data)
+}
+
+// byline is a post's number, its author's user ID, and what it answers.
+type byline struct {
+	post, author, replyTo string
+	refs                  []ref
+}
+
+// sign gives it its author, when authors has the account.
+func (l byline) sign(it *store.Item, authors map[string]Author) {
+	by, ok := authors[l.author]
+	if !ok {
+		return
+	}
+	it.Author, it.Name = "@"+by.Handle, by.Name
+	it.URL = "https://x.com/" + by.Handle + "/status/" + l.post
+	it.Continues = continues(by.Handle, l.author, l.replyTo, l.refs)
+}
+
+// parsePosts is ParsePosts for posts of the account name, or with no
+// name for posts of any account, see Bookmarks. Such a post names no
+// author and is linked under x.com/i/status, which X opens under its
+// account, until its byline signs it.
+func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 	var p struct {
 		Data []struct {
 			ID        string    `json:"id"`
@@ -478,21 +523,10 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 			NextToken string `json:"next_token"`
 		} `json:"meta"`
 	}
-	// X charges for every post it returned, also for an answer this
-	// build cannot read whole, so those are counted first, issue 218.
-	var raw struct {
-		Data []json.RawMessage `json:"data"`
-	}
-	if json.Unmarshal(doc, &raw) == nil {
-		page.Returned = len(raw.Data)
-	}
 	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
-		return Posts{Returned: page.Returned}, ErrNotX
+		return Posts{Returned: returned(doc)}, ErrNotX
 	}
-	if !handle.MatchString(name) {
-		return Posts{}, fmt.Errorf("%q is not an X account", name)
-	}
-	page.Returned = len(p.Data)
+	page.Returned, page.By = len(p.Data), map[string]byline{}
 	if number.MatchString(p.Meta.NewestID) && number.MatchString(p.Meta.OldestID) {
 		page.Newest, page.Oldest = p.Meta.NewestID, p.Meta.OldestID
 	}
@@ -507,6 +541,7 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 		if !number.MatchString(d.ID) {
 			continue
 		}
+		page.IDs = append(page.IDs, d.ID)
 		text := d.Text
 		if d.NoteTweet != nil && strings.TrimSpace(d.NoteTweet.Text) != "" {
 			text = d.NoteTweet.Text
@@ -534,17 +569,21 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 				}
 			}
 		}
-		items = append(items, store.Item{
-			ID:        sources.ItemID("x", d.ID),
-			Author:    "@" + name,
-			At:        d.CreatedAt.UTC(),
-			URL:       "https://x.com/" + name + "/status/" + d.ID,
-			Text:      text,
-			Links:     links,
-			Linked:    linked,
-			Kind:      "post",
-			Continues: continues(name, d.AuthorID, d.ReplyTo, d.Refs),
-		})
+		it := store.Item{
+			ID:     sources.ItemID("x", d.ID),
+			At:     d.CreatedAt.UTC(),
+			URL:    "https://x.com/i/status/" + d.ID,
+			Text:   text,
+			Links:  links,
+			Linked: linked,
+			Kind:   "post",
+		}
+		by := byline{post: d.ID, author: d.AuthorID, replyTo: d.ReplyTo, refs: d.Refs}
+		page.By[it.ID] = by
+		if name != "" {
+			by.sign(&it, map[string]Author{d.AuthorID: {Handle: name}})
+		}
+		items = append(items, it)
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	page.Items = items

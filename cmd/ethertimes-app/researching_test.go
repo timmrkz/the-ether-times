@@ -1710,6 +1710,56 @@ func TestTheAppsPickIsResearchedBehindTimsOwn(t *testing.T) {
 	}
 }
 
+// A story taken in since Tim bookmarked a post of it on X is researched
+// and drafted by itself, and one that has its drafts keeps them as they
+// are.
+func TestABookmarkedStoryIsResearchedAndDrafted(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	bare, drafted := now.LeftOut[0].ID, now.LeftOut[1].ID
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == drafted {
+				b.Stories[i].Drafts = []istore.Draft{{Headline: "Kept", Blurb: "As it was."}}
+			}
+		}
+		for i := range b.Items {
+			b.Items[i].Bookmarked = true
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.StoryCountMin, json.RawMessage("0"), time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := s.afterCollect(now.Brief)
+	if err != nil || !slices.Contains(q.Bookmarked, bare) || !slices.Contains(q.Bookmarked, drafted) {
+		t.Fatalf("the app took in %+v, %v, want both bookmarked stories", q, err)
+	}
+	s.researchRuns.Wait()
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range b.Stories {
+		switch st.ID {
+		case bare:
+			if len(st.Drafts) == 0 {
+				t.Error("the bookmarked story has no drafts")
+			}
+		case drafted:
+			if len(st.Drafts) != 1 || st.Research != nil {
+				t.Errorf("the story with its drafts has %d now", len(st.Drafts))
+			}
+		}
+	}
+}
+
 // Rejecting a story the app took in by itself after a Collect ends the
 // research and drafting the app started on it, at once and quietly,
 // running or waiting its turn, as Tim asked on the brief of 20
