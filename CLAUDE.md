@@ -755,7 +755,7 @@ messages, pull request text, code comments and chat replies.
   2026. The polish takes the place of the card's words, washed where it
   changed them until the card is changed or the story left, and every
   other card stays, as the user asked the same day. The headline stays
-  word for word, as they asked on 22 December 2026. It shows Polish first with the user's own wording picked, and R
+  word for word, as they asked on 22 December 2026. The button shows Polish first with the user's own wording picked, and R
   presses what it shows, as the user chose on 20 December 2026. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back. The
   press itself is an act too, so the next Undo takes back the story's
