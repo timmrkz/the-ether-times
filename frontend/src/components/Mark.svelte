@@ -52,8 +52,8 @@
   //              run only inside what is filled, as they run inside the
   //              rule's done part, -1 while not known
   //   before     a small dot in the middle of a mark at rest: research
-  //              ran on the story, and what it found is in use. In ink,
-  //              so it reads on the disc
+  //              ran on the story, and what it found is in use, as dark
+  //              as the tick of a story done
   let {
     done,
     busy,
@@ -288,7 +288,7 @@
   }
 
   .dot {
-    fill: var(--text);
+    fill: var(--on-disc);
   }
 
   /* How far the turn came: what is not done yet faint, what is done the
