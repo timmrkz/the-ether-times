@@ -22,6 +22,7 @@ import (
 	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	xsource "ethertimes/internal/sources/x"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -697,6 +698,7 @@ func TestQueueingTellsTodayWhatMoved(t *testing.T) {
 	}{
 		{"a data story", review.Queued{Numbers: "pancake"}, 1},
 		{"a story that can wait", review.Queued{Waits: []string{"roadmap"}}, 1},
+		{"a hack the brief had no room for", review.Queued{Hacks: []string{"panoptic"}}, 1},
 		{"one back to Rejected", review.Queued{Out: []string{"plan"}}, 1},
 		{"nothing", review.Queued{}, 0},
 	} {
@@ -879,4 +881,110 @@ type readFunc func(ctx context.Context, req sources.Request) (sources.Result, er
 
 func (f readFunc) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	return f(ctx, req)
+}
+
+// answer is a source that gives nothing but its error.
+type answer struct{ err error }
+
+func (a answer) Read(context.Context, sources.Request) (sources.Result, error) {
+	return sources.Result{}, a.err
+}
+
+// Bookmarks that could not be read are told while the collection runs,
+// with why, and whether the read failed or waits for Tim, so Today says
+// it where Collect was pressed. Which reason is told is the table of
+// kinds' to say, see TestOnlyPicksThatWereNotReadAreTold in
+// internal/collect.
+func TestBookmarksThatWereNotReadAreTold(t *testing.T) {
+	const again = "Press Connect on X account in Settings once more"
+	for name, c := range map[string]struct {
+		err  error
+		want *UnreadPicks
+	}{
+		"to be connected again": {sources.NotAsked(again), &UnreadPicks{Why: "Your bookmarks on X were not read. " + again}},
+		"signed out":            {errors.New("X did not take the sign-in"), &UnreadPicks{Why: "Your bookmarks on X were not read. X did not take the sign-in", Failed: true}},
+		"read":                  {nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, heard, mu, idle := collectingWith(t, answer{errors.New("the feed is gone")})
+			kind := collect.Readers(nil)[istore.KindBookmarks]
+			kind.Reader, kind.Paid = answer{c.err}, ""
+			s.collecting.collector.Kinds[istore.KindBookmarks] = kind
+			err := s.store.data.Update(func(d *istore.Data) error {
+				d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindBookmarks, Address: xsource.BookmarksPage, State: istore.Active})
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.Collect()
+			end := <-idle
+			if end.Last.Sources != 2 || end.Last.Failed == 0 {
+				t.Fatalf("the collection ended as %+v, want both sources read and the feed failed", end.Last)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			var got *UnreadPicks
+			for _, st := range *heard {
+				if st.Picks != nil {
+					got = st.Picks
+				}
+			}
+			if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+				t.Errorf("the window was told %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// bookmarkedPost is the two posts, the rollup's one Tim bookmarked.
+type bookmarkedPost struct{ twoPosts }
+
+func (p bookmarkedPost) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	res, err := p.twoPosts.Read(ctx, req)
+	res.Items[1].Bookmarked = true
+	return res, err
+}
+
+// A story with a post Tim bookmarked on X is in the brief before the
+// judge is asked anything, and Today is told it, since the bookmark is
+// his pick and needs no judgement: on his Mac it came a minute and three
+// quarters after the sources were read, his words of 22 December 2026.
+// Stopped while it judges, the Collect leaves it there.
+func TestABookmarkedStoryIsInTheBriefBeforeTheJudgeStarts(t *testing.T) {
+	s, idle, told := todayWith(t)
+	s.collecting.collector.Kinds[istore.KindFeed] = collect.Kind{Reader: bookmarkedPost{}}
+	s.collecting.picks = s.bookmarked
+	var once sync.Once
+	var before []review.Today
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"score"`) {
+			once.Do(func() {
+				before = told()
+				s.StopCollecting()
+			})
+			return "", context.Canceled
+		}
+		return standInModel(ctx, a)
+	}
+	s.Collect()
+	if end := ended(t, s, idle); end.Last == nil || !end.Last.Stopped {
+		t.Fatalf("ended %+v, want stopped while it judged", end.Last)
+	}
+	// By its post, since its drafts, written beside, give it a headline.
+	b, err := s.store.data.Brief(mustToday(t, s).Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return slices.Contains(st.Items, "feed:2") })
+	if i < 0 {
+		t.Fatalf("the bookmarked post is in no story of %+v", b.Stories)
+	}
+	rollup := func(td review.Today) bool { return len(td.InBrief) == 1 && td.InBrief[0].ID == b.Stories[i].ID }
+	if len(before) == 0 || !rollup(before[len(before)-1]) {
+		t.Errorf("as the judge started Today was told %+v, want the bookmarked story in the brief", before)
+	}
+	if now := mustToday(t, s); !rollup(now) {
+		t.Errorf("the stopped Collect left %+v in the brief", now.InBrief)
+	}
 }

@@ -3,7 +3,7 @@
 // see pressed, and the next event says how it really stands.
 
 import { api, errorText, onCollecting, type Collecting } from "./api";
-import { collectView, ended, forward, pressed } from "./collecting";
+import { collectView, ended, forward, pressed, unread } from "./collecting";
 import { toasts } from "./toast.svelte";
 
 class CollectingState {
@@ -26,7 +26,9 @@ class CollectingState {
 
   told(c: Collecting) {
     const words = ended(this.now, c);
+    const picks = unread(this.now, c);
     this.now = c;
+    if (picks) toasts.say("collect", picks.why, { report: picks.failed });
     if (words) toasts.say("collect", words, { report: true });
   }
 

@@ -97,12 +97,13 @@ type Run struct {
 	Now  func() time.Time
 	Told func(Turn)
 	// Numbers is what the dashboard's own API says behind a finding,
-	// data.Breakdown in the app: which apps of a chain took its fees and
+	// data.Breakdown in the app: which apps moved a chain's number,
+	// which other chains moved with it and which apps took its fees and
 	// trades, what a protocol is, or the hours of a spike of the base
 	// fee beside ETH's price, the DEXs' trading and what burned the
-	// most. A data story reads it as its first
-	// page, see state.numbers. nil, or false, reads none.
-	Numbers func(ctx context.Context, finding store.Item) (store.Linked, bool)
+	// most. A data story reads them as its first pages, see
+	// state.numbers. nil, or no page, reads none.
+	Numbers func(ctx context.Context, finding store.Item) []store.Linked
 }
 
 // Turn is what one turn did, for the log: counts, never text. Archive

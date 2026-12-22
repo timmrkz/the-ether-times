@@ -1155,11 +1155,13 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	items := []store.Item{{ID: "f", Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: told, At: day, Text: "Weekly transactions on Fraxtal: 1.2 million, +61 %."}}
 	s := store.Story{ID: "d", Items: []string{"f"}, Headline: told}
 	const apps = "Fees paid on Fraxtal in the last 7 days: $6,550. The apps with the most: 1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %."
+	const others = "Of the 24 other chains it follows, 5 went up by 10 % or more over the same days."
 	breakdown := "https://defillama.com/chain/Fraxtal"
 	var asked []string
-	numbers := func(_ context.Context, it store.Item) (store.Linked, bool) {
+	numbers := func(_ context.Context, it store.Item) []store.Linked {
 		asked = append(asked, it.ID)
-		return store.Linked{URL: breakdown, Title: "The apps behind Fraxtal's fees and trades on DefiLlama", Text: apps}, true
+		return []store.Linked{{URL: breakdown, Title: "The apps behind Fraxtal's fees and trades on DefiLlama", Text: apps},
+			{URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "The other chains beside Fraxtal on growthepie", Text: others}}
 	}
 	var noted []string
 	m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
@@ -1179,8 +1181,10 @@ func TestADataStoryReadsWhatMovedItsFindingFirst(t *testing.T) {
 	if len(asked) != 1 || asked[0] != "f" || read[breakdown] {
 		t.Errorf("the breakdown was asked for %v and read from the web %v, want asked once for the finding and never read", asked, read[breakdown])
 	}
-	if !slices.ContainsFunc(noted, func(u string) bool { return strings.Contains(u, apps) }) {
-		t.Errorf("no page noted says what moved the finding: %q", noted)
+	for _, page := range []string{apps, others} {
+		if !slices.ContainsFunc(noted, func(u string) bool { return strings.Contains(u, page) }) {
+			t.Errorf("no page noted says %q of the finding: %q", page, noted)
+		}
 	}
 	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == breakdown }) {
 		t.Errorf("the trail holds no breakdown: %+v", res.Trail)
@@ -1378,8 +1382,8 @@ func TestAProtocolsBreakdownJoinsItsFindingsPage(t *testing.T) {
 	items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-volume/bopamm", URL: link, Title: "bopAMM up 40 % in a week", At: day, Text: "bopAMM traded $1.2 million in a week, +40 %."}}
 	s := store.Story{ID: "d", Items: []string{"f"}, Headline: "bopAMM up 40 % in a week"}
 	st := newState(&store.Research{}, s, items, nil)
-	st.numbers(context.Background(), func(context.Context, store.Item) (store.Linked, bool) {
-		return store.Linked{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}, true
+	st.numbers(context.Background(), func(context.Context, store.Item) []store.Linked {
+		return []store.Linked{{URL: link, Title: "What bopAMM is, on DefiLlama", Text: "bopAMM: a proprietary AMM on Ethereum."}}
 	}, s, items)
 	got, err := st.page(context.Background(), func(_ context.Context, l string) (Page, error) {
 		return Page{Link: l, Text: "The dashboard."}, nil
@@ -1486,8 +1490,8 @@ func TestTheAccountOfADataStorysProtocolIsKept(t *testing.T) {
 	for _, link := range []string{own, other} {
 		items := []store.Item{{ID: "f", Kind: "finding", Place: "protocol-fees/compound-v3", URL: own, Title: "Compound's fees up", At: day, Text: "Fees of Compound V3: $1.2 million, +61 %."}}
 		s := store.Story{ID: "d", Items: []string{"f"}, Headline: "Compound's fees up"}
-		numbers := func(context.Context, store.Item) (store.Linked, bool) {
-			return store.Linked{URL: link, Title: "What Compound V3 is, on DefiLlama", Text: "Compound V3 lends.", Profiles: []string{"https://x.com/Compound_xyz"}}, true
+		numbers := func(context.Context, store.Item) []store.Linked {
+			return []store.Linked{{URL: link, Title: "What Compound V3 is, on DefiLlama", Text: "Compound V3 lends.", Profiles: []string{"https://x.com/Compound_xyz"}}}
 		}
 		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
 			return `{"facts":[{"quote":"Compound V3 lends.","answers":[1]}],"links":[],"note":"what it is"}`
