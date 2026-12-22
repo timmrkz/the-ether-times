@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -239,6 +241,50 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 		if strings.Contains(text, home) {
 			t.Errorf("%s names the home folder", name)
 		}
+	}
+}
+
+// unreadable is a disk that cannot read the decision log.
+type unreadable struct{ afero.Fs }
+
+func (u unreadable) Open(name string) (afero.File, error) {
+	if filepath.Base(name) == "decisions.jsonl" {
+		return nil, errors.New("input/output error")
+	}
+	return u.Fs.Open(name)
+}
+
+// A decision log that cannot be read never costs the person their
+// report: it is made with the rest, and its log says what is missing.
+//
+// On the real disk: the report and the app's log are written there.
+func TestAReportIsMadeWithoutADecisionLogItCannotRead(t *testing.T) {
+	_, read := testLog(t)
+	st, err := openStoreIn(unreadable{afero.NewMemMapFs()}, "/app", testClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.data.NewBrief(st.data.Now(), st.data.Now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	f := &EtherTimes{store: st, reportFolder: func() string { return folder }, showReport: func(string) error { return nil }}
+	path, err := f.ReportProblem("It froze.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzipped(t, path)
+	if _, ok := files["decisions.jsonl"]; ok {
+		t.Error("the report holds a decision log that could not be read")
+	}
+	if files["what-happened.txt"] != "It froze.\n" || files["briefs/"+b.ID+".json"] == "" {
+		t.Errorf("the report lost what the person wrote or the brief, it holds %v", slices.Sorted(maps.Keys(files)))
+	}
+	if !slices.ContainsFunc(read(), func(line map[string]any) bool {
+		return line["level"] == "warn" && line["from"] == "report" && line["error"] == "input/output error"
+	}) {
+		t.Error("the log does not say the report went without the decision log")
 	}
 }
 
