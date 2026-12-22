@@ -39,7 +39,7 @@ What the product has to be:
   The app's log never holds the text of an item, a note or a draft.
   Report a Problem holds every brief, whole, so a report can
   show what Draft was given and wrote, as the user chose on 14 December
-  2026. It is a file on the Mac until the user sends it.
+  2026, and the decision log, as they chose on 22 December 2026. It is a file on the Mac until the user sends it.
 - **Learning from the user.** Every decision is logged with its note in
   `decisions.jsonl`, so the selection can be measured now and trained
   later, by a tool outside the app.
@@ -1106,7 +1106,7 @@ request.
 
 - Every act on a story, a draft or a source is a line in
   `decisions.jsonl`, with the user's note when there is one. It stays on
-  the machine.
+  the machine, but for the copy in a report the user makes and sends.
 - **Only appended to.** An undo is a line of its own that names the line
   it takes back. Nothing rewrites a line.
 - **Never count a signal twice.** What reads the log uses only the

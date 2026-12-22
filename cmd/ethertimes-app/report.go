@@ -33,7 +33,9 @@ import (
 // Every brief, since his notes were on yesterday's when today's had
 // just been opened. pages/ holds the pages research read for the
 // stories of the last week's briefs, a file a story, so a way of asking can be tried again
-// on them. sources.json holds what Find sources works from and
+// on them. decisions.jsonl is every act and every undo in the order they
+// came, as he chose on 22 December 2026, since a brief shows how a story
+// ended and never what was done to it on the way. sources.json holds what Find sources works from and
 // what it found: the sources, the searches and how its last run ended,
 // since Tim's report of 14 December 2026 could not say where a source
 // came from. goroutines.txt and the process in about.json say what
@@ -166,6 +168,15 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 		}
 		if err := add("sources.json", reportSources(f.store.data)); err != nil {
 			return "", err
+		}
+		decisions, err := f.store.data.Decisions().Bytes()
+		if err != nil {
+			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the decision log, which could not be read")
+		}
+		if len(decisions) > 0 {
+			if err := add(istore.DecisionsName, decisions); err != nil {
+				return "", err
+			}
 		}
 		withPages := pagesOf(briefs)
 		for _, id := range briefs {
