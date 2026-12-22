@@ -52,8 +52,11 @@
   //              run only inside what is filled, as they run inside the
   //              rule's done part, -1 while not known
   //   before     a small dot in the middle of a mark at rest: research
-  //              ran on the story, and what it found is in use, as dark
-  //              as the tick of a story done
+  //              ran on the story, and what it found is in use
+  //
+  // The tick and the dot wear the ground of the card's rows, --ink-1, as
+  // if cut out of the disc, light in light and dark in dark, as Tim asked
+  // on 22 December 2026.
   let {
     done,
     busy,
@@ -288,7 +291,7 @@
   }
 
   .dot {
-    fill: var(--on-disc);
+    fill: var(--ink-1);
   }
 
   /* How far the turn came: what is not done yet faint, what is done the
@@ -332,7 +335,7 @@
 
   .tick {
     fill: none;
-    stroke: var(--on-ink);
+    stroke: var(--ink-1);
     stroke-width: 1.7;
     stroke-linecap: round;
     stroke-linejoin: round;

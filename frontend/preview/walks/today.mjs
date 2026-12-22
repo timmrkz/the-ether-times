@@ -2880,17 +2880,28 @@ try {
   await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, researchedFirst);
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
   await until(() => !!document.querySelector(".today .rows .row.open .mark .dot"));
-  // The dot is dark, as Tim asked on 22 December 2026, in the ink of the
-  // tick, which is white in light, where the dot is dark all the same.
-  const dotFill = await page.evaluate(() => {
-    const probe = document.createElement("i");
-    probe.style.color = "var(--on-disc)";
-    document.body.append(probe);
-    const ink = getComputedStyle(probe).color;
-    probe.remove();
-    return { ink, dot: getComputedStyle(document.querySelector(".today .rows .row.open .mark .dot")).fill };
+  // The tick and the dot wear the ground of the rows in both themes, as
+  // Tim asked on 22 December 2026.
+  const inks = await page.evaluate(() => {
+    const root = document.documentElement;
+    const was = root.dataset.theme;
+    const row = document.querySelector(".today .rows .row.open");
+    const read = ["light", "dark"].map((theme) => {
+      root.dataset.theme = theme;
+      return {
+        rows: getComputedStyle(row.closest(".card")).backgroundColor,
+        dot: getComputedStyle(row.querySelector(".mark .dot")).fill,
+        tick: getComputedStyle(row.querySelector(".mark .tick")).stroke,
+      };
+    });
+    if (was === undefined) delete root.dataset.theme;
+    else root.dataset.theme = was;
+    return read;
   });
-  expect(dotFill.dot === dotFill.ink, `the dot is ${dotFill.dot}, not ${dotFill.ink}`);
+  expect(
+    inks[0].rows !== inks[1].rows && inks.every((c) => c.dot === c.rows && c.tick === c.rows),
+    `the tick and the dot are not the ground of the rows: ${JSON.stringify(inks)}`,
+  );
   // The line at the foot of the pane says it, and opens on
   // what each run did, the newest first, a run's start at its foot.
   const researchBox = () =>

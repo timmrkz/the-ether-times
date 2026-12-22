@@ -156,16 +156,16 @@ describe.each([
     expect(contrast(number, disc)).toBeGreaterThanOrEqual(4.5);
   });
 
-  // The dot of a story researched before is dark, as the tick of a story
-  // done is, and reads on the disc at rest as a picture does.
-  test.each(
-    ["--ok", "--data", "--bookmark"].flatMap((k) =>
-      ["--ink-1", "--rail-on"].map((g) => [k, g]),
-    ),
-  )("the dot on a mark in %s reads on %s", (k, g) => {
-    const disc = mix(hex(k), hex(g), parseFloat(theme.get("--disc")!) / 100);
-    expect(contrast(hex("--on-disc"), "#ffffff")).toBeGreaterThan(15);
-    expect(contrast(hex("--on-disc"), disc)).toBeGreaterThanOrEqual(3);
+  // The tick of a story done wears the ground of the rows, and reads on
+  // the full disc as a picture does. So does the dot of a story
+  // researched before, on the tinted disc, in dark. In light that disc is
+  // pale, and the dot on it is as faint as Tim asked, 22 December 2026.
+  test.each(["--ok", "--data", "--bookmark"])("the tick and the dot on a mark in %s read", (k) => {
+    const ground = hex("--ink-1");
+    expect(contrast(ground, hex(k))).toBeGreaterThanOrEqual(3);
+    if (theme === light) return;
+    const disc = mix(hex(k), ground, parseFloat(theme.get("--disc")!) / 100);
+    expect(contrast(ground, disc)).toBeGreaterThanOrEqual(3);
   });
 
   // The page on screen in the sidebar holds only its icon and its name.

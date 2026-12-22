@@ -90,12 +90,10 @@
      story not done yet, brighter since 22 December 2026, as Tim asked, so
      the three colours tell apart. Dark takes more. The faint disc is the
      one under a mark at work or in line, whose strokes and number would
-     not read on the other. What stands on the disc at rest, the dot of a
-     story researched before, is dark in both themes, in dark the ink of
-     the tick on a story done, as Tim asked on 22 December 2026. */
+     not read on the other. What stands on the disc, the tick and the dot,
+     takes the ground of the card's rows, --ink-1, see Mark.svelte. */
   --disc: 38%;
   --disc-faint: 22%;
-  --on-disc: #111214;
   --warn: #9a5200;
   /* A red that reads as red on paper: the old #c42318 read as a dark
      brown beside the dark theme's coral, found by Tim. It keeps 4.5 to 1
@@ -328,7 +326,6 @@
     --hold-wash: rgba(10, 132, 255, 0.28);
     --disc: 62%;
     --disc-faint: 36%;
-    --on-disc: #0e0f11;
     --warn: #ffb224;
     --err: #ff5a4f;
     /* The deep red at 45 % on the raised surface, white words: the red
@@ -382,7 +379,6 @@
   --hold-wash: rgba(10, 132, 255, 0.28);
   --disc: 62%;
   --disc-faint: 36%;
-  --on-disc: #0e0f11;
   --warn: #ffb224;
   --err: #ff5a4f;
   /* The deep red at 45 % on the raised surface, white words: the red
