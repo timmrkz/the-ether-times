@@ -501,7 +501,9 @@ messages, pull request text, code comments and chat replies.
   said in a toast too, whole, with Report, which opens Report a Problem
   with the toast's words in it. A field that was typed wrong is still
   said at the field. Work called off by hand says Stopped with Continue,
-  because what it did stays and can be carried on.
+  because what it did stays and can be carried on. A page that fails
+  while it is drawn says so in its place, `Page.svelte`, with Try again
+  and Report, and the sidebar carries on.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
