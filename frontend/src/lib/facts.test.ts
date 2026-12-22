@@ -48,16 +48,36 @@ describe("repeated", () => {
   it("greys what the picked draft says already, and keeps what is new in the same sentence", () => {
     expect(grey(PANOPTIC)).toEqual([
       [],
-      ["An exploit affecting legacy Pod contracts led Panoptic to disable its interface and pause markets."],
-      ["An exploit targeting legacy Pod contracts resulted in a $405k loss."],
-      ["$405k exploit on Panoptic V2", "The incident only impacted the protocol's legacy Pod contracts."],
+      ["legacy Pod contracts", "Panoptic to disable its interface and pause markets"],
+      ["legacy Pod contracts", "$405k loss"],
+      ["$405k exploit on Panoptic V2", "legacy Pod contracts"],
     ]);
   });
 
   it("follows the draft picked", () => {
     const [first, , , last] = grey(PANOPTIC, 3);
     expect(last).toEqual([]);
-    expect(first).toContain("The loss was limited to legacy Pod contracts.");
+    expect(first).toEqual(["$405k exploit", "legacy Pod contracts"]);
+  });
+
+  // What is grey is passed over, so nothing new may be in it.
+  it("never greys a word or a number the picked draft does not hold", () => {
+    PANOPTIC.forEach((mine, picked) => {
+      const held = new Set(wordsOf(mine.blurb).map((w) => w.k));
+      for (const words of grey(PANOPTIC, picked).flat()) for (const w of wordsOf(words)) expect(held, words).toContain(w.k);
+    });
+  });
+
+  it.each([
+    ["The exploit affected Panoptic V2 users.", "The exploit did not affect Panoptic V2 users.", []],
+    ["The exploit did not affect Panoptic V2 users.", "The exploit affected Panoptic V2 users.", []],
+    ["ETH rose 5% to $3,400 on Monday.", "ETH fell 5% to $3,400 on Monday.", ["5% to $3,400 on Monday"]],
+    ["ETH was up 5% at $3,400.", "ETH was down 5% at $3,400.", ["5% at $3,400"]],
+    ["Aave approved the V4 proposal.", "Aave rejected the V4 proposal.", ["V4 proposal"]],
+    ["The fork is planned for the first half of 2027.", "The fork is planned for the second half of 2027.", ["fork is planned", "half of 2027"]],
+    ["Aave lost $5 million in the exploit.", "Aave lost $9 million in the exploit.", ["Aave lost"]],
+  ])("with %j picked, greys in %j only what it repeats", (mine, other, want) => {
+    expect(grey(blurbs(mine, other))[1]).toEqual(want);
   });
 
   it("greys a sentence the picked draft holds word for word, however short", () => {
@@ -91,7 +111,24 @@ describe("found", () => {
     expect(marks(blurbs("The bridge was paused.", "It pauses bridges."), 0, "paused")[1].blurb).toEqual(["pauses"]);
     expect(marks(blurbs("It lost $404,500.", "A $405k loss."), 0, "$404,500")[1].blurb).toEqual(["$405k"]);
     expect(marks(blurbs("It minted 3.5 billion tokens.", "The $3.5B is gone, 3.5 of it today."), 0, "3.5 billion")[1].blurb).toEqual(["$3.5B"]);
-    expect(marks(blurbs("It fell 22%.", "A fall of 22 percent, 22 days on."), 0, "22%")[1].blurb).toEqual(["22 percent"]);
+    expect(marks(blurbs("It fell 22%.", "A fall of 22 per cent, 22 days on."), 0, "22%")[1].blurb).toEqual(["22 per cent"]);
+    expect(marks(blurbs("It holds 32,820 ETH.", "The 32k are safe."), 0, "32,820")[1].blurb).toEqual(["32k"]);
+  });
+
+  it.each([
+    ["fee", "fees"],
+    ["L2", "L2s"],
+    ["uses", "use"],
+    ["needs", "need"],
+    ["swap", "swapped"],
+    ["proposes", "proposal"],
+  ])("finds %s and %s for each other", (a, b) => {
+    expect(marks(blurbs(`A ${a}.`, `A ${b}.`), 0, a)[1].blurb).toEqual([b]);
+    expect(marks(blurbs(`A ${a}.`, `A ${b}.`), 1, b)[0].blurb).toEqual([a]);
+  });
+
+  it("tells words that only begin alike from each other", () => {
+    expect(marks(blurbs("A state.", "A station."), 0, "state")[1].blurb).toEqual([]);
   });
 
   it("marks the story's own name beside a rarer word selected, and alone when it is all there is", () => {

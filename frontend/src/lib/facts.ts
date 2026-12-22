@@ -11,17 +11,20 @@
 // missed, and "halts" does not find "pauses". Marking less than there is
 // costs a look, marking what is not there hides news.
 
+import { amountsIn, sameAmount, type Amount } from "./amounts";
 import { spans, taken } from "./brief";
 
 // A place in a text, its start and its end.
 export type Span = [number, number];
 
 // A word that says something, as a text holds it: k is what it is
-// compared by, the same for exploit and exploits, and for $405k and
-// 404,500.
-type Word = { k: string; start: number; end: number; num: boolean; name: boolean; date: boolean };
+// compared by, the same for exploit and exploits. An amount is compared
+// as amounts are, see lib/amounts.ts.
+type Word = { k: string; start: number; end: number; num: boolean; date: boolean; amount?: Amount };
 
-type Sentence = { start: number; end: number; words: Word[] };
+// turns are the small words that can turn a sentence round, up, down,
+// before, and denies whether it says that something is not so.
+type Sentence = { start: number; end: number; words: Word[]; turns: Word[]; denies: boolean };
 
 // A draft's words, read once. saying is what each sentence of its blurb
 // holds, counted from the blurb's start.
@@ -44,111 +47,129 @@ const SMALL = new Set(
   ).split(" "),
 );
 const MONTH = /^(january|february|march|april|may|june|july|august|september|october|november|december)$/i;
-const TIMES: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, trillion: 1e12 };
 const SPAN = new Set(["day", "week", "month", "year"]);
+const TURNS = /\b(?:up|down|more|less|most|least|over|under|above|below|before|after|until|since)\b/gi;
+const DENIES = /\b(?:no|not|never|nor|neither|cannot|without)\b|n['’]t\b/i;
 
-// A number with its unit, to three digits once it is large, so 404,500
-// is $405k and 22% is 22 percent.
-function figure(n: number, unit = ""): string {
-  const whole = n * (TIMES[unit] ?? 1);
-  return `#${whole >= 1e4 ? Number(whole.toPrecision(3)) : whole}${unit === "%" || unit === "percent" ? "%" : ""}`;
+// stem is a word without its ending, so pauses, paused and pausing are
+// one word, as long as enough of it is left to tell it from others.
+function stem(word: string): string {
+  const one = word.replace(/ies$/, "y").replace(/sses$/, "ss").replace(/([^s])s$/, "$1");
+  const [, body, ending] = /^(.*?)(ing|ed|ly|ion|al|e)$/.exec(one) ?? [];
+  const least = ending === "ion" || ending === "al" ? 5 : ending === "ly" ? 4 : 3;
+  if (!body || body.length < least) return one;
+  return ending === "ing" || ending === "ed" ? body.replace(/([bdgmnprt])\1$/, "$1") : body;
 }
 
 // wordsOf are the words of a text that say something. The small ones,
 // the and of, are left out, and a number and the unit after it are one.
 export function wordsOf(text: string): Word[] {
   const raw = [...text.matchAll(/\S+/g)];
+  const amounts = amountsIn(text);
   const out: Word[] = [];
   const letters = (i: number) => raw[i]?.[0].replace(/[^\p{L}]/gu, "") ?? "";
-  for (let i = 0; i < raw.length; i++) {
-    const at = i;
-    const said = raw[at][0];
-    const start = raw[at].index + said.length - said.replace(/^[^\p{L}\p{N}$@]+/u, "").length;
-    let end = raw[at].index + said.replace(/[^\p{L}\p{N}%]+$/u, "").length;
+  let read = 0;
+  raw.forEach(({ 0: said, index }, i) => {
+    const start = index + said.length - said.replace(/^[^\p{L}\p{N}$@]+/u, "").length;
+    const end = index + said.replace(/[^\p{L}\p{N}%]+$/u, "").length;
+    if (end <= start || start < read) return;
+    // An amount is marked with all that is written on to it, the day of
+    // 45-day.
+    const amount = amounts.find((a) => a.start >= index && a.start < end);
+    if (amount) {
+      read = Math.max(amount.end, end);
+      out.push({ k: `#${amount.value}${amount.percent ? "%" : ""}`, start, end: read, num: true, date: false, amount });
+      return;
+    }
     const bare = said
       .toLowerCase()
       .replace(/’/g, "'")
       .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu, "")
       .replace(/'s$/, "");
-    if (end <= start || !bare) continue;
-    const num = /^(\d+(?:\.\d+)?)(k|m|b|t|bn|%)?$/.exec(bare.replace(/,/g, ""));
-    if (num) {
-      let unit = num[2];
-      const next = unit ? null : /^(thousand|million|billion|trillion|percent|%)(?![\p{L}\p{N}])/iu.exec(raw[at + 1]?.[0] ?? "");
-      if (next) {
-        unit = next[1].toLowerCase();
-        end = raw[at + 1].index + next[1].length;
-        i++;
-      }
+    if (/^\d+(\.\d+)?$/.test(bare)) {
       // A day and a year stand in half the sentences and say little.
-      const date = !unit && !said.includes("$") && (/^20[2-3]\d$/.test(bare) || MONTH.test(letters(at - 1)) || MONTH.test(letters(at + 1)));
-      out.push({ k: figure(Number(num[1]), unit), start, end, num: true, name: false, date });
-      continue;
-    }
-    if (bare.length < 2 || SMALL.has(bare)) continue;
-    const stem = bare
-      .replace(/ies$/, "y")
-      .replace(/sses$/, "ss")
-      .replace(/([^s])s$/, "$1")
-      .replace(/(ing|ed|ly|ion|al|e)$/, "");
-    out.push({ k: stem.length > 2 ? stem : bare, start, end, num: false, name: /^[$@]?\p{Lu}/u.test(text.slice(start, end)), date: MONTH.test(bare) });
-  }
+      const date = /^20[2-3]\d$/.test(bare) || MONTH.test(letters(i - 1)) || MONTH.test(letters(i + 1));
+      out.push({ k: `#${bare}`, start, end, num: true, date });
+    } else if (bare.length > 1 && !SMALL.has(bare)) out.push({ k: stem(bare), start, end, num: false, date: MONTH.test(bare) });
+  });
   return out;
+}
+
+// holding says which words a list holds, an amount as another may write
+// it.
+function holding(words: Word[]): (w: Word) => boolean {
+  const said = new Set(words.map((w) => w.k));
+  const amounts = words.flatMap((w) => w.amount ?? []);
+  return (w) => said.has(w.k) || (!!w.amount && amounts.some((a) => sameAmount(a, w.amount!)));
 }
 
 // readDraft reads one draft, so a key typed into it reads no other again.
 export function readDraft({ headline, blurb }: { headline: string; blurb: string }): Read {
   const words = wordsOf(blurb);
-  const saying = spans(blurb).map((s) => ({ start: s.start, end: s.end, words: words.filter((w) => w.start >= s.start && w.start < s.end) }));
+  const saying = spans(blurb).map(({ start, end }) => {
+    const said = blurb.slice(start, end);
+    const turns = [...said.matchAll(TURNS)].map((m) => ({ k: m[0].toLowerCase(), start: start + m.index, end: start + m.index + m[0].length, num: false, date: false }));
+    return { start, end, words: words.filter((w) => w.start >= start && w.start < end), turns, denies: DENIES.test(said) };
+  });
   return { headline: wordsOf(headline), blurb: words, text: blurb, saying };
 }
 
 // together weighs the words of a story's drafts against each other.
 export function together(read: Read[]): Drafts {
   const all = read.flatMap((r) => r.saying);
-  const held = new Map<string, number>();
-  for (const s of all) for (const k of new Set(s.words.map((w) => w.k))) held.set(k, (held.get(k) ?? 0) + 1);
+  const holds = all.map((s) => holding(s.words));
+  const counted = new Map<string, number>();
+  const held = (w: Word) => {
+    const n = counted.get(w.k) ?? holds.filter((has) => has(w)).length;
+    counted.set(w.k, n);
+    return n;
+  };
   return {
     read,
     weight: (w) => {
       if (w.date) return 0.3;
       if (SPAN.has(w.k)) return 0.4;
-      return Math.log((all.length + 2) / (held.get(w.k) ?? 1)) * (w.num ? 1.5 : 1);
+      return Math.log((all.length + 2) / (held(w) || 1)) * (w.num ? 1.5 : 1);
     },
-    common: (w) => (held.get(w.k) ?? 0) > all.length / 3,
+    common: (w) => held(w) > all.length / 3,
   };
 }
 
 // saysSame says whether two sentences tell the same: they share half of
 // what the shorter one says, or a third in three words, or a number and
-// about a quarter.
-function saysSame(a: Word[], b: Word[], weight: Drafts["weight"]): boolean {
-  const [left, right] = [new Map(a.map((w) => [w.k, w])), new Map(b.map((w) => [w.k, w]))];
-  const sum = (of: Iterable<Word>) => [...of].reduce((n, w) => n + weight(w), 0);
-  const shared = [...left.values()].filter((w) => right.has(w.k));
-  const part = sum(shared) / (Math.min(sum(left.values()), sum(right.values())) || 1);
+// about a quarter. One that says a thing is not so never tells the same
+// as one that says it is.
+function saysSame(a: Sentence, b: Sentence, weight: Drafts["weight"]): boolean {
+  if (a.denies !== b.denies) return false;
+  const once = (words: Word[]) => [...new Map(words.map((w) => [w.k, w])).values()];
+  const [left, right] = [once(a.words), once(b.words)];
+  const sum = (of: Word[]) => of.reduce((n, w) => n + weight(w), 0);
+  const shared = left.filter(holding(right));
+  const part = sum(shared) / (Math.min(sum(left), sum(right)) || 1);
   const telling = shared.filter((w) => !w.date && !SPAN.has(w.k));
   return (part >= 0.5 && telling.length >= 2) || (part >= 0.33 && telling.length >= 3) || (part >= 0.22 && telling.some((w) => w.num));
 }
 
-// repeated is what of each draft's blurb the picked one says already. A
-// sentence that also has news in it, a number, a name or several words
-// the picked draft does not hold, is marked only where it repeats, so
-// the news stays bright.
+// repeated is what of each draft's blurb the picked one says already. In
+// a sentence that tells the same as one of the picked draft, every word
+// that one does not hold stays bright, since a single word can be the
+// news, fell for rose or a number: what is grey is never new. One word
+// alone between new ones stays bright with them, unless it is a number.
 export function repeated({ read, weight }: Drafts, picked: number): Span[][] {
   const mine = read[picked];
   if (!mine) return read.map(() => []);
-  const known = new Set(mine.blurb.map((w) => w.k));
-  const sum = (of: Word[]) => of.reduce((n, w) => n + weight(w), 0);
   return read.map((r, i) => {
     if (i === picked) return [];
     return r.saying.flatMap((s): Span[] => {
       if (taken(mine.text, r.text.slice(s.start, s.end))) return [[s.start, s.end]];
-      if (!mine.saying.some((m) => saysSame(m.words, s.words, weight))) return [];
-      const news = s.words.filter((w) => !known.has(w.k));
-      const some = news.length >= 3 || news.some((w) => w.num || (w.name && w.start > s.start));
-      if (!some || sum(news) < sum(s.words) * 0.3) return [[s.start, s.end]];
-      return runs(s.words, (w) => known.has(w.k), r.text).map((run) => [run[0].start, run.at(-1)!.end]);
+      const told = mine.saying.filter((m) => saysSame(m, s, weight));
+      if (told.length === 0) return [];
+      const known = holding(told.flatMap((m) => [...m.words, ...m.turns]));
+      const said = [...s.words, ...s.turns].sort((a, b) => a.start - b.start);
+      if (said.every(known)) return [[s.start, s.end]];
+      return runs(said, known, r.text)
+        .filter((run) => run.length > 1 || run[0].num)
+        .map((run) => [run[0].start, run.at(-1)!.end]);
     });
   });
 }
@@ -163,13 +184,13 @@ export function found({ read, weight, common }: Drafts, chosen: Chosen): Record<
   if (!read[chosen.draft]) return none;
   const words = read[chosen.draft][chosen.field].filter((w) => w.end > chosen.start && w.start < chosen.end);
   if (words.length === 0) return none;
-  const others = new Set(read.flatMap((r, i) => (i === chosen.draft ? [] : [...r.headline, ...r.blurb])).map((w) => w.k));
-  const rare = words.filter((w) => others.has(w.k) && !common(w) && weight(w) > 0.5);
-  const wanted = new Set(words.map((w) => w.k));
-  const telling = new Set((rare.length > 0 ? rare : words).map((w) => w.k));
+  const elsewhere = holding(read.flatMap((r, i) => (i === chosen.draft ? [] : [...r.headline, ...r.blurb])));
+  const rare = words.filter((w) => elsewhere(w) && !common(w) && weight(w) > 0.5);
+  const wanted = holding(words);
+  const telling = holding(rare.length > 0 ? rare : words);
   const at = (list: Word[], text?: string) =>
-    runs(list, (w) => wanted.has(w.k), text)
-      .filter((run) => run.some((w) => telling.has(w.k)))
+    runs(list, wanted, text)
+      .filter((run) => run.some(telling))
       .map((run): Span => [run[0].start, run.at(-1)!.end]);
   return read.map((r, i) => (i === chosen.draft ? { headline: [], blurb: [] } : { headline: at(r.headline), blurb: at(r.blurb, r.text) }));
 }

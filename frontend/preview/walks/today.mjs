@@ -1609,7 +1609,7 @@ try {
   await page.locator(".today .rows .row", { hasText: wasOpen }).click();
   await openIs(wasOpen);
 
-  say("Words selected on any draft are marked in yellow on every other, as Tim chose on 22 December 2026: in a headline and in a blurb, on the card picked and on one that is not, half a word as the whole, the yellow lies behind each line of its words and follows them as the window narrows, a selection that runs out of its card is cut back to it, a drag that selects picks no card and leaves the space bar to Done, and a click takes the marks away and picks");
+  say("Words selected on any draft are marked in yellow on every other, as Tim chose on 22 December 2026: in a headline and in a blurb, on the card picked and on one that is not, half a word as the whole, the yellow lies behind each line of its words and follows them as the window narrows, a selection that runs out of its card is cut back to it, a drag that selects picks no card and leaves the space bar to Done, a click takes the marks away and picks and the space bar stays Done's after it, and words selected are never dragged out of their draft without Shift");
   // The words the page paints as said already, and as found.
   const greyWords = () => page.evaluate(() => [...(CSS.highlights.get("repeated") ?? [])].map((r) => r.toString()));
   const foundWords = () => page.evaluate(() => [...(CSS.highlights.get("found") ?? [])].map((r) => r.toString()));
@@ -1664,6 +1664,22 @@ try {
   await press("z");
   await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === was, wasDone);
   await settled();
+  // Pressed on again and pulled over the picked card, they stay where
+  // they are, as only Shift drags.
+  const pickedSays = () => page.locator(".pane .card.on .blurb").textContent();
+  const saidBefore = await pickedSays();
+  const onWords = await page.evaluate(() => {
+    const b = getSelection().getRangeAt(0).getClientRects()[0];
+    const c = document.querySelector(".pane .card.on .blurb").getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: (b.top + b.bottom) / 2, tx: c.left + 80, ty: c.top + 10 };
+  });
+  await page.mouse.move(onWords.x, onWords.y);
+  await page.mouse.down();
+  await page.mouse.move(onWords.tx, onWords.ty, { steps: 6 });
+  await page.mouse.up();
+  await settled();
+  expect((await pickedSays()) === saidBefore, `words selected and dragged without Shift landed in the picked draft: "${await pickedSays()}"`);
+  await selectWords(1, ".blurb", "the date by which");
   const windowWas = page.viewportSize();
   await page.setViewportSize({ width: 1000, height: windowWas.height });
   await settled();
@@ -1680,6 +1696,17 @@ try {
   await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
   await settled();
   expect((await foundWords()).length === 0 && (await page.evaluate(() => !document.querySelector(".pane .card .found .box"))), "a click left the marks");
+  // The click leaves the keyboard on no card, so with another draft
+  // picked by its number the space bar is Done's.
+  await press("1");
+  await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
+  await press("Space");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") !== was, wasDone);
+  expect((await nowOn()) === 0, "after a click on a draft and another picked by its number, the space bar picked the first again");
+  await press("z");
+  await until((was) => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === was, wasDone);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
   await press("z");
   await until(() => document.querySelector(".pane .card")?.classList.contains("on"));
   await settled();

@@ -2,7 +2,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, without } from "../lib/brief";
-  import { chosenIn, keepIn } from "../lib/chosen";
+  import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
   import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
   import { highlighter } from "../lib/highlight";
   import { polished } from "../lib/polished";
@@ -182,12 +182,15 @@
   const grey = highlighter("repeated", (_, given: Marks) => given.at, -1);
   const yellow = highlighter("found", (_, given: Marks) => given.at, 1);
 
-  // Words are selected on every card as in any text, and a selection
+  // Words are selected on every card as in any text, and never dragged
+  // from a card not picked: Shift is the way to drag a sentence, and the
+  // browser would drop them in the middle of a word. A selection
   // that runs out of its card is cut back to it once let go of. A press
   // that selected words picks nothing, and nor do Enter and the space bar
   // on that card while they are selected, so the space bar stays Done's.
-  // The keyboard stays on the card: WebKit clears a selection with the
-  // focus of what holds it.
+  // The keyboard stays on the card that long: WebKit clears a selection
+  // with the focus of what holds it. A double click picks the card with
+  // its first click and selects with its second.
   function select() {
     const at = root && chosenIn(root);
     const draft = at ? [...root!.querySelectorAll(".card")].indexOf(at.el.closest(".card")!) : -1;
@@ -209,8 +212,20 @@
     if (drag.dropped) return;
     const moved = pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 3;
     if (moved && selectedIn(e.currentTarget)) return;
+    letGoOfCard();
     pick(c);
   }
+  // A card pressed takes the keyboard, and hands it back once a card is
+  // picked, by a click or by any key: left there, the space bar would
+  // pick that card again rather than mark the story done.
+  function letGoOfCard() {
+    const on = document.activeElement;
+    if (on instanceof HTMLElement && on.matches(".card:not(.on)") && root?.contains(on)) on.blur();
+  }
+  $effect(() => {
+    void typed;
+    untrack(letGoOfCard);
+  });
   function pressedCard(e: KeyboardEvent, c: DraftCard) {
     if (c.at === typed || (e.key !== "Enter" && e.key !== " ") || selectedIn(e.currentTarget)) return;
     e.preventDefault();
@@ -758,6 +773,7 @@
   bind:this={root}
   onpointermove={(e) => (shift = e.shiftKey)}
   onpointerdown={(e) => (pressed = { x: e.clientX, y: e.clientY })}
+  ondragstart={(e) => !fieldOf(e.target as Node)?.isContentEditable && e.preventDefault()}
 >
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
