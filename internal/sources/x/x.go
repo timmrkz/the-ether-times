@@ -438,9 +438,13 @@ func ParseUser(doc []byte) (id, name string, err error) {
 // Posts is one page of X's answer of an account's posts: the posts,
 // oldest first, the IDs of the newest and the oldest X returned, the
 // token of the next page when there are more, and how many posts X
-// returned, which is what it charges for, given with an error too.
+// returned, which is what it charges for, given with an error too. IDs
+// is the ID of every post it returned, in X's order, one with nothing to
+// read too, and Users how many authors it sent with them.
 type Posts struct {
 	Items          []store.Item
+	IDs            []string
+	Users          int
 	Newest, Oldest string
 	Next           string
 	Returned       int
@@ -451,7 +455,30 @@ var pageToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
 
 // ParsePosts reads X's answer of an account's posts, of the account
 // name, at most most of them.
-func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
+func ParsePosts(doc []byte, name string, most int) (Posts, error) {
+	if !handle.MatchString(name) {
+		return Posts{Returned: returned(doc)}, fmt.Errorf("%q is not an X account", name)
+	}
+	return parsePosts(doc, name, most)
+}
+
+// returned is how many posts X returned in doc, also in an answer this
+// build cannot read whole, since X charges for every one, issue 218.
+func returned(doc []byte) int {
+	var raw struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(doc, &raw) != nil {
+		return 0
+	}
+	return len(raw.Data)
+}
+
+// parsePosts is ParsePosts for posts of the account name, or with no
+// name for posts of any account, each by the author X sent with it, see
+// Bookmarks. A post whose author X did not send names none and is linked
+// under x.com/i/status, which X opens under its account.
+func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 	var p struct {
 		Data []struct {
 			ID        string    `json:"id"`
@@ -472,27 +499,30 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 				} `json:"urls"`
 			} `json:"entities"`
 		} `json:"data"`
+		Includes struct {
+			Users []struct {
+				ID       string `json:"id"`
+				Name     string `json:"name"`
+				Username string `json:"username"`
+			} `json:"users"`
+		} `json:"includes"`
 		Meta *struct {
 			NewestID  string `json:"newest_id"`
 			OldestID  string `json:"oldest_id"`
 			NextToken string `json:"next_token"`
 		} `json:"meta"`
 	}
-	// X charges for every post it returned, also for an answer this
-	// build cannot read whole, so those are counted first, issue 218.
-	var raw struct {
-		Data []json.RawMessage `json:"data"`
-	}
-	if json.Unmarshal(doc, &raw) == nil {
-		page.Returned = len(raw.Data)
-	}
 	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
-		return Posts{Returned: page.Returned}, ErrNotX
+		return Posts{Returned: returned(doc)}, ErrNotX
 	}
-	if !handle.MatchString(name) {
-		return Posts{}, fmt.Errorf("%q is not an X account", name)
+	page.Returned, page.Users = len(p.Data), len(p.Includes.Users)
+	type account struct{ handle, name string }
+	authors := map[string]account{}
+	for _, u := range p.Includes.Users {
+		if u.ID != "" && handle.MatchString(u.Username) {
+			authors[u.ID] = account{u.Username, store.AccountName(u.Name)}
+		}
 	}
-	page.Returned = len(p.Data)
 	if number.MatchString(p.Meta.NewestID) && number.MatchString(p.Meta.OldestID) {
 		page.Newest, page.Oldest = p.Meta.NewestID, p.Meta.OldestID
 	}
@@ -506,6 +536,11 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 		}
 		if !number.MatchString(d.ID) {
 			continue
+		}
+		page.IDs = append(page.IDs, d.ID)
+		by := account{handle: name}
+		if name == "" {
+			by = authors[d.AuthorID]
 		}
 		text := d.Text
 		if d.NoteTweet != nil && strings.TrimSpace(d.NoteTweet.Text) != "" {
@@ -534,17 +569,21 @@ func ParsePosts(doc []byte, name string, most int) (page Posts, err error) {
 				}
 			}
 		}
-		items = append(items, store.Item{
-			ID:        sources.ItemID("x", d.ID),
-			Author:    "@" + name,
-			At:        d.CreatedAt.UTC(),
-			URL:       "https://x.com/" + name + "/status/" + d.ID,
-			Text:      text,
-			Links:     links,
-			Linked:    linked,
-			Kind:      "post",
-			Continues: continues(name, d.AuthorID, d.ReplyTo, d.Refs),
-		})
+		it := store.Item{
+			ID:     sources.ItemID("x", d.ID),
+			At:     d.CreatedAt.UTC(),
+			URL:    "https://x.com/i/status/" + d.ID,
+			Text:   text,
+			Links:  links,
+			Linked: linked,
+			Kind:   "post",
+		}
+		if by.handle != "" {
+			it.Author, it.Name = "@"+by.handle, by.name
+			it.URL = "https://x.com/" + by.handle + "/status/" + d.ID
+			it.Continues = continues(by.handle, d.AuthorID, d.ReplyTo, d.Refs)
+		}
+		items = append(items, it)
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	page.Items = items

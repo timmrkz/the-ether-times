@@ -46,7 +46,7 @@ func TestTheSignInPageAsksForWhatPostingNeeds(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"response_type": "code", "client_id": "client-id", "redirect_uri": "http://127.0.0.1:47817/x",
-		"scope": "tweet.read tweet.write users.read offline.access", "state": s.State, "code_challenge_method": "S256",
+		"scope": "tweet.read tweet.write users.read bookmark.read offline.access", "state": s.State, "code_challenge_method": "S256",
 	} {
 		if q.Get(k) != want {
 			t.Errorf("%s is %q, want %q", k, q.Get(k), want)
@@ -102,7 +102,7 @@ func TestTheCodeAndTheRefreshGiveTokensOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Tokens{Access: "good-token", Refresh: "refresh-1", Expires: time.Date(2026, 12, 18, 15, 2, 0, 0, time.UTC)}
+	want := Tokens{Access: "good-token", Refresh: "refresh-1", Expires: time.Date(2026, 12, 18, 15, 2, 0, 0, time.UTC), Scope: "tweet.read tweet.write users.read bookmark.read offline.access"}
 	if got != want {
 		t.Errorf("Exchange gave %+v, want %+v", got, want)
 	}

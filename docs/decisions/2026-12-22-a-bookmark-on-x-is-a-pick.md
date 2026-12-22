@@ -1,0 +1,97 @@
+# A bookmark on X is a pick
+
+22 December 2026, for the user's ask to get posts from their phone into
+the next brief.
+
+## The problem
+
+The user, 22 December 2026, 00:54 Berlin, scrolling X on a phone at
+night: "I just want to pick those items from the timeline and somehow
+get it into the app ... with as little effort as possible". Until now
+they made screenshots and were told to type each story in by hand. A
+like is no such pick: "I'm liking all sorts of stuff in order to shape
+my Twitter feed", and nor is a repost. A bookmark is two taps in X's
+own app, seen by nobody else, and they read X as @TheEtherTimes, the
+account the app is signed in to already.
+
+What X gives, from its API reference and price list on 22 December 2026:
+
+- `GET /2/users/{id}/bookmarks` lists them, the newest first, to the
+  account's own sign-in with the scope `bookmark.read`, 1 to 100 a call.
+  It does not say when a post was bookmarked.
+- A bookmark costs $0.001 when the account owns the developer app, and
+  $0.005, a post read, when it does not. The author sent with a post may
+  cost $0.010. X charges each once a day.
+- The folders of X Premium give only numbers, and a list on X holds
+  accounts, not posts.
+
+## Five designs
+
+1. **Who may know about whom: a source like any other.** The bookmarks
+   are one more kind in the table of kinds. The collection, its health,
+   its budget and Sources are there. The reader needs a sign-in, which
+   the app hands in, and nothing else in the app knows of X.
+2. **What changes together: a part of the review.** After a Collect the
+   review asks X and takes the stories in. One call, but the review
+   would reach the network and a budget, and a post no source gave would
+   have to be written as an item by a second writer.
+3. **Where state lives: a list of picks beside the brief.** The
+   collection writes the numbers of the posts into a list, and the
+   review crosses them out. The list is a second home for what an item
+   could say of itself, and has to be carried to the next brief.
+4. **What runs together: asked when the post is bookmarked.** The app
+   asks X every few minutes. Nothing in the app runs on a timer, as the
+   user asked, and the Mac is asleep at night.
+5. **What a test has to build: a mark on the item.** The reader is a
+   function of X's answer and a cursor, and the review a function of a
+   brief with marked items. Neither test knows of the other.
+
+## What converges
+
+The bookmarks are a source (1), read at a Collect (1, 4), and each is an
+item that says itself that it was bookmarked (5, over 3's list). The
+review is the one that moves a story (2), from the mark alone.
+
+## The decision
+
+```
+cmd/ethertimes-app   the one sign-in to X, xOwner
+        |  x.Owner, a user and a token
+internal/collect     the kind bookmarks, the mark kept on an item it has
+        |                     |
+internal/sources/x   Bookmarks, what is new since the cursor
+        |
+internal/store       Item.Bookmarked
+        ^
+internal/review      AutoQueue takes its story in and clears the mark
+```
+
+- **What is new.** The cursor keeps the numbers of the newest 100
+  bookmarks read. A read asks for one, and only when it is new for 10
+  and then 50, from the newest again, until one it knows comes.
+- **The first read** cannot tell new from old, so of the newest 20 it
+  takes the posts made in the last two days. So does a read that meets
+  no post it knows, unless it knew every bookmark there was.
+- **A post the app has.** The mark goes onto the item in the open brief.
+  One an earlier brief left out comes into this one. One whose story was
+  in an earlier brief does not come twice.
+- **Once.** The story goes into the brief on top, whatever the judge made
+  of it, one line of the log, `bookmark`, which Z takes back. The mark
+  goes in the same write, so a story the user takes out stays out. It is
+  researched and drafted like any story taken in.
+- **The user's own picks are not held back.** `Kind.Picked` takes the
+  kind out of the cut-off and out of the day's share of the month. The
+  month itself holds, and one read asks for 50 at most.
+- **The sign-in** asks for `bookmark.read` too. One from before posts on
+  as it did, and Settings asks for Connect once more, with no Client ID
+  to paste.
+
+## What follows
+
+- The kind costs half a cent for each Collect with nothing new, and 16
+  cents at most for one new post, by the highest prices.
+- The sign-in kept on the Mac reads the account's bookmarks as well as
+  posting as it. It cannot change them.
+- Pausing or removing the source on Sources turns it off.
+- It is wrong if X stops listing the newest bookmark first: posts then
+  come late or not at all, and a read asks for 50 every time.

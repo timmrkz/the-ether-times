@@ -780,7 +780,11 @@ messages, pull request text, code comments and chat replies.
   with each other and judged only once taken up, as the user chose on
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
-  After each Collect the app takes the news the judge scored best into
+  After each Collect every story with a post the user bookmarked on X as
+  the account connected in Settings goes into the brief, on top, whatever
+  the judge made of it, each bookmark once, as the user asked on 22
+  December 2026, and Z takes each back.
+  Then the app takes the news the judge scored best into
   the brief, the best on top, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. Their research waits behind the user's own.

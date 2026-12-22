@@ -19,6 +19,7 @@ import (
 	"ethertimes/internal/publish/x"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	xsource "ethertimes/internal/sources/x"
 	istore "ethertimes/internal/store"
 )
 
@@ -111,8 +112,13 @@ func (s *EtherTimes) theX() *x.X {
 // is no failure, or no answer came within ten minutes. Settings hears
 // the keys event when the sign-in starts and when it ends, so the row
 // of X says Connecting, and then how it went, on whatever screen was
-// open meanwhile.
+// open meanwhile. No clientID is the one of the sign-in kept, for
+// Connect pressed on an account connected before the app read bookmarks,
+// see KeyState.Again.
 func (s *EtherTimes) ConnectX(clientID string) error {
+	if saved, err := s.xSaved(); clientID == "" && err == nil {
+		clientID = saved.ClientID
+	}
 	sign, err := x.NewSignIn(clientID)
 	if err != nil {
 		return err
@@ -178,16 +184,6 @@ func (s *EtherTimes) CancelConnectX() {
 	}
 }
 
-// xAccount is the account the kept sign-in to X posts as, "" for none
-// or for a sign-in the app cannot read, which is no sign-in.
-func (s *EtherTimes) xAccount() string {
-	saved, err := s.xSaved()
-	if err != nil {
-		return ""
-	}
-	return saved.Account
-}
-
 // xSaved is the sign-in to X kept.
 func (s *EtherTimes) xSaved() (x.Saved, error) {
 	raw, err := s.store.keys.Get(keys.XPosting)
@@ -195,6 +191,24 @@ func (s *EtherTimes) xSaved() (x.Saved, error) {
 		return x.Saved{}, err
 	}
 	return x.ReadSaved(raw)
+}
+
+// xOwner is the account whose bookmarks a Collect reads, with a token
+// from the app's one session, see xPosting. A sign-in from before 22
+// December 2026 may not read them and says what to do, and posts on.
+func (s *EtherTimes) xOwner(ctx context.Context) (xsource.Owner, error) {
+	saved, err := s.xSaved()
+	if errors.Is(err, keys.ErrNoKey) {
+		return xsource.Owner{}, xsource.NotConnected
+	}
+	if err != nil {
+		return xsource.Owner{}, err
+	}
+	if !saved.ReadsBookmarks() {
+		return xsource.Owner{}, sources.NotAsked("Press Connect on X account in Settings once more, and the posts you bookmark go into the brief")
+	}
+	token, err := s.xPosting().Token(ctx)
+	return xsource.Owner{User: saved.User, Token: token}, err
 }
 
 // removeX removes the sign-in to X, tells Settings at once, and then

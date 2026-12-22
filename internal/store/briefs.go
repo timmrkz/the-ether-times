@@ -86,6 +86,12 @@ type Item struct {
 	// Fixed says Tim gave the item its URL by hand, see review.FixLink:
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`
+	// Bookmarked says Tim bookmarked the post on X and the app has not
+	// taken its story into the brief yet. After a Collect, once grouping
+	// put the item in a story, the app takes that story in and the mark
+	// goes, so each bookmark counts once: a story he then takes out stays
+	// out. See review.AutoQueue.
+	Bookmarked bool `json:"bookmarked,omitempty"`
 }
 
 // Series is a number a source gives day by day: Values, one a day from
@@ -1475,6 +1481,23 @@ func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
 		}
 	})
 	return seen, err
+}
+
+// RanItems is the items of every story that was in a brief before the
+// brief id, whether it went out or not, see RanPlaces.
+func (s *Store) RanItems(id string) (map[string]bool, error) {
+	ran := map[string]bool{}
+	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
+		if x.id == id {
+			return
+		}
+		for _, items := range x.briefed {
+			for _, it := range items {
+				ran[it] = true
+			}
+		}
+	})
+	return ran, err
 }
 
 // SourceCount is what one source gave in a stretch of time, as Sources

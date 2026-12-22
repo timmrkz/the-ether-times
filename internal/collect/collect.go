@@ -147,6 +147,10 @@ type Kind struct {
 	// something stands out in it. A read that worked counts as found for
 	// its health, so it is never Empty for being quiet.
 	Quiet bool
+	// Picked says Tim picked every item of this kind himself, a post he
+	// bookmarked, so neither the cut-off nor the day's share of the
+	// month holds one back. Its reader keeps a limit of its own.
+	Picked bool
 	// Walks says a source of this kind is a site the reader walks, a few
 	// of its places at a time, by a map of them it keeps between
 	// collections, see store.Map and internal/sources/data.
@@ -428,7 +432,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				// A kind that keeps its few strongest items, Most, has its
 				// cut-off in them, and the newest are not its strongest.
 				most := 0
-				if kind := c.Kinds[src.Kind]; kind.Most == 0 {
+				if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
 					most = cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), kind.Fewest, p.w.total)
 				}
 				// The room counts from the round's start, so a source read
@@ -672,7 +676,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	}
 	var spent *spending
 	if kind.Paid != "" {
-		spent = &spending{budget: budgets.of(kind.Paid), paced: true}
+		spent = &spending{budget: budgets.of(kind.Paid), paced: !kind.Picked}
 		req.Budget = spent
 		defer spent.release()
 	}
@@ -686,6 +690,11 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		if spent != nil && spent.paceSpent() {
 			r.skipped = PaceSpent
 		}
+		return r
+	}
+	var not sources.NotAsked
+	if errors.As(err, &not) {
+		r.skipped = string(not)
 		return r
 	}
 	r.err = err
@@ -710,6 +719,9 @@ type writer struct {
 	done   int
 	result Result
 	err    error
+	// picks is the posts Tim bookmarked that an earlier read gave
+	// already, see pick.
+	picks []store.Item
 	// pending is the new items of the sources read since the last
 	// flush, moves the findings whose page moved, by ID, maps the maps
 	// of the sites walked and cursors where each source read is to carry
@@ -741,8 +753,13 @@ type movedTo struct {
 func (w *writer) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.pending) > 0 || len(w.moves) > 0 {
-		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
+	if len(w.pending) > 0 || len(w.moves) > 0 || len(w.picks) > 0 {
+		ran, err := w.ran()
+		if err != nil {
+			w.failed(err)
+			return
+		}
+		err = w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
 			if b.Out() {
 				return store.ErrOut
 			}
@@ -755,6 +772,9 @@ func (w *writer) flush() {
 				}
 			}
 			b.Items = append(b.Items, w.pending...)
+			for _, it := range w.picks {
+				pick(b, it, ran)
+			}
 			if w.at.After(b.Window.To) {
 				b.Window.To = w.at
 			}
@@ -766,14 +786,14 @@ func (w *writer) flush() {
 			// went out. What was read is not kept, cursors and maps
 			// neither, so the next collection reads it again into the
 			// next brief.
-			w.pending, w.moves, w.maps, w.cursors = nil, nil, nil, nil
+			w.pending, w.moves, w.picks, w.maps, w.cursors = nil, nil, nil, nil, nil
 			return
 		}
 		if err != nil {
 			w.failed(err)
 			return
 		}
-		w.pending, w.moves = nil, nil
+		w.pending, w.moves, w.picks = nil, nil, nil
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why. One that
@@ -803,6 +823,28 @@ func (w *writer) flush() {
 	}
 }
 
+// ran is the items of the stories that were in the briefs before the
+// open one, read only while Tim bookmarked a post the app has.
+func (w *writer) ran() (map[string]bool, error) {
+	if len(w.picks) == 0 {
+		return nil, nil
+	}
+	return w.c.Store.RanItems(w.brief)
+}
+
+// pick marks it, a post Tim bookmarked, in b, where another source gave
+// it before. One an earlier brief has comes into b, but for one whose
+// story was in that brief, ran, which is no news twice.
+func pick(b *store.Brief, it store.Item, ran map[string]bool) {
+	if at := slices.IndexFunc(b.Items, func(in store.Item) bool { return in.ID == it.ID }); at >= 0 {
+		b.Items[at].Bookmarked = true
+		return
+	}
+	if !ran[it.ID] {
+		b.Items = append(b.Items, it)
+	}
+}
+
 // write keeps what src gave on its tries-th ask: its health in
 // ethertimes.json at once, so Sources says how it went, and its new
 // items and its cursor for flush. A read the
@@ -826,6 +868,10 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		for _, it := range r.res.Items {
 			if w.seen[it.ID] {
 				seen++
+				if it.Bookmarked {
+					it.Source = src.ID
+					w.picks = append(w.picks, it)
+				}
 			}
 		}
 	}

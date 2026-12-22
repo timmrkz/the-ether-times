@@ -11,9 +11,10 @@ describe("keyLine", () => {
   });
 
   it("says which account the sign-in to X posts as", () => {
-    const x = { kind: "x-posting" as const, title: "X posting", connect: true };
+    const x = { kind: "x-posting" as const, title: "X account", connect: true };
     expect(keyLine(key({ ...x, saved: true, account: "ethertimes" }))).toBe("Connected as @ethertimes");
     expect(keyLine(key({ ...x, saved: true }))).toBe("Connected");
     expect(keyLine(key({ ...x, account: "ethertimes" }))).toBe("Not connected");
+    expect(keyLine(key({ ...x, saved: true, account: "ethertimes", again: true }))).toBe("Posts as @ethertimes. Connect again to read its bookmarks");
   });
 });

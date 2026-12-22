@@ -617,6 +617,12 @@
   </div>
 {/snippet}
 
+{#snippet connect(k: KeyState, missing: boolean)}
+  <button class="act" disabled={!connecting(k) && missing} onclick={onePress(() => connectX(k))}
+    >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
+  >
+{/snippet}
+
 <svelte:window onkeydown={key} />
 
 <section class="settings" aria-label="Settings" bind:this={here}>
@@ -653,6 +659,7 @@
               {/if}
             </div>
             {#if k.saved}
+              {#if k.again}{@render connect(k, false)}{/if}
               <button
                 class="quiet danger bin"
                 aria-label="Remove the {k.title}"
@@ -672,9 +679,7 @@
                 bind:value={typed[k.kind]}
                 onkeydown={(e) => e.key === "Enter" && !connecting(k) && connectX(k)}
               />
-              <button class="act" disabled={!connecting(k) && !typed[k.kind]?.trim()} onclick={onePress(() => connectX(k))}
-                >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
-              >
+              {@render connect(k, !typed[k.kind]?.trim())}
             {:else}
               <input
                 type="password"

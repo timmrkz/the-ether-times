@@ -166,3 +166,10 @@ type Origin struct {
 	// local model judges the page by, empty when the search gave none.
 	Text string
 }
+
+// NotAsked is a source its reader did not ask, for something only Tim
+// can give, a sign-in: no failure of the source, and what it says is
+// what he can do.
+type NotAsked string
+
+func (n NotAsked) Error() string { return string(n) }

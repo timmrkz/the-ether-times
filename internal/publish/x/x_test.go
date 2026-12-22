@@ -185,7 +185,7 @@ func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 	f.refreshes++
 	f.refresh = fmt.Sprint("refresh-", f.refreshes)
 	_ = json.NewEncoder(w).Encode(map[string]any{"token_type": "bearer", "expires_in": 7200, "access_token": "good-token",
-		"scope": "tweet.read tweet.write users.read offline.access", "refresh_token": f.refresh})
+		"scope": "tweet.read tweet.write users.read bookmark.read offline.access", "refresh_token": f.refresh})
 }
 
 func client(t *testing.T, f *fake) *X {

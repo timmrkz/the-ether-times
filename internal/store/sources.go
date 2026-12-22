@@ -23,6 +23,10 @@ const (
 	// KindEvents is a list of what happened on chain, one event an item,
 	// like the hacks DefiLlama lists, see internal/sources/events.
 	KindEvents SourceKind = "events"
+	// KindBookmarks is the bookmarks of the account the app is signed in
+	// to on X: every post Tim bookmarks there goes into the brief, see
+	// Item.Bookmarked and internal/sources/x's Bookmarks.
+	KindBookmarks SourceKind = "bookmarks"
 )
 
 // SourceState is where a source is in its life, see the spec's Finding

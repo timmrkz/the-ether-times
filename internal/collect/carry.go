@@ -72,6 +72,13 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 			// see store.Forget, and is nothing to offer again.
 			// Nor is one store.FreshDays old, as Tim asked on 21 December
 			// 2026, whichever brief it came in.
+			if it.Bookmarked && !done[it.ID] && !it.Forgotten() {
+				// A post Tim bookmarked that a brief took in too late to
+				// use, as one published during a Collect, still counts.
+				done[it.ID] = true
+				offered = append(offered, it)
+				continue
+			}
 			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] && !open.Old(it.At) {
 				done[it.ID] = true
 				offered = append(offered, it)

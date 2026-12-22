@@ -31,8 +31,13 @@ const Authorize = "https://x.com/i/oauth2/authorize"
 const Callback = "http://127.0.0.1:47817/x"
 
 // Scopes are what the app asks to do: read and write posts, know which
-// account signed in, and refresh its token without asking again.
-const Scopes = "tweet.read tweet.write users.read offline.access"
+// account signed in, read the posts it bookmarked, and refresh its token
+// without asking again.
+const Scopes = "tweet.read tweet.write users.read " + bookmarkRead + " offline.access"
+
+// bookmarkRead is the scope that reads the account's bookmarks, asked
+// for since 22 December 2026, so a sign-in from before has none.
+const bookmarkRead = "bookmark.read"
 
 // ErrSignedOut is a sign-in X no longer takes, or none at all.
 var ErrSignedOut = errors.New("X did not take the sign-in. Connect X again in Settings")
@@ -104,10 +109,12 @@ func (s SignIn) Code(back *url.URL) (string, error) {
 }
 
 // Tokens are what a sign-in gives: the access token calls are made with,
-// until Expires, and the refresh token that makes the next pair once.
+// until Expires, the refresh token that makes the next pair once, and
+// what X lets them do.
 type Tokens struct {
 	Access, Refresh string
 	Expires         time.Time
+	Scope           string
 }
 
 // tokenLike is a token, a code or a client ID as OAuth writes them.
@@ -163,6 +170,7 @@ func (x *X) token(ctx context.Context, form url.Values) (Tokens, error) {
 		Access  string `json:"access_token"`
 		Refresh string `json:"refresh_token"`
 		Expires int64  `json:"expires_in"`
+		Scope   string `json:"scope"`
 	}
 	if err := x.do(req, &answer); err != nil {
 		return Tokens{}, err
@@ -175,5 +183,5 @@ func (x *X) token(ctx context.Context, form url.Values) (Tokens, error) {
 		now = x.Now
 	}
 	life := time.Duration(min(max(answer.Expires, 0), int64(longest/time.Second))) * time.Second
-	return Tokens{Access: answer.Access, Refresh: answer.Refresh, Expires: now().Add(life)}, nil
+	return Tokens{Access: answer.Access, Refresh: answer.Refresh, Expires: now().Add(life), Scope: answer.Scope}, nil
 }

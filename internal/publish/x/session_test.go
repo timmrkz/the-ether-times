@@ -74,9 +74,12 @@ func TestConnectSignsInAndNamesTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Saved{ClientID: "client-id", Access: "good-token", Refresh: "refresh-1", Expires: time.Date(2026, 12, 18, 15, 2, 0, 0, time.UTC), Account: "ethertimes"}
+	want := Saved{ClientID: "client-id", Access: "good-token", Refresh: "refresh-1", Expires: time.Date(2026, 12, 18, 15, 2, 0, 0, time.UTC), Account: "ethertimes", User: "42", Scope: "tweet.read tweet.write users.read bookmark.read offline.access"}
 	if got != want {
 		t.Errorf("Connect gave %+v, want %+v", got, want)
+	}
+	if !got.ReadsBookmarks() || (Saved{User: "42", Scope: "tweet.read users.read"}).ReadsBookmarks() || (Saved{Scope: Scopes}).ReadsBookmarks() {
+		t.Error("only a sign-in with the scope and the user ID reads bookmarks")
 	}
 	if page := <-pages; !strings.Contains(page, "X is connected") {
 		t.Errorf("the browser shows %q", page)

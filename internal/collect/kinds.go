@@ -39,6 +39,9 @@ func Readers(client *http.Client) Kinds {
 			Suggest: 1, Candidate: github.Candidate},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page, Account: x.Account,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: picked(store.KindX)},
+		store.KindBookmarks: {Name: "Bookmarks", Reader: x.Bookmarks{Client: client}, Paid: store.PaidX, Picked: true, Quiet: true, Recognise: x.RecogniseBookmarks,
+			Title: func(string) string { return "Your bookmarks on X" }, Page: func(string) string { return x.BookmarksPage },
+			Starting: []store.Source{{Kind: store.KindBookmarks, Address: x.BookmarksPage}}},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Older: farcaster.Older, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
@@ -53,6 +56,14 @@ func Readers(client *http.Client) Kinds {
 
 // Kinds are the kinds of source the app reads, by their kind.
 type Kinds map[store.SourceKind]Kind
+
+// SignedIn has the bookmarks read as the account owner gives, the app's
+// one sign-in to X, see x.Bookmarks.
+func (k Kinds) SignedIn(client *http.Client, owner func(context.Context) (x.Owner, error)) {
+	b := k[store.KindBookmarks]
+	b.Reader = x.Bookmarks{Client: client, Owner: owner}
+	k[store.KindBookmarks] = b
+}
 
 // ErrNotASource is text that names no source the app can read.
 var ErrNotASource = errors.New("this names no source. A search is added as search: and its words")

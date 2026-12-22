@@ -1,0 +1,237 @@
+package x
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// night is when the bookmarks are read, some hours after the posts of
+// testdata/bookmarks.json.
+var night = time.Date(2026, 12, 22, 0, 30, 0, 0, time.UTC)
+
+// shelf is X's API with one account's bookmarks, the newest first, as
+// X lists them: a post by its number and when it was posted.
+type shelf struct {
+	*httptest.Server
+	posts []shelved
+	sizes []string
+	// whole is a fixture answered in place of posts, when set.
+	whole []byte
+}
+
+type shelved struct {
+	id int
+	at time.Time
+}
+
+func serveShelf(t *testing.T) *shelf {
+	t.Helper()
+	s := &shelf{}
+	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer user-token" || r.URL.Path != "/2/users/42/bookmarks" {
+			http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
+			return
+		}
+		s.sizes = append(s.sizes, r.URL.Query().Get("max_results"))
+		if s.whole != nil {
+			_, _ = w.Write(s.whole)
+			return
+		}
+		n, _ := strconv.Atoi(r.URL.Query().Get("max_results"))
+		meta := map[string]any{}
+		if n < len(s.posts) {
+			meta["next_token"] = "more"
+		}
+		var data []map[string]any
+		for _, p := range s.posts[:min(n, len(s.posts))] {
+			data = append(data, map[string]any{"id": strconv.Itoa(p.id), "text": "post", "author_id": "7", "created_at": p.at})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": meta})
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *shelf) read(t *testing.T, cursor string, b sources.Budget) (sources.Result, error) {
+	t.Helper()
+	s.sizes = nil
+	c := sources.Client()
+	c.Transport = s.Client().Transport
+	r := Bookmarks{Client: c, API: s.URL, Now: func() time.Time { return night },
+		Owner: func(context.Context) (Owner, error) { return Owner{User: "42", Token: "user-token"}, nil }}
+	return r.Read(context.Background(), sources.Request{Source: store.Source{ID: 5, Kind: store.KindBookmarks, Address: BookmarksPage, Cursor: cursor}, Budget: b})
+}
+
+// put bookmarks the posts ids, the last one last, each posted at.
+func (s *shelf) put(at time.Time, ids ...int) {
+	for _, id := range ids {
+		s.posts = slices.Insert(s.posts, 0, shelved{id, at})
+	}
+}
+
+// The first read gives what was bookmarked of the last two days, each
+// post with its author's page, its words and its link, and marked as
+// Tim's pick, and leaves the bookmarks of long ago alone, for good. A
+// post whose author X did not send is linked by its number.
+func TestTheFirstReadOfTheBookmarksTakesTheFreshOnes(t *testing.T) {
+	t.Parallel()
+	s := serveShelf(t)
+	s.whole = fixture(t, "bookmarks.json")
+	b := &budget{room: store.Micros}
+	res, err := s.read(t, "", b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range res.Items {
+		got = append(got, fmt.Sprint(it.URL, " ", it.Author, " ", it.Name))
+		if !it.Bookmarked || it.Source != 5 || it.Kind != "post" {
+			t.Errorf("%+v is not a post Tim bookmarked", it)
+		}
+	}
+	want := []string{"https://x.com/i/status/2003000000000000002  ",
+		"https://x.com/ethswarm/status/2003000000000000003 @ethswarm Swarm",
+		"https://x.com/example_fi/status/2003000000000000004 @example_fi Example Fi"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the first read gave %q, want %q", got, want)
+	}
+	if l := res.Items[2]; len(l.Links) != 1 || l.Links[0] != "https://example.org/lending" || l.ID != sources.ItemID("x", "2003000000000000004") {
+		t.Errorf("the post has %+v", l)
+	}
+	// Four posts and two authors.
+	if b.spent != 4*PostCost+2*LookupCost {
+		t.Errorf("it cost %d", b.spent)
+	}
+	if again, err := s.read(t, res.Cursor, b); err != nil || len(again.Items) != 0 {
+		t.Errorf("read again it gave %+v, %v", again.Items, err)
+	}
+}
+
+// With nothing new a read asks for one post. A new bookmark is given
+// once, however old its post is, and as many as were made since come
+// at once. A bookmark removed brings none back, and one no longer known
+// is no old one taken for new.
+func TestABookmarkIsGivenOnce(t *testing.T) {
+	t.Parallel()
+	old := night.Add(-90 * 24 * time.Hour)
+	for _, c := range []struct {
+		name  string
+		had   int
+		then  func(s *shelf)
+		want  []string
+		sizes []string
+	}{
+		{"nothing new", 30, func(*shelf) {}, nil, []string{"1"}},
+		{"one new, of an old post", 30, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "10"}},
+		{"twelve new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912) },
+			[]string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "912"}, []string{"1", "10", "50"}},
+		{"the newest removed", 30, func(s *shelf) { s.posts = s.posts[1:] }, nil, []string{"1"}},
+		{"every known one removed", 90, func(s *shelf) { s.posts = s.posts[firstAsk:] }, nil, []string{"1", "10", "50"}},
+		{"the first one ever", 0, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "10"}},
+		{"all removed, then one", 3, func(s *shelf) { s.posts = nil; s.put(old, 901) }, []string{"901"}, []string{"1", "10"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := serveShelf(t)
+			for i := range c.had {
+				s.put(old, 100+i)
+			}
+			b := &budget{room: 10 * store.Micros}
+			first, err := s.read(t, "", b)
+			if err != nil || len(first.Items) != 0 {
+				t.Fatalf("the first read gave %+v, %v, want no post that old", first.Items, err)
+			}
+			c.then(s)
+			res, err := s.read(t, first.Cursor, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, it := range res.Items {
+				got = append(got, it.URL[len("https://x.com/i/status/"):])
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) || !slices.Equal(s.sizes, c.sizes) {
+				t.Errorf("gave %v asking for %v, want %v asking for %v", got, s.sizes, c.want, c.sizes)
+			}
+			if last, err := s.read(t, res.Cursor, b); err != nil || len(last.Items) != 0 {
+				t.Errorf("the read after gave %+v, %v", last.Items, err)
+			}
+		})
+	}
+}
+
+// Another account signed in is read as if for the first time, a budget
+// with no room for an ask asks nothing, and with no sign-in, or one X
+// refuses, nothing is read and the cursor stays.
+func TestTheBookmarksAreReadOnlyAsTheAccountSignedIn(t *testing.T) {
+	t.Parallel()
+	s := serveShelf(t)
+	s.put(night.Add(-time.Hour), 901)
+	other := kept{User: "41", Known: []string{"901"}, All: true}
+	raw, _ := json.Marshal(other)
+	if res, err := s.read(t, string(raw), &budget{room: store.Micros}); err != nil || len(res.Items) != 1 {
+		t.Errorf("another account's bookmarks gave %+v, %v", res.Items, err)
+	}
+	if _, err := s.read(t, "", &budget{room: PostCost}); !errors.Is(err, store.ErrOverBudget) || len(s.sizes) != 0 {
+		t.Errorf("with no room X was asked %v, %v", s.sizes, err)
+	}
+	var not sources.NotAsked
+	if _, err := (Bookmarks{}).Read(context.Background(), sources.Request{Budget: &budget{}}); !errors.As(err, &not) {
+		t.Errorf("with no sign-in the read gave %v", err)
+	}
+	b := &budget{room: store.Micros}
+	refused := Bookmarks{Client: s.Client(), API: s.URL, Owner: func(context.Context) (Owner, error) { return Owner{User: "42", Token: "gone"}, nil }}
+	if res, err := refused.Read(context.Background(), sources.Request{Budget: b}); err == nil || res.Cursor != "" || b.spent != 0 {
+		t.Errorf("a refused read gave %+v, %v, and spent %d", res, err, b.spent)
+	}
+}
+
+func TestOnlyTheBookmarksPageIsTheBookmarks(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"https://x.com/i/bookmarks":        BookmarksPage,
+		"https://twitter.com/i/bookmarks/": BookmarksPage,
+		"https://x.com/bookmarks":          "",
+		"https://example.org/i/bookmarks":  "",
+		"bookmarks":                        "",
+	} {
+		if got, err := RecogniseBookmarks(text); got != want || err != nil {
+			t.Errorf("%q is %q, %v, want %q", text, got, err, want)
+		}
+	}
+}
+
+// Whatever X answers, a post of any account is a post on x.com with a
+// number, and never more posts than were asked for.
+func FuzzParseBookmarks(f *testing.F) {
+	f.Add(fixture(f, "bookmarks.json"), 20)
+	f.Add([]byte(`{"meta":{"result_count":0}}`), 1)
+	f.Add([]byte(`{"data":[{"id":"1","text":"a","author_id":"2"}],"includes":{"users":[{"id":"2","username":"../i"}]},"meta":{}}`), 5)
+	f.Fuzz(func(t *testing.T, doc []byte, most int) {
+		most = min(max(most, 1), MaxPosts)
+		page, err := parsePosts(doc, "", most)
+		if err != nil {
+			return
+		}
+		if len(page.Items) > most || len(page.IDs) > page.Returned {
+			t.Fatalf("%d posts and %d numbers of %d returned, at most %d asked", len(page.Items), len(page.IDs), page.Returned, most)
+		}
+		for _, it := range page.Items {
+			if id, _, named := Post(it.URL); id == "" || named != (it.Author != "") {
+				t.Fatalf("%+v is no post on X", it)
+			}
+		}
+	})
+}
