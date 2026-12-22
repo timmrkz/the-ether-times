@@ -377,7 +377,7 @@ func firstWords(title string, n int) string {
 func bridgeService(t *testing.T) *EtherTimes {
 	t.Helper()
 	s, _, _, _ := collectingWith(t, walkItems{})
-	s.review = &review.Review{Store: s.store.data}
+	s.review = &review.Review{Store: s.store.data, OnX: s.xOn}
 	s.askModel = walkModel
 	// The kinds name each source and give its page, as in the app. The
 	// walk adds no source, so nothing asks the internet.

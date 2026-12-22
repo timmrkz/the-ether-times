@@ -119,6 +119,44 @@ func TestAMergedStoryGoesToTheBetterList(t *testing.T) {
 	check("done again", true)
 }
 
+// A story done by a merge goes with the stories done, on top of its
+// list, and so does one that comes done to the place of one that was
+// not. Z gives the lists back as they were.
+func TestAStoryDoneByAMergeStandsWithTheDone(t *testing.T) {
+	t.Parallel()
+	items := []store.Item{{ID: "a", At: now}, {ID: "b", At: now}, {ID: "c", At: now}, {ID: "d", At: now}, {ID: "e", At: now}}
+	r, brief := mergeBrief(t, items,
+		[]store.Story{
+			{ID: "d1", Items: []string{"a"}, State: store.StateAccept, Done: true},
+			{ID: "d2", Items: []string{"b"}, State: store.StateAccept, Done: true},
+			{ID: "x", Items: []string{"c"}, State: store.StateBrief},
+			{ID: "y", Items: []string{"d"}, State: store.StateBrief},
+			{ID: "q", Items: []string{"e"}, State: store.StateQueued, Done: true},
+		}, nil)
+	was := []string{"d1", "d2", "x", "y"}
+	for _, c := range []struct {
+		keep, gone string
+		want       []string
+	}{
+		{"y", "d2", []string{"d1", "y", "x"}},
+		{"q", "y", []string{"d1", "d2", "q", "x"}},
+		{"d1", "y", []string{"d1", "d2", "x"}},
+	} {
+		if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, was) {
+			t.Fatalf("before %s merges into %s the brief is %v, want %v", c.gone, c.keep, got, was)
+		}
+		if err := r.Merge(brief, c.keep, c.gone); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, c.want) {
+			t.Errorf("%s merged into %s: the brief is %v, want %v", c.gone, c.keep, got, c.want)
+		}
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
+			t.Fatalf("undo: %v %v", ok, err)
+		}
+	}
+}
+
 // A story merged into one of the brief leaves the brief's order as it
 // was, and one merged from Queued into a story of Rejected gives it its
 // place in Queued's hand order.

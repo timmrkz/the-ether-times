@@ -699,19 +699,23 @@ messages, pull request text, code comments and chat replies.
   on a copy button shows on the subject and the email while the pointer
   is on them, and with Kit off Publish marks the brief sent. With no
   place that emails switched on, Publish posts the brief now on the
-  social networks alone, as the user chose on 19 December 2026. The space bar marks the story open done, and pressed again
-  takes the mark off and leaves the story where it is. Done is the
+  social networks alone, as the user chose on 19 December 2026. The app
+  never changes the words of a draft for a network. A story's cashtags,
+  `$ETH`, are coloured as its tag is, on its cards and in the preview,
+  and X takes one in a post, so with X on those past the first are red
+  and Publish cannot be pressed while one is, as the user asked on 21
+  December 2026. The space bar marks the story open done, and pressed again
+  takes the mark off and leaves the story in its list, under the lowest
+  story still done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not
   done unless it was done already. Done, Research and Draft never move
   a story to another list, and in every list Done puts it under the
-  lowest story done, or on top, and Research or Draft under the lowest
-  done or worked on now, as the user chose on 19 December 2026. When
-  the drafts of that Research or Draft land, the story goes under the
-  lowest story done or finished since its work began, over those still
-  worked on, so the latest finished stands first, and of work run
-  together what finished first, as the user asked the same day. Every
+  lowest story done, or on top, and so do Research, Draft and Polish,
+  and again when their drafts land, whatever else is worked on there, so
+  the latest stands first under the stories done, as the user asked on 21
+  December 2026. Every
   press does this again, on a story finished before too, and only a
   story done keeps its place. Work that ends with no drafts, stopped
   or failed, no longer counts as worked on. Research the app runs by
@@ -779,7 +783,10 @@ messages, pull request text, code comments and chat replies.
   stories it took in stay on its day, since what was in the brief on
   its day is what counts, as the user chose on 19 December 2026. A story moved to Brief, Queued or Rejected, by a key,
   a button or a drop on a tab, goes on top of it, whatever its score,
-  as the user asked on 17 December 2026, and New story adds at the
+  as the user asked on 17 December 2026, but under the lowest story
+  done, and so does what the app puts there: the stories done stand on
+  top of every list, and only a drag or Shift J and K put another over
+  them, as the user asked on 21 December 2026. New story adds at the
   end. Rejected holds under the stories moved there the rest in the
   order of the judge's score, the best on top and the worst at the
   foot, and takes no drag.
@@ -789,7 +796,7 @@ messages, pull request text, code comments and chat replies.
   17 December 2026, and under them the stories about another chain and
   last those set aside as not about crypto.
   After each Collect the app takes the news the judge scored best into
-  the brief, the best on top, up to the least Settings asks for, and Z
+  the brief, the best first, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as

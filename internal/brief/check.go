@@ -25,12 +25,17 @@ const (
 	CheckLinks   = "links"
 	CheckLength  = "length"
 	CheckCredits = "credits"
+	// CheckCashtags is the one check Publish does not go past: a story
+	// with more cashtags than a post on X takes.
+	CheckCashtags = "cashtags"
 )
 
-// Bounds is what the length check holds the brief to: the story count
-// and the reading time from Settings.
+// Bounds is what the length check holds the brief to, the story count
+// from Settings, and Cashtags how many a post may hold where the brief is
+// posted, 0 for as many as it likes, see store.CashtagsAPost.
 type Bounds struct {
 	Least, Most int
+	Cashtags    int
 }
 
 // Finding is one check as the preview and Publish show it.
@@ -55,6 +60,10 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 	if out.Cap > 0 && out.Seconds > out.Cap {
 		found = append(found, Finding{Kind: CheckLength, Says: fmt.Sprintf("%d seconds to read, Settings allows %d", out.Seconds, out.Cap)})
 	}
+	if n := len(store.Cashtags(out.Title)); tooMany(n, bounds) {
+		// The title is in the first post, see Thread.
+		found = append(found, Finding{Kind: CheckCashtags, Says: fmt.Sprintf("%d cashtags in the subject, X takes %d a post", n, bounds.Cashtags)})
+	}
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
 		byID[b.Stories[i].ID] = &b.Stories[i]
@@ -70,6 +79,9 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 		}
 		if !e.Drafted {
 			say(CheckDrafts, "")
+		}
+		if n := len(store.Cashtags(e.Headline)) + len(store.Cashtags(e.Blurb)); tooMany(n, bounds) {
+			say(CheckCashtags, fmt.Sprintf("%d, X takes %d a post", n, bounds.Cashtags))
 		}
 		// The check that a story repeats news a recent brief ran was
 		// taken out on 14 December 2026: the marks it read were wrong
@@ -93,6 +105,9 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 	}
 	return found
 }
+
+// tooMany says n cashtags are more than one post may hold.
+func tooMany(n int, bounds Bounds) bool { return bounds.Cashtags > 0 && n > bounds.Cashtags }
 
 // of is what a check of e checks, as a fingerprint: the addresses for
 // links.

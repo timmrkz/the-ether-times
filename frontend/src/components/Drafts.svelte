@@ -5,7 +5,7 @@
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
-  import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
+  import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import Icon from "./Icon.svelte";
@@ -80,7 +80,7 @@
   function changed() {
     grip = null;
     today.seen(id, cards.find((c) => c.at === typed));
-    if (blurb) mark(blurb, tags.kept, out);
+    colour();
     if (pop?.tag) pop = null;
     listAtCaret();
     if (editing === null) editing = typed;
@@ -177,9 +177,17 @@
   // lib/tags.ts.
   const tagging = $derived(taggingOf(today.now, id));
   const out = $derived((t: TagRow) => staysOut(t, tagging));
+  // The headline and the blurb are one post, so the blurb's cashtags count
+  // on from the headline's, as they stand while Tim types.
+  const inHeadline = (words: string) => ({ text: words, tags: [], most: tagging.cashtags });
+  const inBlurb = (words: string, over: string) => ({ text: words, tags: tags.kept, out, before: findCashtags(over).length, most: tagging.cashtags });
+  function colour() {
+    if (headline) mark(headline, inHeadline(""));
+    if (blurb) mark(blurb, inBlurb("", headline?.textContent ?? ""));
+  }
   $effect(() => {
-    const goes = out;
-    if (blurb) untrack(() => mark(blurb!, tags.kept, goes));
+    void [out, tagging];
+    untrack(colour);
   });
   let pop = $state<Pop | null>(null);
   let panel = $state<ReturnType<typeof TagPop>>();
@@ -615,7 +623,7 @@
     const h = headline ? oneLine(headline.textContent ?? "") : c.headline;
     if (blurb) {
       blurb.textContent = b;
-      mark(blurb, tags.kept, out);
+      colour();
     }
     saved = saved
       .then(() => api.editDraft(id, h, b))
@@ -725,6 +733,7 @@
           spellcheck="true"
           bind:this={headline}
           use:text={c.headline}
+          use:tagged={inHeadline(c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.headline }}
           use:polished={{ was: was?.headline ?? null, text: c.headline }}
           oninput={changed}
@@ -740,7 +749,7 @@
           spellcheck="true"
           bind:this={blurb}
           use:text={c.blurb}
-          use:tagged={{ text: c.blurb, tags: tags.kept, out }}
+          use:tagged={inBlurb(c.blurb, c.headline)}
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           class:grab={!!grip && shift}
@@ -803,13 +812,14 @@
         <span
           class="headline"
           use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:tagged={inHeadline(c.headline)}
           use:polished={{ was: was?.headline ?? null, text: c.headline }}>{c.headline}</span
         >
         <span
           class="blurb"
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
-          use:tagged={{ text: c.blurb, tags: tags.kept, out }}
+          use:tagged={inBlurb(c.blurb, c.headline)}
           >{#each sentences(c.blurb) as words, k (k)}{@const gone = taken(pickedBlurb, words)}{@const said = words.trimEnd()}<span
               class="sentence"
               class:gone

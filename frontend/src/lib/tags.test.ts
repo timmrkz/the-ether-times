@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { edited, findTags, firstTag, metSaid, offered, offeredIn, profileLink, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { edited, findCashtags, findTags, firstTag, metSaid, offered, offeredIn, profileLink, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
 
@@ -99,11 +99,24 @@ it("knows a profile link from other words", () => {
   expect(profileLink("https://example.com/a")).toBeNull();
 });
 
+it("reads a cashtag as Go reads it, in every case the two share", () => {
+  for (const c of shared.cashtags) {
+    expect(findCashtags(c.text).map((s) => c.text.slice(s.start, s.end)), c.text).toEqual(c.want);
+  }
+});
+
 describe("the tags of a brief", () => {
+  it("holds a story to the cashtags X takes while it is in a brief still to go out", () => {
+    expect(taggingOf(today({}), "a").cashtags).toBe(1);
+    expect(taggingOf(today({}), "queued").cashtags).toBe(0);
+    expect(taggingOf(today({}, "2026-12-21"), "a").cashtags).toBe(0);
+  });
+
   const today = (tagging: Record<string, string>, went = "") => ({
     in_brief: [{ id: "a" }, { id: "b" }, { id: "c" }],
     tagging,
     tags_a_brief: 2,
+    cashtags_a_post: 1,
     went,
   });
 

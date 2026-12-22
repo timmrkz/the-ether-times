@@ -78,6 +78,32 @@ func TestATokenIsATagOnlyOfATagKept(t *testing.T) {
 	}
 }
 
+// A cashtag is a $ with a letter after it, never money and never within a
+// word, read the same by the interface, from the same cases.
+func TestACashtagIsADollarAndAName(t *testing.T) {
+	var shared struct {
+		Cashtags []struct {
+			Text string
+			Want []string
+		}
+	}
+	if err := json.Unmarshal(tagTokens, &shared); err != nil {
+		t.Fatal(err)
+	}
+	if len(shared.Cashtags) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range shared.Cashtags {
+		var got []string
+		for _, at := range Cashtags(c.Text) {
+			got = append(got, c.Text[at[0]:at[1]])
+		}
+		if strings.Join(got, "|") != strings.Join(c.Want, "|") {
+			t.Errorf("%q: cashtags %q, want %q", c.Text, got, c.Want)
+		}
+	}
+}
+
 //go:embed testdata/tag-tokens.json
 var tagTokens []byte
 

@@ -73,7 +73,7 @@ func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Toda
 	// The research an act started in the background ends before the
 	// test does.
 	t.Cleanup(s.researchRuns.Wait)
-	s.review = &review.Review{Store: s.store.data}
+	s.review = &review.Review{Store: s.store.data, OnX: s.xOn}
 	s.askModel = standInModel
 	s.collecting.editor = s.editor
 	s.collecting.changed = s.storiesChanged

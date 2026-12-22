@@ -80,6 +80,11 @@ type Today struct {
 	// went out.
 	Tagging    map[string]string `json:"tagging"`
 	TagsABrief int               `json:"tags_a_brief"`
+	// CashtagsAPost is how many cashtags a story of the brief may hold
+	// where it is posted, see store.CashtagsAPost: its draft shows those
+	// past it in red. 0 is as many as it likes, with X off or once the
+	// brief went out.
+	CashtagsAPost int `json:"cashtags_a_post"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the
 	// brief on the web once it is out.
 	Step string `json:"step"`
@@ -163,6 +168,8 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Went, t.SentAt = brief, b.SendAt
 	} else if t.Tagging, err = thebrief.Tagging(r.Store, &b); err != nil {
 		return Today{}, err
+	} else {
+		t.CashtagsAPost = r.cashtags()
 	}
 	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
 		return Today{}, err
@@ -209,11 +216,11 @@ func (r *Review) Today(brief string) (Today, error) {
 
 // listed is the stories of the list g outside the brief, in the order
 // Today shows them. A story Tim moves into either list goes on top of
-// it, as he asked on 17 December 2026, see arrived.
+// it, under the stories done, see arrived.
 //
 // Queued: the judge's score first, then Tim's own order, where he
 // dragged the list or moved a story into it: a story it does not hold
-// yet, one the app queued, stays first, where the list put it, so what
+// yet, one the app queued, stands first under the stories done, so what
 // arrives is seen arriving, and the rest follow in the order he gave
 // them.
 //
@@ -264,11 +271,14 @@ func listed(b *store.Brief, g string) []store.Story {
 	if len(hand) == 0 {
 		return out
 	}
+	// The places in hand are the odd numbers, and what it does not hold
+	// yet stands on the even one under the lowest story done.
+	fresh := 2 * stories.Under(b, hand, stories.Done)
 	at := func(s store.Story) int {
 		if i := slices.Index(hand, s.ID); i >= 0 {
-			return i
+			return 2*i + 1
 		}
-		return -1
+		return fresh
 	}
 	slices.SortStableFunc(out, func(a, b store.Story) int { return cmp.Compare(at(a), at(b)) })
 	return out
@@ -622,6 +632,10 @@ type Preview struct {
 	// Places are the places the brief goes out to, as Settings switches
 	// them, see store.PublishKit.
 	Places Places `json:"places"`
+	// CashtagsAPost is as Today's: the email shows a story's cashtags
+	// past it in red, and Publish waits until none is, see
+	// brief.CheckCashtags.
+	CashtagsAPost int `json:"cashtags_a_post"`
 	// Threads is how the brief's thread on each social network stands,
 	// once it went out, see publish.Share, and NoEmail says it went out
 	// on them alone, with no email, see publish.PostOnly.
@@ -720,10 +734,29 @@ type Places struct {
 	Kit      bool `json:"kit"`
 	Substack bool `json:"substack"`
 	// X and Farcaster are posted to as well, once the email went out,
-	// or alone when Kit and Substack are both off. Review knows the
-	// switch alone, and the app whether each is set up.
+	// or alone when Kit and Substack are both off. Review knows of
+	// Farcaster the switch alone, and the app whether it is set up.
 	X         bool `json:"x"`
 	Farcaster bool `json:"farcaster"`
+}
+
+// onX says whether the brief is posted on X, see Review.OnX.
+func (r *Review) onX() bool {
+	if r.OnX != nil {
+		return r.OnX()
+	}
+	var on bool
+	r.Store.Read(func(d *store.Data) { on = d.On(store.PublishX) })
+	return on
+}
+
+// cashtags is how many cashtags a story may hold where the brief is
+// posted, 0 for as many as it likes.
+func (r *Review) cashtags() int {
+	if r.onX() {
+		return store.CashtagsAPost
+	}
+	return 0
 }
 
 // Preview says how Preview shows brief.
@@ -738,8 +771,9 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	}
 	var places Places
 	r.Store.Read(func(d *store.Data) {
-		places = Places{Kit: d.On(store.PublishKit), Substack: d.On(store.PublishSubstack), X: d.On(store.PublishX), Farcaster: d.On(store.PublishFarcaster)}
+		places = Places{Kit: d.On(store.PublishKit), Substack: d.On(store.PublishSubstack), Farcaster: d.On(store.PublishFarcaster)}
 	})
+	places.X = r.onX()
 	if b.Out() && b.Sent != nil {
 		// What went out, as it went: no checks, and no other version.
 		v := thebrief.Version(b.Sent.Subject, b.Sent.HTML)
@@ -766,7 +800,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
-		Tags: previewTags(&out)}, nil
+		Tags: previewTags(&out), CashtagsAPost: r.cashtags()}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and
@@ -781,5 +815,6 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 	r.Store.Read(func(d *store.Data) {
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
+	bounds.Cashtags = r.cashtags()
 	return out, is, thebrief.Findings(b, out, bounds), nil
 }

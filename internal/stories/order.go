@@ -68,15 +68,16 @@ func CodeIn(b *store.Brief, s store.Story) bool {
 
 // Order keeps the brief's order to the stories in the brief: what is in
 // it stays where it is, what is in it no more goes, and what newly is
-// goes at the top, the better first, so a story Tim takes in is seen
-// arriving, as a story moved into Queued or Rejected is, as he asked on
-// 17 December 2026.
+// goes under the lowest story done, or at the top, the better first, so
+// a story Tim takes in is seen arriving, as a story moved into Queued or
+// Rejected is, as he asked on 17 December 2026, and the stories he
+// marked done stay on top of every list, as he asked on 21 December.
 func Order(b *store.Brief) {
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
 		byID[b.Stories[i].ID] = &b.Stories[i]
 	}
-	var kept []string
+	kept := []string{}
 	placed := map[string]bool{}
 	for _, id := range b.Order {
 		if s := byID[id]; s != nil && InBrief(*s) && !placed[id] {
@@ -91,11 +92,24 @@ func Order(b *store.Brief) {
 		}
 	}
 	slices.SortStableFunc(fresh, Better)
-	order := make([]string, 0, len(fresh)+len(kept))
-	for _, s := range fresh {
-		order = append(order, s.ID)
+	b.Order = slices.Insert(kept, Under(b, kept, Done), idsOf(fresh)...)
+}
+
+// Done says Tim marked the story done.
+func Done(s store.Story) bool { return s.Done }
+
+// Under is the place in list, IDs of stories of b, under the lowest
+// story that over says, or on top when none is. Whatever comes into a
+// list goes there with Done for over, so the stories done stand first
+// and only a drag or a key of Tim's puts one over them.
+func Under(b *store.Brief, list []string, over func(store.Story) bool) int {
+	at := 0
+	for _, s := range b.Stories {
+		if over(s) {
+			at = max(at, slices.Index(list, s.ID)+1)
+		}
 	}
-	b.Order = append(order, kept...)
+	return at
 }
 
 // Proposed says the judge thinks the story belongs in a brief: a score

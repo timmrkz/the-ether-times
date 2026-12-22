@@ -99,10 +99,9 @@ func (r *Review) Next(brief, id string) error {
 // into at its place, see stories.Redraft, and his wording moves onto
 // it, picked if it was, with its switch to the Original.
 //
-// Draft pressed puts the story among those worked on in its list, an
-// act of its own, see Work, and the drafts landing put it under those
-// finished since it began, see landed, which Z takes back with the
-// drafts.
+// Draft pressed puts the story under those done in its list, an act of
+// its own, see Work, and so do the drafts landing, see landed, which Z
+// takes back with the drafts.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
@@ -126,8 +125,8 @@ var ErrCardChanged = errors.New("you changed the card while it was being polishe
 // model's draft the card becomes his, its switch putting the Original
 // back, as when he types into it. Words he changed on the card meanwhile
 // are never lost under the polish, which is given up, ErrCardChanged.
-// Like Draft, the polish landing puts the story under those finished
-// since it began, see landed.
+// Like Draft, the polish landing puts the story under those done, see
+// landed.
 func (r *Review) Polished(brief, id string, p stories.Polished) error {
 	return r.act(brief, id, ptr(store.ActPolish), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		at, ok := polishedCard(s, p)
@@ -225,8 +224,8 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 // found, as Redrafted does, Tim's act. Undo takes the drafts back and
 // sets the research aside with them, as he asked on 15 December 2026, so
 // a research that went the wrong way steers no later Draft. Redo brings
-// both back. The drafts landing put the story under those finished
-// since it began in its list, see landed.
+// both back. The drafts landing put the story under those done in
+// its list, see landed.
 func (r *Review) ResearchDrafted(brief, id string, round int) error {
 	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before, after, err := shown(s, round)

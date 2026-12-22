@@ -40,6 +40,9 @@ func Link(id string) string {
 // Fits says whether text is one cast as it is, a long cast or not.
 func (f *Farcaster) Fits(text string, long bool) bool { return len(text) <= most(long) }
 
+// Takes says Farcaster refuses no words the app knows of.
+func (f *Farcaster) Takes(string) error { return nil }
+
 // Fit is text cut to one cast, see Fit.
 func (f *Farcaster) Fit(text string, long bool) string { return Fit(text, most(long)) }
 

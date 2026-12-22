@@ -50,6 +50,7 @@
   let paper = $state("#ffffff");
   let ink = $state("#111214");
   let edge = $state("24px");
+  let err = $state("#d0021b");
   // The email of the brief on Today, read again when another brief comes
   // on, so the preview stays open from day to day, as Tim asked, 12
   // December 2026.
@@ -72,6 +73,7 @@
       const root = getComputedStyle(document.documentElement);
       paper = root.getPropertyValue("--ink-0").trim() || "#ffffff";
       ink = root.getPropertyValue("--text").trim() || "#111214";
+      err = root.getPropertyValue("--err").trim() || "#d0021b";
       edge = root.getPropertyValue("--edge").trim() || "24px";
     };
     read();
@@ -230,7 +232,12 @@
   // with, so in the dark theme its words, too, take the page's colour, as
   // Mail shows an email in dark mode, and its light grey lines turn dark.
   // A tag keeps X's blue, which the email gives it, in the dark too.
-  const darkStyle = `<style>body *{color:inherit!important}body [style*="#e3e3df"]{border-color:#34353a!important}body a[data-tag]{color:#1d9bf0!important}</style>`;
+  const darkStyle = `<style>body *{color:inherit!important}body [style*="#e3e3df"]{border-color:#34353a!important}body a[data-tag],body [data-cashtag]{color:#1d9bf0!important}</style>`;
+  // A story's cashtags past those X takes in a post, in the red of a tag
+  // that does not go out: they are why Publish waits, as Tim asked on 21
+  // December 2026. Only the app's frame, the email itself has them blue.
+  const over = (most: number, err: string) =>
+    most > 0 ? `<style>body [data-cashtag]${Array.from({ length: most }, (_, i) => `:not([data-cashtag="${i + 1}"])`).join("")}{color:${err}!important}</style>` : "";
 
   // A click on a tag in the email opens the menu a tag has in a draft,
   // narrower, by where the click was, as Tim chose on 20 December 2026:
@@ -282,8 +289,8 @@
       tagMenu = null;
     }
   }
-  const page = (html: string, dark: boolean, paper: string, ink: string, faces: string, edge: string) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+  const page = (html: string, dark: boolean, paper: string, ink: string, faces: string, edge: string, over: string) =>
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over}</head><body>${html}</body></html>`;
 
   // How far publishing got, and once the brief went out, when, which
   // Publish no longer says on the button, see Publish.svelte.
@@ -474,6 +481,7 @@
         bind:this={title}
         aria-label="Subject"
         readonly={today.readOnly}
+        class:over={p?.findings.some((f) => f.kind === "cashtags" && !f.story)}
         spellcheck="true"
         oninput={changed}
         onblur={left}
@@ -493,7 +501,7 @@
   </div>
   {#if p && faces}
     <div class="mail" bind:this={mail}>
-      <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge)}></iframe>
+      <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge, over(p.cashtags_a_post, err))}></iframe>
       {#if tagMenu}
         {@const m = tagMenu}
         <TagPop
@@ -812,6 +820,12 @@
     color: var(--text);
     font: inherit;
     font-weight: 600;
+  }
+
+  /* A subject with more cashtags than X takes, in the red the email has
+     them in, the whole of it, since a field colours no part of its words. */
+  .subject input.over {
+    color: var(--err);
   }
 
   /* The email, the rest of the pane under the subject, with nothing

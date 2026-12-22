@@ -142,10 +142,12 @@ func oneBlock(s string) string {
 // page, over https, or an address, and every character that is not ours
 // is escaped.
 // What comes after the rule is the footer, in the small, quieter type of
-// the line under the masthead.
+// the line under the masthead. The cashtags of a story are coloured, see
+// cashtagged, counted from its headline on.
 func HTML(md string) string {
 	var out strings.Builder
 	foot, para := false, false
+	cashtags := 0
 	for _, block := range strings.Split(strings.ReplaceAll(md, "\r", ""), "\n\n") {
 		block = strings.TrimSpace(block)
 		was := para
@@ -167,7 +169,8 @@ func HTML(md string) string {
 			if out.Len() == 0 {
 				over = "0" // the email starts here, with no room over it
 			}
-			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink, false) + "</h3>\n")
+			cashtags = 0
+			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink, false, &cashtags) + "</h3>\n")
 		case foot:
 			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inline(oneBlock(block)) + "</p>\n")
 		default:
@@ -177,7 +180,7 @@ func HTML(md string) string {
 			if was {
 				style = textStyle + `margin:16px 0 0`
 			}
-			out.WriteString(`<p style="` + style + `">` + broken(block) + "</p>\n")
+			out.WriteString(`<p style="` + style + `">` + broken(block, &cashtags) + "</p>\n")
 			para = true
 		}
 	}
@@ -215,7 +218,9 @@ const (
 
 // tagLink is the style of a tag, see tagOf: X's own blue, and not
 // underlined, as a handle shows on X.
-const tagLink = `color:#1d9bf0;text-decoration:none`
+const tagLink = tagBlue + `;text-decoration:none`
+
+const tagBlue = `color:#1d9bf0`
 
 // tagOf says a link is a tag, its words an @ and the handle of the
 // profile it leads to, and gives the handle.
@@ -231,11 +236,11 @@ func tagOf(label, link string) (string, bool) {
 // broken is a paragraph of Markdown as HTML, a line that ends in a
 // hard break, see hardBreak, ending in a <br>, and the others run on
 // into the next, as Markdown has it.
-func broken(block string) string {
+func broken(block string, cashtags *int) string {
 	lines := strings.Split(block, "\n")
 	var out strings.Builder
 	for i, line := range lines {
-		out.WriteString(inlineLinked(oneBlock(line), textLink, true))
+		out.WriteString(inlineLinked(oneBlock(line), textLink, true, cashtags))
 		switch {
 		case i == len(lines)-1:
 		case strings.HasSuffix(line, "  "):
@@ -249,10 +254,19 @@ func broken(block string) string {
 
 // inline is a line of Markdown as HTML: bold, links and escapes, and
 // every other character as text.
-func inline(s string) string { return inlineLinked(s, textLink, false) }
+func inline(s string) string { return inlineLinked(s, textLink, false, nil) }
 
-// inlineLinked is inline with its links in the style given.
-func inlineLinked(s, linkStyle string, tags bool) string {
+// cashtagged is a story's cashtag, $ETH, in the blue of a tag and no
+// link, as Tim asked on 21 December 2026. n counts it within its story,
+// from 1, so the preview can show those past what X takes in red with
+// nothing in the email changed for it.
+func cashtagged(words string, n int) string {
+	return fmt.Sprintf(`<span style="%s" data-cashtag="%d">%s</span>`, tagBlue, n, html.EscapeString(words))
+}
+
+// inlineLinked is inline with its links in the style given, and with
+// cashtags, the count of its story's cashtags so far, those coloured.
+func inlineLinked(s, linkStyle string, tags bool, cashtags *int) string {
 	var out strings.Builder
 	bold := false
 	for i := 0; i < len(s); {
@@ -285,10 +299,15 @@ func inlineLinked(s, linkStyle string, tags bool) string {
 				// A tag, @ and the handle, in X's blue whatever the words
 				// around it are, as Tim asked on 20 December 2026, and
 				// named for the preview, which opens its menu on a click.
-				fmt.Fprintf(&out, `<a href="%s" style="%s" data-tag="%s">%s</a>`, html.EscapeString(link), tagLink, html.EscapeString(handle), inlineLinked(label, tagLink, false))
+				fmt.Fprintf(&out, `<a href="%s" style="%s" data-tag="%s">%s</a>`, html.EscapeString(link), tagLink, html.EscapeString(handle), inlineLinked(label, tagLink, false, nil))
 			} else {
-				fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle, false))
+				fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle, false, cashtags))
 			}
+			i += n
+		case c == '$' && cashtags != nil && store.CashtagAt(s, i) > 0:
+			n := store.CashtagAt(s, i)
+			*cashtags++
+			out.WriteString(cashtagged(s[i:i+n], *cashtags))
 			i += n
 		default:
 			out.WriteString(html.EscapeString(s[i : i+1]))

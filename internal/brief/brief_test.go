@@ -196,14 +196,16 @@ func TestMinutes(t *testing.T) {
 	}
 }
 
-// ours are the tags HTML writes, and nothing else may come out as a tag.
-var ours = regexp.MustCompile(`</?(h1|h2|h3|p|strong|hr|a|br)( [^<>]*)?>`)
+// ours are the tags HTML writes, a cashtag's span whole with nothing but
+// the cashtag in it, and nothing else may come out as a tag.
+var ours = regexp.MustCompile(`</?(h1|h2|h3|p|strong|hr|a|br)( [^<>]*)?>|<span style="color:#1d9bf0" data-cashtag="\d+">\$[A-Za-z][A-Za-z0-9]*</span>`)
 
 func FuzzHTML(f *testing.F) {
 	f.Add("# A\n\n**B**\n\nC [d](https://e.org) \\*f\\*\n\n---\n\nG")
 	f.Add("[x](https://a.org/\"onmouseover=\"y)")
 	f.Add("\\")
 	f.Add("0  \n0")
+	f.Add("**$OP [a](https://e.org)**\n\n($ETH<b>) [$ARB\\_](https://e.org) $12")
 	f.Fuzz(func(t *testing.T, md string) {
 		page := ours.ReplaceAllString(HTML(md), "")
 		if strings.ContainsAny(page, "<>") {

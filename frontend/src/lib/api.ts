@@ -405,7 +405,7 @@ export const api = {
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
   // Done pressed again, which takes the mark off and leaves the story
-  // where it is, see review.Undone.
+  // in its list, under those still done, see review.Undone.
   undone: (id: string) => call<Today>("Undone", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
@@ -1096,6 +1096,9 @@ export interface Today {
   // lib/tags.ts's staysOut. Empty once the brief went out.
   tagging: Record<string, string>;
   tags_a_brief: number;
+  // How many cashtags, $ETH, a story of the brief may hold where it is
+  // posted, one on X, 0 for as many as it likes.
+  cashtags_a_post: number;
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;
@@ -1252,6 +1255,9 @@ export interface Preview {
   // X and Farcaster are posted to as well, once the email went out,
   // while each is switched on and set up.
   places: { kit: boolean; substack: boolean; x: boolean; farcaster: boolean };
+  // As Today's: the email shows a story's cashtags past it in red, and
+  // Publish waits until none is.
+  cashtags_a_post: number;
   // How the brief's thread on each social network stands, once the
   // email is on its way or out.
   threads: PreviewThread[];
@@ -1285,7 +1291,7 @@ export interface Marked {
 
 // A check that failed, or has not run on the brief as it is yet.
 export interface Finding {
-  kind: "drafts" | "links" | "length" | "credits";
+  kind: "drafts" | "links" | "length" | "credits" | "cashtags";
   story?: string;
   headline?: string;
   says: string;

@@ -572,6 +572,49 @@ try {
   await page.locator("dialog button", { hasText: "Cancel" }).click();
   await until(() => !document.querySelector("dialog")?.open);
   await kitSwitch(true);
+
+  say("A story's cashtags are blue as its tags are, in its headline and its blurb, and those past the one X takes in a post red, on the card and in the email: Publish cannot be pressed while one is, nothing in the words is changed, and Z makes it good again, as Tim asked on 21 December 2026");
+  const lit = (name) => page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => r.toString()).join(" "), name);
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !!document.querySelector(".pane .card.on .blurb") && !document.querySelector(".pane iframe.email"));
+  await press("e");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" $OP");
+  await until(() => [...(CSS.highlights.get("tag") ?? [])].map((r) => r.toString()).join(" ") === "$OP");
+  expect((await lit("tag-out")) === "", "the one cashtag X takes is red");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" It cost $12 in $ETH.");
+  await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join(" ") === "$ETH");
+  expect((await lit("tag")) === "$OP", `the cashtag of the headline is not blue any more, ${JSON.stringify(await lit("tag"))} is`);
+  await page.keyboard.press("Escape");
+  await settled();
+  await press("p");
+  // Closed and opened again once the email is there as it is now: headless
+  // Chromium draws a frame blank whose page was replaced while it loaded,
+  // whatever the words, which the walk read here on 21 December 2026.
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes('data-cashtag="2"'));
+  await press("p");
+  await press("p");
+  const cash = page.frameLocator(".pane iframe.email").locator("[data-cashtag]");
+  await cash.nth(1).waitFor();
+  const err = await page.evaluate(() => {
+    const el = document.createElement("i");
+    el.style.color = "var(--err)";
+    document.body.append(el);
+    const c = getComputedStyle(el).color;
+    el.remove();
+    return c;
+  });
+  const inks = await cash.evaluateAll((all) => all.map((el) => `${el.textContent} ${getComputedStyle(el).color}`));
+  expect(inks.join("|") === `$OP rgb(29, 155, 240)|$ETH ${err}`, `the email's cashtags are ${JSON.stringify(inks)}`);
+  await until(() => document.querySelector(".pane .head .split > button")?.disabled);
+  await press("p");
+  await press("z");
+  await press("p");
+  await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
+  await until(() => !document.querySelector(".pane iframe.email")?.srcdoc.includes('data-cashtag="1">'));
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Publish");
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
