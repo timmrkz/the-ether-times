@@ -6,9 +6,9 @@
 //
 // They are marked as a highlight of the page, CSS.highlights, never as
 // elements round the words: the card picked is a field typed into, whose
-// text is Tim's to change letter by letter, and a card not picked may be
-// cut into sentences of its own. A highlight lies over whatever text
-// there is and changes none of it, see lib/highlight.ts.
+// text is Tim's to change letter by letter, and an element round a word
+// can break the lines of its card elsewhere. A highlight lies over
+// whatever text there is and changes none of it, see lib/highlight.ts.
 
 import { highlighter } from "./highlight";
 

@@ -31,6 +31,8 @@
   import { collecting } from "../lib/collecting.svelte";
   import { hand } from "../lib/hand";
   import { asleep, keysElsewhere } from "../lib/keys";
+  import { keepScroll } from "../lib/keepscroll.svelte";
+  import { asked, withKind } from "../lib/kindsearch";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
   import { Drag, type Hand } from "../lib/drag.svelte";
@@ -48,6 +50,14 @@
   // for the counts on the tabs and the list shown, see searched.
   const hits = $derived(searched(t, today.query));
   const held = $derived(tally(hits));
+  // The kind of story the search asks for, news, data or bookmark, which
+  // a click on a row's icon puts there, or "" for every kind.
+  const kind = $derived(asked(today.query).kind);
+  keepScroll(
+    () => today.query,
+    () => page?.querySelector<HTMLElement>(".rows"),
+    () => `${t?.brief}/${today.tab}`,
+  );
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
@@ -148,8 +158,16 @@
     node.classList.toggle("cut", node.scrollWidth > node.clientWidth);
   }
 
-  function choose(row: StoryRow) {
+  // A click on a row opens its story, and on the icon at its end shows
+  // the stories of its kind alone, kind:data in the search, a second click
+  // every kind again, as a kind does on Sources and as Tim asked on 22
+  // December 2026.
+  function choose(e: MouseEvent, row: StoryRow) {
     if (rowDrag.dropped) return;
+    if ((e.target as Element | null)?.closest?.(".kind")) {
+      today.query = withKind(today.query, row.kind);
+      return;
+    }
     today.show(row.id);
   }
 
@@ -304,7 +322,11 @@
         void today.step(k);
         break;
       case "close":
-        if (today.previewing) today.preview(false);
+        // While one kind is shown, Escape shows every kind again and
+        // keeps the words typed, as it does on Sources, and the next one
+        // puts away what is open.
+        if (kind) today.query = withKind(today.query, kind);
+        else if (today.previewing) today.preview(false);
         else if (id) today.close();
         else return;
         break;
@@ -485,7 +507,10 @@
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
     {:else if shown.length === 0 && !canAdd}
       {#if today.query}
-        <Empty head="Nothing here says that" line="The tabs say how many stories under each of them do." />
+        <Empty
+          head={kind && !asked(today.query).words ? "No story of that kind here" : "Nothing here says that"}
+          line="The tabs say how many stories under each of them do."
+        />
       {:else}
         <Empty
           head={today.tab === "brief" ? "No story in the brief yet" : today.tab === "queued" ? "Nothing queued" : "Nothing rejected"}
@@ -493,7 +518,7 @@
         />
       {/if}
     {:else}
-      <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
+      <div class="rows" class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
           {#snippet story(row: StoryRow)}
             {@const doing = working(row)}
@@ -506,7 +531,7 @@
               data-id={row.id}
               data-kind={row.kind}
               data-drafted={row.drafted}
-              onclick={() => choose(row)}
+              onclick={(e) => choose(e, row)}
               onpointerdown={(e) => grab(e, row)}
             >
               <!-- How the story stands, first on the row, as Reminders

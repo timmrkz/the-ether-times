@@ -429,7 +429,7 @@
         </span>
         {#if items.length > 1}
           <!-- The rest scroll sideways in the room the main one leaves,
-               and fade at the edge while there is more. -->
+               and fade at either edge while there is more. -->
           <span class="rest" onwheel={sideways}>
             {#each items.slice(1) as it (it.n)}
               <button
@@ -716,10 +716,14 @@
      sideways with no bar. The room reaches 4 px past the row on every
      side, so the focus ring of a pill, 4 px out, is not clipped, and
      gives it back in its margin, so the pills stand where they would.
-     While there is more to the right, the row fades out over its last
-     40 px, as Tim chose on 16 December 2026, and nothing stands at its
-     end: the scroll itself moves the fade, see the keyframes, so nothing
-     measures the row. A row that fits has no scroll and no fade. */
+     While there is more on a side, the row fades out there, as Tim chose
+     on 16 December 2026, the same on both, as he asked on 22 December:
+     over 16 px, and gone at the line the pills stand to, the edge of the
+     cards under them on the right, not 4 px past it. A fade is as long as
+     the way left to scroll, up to those 16 px, so it grows out of nothing
+     and never comes or goes at once. The scroll itself moves it, see the
+     keyframes, so nothing measures the row. A row that fits has no scroll
+     and no fade. */
   .rest {
     flex: 0 1 auto;
     min-width: 0;
@@ -731,24 +735,55 @@
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
-    animation: fade linear both;
+    /* Where each side is gone, and with no fade nothing is cut, so the
+       focus ring of the first and the last pill shows whole. */
+    --cut-start: min(4px, var(--fade-start));
+    --cut-end: min(4px, var(--fade-end));
+    mask-image: linear-gradient(
+      to right,
+      transparent var(--cut-start),
+      #000 calc(var(--cut-start) + var(--fade-start)),
+      #000 calc(100% - var(--cut-end) - var(--fade-end)),
+      transparent calc(100% - var(--cut-end))
+    );
+    /* The scroll keeps the time, whatever length is named. With none, the
+       build writes 0s, and WebKit then jumps to the end of each. */
+    animation:
+      fade-start 1ms linear both,
+      fade-end 1ms linear both;
     animation-timeline: scroll(self inline);
+    animation-range:
+      0px 16px,
+      calc(100% - 16px) 100%;
   }
 
-  @property --fade {
+  @property --fade-start {
     syntax: "<length>";
     inherits: false;
     initial-value: 0px;
   }
 
-  @keyframes fade {
-    from,
-    95% {
-      --fade: 40px;
+  @property --fade-end {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+
+  @keyframes fade-start {
+    from {
+      --fade-start: 0px;
     }
     to {
-      --fade: 0px;
+      --fade-start: 16px;
+    }
+  }
+
+  @keyframes fade-end {
+    from {
+      --fade-end: 16px;
+    }
+    to {
+      --fade-end: 0px;
     }
   }
 
