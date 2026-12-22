@@ -47,6 +47,21 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 		return judgement("governance", 5)
 	}}
 	e := &Editor{Store: st, Model: m.ask}
+	// One left out as another chain's while a post headed it is a
+	// dashboard's number now, and those are Ethereum's.
+	if err := e.group(context.Background(), id, &Result{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].Items[0] == "drift" {
+				b.Stories[i].Elsewhere, b.Stories[i].Unlisted = true, true
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	r, err := e.Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +87,7 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 	}
 	for _, s := range b.Stories {
 		w, ok := want[s.Headline]
-		if !ok || s.Section != w.section || s.Score != w.score || s.Judged == "" {
+		if !ok || s.Section != w.section || s.Score != w.score || s.Judged == "" || s.Elsewhere || s.Unlisted {
 			t.Errorf("%q: section %q, score %d, judged %q, want %q and %d, judged", s.Headline, s.Section, s.Score, s.Judged, w.section, w.score)
 		}
 	}

@@ -79,6 +79,12 @@ type Item struct {
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`
 	Section string  `json:"section,omitempty"`
+	// Measure is what a finding that tells a move moved in, MeasureShare
+	// or MeasureWeek, and Moved how far, as a share, 0.05 for five points
+	// or 5 %. Both are empty for a finding that tells something else, a
+	// record or a new leader, and for every other item. Bars reads them.
+	Measure string  `json:"measure,omitempty"`
+	Moved   float64 `json:"moved,omitempty"`
 	// Code says the item is a change to code: a pull request merged or an
 	// issue opened in a repository read whole, set by the GitHub reader.
 	// A list Tim named on its own, a repository's pull requests or its
@@ -397,6 +403,14 @@ type Story struct {
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+	// Unlisted is such a story from wires alone whose items hardly speak
+	// of Ethereum: Today does not show it, as Tim asked on 21 December
+	// 2026, unless it was acted on. It stays in the brief's file and in
+	// the log's counts. The judge writes it with Elsewhere, see
+	// stories.Unlisted, and any act on the story, Tim's or the app's,
+	// takes it away for good, so a story he had is never gone from every
+	// list.
+	Unlisted bool `json:"unlisted,omitempty"`
 	// Aside is a story of one item grouping found is not about crypto at
 	// all, by its words, its meaning and its source, as Tim asked on 16
 	// December 2026: never grouped, never judged, and at the very foot
@@ -1200,6 +1214,10 @@ type itemRef struct {
 	// kind is the kind of place of a finding, see Item.Place, and place
 	// the place itself.
 	kind, place string
+	// measure and moved are what a finding moved in and how far, see
+	// Bars.
+	measure string
+	moved   float64
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
@@ -1209,7 +1227,8 @@ func (s *Store) keepIndex(b *Brief) {
 		x.tagged, x.sendAt = slices.Clone(b.Sent.Tags), b.SendAt
 	}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place})
+		measure, moved := it.move()
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place, measure, moved})
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere || st.Aside {

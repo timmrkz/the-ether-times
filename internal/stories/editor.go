@@ -111,10 +111,11 @@ type Result struct {
 	// rather than judged, see byNumbers.
 	Numbered int `json:"numbered"`
 	// Elsewhere is how many stories this run's judge found are not about
-	// Ethereum, Aside how many items grouping set aside as not about
-	// crypto, see aside.go, and Joins the stories grouping joined to
-	// another, for the log.
+	// Ethereum, Unlisted how many of them Today does not show, Aside how
+	// many items grouping set aside as not about crypto, see aside.go,
+	// and Joins the stories grouping joined to another, for the log.
 	Elsewhere int      `json:"elsewhere"`
+	Unlisted  int      `json:"unlisted"`
 	Aside     int      `json:"aside"`
 	Joins     []Joined `json:"joins,omitempty"`
 	// Again is the stories in the brief that tell the news of a recent
@@ -501,6 +502,12 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	}
 	decisions := Decisions(append([]store.Brief{b}, recent...))
 	names := e.sourceNames()
+	wires := map[int64]bool{}
+	e.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			wires[s.ID] = s.State == store.Wire
+		}
+	})
 	today := e.Store.Now()
 	tell(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
 	for i, s := range todo {
@@ -516,12 +523,20 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			return err
 		default:
 			out := Elsewhere(j.Chain, s, items)
+			unlisted := out && Unlisted(j.Chain, s, items, wires)
 			fp := Judged(s, set.brief)
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
 						st.Section, st.Score = j.Section, j.Score
-						st.Elsewhere = out
+						// A story Today showed after it was judged, or one
+						// Tim acted on, is never gone from it when it is
+						// judged again.
+						seen := (st.Judged != "" && !st.Unlisted) || b.Touched(st.ID)
+						st.Elsewhere, st.Unlisted = out, unlisted && !seen
+						if st.Unlisted {
+							r.Unlisted++
+						}
 						st.Judged = fp
 						// Judged, it is a story like any other: grouped,
 						// in Rejected by its score, weak only by it.

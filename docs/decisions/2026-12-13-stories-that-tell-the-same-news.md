@@ -206,3 +206,39 @@ apart. The run's log said why, in numbers.
   the pairs the list named, those the second question kept apart and
   those kept because the user acted on both, so the next report says
   which.
+
+## Later, 22 December 2026
+
+The user read stories about Bitcoin, Aptos and Solana at the foot of
+Rejected and wrote that they should not even be there. The briefs of 16
+to 21 December held 227 of them. Showing none was not safe, because the
+judge is wrong about some: a token minted on Ethereum through a bridge
+of its own chain, an options protocol that lost 68 ETH.
+
+- `stories.Unlisted` reads the story's items once more as the judge's
+  answer is kept. A story is written `unlisted`, and Today does not show
+  it, when every item came from a wire, a title names the other chain,
+  none names Ethereum, and the texts name Ethereum at most once or less
+  than half as often as the other chain. On those briefs that is about
+  145 of the 227, counted with the chain a story names most, since a
+  report does not hold the judge's answer.
+- Only wires, because the judge was wrong most where a source is
+  followed for Ethereum: proposals of Aave's governance, an edit of Sky's
+  Atlas, a chain of Agglayer.
+- Only with the chain in a title. About 45 stories more name no chain
+  there: tokenized stocks and funds, stablecoins, rules for crypto, a vote
+  at LayerZero. The user had queued one and said that such news concerns
+  Ethereum where Ethereum carries most of it, a thing the words of a story
+  cannot say. They stay at the foot of Rejected until the judge can.
+- A story once seen is never gone from every list. Any act on it, the
+  user's or the app's, takes `unlisted` away for good, after Undo too, and
+  the judge never sets it on a story it judged and showed before, or on
+  one an act still stands on.
+- Nothing is thrown away. The story stays in the brief's file, and the
+  run's log line counts them, `unlisted` beside `elsewhere`.
+- No source is marked on Sources for this. The five sources with the most
+  such stories gave 32 to 45 in a hundred, none over half, and all five
+  are wires already.
+
+It was wrong if the user misses Ethereum news that a report then shows
+as `unlisted`. The words are `ethereumWords` in `judge.go`.

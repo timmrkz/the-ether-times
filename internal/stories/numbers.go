@@ -193,7 +193,7 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 			if !ok || Judged(*st, brief) != f.fp {
 				continue
 			}
-			st.Section, st.Score, st.Elsewhere, st.Judged = f.section, f.score, false, f.fp
+			st.Section, st.Score, st.Elsewhere, st.Unlisted, st.Judged = f.section, f.score, false, false, f.fp
 			r.Numbered++
 		}
 		return nil

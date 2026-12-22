@@ -205,6 +205,59 @@ func Elsewhere(chain string, s store.Story, items map[string]store.Item) bool {
 	return false
 }
 
+// ethereumWords are the names of Ethereum, its test networks and its
+// largest layer 2s, as notChains lists them. Those that are everyday
+// words too, like base and scroll, count only written as names.
+var ethereumWords = regexp.MustCompile(`(?i:\b(?:ethereum|ether|sepolia|holesky|hoodi|arbitrum|op mainnet|zksync|starknet|linea|taiko|unichain)\b)|\b(?:ETH|Base|Optimism|Scroll|L2s?|[Ll]ayer 2s?|EIP-\d+)\b`)
+
+// Unlisted says a story the judge took out for chain, see Elsewhere, is
+// not shown on Today at all: every item came from a wire, a title names
+// that chain, and none speaks of Ethereum. wires is the sources that are
+// wires, see store.Wire: news sites about every chain. They alone gave
+// 205 of the 227 stories the judge took out on the briefs of 16 to 21
+// December 2026. The other 22 were on sources Tim follows for Ethereum,
+// proposals in Aave's governance and Sky's among them, and stay.
+//
+// The judge is sometimes wrong, so a wire's story that names Ethereum in
+// a title stays too, and one whose texts name it more than once and at
+// least half as often as the other chain, like a bridge on Ethereum
+// drained of another chain's token. A long article on Bitcoin names ETH
+// in passing and does not.
+//
+// A story whose titles name no chain is mostly about the industry:
+// tokenized stocks, stablecoins, a rule for crypto. Ethereum may carry
+// most of that without a word of it in the text, as Tim said on 22
+// December 2026 of tokenized stocks, which he had queued. About 45 of the
+// 190 the words alone would have hidden were such, so they stay.
+func Unlisted(chain string, s store.Story, items map[string]store.Item, wires map[int64]bool) bool {
+	word := otherChain(chain)
+	if word == nil {
+		return false
+	}
+	ours, theirs, headed := 0, 0, false
+	count := func(text string) {
+		ours += len(ethereumWords.FindAllStringIndex(text, -1))
+		theirs += len(word.FindAllStringIndex(text, -1))
+	}
+	for _, id := range s.Items {
+		it, ok := items[id]
+		if !ok {
+			continue
+		}
+		if !wires[it.Source] || ethereumWords.MatchString(it.Title) {
+			return false
+		}
+		headed = headed || word.MatchString(it.Title)
+		count(it.Title)
+		count(it.Text)
+		for _, l := range it.Linked {
+			count(l.Title)
+			count(l.Text)
+		}
+	}
+	return headed && (ours < 2 || 2*ours < theirs)
+}
+
 // otherChain is the word that names chain, when the model's answer
 // names a chain other than Ethereum, see notChains, and nil when it
 // names none. A name with no letter, "-" or ".", names none: it would

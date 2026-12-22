@@ -64,6 +64,10 @@ type Request struct {
 	// how many findings of it were offered, and how many ran. The walk
 	// draws more often from the kinds whose findings Tim kept.
 	Ran map[string]store.PlaceCount
+	// Bars is, for a kind that walks a site, how far a share of a top or
+	// a week's number must have moved to be offered, worked out from what
+	// Tim took in and passed over.
+	Bars store.Bars
 	// Seen says the collection has an item already, by its ID, for a
 	// kind that walks a site: what the walk brings when nothing stands
 	// out is then a number not brought before. Nil for every other kind.

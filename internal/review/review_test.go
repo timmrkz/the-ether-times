@@ -655,12 +655,56 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 	})
 }
 
+// A story about another chain that Today does not show is there for good
+// once anything acted on it: taken in for its bookmark and taken back
+// with Z, or taken out of Queued by the app after five days. The others
+// do not come with it.
+func TestAStoryOfAnotherChainStaysOnceItWasActedOn(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t,
+		store.Story{ID: "aptos", Elsewhere: true, Unlisted: true},
+		store.Story{ID: "marked", Elsewhere: true, Unlisted: true},
+		store.Story{ID: "old", Elsewhere: true, Unlisted: true})
+	if td := today(t, r, brief); len(td.LeftOut) != 0 {
+		t.Fatalf("Rejected lists %v before anything acted on them, want none", ids(td.LeftOut))
+	}
+	bookmark(t, r, brief, "marked")
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for i := range b.Items {
+			if b.Items[i].Title == "old" {
+				b.Items[i].At = now.AddDate(0, 0, -store.FreshDays)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Queue(brief, "old"); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := r.AutoQueue(brief, 1); err != nil || !slices.Equal(q.Out, []string{"old"}) {
+		t.Fatalf("the app did %+v, %v, want old taken out of Queued", q, err)
+	}
+	if in, err := r.TakeBookmarked(brief); err != nil || !slices.Equal(in, []string{"marked"}) {
+		t.Fatalf("the app took in %v, %v, want marked", in, err)
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "marked") == GroupBrief {
+		t.Fatalf("Z did %v, %v, want marked out of the brief", undone, err)
+	}
+	got := ids(today(t, r, brief).LeftOut)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"marked", "old"}) {
+		t.Errorf("Rejected lists %v, want marked and old, and never aptos", got)
+	}
+}
+
 // Rejected is in score order, from the best to the worst, as Tim asked
 // on 14 December 2026: the judge's score, then the story of more items,
 // then the news of a recent brief told again, whatever its score, then
 // the stories of changes to code alone, unjudged, as he chose on
-// 17 December, then a story not about Ethereum, and last a story set
-// aside as not about crypto at all, as he asked on 16 December. A story
+// 17 December, then a story not about Ethereum whose items name it, and
+// last a story set aside as not about crypto at all, as he asked on 16
+// December. A wire's that hardly speaks of Ethereum is not there. A story
 // Tim rejects goes on top, whatever its score, as he asked on 17
 // December, and Z takes it back into the brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {
@@ -670,6 +714,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 		store.Story{ID: "low", Score: 2},
 		store.Story{ID: "aside", Aside: true},
 		store.Story{ID: "chain", Score: 5, Elsewhere: true},
+		store.Story{ID: "aptos", Score: 5, Elsewhere: true, Unlisted: true},
 		store.Story{ID: "pr"},
 		store.Story{ID: "prs"},
 		store.Story{ID: "gala", Score: 5, Again: &store.Again{Brief: "2026-12-09", Story: "bridge"}},

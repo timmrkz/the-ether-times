@@ -118,6 +118,54 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	}
 }
 
+// Ten shares of a top Tim passed over are not offered again, and the
+// dashboards are asked from then on only for one that moved further. A
+// week's move he passed over, one of a few, is still offered.
+func TestSharesTimPassedOverAreNotOfferedAgain(t *testing.T) {
+	t.Parallel()
+	st, c := open(t)
+	var asked []store.Bars
+	once := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		asked = append(asked, req.Bars)
+		if len(asked) > 1 {
+			return sources.Result{Unchanged: true}, nil
+		}
+		items := []store.Item{{ID: "week", Kind: "finding", URL: "https://defillama.com/week", Title: "week", At: start, Measure: store.MeasureWeek, Moved: 0.02}}
+		for i := range 10 {
+			id := fmt.Sprintf("share-%d", i)
+			items = append(items, store.Item{ID: id, Kind: "finding", URL: "https://defillama.com/" + id, Title: id, At: start, Measure: store.MeasureShare, Moved: 0.05 + float64(i)/100})
+		}
+		return sources.Result{Items: items}, nil
+	})
+	add(t, st, store.KindData, "series")
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: once, Quiet: true, Walks: true}}}
+	first, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(first.Brief, func(b *store.Brief) error {
+		b.Step = store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.move(24 * time.Hour)
+	next, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.Brief(next.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Items) != 1 || b.Items[0].ID != "week" || next.Carried != 1 {
+		t.Errorf("the next brief is offered %d findings, %+v, want the week's move alone", next.Carried, b.Items)
+	}
+	if len(asked) != 2 || len(asked[0]) != 0 || len(asked[1]) != 1 || asked[1][store.MeasureShare] <= 0.14 || asked[1][store.MeasureShare] > 0.1401 {
+		t.Errorf("the source was asked with the bars %v, want none and then a share over 14 points", asked)
+	}
+}
+
 // BenchmarkCarry is what a collection spends on the briefs before the
 // open one: twenty of them there, of 300 items each, three findings, the
 // findings of the last seven offered again, and what the walks learn
@@ -155,7 +203,7 @@ func BenchmarkCarry(b *testing.B) {
 	}
 	col := &Collector{Store: st}
 	for b.Loop() {
-		if _, err := col.carry(open); err != nil {
+		if _, err := col.carry(open, nil); err != nil {
 			b.Fatal(err)
 		}
 		sent, err := st.Sent()
@@ -163,6 +211,9 @@ func BenchmarkCarry(b *testing.B) {
 			b.Fatal(err)
 		}
 		if _, err := st.PlaceCounts(store.Proven(sent)); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := st.Bars(store.Proven(sent)); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -210,7 +261,7 @@ func TestANumberOfAPlaceThatRanIsNotOfferedAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := col.carry(b); err != nil {
+		if _, err := col.carry(b, nil); err != nil {
 			t.Fatal(err)
 		}
 		err = st.UpdateBrief(b.ID, func(b *store.Brief) error {

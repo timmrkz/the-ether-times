@@ -14,7 +14,8 @@ import (
 // brief held, in the store.Carried briefs before the one it came in or
 // since, is no news: it was shown once, at the foot, see
 // stories.byNumbers, and does not come back, and nor does one whose
-// numbers are store.FreshDays old, store.Brief.Old. See
+// numbers are store.FreshDays old, store.Brief.Old, or a share of a top
+// that moved less than Tim takes, see store.Bars. See
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 //
 // A brief is only made once the one before it went out or its day was
@@ -23,7 +24,7 @@ import (
 // every brief from its first on: one in the store.Carried-th brief before the
 // open one was offered store.Carried times. Which items a brief used is the
 // brief's to say, Brief.Used.
-func (c *Collector) carry(open store.Brief) (int, error) {
+func (c *Collector) carry(open store.Brief, bars store.Bars) (int, error) {
 	ids, err := c.Store.Briefs()
 	if err != nil {
 		return 0, err
@@ -83,7 +84,7 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 				offered = append(offered, it)
 				continue
 			}
-			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] && !open.Old(it.At) {
+			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() && !ran[it.Place] && !since[it.Place] && !open.Old(it.At) && !bars.Under(it) {
 				done[it.ID] = true
 				offered = append(offered, it)
 			}

@@ -139,6 +139,39 @@ tell nothing brings nothing.
 - Wrong if: most Collects bring no number at all, or the moves brought
   are still ones the user rejects.
 
+## Later, 22 December 2026: a bar from what the user takes in
+
+The user asked, of two kinds of data story he never took in, that no
+fixed number decides which reach Today. They were a share of a
+top that moved a few points, and a small move of a week a walk brings.
+In the briefs of 10 to 21 December he passed over all 17 shares, and the
+smallest week's move he took in was 14 %.
+
+- A finding says what it moved in and how far, `Measure` and `Moved` in
+  `store.Item`, a share of a top or a number against a week before.
+- `Store.Bars` works out one bar for each of the two: the smallest move
+  that ever ran in a brief that went out, or where none ever did,
+  anything larger than all he passed over in the last 20. Under ten
+  findings of a kind there is no bar. What he took in never ages out,
+  because small moves are no longer offered: with his smallest pick of
+  14 % gone the bar would climb to 25 % and then 41 %, past moves he took.
+- The reader holds a share of a top and the week a walk brings to it,
+  through `sources.Request.Bars`. A row whose share is under it can
+  still be told for a week far from the rest. A move rare in a chart's
+  own history, a record and a new leader have no bar.
+- `carry` does not offer a share under the bar again. It cannot tell a
+  week a walk brought from a rare one, so a small week offered before is
+  offered for up to four briefs more.
+
+The report's briefs give a bar of 22 points for a share, and 14 % for a
+week. Every one of the 11 shares on the brief of 21 December is under it.
+
+A kind he never took has no bar again once the briefs that offered it
+are more than 20 back, and a few are offered again.
+
+It was wrong if data stories the user would take in go missing: then
+the bar follows too few of his picks.
+
 ## What follows
 
 - Faster: about 40 s less model work in a run like the report's, 40 of

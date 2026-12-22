@@ -952,6 +952,12 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("angle %s is not asked of news as %q and of a data story as %q:\n%s\n%s", a.Key, a.Says, a.Numbers, news.User, data.User)
 		}
 	}
+	// A reader who never heard of BOB is told what it is before how far
+	// it fell, as Tim asked of Goliath AMM, issue 381.
+	const introduced = "Each blurb's first sentence says what that thing is before any number: its name, kind and chain"
+	if !strings.Contains(data.User, introduced) || strings.Contains(news.User+news.System, introduced) {
+		t.Errorf("a data story's drafts are not asked to say what the thing is, or news is asked too:\n%s\n%s", data.User, news.User)
+	}
 	if data.Schema != news.Schema {
 		t.Errorf("a data story's drafts are answered under other angles:\n%s\n%s", data.Schema, news.Schema)
 	}
