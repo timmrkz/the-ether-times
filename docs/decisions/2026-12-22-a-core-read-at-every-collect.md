@@ -121,8 +121,9 @@ a place. Kept.
   Collect.
 - **An older build** the user goes back to for a while writes the map
   without the marks, since it does not know them, and keeps the
-  histories. A map with histories and no marks is read again at once, so
-  the core is back at the first Collect, and no history is read twice.
+  histories. A map of a site with a core that marks no place of it is
+  read again at once, so the core is back at the first Collect, and no
+  history is read twice.
 
 The core is a part of a site like its index, `site.core`, so another site
 gets one by naming its answers and marking its places.
@@ -141,8 +142,43 @@ gets one by naming its answers and marking its places.
   exchange is of the same kind.
 - Should growthepie stop serving one of these answers, Sources says so,
   and the walk goes on over the map there is.
-- DefiLlama's largest protocols are next. Its charts of a protocol count
-  every chain, and its bulk answer only Ethereum, so its core needs places
-  of its own.
 - It would be wrong if the brief filled with one chain's numbers. The
   counts of what ran, by kind of place, show it.
+
+## Later: DefiLlama's largest protocols
+
+The same day. The user's pick held for DefiLlama too: its 20
+largest protocols by fees and 20 by volume. Which they are is in the two
+overviews its index reads already, the sums on Ethereum over 30 days, so
+marking them asks nothing more. Ethereum itself, which the fees list as a
+chain, is left out.
+
+How their days are read was open. DefiLlama's bulk answers were thought
+to count only Ethereum, while a protocol's chart counts every chain, so the
+core would need places of its own. Measured on 22 December:
+
+| Way | As sent (MB) | What speaks against it |
+| --- | ---: | --- |
+| the overviews of Ethereum, with every day | 2.5 | another number than the chart, so a second place for one protocol |
+| the overviews of every chain, without days | 1.9 | one value a protocol, with no date on it |
+| the 40 charts | 0.5 | 40 calls |
+
+The 40 charts are the places the walk visits, so they need no new kind of
+place, address or parser. This is simulation 2 above, which failed on
+growthepie's 10 calls a minute. DefiLlama names no limit for its free
+answers in what a search found, and it refused none of 640 charts asked
+in 70 seconds.
+
+- **From its own chart.** A core that names no answer of the last days is
+  read from the chart of each place, 8 at a time, `coreAtOnce`.
+- **Once a day.** A chart gets one new day a day and comes only whole, so
+  each is kept on the map for 20 hours, as `site.kept` keeps DefiLlama's
+  list of every protocol. Every Collect tells from what is kept, so what
+  did not fit in one Collect's 3 findings has its turn at the next. One
+  that is down serves as it was kept.
+- The bar and the turns are those above.
+
+Replayed over 11 to 20 December, 3 Collects a day and 3 different draws,
+the protocols' strong findings go from 7, 13 and 14 to 23, 25 and 28, and
+all their findings from 28 or 29 to between 35 and 40. The map grows from
+0.2 to 1.1 MB.

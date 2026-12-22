@@ -1,6 +1,7 @@
 package data
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,6 +78,8 @@ var llama = site{
 	// Ethereum, 21 December 2026, which the kept list of every protocol
 	// did not hold before.
 	version: 3,
+	// The largest protocols, see llamaLargest, each from its own chart.
+	core: &core{chart: keep{most: sources.MaxAnswer, cut: llamaChartCut}},
 	kept: map[string]keep{
 		llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut},
 		llamaChains: {most: llamaChainsMost, cut: llamaChainsCut},
@@ -162,14 +165,15 @@ func llamaDexPlaces(doc, tagged []byte) (listed, error) {
 
 // llamaPlaces is the places an overview's protocols make: a chart of
 // the kind for each protocol with a slug and a number over the last 30
-// days, and, with categories, the list of each category with at least
-// categoryLeast of them.
+// days, the largest of them the core, and, with categories, the list of
+// each category with at least categoryLeast of them.
 func llamaPlaces(doc []byte, kind string, categories bool) (listed, error) {
 	rows, err := llamaProtocols(doc)
 	if err != nil {
 		return listed{}, err
 	}
 	var out []store.Place
+	largest := llamaLargest(rows)
 	count := map[string]int{}
 	var order []string
 	for _, r := range rows {
@@ -177,7 +181,7 @@ func llamaPlaces(doc []byte, kind string, categories bool) (listed, error) {
 			continue
 		}
 		if slug.MatchString(r.Slug) {
-			out = append(out, store.Place{Kind: kind, Subject: r.Slug, Name: r.Name})
+			out = append(out, store.Place{Kind: kind, Subject: r.Slug, Name: r.Name, Core: largest[r.Slug]})
 		}
 		if r.Group != "" {
 			if count[r.Group] == 0 {
@@ -194,6 +198,41 @@ func llamaPlaces(doc []byte, kind string, categories bool) (listed, error) {
 		}
 	}
 	return listed{places: out}, nil
+}
+
+// llamaCoreSize is how many protocols of each overview are in the core,
+// as the user chose on 22 December 2026.
+const llamaCoreSize = 20
+
+// llamaLargest is the slugs of the llamaCoreSize protocols of rows with
+// the most on Ethereum over the last 30 days. Ethereum itself, which the
+// overview of fees lists beside them as a chain, is none of them.
+func llamaLargest(rows []row) map[string]bool {
+	rows = slices.DeleteFunc(slices.Clone(rows), func(r row) bool {
+		return r.Month <= 0 || r.Group == "Chain" || !slug.MatchString(r.Slug)
+	})
+	slices.SortStableFunc(rows, func(a, b row) int { return cmp.Compare(b.Month, a.Month) })
+	out := map[string]bool{}
+	for _, r := range rows[:min(llamaCoreSize, len(rows))] {
+		out[r.Slug] = true
+	}
+	return out
+}
+
+// llamaChartCut is what the reader keeps of a chart of DefiLlama's: every
+// day and its dollars, about half of the answer, which parseLlamaOverview
+// reads as it reads the whole. Every day is kept, since a finding names
+// the record of them all. A chart it cannot read is not kept.
+func llamaChartCut(doc []byte) ([]byte, error) {
+	points, err := parseLlamaOverview(doc)
+	if err != nil {
+		return nil, err
+	}
+	chart := make([][2]float64, len(points))
+	for i, p := range points {
+		chart[i] = [2]float64{float64(p.At.Unix()), p.Value}
+	}
+	return json.Marshal(map[string][][2]float64{"totalDataChart": chart})
 }
 
 // The boards of DefiLlama's answers, see board.

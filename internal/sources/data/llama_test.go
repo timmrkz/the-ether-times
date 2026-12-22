@@ -295,7 +295,7 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 	c := sources.Client()
 	c.Transport = to{server}
 	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1)), Wait: noWait}
-	m := &store.Map{Mapped: 0, Version: llama.version, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum"}}}
+	m := &store.Map{Mapped: 0, Version: llama.version, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum", Core: true}}}
 	src := store.Source{Kind: store.KindData, Address: llama.Address}
 	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
 	if err != nil {
@@ -388,7 +388,7 @@ func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
 // every chain it runs on. No exchange is on the board.
 func TestWhatEachProtocolHoldsOnEthereumIsABoard(t *testing.T) {
 	a := serve(t)
-	m := &store.Map{Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"}}}
+	m := &store.Map{Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol", Core: true}}}
 	src := store.Source{Kind: store.KindData, Address: llama.Address}
 	res, err := a.reader(1).Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
 	if err != nil {
@@ -418,7 +418,7 @@ func TestWhatEachProtocolHoldsOnEthereumIsABoard(t *testing.T) {
 // each protocol holds on Ethereum nothing to read for a day.
 func TestAListKeptByAnotherVersionIsAskedForAgain(t *testing.T) {
 	a := serve(t)
-	m := &store.Map{Mapped: 1, Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol"}},
+	m := &store.Map{Mapped: 1, Version: llama.version, Places: []store.Place{{Kind: "tvl-list", Name: "TVL on Ethereum by protocol", Core: true}},
 		Kept: map[string]store.Kept{llamaTagged: {At: recordedAt, Version: llama.version - 1, Body: []byte(`{"protocols":[{"name":"Uniswap V3","tags":["CLMM"]}]}`)}}}
 	src := store.Source{Kind: store.KindData, Address: llama.Address}
 	res, err := a.reader(1).Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})

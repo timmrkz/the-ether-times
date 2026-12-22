@@ -2,6 +2,7 @@ package data
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 
@@ -15,7 +16,10 @@ import (
 // put after the history kept of each on the map. So a jump on a large
 // chain is seen on the day it is news, whatever the walk draws, as the
 // user asked on 22 December 2026, and the walk goes on through the rest.
-// See the decision record 2026-12-22-a-core-read-at-every-collect.md.
+// A core with no such answer, recent empty, is read from the chart of
+// each of its places, for a site whose charts are small: coreAtOnce at a
+// time, each about once a day and kept on the map between, see keep. See
+// the decision record 2026-12-22-a-core-read-at-every-collect.md.
 type core struct {
 	// kinds is the kinds of place of the core, in the order their
 	// history is read.
@@ -27,6 +31,9 @@ type core struct {
 	most    int64
 	// read is the values of places in either answer, by their key.
 	read func(doc []byte, places []store.Place) (map[string][]point, error)
+	// chart is how the chart of each place is kept, where there is no
+	// recent.
+	chart keep
 }
 
 // A coreKind is a kind of place of a core, by its key, and what a
@@ -39,6 +46,9 @@ type coreKind struct{ key, name string }
 // its weaker findings would fill every collection.
 const coreLeast = 1.2
 
+// coreAtOnce is how many charts of a core are asked for at the same time.
+const coreAtOnce = 8
+
 // coreRecent is what a failure to read the last days of the core names
 // them.
 const coreRecent = "The numbers read at every Collect"
@@ -46,11 +56,51 @@ const coreRecent = "The numbers read at every Collect"
 // inCore says p is a place of its site's core.
 func inCore(p store.Place) bool { return p.Core }
 
-// coreLost says the map m, which keeps the history of st's core, marks no
-// place of it: a build from before the core wrote it, one the user went
-// back to for a while, which keeps the version and drops the marks.
+// coreLost says the map m marks no place of st's core: which places it
+// holds could not be read, or a build from before the core wrote the map,
+// one the user went back to for a while, which keeps the version and
+// drops the marks.
 func (st site) coreLost(m store.Map) bool {
-	return st.core != nil && len(m.Series) > 0 && !slices.ContainsFunc(m.Places, inCore)
+	return st.core != nil && !slices.ContainsFunc(m.Places, inCore)
+}
+
+// coreCharts is the places of st's core on the map m, by their index,
+// where each is read from its own chart, see core.
+func (st site) coreCharts(m store.Map) []int {
+	var out []int
+	if st.core == nil || st.core.recent != "" {
+		return nil
+	}
+	for i, p := range m.Places {
+		if inCore(p) && st.kinds[p.Kind].chart() {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// keeping is st with the charts of its core on the map m among the
+// answers it keeps, see site.kept, and m without the answers st keeps no
+// more, like the chart of a place that left the core.
+func (st site) keeping(m *store.Map) site {
+	if charts := st.coreCharts(*m); len(charts) > 0 {
+		st.kept = maps.Clone(st.kept)
+		for _, i := range charts {
+			p := m.Places[i]
+			st.kept[st.kinds[p.Kind].address(p.Subject)] = st.core.chart
+		}
+	}
+	maps.DeleteFunc(m.Kept, func(address string, _ store.Kept) bool {
+		_, ok := st.kept[address]
+		return !ok
+	})
+	return st
+}
+
+// byStands is all, what stands out most first.
+func byStands(all []found) []found {
+	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.item.Stands, a.item.Stands) })
+	return all
 }
 
 // readCore reads the core of st's map m and gives what stands out in it,
@@ -68,7 +118,7 @@ func (st site) readCore(fetch, fill func(address string) ([]byte, error), m *sto
 			at, places = append(at, i), append(places, p)
 		}
 	}
-	if st.core == nil || len(places) == 0 {
+	if st.core == nil || st.core.recent == "" || len(places) == 0 {
 		return nil, nil, nil
 	}
 	c := st.core
@@ -139,8 +189,7 @@ func (st site) readCore(fetch, fill func(address string) ([]byte, error), m *sto
 		on.Seen, on.Visited, on.Failed = briefs, true, v.Failed
 		visits = append(visits, v)
 	}
-	slices.SortStableFunc(told, func(a, b found) int { return cmp.Compare(b.item.Stands, a.item.Stands) })
-	return told, read, visits
+	return byStands(told), read, visits
 }
 
 // values is what c.read reads of places in doc, but for a value no day

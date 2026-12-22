@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -565,5 +567,296 @@ func BenchmarkReadTheCore(b *testing.B) {
 		if _, err := r.Read(context.Background(), req); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// serveLlama is serve with DefiLlama's chart of every protocol moving a
+// little from week to week for two years, the same each time, around $1
+// million a day, and ending there, but for the fees of Curve, which end
+// at $3 million a day, and of Maple, at $1.3 million.
+func serveLlama(t testing.TB) *apis {
+	t.Helper()
+	chart := func(last float64) string {
+		rnd := rand.New(rand.NewPCG(0, 1))
+		rows, level := [][2]float64{}, 0.0
+		for i := range 800 {
+			if i%7 == 0 {
+				level = 0.3 * (rnd.Float64()*2 - 1)
+			}
+			v := 1e6 * math.Exp(level)
+			if i >= 792 {
+				v = 1e6 * last
+			}
+			rows = append(rows, [2]float64{float64(day(recordedAt).AddDate(0, 0, i-799).Unix()), v})
+		}
+		b, err := json.Marshal(map[string]any{"totalDataChart": rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	held, up, little := chart(1), chart(3), chart(1.3)
+	a := serve(t)
+	a.instead = func(address string) (int, string, bool) {
+		switch {
+		case address == protocolAddress("fees", "curve-dex"):
+			return 0, up, true
+		case address == protocolAddress("fees", "maple"):
+			return 0, little, true
+		}
+		return 0, held, strings.HasPrefix(address, "https://api.llama.fi/summary/")
+	}
+	return a
+}
+
+const curveUp = "Weekly fees paid to Curve DEX"
+
+// The core of DefiLlama is the 20 protocols with the most fees on
+// Ethereum over 30 days and the 20 with the most volume, as the user
+// chose on 22 December 2026, without Ethereum, which is no protocol.
+func TestTheCoreOfDefiLlamaIsTheLargestProtocols(t *testing.T) {
+	fees, err := llama.index[0].read(fixture(t, llamaFeesOverview))
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume, err := llama.index[1].pair(fixture(t, llamaDexsOverview), fixture(t, llamaTagged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	core := map[string]bool{}
+	count := map[string]int{}
+	for _, p := range append(fees.places, volume.places...) {
+		if p.Core {
+			core[p.Key()] = true
+			count[p.Kind]++
+		}
+	}
+	if count["protocol-fees"] != 20 || count["protocol-volume"] != 20 || len(count) != 2 {
+		t.Errorf("the core holds %v", count)
+	}
+	// The 1st and the 20th of each, and the 21st, which is out.
+	for key, want := range map[string]bool{
+		"protocol-fees/aave-v3": true, "protocol-fees/saturn": true, "protocol-fees/sentora-curator": false, "protocol-fees/ethereum": false,
+		"protocol-volume/uniswap-v4": true, "protocol-volume/sushiswap-v3": true, "protocol-volume/tokenlon-amm": false,
+	} {
+		if core[key] != want {
+			t.Errorf("%s in the core: %v, want %v", key, core[key], want)
+		}
+	}
+}
+
+// A strong move of a large protocol is told whatever the walk draws, and
+// each chart of the core is asked once. What moved little in it is not
+// told, neither as a finding nor as the walk's move.
+func TestAMoveOfALargeProtocolIsToldWhateverTheWalkDraws(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	from := day(since).AddDate(0, 0, -lag)
+	_, body, _ := a.instead(protocolAddress("fees", "maple"))
+	weak, _, err := llama.visit(func(string) ([]byte, error) { return []byte(body), nil }, store.Place{Kind: "protocol-fees", Subject: "maple", Name: "Maple"}, from, recordedAt)
+	if err != nil || len(weak) != 1 || weak[0].item.Stands >= coreLeast {
+		t.Fatalf("Maple's week is no finding too weak to tell: %+v, %v", weak, err)
+	}
+	for seed := range uint64(3) {
+		a.mu.Lock()
+		a.asked = nil
+		a.mu.Unlock()
+		res, err := read(t, a.reader(seed), llama.Address, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !titled(res, curveUp) {
+			t.Errorf("walk %d tells nothing of Curve: %+v", seed, res.Items)
+		}
+		if titled(res, "Weekly fees paid to Maple") {
+			t.Errorf("walk %d tells the small move of Maple", seed)
+		}
+		a.mu.Lock()
+		asked := map[string]int{}
+		for _, address := range a.asked {
+			asked[address]++
+		}
+		a.mu.Unlock()
+		for _, p := range res.Map.Places {
+			if !p.Core {
+				continue
+			}
+			if n := asked[llama.kinds[p.Kind].address(p.Subject)]; n != 1 || !p.Visited || p.Failed != "" {
+				t.Errorf("walk %d asked the chart of %s %d times: %+v", seed, p.Key(), n, p)
+			}
+		}
+	}
+}
+
+// One chart of the core down fails only its place. With all of them down
+// the walk still reads the lists the user follows, and tells them.
+func TestAChartOfTheCoreDownFailsOnlyItself(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	inner := a.instead
+	a.instead = func(address string) (int, string, bool) {
+		if address == protocolAddress("fees", "maple") {
+			return http.StatusBadGateway, "", true
+		}
+		return inner(address)
+	}
+	res, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range res.Map.Places {
+		if down := p.Key() == "protocol-fees/maple"; down != (p.Failed != "") {
+			t.Errorf("%s failed: %q", p.Key(), p.Failed)
+		}
+	}
+	if !titled(res, curveUp) {
+		t.Errorf("with one chart down, nothing is told of Curve: %+v", res.Items)
+	}
+	a.instead = func(address string) (int, string, bool) {
+		return http.StatusBadGateway, "", strings.HasPrefix(address, "https://api.llama.fi/summary/")
+	}
+	if res, err = read(t, a.reader(1), llama.Address, nil, 0); err != nil {
+		t.Fatalf("with every chart of a protocol down, the site failed: %v", err)
+	}
+	for _, p := range res.Map.Places {
+		if slices.Contains(llama.followed, p.Key()) && (!p.Visited || p.Failed != "") {
+			t.Errorf("with the core down, %+v", p)
+		}
+	}
+}
+
+// The walk goes on beside DefiLlama's core as if it had told nothing:
+// where its own places are quiet it visits more of them, and what the
+// core told before brings no move of the same chart in its place.
+func TestTheWalkGoesOnBesideDefiLlamasCore(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	first, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := *first.Map
+	m.Places = slices.DeleteFunc(slices.Clone(m.Places), func(p store.Place) bool { return !strings.HasPrefix(p.Kind, "protocol-") })
+	res, err := read(t, a.reader(1), llama.Address, &m, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := 2*llamaCoreSize + (1+further)*walkSize; len(res.Walk) != want {
+		t.Errorf("%d places visited, want %d", len(res.Walk), want)
+	}
+	if len(res.Items) != 1 || !titled(res, curveUp) {
+		t.Fatalf("told %+v, want Curve alone", res.Items)
+	}
+	again, err := read(t, a.reader(1), llama.Address, &m, 1, func(id string) bool { return id == res.Items[0].ID })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(again.Items, func(it store.Item) bool { return it.ID != res.Items[0].ID }) {
+		t.Errorf("with Curve told before, brought %+v", again.Items)
+	}
+}
+
+// Each chart of DefiLlama's core is asked about once a day, however often
+// the user collects, and still told from what the map keeps of it. A day
+// later all are asked again, and one that is down serves as it was kept.
+// The chart of a protocol that left the core is kept no more.
+func TestTheChartsOfTheCoreAreReadAboutOnceADay(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	inner := a.instead
+	left := protocolAddress("fees", "a-protocol-that-left")
+	collect := func(at time.Time, m *store.Map) (sources.Result, int) {
+		r := a.reader(1)
+		r.Now = func() time.Time { return at }
+		a.mu.Lock()
+		a.asked = nil
+		a.mu.Unlock()
+		res, err := read(t, r, llama.Address, m, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		n := 0
+		for _, i := range llama.coreCharts(*res.Map) {
+			p := res.Map.Places[i]
+			if slices.Contains(a.asked, llama.kinds[p.Kind].address(p.Subject)) {
+				n++
+			}
+		}
+		return res, n
+	}
+	res, n := collect(recordedAt, nil)
+	if n != 2*llamaCoreSize {
+		t.Errorf("the first collection asked %d charts of the core", n)
+	}
+	res.Map.Kept[left] = store.Kept{At: recordedAt, Body: []byte(`{}`)}
+	if res, n = collect(recordedAt.Add(2*time.Hour), res.Map); n != 0 || !titled(res, curveUp) {
+		t.Errorf("two hours later %d charts were asked, telling %+v", n, res.Items)
+	}
+	if _, ok := res.Map.Kept[left]; ok {
+		t.Error("the chart of a protocol that left the core is still kept")
+	}
+	a.instead = func(address string) (int, string, bool) {
+		if address == protocolAddress("fees", "curve-dex") {
+			return http.StatusBadGateway, "", true
+		}
+		return inner(address)
+	}
+	if res, n = collect(recordedAt.Add(keptFor), res.Map); n != 2*llamaCoreSize || !titled(res, curveUp) {
+		t.Errorf("a day later %d charts were asked, telling %+v", n, res.Items)
+	}
+}
+
+// A map from before the core has it at the next collection, and so has
+// one an older build wrote in between: neither marks a place of it.
+func TestDefiLlamasMapOfAnotherBuildGetsItsCoreBack(t *testing.T) {
+	t.Parallel()
+	a := serveLlama(t)
+	first, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := *first.Map
+	m.Places = slices.Clone(m.Places)
+	for i := range m.Places {
+		m.Places[i].Core = false
+	}
+	res, err := read(t, a.reader(1), llama.Address, &m, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(llama.coreCharts(*res.Map)); !titled(res, curveUp) || n != 2*llamaCoreSize {
+		t.Errorf("a map with no marks has a core of %d", n)
+	}
+}
+
+// together runs as many as it is told at the same time, never more, and
+// does each once.
+func TestTogetherRunsSoManyAtATime(t *testing.T) {
+	const n, atOnce = 12, 4
+	var mu sync.Mutex
+	running, most := 0, 0
+	did := make([]int, n)
+	// The first four each wait for the other three, so fewer at once
+	// would never end.
+	var first sync.WaitGroup
+	first.Add(atOnce)
+	together(n, atOnce, func(i int) {
+		mu.Lock()
+		running++
+		most = max(most, running)
+		did[i]++
+		mu.Unlock()
+		if i < atOnce {
+			first.Done()
+			first.Wait()
+		}
+		mu.Lock()
+		running--
+		mu.Unlock()
+	})
+	if most != atOnce || slices.ContainsFunc(did, func(n int) bool { return n != 1 }) {
+		t.Errorf("%d ran at once, want %d, each done %v times", most, atOnce, did)
 	}
 }
