@@ -136,8 +136,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Model: e.Model,
 		Read:  s.readPage,
 		Now:   s.store.data.Now,
-		// A data story reads what DefiLlama says behind its finding first,
-		// on the client the collection reads the dashboards with.
+		// A data story reads what the dashboards say behind its finding
+		// first, DefiLlama's apps of a chain or the hours of a spike of the
+		// base fee, on the client the collection reads the dashboards with.
 		Numbers: func(ctx context.Context, finding istore.Item) (istore.Linked, bool) {
 			return data.Breakdown(ctx, numbers, finding)
 		},
