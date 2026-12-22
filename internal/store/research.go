@@ -153,6 +153,9 @@ type Read struct {
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
+	// Other says it names nothing the story is about, so the model never
+	// read it and it says nothing of its site or its question.
+	Other bool `json:"other,omitempty"`
 	// Profiles is the accounts on X and Farcaster a page that gave a
 	// fact links to, see Profiles, kept so Tags can suggest them.
 	Profiles []string `json:"profiles,omitempty"`

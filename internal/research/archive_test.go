@@ -85,7 +85,7 @@ func TestTheArchiveLeavesOutWhatSkipSays(t *testing.T) {
 		{URL: "https://a.example/2", Title: "Quicknode nodes"},
 		{URL: "https://a.example/3", Title: "Quicknode"},
 	})), nil)
-	got := links(a.Search("Quicknode nodes", 2, func(link string) bool { return link == "https://a.example/1" }))
+	got := links(a.Search("Quicknode nodes", 2, func(p Page) bool { return p.Link == "https://a.example/1" }))
 	if want := []string{"https://a.example/2", "https://a.example/3"}; !slices.Equal(got, want) {
 		t.Errorf("found %v, want %v", got, want)
 	}
@@ -278,6 +278,27 @@ func TestAnOwnQuestionIsSearchedWithItsGuess(t *testing.T) {
 		if n := st.search(a); n != c.want {
 			t.Errorf("guess %q: %d leads, want %d", c.guess, n, c.want)
 		}
+	}
+}
+
+// The archive gives a page only when it names what the story is about,
+// an item as an earlier brief's story, and the next best that does takes
+// its place. Of the 141 pages it gave the stories researched from 18 to 21
+// December 2026, 68 named nothing of them: Fraxtal's read four briefs on
+// Convex, Derive, Goliath and bopAMM, issue 396.
+func TestTheArchiveGivesOnlyPagesAboutTheStory(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "a", Items: []string{"i"}, Headline: "Weekly transactions on Fraxtal up 124 % in 30 days"}
+	items := []store.Item{{ID: "i", URL: "https://defillama.com/chain/fraxtal", Kind: "finding", Text: "The weekly transactions on Fraxtal rose 124 % in 30 days."}}
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{
+		{URL: "https://other.example/base", Title: "Weekly transactions on Base up 30 % in 30 days"},
+		{URL: "https://other.example/fraxtal", Title: "Frax moves its treasury to Fraxtal and rebuilds its bridge there"},
+	})), []Earlier{{Brief: "2026-12-16", Story: "b", Headline: "Convex revenue up 48 % in 30 days", Blurb: "Weekly revenue of Convex is up 48 % in 30 days."}})
+	res := store.Research{}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st.drop("https://defillama.com/chain/fraxtal")
+	if n := st.search(a); n != 1 || !st.onFrontier("https://other.example/fraxtal") {
+		t.Errorf("%d leads, %+v, want only the page that names Fraxtal", n, res.Frontier)
 	}
 }
 

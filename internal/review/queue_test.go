@@ -440,6 +440,24 @@ func TestOnlyProposedNewsNobodyTouchedIsTakenIn(t *testing.T) {
 	}
 }
 
+// The app takes no hack into the brief whose chain nothing names, as Tim
+// asked on 20 December 2026: where it happened is part of the fact. One
+// whose chain its item names is taken in.
+func TestAHackOnNoKnownChainIsNotTakenIn(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "nowhere", Score: 5}, store.Story{ID: "somewhere", Score: 4})
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Items[0].Title, b.Items[0].Text = "Exploit drains a vault", "The attacker emptied the contract and its pool."
+		b.Items[1].Title, b.Items[1].Text = "Exploit drains a bridge", "The attacker emptied the contract on Ethereum and its pool."
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Brief, []string{"somewhere"}) {
+		t.Errorf("took in %v, %v, want the hack on Ethereum alone", q.Brief, err)
+	}
+}
+
 // A story in Queued whose news began store.FreshDays before the brief
 // goes back to Rejected after the next Collect, however lately and by
 // whomever it was queued, and Z brings it back only until the Collect

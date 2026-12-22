@@ -106,16 +106,17 @@ type Run struct {
 // Turn is what one turn did, for the log: counts, never text. Archive
 // is how many leads the archive put on the frontier in the turn, Dropped
 // how many facts the model dropped from the file as it sorted the new
-// ones in, and Cut how many the app cut when it dropped too few.
+// ones in, and Cut how many the app cut when it dropped too few. Other
+// is how many pages were left out as other news, see state.aboutStory.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Facts, Closed, Archive, Dropped, Cut int
-	Explore                                                         bool
+	Turn, Pages, Dead, Failed, Other, Facts, Closed, Archive, Dropped, Cut int
+	Explore                                                                bool
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
-	Turns, Pages, Dead, Failed, Facts, Closed int
-	Stopped                                   string
+	Turns, Pages, Dead, Failed, Other, Facts, Closed int
+	Stopped                                          string
 	// NoteSplits is how often the note was split, NoteFailed how often
 	// the split failed and the whole note was asked, NoteQuestions how
 	// many questions the last split kept, and NoteTermsGiven and
@@ -154,7 +155,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	res.Runs++
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
-	st := newState(&res, s, items, r.Questions)
+	st := newState(&res, s, items, questionsOf(r.Questions, s, items))
 	var c Counts
 	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
 		return res, c, err
@@ -217,6 +218,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Pages += t.Pages
 		c.Dead += t.Dead
 		c.Failed += t.Failed
+		c.Other += t.Other
 		c.Facts += t.Facts
 		c.Closed += t.Closed
 		whole = clone(res)
@@ -225,6 +227,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		if t.Facts+t.Closed > 0 {
 			explore, zero = false, 0
+			continue
+		}
+		if t.Other > 0 && t.Pages+t.Failed == 0 {
+			// Every page was other news, so nothing was tried yet that
+			// could have added something.
 			continue
 		}
 		zero++
@@ -240,6 +247,19 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Turns += c.Turns
 	res.At = r.now()
 	return res, c, nil
+}
+
+// questionsOf is the questions of Settings, and of a hack whose items
+// tie no chain to it the one that looks for it, see stories.HackQuestion.
+func questionsOf(settings []string, s store.Story, items []store.Item) []string {
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if !stories.Hack(s, byID) || len(stories.HackedOn(s, byID)) > 0 {
+		return settings
+	}
+	return append(slices.Clone(settings), stories.HackQuestion)
 }
 
 // keepPages gives KeepPages the pages given the model since it last
@@ -297,6 +317,15 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			continue
 		}
 		st.titles[p.lead.Link] = page.Title
+		// A page about other news gave facts the drafts then told as the
+		// story's, so the model never reads it. It takes none of the run's
+		// pages and is not dead: two dead pages close a question, and no
+		// page was read for this one.
+		if !st.aboutStory(p.lead, page) {
+			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: "names nothing the story is about", Other: true, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
+			t.Other++
+			continue
+		}
 		note, err := r.note(ctx, st, page)
 		if err != nil {
 			return t, err
@@ -324,7 +353,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			// about: one tied to every question would close them all at
 			// once.
 			for _, q := range f.Answers {
-				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], qq.Subject) {
+				if qq := st.question(q); qq != nil && st.about(facts[len(facts)-1], *qq) {
 					answers[q] = append(answers[q], id)
 					break
 				}

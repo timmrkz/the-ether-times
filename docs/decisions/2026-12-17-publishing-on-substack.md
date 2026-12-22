@@ -118,3 +118,15 @@ sent and the next Collect's look at the feed still reach it on its own
 day. A brief copied but never sent keeps its stories there, read only,
 and the next brief does not get them back: the cost, rare, of never
 sending a story twice.
+
+## Later: the stories copied are the stories sent
+
+22 December 2026, found in a review. Between Copy email and Mark sent the brief
+still takes every act, and a story rejected or queued in between counted
+as not sent, though it was in the email pasted, so a later brief could
+send it again. The email now keeps the stories in it, `Email.Order`, and
+Mark sent makes the brief hold those, `Brief.WentAsCopied`: one taken out
+in between is in the brief again, and one taken in after the copy is
+queued for the next brief, also when that brief starts before Mark sent. The other way, closing the brief to acts from
+the copy on, as `Store.Hold` does for Kit's send, was left out: a mistake
+seen while pasting could then not be put right and copied again.

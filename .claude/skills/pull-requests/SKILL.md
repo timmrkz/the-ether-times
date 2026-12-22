@@ -38,10 +38,12 @@ a change in. See the review, testing and ci skills for those parts.
   so the diff shows only its own change. Do not wait idle, never push the
   same commits to two pull requests, and retarget to the main branch once
   the first merges.
-- **Issues asked for together may share one pull request,** a commit and
-  a paragraph each, unless one waits on a question. A redesign with one
-  goal may be wanted as one pull request, a commit per step, so ask
-  before splitting.
+- **Things asked for together are one pull request, always,** a commit
+  and a paragraph each. "Work on three things" is one agent and one pull
+  request. Do not split them, suggest it or ask, and neither does the
+  reviewer: this comes before the size above. When one waits on a
+  question, the others go on in the same pull request. A redesign with
+  one goal is one too, a commit per step.
 - **One open pull request per agent,** and a cap for the repository.
   Count before opening, and at the cap open none and say so.
 
@@ -222,7 +224,7 @@ Call a pull request ready to try or merge only when all hold:
 | rebase and force-push for clean history | it rewrites what the user may have tested | a new commit or branch, section 3 |
 | keep the branch up to date with main | a merge, run and build for nothing tested | merge main only for a conflict, section 5 |
 | approve once, then follow-ups are fine | the user approved what they saw | a go holds for one commit, section 8 |
-| one pull request per issue, always | small fixes asked for together are one review and one test | a commit each in one pull request, unless one waits on a question, section 2 |
+| one pull request per issue, always | things asked for together are one review and one test | a commit each in one pull request, always, section 2 |
 | ask the user when unsure | the rules answer most questions | decide what the rules decide, ask one question that changes the build, section 1 |
 
 ## Before saying done

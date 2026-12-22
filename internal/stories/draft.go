@@ -385,6 +385,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 			angles = forNumbers(angles)
 			findings = findingsOf(s, items)
 		}
+		if Hack(s, items) {
+			user.WriteString(hackRule(hackOn(s, items)))
+		}
 	}
 	if asked == "" {
 		user.WriteString(anglesAsked(angles))

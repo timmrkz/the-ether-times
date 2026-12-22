@@ -128,7 +128,8 @@ func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
 // stories. A story of changes to code alone is never one, nor a data
 // story or one the judge says can wait, which go to Queued by their own
 // rules, see NumbersToQueue and WaitsToQueue, nor one whose news is
-// past, store.Brief.Aged, since the brief is the day's news. The taking
+// past, store.Brief.Aged, since the brief is the day's news, nor a hack
+// no source names the chain of, see chainlessHack. The taking
 // in itself is review.AutoQueue.
 func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 	items := make(map[string]store.Item, len(b.Items))
@@ -148,7 +149,7 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) []string {
 	var best []*store.Story
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || CanWait(*s) {
+		if s.State != "" || !untouched(b, s, acted) || !Proposed(*s) || skip[s.ID] || old[s.ID] || Code(*s, items) || DataStory(*s, items) || CanWait(*s) || chainlessHack(*s, items) {
 			continue
 		}
 		best = append(best, s)

@@ -202,3 +202,76 @@ internal/store          Story.Research, written whole in brief.json
   items alone retell one source. Research of a story taken in runs on
   its own after the act, in the same turn as a pressed one, and Draft
   stays to word a story again from what research found.
+
+## Later: a page about other news is not read by the model
+
+In the user's report of 21 December 2026, research read AI news of
+Coinbase and Vitalik Buterin for a story of Kleros, and Solana's revenue
+for one of Ink, and the drafts told them. A page was dead only once the
+model had read it and found no fact, and a page about other news gives
+facts.
+
+What a story is about is now worked out in Go, `subject.go` in
+`internal/research/`: the names its headline holds that its items write
+as names, and the other names its items write often. A page that names
+none of them in its title, its link or its text is left out before the
+model reads it, so its facts reach no draft and its links are not
+followed. It is not dead, takes none of the run's pages and ends no run:
+two dead pages close a question, and nothing was read for it.
+
+- One of the story's own names is enough, and of the other names it
+  takes two, since one exchange or judge is in many stories.
+- What the items and the note link to is always read, and so is what a
+  question of the note asks about. One that names no subject keeps every
+  page read for it.
+- A repository, specification, forum or dashboard the story's own page
+  cites is read too, since a source rarely names the story told of it.
+  The links of a finding's dashboard are not: they are its other rows.
+- The app's archive gives only pages about the story too, and the next
+  best takes the place of one that is not. Of the 141 pages it and the
+  earlier briefs gave from 18 to 21 December, 68 were not.
+- A headline with no name, like one of rules in the UK, lets every page
+  through. So does one whose only name is its first word, a guess, since
+  that has its capital either way. A name too many costs a page of the model's time, one missed
+  costs a source, so what is in doubt counts as a name.
+- The model was not asked whether a page fits, because that costs the
+  very read this saves. The maker it names was not used either, since it
+  named Anthropic for a client written by an engineer.
+- Tried on the 173 pages of that report, 50 are left out, 20 of which had
+  given nothing. By their titles and notes most were about other news. A
+  few were near it: a glossary of tokenized stocks for a story of Ink,
+  the repository of a dashboard.
+
+Facts a story holds from before stay with it until it leaves the brief.
+
+## Later: a hack says on which chain it happened
+
+The user, on 20 December 2026: "Hacks need to mention on which chain
+they happened. Otherwise this is not a fact." The app had taken a flaw
+in the contract of Black Check into the brief, and neither its item, 13
+pages of research nor 4 drafts named a chain. Nothing had asked.
+
+- Whether a story is a hack is told in Go from the words of the item
+  that heads it, `hack.go` in `internal/stories/`, not of all of them:
+  one item that recalled an old hack made a whale's liquidation one. Of
+  the 2,379 stories of 11 to 21 December 31 are hacks.
+- Its chain is one DefiLlama's list of hacks gives, one the title or a
+  sentence that tells of the loss names, or one research found as the
+  answer. A chain named anywhere else is only mentioned: news of a loss
+  at Binance recalled one on BNB Chain four years before.
+- Research of a hack with no such chain, 13 of the 31, asks for it beside
+  the questions of Settings, and only a fact that names a chain answers
+  it.
+- Drafts of a hack with a chain are told to say it. With no chain, they
+  name one only where a source says the hack happened there. A draft that
+  still leaves it out is kept as it is: the user wants no retries in
+  drafting, and a missing fact is better than a wrong one.
+- The app takes no hack into the brief by itself of which nothing names
+  a chain at all, 8 of the 31, 2 of them scored high enough. The user
+  still can.
+
+What the rule misses, on purpose: a break-in at a company, a theft of
+keys, a yearly sum of hacks, which happened on no one chain. An everyday
+word that is also a chain, Base or Ink, counts only where it is written
+as a place, on Base, so a page may name a chain in words the app does
+not see. The question then stays open.

@@ -41,6 +41,11 @@ type state struct {
 	// given are the links of pages research was given whole, a data
 	// story's breakdown, see numbers, never read from the web.
 	given map[string]bool
+	// subject is what the story is about, and near the links of its
+	// items, of what they link to and of its note, whose pages are about
+	// it whatever they name, see aboutStory.
+	subject subject
+	near    map[string]bool
 	// titles are the titles of the pages read in this run, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
@@ -68,7 +73,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
 	var told strings.Builder
 	for _, d := range drafts {
@@ -119,21 +124,25 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		st.core = stories.Finding(s, byID).Title
 		res.Core = st.core
 	}
+	var text strings.Builder
 	for _, it := range items {
+		text.WriteString(it.Title + "\n" + it.Text + "\n")
 		link := clean(it.URL)
 		if link == "" {
 			continue
 		}
 		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
-		st.own[link] = true
+		st.own[link], st.near[link] = true, true
 		st.findings[link] = it.Kind == "finding"
 		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})
 	}
 	for _, it := range items {
 		for _, l := range it.Links {
+			st.near[clean(l)] = true
 			st.lead(store.Lead{Link: l, Why: "linked by an item of the story", From: clean(it.URL), Step: 1})
 		}
 	}
+	st.subject = subjectOf(s.Headline, text.String(), st.core != "")
 	return st
 }
 
@@ -202,14 +211,18 @@ const FromArchive = "found in the app's archive"
 // headline, the words that found most on the user's questions. The
 // questions of Settings name nothing of their own, so they share one
 // search in the headline's words, which finds the same news told in
-// other briefs. It says how many leads it put on the frontier.
+// other briefs. Only a page about the story is given, see aboutStory:
+// words shared are no news shared, and "up in 30 days" is said of every
+// chain. It says how many leads it put on the frontier.
 func (st *state) search(a *Archive) int {
 	if a.Len() == 0 {
 		return 0
 	}
-	skip := func(link string) bool { return st.own[link] || st.read(link) }
 	n := 0
 	give := func(query string, questions []int) {
+		skip := func(p Page) bool {
+			return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
+		}
 		for _, p := range a.Search(query, archivePerQuestion, skip) {
 			if _, ok := st.items[p.Link]; !ok {
 				st.items[p.Link] = p
@@ -293,7 +306,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 		if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == nq.Question }); i >= 0 {
 			q := &st.res.Questions[i]
 			q.Subject = nq.Subject
-			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, q.Subject))) {
+			if q.State == store.QuestionAside || (q.State == store.QuestionAnswered && !st.settled(st.aboutOnly(q.Answer, *q))) {
 				q.State = store.QuestionOpen
 				opened++
 			}
@@ -313,20 +326,25 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 		}
 	}
 	for _, l := range stories.NoteLinks(text) {
+		st.near[clean(l)] = true
 		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: open})
 	}
 	return opened
 }
 
-// about says the fact names one of the terms of subject, in its quote,
-// its page's link or its page's title, see names. A question with no
-// subject takes every fact.
-func (st *state) about(f store.Fact, subject []string) bool {
-	if len(subject) == 0 {
+// about says the fact may answer q: it names one of the terms of q's
+// subject, in its quote, its page's link or its page's title, see names,
+// or, for the question of a hack's chain, a chain, see
+// stories.HackQuestion. A question with no subject takes every fact.
+func (st *state) about(f store.Fact, q store.Question) bool {
+	if q.Text == stories.HackQuestion {
+		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
+	}
+	if len(q.Subject) == 0 {
 		return true
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
-	for _, term := range subject {
+	for _, term := range q.Subject {
 		if names(text, term) {
 			return true
 		}
@@ -334,15 +352,44 @@ func (st *state) about(f store.Fact, subject []string) bool {
 	return false
 }
 
-// aboutOnly is the facts of ids that are about subject, see about.
-func (st *state) aboutOnly(ids []int, subject []string) []int {
+// aboutOnly is the facts of ids that may answer q, see about.
+func (st *state) aboutOnly(ids []int, q store.Question) []int {
 	var out []int
 	for _, f := range st.res.Facts {
-		if slices.Contains(ids, f.ID) && st.about(f, subject) {
+		if slices.Contains(ids, f.ID) && st.about(f, q) {
 			out = append(out, f.ID)
 		}
 	}
 	return out
+}
+
+// aboutStory says the page of lead is about the story: its title, its
+// link or its text names the story's subject, or what a question of the
+// note still open asks about. One read for a question of the note that
+// names no subject counts too, since nothing says what it is about. The
+// pages the story, its items or its note lead to are about it whatever
+// they name, see cited, and every page is about a story with no subject.
+func (st *state) aboutStory(lead store.Lead, page Page) bool {
+	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.cited(lead) {
+		return true
+	}
+	text := page.Title + " " + lead.Link + " " + page.Text
+	return st.subject.in(text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
+		if !q.Note || q.State != store.QuestionOpen {
+			return false
+		}
+		return len(q.Subject) == 0 && slices.Contains(lead.For, q.ID) || slices.ContainsFunc(q.Subject, func(term string) bool { return mentions(text, term) })
+	})
+}
+
+// cited says an item's own page links to the lead and it is at the
+// source, a repository, a specification, a forum or a dashboard: a
+// source rarely names the story told of it. Its links to other news are
+// what the site wants read next. The links of a finding's dashboard are
+// the other rows of its lists, and cite nothing.
+func (st *state) cited(lead store.Lead) bool {
+	near := closeness(KindOf(lead.Link))
+	return st.own[lead.From] && !st.findings[lead.From] && (near == 4 || near == 5)
 }
 
 // names says text names term: the term's words stand in text as whole
@@ -651,7 +698,7 @@ func (st *state) answer(answers map[int][]int) int {
 		// note: Base's fees, Goliath and Sky closed three of Tim's 17
 		// notes, report of 20 December 2026. It stays tied to it, so the
 		// file keeps it, and the question stays open.
-		if p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, p.Subject)) {
+		if p.State == store.QuestionOpen && st.settled(st.aboutOnly(p.Answer, *p)) {
 			p.State = store.QuestionAnswered
 			closed++
 		}

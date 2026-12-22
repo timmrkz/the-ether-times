@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"ethertimes/internal/brief"
+	"ethertimes/internal/review"
 	"ethertimes/internal/store"
 )
 
@@ -160,6 +162,65 @@ func TestAFeedThatCannotBeReadIsSaid(t *testing.T) {
 	}
 	if _, err := p.MarkSent(context.Background(), b.ID, failing{}, false); !errors.Is(err, ErrUnread) {
 		t.Errorf("a feed that did not answer gave %v", err)
+	}
+}
+
+// The email copied is what went out: a story rejected, queued or merged
+// after Copy email counts as sent, so Today offers it no Queue and the
+// next brief does not start with it, and one taken in after it is queued
+// for the next brief. Issue 289.
+func TestAStoryTakenOutAfterTheCopyWasSent(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		for _, id := range []string{"kept", "rejected", "queued", "merged", "again", "keeper", "late"} {
+			b.Items = append(b.Items, store.Item{ID: "of " + id, Title: id, At: now})
+			s := store.Story{ID: id, Headline: id, Items: []string{"of " + id}, Drafts: []store.Draft{{Headline: id, Blurb: "It is news."}}}
+			if id != "keeper" && id != "late" && id != "again" {
+				s.State = store.StateBrief
+				b.Order = append(b.Order, id)
+			}
+			b.Stories = append(b.Stories, s)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, r := &Publisher{Store: st}, &review.Review{Store: st}
+	if _, _, err := p.CopyEmail(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	for name, act := range map[string]func() error{
+		"reject": func() error { return r.Reject(b.ID, "rejected") },
+		"queue":  func() error { return r.Queue(b.ID, "queued") },
+		"merge": func() error {
+			// Merged twice, it is found under the last story.
+			return errors.Join(r.Merge(b.ID, "again", "merged"), r.Merge(b.ID, "keeper", "again"))
+		},
+		"take in": func() error { return r.TakeIn(b.ID, "late") },
+	} {
+		if err := act(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	got, err := p.MarkSent(context.Background(), b.ID, &feedOf{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"kept", "rejected", "queued", "keeper"}; !slices.Equal(got.Order, want) {
+		t.Errorf("the brief sent %v, want %v", got.Order, want)
+	}
+	for _, s := range got.Stories {
+		if unsent := review.Unsent(&got, s); unsent != (s.ID == "late") {
+			t.Errorf("the story %s takes Queue after the send: %v", s.ID, unsent)
+		}
+	}
+	next, err := st.OpenBrief(now.Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.Stories) != 1 || next.Stories[0].ID != "late" {
+		t.Errorf("the next brief starts with %+v, want only the story taken in after the copy", next.Stories)
 	}
 }
 

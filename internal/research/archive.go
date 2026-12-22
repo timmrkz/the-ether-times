@@ -60,6 +60,12 @@ const (
 	bm25B  = 0.75
 )
 
+// searchDeep is the most pages a search looks at for n that skip lets
+// through. A page that names what the query names shares its rarest word,
+// so it stands among the best, and to read all 3,912 pages of the
+// archive of 21 December 2026 for a name none holds took up to 1.2 s.
+const searchDeep = 100
+
 // partOf indexes pages, each link once, as the first page that has it,
 // and a page of no words not at all, though its link still hides a later
 // part's.
@@ -175,10 +181,10 @@ func (a *Archive) Len() int {
 func at(i, j int) int64 { return int64(i)<<32 | int64(j) }
 
 // Search gives the n pages whose words best meet query's, the best
-// first, leaving out those skip says. A page that shares no word with
-// the query is never given, so a question in words no item has finds
-// nothing rather than the nearest of nothing.
-func (a *Archive) Search(query string, n int, skip func(link string) bool) []Page {
+// first, leaving out those skip says, and none past the best searchDeep.
+// A page that shares no word with the query is never given, so a question
+// in words no item has finds nothing rather than the nearest of nothing.
+func (a *Archive) Search(query string, n int, skip func(Page) bool) []Page {
 	if a.Len() == 0 || n <= 0 {
 		return nil
 	}
@@ -225,12 +231,12 @@ func (a *Archive) Search(query string, n int, skip func(link string) bool) []Pag
 		return cmp.Compare(x, y)
 	})
 	var out []Page
-	for _, k := range found {
+	for _, k := range found[:min(len(found), searchDeep)] {
 		if len(out) == n {
 			break
 		}
 		pg := a.parts[k>>32].pages[k&(1<<32-1)]
-		if skip != nil && skip(pg.Link) {
+		if skip != nil && skip(pg) {
 			continue
 		}
 		out = append(out, pg)
