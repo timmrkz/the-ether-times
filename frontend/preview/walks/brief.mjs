@@ -682,7 +682,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
+  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out");
   await page.evaluate(() => localStorage.setItem("send-to", "test"));
   await page.reload();
   await page.locator(".today .rows .row").first().waitFor();
@@ -693,10 +693,10 @@ try {
   await page.evaluate(() => {
     window.__frames = new Promise((done) => {
       const b = document.querySelector(".pane .head .split > button");
+      const at = b.getBoundingClientRect().left;
       const out = [];
       const tick = () => {
-        const icon = document.querySelector(".pane .head .flip");
-        out.push([b.textContent.trim(), icon?.getAttribute("aria-label").split(".")[0], icon?.disabled].join(" "));
+        out.push([b.textContent.trim(), b.getBoundingClientRect().left - at, document.querySelectorAll(".pane .head .flip").length].join(" "));
         out.length < 2 ? requestAnimationFrame(tick) : done(out);
       };
       b.addEventListener("click", () => requestAnimationFrame(tick), { once: true });
@@ -711,7 +711,7 @@ try {
   await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
   await page.locator(".pane .head .split > button").click();
   const frames = await page.evaluate(() => window.__frames);
-  expect(frames.every((f) => f === "Posting Publish true"), `after Post the rest the button said ${frames.join(", ")}`);
+  expect(frames.every((f) => f === "Posting 0 0"), `after Post the rest the button says, has moved by and has icons ${frames.join(", ")}, want Posting 0 0`);
   await page.evaluate(() => window.__release("PostAgain"));
   await until(() => window.__calls.some((c) => c.name === "PostAgain"));
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
