@@ -59,6 +59,38 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 	}
 }
 
+// DefiLlama is asked for a chain by its own name for it, whatever the
+// dashboard the finding is from calls it: research of World Chain's rise
+// of 27 % asked for "worldchain", which DefiLlama answers 500 for, and
+// read nothing of its apps, report of 22 December 2026.
+func TestDefiLlamaIsAskedForAChainByItsOwnName(t *testing.T) {
+	t.Parallel()
+	const growthepie, ethbeat = "https://www.growthepie.com/fundamentals/transaction-count", "https://ethbeat.org/scaling/projects/x"
+	for _, c := range []struct{ place, url, want string }{
+		{"txcount/worldchain", growthepie, "world%20chain"},
+		{"project-tvs/worldchain", ethbeat, "world%20chain"},
+		{"txcount/polygon_pos", growthepie, "polygon"},
+		{"project-activity/polygon-pos", ethbeat, "polygon"},
+		{"txcount/zksync_era", growthepie, "zksync%20era"},
+		{"project-activity/zksync2", ethbeat, "zksync%20era"},
+		{"project-tvs/nova", ethbeat, "arbitrum%20nova"},
+		{"project-tvs/roninnetwork", ethbeat, "ronin"},
+		{"project-tvs/xlayer", ethbeat, "x%20layer"},
+		{"project-tvs/ink", ethbeat, "ink"},
+	} {
+		t.Run(c.place, func(t *testing.T) {
+			t.Parallel()
+			a := serve(t)
+			Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: c.place, URL: c.url})
+			for _, want := range []string{fmt.Sprintf(llamaChainFees, c.want), fmt.Sprintf(llamaChainDexs, c.want)} {
+				if !slices.Contains(a.asked, want) {
+					t.Errorf("DefiLlama was not asked for %s, but %q", want, a.asked)
+				}
+			}
+		})
+	}
+}
+
 // A finding of a protocol is read with what the protocol is, as
 // DefiLlama says: its description, its category, whose it is and where
 // it runs, so a draft explains it from a source, not from what the

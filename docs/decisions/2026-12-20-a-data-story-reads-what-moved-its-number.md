@@ -177,6 +177,13 @@ Design 4.
   Ink and Fraxtal. DefiLlama's fees and trades stay the only word on
   them.
 
+- DefiLlama is asked by its own name for a chain, `llamaKeys` in
+  `breakdown.go`, since 22 December 2026. It was asked by the name of
+  the dashboard, "worldchain", and answers 500 for one it does not know,
+  so research of World Chain's rise of 27 % that day read nothing of its
+  apps. The same went for Polygon PoS, and on ETHBEAT for ZKsync Era,
+  Ronin, Arbitrum Nova and more.
+
 ## Later: what took the gas of a spike's blocks
 
 - Most contracts that burned the most in a spike have no name anywhere.
