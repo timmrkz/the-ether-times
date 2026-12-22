@@ -297,6 +297,9 @@ var walkTeams = []string{"Geth", "Nethermind", "Besu", "Erigon", "Reth", "Lighth
 // walkAgain is the title of the second report of the devnet.
 const walkAgain = "Devnet for the next fork live, as its client teams tell it"
 
+// walkPolish is what a polish of the walk's model adds to a blurb.
+const walkPolish = " It reads as one."
+
 // walkModel answers as the local model would: a rollup is layer 2 and
 // the rest protocol, the first three judged 5, the close calls 4 and the
 // validator count 2, so Rejected lists them in that order after a
@@ -305,13 +308,14 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
-	// A polish of Tim's own wording keeps his blurb and says so in its
-	// headline, for the walk to see which card is the polish.
+	// A polish keeps the blurb it is given but for its end, and says so in
+	// its headline, for the walk to see which card is the polish and what
+	// it changed.
 	case strings.Contains(a.Schema, `"blurb"`):
 		headline, _, _ := strings.Cut(strings.TrimPrefix(a.User, "Tim's headline: "), "\n")
 		_, blurb, _ := strings.Cut(a.User, "Tim's blurb:\n")
 		blurb, _, _ = strings.Cut(blurb, "\n")
-		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, "Polished: "+firstWords(headline, 3), blurb), nil
+		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, "Polished: "+firstWords(headline, 3), blurb+walkPolish), nil
 	// Research finds nothing beyond the story's items, and stops.
 	case strings.Contains(a.Schema, `"quote"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil

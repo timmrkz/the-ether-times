@@ -174,8 +174,20 @@ type Draft struct {
 	// Unstated are the numbers of the model's draft that none of the
 	// sources it was written from states, as it writes them, one a
 	// line, which its card marks so Tim takes the rest and leaves them,
-	// as he asked on 20 December 2026. Text, as Unread is.
+	// as he asked on 20 December 2026. On his own wording, those a polish
+	// of it states and his words before did not. Text, as Unread is.
 	Unstated string `json:"unstated,omitempty"`
+	// From is what the card read before the polish this wording is, see
+	// stories.Polish, zero for every other: so its card shows what the
+	// polish changed, and nothing reads it as words Tim wrote. Typing
+	// into the card makes the words his and leaves it empty.
+	From Words `json:"from,omitzero"`
+}
+
+// Words is a headline and a blurb, and nothing of where they came from.
+type Words struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
 }
 
 // Edit is Tim's wording on a card other than the one in hand, see
@@ -246,21 +258,40 @@ func (s *Story) Worded() []Draft {
 	return out
 }
 
-// MarksOn is the numbers of the drafts of round no source states, see
-// Draft's Unstated, that text still says, each once, one a line: what
-// stays marked on Tim's words typed into a draft, or sentences he
-// dragged in from others, and on a polish of them, so a number he has
-// not taken out stays marked whichever card it came from.
-func (s Story) MarksOn(text string, round int) string {
-	var out []string
-	for _, d := range s.Drafts {
-		if d.Round != round || d.Unstated == "" {
-			continue
+// On is Tim's wording on the card of draft at, -1 for the one that stands
+// on its own, in hand or not, or nil for a card he never edited.
+func (s *Story) On(at int) *Draft {
+	if s.HandEdit != nil && (s.EditOf == nil && at == -1 || s.EditOf != nil && *s.EditOf == at) {
+		return s.HandEdit
+	}
+	for i := range s.Edits {
+		if s.Edits[i].Of == at {
+			return &s.Edits[i].Draft
 		}
-		for _, n := range strings.Split(d.Unstated, "\n") {
+	}
+	return nil
+}
+
+// MarksOn is the numbers no source states, see Draft's Unstated, that d
+// still says, each once, one a line: its own, which a polish of Tim's
+// words made up, then those of the drafts of round, which stay marked on
+// words he typed into one, on sentences he dragged in from others and on
+// a polish of them, so a number he has not taken out stays marked
+// whichever card it came from.
+func (s Story) MarksOn(d Draft, round int) string {
+	text := d.Headline + "\n" + d.Blurb
+	var out []string
+	add := func(unstated string) {
+		for _, n := range strings.Split(unstated, "\n") {
 			if n != "" && strings.Contains(text, n) && !slices.Contains(out, n) {
 				out = append(out, n)
 			}
+		}
+	}
+	add(d.Unstated)
+	for _, o := range s.Drafts {
+		if o.Round == round {
+			add(o.Unstated)
 		}
 	}
 	return strings.Join(out, "\n")
@@ -321,9 +352,11 @@ type Story struct {
 	Round  int  `json:"round,omitempty"`
 	Picked int  `json:"picked,omitempty"`
 	Mine   bool `json:"mine,omitempty"`
-	// HandEdit is the draft as Tim typed it, which the model never
-	// overwrites, and EditOf the draft of Drafts it started from, whose
-	// card it takes the place of, nil when it stands on its own.
+	// HandEdit is the draft as Tim typed it, or a polish of the card he
+	// asked for, see Draft's From. The model overwrites it only when he
+	// presses Polish, and Z brings it back. EditOf is the draft of Drafts
+	// it started from, whose card it takes the place of, nil when it
+	// stands on its own.
 	HandEdit *Draft `json:"hand_edit,omitempty"`
 	EditOf   *int   `json:"edit_of,omitempty"`
 	// Edits is Tim's wording on every other card he edited, each on the

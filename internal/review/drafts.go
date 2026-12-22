@@ -9,6 +9,7 @@ import (
 
 	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Tim's acts on the drafts of a story and on the brief as a whole, see
@@ -113,33 +114,66 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	}, strings.TrimSpace(asked))
 }
 
-// Polished shows the round a polish of Tim's own wording wrote, see
-// stories.Polish, and puts the polish into the brief in place of his
-// wording, since he asked for it: his act, which Z takes back to his
-// wording and the round before. His card moves onto the round, at the
-// model's draft he typed into, as after a Redraft, and keeps its switch
-// to the Original. Like Draft, the polish landing puts the story under
-// those done, see landed.
-func (r *Review) Polished(brief, id string, round int) error {
+// ErrCardChanged is a polish of words Tim changed while it was written.
+var ErrCardChanged = errors.New("you changed the card while it was being polished, so your words stay. Press Polish again to polish them")
+
+// Polished puts a polish on the card it was made from, see stories.Polish,
+// in place of its words, as Tim's own wording there: his act, which Z
+// takes back to the words before. Every other card stays as it is, and so
+// does what he picked, as he asked on 21 December 2026, issue 417: the
+// polish goes into the brief when its card is the one picked. On a
+// model's draft the card becomes his, its switch putting the Original
+// back, as when he types into it. Words he changed on the card meanwhile
+// are never lost under the polish, which is given up, ErrCardChanged.
+// Like Draft, the polish landing puts the story under those done, see
+// landed.
+func (r *Review) Polished(brief, id string, p stories.Polished) error {
 	return r.act(brief, id, ptr(store.ActPolish), func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before, after, err := shown(s, round)
-		if err != nil {
-			return before, after, err
+		at, ok := polishedCard(s, p)
+		if !ok {
+			return mark{}, mark{}, ErrCardChanged
 		}
-		// The polish is picked even when Tim picked another card while
-		// it ran: he asked for it.
-		for i, d := range s.Drafts {
-			if d.Round == round && !d.Kept {
-				s.Picked = i
-				break
+		before := mark{Mine: ptr(s.Mine), Edit: editNow(s)}
+		// The card in the brief, which stays the one in hand.
+		in := s.Picked
+		if s.Mine {
+			in = -1
+			if s.EditOf != nil {
+				in = *s.EditOf
 			}
 		}
-		s.Mine = false
-		s.Hand(s.Picked)
-		after.Picked, after.Mine, after.Edit = ptr(s.Picked), ptr(s.Mine), editNow(s)
+		s.Hand(at)
+		s.HandEdit = &p.Draft
+		if at >= 0 {
+			s.EditOf = &at
+		}
+		if in == at {
+			s.Mine = true
+		} else {
+			s.Hand(in)
+		}
+		after := mark{Mine: ptr(s.Mine), Edit: editNow(s)}
 		landed(b, s, &before, &after)
 		return before, after, nil
 	}, "")
+}
+
+// polishedCard is the card the polish p goes on, as At in stories.Polished,
+// false when Tim changed his words on it since the polish began. Drafts
+// that landed meanwhile moved his card onto their round, see shown, where
+// it is known by its words.
+func polishedCard(s *store.Story, p stories.Polished) (int, bool) {
+	if same(s.On(p.At), p.His) {
+		return p.At, true
+	}
+	if p.His != nil {
+		for _, at := range s.Edited() {
+			if same(s.On(at), p.His) {
+				return at, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // Researched keeps what research found of a story, before the drafts it
@@ -294,7 +328,13 @@ func (r *Review) Edit(brief, id, headline, blurb string) error {
 				s.EditOf = ptr(s.Picked)
 			}
 		}
-		s.HandEdit = &store.Draft{Headline: oneLine(headline), Blurb: thebrief.Lines(blurb)}
+		// What a polish of his words made up stays marked as he types on,
+		// until he takes it out, see store.Story.MarksOn.
+		made := ""
+		if s.Mine && s.HandEdit != nil {
+			made = s.HandEdit.Unstated
+		}
+		s.HandEdit = &store.Draft{Headline: oneLine(headline), Blurb: thebrief.Lines(blurb), Unstated: made}
 		s.Mine = true
 		return nil
 	})
@@ -403,9 +443,18 @@ type Card struct {
 	// words typed into a draft, or sentences dragged into it from
 	// another, keep the marks of the round's drafts they still say, so
 	// those he has not taken out yet stay marked as he edits, see
-	// store.Story.MarksOn, and a card of his words alone has none.
+	// store.Story.MarksOn, and so do those a polish of his words made
+	// up. A card of his words alone has only the last.
 	Unstated []string `json:"unstated"`
+	// Was is what the card read before the polish it shows, so it marks
+	// what the polish changed, nil for words that are no polish, see
+	// store.Draft's From.
+	Was *store.Words `json:"was"`
 }
+
+// noRound is the round of no draft: his words on a card of their own keep
+// the marks of a polish of them alone.
+const noRound = -1
 
 // Cards is the drafts the story's pane shows, the round shown. Tim's own
 // wording stands on the card of the draft he typed into, in its place,
@@ -443,19 +492,28 @@ func Cards(s *store.Story) []Card {
 	}
 	for _, w := range his {
 		if !slices.Contains(shown, w.of) {
-			out = append(out, Card{N: -1, At: -2 - w.of, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Unstated: []string{}})
+			out = append(out, Card{N: -1, At: -2 - w.of, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Unstated: lines(s.MarksOn(w.d, noRound)), Was: was(w.d)})
 		}
 	}
 	for _, i := range shown {
 		d := s.Drafts[i]
 		w := on(i)
 		if w != nil && (!w.hand || s.Mine || s.Picked != i) {
-			out = append(out, Card{N: -1, At: i, Edited: true, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(w.d.Headline+"\n"+w.d.Blurb, d.Round))})
+			out = append(out, Card{N: -1, At: i, Edited: true, Headline: w.d.Headline, Blurb: w.d.Blurb, Seconds: thebrief.Seconds(w.d), Picked: w.hand && s.Mine, Asked: d.Asked, Unstated: lines(s.MarksOn(w.d, d.Round)), Was: was(w.d)})
 			continue
 		}
 		out = append(out, Card{N: i, At: i, Edited: w != nil, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked, Unstated: lines(d.Unstated)})
 	}
 	return out
+}
+
+// was is what a card of the wording d read before its polish, nil when d
+// is none.
+func was(d store.Draft) *store.Words {
+	if d.From == (store.Words{}) {
+		return nil
+	}
+	return &d.From
 }
 
 // lines is text cut at its line breaks, never nil, so the card always
