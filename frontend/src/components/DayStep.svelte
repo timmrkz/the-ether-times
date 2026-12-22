@@ -25,6 +25,7 @@
   import Icon from "./Icon.svelte";
   import { api, errorText, type Day } from "../lib/api";
   import { briefDate } from "../lib/day";
+  import { shows } from "../lib/shows";
   import { toasts } from "../lib/toast.svelte";
   import { today } from "../lib/today.svelte";
 
@@ -46,6 +47,7 @@
   // The briefs there are, read when the calendar opens, the oldest first.
   let days = $state<Day[]>([]);
   let open = $state(false);
+  $effect(() => shows("calendar", open ? "open" : "closed"));
   function opens(next: boolean) {
     open = next;
     if (!next) return;

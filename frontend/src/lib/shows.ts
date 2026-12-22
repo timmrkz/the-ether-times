@@ -1,12 +1,12 @@
 import { said } from "./said";
 
 // What the app shows, a line of its log each time a part of it changes:
-// the page, the brief, the tab, the story open, the preview, and what a
-// split button is turned to. A press says what was pressed, and this what
+// the page, the brief, the tab, the story open, the preview, a box that
+// asks, and what a split button is turned to. A press says what was pressed, and this what
 // came of it on screen, so one that changed nothing stands out. Whoever
 // owns a part says it here in an effect, by ids and the app's own words
 // alone, see docs/LOGGING.md.
-export type Part = "page" | "brief" | "tab" | "story" | "preview" | "sources tab" | "tags tab" | "Publish" | "Draft" | "sidebar";
+export type Part = "page" | "brief" | "tab" | "story" | "preview" | "sources tab" | "tags tab" | "Publish" | "Draft" | "sidebar" | "box" | "calendar" | "what research did" | `${string} sorted by`;
 
 const now = new Map<Part, string>();
 

@@ -4,6 +4,7 @@
   import { untrack, type Snippet } from "svelte";
   import { shell } from "../lib/state.svelte";
   import { keyFocus } from "../lib/keys";
+  import { shows } from "../lib/shows";
 
   let {
     title,
@@ -11,6 +12,7 @@
     children,
     actions,
   }: {
+    // The question, in the app's own words alone, since the log says it.
     title: string;
     oncancel: () => void;
     // What is about to happen, in plain words.
@@ -27,6 +29,13 @@
   $effect(() => {
     untrack(() => shell.asking++);
     return () => untrack(() => shell.asking--);
+  });
+
+  // The log says which box a press opened, by its title, which the app
+  // writes, and that it closed.
+  $effect(() => {
+    shows("box", title);
+    return () => shows("box", "closed");
   });
 
   $effect(() => {

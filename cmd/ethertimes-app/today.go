@@ -361,12 +361,7 @@ func (s *EtherTimes) FixLink(id, link string) (review.Today, error) {
 // review.Split, and runs the work after a collection again, so the judge
 // reads the new story and the one it left.
 func (s *EtherTimes) Split(id, item string) (review.Today, error) {
-	fresh, err := s.review.Split(s.shown(), id, item)
-	if err == nil {
-		// A drag out of the pills is no press either, so the split says
-		// itself, by ids alone, as a merge does.
-		theLog.line(zerolog.InfoLevel, "today").Str("story", id).Str("item", item).Str("into", fresh).Msg("a source was split from its story")
-	}
+	_, err := s.review.Split(s.shown(), id, item)
 	t, err := s.acted(err)
 	if err == nil {
 		s.collecting.redo()
@@ -380,12 +375,6 @@ func (s *EtherTimes) Split(id, item string) (review.Today, error) {
 // took the other in.
 func (s *EtherTimes) Merge(keep, gone string) (review.Today, error) {
 	err := s.review.Merge(s.shown(), keep, gone)
-	if err == nil {
-		// The window logs presses and keys, never a drop, so the merge
-		// says itself, by the ids of the two stories and never their
-		// words, see issue 135.
-		theLog.line(zerolog.InfoLevel, "today").Str("story", keep).Str("gone", gone).Msg("two stories were merged")
-	}
 	t, err := s.acted(err)
 	if err == nil {
 		s.collecting.redo()

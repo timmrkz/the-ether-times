@@ -658,13 +658,13 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("The app's log tells it all: the button and the key by the act and the story, a tab by its name, the story and the page it then shows, never a word of a story and never a press with no name");
+  say("The app's log tells it all: the button and the key by the act and the story, a tab by its name, what was answered, the story and the page it then shows, never a word of a story and never a press with no name");
   await tab("queued");
   await tab("brief");
   await press("Escape");
   await until(() => {
     const said = window.__calls.filter((c) => c.name === "Said").flatMap((c) => c.args[0].map((l) => l.text));
-    return ["shows: page today", "shows: tab queued", "shows: tab brief"].every((l) => said.includes(l)) && said.some((l) => /^shows: story \S+$/.test(l));
+    return ["shows: page today", "shows: tab queued", "shows: tab brief"].every((l) => said.includes(l)) && said.some((l) => /^shows: story \S+$/.test(l)) && said.some((l) => /^answered: Queue story \S+$/.test(l));
   });
   const log = await page.evaluate(() => ({
     acts: window.__calls.filter((c) => c.name === "Acted").map((c) => c.args[0].what),

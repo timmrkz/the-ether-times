@@ -653,7 +653,7 @@
       class:taking={!!drag?.into}
       aria-label={today.previewing ? "Preview" : "Story"}
       data-private
-      data-of={today.previewing ? `brief ${t?.brief}` : `story ${today.open}`}
+      data-of={today.previewing ? `brief ${t?.brief}` : `story ${today.shown ?? today.open}`}
       data-merge={!today.previewing && today.shown && merges(t, rowOf(t, today.shown)) ? today.shown : undefined}
     >
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

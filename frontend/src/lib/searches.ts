@@ -56,10 +56,10 @@ export function ownedByStory(r: SearchRow): boolean {
   return r.way === "story" || r.way === "gap";
 }
 
-// The name of a button on a search's row, Pause, Resume or Remove, which
-// the log writes when it is pressed, see controlOf in lib/said.ts. A
-// story's search is named without its words, or Pause wrote the story's
-// words into the log, issue 226.
+// The label of a button on a search's row, Pause, Resume or Remove, which
+// VoiceOver reads out. The log takes the button's data-log, which has no
+// words of a search. A story's search is named without its words here
+// too, issue 226.
 export function actLabel(act: string, r: SearchRow): string {
   return ownedByStory(r) ? `${act} this search` : `${act} ${r.words}`;
 }

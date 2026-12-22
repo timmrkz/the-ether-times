@@ -231,7 +231,7 @@ which reads this file.
     call to Go says what it is to it, held by the type of `call` in
     `api.ts`, and a call marked as one the decision log takes does leave
     its line, held by
-    `TestEveryCallMarkedKeptIsJoinedToTheDecisionLog`, see
+    `TestEveryCallMarkedKeptLeavesTheLineOfItsDecision`, see
     [2026-12-22-the-log-hears-an-act-where-every-act-passes.md](decisions/2026-12-22-the-log-hears-an-act-where-every-act-passes.md).
 
 ## Boundaries

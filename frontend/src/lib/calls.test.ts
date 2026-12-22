@@ -5,7 +5,7 @@ const go = vi.hoisted(() => ({ answer: () => Promise.resolve() as Promise<unknow
 vi.mock("@wailsio/runtime", () => ({ Call: { ByName: () => go.answer() }, Events: { On: () => () => {} } }));
 
 import { api, tellTo } from "./api";
-import { CALLS, did, type Method } from "./calls";
+import { answered, CALLS, type Method } from "./calls";
 
 let lines: string[] = [];
 let act = "a1";
@@ -21,7 +21,7 @@ describe("what a call says in the log", () => {
     const saving = api.setEditorSetting("style", "Never say game changer");
     act = "a2";
     await saving;
-    expect(lines).toEqual(["a1 info did: SetEditorSetting style"]);
+    expect(lines).toEqual(["a1 info answered: SetEditorSetting style"]);
   });
 
   test("a call that failed did nothing, and says why", async () => {
@@ -31,45 +31,62 @@ describe("what a call says in the log", () => {
     expect(lines[0]).toMatch(/^a1 warn calls: FollowChannel failed after \d+ ms: the disk is full$/);
   });
 
-  // The Go side joins the press to the decision log, so the act is not
-  // written twice, see kept in applog.go.
-  test("an act the decision log keeps, a read and typing have no line", async () => {
-    await api.queue("3fa");
+  // Q on a story, then J before Q is done: the act kept is Q's.
+  test("a slow act is said under the press it came from, not the next one", async () => {
+    const queueing = api.queue("3fa");
+    act = "a2";
+    await queueing;
+    expect(lines).toEqual(["a1 info answered: Queue story 3fa"]);
+  });
+
+  test("a read and typing have no line", async () => {
     await api.today();
     await api.note("2026-12-22", "3fa", "why");
     expect(lines).toEqual([]);
   });
 
   // Whatever anyone typed, a key, a link, a note, a page, never reaches
-  // the log, whichever call carries it.
+  // the log, whichever call carries it. Every call is handed a word of
+  // its own in each place, and only the places named here may be said: an
+  // id, a day, or a name from a list of the app's own. A new call that
+  // says a place it is not named with fails.
   test("no line holds what was typed or read", () => {
-    const secret = "SECRET";
-    const may: Partial<Record<Method, unknown[]>> = {
-      SaveKey: ["x", secret],
-      SetEditorSetting: ["style", secret],
-      SaveSettings: [{ chrome: secret }],
-      SetLinksOpen: ["chrome", secret],
-      OpenProfile: ["x", secret],
-      OpenReadPage: ["3fa", secret],
-      Redraft: ["3fa", secret],
-      RewordPost: ["3fa", "x", secret],
-      Publish: ["", secret],
+    const places: Record<string, string> = {
+      // Stories and what is of them, by id.
+      Accept: "0", TakeIn: "0", Reject: "0", RemoveStory: "0", Queue: "0", Reopen: "0", Undone: "0",
+      SetMain: "01", FixLink: "0", Split: "01", Merge: "01", Move: "0", Place: "0", NoteDone: "1",
+      PickDraft: "0", NextDraft: "0", EditDone: "0", Redraft: "0", Polish: "0", Research: "0", StopStory: "0",
+      OpenItem: "01", OpenReadPage: "0", RewordPost: "01", OpenThread: "01",
+      // Sources and tags, by id.
+      RemoveSource: "0", PutBackSource: "0", AcceptSource: "0", PauseSource: "0", ResumeSource: "0",
+      BringBackSource: "0", WireSource: "0", KeepSource: "0", UndoSource: "0", OpenSource: "0", OpenNewest: "0",
+      EditTag: "0", RemoveTag: "0", ForgetTag: "0",
+      // Names from the app's own lists: a setting, a model, a kind, a
+      // network, a channel, and a day or a time.
+      OpenReport: "0", Listen: "0", CancelDownload: "0", UseLanguageModel: "0",
+      InstallSpeechModel: "0", InstallLanguageModel: "0", InstallEmbeddingModel: "0",
+      RemoveSpeechModel: "0", RemoveLanguageModel: "0", RemoveEmbeddingModel: "0",
+      SetEditorSetting: "0", SaveKey: "0", RemoveKey: "0", SetLinksOpen: "0", FollowChannel: "0", SetUpdateMode: "0",
+      OpenProfile: "0", OpenBriefLink: "0", ShowBrief: "0", Publish: "0",
     };
-    // Calls whose first word is the app's own: a name from a list of its,
-    // an id or a day.
-    const own = new Set(["OpenReport", "Listen", "CancelDownload", "UseLanguageModel", "FollowChannel", "SetUpdateMode", "RemoveKey", "OpenSource", "OpenNewest", "ShowBrief", "StopStory", "Polish", "Research", "OpenBriefLink", "SetShortcuts", "OpenThread", "OpenItem"]);
-    const leaks = (Object.keys(CALLS) as Method[]).filter((m) => {
-      if (own.has(m) || /^(Install|Remove)\w+Model$/.test(m)) return false;
-      return did(m, may[m] ?? [secret, secret, secret, secret])?.includes(secret);
+    const given = ["SECRET0", "SECRET1", "SECRET2", "SECRET3"];
+    const said = (m: Method) => given.map((_, i) => String(i)).filter((i) => {
+      // An item is counted, its number in the story, so it is said one on.
+      if (m === "OpenItem" && i === "1") return answered(m, ["3fa", 1])?.endsWith("source 2");
+      return answered(m, given)?.includes(`SECRET${i}`);
     });
-    expect(leaks).toEqual([]);
+    const found = Object.fromEntries((Object.keys(CALLS) as Method[]).map((m) => [m, said(m).join("")]).filter(([, at]) => at));
+    expect(found).toEqual(places);
+    // Of what is saved together, the names are said and never the values,
+    // but for a shortcut, whose value is a key.
+    expect(answered("SaveSettings", [{ chrome: "SECRET" }])).toBe("answered: SaveSettings chrome");
   });
 
   test("the words say what was changed", () => {
-    expect(did("SaveSettings", [{ theme: "dark", least: 8 }])).toBe("did: SaveSettings theme, least");
-    expect(did("SetShortcuts", [{ queue: "w", reject: "" }])).toBe("did: SetShortcuts queue on w, reject on no key");
-    expect(did("OpenItem", ["3fa", 0])).toBe("did: OpenItem story 3fa, source 1");
-    expect(did("Publish", ["", "v1"])).toBe("did: Publish now");
-    expect(did("CheckForUpdates", [])).toBe("did: CheckForUpdates");
+    expect(answered("SaveSettings", [{ theme: "dark", least: 8 }])).toBe("answered: SaveSettings theme, least");
+    expect(answered("SetShortcuts", [{ queue: "w", reject: "" }])).toBe("answered: SetShortcuts queue on w, reject on no key");
+    expect(answered("OpenItem", ["3fa", 0])).toBe("answered: OpenItem story 3fa, source 1");
+    expect(answered("Publish", ["", "v1"])).toBe("answered: Publish now");
+    expect(answered("CheckForUpdates", [])).toBe("answered: CheckForUpdates");
   });
 });

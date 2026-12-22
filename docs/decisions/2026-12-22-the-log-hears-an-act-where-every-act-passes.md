@@ -52,7 +52,9 @@ it is kept. Of the 138 methods called 102 do something, 42 of them an act
 the decision log takes, and Wails gives no place round them all. The one place there is, is under
 them: `Log.Append` in the store, which every act on a story, a source, a
 search and a tag passes. Kept: the store tells whoever listens of each
-line it wrote, and the app's log writes its number, with the press.
+line it wrote, and the app's log writes its number. Which press it came
+from this place cannot say. It knows the last one, and with the store
+held, Q on a story and then J put the queueing on J.
 
 ### 4. What runs together: work it out when the report is read
 
@@ -70,7 +72,9 @@ method, which the type of that function reads, cannot miss one: the types
 fail. Every control is an element of a Svelte file, so a test that reads
 the files with Svelte's own parser finds each one the log could not name,
 on every screen and in every state, where a walk sees only the states it
-walks. Kept.
+walks. That function also holds the act each call was made for, from the
+moment it began, so the answer is put on the right press however long it
+took. Kept.
 
 ## What converges
 
@@ -88,13 +92,14 @@ is owned, once it changes.
 | a control | its name, `data-log` or its label, and what it is part of, `data-of` |
 | `said.ts` | the press or the key, with the act it asks for |
 | `shows.ts` | what the app shows, when it changes |
-| `api.ts` with `calls.ts` | what a call did once it went well, for what no other log holds |
-| `internal/store/` | each line of the decision log, through `Log.Tell` |
+| `api.ts` with `calls.ts` | that a call was answered, under the press it was made for |
+| `internal/store/` | each line of the decision log, through `Log.Tell`, with no press |
 | `applog.go` | writes them, the steps of llama-server in a file beside |
 | `windowlines.go` | an error of the window by our file and line |
 
 The words of `calls.ts` are ids, names of settings and the app's own, and
-a test hands every call a secret and looks for it in the line.
+a test hands every call a secret in each place and names the places a line
+may show.
 
 llama-server keeps every step it wrote before, in `llama-server.log` with
 a cap of its own. Leaving the steps out was the other way: they found
@@ -102,7 +107,7 @@ slow answers in earlier reports, and nobody can ask for them afterwards.
 
 The place of a window's error is looked up in the app, not by whoever
 reads the report, since the report alone has to tell. The map holds no
-source text, and the lookup is 60 lines and no new package.
+source text, and the lookup is one small file and no new package.
 
 ## What follows
 

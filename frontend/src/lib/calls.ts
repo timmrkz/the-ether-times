@@ -9,22 +9,26 @@
 // typing: it saves words as they are typed, and the act is said by
 // another call once the field is left. It has no line.
 //
-// kept: an act the decision log takes, and the Go side writes the line
-// that joins it to the press, by its number there, see kept in
-// applog.go. An act is never written twice.
+// Every other call does something, and api.ts writes a line once it
+// came back with no error, answered: with its name and the words the
+// function here gives: ids, names of settings and the app's own words,
+// never what anyone typed, a link, a key or the text of an item, a story,
+// a note or a draft. The line is of the act the call was made for,
+// however long it took. It says answered and not done, since Research,
+// Draft and Polish that were stopped answer too, and so does a box to
+// choose a file that was closed.
 //
-// Every other call does something no other log holds, a setting, a
-// download, an update, a page opened, a brief sent. api.ts writes a line
-// once it went well, its name and the words the function here gives:
-// ids, names of settings and the app's own words, never what anyone
-// typed, a link, a key or the text of an item, a story, a note or a
-// draft.
-type Kind = "asks" | "typing" | "kept" | ((...args: never[]) => string);
+// kept(...) marks one that makes an act of the decision log, whose line
+// there and in the app's log the Go side writes, see kept in applog.go.
+// A test there makes each of them.
+type Kind = "asks" | "typing" | ((...args: never[]) => string);
 
 const plain = () => "";
 const first = (what: string) => what;
 const story = (id: string) => `story ${id}`;
 const source = (id: number) => `source ${id}`;
+const tag = (id: number) => `tag ${id}`;
+const kept = <Says>(says: Says) => says;
 
 export const CALLS = {
   // The window's own.
@@ -103,69 +107,69 @@ export const CALLS = {
   StopFinding: plain,
   SourceFinding: "asks",
   Sources: "asks",
-  AddSources: "kept",
+  AddSources: kept(plain),
   SourceAddress: "asks",
-  RemoveSource: "kept",
-  PutBackSource: "kept",
-  AcceptSource: "kept",
-  PauseSource: "kept",
-  ResumeSource: "kept",
-  BringBackSource: "kept",
-  WireSource: "kept",
-  KeepSource: "kept",
-  UndoSource: "kept",
+  RemoveSource: kept(source),
+  PutBackSource: kept(source),
+  AcceptSource: kept(source),
+  PauseSource: kept(source),
+  ResumeSource: kept(source),
+  BringBackSource: kept(source),
+  WireSource: kept(source),
+  KeepSource: kept(source),
+  UndoSource: kept(source),
   OpenSource: source,
   OpenNewest: source,
   Tags: "asks",
-  AddTag: "kept",
-  AddTags: "kept",
-  EditTag: "kept",
-  RemoveTag: "kept",
-  ForgetTag: "kept",
+  AddTag: kept(plain),
+  AddTags: kept(plain),
+  EditTag: kept(tag),
+  RemoveTag: kept(tag),
+  ForgetTag: kept(tag),
   OpenProfile: first,
   Searches: "asks",
-  AddSearch: "kept",
-  PauseSearch: "kept",
-  RemoveSearch: "kept",
-  PutBackSearch: "kept",
-  AddExcluded: "kept",
-  RemoveExcluded: "kept",
-  PutBackExcluded: "kept",
+  AddSearch: kept(plain),
+  PauseSearch: kept(plain),
+  RemoveSearch: kept(plain),
+  PutBackSearch: kept(plain),
+  AddExcluded: kept(plain),
+  RemoveExcluded: kept(plain),
+  PutBackExcluded: kept(plain),
 
   // Today: the stories, their notes and their drafts.
   Today: "asks",
   Story: "asks",
   Days: "asks",
   ShowBrief: (id: string) => id || "the newest",
-  Accept: "kept",
-  TakeIn: "kept",
-  Reject: "kept",
-  RemoveStory: "kept",
-  Queue: "kept",
-  Reopen: "kept",
-  Undone: "kept",
-  SetMain: "kept",
-  FixLink: "kept",
-  Split: "kept",
-  Merge: "kept",
-  Move: "kept",
-  Place: "kept",
-  AddStory: "kept",
+  Accept: kept(story),
+  TakeIn: kept(story),
+  Reject: kept(story),
+  RemoveStory: kept(story),
+  Queue: kept(story),
+  Reopen: kept(story),
+  Undone: kept(story),
+  SetMain: kept((id: string, item: string) => `${story(id)}, item ${item}`),
+  FixLink: kept(story),
+  Split: kept((id: string, item: string) => `${story(id)}, item ${item}`),
+  Merge: kept((keep: string, gone: string) => `${story(keep)}, taking in story ${gone}`),
+  Move: kept(story),
+  Place: kept(story),
+  AddStory: kept(plain),
   LeaveStory: "typing",
   Note: "typing",
-  NoteDone: "kept",
-  PickDraft: "kept",
-  NextDraft: "kept",
+  NoteDone: kept((_brief: string, id: string) => story(id)),
+  PickDraft: kept(story),
+  NextDraft: kept(story),
   EditDraft: "typing",
-  EditDone: "kept",
+  EditDone: kept(story),
   // Its answer comes once the drafts have landed, minutes on, and the
   // press on a story done is no act of the decision log's.
   Redraft: story,
   Polish: story,
   Research: story,
   StopStory: story,
-  UndoAct: "kept",
-  RedoAct: "kept",
+  UndoAct: kept(plain),
+  RedoAct: kept(plain),
   OpenItem: (id: string, n: number) => `${story(id)}, source ${n + 1}`,
   OpenReadPage: story,
   OpenLink: plain,
@@ -187,11 +191,11 @@ export const CALLS = {
 
 export type Method = keyof typeof CALLS;
 
-// What the log says of a call that went well, or null for one with no
-// line of the window's, see above.
-export function did(method: Method, args: unknown[]): string | null {
+// What the log says of a call that came back with no error, or null for
+// one with no line, see above.
+export function answered(method: Method, args: unknown[]): string | null {
   const kind: Kind = CALLS[method];
   if (typeof kind === "string") return null;
   const words = (kind as (...args: unknown[]) => string)(...args);
-  return `did: ${method}${words ? ` ${words}` : ""}`;
+  return `answered: ${method}${words ? ` ${words}` : ""}`;
 }

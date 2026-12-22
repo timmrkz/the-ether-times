@@ -106,7 +106,7 @@ Each line is one JSON object, so it can be filtered by any field rather
 than read with the eye:
 
 ```json
-{"level":"info","time":"2026-12-22T22:40:07.512+01:00","run":"9f3a01","from":"decisions","act":"a41","seq":812,"did":"queue","brief":"2026-12-22","story":"3fa","msg":"kept in the decision log"}
+{"level":"info","time":"2026-12-22T22:40:07.512+01:00","run":"9f3a01","from":"decisions","seq":812,"did":"queue","brief":"2026-12-22","story":"3fa","msg":"kept in the decision log"}
 ```
 
 | Field | What it is |
@@ -125,14 +125,15 @@ the app started wrote, llama-server, and `build` when the app starts.
 ### Acts
 
 What the person did is the thread a fault is followed by. A press can
-be read from the hand to its result, in up to four lines that carry its
-id:
+be read from the hand to its result, here Q on a story, and then a theme
+chosen in Settings:
 
 ```json
 {"from":"window","act":"a41","msg":"q, Queue of story 3fa, on nothing"}
-{"from":"decisions","act":"a41","seq":812,"did":"queue","story":"3fa","msg":"kept in the decision log"}
+{"from":"decisions","seq":812,"did":"queue","story":"3fa","msg":"kept in the decision log"}
+{"from":"window","act":"a41","msg":"answered: Queue story 3fa"}
 {"from":"window","act":"a41","msg":"shows: story 9bc"}
-{"from":"window","act":"a52","msg":"did: SaveSettings theme"}
+{"from":"window","act":"a52","msg":"answered: SaveSettings theme"}
 ```
 
 1. **The press.** Each act is a line at `info` with a short id of its
@@ -142,21 +143,32 @@ id:
    is part of is the nearest `data-of` round it, a story or a source by
    its id. A key says the act it asks for on Today, whichever key
    Settings gave it, and the story open.
-2. **What was kept.** An act the decision log took is a line from
-   `decisions`, with its number there, `seq`, and what it did, `did`, so
-   the two logs join and nothing is written twice. What the app does by
-   itself after a Collect, and drafts and research that land minutes
-   later, carry no act.
-3. **What was done.** A call to the Go side that did something else, a
-   setting saved, a model fetched, a page opened, a brief sent, is a
-   line of the window once it went well, `did:` with the method and the
-   names and ids it was about. `frontend/src/lib/calls.ts` lists every
-   call with what it is: a read and typing have no line.
+2. **What it was answered.** A call to the Go side that does something, a
+   story queued, a setting saved, a model fetched, a page opened, a brief
+   sent, is a line of the window once it came back with no error,
+   `answered:` with the method and the names and ids it was about. It
+   carries the act it was made for, whatever was pressed while it ran.
+   One that failed says so, `calls: ... failed`. Answered is not always
+   done: Research, Draft and Polish that were stopped answer too, and the
+   Stop is a line of its own before, and so does a box to choose a file
+   that was closed with nothing chosen. `frontend/src/lib/calls.ts` lists
+   every call with what it says. A read and typing have no line.
+3. **What was kept.** An act the decision log took is a line from
+   `decisions`, with its number there, `seq`, and what it did, `did`. It
+   comes just before the answer to the call that made it, and the two
+   name the same story or source. It carries no act, since the Go side
+   knows only the last press, which after a slow act is another one, and
+   the app does acts of its own after a Collect.
 4. **What is on screen.** The page, the brief, the tab, the story open,
-   the preview and what Publish and Draft are turned to are a line each
-   time one changes, `shows:`, see `frontend/src/lib/shows.ts`.
+   the preview, a box that asks, the calendar, the runs of research
+   opened, the column a table is sorted by, and what Publish and Draft
+   are turned to are a line each time one changes, `shows:`, see
+   `frontend/src/lib/shows.ts`.
 
 So a press followed by none of 2 to 4 changed nothing, and stands out.
+Four things have no line of their own, and their press says enough: a
+list or an info bubble opened, a kind clicked, which narrows the list to
+it, a field typed into, and a drag of an edge.
 
 **A feature brings its lines with it.** What the log does not hold cannot
 be found or made better by reading a report. Three checks keep it so. A
@@ -164,14 +176,17 @@ control the log could not name fails
 `frontend/src/components/named.test.ts`. A call with no line in
 `calls.ts` fails the types. A call marked there as kept by the decision
 log that leaves no line fails
-`TestEveryCallMarkedKeptIsJoinedToTheDecisionLog`. What is new on screen,
+`TestEveryCallMarkedKeptLeavesTheLineOfItsDecision`. What is new on screen,
 a tab or a button that turns over, says itself with `shows`, which the
 review looks for.
 
-A row dropped on a story's sources to merge the two, or a source
-dragged out of a story to split it, is no press, so the Go side writes
-the merge and the split, and what Undo and Redo took, as a `today` line
-with the ids of the stories and no words. Whatever shows what a story, an item or a note says is marked
+A row dropped on a story's sources to merge the two, or a source dragged
+out of a story to split it, is a press where the drag began, and the
+answer names both stories, or the story and the item, by id. What Undo
+and Redo took back or did again is a `today` line with the act's name and
+the ids of its stories.
+
+Whatever shows what a story, an item or a note says is marked
 `data-private`, and a control inside it is named by its `data-log` or
 its label alone, never by its words, so the log holds none of them. Both
 are written wherever the control is, so neither holds what a story,

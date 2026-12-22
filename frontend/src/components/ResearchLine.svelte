@@ -17,6 +17,7 @@
   // the pane. A story never researched shows none of it.
   import { api, errorText, type ResearchLine } from "../lib/api";
   import { history, line, type Now } from "../lib/research";
+  import { shows } from "../lib/shows";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
 
@@ -26,6 +27,8 @@
   const words = $derived(line(research, now));
   const rows = $derived(open ? history(research, now.researching ? now.live : undefined) : []);
   const opens = $derived((research?.runs.length ?? 0) > 0 || !!(now.researching && now.live));
+
+  $effect(() => shows("what research did", open && opens ? "open" : "closed"));
 
   function visit(link: string) {
     api.openReadPage(story, link).catch((e) => toasts.say("today", errorText(e), { report: true }));

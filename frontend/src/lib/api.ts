@@ -1,7 +1,7 @@
 // Typed calls into the Go side. The names match the methods of the EtherTimes
 // service in main.go.
 import { Call, Events } from "@wailsio/runtime";
-import { did, type Method } from "./calls";
+import { answered, type Method } from "./calls";
 
 // Every call into the Go side. One that did something says so in the
 // app's log once it went well, see lib/calls.ts, which has every method.
@@ -19,7 +19,7 @@ const call = <T>(method: Method, ...args: unknown[]): Promise<T> => {
   return p.then(
     (v) => {
       const ms = performance.now() - from;
-      const line = did(method, args);
+      const line = answered(method, args);
       if (line) log.said(line, { level: "info", act });
       if (ms > SLOW) log.said(`calls: ${method} took ${Math.round(ms)} ms`, { level: "warn", act });
       return v;

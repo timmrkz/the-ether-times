@@ -147,9 +147,10 @@ describe("Searches", () => {
     expect(siteTyped("a_b.com")).toBe("");
   });
 
-  // The log names a pressed button by its label, so a label that held a
-  // story's search's words wrote the story's words into the log, issue
-  // 226. A story's search is named without them, and the screen labels
+  // The log names a pressed button by its data-log and then its label, so
+  // a label alone that held a search's words wrote them into the log, a
+  // story's too, issue 226. So every button that says a search's words
+  // has a data-log. A story's search is named without them, and the screen labels
   // every button of a row through actLabel and marks the words private
   // through ownedByStory, never by hand.
   test("a story's search is labelled and marked without its words, by the one rule", () => {
@@ -161,6 +162,11 @@ describe("Searches", () => {
     const labels = [...screen.matchAll(/aria-label=("[^"]*"|\{[^}]*\})/g)].map((m) => m[1]);
     expect(labels.filter((l) => l.includes("r.words"))).toEqual([]);
     expect(labels.filter((l) => l.includes("actLabel("))).toHaveLength(2);
+    for (const said of ["actLabel(", "o.words"]) {
+      const buttons = [...screen.matchAll(/<button.*?<\/button>/gs)].map((m) => m[0]).filter((b) => b.includes(said));
+      expect(buttons.length).toBeGreaterThan(0);
+      expect(buttons.filter((b) => !/^<button[^>]*?data-log=/.test(b))).toEqual([]);
+    }
     expect(screen).not.toContain('r.way === "story"');
   });
 });

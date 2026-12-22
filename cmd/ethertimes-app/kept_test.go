@@ -10,20 +10,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
 
-// Every act the decision log takes is a line of the app's log, which
-// joins the press to it by its number there, see kept, so a press that
-// kept nothing stands out. calls.ts marks the calls that make one as
-// kept, and the window writes nothing for them, so a call marked so that
-// keeps nothing would be said nowhere. Each is made here once and has to
-// leave its line, and one marked there and not made here fails.
+// Every act the decision log takes is a line of the app's log with its
+// number there, see kept, so a call that was answered and kept nothing
+// stands out. calls.ts marks the calls that make one as kept, so each is
+// made here once and has to leave its line, and one marked there and not
+// made here fails.
 //
 // On the real disk: lumberjack writes the log and knows only the disk,
 // and what is read is the interface's own source.
-func TestEveryCallMarkedKeptIsJoinedToTheDecisionLog(t *testing.T) {
+func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 	_, read := testLog(t)
 	s, _, _ := todayWith(t)
 	s.kinds = collect.Readers(http.DefaultClient)
@@ -125,24 +126,25 @@ func TestEveryCallMarkedKeptIsJoinedToTheDecisionLog(t *testing.T) {
 		{"RemoveExcluded", func() (err error) { at, err = s.RemoveExcluded("example.org"); return err }},
 		{"PutBackExcluded", func() error { return s.PutBackExcluded("example.org", at) }},
 	}
+	decided := func() int {
+		n := 0
+		for _, l := range read() {
+			if l["from"] == "decisions" && l["seq"] != nil && l["did"] != "" {
+				n++
+			}
+		}
+		return n
+	}
+	// The file is there from the first line on.
+	theLog.line(zerolog.InfoLevel, "app").Msg("started")
 	made := map[string]bool{}
 	for _, c := range calls {
 		made[c.method] = true
-		press := "a" + c.method
-		if len(press) > actMax {
-			press = press[:actMax]
-		}
-		theLog.act.Store(&press)
+		before := decided()
 		if err := c.make(); err != nil {
 			t.Errorf("%s: %v", c.method, err)
-			continue
-		}
-		joined := false
-		for _, l := range read() {
-			joined = joined || l["from"] == "decisions" && l["act"] == press && l["seq"] != nil && l["did"] != ""
-		}
-		if !joined {
-			t.Errorf("%s left no line that joins its press to the decision log", c.method)
+		} else if decided() == before {
+			t.Errorf("%s left no line of its act in the app's log", c.method)
 		}
 	}
 	for _, l := range read() {
@@ -154,7 +156,7 @@ func TestEveryCallMarkedKeptIsJoinedToTheDecisionLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	marked := regexp.MustCompile(`(?m)^  (\w+): "kept",$`).FindAllStringSubmatch(string(src), -1)
+	marked := regexp.MustCompile(`(?m)^  (\w+): kept\(.*\),$`).FindAllStringSubmatch(string(src), -1)
 	if len(marked) != len(calls) {
 		t.Errorf("calls.ts marks %d calls as kept, and %d are made here", len(marked), len(calls))
 	}
@@ -165,26 +167,24 @@ func TestEveryCallMarkedKeptIsJoinedToTheDecisionLog(t *testing.T) {
 	}
 }
 
-// What the app does by itself, and drafts and research that land minutes
-// after they were asked for, are joined to no press: the last one has
-// nothing to do with them.
+// A line of the decision log names no press. A slow act is written after
+// the next press, a brief found sent in the background after any, and the
+// app takes stories in by itself, so the last press is often another. The
+// window says which press it was, see calls.test.ts.
 //
 // On the real disk: lumberjack writes the log and knows only the disk.
-func TestAnActOfTheAppsOwnIsJoinedToNoPress(t *testing.T) {
+func TestALineOfTheDecisionLogIsPutOnNoPress(t *testing.T) {
 	_, read := testLog(t)
 	press := "a7"
 	theLog.act.Store(&press)
-	theLog.kept(istore.Decision{Seq: 1, Act: istore.ActAutoTakeIn, Brief: "2026-12-22", Story: "s1"})
-	theLog.kept(istore.Decision{Seq: 2, Act: istore.ActRedraft, Brief: "2026-12-22", Story: "s1"})
 	theLog.kept(istore.Decision{Seq: 3, Act: istore.ActUndo, Brief: "2026-12-22", Story: "s1", Undoes: 1})
 	theLog.kept(istore.Decision{Seq: 4, Act: istore.ActSource, Source: 12})
 	lines := read()
-	if len(lines) != 4 || lines[0]["act"] != nil || lines[1]["act"] != nil {
-		t.Fatalf("the lines are %v, want the first two with no act", lines)
+	if len(lines) != 2 || lines[0]["act"] != nil || lines[1]["act"] != nil {
+		t.Fatalf("the lines are %v, want two with no act", lines)
 	}
-	has(t, lines[0], map[string]any{"from": "decisions", "seq": 1.0, "did": "auto_take_in", "brief": "2026-12-22", "story": "s1"})
-	has(t, lines[2], map[string]any{"act": press, "did": "undo", "undoes": 1.0})
-	has(t, lines[3], map[string]any{"act": press, "did": "source", "source": 12.0})
+	has(t, lines[0], map[string]any{"from": "decisions", "seq": 3.0, "did": "undo", "brief": "2026-12-22", "story": "s1", "undoes": 1.0})
+	has(t, lines[1], map[string]any{"did": "source", "source": 12.0})
 }
 
 // The steps of the language model go into a file of their own, with a

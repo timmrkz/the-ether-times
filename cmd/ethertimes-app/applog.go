@@ -556,19 +556,13 @@ func (l *appLog) said(from string, pid int, level slog.Level, line string) {
 }
 
 // kept says an act the decision log took, by the number of its line there
-// and the ids of what it was on, never its words, so a press is joined to
-// what came of it, and one that kept nothing stands out by having no such
-// line. An act the app made by itself, and drafts and research that land
-// minutes after they were asked for, carry no act of the user's: the last
-// press then has nothing to do with them.
+// and the ids of what it was on, never its words. It names no act of the
+// user's: the last press when it is written need not be the one it came
+// from, since a slow act is written after the next press, and the app
+// takes stories in by itself. Which press it was is said by the window,
+// which holds the act its call was made for, see answered in calls.ts.
 func (l *appLog) kept(d istore.Decision) {
-	act := l.acting()
-	switch d.Act {
-	case istore.ActAutoQueue, istore.ActAutoUnqueue, istore.ActAutoTakeIn, istore.ActBookmark,
-		istore.ActResearch, istore.ActRedraft, istore.ActPolish:
-		act = ""
-	}
-	ev := withAct(l.lineAt(zerolog.InfoLevel, "decisions", time.Now()), act).Int64("seq", d.Seq).Str("did", d.Act)
+	ev := l.lineAt(zerolog.InfoLevel, "decisions", time.Now()).Int64("seq", d.Seq).Str("did", d.Act)
 	if d.Brief != "" {
 		ev = ev.Str("brief", d.Brief)
 	}
