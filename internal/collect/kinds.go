@@ -39,7 +39,7 @@ func Readers(client *http.Client) Kinds {
 			Suggest: 1, Candidate: github.Candidate},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page, Account: x.Account,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: picked(store.KindX)},
-		store.KindBookmarks: {Name: "Bookmarks", Reader: x.Bookmarks{Client: client}, Paid: store.PaidX, Picked: true, Picks: x.Picks, Quiet: true, Recognise: x.RecogniseBookmarks,
+		store.KindBookmarks: {Name: "Bookmarks", Reader: x.Bookmarks{Client: client}, Paid: store.PaidX, Picked: true, Picks: x.Picks, Unset: x.NotConnected, Quiet: true, Recognise: x.RecogniseBookmarks,
 			Title: func(string) string { return "Your bookmarks on X" }, Page: func(string) string { return x.BookmarksPage },
 			Starting: []store.Source{{Kind: store.KindBookmarks, Address: x.BookmarksPage}}},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
@@ -125,6 +125,21 @@ func (k Kinds) Title(s store.Source) string {
 		return title(s.Address)
 	}
 	return strings.TrimPrefix(cmp.Or(k.Page(s), s.Address), "https://")
+}
+
+// UnreadPicks is why o, one source's reading, did not bring the posts Tim
+// picked himself, "" when it did or its kind gives none he picked. Any
+// other source that was not read says so in its row on Sources, but a
+// bookmark was put there to be in the brief, and Tim looks for it on
+// Today, where he pressed Collect. His report of 22 December 2026 was of
+// bookmarks that were missing with nothing said there. A kind he never
+// set up is no such reason, see Kind.Unset.
+func (k Kinds) UnreadPicks(o Outcome) string {
+	why := cmp.Or(o.Error, o.Skipped)
+	if kind := k[o.Kind]; !kind.Picked || why == "" || why == string(kind.Unset) {
+		return ""
+	}
+	return k.Title(store.Source{Kind: o.Kind, Address: o.Address}) + " were not read. " + why
 }
 
 // Accounts is the accounts on X and Farcaster of the sources the app

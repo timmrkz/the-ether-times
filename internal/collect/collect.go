@@ -162,6 +162,10 @@ type Kind struct {
 	// One he picked as many of as its kind's Suggest is suggested, see
 	// internal/discover. Nil for every other kind.
 	Picks func(s store.Source) map[string]int
+	// Unset is why a source of this kind is not read before Tim sets it
+	// up, so nobody expects an item of it, see Kinds.UnreadPicks. Empty
+	// for a kind that needs no more than its key.
+	Unset sources.NotAsked
 	// Walks says a source of this kind is a site the reader walks, a few
 	// of its places at a time, by a map of them it keeps between
 	// collections, see store.Map and internal/sources/data.

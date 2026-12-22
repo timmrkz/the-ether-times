@@ -199,3 +199,10 @@ export function ended(before: Collecting | null, after: Collecting): string {
   if (!before?.running || after.running || !after.last?.error) return "";
   return after.last.error;
 }
+
+// Why a collection could not read the posts Tim picked, his bookmarks on
+// X, said once, as soon as it is known, while he still looks at Collect,
+// or null. A failure can be reported, what waits for him cannot.
+export function unread(before: Collecting | null, after: Collecting): { why: string; failed: boolean } | null {
+  return before?.picks ? null : (after.picks ?? null);
+}
