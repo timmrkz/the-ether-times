@@ -24,11 +24,8 @@ export type Place = {
 // it, tall high, in the card's own pixels: under the last line of the
 // words, or over their first when the app, high, has no room under them
 // and has it over them, so it never covers the words themselves. words
-// is the boxes of the words, one or more for each line they lie on. Where
-// words start a line that broke before them, WebKit's first box of them is
-// an empty one at the end of the line before, and a panel placed by it lay
-// over the words, as Tim found on 22 December 2026, so it goes by linesOf,
-// which leaves it out, and by the empty ones only when there are no others.
+// is the boxes of the words, one or more for each line they lie on, and
+// the empty ones among them count only when there are no others.
 export function placeUnder(words: Box[], card: Box, tall: number, high: number): { top: number | null; bottom: number | null } {
   const held = linesOf(words);
   const lines = held.length > 0 ? held : words;
