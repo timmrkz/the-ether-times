@@ -130,3 +130,41 @@ Design 4.
 - The base fee's hours have one source, ultrasound.money. Where it does
   not answer there is no page, and research goes on without it, as it
   does for a spike older than the 30 days of hours.
+
+## Later: what moved a chain, and what moved with it
+
+- The breakdown of a chain said which apps took its fees and trades and
+  nothing of its transactions or addresses, the numbers most findings of
+  a chain are about. In the report of 21 December 2026 Arbitrum One's
+  weekly operations were down 51 % and Ink's transactions up 30 %, and
+  the drafts of both only said so again. The user had asked on 19
+  December, of Fraxtal's rise, which other platform has a high usage
+  too, and which protocols are used most.
+- `movers`, in `movers.go`, reads both from growthepie for a finding of
+  a chain of growthepie or ETHBEAT. The apps are the five whose
+  transactions, addresses, gas or stablecoins changed the most in the
+  last 7 days, up or down, not the five largest: what moved a number is
+  what changed. The other chains are those whose same number moved the
+  same way over the finding's own days, a week or 30 days, by 10 % or
+  more, or by half as much as the chain itself when that is less, the
+  largest first, with how many did and how many went the other way.
+- On that rule 14 of the 24 other chains fell with Arbitrum One in the
+  week to 16 December, Base by 26 % and Robinhood Chain by 34 %, so its
+  fall was not its own news. 18 of 23 rose with Base's fees in the week
+  to 10 December. Ink rose alone but for two small chains.
+- growthepie names the apps of 12 chains, and only for its last 7 days,
+  so a finding whose day is over 4 days before that week's end is not
+  read with them: Base's transactions were down 24 % in the week to 15
+  December and up 13 % in the week to the 20th. Its apps made about a
+  third of Base's transactions, and the page says it is about those.
+- The two are pages of their own, on the page of growthepie that shows
+  them, so a fact links to where a reader finds it. `Breakdown` gives a
+  list of pages for it, and research puts each on its frontier the way
+  it put the one.
+- It reads four answers beside DefiLlama's two, all at once, about 1 MB
+  as they come compressed, the slowest in 0.4 s from the cloud, and
+  parses them in 0.1 s, only for research of a data story of a chain.
+  Collect asks for nothing more.
+- Still open: which apps moved a chain growthepie names no apps of, like
+  Ink and Fraxtal. DefiLlama's fees and trades stay the only word on
+  them.

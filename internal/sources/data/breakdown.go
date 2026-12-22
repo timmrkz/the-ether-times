@@ -46,44 +46,58 @@ const breakdownApps = 5
 var breakdownChain = regexp.MustCompile(`^[a-z0-9][a-z0-9 ._-]{0,39}$`)
 
 // Breakdown is what the dashboards say behind the number of the finding
-// it: the apps of its chain that took the most fees and trades of the
-// week on DefiLlama, for a finding of a chain of growthepie or ETHBEAT,
-// what the protocol is, for a finding of a protocol of DefiLlama, or the
-// hours of a spike, for a finding of the base fee of ultrasound.money,
-// see spikeBreakdown. ok is false when the finding is of none of them,
-// DefiLlama knows nothing of it, as of
-// most chains of ETHBEAT, for which it answers 500, or its answer could
-// not be read: a breakdown is more to read, and research goes on
-// without it as it went before. Its
-// answers are untrusted, read by code made for them, and the page is
-// text a person can check on the link it gives.
-func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.Linked, bool) {
+// it, a page for each place that says it, the first to be read first:
+// for a finding of a chain of growthepie or ETHBEAT, the apps that moved
+// the number and the other chains that moved the same way on growthepie,
+// see movers, then the apps that took the most fees and trades of the
+// week on DefiLlama, for a finding of a protocol of DefiLlama, what the
+// protocol is, and for a finding of the base fee of ultrasound.money,
+// the hours of a spike, see spikeBreakdown. There is none when the
+// finding is of none of them, or when a site knows nothing of it, as
+// DefiLlama of most chains of ETHBEAT, for which it answers 500, or its
+// answer could not be read: a breakdown is more to read, and research
+// goes on without it as it went before. The answers are untrusted, read
+// by code made for them, and each page is text a person can check on the
+// link it gives.
+func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.Linked {
 	if it.Kind != "finding" {
-		return store.Linked{}, false
+		return nil
 	}
 	kind, subject, _ := strings.Cut(it.Place, "/")
 	subject, _, _ = strings.Cut(subject, "/")
 	u, err := url.Parse(it.URL)
 	if err != nil || subject == "" {
-		return store.Linked{}, false
+		return nil
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
-	fetch := func(address string) ([]byte, error) {
-		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: breakdownMost})
+	most := func(address string, most int64) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: most})
 		return ans.Body, err
 	}
+	fetch := func(address string) ([]byte, error) { return most(address, breakdownMost) }
 	switch {
 	case host == "growthepie.com" || (host == "ethbeat.org" && strings.HasPrefix(kind, "project-")):
 		chain := strings.ToLower(strings.ReplaceAll(subject, "_", " "))
 		if !breakdownChain.MatchString(chain) {
-			return store.Linked{}, false
+			return nil
 		}
-		return chainBreakdown(fetch, chain)
+		key := strings.ToLower(subject)
+		if host == "ethbeat.org" {
+			key = cmp.Or(ethbeatChains[key], key)
+		}
+		// growthepie and DefiLlama are asked at once, so research waits
+		// for the slower.
+		var pages, apps []store.Linked
+		var wg sync.WaitGroup
+		wg.Go(func() { pages = movers(most, kind, key, it) })
+		wg.Go(func() { apps = page(chainBreakdown(fetch, chain)) })
+		wg.Wait()
+		return append(pages, apps...)
 	case host == "ultrasound.money" && kind == "base_fee":
-		return spikeBreakdown(fetch, it.At)
+		return page(spikeBreakdown(fetch, it.At))
 	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
 		if !slug.MatchString(subject) {
-			return store.Linked{}, false
+			return nil
 		}
 		what := "fees"
 		if kind == "protocol-volume" {
@@ -91,11 +105,19 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) (store.L
 		}
 		body, err := fetch(protocolAddress(what, subject))
 		if err != nil {
-			return store.Linked{}, false
+			return nil
 		}
-		return protocolBreakdown(body, subject)
+		return page(protocolBreakdown(body, subject))
 	}
-	return store.Linked{}, false
+	return nil
+}
+
+// page is l as the pages of a breakdown, none when it could not be read.
+func page(l store.Linked, ok bool) []store.Linked {
+	if !ok {
+		return nil
+	}
+	return []store.Linked{l}
 }
 
 // breakdownMost is the most of an answer Breakdown reads: Ethereum's
@@ -181,7 +203,7 @@ func overviewText(ov llamaOverview, what string) string {
 	chain := cmp.Or(clip(ov.Chain), "the chain")
 	fmt.Fprintf(&b, "%s on %s in the last 7 days", what, chain)
 	if ov.Total7d != nil {
-		b.WriteString(": " + amount(*ov.Total7d, USD) + weekBefore(*ov.Total7d, ov.Total14dTo7d))
+		b.WriteString(": " + amount(*ov.Total7d, USD) + weekBefore(*ov.Total7d, ov.Total14dTo7d, USD))
 	}
 	b.WriteString(". The apps with the most:")
 	for i, a := range apps[:min(len(apps), breakdownApps)] {
@@ -196,7 +218,7 @@ func overviewText(ov llamaOverview, what string) string {
 		if len(about) > 0 {
 			b.WriteString(" (" + strings.Join(about, ", ") + ")")
 		}
-		b.WriteString(", " + amount(*a.Total7d, USD) + weekBefore(*a.Total7d, a.Total14dTo7d) + ".")
+		b.WriteString(", " + amount(*a.Total7d, USD) + weekBefore(*a.Total7d, a.Total14dTo7d, USD) + ".")
 	}
 	return b.String()
 }
@@ -204,11 +226,11 @@ func overviewText(ov llamaOverview, what string) string {
 // weekBefore is how a week's total compares with the week before it:
 // ", $1,723 the week before, +141 %", or nothing when the week before is
 // not known or was nothing.
-func weekBefore(now float64, before *float64) string {
+func weekBefore(now float64, before *float64, unit string) string {
 	if before == nil || *before <= 0 {
 		return ""
 	}
-	return ", " + amount(*before, USD) + " the week before, " + signed(now / *before - 1)
+	return ", " + amount(*before, unit) + " the week before, " + signed(now / *before - 1)
 }
 
 // parentName is the name in DefiLlama's id of a protocol's parent,
@@ -218,13 +240,7 @@ func parentName(id string) string {
 	if !ok || !slug.MatchString(p) {
 		return ""
 	}
-	var words []string
-	for _, w := range strings.Split(p, "-") {
-		if w != "" {
-			words = append(words, strings.ToUpper(w[:1])+w[1:])
-		}
-	}
-	return strings.Join(words, " ")
+	return keyName(p, "-")
 }
 
 // llamaSummary is what DefiLlama's summary of a protocol says of it.

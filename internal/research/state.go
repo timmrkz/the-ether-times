@@ -163,7 +163,7 @@ func (st *state) earlier(earlier []Earlier) {
 // rose 141 % that week, issue 344. Asked once a run, its page read once:
 // Research again asks again, 0.2 to 0.5 s, and reads it only if it was
 // not read, since its link is only known from the answer.
-func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) (store.Linked, bool), s store.Story, items []store.Item) {
+func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) []store.Linked, s store.Story, items []store.Item) {
 	if numbers == nil || st.core == "" {
 		return
 	}
@@ -171,9 +171,16 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	for _, it := range items {
 		byID[it.ID] = it
 	}
-	l, ok := numbers(ctx, stories.Finding(s, byID))
+	for _, l := range numbers(ctx, stories.Finding(s, byID)) {
+		st.behind(l)
+	}
+}
+
+// behind puts l, a page of what a dashboard's API says behind the
+// story's finding, on the frontier, given whole.
+func (st *state) behind(l store.Linked) {
 	link := clean(l.URL)
-	if !ok || link == "" || strings.TrimSpace(l.Text) == "" || st.read(link) {
+	if link == "" || strings.TrimSpace(l.Text) == "" || st.read(link) {
 		return
 	}
 	if p, own := st.items[link]; own {
