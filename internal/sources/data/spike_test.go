@@ -37,7 +37,7 @@ func TestASpikeIsReadWithItsHours(t *testing.T) {
 	t.Parallel()
 	a := spikeClient(t)
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
-	page, ok := Breakdown(context.Background(), breakdownClient(a), it)
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
 	if !ok {
 		t.Fatal("no breakdown of the spike")
 	}
@@ -80,7 +80,7 @@ func TestASpikeReadsETHOnKrakenWhenCoinbaseFails(t *testing.T) {
 		return hours(address)
 	}
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
-	page, ok := Breakdown(context.Background(), breakdownClient(a), it)
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
 	if !ok {
 		t.Fatal("no breakdown of the spike")
 	}
@@ -95,7 +95,7 @@ func TestASpikeOfOneHour(t *testing.T) {
 	t.Parallel()
 	a := spikeClient(t)
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
-	page, ok := Breakdown(context.Background(), breakdownClient(a), it)
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
 	if !ok {
 		t.Fatal("no breakdown of 13 December")
 	}
@@ -112,7 +112,7 @@ func TestASpikeOutOfTheHoursHasNoBreakdown(t *testing.T) {
 	t.Parallel()
 	a := spikeClient(t)
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC)}
-	if page, ok := Breakdown(context.Background(), breakdownClient(a), it); ok {
+	if page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it)); ok {
 		t.Errorf("a breakdown of a day out of the hours: %+v", page)
 	}
 }

@@ -969,12 +969,12 @@ func price(x float64) string {
 }
 
 // percent is a share as a whole percent, and signed the same with its
-// sign.
+// sign, +0 for a move that rounds to none.
 func percent(x float64) string { return fmt.Sprintf("%.0f %%", 100*x) }
 
 func signed(x float64) string {
-	if x < 0 {
+	if x < -0.005 {
 		return "-" + percent(-x)
 	}
-	return "+" + percent(x)
+	return "+" + percent(math.Abs(x))
 }

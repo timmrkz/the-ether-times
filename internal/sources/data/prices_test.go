@@ -195,7 +195,7 @@ func TestPricesAreKeptAndOnlyTheMissingDaysAsked(t *testing.T) {
 	}
 	hour := ethItem(res)
 	if hour == nil || hour.URL != "https://www.coinbase.com/price/eth" || hour.Title != "ETH down 9 % in 4 hours" ||
-		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before." ||
+		hour.Text != "ETH fell 9 % on Coinbase, from $1,535.56 to $1,392.50, in the 4 hours to 01:00 UTC on 5 December 2026. A fall this large over 4 hours came on no day of the 353 days before. The median of the 39 assets of Ethereum on Coinbase over the same time: -9 %." ||
 		!hour.At.Equal(time.Date(2026, 12, 5, 1, 0, 0, 0, time.UTC)) || hour.Series == nil || !hour.Series.Day(len(hour.Series.Values)-1).Equal(time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("ETH's fall in 4 hours is not told: %+v", hour)
 	}

@@ -19,6 +19,15 @@ func breakdownClient(a *apis) *http.Client {
 	return c
 }
 
+// lastPage is the last page of a breakdown, DefiLlama's, and whether it
+// has one.
+func lastPage(pages []store.Linked) (store.Linked, bool) {
+	if len(pages) == 0 {
+		return store.Linked{}, false
+	}
+	return pages[len(pages)-1], true
+}
+
 // A finding of a chain is read with the apps of the chain that took the
 // most fees and trades of the week, each with the week before, as
 // DefiLlama said of Fraxtal on 20 December 2026: research for the story
@@ -28,7 +37,7 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"}
-	page, ok := Breakdown(context.Background(), breakdownClient(a), it)
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
 	if !ok {
 		t.Fatal("no breakdown of Fraxtal")
 	}
@@ -58,7 +67,7 @@ func TestAProtocolsFindingIsReadWithWhatItIs(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "protocol-fees/compound-v3", URL: "https://defillama.com/protocol/compound-v3"}
-	page, ok := Breakdown(context.Background(), breakdownClient(a), it)
+	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it))
 	if !ok {
 		t.Fatal("no breakdown of Compound V3")
 	}
@@ -90,12 +99,14 @@ func TestAFindingDefiLlamaDoesNotKnowHasNoBreakdown(t *testing.T) {
 		{Kind: "finding", Place: "txcount/a%2Fb?c", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 		{Kind: "post", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 	} {
-		if page, ok := Breakdown(context.Background(), breakdownClient(a), it); ok {
-			t.Errorf("%s has a breakdown: %+v", it.Place, page)
+		if pages := Breakdown(context.Background(), breakdownClient(a), it); len(pages) > 0 {
+			t.Errorf("%s has a breakdown: %+v", it.Place, pages)
 		}
 	}
 	for _, asked := range a.asked {
-		if !strings.Contains(asked, "aztecnetworkv6") {
+		// growthepie's answers hold every chain, so they are asked for one
+		// it may not follow.
+		if !strings.Contains(asked, "aztecnetworkv6") && !strings.HasPrefix(asked, "https://api.growthepie.com/v1/") {
 			t.Errorf("asked %s for no chain or protocol it may ask about", asked)
 		}
 	}
