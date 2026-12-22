@@ -128,7 +128,7 @@ var growthepie = site{
 	Name:    "growthepie",
 	Section: "layer2",
 	kinds:   joined(growthepieKinds, growthepieDAKinds),
-	index:   []index{{address: growthepieMaster, with: growthepieQuarter, pair: growthepieCoreMap}},
+	index:   []index{{address: growthepieMaster, read: growthepieMap, with: growthepieQuarter, pair: growthepieCoreMap}},
 	core:    growthepieCore,
 	kept:    map[string]keep{growthepieQuarter: {most: growthepieMost, cut: growthepieTopCut}},
 	// 1: the layers of data availability. 2: transaction costs and

@@ -209,7 +209,7 @@ func TestALongPauseReadsTheHistoryAgain(t *testing.T) {
 	for _, tc := range []struct {
 		ends string
 		read int
-	}{{"2026-12-05", 0}, {"2026-12-04", 1}} {
+	}{{"2026-12-08", 0}, {"2026-12-07", 1}} {
 		m := *first.Map
 		m.Series = map[string]store.Series{}
 		for key, s := range first.Map.Series {
@@ -221,11 +221,220 @@ func TestALongPauseReadsTheHistoryAgain(t *testing.T) {
 		}
 		res, histories := collectCore(t, a, 1, coreAt, &m, 0, 20)
 		if len(histories) != tc.read {
-			t.Errorf("kept to %s, with days from 6 December on, the history of %v was read, want %d", tc.ends, histories, tc.read)
+			t.Errorf("kept to %s, with days from 9 December on, the history of %v was read, want %d", tc.ends, histories, tc.read)
 		}
 		if !slices.Equal(res.Map.Series["daa/base"].Values, first.Map.Series["daa/base"].Values) {
 			t.Errorf("kept to %s, Base's history is not what it was", tc.ends)
 		}
+	}
+}
+
+// What the core tells stands out strongly, the strongest first, and is
+// said of its place in the section of its site, which scoring and the
+// next brief go by. What stands out less in it is left untold.
+func TestTheCoreTellsOnlyWhatStandsOut(t *testing.T) {
+	t.Parallel()
+	a := serveCore(t)
+	first, _ := collectCore(t, a, 1, coreAt, nil, 0, 20)
+	from := day(coreAt).AddDate(0, 0, -1-lag)
+	weaker := 0
+	for _, p := range first.Map.Places {
+		if s := first.Map.Series[p.Key()]; len(s.Values) > 0 {
+			got, _, err := growthepie.chart(p, pointsOf(s), from, coreAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) > 0 && got[0].item.Stands < 1.2 {
+				weaker++
+			}
+		}
+	}
+	if weaker == 0 {
+		t.Fatal("the recorded numbers hold no finding too weak to tell")
+	}
+	recent := func(string) ([]byte, error) { return fixture(t, growthepieDays), nil }
+	told, _, _ := growthepie.readCore(recent, nil, first.Map, nil, 0, from, coreAt)
+	if len(told) < 2 {
+		t.Fatalf("the core tells %d findings, too few to be in an order", len(told))
+	}
+	for i, f := range told {
+		if f.item.Stands < 1.2 {
+			t.Errorf("%q stands out by %.2f and is told", f.item.Title, f.item.Stands)
+		}
+		if i > 0 && f.item.Stands > told[i-1].item.Stands {
+			t.Errorf("%q comes after %q, which stands out less", f.item.Title, told[i-1].item.Title)
+		}
+	}
+	i := slices.IndexFunc(told, func(f found) bool { return f.item.Title == baseJump })
+	if i < 0 {
+		t.Fatalf("nothing is told of Base's jump")
+	}
+	if it := told[i].item; it.Place != "daa/base" || it.Section != "layer2" {
+		t.Errorf("Base's jump is of the place %q in %q", it.Place, it.Section)
+	}
+}
+
+// The walk draws only from what the core did not read: on a map of the
+// core and two places more, it visits those two and asks no chart the
+// core holds.
+func TestTheWalkDrawsBesideTheCore(t *testing.T) {
+	t.Parallel()
+	a := serveCore(t)
+	first, _ := collectCore(t, a, 1, coreAt, nil, 0, 20)
+	m := *first.Map
+	m.Places = slices.DeleteFunc(slices.Clone(m.Places), func(p store.Place) bool {
+		return len(m.Series[p.Key()].Values) == 0 && p.Key() != "daa/scroll" && p.Key() != "txcount/fraxtal"
+	})
+	a.mu.Lock()
+	a.asked = nil
+	a.mu.Unlock()
+	collectCore(t, a, 1, coreAt, &m, 0, 20)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var charts []string
+	for _, address := range a.asked {
+		if chart, ok := strings.CutPrefix(address, "https://api.growthepie.com/v1/metrics/chains/"); ok {
+			charts = append(charts, chart)
+		}
+	}
+	slices.Sort(charts)
+	if want := []string{"fraxtal/txcount.json", "scroll/daa.json"}; !slices.Equal(charts, want) {
+		t.Errorf("the walk read %v, want %v", charts, want)
+	}
+}
+
+// A walk that found nothing brings the largest move it saw. While the
+// core has something new it brings no small one, which would take the
+// place of a finding, and still a strong one, like Fraxtal's
+// transactions up threefold.
+func TestTheWalkBringsNoSmallMoveBesideTheCore(t *testing.T) {
+	t.Parallel()
+	a := serveCore(t)
+	first, _ := collectCore(t, a, 1, coreAt, nil, 0, 20)
+	m := *first.Map
+	m.Places = slices.DeleteFunc(slices.Clone(m.Places), func(p store.Place) bool {
+		return len(m.Series[p.Key()].Values) == 0 && p.Key() != "da_blob_count/da_ethereum_blobs"
+	})
+	known := map[string]bool{}
+	for _, it := range first.Items {
+		known[it.ID] = strings.HasSuffix(it.Place, "/base") || strings.HasSuffix(it.Place, "/ethereum")
+	}
+	// Blobs moved 22 % in the week to 11 December.
+	const move = "Weekly blobs posted to Ethereum down 22 % in a week"
+	for _, tc := range []struct {
+		name  string
+		known bool
+	}{{"new", false}, {"known", true}} {
+		r := a.reader(1)
+		r.Now = func() time.Time { return coreAt }
+		brought := m
+		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: growthepie.Address},
+			Since: coreAt.Add(-24 * time.Hour), Map: &brought, Seen: func(id string) bool {
+				return tc.known && known[id]
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if titled(res, move) != tc.known {
+			t.Errorf("with the core's findings %s, the walk's small move is brought: %v", tc.name, !tc.known)
+		}
+	}
+	// Two years of 100 and 105 transactions a day by turns, then a week
+	// that rises threefold to its last day but one.
+	rows := [][]float64{}
+	for i := range 800 {
+		v := 1e5 + 5e3*float64(i%2)
+		if i >= 792 {
+			v = 3e5
+		}
+		rows = append(rows, []float64{float64(day(coreAt).AddDate(0, 0, i-799).UnixMilli()), v})
+	}
+	chart, err := json.Marshal(map[string]any{"details": map[string]any{"timeseries": map[string]any{"daily": map[string]any{"types": []string{"unix", "value"}, "data": rows}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.refused = map[string]string{"https://api.growthepie.com/v1/metrics/chains/fraxtal/txcount.json": string(chart)}
+	inner := a.instead
+	a.instead = func(address string) (int, string, bool) {
+		if body, ok := a.refused[address]; ok {
+			return 0, body, true
+		}
+		return inner(address)
+	}
+	strong := m
+	strong.Places = append(slices.Clone(m.Places), store.Place{Kind: "txcount", Subject: "fraxtal", Name: "Fraxtal"})
+	res, _ := collectCore(t, a, 1, coreAt, &strong, 0, 20)
+	if !titled(res, "Weekly transactions on Fraxtal up") || titled(res, move) {
+		t.Errorf("the walk's strong move is not brought beside the core, or a small one is: %+v", res.Items)
+	}
+}
+
+// A map from before the core has it at the next collection. So has one
+// an older build wrote in between, which drops the marks of the core and
+// keeps the rest, and its history is not read again for it.
+func TestAMapOfAnotherBuildGetsItsCoreBack(t *testing.T) {
+	t.Parallel()
+	a := serveCore(t)
+	marked := func(m *store.Map) int {
+		n := 0
+		for _, p := range m.Places {
+			if p.Core {
+				n++
+			}
+		}
+		return n
+	}
+	first, _ := collectCore(t, a, 1, coreAt, nil, 0, 20)
+	want := marked(first.Map)
+	if want < 80 {
+		t.Fatalf("the core holds %d places", want)
+	}
+	unmarked := func(version int, series map[string]store.Series) *store.Map {
+		m := *first.Map
+		m.Version, m.Series, m.Places = version, series, slices.Clone(m.Places)
+		for i := range m.Places {
+			m.Places[i].Core = false
+		}
+		return &m
+	}
+	before, _ := collectCore(t, a, 1, coreAt, unmarked(4, nil), 0, 20)
+	if got := marked(before.Map); got != want {
+		t.Errorf("a map from before the core has %d places in it, want %d", got, want)
+	}
+	back, histories := collectCore(t, a, 1, coreAt, unmarked(growthepie.version, first.Map.Series), 0, 20)
+	if got := marked(back.Map); got != want || len(histories) != 0 {
+		t.Errorf("after an older build, %d places are in the core, want %d, and the history of %v was read", got, want, histories)
+	}
+}
+
+// With the answer the largest layer 2s are worked out from down, a new
+// map is walked without a core and has it at the next collection, and
+// one that has a core keeps it.
+func TestTheTopListDownLeavesTheRest(t *testing.T) {
+	t.Parallel()
+	a := serveCore(t)
+	inner := a.instead
+	down := func(address string) (int, string, bool) {
+		if address == growthepieQuarter {
+			return http.StatusBadGateway, "", true
+		}
+		return inner(address)
+	}
+	a.instead = down
+	first, _ := collectCore(t, a, 1, coreAt, nil, 0, 20)
+	if slices.ContainsFunc(first.Map.Places, inCore) || len(first.Walk) < walkSize {
+		t.Errorf("with no top list, the core or no walk: %d places visited", len(first.Walk))
+	}
+	a.instead = inner
+	next, _ := collectCore(t, a, 1, coreAt, first.Map, 0, 20)
+	if !slices.ContainsFunc(next.Map.Places, inCore) || !titled(next, baseJump) {
+		t.Errorf("the next collection has no core, bringing %+v", next.Items)
+	}
+	a.instead = down
+	next.Map.Kept = nil
+	later, _ := collectCore(t, a, 1, coreAt, next.Map, remap, 20)
+	if !slices.ContainsFunc(later.Map.Places, inCore) || !titled(later, baseJump) {
+		t.Errorf("a map read again with no top list lost its core, bringing %+v", later.Items)
 	}
 }
 

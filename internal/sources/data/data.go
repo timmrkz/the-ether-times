@@ -396,12 +396,19 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		mu.Unlock()
 		return body, nil
 	}
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
+	if due := req.Briefs-m.Mapped >= remap; m.Mapped < 0 || due || m.Version < st.version || st.coreLost(m) {
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
 			}
 			m.Unmapped = short(err.Error())
+		} else if due {
+			// The history kept of a core is read once more too, a little
+			// at a time, see core.missing: a site corrects days long past.
+			for key, s := range m.Series {
+				s.Whole = false
+				m.Series[key] = s
+			}
 		}
 	}
 	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
@@ -525,8 +532,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if len(failed) > 0 && len(failed) == len(visited)-len(gone) {
 		return sources.Result{Map: &m, Walk: visits, Calls: int(asked.made.Load())}, errors.Join(failed...)
 	}
+	// Beside a core with something new, a move is held to the core's bar,
+	// so a small one never takes the place of a finding.
 	if !news() {
-		if f, mv, ok := brought(); ok {
+		coreNews := slices.ContainsFunc(fromCore, func(f found) bool { return !known(f) })
+		if f, mv, ok := brought(); ok && (!coreNews || mv.stands >= coreLeast) {
 			f.item.Place, f.item.Section = mv.place, st.Section
 			if f.about != "" {
 				f.item.Place += "/" + f.about
@@ -625,11 +635,16 @@ func (st site) remap(fetch func(address string) ([]byte, error), m *store.Map, b
 		}
 	}
 	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, named, briefs, "", st.version
-	// The history kept of a core is read once more too, a little at a
-	// time, see core.missing: a site corrects days long past.
-	for key, s := range m.Series {
-		s.Whole = false
-		m.Series[key] = s
+	if st.core != nil && !slices.ContainsFunc(m.Places, inCore) {
+		// Which places are the core could not be read: those marked
+		// before stay, and with none the map is read again at the next
+		// walk, as one of an older version is.
+		for i, p := range m.Places {
+			m.Places[i].Core = known[p.Key()].Core
+		}
+		if !slices.ContainsFunc(m.Places, inCore) {
+			m.Version = st.version - 1
+		}
 	}
 	return nil
 }

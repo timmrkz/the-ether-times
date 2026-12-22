@@ -43,6 +43,16 @@ const coreLeast = 1.2
 // them.
 const coreRecent = "The numbers read at every Collect"
 
+// inCore says p is a place of its site's core.
+func inCore(p store.Place) bool { return p.Core }
+
+// coreLost says the map m, which keeps the history of st's core, marks no
+// place of it: a build from before the core wrote it, one the user went
+// back to for a while, which keeps the version and drops the marks.
+func (st site) coreLost(m store.Map) bool {
+	return st.core != nil && len(m.Series) > 0 && !slices.ContainsFunc(m.Places, inCore)
+}
+
 // readCore reads the core of st's map m and gives what stands out in it,
 // the strongest first, and the places it read, by their index and as the
 // log says them. fetch asks for the last days, and fill for a history,
@@ -54,7 +64,7 @@ func (st site) readCore(fetch, fill func(address string) ([]byte, error), m *sto
 	var at []int
 	var places []store.Place
 	for i, p := range m.Places {
-		if p.Core {
+		if inCore(p) {
 			at, places = append(at, i), append(places, p)
 		}
 	}

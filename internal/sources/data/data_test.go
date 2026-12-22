@@ -39,7 +39,8 @@ var recorded = map[string]string{
 	growthepieMaster:  "growthepie-master.json",
 	// Recorded on 22 December 2026, at 00:24 UTC: growthepie's
 	// fundamentals, cut to the core's eight numbers of Ethereum, Base,
-	// Ink and Polygon PoS from 6 to 19 December, and to the 30 days to 12
+	// Ink and Polygon PoS from 9 to 16 December, the eight days one
+	// answer holds, and to the 30 days to 12
 	// December of every chain, added up as growthepieTopCut keeps them.
 	growthepieDays:    "growthepie-days.json",
 	growthepieQuarter: "growthepie-quarter.json",

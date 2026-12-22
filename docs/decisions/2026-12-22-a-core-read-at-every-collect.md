@@ -111,9 +111,18 @@ a place. Kept.
   Collect.
 - **Turns.** A site still gives at most 3 findings a Collect. The core's
   strongest comes first, then the walk's, then the core's next, so the
-  walk keeps a place whenever it has something new.
+  walk keeps a place whenever it has something new. While the core has
+  news, a week's move the walk brings with no rule behind it is held to
+  the core's bar too, so a small one takes no finding's place.
 - **What fails, fails alone.** With the last days down, the walk draws
-  from every place, as before. With a history down, only its number waits.
+  from every place, as before. With a history down, only its number
+  waits. With the fundamentals of 90 days down, a map keeps the core it
+  had, and a new one is walked without and tried again at the next
+  Collect.
+- **An older build** the user goes back to for a while writes the map
+  without the marks, since it does not know them, and keeps the
+  histories. A map with histories and no marks is read again at once, so
+  the core is back at the first Collect, and no history is read twice.
 
 The core is a part of a site like its index, `site.core`, so another site
 gets one by naming its answers and marking its places.
@@ -122,9 +131,12 @@ gets one by naming its answers and marking its places.
 
 - Replayed over 11 to 20 December, 3 Collects a day and 3 different draws,
   growthepie's strong findings go from 11 or 12 to 24 or 25, and all its
-  findings from 27 to 30 to 38 to 40.
+  findings from between 27 and 30 to 36 or 37. The replay was a script
+  run once. The histories it needs are 50 MB, too much for a test.
 - Filling the histories is 14 MB, once, and again about every 20 briefs.
-  On 22 December all eight took 1.6 s from a cloud session.
+  On 22 December all eight took 1.6 s from a cloud session. That one
+  Collect asks growthepie 15 to 23 times, over its 10 a minute, and it
+  refused none. Every other asks it 5 to 13 times, where it was 4 to 12.
 - The map of growthepie grows from under 0.1 MB to 2.5 MB. The one of an
   exchange is of the same kind.
 - Should growthepie stop serving one of these answers, Sources says so,
