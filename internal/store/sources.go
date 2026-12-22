@@ -130,6 +130,9 @@ type Collection struct {
 	// Error is why it failed, empty when it did not.
 	Error string        `json:"error,omitempty"`
 	Took  time.Duration `json:"took"`
+	// Filled is how much of Took went into work that could wait, which
+	// only fills the time the other sources take, see sources.Room.
+	Filled time.Duration `json:"filled,omitempty"`
 	// Cost is what it cost, in millionths of a dollar, and Once the part
 	// of it paid once, see Spend.Once.
 	Cost int64 `json:"cost,omitempty"`

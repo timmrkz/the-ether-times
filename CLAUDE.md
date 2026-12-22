@@ -845,10 +845,9 @@ messages, pull request text, code comments and chat replies.
   reads no more than its cut-off, `sources.Request.Most`, worked out
   from what it usually gives once its health holds enough collections,
   the circuit breaker of the sources, which is `sources.Request.Calls`
-  on an exchange, whose items do not say what it read. A reader that can
-  leave work to
-  the next Collect spends no more than its room, `sources.Request.Room`,
-  which today reaches the kinds that walk a site. An answer
+  on an exchange, whose items do not say what it read. Work that can
+  wait goes through the one primitive for it, `sources.Room`, which
+  every reader is handed and which says whether one more piece fits. An answer
   that comes only whole is read as seldom as its news allows and kept.
   Work that runs again in the maintenance skill says how, and where the
   rule stops. Nobody asks the user whether to batch.

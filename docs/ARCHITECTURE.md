@@ -150,9 +150,10 @@ carrying the sign-in's own state and closes.
   recorded in a `testdata` folder of its own and a fuzz target for its parser, and a
   kind in `internal/store/sources.go`. It reads through `sources.Fetch`
   and writes nothing, no more than its cut-off, `sources.Request.Most`,
-  and leaves what does not fit its room, `sources.Request.Room`, or the
-  calls of its walk, `sources.Request.Calls`, to the next collection,
-  see Big work is done a bit at every Collect in `CLAUDE.md`. The same package says how what the user types becomes
+  and does work that can wait inside its room, `sources.Request.Room`.
+  What does not fit there, or in the calls of its walk,
+  `sources.Request.Calls`, is left to the next collection, see Big work is done a bit at every Collect in
+  `CLAUDE.md`. The same package says how what the user types becomes
   one of its sources, `Recognise` or `Probe`, and how Sources names it,
   `Title`, knowing its site by `sources.Site`, and gives a link as the
   address, see invariant 11. Then one line in the

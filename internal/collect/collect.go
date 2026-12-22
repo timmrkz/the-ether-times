@@ -26,7 +26,10 @@
 // see docs/decisions/2026-12-12-stories-told-by-numbers.md, and what the
 // items' links lead to is read through the kinds that follow them, each
 // link once a brief, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
-// How a collection ended is kept, and Collect says it again after a
+// The links left over are read first by the next collection, and work
+// that can wait only fills the time the sources take, see
+// docs/decisions/2026-12-22-one-room-for-work-that-can-wait.md. How a
+// collection ended is kept, and Collect says it again after a
 // restart. The maps of the sites the kind data walks are each read for
 // its reader and kept as it gave them back.
 //
@@ -352,6 +355,16 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// grows each time, see Waits and MostRetried.
 	p := &pass{from: brief.Window.From, budgets: budgets, briefs: len(sent), ran: ran, w: w, fl: fl, left: MostRetried, usual: usual}
 	round := due
+	// The links the collection before left over are read beside the
+	// sources, in the time the slowest of them usually has to take.
+	var late sync.WaitGroup
+	late.Go(func() {
+		var longest time.Duration
+		for _, s := range due {
+			longest = max(longest, usualTook(s))
+		}
+		fl.followLate(ctx, brief.Items, sources.NewRoom(longest, c.Store.Now), perHost)
+	})
 	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
 		if try > 0 && c.Wait != nil && c.Wait(ctx, Waits[try-1]) != nil {
 			break
@@ -359,6 +372,9 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		round = c.readAll(ctx, p, round, try, parallel, perHost)
 		w.flush()
 	}
+	late.Wait()
+	w.keepLate(fl.late)
+	w.flush()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
 	// Items are kept Kept, then only what a brief ran keeps its words,
 	// as part of a collection, so nothing runs on a timer. Once what was
@@ -434,7 +450,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				}
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
-				room := max(0, rooms[src.ID]-c.Store.Now().Sub(start))
+				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
 				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 				l.done(src)
 				// What goes past the cut-off is left out before its links
@@ -478,30 +494,37 @@ func slowest(s store.Source) time.Duration {
 	return most
 }
 
-// rooms is, for each source of round, how long it may take without the
-// round waiting longer for it, see sources.Request.Room: how long the
-// slowest source on another host usually takes, the lower median of the
-// times its health keeps, less what the other sources on its own host
-// usually take, since a host's calls are paced together. A source with
-// fewer than leastTimes kept says nothing yet: its first read may be a
-// long one, a history read the first time, and would widen every other
-// source's room to its length.
-func rooms(round []store.Source) map[int64]time.Duration {
+// usualTook is how long the source usually has to take, the lower median
+// of the times its health keeps, less what it filled its room with, see
+// sources.Room. A source with fewer than leastTimes kept says nothing
+// yet: its first read may be a long one, a history read the first time,
+// and would widen every other source's room to its length.
+func usualTook(s store.Source) time.Duration {
 	const leastTimes = 3
+	var all []time.Duration
+	for _, c := range s.Health {
+		if c.Skipped == "" {
+			all = append(all, max(0, c.Took-c.Filled))
+		}
+	}
+	if len(all) < leastTimes {
+		return 0
+	}
+	slices.Sort(all)
+	return all[(len(all)-1)/2]
+}
+
+// rooms is, for each source of round, how long its room lasts, see
+// sources.Request.Room, so the round waits no longer for it: how long
+// the slowest source on another host usually has to take, less what the
+// other sources on its own host do, since a host's calls are paced
+// together.
+func rooms(round []store.Source) map[int64]time.Duration {
 	took := make([]time.Duration, len(round))
 	hosts := make([]string, len(round))
 	busy, slowest := map[string]time.Duration{}, map[string]time.Duration{}
 	for i, s := range round {
-		var all []time.Duration
-		for _, c := range s.Health {
-			if c.Skipped == "" {
-				all = append(all, c.Took)
-			}
-		}
-		if len(all) >= leastTimes {
-			slices.Sort(all)
-			took[i] = all[(len(all)-1)/2]
-		}
+		took[i] = usualTook(s)
 		hosts[i] = hostOf(s.Address)
 		busy[hosts[i]] += took[i]
 		slowest[hosts[i]] = max(slowest[hosts[i]], took[i])
@@ -628,10 +651,12 @@ type read struct {
 	res     sources.Result
 	err     error
 	skipped string
-	took    time.Duration
-	cost    int64
-	once    int64
-	at      time.Time
+	// took is how long the read took, and filled how much of it went
+	// into work that could wait, see sources.Room.
+	took, filled time.Duration
+	cost         int64
+	once         int64
+	at           time.Time
 	// cut is how many new items it gave past its cut-off, left out, and
 	// kept the time of the oldest item kept when it left any out.
 	cut  int
@@ -639,10 +664,10 @@ type read struct {
 }
 
 // limits is what one read is held to, see sources.Request: the most new
-// items, the most calls of a walk, and a walk's room.
+// items, the most calls of a walk, and the room for work that can wait.
 type limits struct {
 	most, calls int
-	room        time.Duration
+	room        *sources.Room
 }
 
 // read asks one source, behind a recover, so a reader's fault fails its
@@ -655,18 +680,18 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 			r = read{err: errors.New(errPanicPlain)}
 		}
 		r.at = c.Store.Now()
-		r.took = r.at.Sub(start)
+		r.took, r.filled = r.at.Sub(start), held.room.Filled()
 	}()
 	// Every source is asked from the start of the brief's window, one
 	// added an hour ago too: the brief covers its window, and an account
 	// added today brings today's news to it.
-	req := sources.Request{Source: src, Since: from, Most: held.most}
+	req := sources.Request{Source: src, Since: from, Most: held.most, Room: held.room}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {
 			return read{err: err}
 		}
-		req.Map, req.Briefs, req.Ran, req.Seen, req.Room, req.Calls = &m, briefs, ran, seen, held.room, held.calls
+		req.Map, req.Briefs, req.Ran, req.Seen, req.Calls = &m, briefs, ran, seen, held.calls
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
@@ -722,8 +747,10 @@ type writer struct {
 	// flush, moves the findings whose page moved, by ID, maps the maps
 	// of the sites walked and cursors where each source read is to carry
 	// on from, both by the source's ID, all written by flush.
+	// late is what the links left over before lead to, by their item.
 	pending []store.Item
 	moves   map[string]movedTo
+	late    map[string]lateLinks
 	maps    map[int64]store.Map
 	cursors map[int64]string
 }
@@ -749,7 +776,7 @@ type movedTo struct {
 func (w *writer) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.pending) > 0 || len(w.moves) > 0 {
+	if len(w.pending) > 0 || len(w.moves) > 0 || len(w.late) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
 			if b.Out() {
 				return store.ErrOut
@@ -760,6 +787,9 @@ func (w *writer) flush() {
 				if to, ok := w.moves[it.ID]; ok && it.Source == to.source && !it.Fixed {
 					b.Items[i].URL = to.url
 					w.linked[it.ID] = to.url
+				}
+				if l, ok := w.late[it.ID]; ok {
+					b.Items[i].Linked, b.Items[i].Later = withLinks(it.Linked, l.got), l.left
 				}
 			}
 			b.Items = append(b.Items, w.pending...)
@@ -774,14 +804,14 @@ func (w *writer) flush() {
 			// went out. What was read is not kept, cursors and maps
 			// neither, so the next collection reads it again into the
 			// next brief.
-			w.pending, w.moves, w.maps, w.cursors = nil, nil, nil, nil
+			w.pending, w.moves, w.late, w.maps, w.cursors = nil, nil, nil, nil, nil
 			return
 		}
 		if err != nil {
 			w.failed(err)
 			return
 		}
-		w.pending, w.moves = nil, nil
+		w.pending, w.moves, w.late = nil, nil, nil
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why. One that
@@ -809,6 +839,14 @@ func (w *writer) flush() {
 	if err != nil {
 		w.failed(err)
 	}
+}
+
+// keepLate keeps what the links left over before lead to for the next
+// flush.
+func (w *writer) keepLate(late map[string]lateLinks) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.late = late
 }
 
 // write keeps what src gave on its tries-th ask: its health in
@@ -855,7 +893,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	for _, it := range fresh {
 		w.seen[it.ID] = true
 	}
-	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Once: r.once, Skipped: r.skipped}
+	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Filled: r.filled, Cost: r.cost, Once: r.once, Skipped: r.skipped}
 	if r.err == nil && r.skipped == "" {
 		health.Cut, health.More, health.Kept = r.cut, r.res.More, r.kept
 	}

@@ -1255,6 +1255,73 @@ func TestShareButtonsAndStockPhotosAreNeverRead(t *testing.T) {
 	}
 }
 
+// A list of headlines, a tag's or a category's, is read only when
+// nothing else is left, so a turn reads the news a page links to before
+// the lists it links to: 29 of 230 pages were a wire's tag lists, report
+// of 21 December 2026, issue 396. One the user's note links is read
+// first, and a release's tag on GitHub is no list.
+func TestAListOfHeadlinesIsReadLast(t *testing.T) {
+	t.Parallel()
+	list, other, news := "https://wire.example/tags/uniswap", "https://wire.example/category/ethereum", "https://wire.example/about-the-hack"
+	items := []store.Item{{ID: "a", URL: "https://wire.example/a", Links: []string{list, other, news}}}
+	st := newState(&store.Research{}, store.Story{}, items, []string{"What exactly happened?"})
+	st.drop("https://wire.example/a")
+	st.forLead(list, 1)
+	links := func(picks []pick) string {
+		var out []string
+		for _, p := range picks {
+			out = append(out, p.lead.Link)
+		}
+		return strings.Join(out, " ")
+	}
+	for _, explore := range []bool{false, true} {
+		if got, want := links(st.pick(3, explore)), news+" "+list+" "+other; got != want {
+			t.Errorf("exploring %v it reads %s, want %s", explore, got, want)
+		}
+	}
+	// The archive is asked for a question only a list is left for, and
+	// the question stays open for the list.
+	if n := st.search(ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Nothing of it"}})), nil)); n != 0 || !st.searched[1] {
+		t.Errorf("the archive was asked: %v, and gave %d leads", st.searched[1], n)
+	}
+	if st.settle(2); st.question(1).State != store.QuestionOpen {
+		t.Errorf("the question is %s with a list left to read", st.question(1).State)
+	}
+
+	// Nor is a list read, or shown to the plan, before articles that lie
+	// farther from the story, all for one question.
+	far := newState(&store.Research{}, store.Story{}, nil, []string{"What exactly happened?"})
+	far.lead(store.Lead{Link: list, Step: 1, For: []int{1}})
+	for i := range 3 {
+		far.lead(store.Lead{Link: fmt.Sprintf("https://wire.example/news-%d", i), Step: 2, For: []int{1}})
+	}
+	for _, p := range far.pick(3, false) {
+		if p.lead.Link == list {
+			t.Error("the list was read before an article two links away")
+		}
+	}
+
+	st.setNote("See "+list, nil)
+	if got, want := links(st.pick(2, false)), list+" "+news; got != want {
+		t.Errorf("with the list in the note it reads %s, want %s", got, want)
+	}
+	for link, want := range map[string]bool{
+		"https://basecamp.example/tag/staking":                            true,
+		"https://blog.uniswap.org/category/unichain":                      true,
+		"https://wire.example/en/tags/defi/page/2":                        true,
+		"https://wire.example/authors/somebody":                           true,
+		"https://github.com/ethereum/consensus-specs/releases/tag/v1.7.0": false,
+		"https://wire.example/news/tags":                                  false,
+		"https://wire.example/price-tag-of-a-bridge":                      false,
+		"https://wire.example":                                            false,
+		"https://wire.example/":                                           false,
+	} {
+		if got := listPage(link); got != want {
+			t.Errorf("%s is a list: %v, want %v", link, got, want)
+		}
+	}
+}
+
 // A note gives each fact only the page's own words and each link only
 // the questions it may answer, as the user chose on 19 December 2026,
 // since writing them out again took most of the model's time. The plan
