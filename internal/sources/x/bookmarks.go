@@ -29,11 +29,13 @@ const BookmarksPage = "https://x.com/i/bookmarks"
 // relied on. A first read, which knows none, asks for the four at once.
 const most = 4
 
-// knownMost is how many bookmarks read before the cursor keeps, and
-// authorsMost how many authors looked up, years of them.
+// knownMost is how many bookmarks read before the cursor keeps,
+// authorsMost how many authors looked up, years of them, and postsMost
+// how many posts of each.
 const (
 	knownMost   = 100
 	authorsMost = 5000
+	postsMost   = 10
 )
 
 // Owner is the account signed in to X and the token its bookmarks are
@@ -75,13 +77,17 @@ func RecogniseBookmarks(text string) (string, error) {
 // kept is where the next read of the bookmarks carries on: whose they
 // are and the IDs of the newest read before, the newest first. Paid is
 // the posts X returned on Day, in UTC, which it charges for once a day,
-// and Authors the accounts looked up, each paid for once.
+// and Authors the accounts looked up, each paid for once. Posts is which
+// posts of each of those accounts were bookmarked, the newest last, see
+// Picks. An account looked up by a build before it kept them was looked
+// up for one, which stands there with no number.
 type kept struct {
-	User    string            `json:"user"`
-	Known   []string          `json:"known,omitempty"`
-	Day     string            `json:"day,omitempty"`
-	Paid    []string          `json:"paid,omitempty"`
-	Authors map[string]Author `json:"authors,omitempty"`
+	User    string              `json:"user"`
+	Known   []string            `json:"known,omitempty"`
+	Day     string              `json:"day,omitempty"`
+	Paid    []string            `json:"paid,omitempty"`
+	Authors map[string]Author   `json:"authors,omitempty"`
+	Posts   map[string][]string `json:"posts,omitempty"`
 }
 
 func parseKept(s string) kept {
@@ -91,6 +97,14 @@ func parseKept(s string) kept {
 	}
 	k.Known = slices.DeleteFunc(k.Known, func(id string) bool { return !number.MatchString(id) })
 	maps.DeleteFunc(k.Authors, func(id string, a Author) bool { return !handle.MatchString(a.Handle) })
+	if k.Posts == nil {
+		k.Posts = map[string][]string{}
+	}
+	for id := range k.Authors {
+		if len(k.Posts[id]) == 0 {
+			k.Posts[id] = []string{""}
+		}
+	}
 	return k
 }
 
@@ -111,7 +125,7 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 	was := parseKept(req.Source.Cursor)
 	n := 1
 	if was.User != owner.User {
-		was, n = kept{User: owner.User, Authors: was.Authors}, most
+		was, n = kept{User: owner.User, Authors: was.Authors, Posts: was.Posts}, most
 	}
 	if day := b.now().UTC().Format(time.DateOnly); was.Day != day {
 		was.Day, was.Paid = day, nil
@@ -212,9 +226,10 @@ func (b Bookmarks) ask(ctx context.Context, budget sources.Budget, owner Owner, 
 }
 
 // name gives each post of page its author: one the app knows, or else
-// one X is asked for, a cent each, and remembered, so no account is paid
-// for twice. An author X does not give leaves the post without, linked
-// by its number, since the bookmark matters more than the name.
+// one X is asked for, a cent each, and remembered with the post, see
+// Picks, so no account is paid for twice. An author X does not give
+// leaves the post without, linked by its number, since the bookmark
+// matters more than the name.
 func (b Bookmarks) name(ctx context.Context, budget sources.Budget, owner Owner, page Posts, was *kept) error {
 	authors := maps.Clone(was.Authors)
 	if authors == nil {
@@ -235,13 +250,18 @@ func (b Bookmarks) name(ctx context.Context, budget sources.Budget, owner Owner,
 			return err
 		}
 		if was.Authors == nil || len(was.Authors) > authorsMost {
-			was.Authors = map[string]Author{}
+			was.Authors, was.Posts = map[string]Author{}, map[string][]string{}
 		}
 		maps.Copy(was.Authors, found)
 		maps.Copy(authors, found)
 	}
 	for i := range page.Items {
-		page.By[page.Items[i].ID].sign(&page.Items[i], authors)
+		by := page.By[page.Items[i].ID]
+		by.sign(&page.Items[i], authors)
+		if _, ok := was.Authors[by.author]; ok && !slices.Contains(was.Posts[by.author], by.post) {
+			posts := append(was.Posts[by.author], by.post)
+			was.Posts[by.author] = posts[max(0, len(posts)-postsMost):]
+		}
 	}
 	return nil
 }
@@ -280,6 +300,19 @@ func (b Bookmarks) now() time.Time { return Reader{Now: b.Now}.now() }
 type Author struct {
 	Handle string `json:"handle"`
 	Name   string `json:"name,omitempty"`
+}
+
+// Picks is the accounts whose posts the user bookmarked, by the links to
+// their pages, and how many posts of each, by what the cursor of the
+// bookmarks, s, keeps. An account the app read as a source by then is
+// not among them, since the bookmarks never look one up.
+func Picks(s store.Source) map[string]int {
+	picks := map[string]int{}
+	k := parseKept(s.Cursor)
+	for id, a := range k.Authors {
+		picks["https://x.com/"+a.Handle] = len(k.Posts[id])
+	}
+	return picks
 }
 
 // AuthorsOf is the accounts among the sources, by the user IDs X gave

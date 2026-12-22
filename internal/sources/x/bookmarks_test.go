@@ -231,6 +231,44 @@ func TestTheAuthorsOfTheSourcesAreKnown(t *testing.T) {
 	}
 }
 
+// Each post of an author counts once, however often it is bookmarked,
+// and so does the one an author was looked up for by a build that did
+// not keep its posts. An account the app reads is none of them.
+func TestThePostsBookmarkedOfAnAuthorAreCounted(t *testing.T) {
+	t.Parallel()
+	s := serveShelf(t)
+	s.authors = map[string]string{"71": "example_fi", "72": "ethswarm"}
+	b := &budget{room: store.Micros}
+	cursor := `{"user":"42","known":["1"],"authors":{"72":{"handle":"ethswarm"}}}`
+	s.posts = []shelved{{id: 1, at: night, by: "72"}}
+	for _, step := range []struct {
+		what string
+		do   func()
+		want map[string]int
+	}{
+		{"a post of an author X was asked for", func() { s.posts = slices.Insert(s.posts, 0, shelved{id: 2, at: night, by: "71"}) },
+			map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 1}},
+		{"a second post of the author of before", func() { s.posts = slices.Insert(s.posts, 0, shelved{id: 3, at: night, by: "72"}) },
+			map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 2}},
+		{"a post of an account the app reads", func() { s.posts = slices.Insert(s.posts, 0, shelved{id: 4, at: night, by: "70"}) },
+			map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 2}},
+		{"another account signed in, with one of the posts", func() {
+			cursor = strings.Replace(cursor, `"user":"42"`, `"user":"43"`, 1)
+			s.posts = []shelved{{id: 2, at: night, by: "71"}}
+		}, map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 2}},
+	} {
+		step.do()
+		res, err := s.read(t, cursor, b)
+		if err != nil || len(res.Items) != 1 {
+			t.Fatalf("%s: read %+v, %v, want the one post", step.what, res.Items, err)
+		}
+		cursor = res.Cursor
+		if got := Picks(store.Source{Cursor: cursor}); !maps.Equal(got, step.want) {
+			t.Errorf("%s: the picks are %v, want %v", step.what, got, step.want)
+		}
+	}
+}
+
 // With nothing new a read asks for one post. A new bookmark is given
 // once, however old its post is, one more asked for only while all so far
 // are new, up to four and never a fifth. A bookmark removed brings none

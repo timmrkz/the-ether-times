@@ -474,6 +474,44 @@ func TestAMissedStoryCountsDouble(t *testing.T) {
 	}
 }
 
+// An account on X is suggested once the user bookmarked two of its
+// posts, in no brief yet or in one, as he asked on 22 December 2026. One
+// post is not enough, not even in a story of a brief that went out, with
+// a link to its own picture. An account he removed is not suggested
+// again, and nothing is while he paused his bookmarks.
+func TestAnAccountIsSuggestedOnceTwoOfItsPostsAreBookmarked(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Items: []store.Item{{ID: "1", Source: 1, URL: "https://x.com/Once/status/1", At: day, Links: []string{"https://x.com/Once/status/1/photo/1", "https://github.com/linked/repo"}}},
+		// A story pulled in from Left out, whose links count double.
+		Stories: []store.Story{{ID: "s", Items: []string{"1"}}},
+		Order:   []string{"s"},
+		Step:    store.StepSent,
+		Link:    "https://kit.example/brief/1",
+	}
+	marks := store.Source{ID: 1, Kind: store.KindBookmarks, Address: "https://x.com/i/bookmarks", State: store.Active, Cursor: `{"user":"42","authors":{
+		"7":{"handle":"Once"},"8":{"handle":"Twice"},"9":{"handle":"Gone"}},"posts":{"7":["1"],"8":["2","3"],"9":["4","5"]}}`}
+	have := []store.Source{marks, {ID: 2, Kind: store.KindX, Address: "https://x.com/gone", State: store.Removed}}
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, nil, now)
+	got := map[string]store.Source{}
+	for _, c := range found.Sources {
+		got[string(c.Source.Kind)+" "+c.Source.Address] = c.Source
+	}
+	twice, ok := got["x https://x.com/Twice"]
+	if _, linked := got["github https://github.com/linked/repo"]; !ok || !linked || len(got) != 2 {
+		t.Fatalf("found %v, want the account bookmarked twice and the repository linked", keys(got))
+	}
+	if twice.Why != "You bookmarked 2 of its posts" || twice.By != ByPicks {
+		t.Errorf("the account is suggested by %q, %q", twice.By, twice.Why)
+	}
+	have[0].State = store.Paused
+	for _, c := range Candidates(collect.Readers(nil), have, nil, nil, now).Sources {
+		t.Errorf("with the bookmarks paused, %s is suggested", c.Source.Address)
+	}
+}
+
 func keys(m map[string]store.Source) []string {
 	var out []string
 	for k := range m {

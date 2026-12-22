@@ -127,7 +127,8 @@ type Kind struct {
 	// Suggest is how much a source of this kind must be pointed at
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,
-	// and a post of its own in a story in a brief all of it. 0 for a kind
+	// and a post of its own in a story in a brief all of it. A post of it
+	// Tim picked himself counts apart, 1, see Picks. 0 for a kind
 	// the app never suggests: a search, and Farcaster. A cast's link on
 	// Neynar's explorer names no account, so only a link to an account or
 	// a channel could point at one. A kind that costs money is suggested
@@ -155,6 +156,12 @@ type Kind struct {
 	// bookmarked, so neither the cut-off nor the day's share of the
 	// month holds one back. Its reader keeps a limit of its own.
 	Picked bool
+	// Picks is the sources the items Tim picked are from, by their
+	// links, and how many of each he picked, as the cursor of a source
+	// of this kind keeps them: the authors of the posts he bookmarked.
+	// One he picked as many of as its kind's Suggest is suggested, see
+	// internal/discover. Nil for every other kind.
+	Picks func(s store.Source) map[string]int
 	// Walks says a source of this kind is a site the reader walks, a few
 	// of its places at a time, by a map of them it keeps between
 	// collections, see store.Map and internal/sources/data.

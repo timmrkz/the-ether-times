@@ -39,7 +39,7 @@ func Readers(client *http.Client) Kinds {
 			Suggest: 1, Candidate: github.Candidate},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Fewest: x.MinPosts, Recognise: x.Recognise, Older: x.Older, Page: x.Page, Account: x.Account,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post, Starting: picked(store.KindX)},
-		store.KindBookmarks: {Name: "Bookmarks", Reader: x.Bookmarks{Client: client}, Paid: store.PaidX, Picked: true, Quiet: true, Recognise: x.RecogniseBookmarks,
+		store.KindBookmarks: {Name: "Bookmarks", Reader: x.Bookmarks{Client: client}, Paid: store.PaidX, Picked: true, Picks: x.Picks, Quiet: true, Recognise: x.RecogniseBookmarks,
 			Title: func(string) string { return "Your bookmarks on X" }, Page: func(string) string { return x.BookmarksPage },
 			Starting: []store.Source{{Kind: store.KindBookmarks, Address: x.BookmarksPage}}},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
