@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,9 @@ type network struct {
 	finds     int
 	shortOnly bool
 	tooLong   int
+	// buried is a look up that finds nothing: newer posts came over the
+	// one looked for.
+	buried bool
 	// banned is a word a post may not hold.
 	banned string
 }
@@ -66,7 +70,7 @@ func (n *network) Post(_ context.Context, text, replyTo string) (string, error) 
 	defer n.mu.Unlock()
 	if n.fail[text] {
 		delete(n.fail, text)
-		return "", errors.New("X could not be reached")
+		return "", NotOut(errors.New("X could not be reached"))
 	}
 	if n.shortOnly && len(text) > 280 {
 		n.tooLong++
@@ -86,16 +90,19 @@ func (n *network) Post(_ context.Context, text, replyTo string) (string, error) 
 	return id, nil
 }
 
-func (n *network) Find(_ context.Context, text, replyTo string) (string, error) {
+func (n *network) Find(_ context.Context, text, replyTo string) (string, bool, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.finds++
+	if n.buried {
+		return "", false, nil
+	}
 	for _, p := range n.posts {
 		if p.replyTo == replyTo && (replyTo != "" || p.text == text) {
-			return p.id, nil
+			return p.id, true, nil
 		}
 	}
-	return "", nil
+	return "", true, nil
 }
 
 // month is a budget with room for room, counting what was spent.
@@ -271,6 +278,243 @@ func TestAPostAddedByHandIsNotPostedAgain(t *testing.T) {
 	b, err := p.Share(context.Background(), id)
 	if err != nil || !b.Threads[0].Posted() || b.Threads[0].Posts[3].ID != "99" || len(n.said()) != 4 {
 		t.Errorf("Post the rest gave %v, X holds %+v, the thread keeps %+v", err, n.said(), b.Threads[0])
+	}
+}
+
+// The post a thread stopped at goes out in the words the user gave it,
+// as a reply to the one before, once, and the posts out before it and
+// those after stay. A post whose answer was lost is looked for in the
+// words it was asked for with, so rewording never posts it twice, and
+// words the network would refuse are refused before a call that costs
+// money. Issue 419.
+func TestAPostAThreadStoppedAtIsReworded(t *testing.T) {
+	t.Parallel()
+	n, m := &network{lose: map[string]bool{}, fail: map[string]bool{}}, &month{room: 1_000_000}
+	p, _, id := threeStories(t, n, m)
+	posts := send(t, p, id).Threads[0].Posts
+	reword := func(text string) store.Thread {
+		t.Helper()
+		if err := p.Reword(id, store.PaidX, text); err != nil {
+			t.Fatal(err)
+		}
+		b, err := p.Store.Brief(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Threads[0]
+	}
+	if err := p.Reword(id, store.PaidX, "Not yet"); err == nil {
+		t.Error("a post of a thread that never stopped was reworded")
+	}
+	n.fail[posts[2].Text] = true
+	if _, err := p.Share(context.Background(), id); err == nil {
+		t.Fatal("the third post was not refused")
+	}
+
+	// Words the network would refuse are kept, and say why.
+	n.banned = "$ARB"
+	if th := reword("Fees in $ARB"); th.Posts[2].Text != "Fees in $ARB" || th.Failed != errBanned.Error() || th.Stopped() != 2 {
+		t.Errorf("words not taken left the thread %+v", th)
+	}
+	spent := m.spent
+	if _, err := p.Share(context.Background(), id); !errors.Is(err, errBanned) || len(n.said()) != 2 || m.spent != spent+60_000 {
+		t.Errorf("words not taken gave %v, X holds %d posts, spent %d more than the look up", err, len(n.said()), m.spent-spent-60_000)
+	}
+	if th := reword(strings.Repeat("a", 2001)); !strings.Contains(th.Failed, "longer than X takes") {
+		t.Errorf("a post too long says %q", th.Failed)
+	}
+	// Emptied, the brief's own words are back.
+	if th := reword(" \n"); th.Posts[2].Text != posts[2].Text || th.Failed != "" || th.Stopped() != 2 {
+		t.Errorf("emptied, the thread keeps %+v", th)
+	}
+	th := reword("  Fees, in my words ")
+	if th.Posts[2].Text != "Fees, in my words" || th.Posts[1] != (store.ThreadPost{Text: posts[1].Text, Asked: true, ID: "101"}) || th.Posts[3] != posts[3] {
+		t.Errorf("reworded, the thread keeps %+v", th.Posts)
+	}
+	b, err := p.Share(context.Background(), id)
+	said := n.said()
+	if err != nil || !b.Threads[0].Posted() || len(said) != 4 || said[2].text != "Fees, in my words" || said[2].replyTo != said[1].id || said[3].text != posts[3].Text {
+		t.Fatalf("gave %v, X holds %+v", err, said)
+	}
+	if err := p.Reword(id, store.PaidX, "Too late"); err == nil {
+		t.Error("a post that is out was reworded")
+	}
+
+	// The first post, which only its words find again: out, with its
+	// answer lost, it stays as it went, and nothing goes twice.
+	n2 := &network{lose: map[string]bool{}}
+	p2, _, id2 := threeStories(t, n2, &month{room: 1_000_000})
+	first := send(t, p2, id2).Threads[0].Posts[0].Text
+	n2.lose[first] = true
+	if _, err := p2.Share(context.Background(), id2); err == nil {
+		t.Fatal("the first post's answer was not lost")
+	}
+	for _, words := range []string{"One", "Two"} {
+		if err := p2.Reword(id2, store.PaidX, words); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err = p2.Share(context.Background(), id2)
+	if err != nil || len(n2.said()) != 4 || b.Threads[0].Posts[0] != (store.ThreadPost{Text: first, Asked: true, ID: "100"}) {
+		t.Errorf("a lost post reworded gave %v, the thread keeps %+v, X holds %+v", err, b.Threads[0].Posts[0], n2.said())
+	}
+}
+
+// A post whose answer was lost, and that is not among the account's
+// latest posts, may still be out: it goes out in no other words, and in
+// its own ones the network refuses it as said already. So nothing goes
+// out twice, and once the post is found the thread goes on after it.
+func TestAPostThatMayBeOutGoesOutInNoOtherWords(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	n := &network{lose: map[string]bool{}, fail: map[string]bool{}, buried: true}
+	p, _, id := threeStories(t, n, &month{room: 2_000_000})
+	first := send(t, p, id).Threads[0].Posts[0].Text
+	reword := func(text string) {
+		t.Helper()
+		if err := p.Reword(id, store.PaidX, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n.lose[first] = true
+	if _, err := p.Share(ctx, id); err == nil {
+		t.Fatal("the first post's answer was not lost")
+	}
+	stops := func(when, says string) {
+		t.Helper()
+		if _, err := p.Share(ctx, id); err == nil || !strings.Contains(err.Error(), says) || len(n.said()) != 1 {
+			t.Errorf("%s gave %v, X holds %+v", when, err, n.said())
+		}
+	}
+	reword("Mine")
+	stops("reworded", "may be out in the words before")
+	// A no to the same words, for another reason, says nothing of the
+	// post asked for first.
+	reword("")
+	n.fail[first] = true
+	stops("refused as it was asked for again", "could not be reached")
+	reword("Mine")
+	stops("reworded again", "may be out in the words before")
+	reword("")
+	stops("in its own words", "refused a post as said already")
+	n.buried = false
+	reword("Mine")
+	if b, err := p.Share(ctx, id); err != nil || len(n.said()) != 4 || b.Threads[0].Posts[0] != (store.ThreadPost{Text: first, Asked: true, ID: "100"}) {
+		t.Errorf("found, it gave %v, the thread keeps %+v, X holds %+v", err, b.Threads[0].Posts, n.said())
+	}
+}
+
+// A post is looked for in the words it was last asked for with, however
+// often it was reworded: refused in the brief's words, lost in the next
+// and reworded again, it stays as it went out.
+func TestAPostIsLookedForInTheWordsItWasLastAskedForWith(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	n := &network{lose: map[string]bool{"One": true}, fail: map[string]bool{}}
+	p, _, id := threeStories(t, n, &month{room: 2_000_000})
+	n.fail[send(t, p, id).Threads[0].Posts[0].Text] = true
+	for _, words := range []string{"One", "Two"} {
+		if _, err := p.Share(ctx, id); err == nil {
+			t.Fatalf("the thread did not stop before %q", words)
+		}
+		if err := p.Reword(id, store.PaidX, words); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, err := p.Share(ctx, id); err != nil || len(n.said()) != 4 || n.said()[0].text != "One" || b.Threads[0].Posts[0].Text != "One" {
+		t.Errorf("gave %v, X holds %+v", err, n.said())
+	}
+}
+
+// The app never cuts the user's own words: longer than the account may
+// post, the thread stops and says so, and the brief's shorter post never
+// goes out in their place. Emptied before they were asked for, the
+// brief's words are back, the shorter ones with them.
+func TestWordsOfTheUsersOwnAreNeverCut(t *testing.T) {
+	t.Parallel()
+	for _, last := range []string{"Shorter", ""} {
+		n := &network{shortOnly: true, fail: map[string]bool{}}
+		p, _, id := threeStories(t, n, &month{room: 2_000_000})
+		longBlurbs(t, p, id)
+		posts := send(t, p, id).Threads[0].Posts
+		at := slices.IndexFunc(posts, func(post store.ThreadPost) bool { return post.Short != "" })
+		share := func() error {
+			_, err := p.Share(context.Background(), id)
+			return err
+		}
+		reword := func(text string) {
+			t.Helper()
+			if err := p.Reword(id, store.PaidX, text); err != nil {
+				t.Fatal(err)
+			}
+		}
+		n.fail[posts[at].Text] = true
+		if share() == nil {
+			t.Fatal("the long post was not refused")
+		}
+		reword(strings.Repeat("b", 300))
+		want := posts[at].Short
+		if last != "" {
+			want = last
+			if err := share(); !errors.Is(err, ErrTooLong) || len(n.said()) != at {
+				t.Errorf("300 letters gave %v, X holds %+v", err, n.said())
+			}
+		}
+		reword(last)
+		if err := share(); err != nil || len(n.said()) != 4 || n.said()[at].text != want {
+			t.Errorf("reworded %q gave %v, X holds %+v, want %q", last, err, n.said(), want)
+		}
+	}
+}
+
+// caster is network under Farcaster's name.
+type caster struct{ *network }
+
+func (caster) Name() string  { return store.NetworkFarcaster }
+func (caster) Title() string { return "Farcaster" }
+
+// With the threads of two networks stopped, words typed for one go to
+// that one alone.
+func TestWordsGoToTheNetworkTheyWereTypedFor(t *testing.T) {
+	t.Parallel()
+	x, casts := &network{fail: map[string]bool{}}, caster{&network{fail: map[string]bool{}}}
+	p, _, id := threeStories(t, x, nil)
+	p.Networks = func() []Network { return []Network{x, casts} }
+	p.Budgets = func(string) Budget { return &month{room: 1_000_000} }
+	threads := send(t, p, id).Threads
+	x.fail[threads[0].Posts[0].Text], casts.fail[threads[1].Posts[0].Text] = true, true
+	if _, err := p.Share(context.Background(), id); err == nil {
+		t.Fatal("no thread stopped")
+	}
+	if err := p.Reword(id, store.NetworkFarcaster, "For Farcaster"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Share(context.Background(), id); err != nil || x.said()[0].text != threads[0].Posts[0].Text || casts.said()[0].text != "For Farcaster" {
+		t.Errorf("gave %v, X holds %+v, Farcaster %+v", err, x.said(), casts.said())
+	}
+}
+
+// Rewording waits for no thread: while one is posting it is refused, and
+// signed out it says where to sign in.
+func TestAPostIsNotRewordedWhileAThreadIsPosting(t *testing.T) {
+	t.Parallel()
+	n := &network{}
+	p, _, id := threeStories(t, n, &month{room: 0})
+	send(t, p, id)
+	if _, err := p.Share(context.Background(), id); err == nil {
+		t.Fatal("a month with no room posted")
+	}
+	p.sharing.Lock()
+	if err := p.Reword(id, store.PaidX, "Mine"); !errors.Is(err, ErrPosting) {
+		t.Errorf("while a thread posts, rewording gave %v", err)
+	}
+	p.sharing.Unlock()
+	if err := p.Reword(id, store.PaidX, "Mine"); err != nil {
+		t.Errorf("a post the budget stopped is not reworded: %v", err)
+	}
+	p.Networks = nil
+	if err := p.Reword(id, store.PaidX, "Mine"); err == nil || !strings.Contains(err.Error(), "not signed in to X") {
+		t.Errorf("signed out, rewording gave %v", err)
 	}
 }
 

@@ -227,7 +227,8 @@ func (r *Review) Today(brief string) (Today, error) {
 // Rejected: the stories Tim moved there, the last first, then the rest
 // by score, from the best to the worst, as Tim asked on 14 December
 // 2026, stories.Better, so the stories the judge proposes head
-// it, then the stories of changes to code alone, which are not judged,
+// it, then those that tell the news of a recent brief again, by score
+// too, see store.Story.Again, then the stories of changes to code alone, which are not judged,
 // the largest first, as Tim chose on 17 December 2026, then a story not
 // about Ethereum, and last a story grouping set aside as not about
 // crypto at all, as he asked on 16 December 2026. It takes no drag.
@@ -260,7 +261,7 @@ func listed(b *store.Brief, g string) []store.Story {
 			return len(moved) + 1
 		}
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), stories.Better(&a, &b))
+			return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil)), stories.Better(&a, &b))
 		})
 		return out
 	}
@@ -685,10 +686,13 @@ type PreviewThread struct {
 	Link    string        `json:"link"`
 }
 
-// PreviewPost is one post of a thread as the preview names it.
+// PreviewPost is one post of a thread as the preview names it. Words
+// are the whole post, given only for the one the thread stopped at,
+// which the user may change, see publish.Reword.
 type PreviewPost struct {
 	Line   string `json:"line"`
 	Posted bool   `json:"posted"`
+	Words  string `json:"words"`
 }
 
 // threadsOf is how the threads of b stand at now, once its email is
@@ -700,9 +704,14 @@ func threadsOf(b *store.Brief, now time.Time) []PreviewThread {
 	}
 	for _, t := range b.Threads {
 		pt := PreviewThread{Network: store.NetworkTitle(t.Network), Failed: t.Failed, Posts: []PreviewPost{}}
-		for _, p := range t.Posts {
+		at := t.Stopped()
+		for j, p := range t.Posts {
 			line, _, _ := strings.Cut(p.Text, "\n")
-			pt.Posts = append(pt.Posts, PreviewPost{Line: line, Posted: p.ID != ""})
+			post := PreviewPost{Line: line, Posted: p.ID != ""}
+			if j == at {
+				post.Words = p.Text
+			}
+			pt.Posts = append(pt.Posts, post)
 		}
 		threads = append(threads, pt)
 	}

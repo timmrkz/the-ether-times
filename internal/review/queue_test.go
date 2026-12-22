@@ -412,7 +412,8 @@ func TestTheBestNewsIsTakenIntoTheBriefUpToTheLeast(t *testing.T) {
 
 // Only news the judge proposed and nobody touched is taken in: never a
 // story worth a line alone, one not judged yet, one about another chain,
-// one set aside, one of changes to code, one Tim rejected, a data story
+// one set aside, news of a recent brief told again, one of changes to
+// code, one Tim rejected, a data story
 // whether queued or not, or one that can wait, queued or past the five
 // Queued keeps.
 func TestOnlyProposedNewsNobodyTouchedIsTakenIn(t *testing.T) {
@@ -422,7 +423,7 @@ func TestOnlyProposedNewsNobodyTouchedIsTakenIn(t *testing.T) {
 	for i := range 6 {
 		ss = append(ss, store.Story{ID: fmt.Sprintf("w%d", i), Score: 5, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}})
 	}
-	ss = append(ss, store.Story{ID: "news", Score: 4})
+	ss = append(ss, store.Story{ID: "again", Score: 5, Again: &store.Again{Brief: "2026-12-09", Story: "gala"}}, store.Story{ID: "news", Score: 4})
 	r, brief := numbersOf(t, []float64{2.5, 1.8}, ss...)
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		b.Items[6].Code = true

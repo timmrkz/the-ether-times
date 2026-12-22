@@ -1,5 +1,9 @@
 # The embedding model's points kept with their brief
 
+Replaced in part by
+[news of a recent brief that comes back](2026-12-22-news-of-a-recent-brief-comes-back.md):
+the next brief takes the points over rather than removing them.
+
 16 December 2026, for the user's ask to keep the points on disk.
 
 ## The problem

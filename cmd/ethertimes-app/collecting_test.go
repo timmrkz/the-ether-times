@@ -289,20 +289,25 @@ func TestTheLogSaysHowEachSourceWent(t *testing.T) {
 	}
 }
 
-// Each story a run joined to another is a line of the log, with the
+// Each story a run joined to another, or found to tell the news of a
+// recent brief again, is a line of the log, with the
 // brief and both stories, and nothing of their words, so a wrong join
 // can be traced in a report. The log is the app's one log, so this test
 // runs alone.
 func TestTheLogSaysWhichStoriesWereJoined(t *testing.T) {
 	_, read := testLog(t)
-	logJoins(stories.Result{Brief: "2026-12-13", Joins: []stories.Joined{{Story: "b2", Into: "a1"}}})
+	logJoins(stories.Result{Brief: "2026-12-13", Joins: []stories.Joined{{Story: "b2", Into: "a1"}},
+		Again: []stories.Retold{{Story: "c3", Again: istore.Again{Brief: "2026-12-12", Story: "z9"}}}})
 	var got []string
 	for _, l := range read() {
 		if l["msg"] == "a story was joined to another that tells the same news" {
 			got = append(got, fmt.Sprint(l["brief"], " ", l["story"], " ", l["into"]))
 		}
+		if l["msg"] == "a story tells the news of a recent brief again" {
+			got = append(got, fmt.Sprint(l["brief"], " ", l["story"], " ", l["told_in"], " ", l["told_as"]))
+		}
 	}
-	if want := []string{"2026-12-13 b2 a1"}; !slices.Equal(got, want) {
+	if want := []string{"2026-12-13 b2 a1", "2026-12-13 c3 2026-12-12 z9"}; !slices.Equal(got, want) {
 		t.Errorf("the log says %q, want %q", got, want)
 	}
 }

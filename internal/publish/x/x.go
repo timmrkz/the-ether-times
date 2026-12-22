@@ -95,10 +95,11 @@ func (x *X) Post(ctx context.Context, text, replyTo string) (string, error) {
 // its words, looked for among the posts made since replyTo: X writes a
 // word it takes for a link as a link of its own in a post's text, and a
 // thread answers each post once. A first post, replyTo empty, is looked
-// for by its words among the account's latest, those links aside.
-func (x *X) Find(ctx context.Context, text, replyTo string) (string, error) {
+// for by its words among the account's latest, those links aside. all says
+// X named no older post it left out, so one not found is not there.
+func (x *X) Find(ctx context.Context, text, replyTo string) (id string, all bool, err error) {
 	if replyTo != "" && !isID(replyTo) {
-		return "", fmt.Errorf("%q is no post of X's", replyTo)
+		return "", false, fmt.Errorf("%q is no post of X's", replyTo)
 	}
 	var me struct {
 		Data *struct {
@@ -106,10 +107,10 @@ func (x *X) Find(ctx context.Context, text, replyTo string) (string, error) {
 		} `json:"data"`
 	}
 	if err := x.call(ctx, http.MethodGet, "/2/users/me", nil, nil, &me); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if me.Data == nil || !isID(me.Data.ID) {
-		return "", errors.New("X did not say which account the keys are for")
+		return "", false, errors.New("X did not say which account the keys are for")
 	}
 	q := url.Values{"max_results": {strconv.Itoa(looked)}, "tweet.fields": {"referenced_tweets"}}
 	if replyTo != "" {
@@ -117,19 +118,22 @@ func (x *X) Find(ctx context.Context, text, replyTo string) (string, error) {
 	}
 	var page struct {
 		Data []post `json:"data"`
+		Meta *struct {
+			Next string `json:"next_token"`
+		} `json:"meta"`
 	}
 	if err := x.call(ctx, http.MethodGet, "/2/users/"+me.Data.ID+"/tweets", q, nil, &page); err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, p := range page.Data {
 		if !isID(p.ID) {
 			continue
 		}
 		if replyTo != "" && p.repliesTo(replyTo) || replyTo == "" && p.repliesTo("") && same(p.Text, text) {
-			return p.ID, nil
+			return p.ID, true, nil
 		}
 	}
-	return "", nil
+	return "", page.Meta != nil && page.Meta.Next == "", nil
 }
 
 // reference is a post another post names, the one it answers among them.
@@ -176,7 +180,7 @@ func isID(id string) bool { return digits.MatchString(id) }
 func (x *X) call(ctx context.Context, method, path string, query url.Values, send any, into any) error {
 	token, err := x.Token(ctx)
 	if err != nil {
-		return err
+		return publish.NotOut(err)
 	}
 	var payload io.Reader
 	if send != nil {
@@ -216,7 +220,7 @@ func (x *X) do(req *http.Request, into any) error {
 	if err != nil {
 		return err
 	}
-	return parse(status, raw, into)
+	return publish.Answered(status, parse(status, raw, into))
 }
 
 // parse reads an answer of X's with status into into, or says what went

@@ -657,7 +657,8 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 
 // Rejected is in score order, from the best to the worst, as Tim asked
 // on 14 December 2026: the judge's score, then the story of more items,
-// then the stories of changes to code alone, unjudged, as he chose on
+// then the news of a recent brief told again, whatever its score, then
+// the stories of changes to code alone, unjudged, as he chose on
 // 17 December, then a story not about Ethereum, and last a story set
 // aside as not about crypto at all, as he asked on 16 December. A story
 // Tim rejects goes on top, whatever its score, as he asked on 17
@@ -671,11 +672,12 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 		store.Story{ID: "chain", Score: 5, Elsewhere: true},
 		store.Story{ID: "pr"},
 		store.Story{ID: "prs"},
+		store.Story{ID: "gala", Score: 5, Again: &store.Again{Brief: "2026-12-09", Story: "bridge"}},
 		store.Story{ID: "close", Score: 3},
 		store.Story{ID: "new"},
 		store.Story{ID: "high", Score: 4},
 		store.Story{ID: "closer", Score: 3})
-	scores := map[string]int{"a": 1, "low": 2, "chain": 5, "close": 3, "new": 0, "high": 4, "closer": 3}
+	scores := map[string]int{"a": 1, "low": 2, "chain": 5, "close": 3, "new": 0, "high": 4, "closer": 3, "gala": 5}
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		for i := range b.Items {
 			if b.Items[i].Title == "pr" || b.Items[i].Title == "prs" {
@@ -699,13 +701,13 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "prs", "pr", "chain", "aside"}) {
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "gala", "prs", "pr", "chain", "aside"}) {
 		t.Fatalf("Rejected lists %v, want the best first and the worst last", got)
 	}
 	if err := r.Reject(brief, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "prs", "pr", "chain", "aside"}) {
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "gala", "prs", "pr", "chain", "aside"}) {
 		t.Fatalf("after a is rejected Rejected lists %v, want it on top", got)
 	}
 	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
@@ -1876,10 +1878,12 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}, {ID: "w", URL: "https://a.example/w", Title: "Airflow fixes a flaw", At: now},
-			{ID: "m", URL: "https://github.com/o/r/pull/1", Title: "o/r: lower the gas target", At: now, Kind: "merged", Code: true}}
+			{ID: "m", URL: "https://github.com/o/r/pull/1", Title: "o/r: lower the gas target", At: now, Kind: "merged", Code: true},
+			{ID: "g", URL: "https://a.example/g", Title: "Gala bridge drained", At: now}}
 		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true},
 			{ID: "w", Items: []string{"w"}, Headline: "Airflow fixes a flaw", Aside: true},
-			{ID: "m", Items: []string{"m"}, Headline: "o/r: lower the gas target"}}
+			{ID: "m", Items: []string{"m"}, Headline: "o/r: lower the gas target"},
+			{ID: "g", Items: []string{"g"}, Headline: "Gala bridge drained", Judged: "j", Score: 5, Again: &store.Again{Brief: "2026-12-09", Story: "gala"}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1904,12 +1908,19 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if err := r.Accept(b.ID, "m"); err != nil {
 		t.Fatal(err)
 	}
-	// The log keeps what the judge said, what grouping set aside and
-	// what it kept apart as code, so how often each was wrong can be
+	if err := r.Accept(b.ID, "g"); err != nil {
+		t.Fatal(err)
+	}
+	// The log keeps what the judge said, what grouping set aside, what
+	// it kept apart as code and what it found told before, so how often each was wrong can be
 	// counted later.
 	lines, err := st.Decisions().All()
-	if err != nil || len(lines) != 3 {
+	if err != nil || len(lines) != 4 {
 		t.Fatalf("log %v, err %v", lines, err)
+	}
+	var again proposed
+	if err := json.Unmarshal(lines[3].Proposed, &again); err != nil || !again.Again {
+		t.Errorf("the accept of news told before proposed %s, want again", lines[3].Proposed)
 	}
 	var code proposed
 	if err := json.Unmarshal(lines[2].Proposed, &code); err != nil || !code.Code || code.Aside || code.Elsewhere {

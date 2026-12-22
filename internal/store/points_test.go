@@ -19,8 +19,9 @@ func pointsOf(texts ...string) Points {
 }
 
 // The points written for the open brief are read back as they were,
-// after the app opens again, and the next brief takes them away as it
-// starts, since the brief that went out is never grouped again.
+// after the app opens again, and the next brief takes them over as it
+// starts, since the brief that went out is never grouped again and the
+// next is held against its news.
 func TestPointsStayWithTheOpenBriefUntilItGoesOut(t *testing.T) {
 	t.Parallel()
 	s, files, c := open(t)
@@ -60,6 +61,9 @@ func TestPointsStayWithTheOpenBriefUntilItGoesOut(t *testing.T) {
 	}
 	if ok, _ := afero.Exists(files, "/app/briefs/"+b.ID+"/"+PointsFile); ok {
 		t.Errorf("the points of %s are still there once %s started", b.ID, next.ID)
+	}
+	if got, err := again.Points(next.ID); err != nil || got.Model != want.Model || len(got.Of) != len(want.Of) {
+		t.Errorf("the next brief starts with the points %+v, %v, want those of the one before", got, err)
 	}
 }
 

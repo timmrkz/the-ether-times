@@ -114,8 +114,10 @@ type meanings struct {
 // of b's texts again, and none of the texts b no longer has: each item's
 // point for grouping, and for an item that names nothing of crypto its
 // point for what it is about, with the examples it is held against, see
-// aside.go.
-func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embed, embedder string) (meanings, error) {
+// aside.go. before is the stories of recent briefs b's are held against,
+// whose items need a point too, see retold. A brief starts with the
+// points of the one before it, so those are asked once, in their own.
+func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, before []earlier, embed Embed, embedder string) (meanings, error) {
 	// Each text asked is told where its point goes, the item's ID in
 	// into, or nil for an example.
 	type place struct {
@@ -145,6 +147,13 @@ func meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embe
 	if unworded {
 		for _, text := range topicExamples.texts() {
 			add(nil, "", text)
+		}
+	}
+	for _, t := range before {
+		for _, it := range t.items {
+			if event, _ := asksOf(it); event != "" {
+				add(m.event, it.ID, event)
+			}
 		}
 	}
 	kept, err := st.Points(b.ID)

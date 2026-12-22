@@ -145,12 +145,12 @@ func TestPointsOfTextsGoneAreNotKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := meaningsOf(context.Background(), st, &brief, m.embed, "qwen3"); err != nil {
+	if _, err := meaningsOf(context.Background(), st, &brief, nil, m.embed, "qwen3"); err != nil {
 		t.Fatal(err)
 	}
 	b.Title = "Lido changes how it pays node operators, and when"
 	brief.Items = []store.Item{a, b}
-	if _, err := meaningsOf(context.Background(), st, &brief, m.embed, "qwen3"); err != nil {
+	if _, err := meaningsOf(context.Background(), st, &brief, nil, m.embed, "qwen3"); err != nil {
 		t.Fatal(err)
 	}
 	kept, err := st.Points(id)

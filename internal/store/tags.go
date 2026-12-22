@@ -140,14 +140,16 @@ func ParseProfile(link string) (network, handle string, err error) {
 // Tags is every tag, as Data keeps them.
 type Tags []*Tag
 
-// Of is the tag whose X or Farcaster handle is handle, in any case.
-func (ts Tags) Of(handle string) (*Tag, bool) {
+// Of is the tag of the account handle on network, PaidX or
+// NetworkFarcaster, in any case. The same handle on the other network
+// may be somebody else's, so it is no match.
+func (ts Tags) Of(network, handle string) (*Tag, bool) {
 	k := Key(handle)
 	if k == "" {
 		return nil, false
 	}
 	for _, t := range ts {
-		if Key(t.X) == k || Key(t.Farcaster) == k {
+		if Key(t.On(network)) == k {
 			return t, true
 		}
 	}
@@ -183,13 +185,16 @@ func (ts Tags) Find(text string) []Span {
 	return out
 }
 
-// tagOf is the tag kept whose token handle is, in any case.
+// tagOf is the tag kept whose token handle is, in any case. A token
+// names no network, so no two tags kept have the same one, see
+// Data.tokenTaken.
 func (ts Tags) tagOf(handle string) (*Tag, bool) {
-	t, ok := ts.Of(handle)
-	if !ok || t.Never || !strings.EqualFold(handle, t.Handle()) {
-		return nil, false
+	for _, t := range ts {
+		if !t.Never && strings.EqualFold(handle, t.Handle()) {
+			return t, true
+		}
 	}
-	return t, true
+	return nil, false
 }
 
 // tokens is where every @ and handle in text stands, where a word
@@ -353,9 +358,14 @@ func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, e
 	if err != nil {
 		return Tag{}, err
 	}
-	if t, ok := d.Tags.Of(handle); ok {
+	if t, ok := d.Tags.Of(network, handle); ok {
 		if !t.Never && !never {
 			return Tag{}, ErrTagExists
+		}
+		if !never {
+			if err := d.tokenTaken(*t); err != nil {
+				return Tag{}, err
+			}
 		}
 		t.Never = never
 		return *t, nil
@@ -363,14 +373,37 @@ func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, e
 	if name = AccountName(name); name == "" || strings.ContainsRune(name, '@') {
 		name = handle
 	}
-	t := &Tag{ID: d.NewID(), Name: name, Never: never, Added: now}
+	t := &Tag{Name: name, Never: never, Added: now}
 	if network == PaidX {
 		t.X = handle
 	} else {
 		t.Farcaster = handle
 	}
+	if !never {
+		if err := d.tokenTaken(*t); err != nil {
+			return Tag{}, err
+		}
+	}
+	t.ID = d.NewID()
 	d.Tags = append(d.Tags, t)
 	return *t, nil
+}
+
+// tokenTaken is the error when a tag Tim keeps has the token of t, an
+// account of the same handle on the other network: a draft carries only
+// @ and the handle, so it could name the wrong one of two people. It
+// says who has it, since they are mostly the same person, whose tag then
+// takes the second account.
+func (d *Data) tokenTaken(t Tag) error {
+	other, ok := d.Tags.tagOf(t.Handle())
+	if !ok || other.ID == t.ID {
+		return nil
+	}
+	has, gains := "X", "Farcaster"
+	if other.X == "" {
+		has, gains = gains, has
+	}
+	return fmt.Errorf("@%s is %s on %s already, and a draft can't tell the two apart. If they are the same, add the %s account to the tag of %s", other.Handle(), other.Name, has, gains, other.Name)
 }
 
 // EditTag gives the tag of id the name and the handles Tim typed, and
@@ -397,9 +430,14 @@ func (d *Data) EditTag(id int64, name, x, farcaster string) (before, after Tag, 
 	case farcaster != "" && !fcHandle.MatchString(farcaster):
 		return Tag{}, Tag{}, fmt.Errorf("%q is no name on Farcaster: small letters, digits and -, or a name.eth", farcaster)
 	}
-	for _, h := range []string{x, farcaster} {
-		if other, ok := d.Tags.Of(h); ok && other.ID != id {
-			return Tag{}, Tag{}, fmt.Errorf("@%s is the account of %s already", h, other.Name)
+	for _, a := range [][2]string{{PaidX, x}, {NetworkFarcaster, farcaster}} {
+		if other, ok := d.Tags.Of(a[0], a[1]); ok && other.ID != id {
+			return Tag{}, Tag{}, fmt.Errorf("@%s is the account of %s already", a[1], other.Name)
+		}
+	}
+	if !t.Never {
+		if err := d.tokenTaken(Tag{ID: id, X: x, Farcaster: farcaster}); err != nil {
+			return Tag{}, Tag{}, err
 		}
 	}
 	before = *t
@@ -413,6 +451,11 @@ func (d *Data) NeverTag(id int64, never bool) (Tag, error) {
 	t := d.Tag(id)
 	if t == nil {
 		return Tag{}, fmt.Errorf("there is no tag %d", id)
+	}
+	if !never {
+		if err := d.tokenTaken(*t); err != nil {
+			return Tag{}, err
+		}
 	}
 	before := *t
 	t.Never = never

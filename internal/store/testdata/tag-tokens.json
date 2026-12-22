@@ -6,7 +6,11 @@
     { "name": "Dan Romero", "x": "", "farcaster": "dwr" },
     { "name": "Uniswap", "x": "Uniswap", "farcaster": "", "never": true },
     { "name": "Uniswap Labs", "x": "Uniswap_Labs", "farcaster": "" },
-    { "name": "Base", "x": "base", "farcaster": "base-chain" }
+    { "name": "Base", "x": "base", "farcaster": "base-chain" },
+    { "name": "Lens", "x": "LensProtocol", "farcaster": "lens" },
+    { "name": "Lens the photographer", "x": "lens", "farcaster": "" },
+    { "name": "Zora on Farcaster", "x": "", "farcaster": "zora", "never": true },
+    { "name": "Zora", "x": "zora", "farcaster": "" }
   ],
   "cases": [
     { "text": "@austingriffith shipped it.", "want": ["@austingriffith"] },
@@ -23,6 +27,7 @@
     { "text": "@@dwr and @-dwr", "want": [] },
     { "text": "„@dwr“ – @base", "want": ["@dwr", "@base"] },
     { "text": "@base-chain is not Base's handle", "want": [] },
+    { "text": "@lens is the X account, @zora the tag kept", "want": ["@lens", "@zora"] },
     { "text": "Line one\n@dwr on line two", "want": ["@dwr"] },
     { "text": "🙂@dwr and 🙂 @austingriffith", "want": ["@dwr", "@austingriffith"] }
   ],

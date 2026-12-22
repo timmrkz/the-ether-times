@@ -18,6 +18,7 @@ import (
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/keys"
+	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/x"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -325,7 +326,8 @@ func (p *xPosts) server(t *testing.T) *httptest.Server {
 				Refs []ref  `json:"referenced_tweets,omitempty"`
 			}
 			var page struct {
-				Data []post `json:"data"`
+				Data []post   `json:"data"`
+				Meta struct{} `json:"meta"`
 			}
 			for i, said := range slices.Backward(p.said()) {
 				to, text, _ := strings.Cut(said, ">")
@@ -541,6 +543,50 @@ func TestPostAgainPostsWhatIsLeftOfAThreadThatStopped(t *testing.T) {
 	}
 	if _, err := s.PostAgain(); err == nil {
 		t.Error("Post the rest on a thread posted whole went through")
+	}
+}
+
+// The post X refused is given whole in the preview, the one post of the
+// thread that is, and the words the user gives it are what Post the rest
+// posts, issue 419. While the thread posts its words stay.
+func TestThePostXRefusedIsRewordedAndPosted(t *testing.T) {
+	s, _, posts := connectedToX(t)
+	posts.stopAt = 1
+	if _, err := s.Publish("", seen(t, s)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.store.data.Brief(p.Brief)
+	for i, post := range p.Threads[0].Posts {
+		want := ""
+		if i == 1 {
+			want = b.Threads[0].Posts[1].Text
+		}
+		if post.Words != want {
+			t.Errorf("post %d gives the words %q, want %q", i, post.Words, want)
+		}
+	}
+	if _, err := s.RewordPost(p.Brief, "Farcaster", "Mine"); err == nil {
+		t.Error("a thread the brief has not was reworded")
+	}
+	p, err = s.RewordPost(p.Brief, "X", "My headline\n\nMy words.")
+	if err != nil || p.Threads[0].Posts[1].Line != "My headline" || p.Threads[0].Posts[1].Words != "My headline\n\nMy words." || p.Threads[0].Failed != "" {
+		t.Fatalf("reworded, the preview says %+v, %v", p.Threads, err)
+	}
+	var later []func()
+	s.xSign.background = func(fn func()) { later = append(later, fn) }
+	if _, err := s.PostAgain(); err != nil || len(later) != 1 {
+		t.Fatal(err)
+	}
+	if _, err := s.RewordPost(p.Brief, "X", "Too late"); !errors.Is(err, publish.ErrPosting) {
+		t.Errorf("while the thread posts, rewording gave %v", err)
+	}
+	later[0]()
+	if said := posts.said(); len(said) != len(p.Threads[0].Posts) || said[1] != "101>My headline\n\nMy words." {
+		t.Errorf("X took %q", said)
 	}
 }
 
