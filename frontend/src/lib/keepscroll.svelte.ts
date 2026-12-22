@@ -10,21 +10,42 @@ import { untrack } from "svelte";
 // which list it shows: another tab or another brief keeps the place the
 // person gave it. Called as the component is made.
 export function keepScroll(search: () => string, list: () => HTMLElement | null | undefined, of: () => string) {
-  let narrowed = untrack(() => !!search());
-  let kept: { of: string; top: number } | null = null;
+  const place = new Place(untrack(search));
   // Read before the rows change, and put back after.
   $effect.pre(() => {
-    const now = !!search();
-    if (now && !narrowed) untrack(() => (kept = { of: of(), top: list()?.scrollTop ?? 0 }));
-    narrowed = now;
+    const typed = search();
+    untrack(() => place.before(typed, of(), () => list()?.scrollTop ?? 0));
   });
   $effect(() => {
-    if (search() || !kept) return;
-    const { top, of: was } = kept;
-    kept = null;
+    const typed = search();
     untrack(() => {
+      const top = place.after(typed, of());
       const el = list();
-      if (el && of() === was) el.scrollTop = top;
+      if (top !== null && el) el.scrollTop = top;
     });
   });
+}
+
+// Where a list stood before a search narrowed it, told of each search
+// before the rows change and after.
+export class Place {
+  #searched: boolean;
+  #kept: { of: string; top: number } | null = null;
+
+  constructor(typed: string) {
+    this.#searched = !!typed;
+  }
+
+  before(typed: string, of: string, top: () => number) {
+    if (typed && !this.#searched) this.#kept = { of, top: top() };
+    this.#searched = !!typed;
+  }
+
+  // Where the list goes back to, or null to stay where it is.
+  after(typed: string, of: string): number | null {
+    if (typed || !this.#kept) return null;
+    const { of: was, top } = this.#kept;
+    this.#kept = null;
+    return was === of ? top : null;
+  }
 }
