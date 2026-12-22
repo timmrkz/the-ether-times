@@ -169,7 +169,7 @@ func sameCommit(a, b string) bool {
 // 2026 to have it, and was told Up to date.
 //
 // On its own channel, a build made here is of a commit GitHub may not
-// have built yet, and every build published before it is older. Which
+// have built yet, and a build published before may be older. Which
 // commit came first only git knows, so GitHub's build of another commit
 // is taken only when it is of the channel's newest commit, the one
 // GitHub's git server names, or with no git on this Mac any more GitHub's
