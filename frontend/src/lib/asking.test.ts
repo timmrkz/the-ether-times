@@ -104,6 +104,63 @@ describe("an act", () => {
     expect(it).toEqual({ asks: 2, most: 1, shown: [1, 2] });
   });
 
+  test("being saved is never taken back on screen by what was read before it was", async () => {
+    const { it, list, answer } = screen();
+    list.soon();
+    let saved = () => {};
+    let done = false;
+    void list.act(new Promise<void>((go) => (saved = go))).then(() => (done = true));
+    // Read before the click, and answered while Go still saves it.
+    await answer();
+    list.soon();
+    await vi.advanceTimersByTimeAsync(10 * REST);
+    expect(it).toMatchObject({ asks: 1, shown: [] });
+    saved();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(it.asks).toBe(2);
+    expect(done).toBe(false);
+    await answer();
+    expect(done).toBe(true);
+    expect(it.shown).toEqual([2]);
+  });
+
+  test("waits for another still being saved, which its answer would take back", async () => {
+    const { it, list, answer } = screen();
+    const save: (() => void)[] = [];
+    const ended: string[] = [];
+    for (const name of ["first", "second"]) void list.act(new Promise<void>((go) => save.push(go))).then(() => ended.push(name));
+    save[0]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(it.asks).toBe(0);
+    save[1]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(it.asks).toBe(1);
+    // The other's end asks once more, over the one just begun.
+    await answer();
+    await answer();
+    expect(ended.sort()).toEqual(["first", "second"]);
+    expect(it).toEqual({ asks: 2, most: 1, shown: [2] });
+  });
+
+  test("Go refuses ends refused, once the list was asked for again", async () => {
+    const { it, list, answer } = screen();
+    let why = "";
+    list.act(Promise.reject(new Error("there is no source 1"))).catch((e: Error) => (why = e.message));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(why).toBe("");
+    await answer();
+    expect(why).toBe("there is no source 1");
+    expect(it.shown).toEqual([1]);
+  });
+
+  test("that follows on another's answer has no second ask out", async () => {
+    const { it, list, answer } = screen();
+    void list.now().then(() => list.now());
+    void list.now();
+    for (let n = 0; n < 3; n++) await answer().catch(() => {});
+    expect(it.most).toBe(1);
+  });
+
   test("ends when the ask that answers it fails", async () => {
     const { it, list, fail } = screen();
     const act = list.now();

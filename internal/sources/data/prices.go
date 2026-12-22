@@ -1067,7 +1067,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		if got[i].err != nil || len(s.Values) == 0 {
 			return
 		}
-		told := hoursFrom(m.Series[hoursKey(p)], req.Since)
+		told := hoursFrom(m.Series[hoursKey(p)], req.Since, req.Fresh)
 		k := st.kinds[p.Kind]
 		page := k.page(p.Subject)
 		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}

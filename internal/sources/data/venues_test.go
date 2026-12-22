@@ -191,6 +191,22 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 	if res, _, _ := readGapsAt(t, a, gapsAt.Add(24*time.Hour), m, nil); len(res.Items) != 0 {
 		t.Errorf("a gap from before the collection before is told: %+v", res.Items)
 	}
+	// After days without a Collect, its gaps are told only while they
+	// are news.
+	unkept := *m
+	unkept.Series = nil
+	for fresh, want := range map[time.Time]int{hour: 1, hour.Add(24 * time.Hour): 0} {
+		r := a.reader(1)
+		r.Now = func() time.Time { return gapsAt }
+		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: venues.Address},
+			Since: gapsAt.AddDate(0, 0, -10), Fresh: fresh, Map: &unkept, Briefs: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Items) != want {
+			t.Errorf("news fresh from %s, %d gaps are told: %+v", fresh, len(res.Items), res.Items)
+		}
+	}
 
 	// A second gap no wider than the first in the hours read is no
 	// rarity.

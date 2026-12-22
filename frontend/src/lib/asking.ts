@@ -21,16 +21,19 @@ export function asking<T>(ask: () => Promise<T>, show: (answer: T) => void) {
   let resting: ReturnType<typeof setTimeout> | undefined;
   // News came that no ask has begun since.
   let news = false;
-  // An act came since the ask under way began, so its answer is dropped
-  // for that of the ask that follows: it would take the act back on
-  // screen for a moment.
+  // An act came since the ask under way began, or was being saved as it
+  // did, so its answer is dropped for that of the ask that follows: it
+  // would take the act back on screen for a moment.
   let old = false;
+  // The acts Go is still saving.
+  const saving = new Set<Promise<unknown>>();
   let left = false;
 
   function begin(): Promise<void> {
     clearTimeout(resting);
     resting = undefined;
-    news = old = false;
+    news = false;
+    old = saving.size > 0;
     // An ask that failed leaves what is on screen, and is in the log.
     out = ask()
       .then((answer) => {
@@ -42,28 +45,44 @@ export function asking<T>(ask: () => Promise<T>, show: (answer: T) => void) {
         if (left) return;
         resting = setTimeout(() => {
           resting = undefined;
-          if (news) begin();
+          if (news && !saving.size) begin();
         }, REST);
       });
     return out;
   }
 
+  // now asks after what was just done. It ends once an answer asked for
+  // after it is shown. Any number of them during one ask share the one
+  // that follows.
+  function now(): Promise<void> {
+    if (after) return after;
+    if (!out) return begin();
+    old = true;
+    after = out.then(() => {
+      after = null;
+      return begin();
+    });
+    return after;
+  }
+
   return {
-    // For the first look and after an act. It ends once an answer asked
-    // for after now is shown, so an undo can wait for the row it brings
-    // back. Any number of acts during one ask share the one that follows.
-    now(): Promise<void> {
-      if (!out) return begin();
+    now,
+    // act is an act Go is saving, which the screen shows already: from
+    // the click on, nothing read before it was saved is drawn. It ends as
+    // the act does, once the screen shows what Go made of it, so an undo
+    // can wait for the row it brings back.
+    act<R>(saved: Promise<R>): Promise<R> {
       old = true;
-      after ??= out.then(() => {
-        after = null;
-        return begin();
+      saving.add(saved);
+      return saved.finally(async () => {
+        saving.delete(saved);
+        while (saving.size) await Promise.allSettled(saving);
+        await now();
       });
-      return after;
     },
     // For news of a run, at once when nothing was asked for a while.
     soon(): void {
-      if (out || resting !== undefined) news = true;
+      if (out || after || saving.size || resting !== undefined) news = true;
       else begin();
     },
     // The screen is gone: nothing more is drawn, and no news asks.

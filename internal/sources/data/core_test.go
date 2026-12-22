@@ -956,4 +956,17 @@ func TestAFindingTooOldForTheBriefIsNotTold(t *testing.T) {
 			t.Errorf("on %s something older than %s is told: %+v", tc.name, tc.fresh, res.Items)
 		}
 	}
+	// A walk that found nothing but old news goes on as one that found
+	// nothing, so a newer finding gets the place.
+	walked := func(fresh time.Time) int {
+		res, err := a.reader(1).Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: llama.Address},
+			Since: since, Fresh: fresh})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(res.Walk)
+	}
+	if all, none := walked(since.AddDate(0, 0, -5)), walked(recordedAt); none <= all {
+		t.Errorf("%d places are visited with nothing new found, and %d with news", none, all)
+	}
 }

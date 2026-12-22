@@ -7,8 +7,9 @@
 type Listener = (ev: { data: unknown }) => void;
 const listeners = new Map<string, Set<Listener>>();
 
-// The calls made and how each ended, for a walk to read.
-const calls: { name: string; args: unknown[]; failed?: string }[] = [];
+// The calls made, how each ended and whether a frame was drawn since,
+// for a walk to read.
+const calls: { name: string; args: unknown[]; failed?: string; drawn?: boolean }[] = [];
 (window as any).__calls = calls;
 // Settled once the interface is listening, so a walk acts only once the
 // interface can hear what its acts set off.
@@ -82,6 +83,7 @@ export const Call = {
     } finally {
       out--;
       // Once the answer is drawn, the frame after it.
+      requestAnimationFrame(() => (call.drawn = true));
       if (out === 0) requestAnimationFrame(drawn);
     }
   },

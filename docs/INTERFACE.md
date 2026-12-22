@@ -273,9 +273,9 @@ the row it adds takes its place.
   holds them to it.
 - Sources asked for its list at every source a collection read and never
   waited for the answer before, so 138 asks piled up in one Collect and
-  each took 1.4 seconds. What a screen reads again as news of a run comes
+  each took 1.4 seconds. What a screen reads again at every step of a run
   goes through `asking` in `frontend/src/lib/asking.ts`: one ask at a
-  time, and an act is answered by one that began after it.
+  time, and nothing read before an act was saved is drawn over it.
 
 ### Layout and pixels
 
