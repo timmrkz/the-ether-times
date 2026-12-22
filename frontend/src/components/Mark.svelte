@@ -215,7 +215,7 @@
 
 <style>
   .mark {
-    --mark: var(--kind, var(--ok));
+    --mark: var(--kind, var(--news));
   }
 
   svg {

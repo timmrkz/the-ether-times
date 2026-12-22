@@ -56,22 +56,21 @@
      washed the way any clip is, only green. */
   --ok-hi: #0a8a4f;
   --ok-wash: rgba(8, 112, 64, 0.12);
-  /* The blue of a story told from a dashboard's numbers, on Today, where
-     news is the green above, see [data-kind]. It is as
-     bright as that green in each theme, its relative luminance within 2 %
-     of it, so neither glows more than the other. */
+  /* The colours of where a story came from, on Today, each with its wash
+     under Done pressed, see [data-kind]: the green of news, the blue of a
+     story told from a dashboard's numbers, and the magenta of one with a
+     post Tim bookmarked on X, his pick of 22 December 2026. They paint
+     icons and marks and never a word, so they are held to 3 to 1 and not
+     to 4.5. In light the green of --ok and a magenta as dark as it looked
+     nearly black in an icon, as Tim found the same day, while the blue
+     did not, so the two are as bright as 3 to 1 on the open row lets
+     them be. In dark news is --ok, and the blue as bright as it. */
+  --news: #0a8a4f;
+  --news-wash: rgba(10, 138, 79, 0.12);
   --data: #1d5fc4;
-  /* Its wash, under Done pressed, which in dark takes a little more of
-     the blue than the green's wash takes of the green, so the two read
-     alike. */
   --data-wash: rgba(29, 95, 196, 0.12);
-  /* The magenta of a story with a post Tim bookmarked on X, his pick of 22
-     December 2026, and its wash. In light it is as bright as the green
-     too. In dark it is the one he picked, a little darker than the green
-     and the blue, and as far from both, and from the red and the amber,
-     as a third colour gets. */
-  --bookmark: #a81aa8;
-  --bookmark-wash: rgba(168, 26, 168, 0.12);
+  --bookmark: #cc2ccc;
+  --bookmark-wash: rgba(204, 44, 204, 0.12);
   /* A tag in a draft and in the email, X's own blue, the colour a handle
      wears on X in both its themes, as Tim chose on 20 December 2026. The
      email names it itself, see internal/brief's tagLink. */
@@ -88,12 +87,13 @@
   --hold-wash: rgba(0, 122, 255, 0.16);
   /* How much of its colour a story's mark at rest takes, the disc of a
      story not done yet, brighter since 22 December 2026, as Tim asked, so
-     the three colours tell apart. Dark takes more. The faint disc is the
+     the three colours tell apart and the dot reads on them, the same
+     share in both themes. The faint disc is the
      one under a mark at work or in line, whose strokes and number would
      not read on the other. What stands on the disc, the tick and the dot,
      takes the ground of the card's rows, --ink-1, see Mark.svelte. */
-  --disc: 38%;
-  --disc-faint: 22%;
+  --disc: 62%;
+  --disc-faint: 14%;
   --warn: #9a5200;
   /* A red that reads as red on paper: the old #c42318 read as a dark
      brown beside the dark theme's coral, found by Tim. It keeps 4.5 to 1
@@ -313,6 +313,8 @@
     --ok: #3dd68c;
     --ok-hi: #6ee2aa;
     --ok-wash: rgba(61, 214, 140, 0.16);
+    --news: #3dd68c;
+    --news-wash: rgba(61, 214, 140, 0.16);
     --data: #5ac8ff;
     --data-wash: rgba(90, 200, 255, 0.2);
     --bookmark: #f07cf0;
@@ -366,6 +368,8 @@
   --ok: #3dd68c;
   --ok-hi: #6ee2aa;
   --ok-wash: rgba(61, 214, 140, 0.16);
+  --news: #3dd68c;
+  --news-wash: rgba(61, 214, 140, 0.16);
   --data: #5ac8ff;
   --data-wash: rgba(90, 200, 255, 0.2);
   --bookmark: #f07cf0;
@@ -1246,8 +1250,8 @@ mark {
    the icon at the end of its row on Today and by Done on its pane. This
    is the one place that says which. */
 [data-kind] {
-  --kind: var(--ok);
-  --kind-wash: var(--ok-wash);
+  --kind: var(--news);
+  --kind-wash: var(--news-wash);
 }
 
 [data-kind="data"] {
