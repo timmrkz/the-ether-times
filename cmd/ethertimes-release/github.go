@@ -62,8 +62,9 @@ type gitHub interface {
 	uploadNew(name string, data []byte) error
 	// remove takes a file away from the release.
 	remove(a asset) error
-	// failedJobs are the jobs of a run that failed or ran out of time,
-	// and those GitHub never gave a runner, marked unrun.
+	// failedJobs are the jobs of a run that failed, those that ran out of
+	// time, marked late, and those GitHub never gave a runner, marked
+	// unrun.
 	failedJobs(run int64) ([]job, error)
 	// rerunFailed runs a run's failed and cancelled jobs once more, in a
 	// second try of the same run, with the jobs that need them.
@@ -92,6 +93,10 @@ type job struct {
 	// unrun is a job GitHub cancelled because no runner took it, which
 	// ran no step: the arm64 Macs, some nights.
 	unrun bool
+	// late is a job cut off while it ran, by its time limit,
+	// timeout-minutes, or with its runner, which GitHub calls cancelled
+	// too, with the steps it ran.
+	late bool
 }
 
 type pull struct {
@@ -702,12 +707,17 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 	for _, j := range jobs.Jobs {
 		switch {
 		case j.Conclusion == nil:
-		case *j.Conclusion == "failure" || *j.Conclusion == "timed_out":
+		case *j.Conclusion == "failure":
 			failed = append(failed, job{name: j.Name, url: j.URL})
 		// No runner took it, so it has no runner and ran no step. GitHub
 		// gives up after about 15 minutes and calls it cancelled.
 		case *j.Conclusion == "cancelled" && (j.RunnerID == nil || *j.RunnerID == 0) && len(j.Steps) == 0:
 			failed = append(failed, job{name: j.Name, url: j.URL, unrun: true})
+		// It ran and was cut off, mostly by its time limit. A run somebody stopped
+		// reaches neither failed nor again, see tell in the nightly
+		// workflows and again.yml.
+		case *j.Conclusion == "cancelled" || *j.Conclusion == "timed_out":
+			failed = append(failed, job{name: j.Name, url: j.URL, late: true})
 		}
 	}
 	return failed, nil

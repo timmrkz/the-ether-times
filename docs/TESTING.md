@@ -36,7 +36,9 @@ known to work.
 
 `make walks` builds the interface for the bridge and runs them, in
 Chromium. `WALKBROWSER=webkit` walks in WebKit, the engine the app runs
-in on a Mac. A walk waits only on what the page shows, never on the
+in on a Mac. Every walk starts its browser through
+`frontend/preview/walk-browser.mjs`, which has a whole Chrome treat the
+email's frame as WebKit does. A walk waits only on what the page shows, never on the
 clock, and one that fails prints the step it was at, what the page
 showed then, and where it saved a picture of it.
 

@@ -3,9 +3,15 @@
 #
 # A pull request fuzzes every target for 10000 executions, in the job fuzz
 # of ci.yml. That is enough to catch a change that breaks a reader, not
-# enough to find what nobody thought of. This finds that: half a minute on
-# every target, and the target about paths on a Mac, whose disk takes names in either
-# case and has /var as a link.
+# enough to find what nobody thought of. This finds that: six minutes
+# shared between all the targets, and the target about paths on a Mac,
+# whose disk takes names in either case and has /var as a link.
+#
+# Shared, and not so long for each: at half a minute each, 72 targets
+# outgrew the job's ten minutes on 22 December 2026, which ended it before
+# the last of them ran and before what the night had found was kept. A
+# target added now takes its time from the others, and every night goes on
+# from the one before.
 #
 # Go keeps the inputs that reached new code in its build cache, and that is
 # kept here between nights and shared with CI, so every night goes on from
@@ -57,11 +63,12 @@ jobs:
           key: fuzz-v3-${{ runner.os }}-${{ github.sha }}
           restore-keys: fuzz-v3-${{ runner.os }}-
           node: node
-      # 600 histories of 400 steps, about a minute on one core while the
-      # others fuzz the rest.
+      # A limit of its own under the job's, so a fuzzing that hangs fails
+      # this step and the steps after it still keep what the night found.
       - name: Fuzz
         id: fuzz
-        run: make fuzz FUZZTIME=30s
+        timeout-minutes: 8
+        run: make fuzz FUZZMINUTES=6
       # Go writes an input that crashed into the target's testdata/fuzz/,
       # where git sees it as new.
       - name: What crashed
