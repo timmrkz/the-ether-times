@@ -809,8 +809,9 @@ messages, pull request text, code comments and chat replies.
   with each other and judged only once taken up, as the user chose on
   17 December 2026, and under them the stories about another chain, and
   last those set aside as not about crypto. A story about another chain
-  that only wires told and that hardly speaks of Ethereum is not on Today
-  at all, as the user asked on 21 December 2026.
+  that only wires told, whose headline names that chain and which hardly
+  speaks of Ethereum, is not on Today at all, as the user asked on 21
+  December 2026.
   In each Collect, once the stories are grouped and before the judge
   starts, every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, under the stories

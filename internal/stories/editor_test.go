@@ -584,7 +584,9 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 }
 
 // Of the stories the judge took out, Today does not show one from wires
-// alone that hardly speaks of Ethereum. It still shows one that names
+// alone that names the other chain in a title and hardly speaks of
+// Ethereum. It still shows one about the industry, whose titles name no
+// chain, one that names
 // Ethereum in a title, or more than once and at least half as often as
 // the other chain, since the judge is wrong about some of them, and
 // every one on a source that is no wire. An everyday word a layer 2 is
@@ -595,7 +597,7 @@ func TestAStoryThatSpeaksOfEthereumIsStillListed(t *testing.T) {
 	told := func(source int64, title, text string) store.Item {
 		return store.Item{Source: source, Title: title, Text: text}
 	}
-	linked := told(wire, "", "Big day for Bitcoin")
+	linked := told(wire, "Bitcoin", "Big day")
 	linked.Linked = []store.Linked{{URL: "https://d.example", Title: "Bridge on Arbitrum", Text: "Bitcoin left the layer 2 at noon", Followed: true}}
 	for name, c := range map[string]struct {
 		chain    string
@@ -610,6 +612,8 @@ func TestAStoryThatSpeaksOfEthereumIsStillListed(t *testing.T) {
 		"in passing":                  {"Monad", []store.Item{told(wire, "Monad unlocks 170 million MON", "Ethereum saw none this week")}, true},
 		"in passing in two items":     {"Monad", []store.Item{told(wire, "Monad", "Not on Ethereum"), told(wire, "", "Ethereum saw none")}, false},
 		"everyday words":              {"Aptos", []store.Item{told(wire, "Aptos founder speaks", "Scroll down for the base case, with optimism")}, true},
+		"no chain in a title":         {"Bitcoin", []store.Item{told(wire, "Tokenized stocks nearly catch tokenized gold", "Bitcoin fell")}, false},
+		"the chain in one title":      {"Bitcoin", []store.Item{told(wire, "Fees fall", ""), told(wire, "Bitcoin fees fall", "")}, true},
 		"never named, on a forum":     {"Bitcoin", []store.Item{told(forum, "Bitcoin fees fall", "")}, false},
 		"a forum's item beside wires": {"Bitcoin", []store.Item{told(wire, "Bitcoin fees fall", ""), told(forum, "Bitcoin fees", "")}, false},
 	} {

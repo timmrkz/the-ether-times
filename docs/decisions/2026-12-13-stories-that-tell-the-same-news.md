@@ -217,16 +217,19 @@ of its own chain, an options protocol that lost 68 ETH.
 
 - `stories.Unlisted` reads the story's items once more as the judge's
   answer is kept. A story is written `unlisted`, and Today does not show
-  it, when every item came from a wire, no title names Ethereum, and the
-  texts name it at most once or less than half as often as the other
-  chain. On those briefs that is 190 of the 227. Of the 37 left, 15 came
-  from wires, a few of them plain Bitcoin news that names Ethereum in its
-  title or often.
+  it, when every item came from a wire, a title names the other chain,
+  none names Ethereum, and the texts name Ethereum at most once or less
+  than half as often as the other chain. On those briefs that is about
+  145 of the 227, counted with the chain a story names most, since a
+  report does not hold the judge's answer.
 - Only wires, because the judge was wrong most where a source is
   followed for Ethereum: proposals of Aave's governance, an edit of Sky's
   Atlas, a chain of Agglayer.
-- One of the 190 was a story the user had queued, on tokenized stocks,
-  which names no Ethereum at all. The words cannot tell it from the rest.
+- Only with the chain in a title. About 45 stories more name no chain
+  there: tokenized stocks and funds, stablecoins, rules for crypto, a vote
+  at LayerZero. The user had queued one and said that such news concerns
+  Ethereum where Ethereum carries most of it, a thing the words of a story
+  cannot say. They stay at the foot of Rejected until the judge can.
 - A story once seen is never gone from every list. Any act on it, the
   user's or the app's, takes `unlisted` away for good, after Undo too, and
   the judge never sets it on a story it judged and showed before, or on
