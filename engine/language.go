@@ -211,7 +211,7 @@ func LanguageModels() []LanguageModel {
 		Context:  262_144,
 		URL:      hf + "ggml-org/Qwen3.6-35B-A3B-GGUF/resolve/52f9f9b8052fb9c8b69bba4a95eda0f319ac3d2a/Qwen3.6-35B-A3B-Q4_K_M.gguf",
 		SHA256:   "f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8",
-		// Being tried against Gemma 4 26B A4B on the user's own videos.
+		// Being tried against Gemma 4 26B A4B.
 		OnTrial: true,
 		// Qwen3.6 35B A3B: 40 layers, 10 over the whole context with 2 heads
 		// of 256, and 30 Gated DeltaNet layers. Each of those keeps the last

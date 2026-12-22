@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-
-	"ethertimes/engine"
 )
 
 // Screen recordings in Report a Problem. A walk through a problem says
@@ -65,7 +63,7 @@ var errNotKept = errors.New("is not a picture or a screen recording")
 // the ending its name has when that is one of a recording, and the one
 // its first bytes say otherwise. It gives the tile's plain frame as a PNG
 // and the recording.
-func (g handed) recording(_ *engine.Machine, reader string, decoding func()) (ReportPicture, []byte, []byte, error) {
+func (g handed) recording(reader string, decoding func()) (ReportPicture, []byte, []byte, error) {
 	decoding()
 	ending := strings.ToLower(strings.TrimPrefix(extOf(g.name), "."))
 	if !isRecordingEnding(ending) {

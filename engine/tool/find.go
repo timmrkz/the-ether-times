@@ -252,7 +252,7 @@ func (f *Finder) Inspect(ctx context.Context, envVar, name string) State {
 		}
 		s.Checked = true
 	}
-	s.Version = version(ctx, s.Path, name)
+	s.Version = version(ctx, s.Path)
 	return s
 }
 
@@ -280,17 +280,13 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
-// version is the version a tool says it is, or empty. ffmpeg and
-// ffprobe say "ffmpeg version n8.1.3 Copyright ...", and llama-server says
-// "version: 0.4.1-dev (build 11105, commit 348f853)", which is build b11105.
-func version(ctx context.Context, path, name string) string {
+// version is the version a tool says it is, or empty.
+// llama-server says "version: 0.4.1-dev (build 11105, commit 348f853)",
+// which is build b11105.
+func version(ctx context.Context, path string) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	flag := "-version"
-	if strings.HasPrefix(name, "llama") {
-		flag = "--version"
-	}
-	out, _ := exec.CommandContext(ctx, path, flag).CombinedOutput()
+	out, _ := exec.CommandContext(ctx, path, "--version").CombinedOutput()
 	return parseVersion(string(out))
 }
 
@@ -298,16 +294,14 @@ func parseVersion(out string) string {
 	for _, line := range strings.Split(out, "\n") {
 		fields := strings.Fields(line)
 		for i, f := range fields {
-			switch {
-			case f == "version" && i > 0 && i+1 < len(fields):
-				return strings.TrimPrefix(fields[i+1], "n")
-			case f == "version:":
-				if m := llamaBuild.FindStringSubmatch(line); m != nil {
-					return "b" + m[1]
-				}
-				if i+1 < len(fields) {
-					return fields[i+1]
-				}
+			if f != "version:" {
+				continue
+			}
+			if m := llamaBuild.FindStringSubmatch(line); m != nil {
+				return "b" + m[1]
+			}
+			if i+1 < len(fields) {
+				return fields[i+1]
 			}
 		}
 	}
