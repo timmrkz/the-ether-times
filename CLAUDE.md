@@ -783,7 +783,9 @@ messages, pull request text, code comments and chat replies.
   After each Collect every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, on top, whatever
   the judge made of it, each bookmark once, as the user asked on 22
-  December 2026, and Z takes each back.
+  December 2026, and Z takes each back. Once that account has a folder
+  of bookmarks called Brief, as the user made that night, only the posts
+  in it count.
   Then the app takes the news the judge scored best into
   the brief, the best on top, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December

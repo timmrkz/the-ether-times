@@ -74,7 +74,15 @@ internal/review      AutoQueue takes its story in and clears the mark
   one it knows. New is every post it does not know that stands over one
   it does, so an old bookmark put on again hides none under it. That old
   one is no new pick.
-- **The first read** cannot tell new from old, so of the newest 20 it
+- **The folder Brief.** The user, 22 December 2026, 01:23 Berlin: "I
+  started to bookmark posts in a bookmark folder called Brief." Once
+  there is one, only the posts in it are picks, however old, on the first
+  read too. The folder is asked only when a bookmark is new, and only for
+  which of the new ones it has, since X gives 20 of a folder at a time,
+  in an order it does not say, and people report it stopping there with
+  more in it. One X may be keeping quiet about is taken as if there were
+  no folder: a story too many is one key, a lost one is not seen.
+- **The first read**, without that folder, cannot tell new from old, so of the newest 20 it
   takes the posts made in the last two days. So does a read that meets
   no post it knows, unless it knew every bookmark there was.
 - **A post the app has.** The mark goes onto the item in the open brief.
@@ -95,7 +103,8 @@ internal/review      AutoQueue takes its story in and clears the mark
 ## What follows
 
 - The kind costs a cent for each Collect with nothing new, and about 16
-  cents at most for one new post, by the highest prices.
+  cents at most for one new post, by the highest prices, and up to 20 more for
+  asking the folder, whose price X does not list.
 - The sign-in kept on the Mac reads the account's bookmarks as well as
   posting as it. It cannot change them. The cursor names the newest 100,
   so a report leaves it out.
@@ -103,5 +112,8 @@ internal/review      AutoQueue takes its story in and clears the mark
   sign-in, which only publishing did before. X takes a refresh token
   once, so Stop does not cut a refresh off.
 - Pausing or removing the source on Sources turns it off.
+- A bookmark read once and moved into Brief later is not taken. Nor is
+  one X's list of all bookmarks leaves out: that it holds those in
+  folders too is from other people's reports, not from X's reference.
 - It is wrong if X stops listing the newest bookmark first: posts then
   come late or not at all, and a read asks for 50 every time.

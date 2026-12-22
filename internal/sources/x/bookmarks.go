@@ -93,7 +93,8 @@ func parseKept(s string) kept {
 }
 
 // Read gives the posts bookmarked since the last read, each marked
-// Bookmarked. Another account signed in is read as if for the first
+// Bookmarked, only those in the folder for the brief once there is one,
+// see BriefFolder. Another account signed in is read as if for the first
 // time. The budget has to have room for a whole ask, or nothing is asked.
 func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	if req.Budget == nil {
@@ -150,15 +151,25 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 			since = b.now().Add(-recent)
 		}
 	}
-	picked := map[string]bool{}
+	fresh = slices.DeleteFunc(slices.Clone(fresh), func(id string) bool { return known[id] })
+	in, sure := map[string]bool{}, false
+	if len(fresh) > 0 {
+		if in, sure, err = b.inFolder(ctx, req.Budget, owner, fresh); err != nil {
+			return sources.Result{}, err
+		}
+	}
+	// One in the folder for the brief is a pick however old it is.
+	picked := map[string]time.Time{}
 	for _, id := range fresh {
-		if !known[id] {
-			picked[sources.ItemID("x", id)] = true
+		if in[id] {
+			picked[sources.ItemID("x", id)] = time.Time{}
+		} else if !sure {
+			picked[sources.ItemID("x", id)] = since
 		}
 	}
 	var items []store.Item
 	for _, it := range page.Items {
-		if !picked[it.ID] || it.At.Before(since) {
+		if from, ok := picked[it.ID]; !ok || it.At.Before(from) {
 			continue
 		}
 		it.Source, it.Bookmarked = req.Source.ID, true

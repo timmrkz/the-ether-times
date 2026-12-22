@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +31,12 @@ type shelf struct {
 	sizes []string
 	// hidden is a post X no longer shows, left out of its answer.
 	hidden int
+	// folders are the folders by name, each with its posts, nil for an
+	// account X shows none to. quiet has X stop at a folder's first page
+	// with no word of more, and asked is each folder call.
+	folders map[string][]int
+	quiet   bool
+	asked   []string
 	// whole is a fixture answered in place of posts, when set.
 	whole []byte
 }
@@ -41,8 +50,12 @@ func serveShelf(t *testing.T) *shelf {
 	t.Helper()
 	s := &shelf{}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer user-token" || r.URL.Path != "/2/users/42/bookmarks" {
+		if r.Header.Get("Authorization") != "Bearer user-token" || !strings.HasPrefix(r.URL.Path, "/2/users/42/bookmarks") {
 			http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
+			return
+		}
+		if folder, ok := strings.CutPrefix(r.URL.Path, "/2/users/42/bookmarks/folders"); ok {
+			s.folder(w, strings.TrimPrefix(folder, "/"), r.URL.Query())
 			return
 		}
 		s.sizes = append(s.sizes, r.URL.Query().Get("max_results"))
@@ -68,9 +81,38 @@ func serveShelf(t *testing.T) *shelf {
 	return s
 }
 
+// folder answers for the folders, numbered from 1 by name, and for the
+// posts of the one numbered id, a page of 20 from the token on.
+func (s *shelf) folder(w http.ResponseWriter, id string, q url.Values) {
+	s.asked = append(s.asked, id+q.Get("pagination_token"))
+	if s.folders == nil {
+		http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
+		return
+	}
+	names := slices.Sorted(maps.Keys(s.folders))
+	data := []map[string]string{}
+	meta := map[string]string{}
+	if id == "" {
+		for i, name := range names {
+			data = append(data, map[string]string{"id": strconv.Itoa(i + 1), "name": name})
+		}
+	} else {
+		n, _ := strconv.Atoi(id)
+		posts := s.folders[names[n-1]]
+		from, _ := strconv.Atoi(strings.TrimPrefix(q.Get("pagination_token"), "from"))
+		for _, p := range posts[from:min(from+20, len(posts))] {
+			data = append(data, map[string]string{"id": strconv.Itoa(p)})
+		}
+		if from+20 < len(posts) && !s.quiet {
+			meta["next_token"] = "from" + strconv.Itoa(from+20)
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": meta})
+}
+
 func (s *shelf) read(t *testing.T, cursor string, b sources.Budget) (sources.Result, error) {
 	t.Helper()
-	s.sizes = nil
+	s.sizes, s.asked = nil, nil
 	c := sources.Client()
 	c.Transport = s.Client().Transport
 	r := Bookmarks{Client: c, API: s.URL, Now: func() time.Time { return night },
@@ -175,11 +217,7 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var got []string
-			for _, it := range res.Items {
-				got = append(got, it.URL[len("https://x.com/i/status/"):])
-			}
-			slices.Sort(got)
+			got := shown(res.Items)
 			if !slices.Equal(got, c.want) || !slices.Equal(s.sizes, c.sizes) {
 				t.Errorf("gave %v asking for %v, want %v asking for %v", got, s.sizes, c.want, c.sizes)
 			}
@@ -214,6 +252,93 @@ func TestEveryBookmarkStaysKnown(t *testing.T) {
 	if third, err := s.read(t, second.Cursor, b); err != nil || len(third.Items) != 50 {
 		t.Errorf("the third read gave %d, %v, want the 50 of one read", len(third.Items), err)
 	}
+}
+
+// Once the account has a folder Brief, only the bookmarks in it are
+// picks, however old their posts. A folder X shows only a part of, or
+// not at all, loses none: what may be in it counts as it did without
+// one. With nothing new no folder is asked for.
+func TestOnlyTheFolderForTheBriefIsPicked(t *testing.T) {
+	t.Parallel()
+	old, fresh := night.Add(-90*24*time.Hour), night.Add(-time.Hour)
+	long := make([]int, 0, 41)
+	for i := range 40 {
+		long = append(long, 1000+i)
+	}
+	for _, c := range []struct {
+		name    string
+		folders map[string][]int
+		quiet   bool
+		first   []string
+		second  []string
+		asked   []string
+	}{
+		{"in Brief and beside it", map[string][]int{"Read later": {102, 202}, "brief ": {101, 201}}, false, []string{"101"}, []string{"201"}, []string{"", "2"}},
+		{"none in Brief", map[string][]int{"Brief": {}}, false, nil, nil, []string{"", "1"}},
+		{"no such folder", map[string][]int{"Read later": {101}}, false, []string{"102"}, []string{"201", "202"}, []string{""}},
+		{"X shows no folders", nil, false, []string{"102"}, []string{"201", "202"}, []string{""}},
+		{"on a later page of Brief", map[string][]int{"Brief": append(slices.Clone(long), 201)}, false, nil, []string{"201"}, []string{"", "1", "1from20", "1from40"}},
+		{"X quiet about the rest of Brief", map[string][]int{"Brief": append(slices.Clone(long), 201)}, true, []string{"102"}, []string{"201", "202"}, []string{"", "1"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := serveShelf(t)
+			s.folders, s.quiet = c.folders, c.quiet
+			s.put(old, 101)
+			s.put(fresh, 102)
+			b := &budget{room: 10 * store.Micros}
+			first, err := s.read(t, "", b)
+			if err != nil || !slices.Equal(shown(first.Items), c.first) {
+				t.Errorf("the first read gave %v, %v, want %v", shown(first.Items), err, c.first)
+			}
+			s.put(fresh, 201, 202)
+			second, err := s.read(t, first.Cursor, b)
+			if err != nil || !slices.Equal(shown(second.Items), c.second) || !slices.Equal(s.asked, c.asked) {
+				t.Errorf("the second read gave %v, %v, asking %q, want %v, asking %q", shown(second.Items), err, s.asked, c.second, c.asked)
+			}
+			if last, err := s.read(t, second.Cursor, b); err != nil || len(last.Items) != 0 || len(s.asked) != 0 {
+				t.Errorf("with nothing new it gave %v, %v, asking %q", shown(last.Items), err, s.asked)
+			}
+		})
+	}
+}
+
+// spentAfter is a budget other accounts have spent once it was held from
+// holds times.
+type spentAfter struct {
+	budget
+	holds int
+}
+
+func (b *spentAfter) Hold(most int64) int64 {
+	if b.holds == 0 {
+		return 0
+	}
+	b.holds--
+	return b.budget.Hold(most)
+}
+
+// With too little room for the folders nothing is read and the cursor
+// stays, so the bookmarks wait for the budget and none is lost.
+func TestNoRoomForTheFolderKeepsTheBookmarksNew(t *testing.T) {
+	t.Parallel()
+	s := serveShelf(t)
+	s.put(night.Add(-time.Hour), 901)
+	b := &spentAfter{budget: budget{room: store.Micros}, holds: 1}
+	if res, err := s.read(t, "", b); !errors.Is(err, store.ErrOverBudget) || res.Cursor != "" {
+		t.Errorf("it gave %+v, %v", res, err)
+	}
+}
+
+// shown is the posts of items by their numbers, sorted.
+func shown(items []store.Item) []string {
+	var ids []string
+	for _, it := range items {
+		id, _, _ := Post(it.URL)
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // Another account signed in is read as if for the first time, a budget
@@ -275,6 +400,24 @@ func FuzzParseBookmarks(f *testing.F) {
 		for _, it := range page.Items {
 			if id, _, named := Post(it.URL); id == "" || named != (it.Author != "") {
 				t.Fatalf("%+v is no post on X", it)
+			}
+		}
+	})
+}
+
+// Whatever X answers about the folders, only numbers come out, never
+// more than it gave.
+func FuzzParseFolder(f *testing.F) {
+	f.Add([]byte(`{"data":[{"id":"1","name":"Brief"}],"meta":{"result_count":1}}`))
+	f.Add([]byte(`{"data":[{"id":"2003000000000000004"},{"id":"../7"}],"meta":{"next_token":"9"}}`))
+	f.Fuzz(func(t *testing.T, doc []byte) {
+		l, err := parseFolder(doc)
+		if len(l.Data) > l.returned || err != nil && len(l.Data) > 0 {
+			t.Fatalf("%d of %d returned, %v", len(l.Data), l.returned, err)
+		}
+		for _, d := range l.Data {
+			if !number.MatchString(d.ID) {
+				t.Fatalf("%q is no number", d.ID)
 			}
 		}
 	})
