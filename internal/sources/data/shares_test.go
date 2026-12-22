@@ -76,6 +76,10 @@ func TestAnAnswerNotReadLeavesItsSharesOut(t *testing.T) {
 			t.Errorf("without %s it gave %d shares, want %d, and said %v", address, len(got), want, err)
 		}
 	}
+	got, err := recordedShares(t, map[string][]byte{llamaTagged: []byte(`{"protocols":[{"name":"Uniswap V3","tags":["CLMM"]}]}`)})
+	if err == nil || len(got) != 2 {
+		t.Errorf("with a list kept by a build before the shares it gave %d shares, want 2, and said %v", len(got), err)
+	}
 }
 
 // A subject the chains hold little of has no share: one protocol would

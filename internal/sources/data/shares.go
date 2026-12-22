@@ -106,6 +106,11 @@ func llamaShares(get func(address string) ([]byte, error)) (out []store.Share, w
 	if e != nil {
 		return out, errors.Join(err, e)
 	}
+	// A list kept by a build before the shares still serves while
+	// DefiLlama is down.
+	if len(v.Held) == 0 {
+		return out, errors.Join(err, errors.New("the list of protocols says nothing of what each category holds"))
+	}
 	for _, category := range slices.Sorted(maps.Keys(v.Held)) {
 		subject, ok := llamaSubjects[category]
 		if !ok {
