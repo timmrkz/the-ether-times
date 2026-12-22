@@ -218,6 +218,91 @@ func TestAKindThatKeepsItsStrongestIsNotCut(t *testing.T) {
 	}
 }
 
+// walks is the health of a site whose walks asked these calls, an hour
+// apart.
+func walks(last time.Time, asked ...int) []store.Collection {
+	var out []store.Collection
+	for i, n := range asked {
+		out = append(out, store.Collection{At: last.Add(time.Duration(i-len(asked)+1) * time.Hour), Visited: 4, Calls: n})
+	}
+	return out
+}
+
+// How many calls a walk may ask comes from the most its own reads asked,
+// and as far over it as a site that always asked that many would go once
+// in Odds Collects: the counts are the Poisson table's, 13 for 5 calls
+// at one in 1,000. A site that says too little yet is not held.
+func TestAWalksCutOffOnCalls(t *testing.T) {
+	cut := walks(start, 5, 5, 5, 5)
+	cut = append(cut, store.Collection{At: start, Visited: 9, Calls: 40, More: true})
+	failed := append(walks(start, 5, 5, 5), store.Collection{At: start, Visited: 9, Calls: 40, Error: "503"})
+	older := walks(start, 5, 5)
+	older = append(older, daily(start, ones(8)...)...)
+	for _, c := range []struct {
+		name string
+		h    []store.Collection
+		due  int
+		want int
+	}{
+		{"always 5", walks(start, 5, 5, 5, 5), 1, 13},
+		{"an exchange, a call an asset once a day and none after", walks(start, 5, 0, 0, 0, 5, 0, 0, 0), 1, 13},
+		{"nothing asked", walks(start, 0, 0, 0), 1, 1},
+		{"a read that was cut says nothing", cut, 1, 13},
+		{"a read that failed says nothing", failed, 1, 13},
+		{"two reads", walks(start, 5, 5), 1, 0},
+		{"two reads, and those of a build that counted none", older, 1, 0},
+	} {
+		if got := callsCutoff(store.Source{Health: c.h}, c.due); got != c.want {
+			t.Errorf("%s: %d calls, want %d", c.name, got, c.want)
+		}
+	}
+	if one, many := callsCutoff(store.Source{Health: cut}, 1), callsCutoff(store.Source{Health: cut}, 150); many <= one {
+		t.Errorf("one of 150 sources may ask %d calls, a source alone %d: want more", many, one)
+	}
+}
+
+// A site that has far more to ask than usual is told its cut-off, and
+// its row says Cut with how far it came. What it asked then does not
+// raise what is usual. A source that walks nothing is told none.
+func TestAWalkHeldAtItsCutOffSaysSo(t *testing.T) {
+	st, c := open(t)
+	ids := add(t, st, store.KindData, "https://example.org/dashboard")
+	add(t, st, store.KindFeed, "https://example.org/feed")
+	_ = st.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			s.Health = walks(c.now().Add(-time.Hour), 5, 5, 5, 5)
+		}
+		return nil
+	})
+	// By the kind of source, read one after the other.
+	told := map[store.SourceKind][]int{}
+	walk := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		told[req.Source.Kind] = append(told[req.Source.Kind], req.Calls)
+		if req.Source.Kind == store.KindFeed {
+			return sources.Result{}, nil
+		}
+		return sources.Result{Calls: 15, More: true, Walk: make([]sources.Visit, 7)}, nil
+	})
+	col := &Collector{Store: st, Keys: keyring{}, Parallel: 1, PerHost: 1,
+		Kinds: Kinds{store.KindData: {Reader: walk, Most: 3, Walks: true, Quiet: true}, store.KindFeed: {Reader: walk}}}
+	for range 2 {
+		if _, err := col.Collect(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		c.move(time.Hour)
+	}
+	// Of 2 sources, 14 calls at one in 2,000.
+	if want := []int{14, 14}; !slices.Equal(told[store.KindData], want) || !slices.Equal(told[store.KindFeed], []int{0, 0}) {
+		t.Errorf("the dashboard was told %v and the feed %v, want %v and none", told[store.KindData], told[store.KindFeed], want)
+	}
+	s := source(st, ids[0])
+	last := s.Health[len(s.Health)-1]
+	state, words, why := s.HealthAt(c.now())
+	if last.Calls != 15 || !last.More || state != store.HealthGood || words != "Cut" || why != "Had far more to ask than usual: read 7 places and left the rest for the next Collect" {
+		t.Errorf("health %+v says %s, %q, %q", last, state, words, why)
+	}
+}
+
 // A collection spends no more of a paid API in a day than the month's
 // money left, shared over the days left of it: on 10 December, 22 days
 // with this one, a month of $22 has $1 a day. The third account waits,
