@@ -142,7 +142,7 @@ tell nothing brings nothing.
 ## Later, 22 December 2026: a bar from what the user takes in
 
 The user asked, of two kinds of data story he never took in, that no
-fixed number decides which reach Today, issue 380. They were a share of a
+fixed number decides which reach Today. They were a share of a
 top that moved a few points, and a small move of a week a walk brings.
 In the briefs of 10 to 21 December he passed over all 17 shares, and the
 smallest week's move he took in was 14 %.
