@@ -1393,6 +1393,17 @@ const Answers = {
         (args[2] ? stubNever : stubTags).push(t);
         return t;
       }
+      // A suggestion as typed over it, added or refused whole, as
+      // AddTagAs in tags.go does it.
+      case "AddTagAs": {
+        const t = Answers.ByName("AddTag", args[0], "", false) as TagRow;
+        try {
+          return Answers.ByName("EditTag", t.id, args[1], args[2], args[3]);
+        } catch (e) {
+          Answers.ByName("ForgetTag", t.id);
+          throw e;
+        }
+      }
       case "EditTag": {
         const t = stubTags.find((t) => t.id === Number(args[0]));
         if (!t) throw new Error(`there is no tag ${args[0]}`);

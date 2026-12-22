@@ -3420,6 +3420,29 @@ try {
   await page.getByLabel("Search sources").waitFor();
   await page.locator('nav.pages button[aria-label="Tags"]').click();
   await until(() => document.querySelector('[aria-label="Tags"] .tabs [data-tab="suggested"]')?.getAttribute("aria-pressed") === "true");
+  say("A suggestion edited with a handle X does not allow says so in its row and keeps what was typed, with nothing added, and typed right Return adds it as typed, issue 475");
+  const tagsCount = () => page.evaluate(() => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent));
+  const suggestedOf = () => page.$$eval('[aria-label="Tags"] tbody tr .name', (names) => names.map((n) => n.textContent.trim()));
+  const keptTags = await tagsCount();
+  const suggestedWere = await suggestedOf();
+  await page.locator('[aria-label="Tags"] tbody button[aria-label^="Edit "]').first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Walk Suggested");
+  await page.getByLabel("Handle on X", { exact: true }).fill("not a handle");
+  await press("Enter");
+  await until(() => document.querySelector('[aria-label="Tags"] tbody .problem')?.textContent.includes("is no handle on X"));
+  const typedStill = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Tags"] tbody input.cell')].slice(0, 2).map((i) => i.value).join("|"));
+  expect(typedStill === "Walk Suggested|not a handle", `after a wrong handle the fields hold ${typedStill}`);
+  expect((await tagsCount()) === keptTags, "a suggestion with a wrong handle was added all the same");
+  await page.getByLabel("Handle on X", { exact: true }).fill("walk_typed");
+  await press("Enter");
+  await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, keptTags + 1);
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
+  await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].some((r) => r.textContent.includes("Walk Suggested") && r.textContent.includes("@walk_typed")));
+  // Undo in its place takes it back, so it is suggested again.
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
+  await page.locator('[aria-label="Tags"] tbody').getByRole("button", { name: "Undo", exact: true }).click();
+  await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, keptTags);
+  await until((were) => [...document.querySelectorAll('[aria-label="Tags"] tbody tr .name')].map((n) => n.textContent.trim()).join("|") === were.join("|"), suggestedWere);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
   await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="descending"] .words')?.textContent === "X");
   await page.locator('nav.pages button[aria-label="Sources"]').click();
@@ -3428,10 +3451,11 @@ try {
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were
   // words alone added on Sources, see the step on what Enter cannot add,
-  // and a source removed twice, see the step on a remove Go refuses.
+  // a source removed twice, see the step on a remove Go refuses, and a
+  // suggested tag's wrong handle, see the step on it.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)))
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "AddTagAs" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
