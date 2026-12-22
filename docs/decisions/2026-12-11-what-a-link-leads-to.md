@@ -1,5 +1,9 @@
 # What a link leads to reaches the judge
 
+Replaced in part by
+[one room for work that can wait](2026-12-22-one-room-for-work-that-can-wait.md):
+a link left over is read by the next collection.
+
 11 December 2026, for the post that was judged without what its link leads to.
 
 ## The problem

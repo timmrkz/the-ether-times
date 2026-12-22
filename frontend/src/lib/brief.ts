@@ -218,7 +218,7 @@ function listed(names: (string | false | undefined)[]): string {
   return on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : (on[0] ?? "");
 }
 
-// postWords is what the box Post again asks in says of the threads left
+// postWords is what the box Post the rest asks in says of the threads left
 // to post: each network, the account on X when it is known, and how many
 // posts, or casts on Farcaster, are left of its thread.
 export function postWords(threads: PreviewThread[], xAccount: string): { title: string; text: string } {
@@ -380,10 +380,10 @@ export function failing(p: Preview | null): { failed: Finding[]; waiting: Findin
 // How the brief's thread on a network stands, said after the time it
 // went out in the head of the preview, and nothing while every post is
 // out, as Tim chose on 17 December 2026, see the mockup "When X stops".
-// posting, the thread posting now, Post again just pressed too. stopped
+// posting, the thread posting now, Post the rest just pressed too. stopped
 // is a thread posting stopped on, said in the colour of what failed, and
 // waiting one never posted by itself, a brief scheduled, which waits
-// for Post again: both open the panel of its posts. posted and total
+// for Post the rest: both open the panel of its posts. posted and total
 // count its posts.
 export type ThreadOne = {
   network: string;

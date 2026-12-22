@@ -513,12 +513,12 @@ button:not(.quiet, .link, .item, .mark) {
    face of its own and only a faint edge, its words in ink 3, and the
    whole of it drawn at --disabled, the way a Mac fades a button it will
    not take. With its face kept and only its words in ink 3, Sent beside
-   the arrow of Send a test still looked pressable, Tim found on 19
+   Publish's second half still looked pressable, Tim found on 19
    December 2026. Its words are no longer held to 4.5 to 1, as nothing
    that cannot be used is. A button whose own work runs is not this: it says so in its word,
    Checking, stands at rest, and its work is the rule along its foot, see
    Rule.svelte, as Tim asked. The rule of a split button lies beside its
-   halves, along both, see Publish.svelte. */
+   halves, along both, see Split.svelte. */
 button:disabled {
   cursor: default;
 }
@@ -542,19 +542,6 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background: var(--accent-hi);
   border-color: var(--accent-hi);
-}
-
-/* The two halves of a split button, Publish and Check on Updates, meet
-   with no corners between them, the arrow's side in Pick.svelte. The
-   arrow itself wears the class split too, so this is the span's. */
-span.split {
-  display: flex;
-  border-radius: var(--radius-s);
-}
-
-span.split > button:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
 }
 
 /* The 2 px rule along the foot of a button or a toast: work in hand on it,

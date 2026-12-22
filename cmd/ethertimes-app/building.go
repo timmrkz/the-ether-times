@@ -1,7 +1,7 @@
 package main
 
 // Build on this Mac, the second way a newer build comes, picked by the
-// arrow of the button on Updates. Everything else works as it does for a
+// icon of the button on Updates. Everything else works as it does for a
 // build from GitHub: the app looks every minute and on Check, gets the
 // channel's newest commit by itself, holds it ready and offers Relaunch.
 // Only the getting differs, a build made here in place of a download, by

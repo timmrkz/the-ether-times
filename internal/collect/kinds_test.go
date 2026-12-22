@@ -510,7 +510,7 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 			t.Errorf("the site it found names %q as its search", d.Sources[6].Search)
 		}
 	})
-	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/etheconomiczone", at); !errors.Is(err, ErrThere) {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/etheconomiczone", store.Active, at); !errors.Is(err, ErrThere) {
 		t.Errorf("the account's link added again: %v", err)
 	}
 }
@@ -566,14 +566,14 @@ func TestAForumKeptAsItsFeedBecomesTheForum(t *testing.T) {
 
 func TestASourceIsAddedOnce(t *testing.T) {
 	st, _ := open(t)
-	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/Example_Client", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/Example_Client", store.Active, start)
 	if err != nil || src.ID == 0 || src.State != store.Active || !src.Added.Equal(start) {
 		t.Fatalf("added %+v, %v", src, err)
 	}
-	if _, _, err := kinds.Add(context.Background(), nil, st, "https://twitter.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "x.com/Example_Client") {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://twitter.com/example_client", store.Active, start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "x.com/Example_Client") {
 		t.Fatalf("added twice: %v", err)
 	}
-	if _, _, err := kinds.Add(context.Background(), nil, st, "geth", start); !errors.Is(err, ErrNotASource) {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "geth", store.Active, start); !errors.Is(err, ErrNotASource) {
 		t.Fatalf("words alone: %v", err)
 	}
 }
@@ -582,7 +582,7 @@ func TestASourceIsAddedOnce(t *testing.T) {
 // cursor, rather than a second time.
 func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 	st, _ := open(t)
-	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Active, start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +591,7 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 		_, err := d.RemoveSource(src.ID)
 		return err
 	})
-	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", start.Add(time.Hour))
+	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Active, start.Add(time.Hour))
 	if err != nil || back.ID != src.ID || back.State != store.Active || back.Cursor != `{"user":"1"}` || !back.Added.Equal(start) {
 		t.Fatalf("added again: %+v, %v", back, err)
 	}
@@ -600,6 +600,80 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 			t.Fatalf("the sources are %+v", d.Sources)
 		}
 	})
+}
+
+// A link added as a wire is one from now, however the app knew it: new,
+// suggested, or removed as a source, and one listed already is refused.
+func TestASourceIsAddedAsAWire(t *testing.T) {
+	st, _ := open(t)
+	_ = st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/Talked", State: store.Suggested, Why: "Named by a wire"},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/gone", State: store.Removed, Was: store.Active, Cursor: `{"user":"1"}`},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/read", State: store.Active})
+		return nil
+	})
+	later := start.Add(time.Hour)
+	for _, typed := range []string{"https://x.com/new", "https://x.com/talked", "https://x.com/gone"} {
+		src, _, err := kinds.Add(context.Background(), nil, st, typed, store.Wire, later)
+		if err != nil || src.State != store.Wire || !src.Since.Equal(later) || src.Why != "" {
+			t.Errorf("%s added as a wire: %+v, %v", typed, src, err)
+		}
+	}
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/read", store.Wire, later); err == nil || err.Error() != "x.com/read is on Sources already, where the link mark on its row makes it a wire" {
+		t.Errorf("a source read already, added as a wire: %v", err)
+	}
+	st.Read(func(d *store.Data) {
+		var states []store.SourceState
+		for _, s := range d.Sources {
+			states = append(states, s.State)
+		}
+		if !slices.Equal(states, []store.SourceState{store.Wire, store.Wire, store.Active, store.Wire}) || d.Sources[1].Cursor == "" {
+			t.Errorf("the sources are %v", states)
+		}
+	})
+}
+
+// A wire removed and added again as a source is one, so its row shows on
+// the tab it was added on.
+func TestAWireRemovedAndAddedAsASourceIsOne(t *testing.T) {
+	st, _ := open(t)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Wire, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Update(func(d *store.Data) error {
+		_, err := d.RemoveSource(src.ID)
+		return err
+	})
+	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", store.Active, start.Add(time.Hour))
+	if err != nil || back.ID != src.ID || back.State != store.Active {
+		t.Fatalf("a wire removed and added as a source: %+v, %v", back, err)
+	}
+}
+
+// A page that lists a site's articles is read itself, though its foot
+// links to the feed of the whole site: the user gave the page.
+func TestAListOfArticlesIsNotReplacedByTheSitesFeed(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/research":
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Research</title></head><body>
+<a href="/research/one">What a rollup costs in blobs</a>
+<a href="/research/two">How validators leave the queue</a>
+<a href="/research/three">Why proofs of a block shrink</a>
+<a href="/feed">RSS</a></body></html>`))
+		case "/feed":
+			_, _ = w.Write([]byte(`<rss version="2.0"><channel><title>All</title></channel></rss>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	got, err := Readers(srv.Client()).Probe(context.Background(), srv.Client(), srv.URL+"/research")
+	if err != nil || got.Kind != store.KindSite || got.Address != srv.URL+"/research" {
+		t.Errorf("the page gave %+v, %v, want itself", got, err)
+	}
 }
 
 // A source the app suggested, typed in by hand, is taken in as active,
@@ -615,7 +689,7 @@ func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
 	})
 	later := start.Add(time.Hour)
 	for _, typed := range []string{"https://x.com/talked", "x.com/gone"} {
-		src, was, err := kinds.Add(context.Background(), nil, st, typed, later)
+		src, was, err := kinds.Add(context.Background(), nil, st, typed, store.Active, later)
 		if err != nil || src.State != store.Active || !src.Since.Equal(later) || src.Why != "" {
 			t.Errorf("%s typed in: %+v, %v", typed, src, err)
 		}

@@ -310,5 +310,5 @@ func lines(text string) []string {
 // Polishes says Tim's own wording is the card picked, so Draft's split
 // button shows Polish first, as he chose on 20 December 2026: dragged
 // sentences or typed words alike. On any other card it shows Draft
-// first, and Polish is on its arrow.
+// first, and Polish is behind its icon.
 func Polishes(s store.Story) bool { return s.Mine && s.HandEdit != nil }

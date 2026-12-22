@@ -167,7 +167,9 @@ requests.
 - **Never under the upkeep.** The reader raises it to what the site
   takes on an ordinary day: a call for each asset of an exchange, or for
   each asset on each exchange compared. So a few quiet Collects never
-  cut a day's own work.
+  cut a day's own work. The hours Kraken would soon no longer give,
+  `venue.keep`, are counted too, but read after what the cut-off is on,
+  so they are never cut.
 - **What is left** is whole assets, never half of one: an asset begun is
   read to its end, so a read may go past its cut-off by the few assets
   read at once. Ether is read first and the rest in the order of the

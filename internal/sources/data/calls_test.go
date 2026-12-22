@@ -25,7 +25,7 @@ func readHeld(t *testing.T, a *apis, st site, now time.Time, m *store.Map, most 
 	before := len(a.asked)
 	a.mu.Unlock()
 	res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: st.Address},
-		Since: pricesSince, Map: m, Briefs: 3, Calls: most, Room: room})
+		Since: pricesSince, Map: m, Briefs: 3, Calls: most, Room: sources.NewRoom(room, func() time.Time { return now })})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -223,7 +223,7 @@ func (st *state) search(a *Archive) int {
 	}
 	var fixed []int
 	for _, q := range st.res.Questions {
-		if q.State != store.QuestionOpen || st.searched[q.ID] || st.hasLead(q.ID) {
+		if q.State != store.QuestionOpen || st.searched[q.ID] || st.hasLead(q.ID, false) {
 			continue
 		}
 		st.searched[q.ID] = true
@@ -239,10 +239,19 @@ func (st *state) search(a *Archive) int {
 	return n
 }
 
-// hasLead says a lead not read yet is for question q.
-func (st *state) hasLead(q int) bool {
-	return slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return slices.Contains(l.For, q) })
+// hasLead says a lead not read yet is for question q, a list of
+// headlines counted only when lists says so.
+func (st *state) hasLead(q int, lists bool) bool {
+	return slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
+		return slices.Contains(l.For, q) && (lists || !waits(l))
+	})
 }
+
+// waits says l is read only once nothing else is left: a list of
+// headlines a page links to, see listPage. The pages it lists, or any
+// other, say more. A list the story's own item is, or the user's note
+// links, is where to look, and waits for nothing.
+func waits(l store.Lead) bool { return l.Step > 0 && listPage(l.Link) }
 
 // onFrontier says link is a lead not read yet.
 func (st *state) onFrontier(link string) bool {
@@ -520,7 +529,8 @@ type pick struct {
 // and one from a branch nobody asked for, so no branch waits forever
 // behind a better looking one. A turn after one that found nothing only
 // explores. The closer to the source a page is, the sooner it is read,
-// and the links of a site dead twice wait at the back.
+// the links of a site dead twice wait at the back, and a list of
+// headlines is read only when there is nothing else, see waits.
 func (st *state) pick(n int, explore bool) []pick {
 	open := st.openIDs()
 	forOpen := func(l store.Lead) bool { return serves(l, open) }
@@ -537,12 +547,12 @@ func (st *state) pick(n int, explore bool) []pick {
 		best = 0
 	}
 	for _, l := range ranked {
-		if len(out) < best && forOpen(l) {
+		if len(out) < best && forOpen(l) && !waits(l) {
 			take(l)
 		}
 	}
 	for _, l := range ranked {
-		if len(out) < n && !taken[l.Link] && !forOpen(l) {
+		if len(out) < n && !taken[l.Link] && !forOpen(l) && !waits(l) {
 			take(l)
 		}
 	}
@@ -571,12 +581,15 @@ func serves(l store.Lead, open map[int]bool) bool {
 }
 
 // rank is how soon l is read: the closer to the source and the story,
-// the sooner, a site dead deadSite times last, and a lead for an open
-// question before one for none.
+// the sooner, a lead for an open question before one for none, a site
+// dead deadSite times late and a list of headlines last.
 func (st *state) rank(l store.Lead, open map[int]bool) int {
 	s := 2*closeness(KindOf(l.Link)) - 2*l.Step
 	if st.deadAt[host(l.Link)] >= deadSite {
 		s -= 20
+	}
+	if waits(l) {
+		s -= 40
 	}
 	if serves(l, open) {
 		s += 6
@@ -676,7 +689,7 @@ func (st *state) settle(turn int) {
 			q.State = store.QuestionDead
 			continue
 		}
-		if turn > 1 && !st.hasLead(q.ID) {
+		if turn > 1 && !st.hasLead(q.ID, true) {
 			q.State = store.QuestionUnfound
 		}
 	}

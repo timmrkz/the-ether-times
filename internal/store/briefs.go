@@ -43,6 +43,10 @@ type Item struct {
 	// knows its site read behind it. Other people's words, kept as long
 	// as Text, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 	Linked []Linked `json:"linked,omitempty"`
+	// Later is the links among Links the collection left over, past the
+	// most it follows, which the next one reads first, see
+	// collect.FollowMost. Empty once each was read or could not be.
+	Later []string `json:"later,omitempty"`
 	// Continues is the address of the post this one carries on: an X
 	// post its author wrote as a reply to their own earlier post, the way
 	// a thread is written. Empty for every other item. Grouping puts the

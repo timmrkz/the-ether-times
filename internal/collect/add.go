@@ -15,13 +15,13 @@ import (
 // ErrThere is a source added twice.
 var ErrThere = errors.New("this source is there already")
 
-// Add adds what Tim typed or pasted in Sources as an active source, added
-// at now: the source Find finds, kept as Keep keeps it.
-func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, text string, now time.Time) (src store.Source, suggested *store.Source, err error) {
+// Add adds what Tim typed or pasted in Sources as a source in the state
+// as, added at now: the source Find finds, kept as Keep keeps it.
+func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, text string, as store.SourceState, now time.Time) (src store.Source, suggested *store.Source, err error) {
 	if src, err = k.Find(ctx, client, text); err != nil {
 		return store.Source{}, nil, err
 	}
-	return k.Keep(st, src, now)
+	return k.Keep(st, src, as, now)
 }
 
 // Find is the source text names: Recognise, or for a link no kind knows,
@@ -61,14 +61,20 @@ func (k Kinds) FindAll(ctx context.Context, client *http.Client, links []string)
 	return found, errs
 }
 
-// Keep adds src, as Find found it, as an active source added at now. A
-// source the app lists already, of the same kind at the same address,
-// is refused, one removed is brought back as it was, and one the app
-// suggested is taken in, active, and given as it was in suggested too,
-// for the decision log, nil for any other. The next collection reads it
-// for the brief's whole window.
-func (k Kinds) Keep(st *store.Store, src store.Source, now time.Time) (_ store.Source, suggested *store.Source, err error) {
-	src.State, src.Added = store.Active, now
+// Keep adds src, as Find found it, added at now in the state as: Active,
+// or Wire for a link added on the Wires tab. A source the app lists
+// already, of the same kind at the same address, is refused, saying where
+// it is when a wire was asked for and it is none. One removed is brought
+// back as it was, but a wire only as a wire and a source as a source, and
+// one the app suggested is taken in, and given as it was in suggested
+// too, for the decision log, nil for any other. The next collection
+// reads it for the brief's whole window.
+func (k Kinds) Keep(st *store.Store, src store.Source, as store.SourceState, now time.Time) (_ store.Source, suggested *store.Source, err error) {
+	src.State, src.Added = as, now
+	if as == store.Wire {
+		// Wires says since when each is one.
+		src.Since = now
+	}
 	err = st.Update(func(d *store.Data) error {
 		for _, have := range d.Sources {
 			if have.Kind != src.Kind || !strings.EqualFold(have.Address, src.Address) {
@@ -79,22 +85,32 @@ func (k Kinds) Keep(st *store.Store, src store.Source, now time.Time) (_ store.S
 			if have.State == store.Suggested {
 				was := *have
 				suggested = &was
-				have.State, have.Since, have.Why = store.Active, now, ""
+				have.State, have.Since, have.Why = as, now, ""
 				src = *have
 				return nil
 			}
 			if have.State != store.Removed {
+				if as == store.Wire && have.State != store.Wire {
+					return fmt.Errorf("%s is on %s already, where the link mark on its row makes it a wire", k.Title(*have), tabOf(have.State))
+				}
 				return fmt.Errorf("%s: %w", k.Title(*have), ErrThere)
 			}
 			back, err := d.PutBackSource(have.ID)
-			if err == nil && back.State == store.Suggested {
+			if err != nil {
+				return err
+			}
+			if back.State == store.Suggested {
 				was := back
 				suggested = &was
-				have.State, have.Since, have.Why = store.Active, now, ""
+			}
+			// A wire and a source are each what they are added as now,
+			// so the row shows on the tab it was added on.
+			if back.State == store.Suggested || (back.State == store.Wire) != (as == store.Wire) {
+				have.State, have.Since, have.Why, have.Resumes, have.Paused = as, now, "", "", time.Time{}
 				back = *have
 			}
 			src = back
-			return err
+			return nil
 		}
 		src.ID = d.NewID()
 		d.Sources = append(d.Sources, &src)
@@ -104,6 +120,15 @@ func (k Kinds) Keep(st *store.Store, src store.Source, now time.Time) (_ store.S
 		return store.Source{}, nil, err
 	}
 	return src, suggested, nil
+}
+
+// tabOf is the tab of Sources that lists a source in state, one that is
+// no wire and no suggestion.
+func tabOf(state store.SourceState) string {
+	if state == store.Retired {
+		return "Retired"
+	}
+	return "Sources"
 }
 
 // MaxLinks is the most links one paste adds, so a page pasted by mistake

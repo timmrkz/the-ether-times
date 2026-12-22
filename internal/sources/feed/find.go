@@ -15,7 +15,8 @@ import (
 )
 
 // Probe asks link whether it is a feed, or a page that names its feed in
-// its head, and gives the feed's address, or "" when it is neither. An
+// its head or links to it, and gives the feed's address, or "" when it
+// is neither. An
 // error is a link that could not be read, or a feed that could not, with
 // why.
 func Probe(ctx context.Context, client *http.Client, link string) (string, error) {
@@ -34,6 +35,9 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 		return "", err
 	}
 	named := Named(ans.Body, base)
+	if named == "" {
+		named = Linked(ans.Body, base)
+	}
 	if named == "" {
 		return "", nil
 	}
@@ -86,6 +90,60 @@ func Named(page []byte, base *url.URL) string {
 			}
 		}
 	}
+}
+
+// feedNames are the last parts of a path that is a feed's, as sites and
+// what they are built with write them.
+var feedNames = map[string]bool{"feed": true, "rss": true, "atom": true, "feed.xml": true, "rss.xml": true, "atom.xml": true}
+
+// Linked is the feed a web page links to for its readers, as the RSS mark
+// in a head or foot does, made whole against base, or empty: a link on
+// the page's own site, under the page's own path, that ends as a feed's
+// does. The feed of the whole site is not that of its page of research,
+// which is read itself, see site.Probe. It is the shortest, since a
+// site's own feed is nearer its root than one of a section, and never the
+// feed of its comments. blockchainreporter.net names its feed
+// nowhere else, so Sources refused it on 21 December 2026.
+func Linked(page []byte, base *url.URL) string {
+	best := ""
+	z := xhtml.NewTokenizer(bytes.NewReader(page))
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return best
+		case xhtml.StartTagToken:
+			name, more := z.TagName()
+			if string(name) != "a" {
+				continue
+			}
+			for more {
+				var k, v []byte
+				k, v, more = z.TagAttr()
+				if string(k) != "href" {
+					continue
+				}
+				if link, ok := ownFeed(base, string(v)); ok && (best == "" || len(link) < len(best)) {
+					best = link
+				}
+			}
+		}
+	}
+}
+
+// ownFeed is href made whole against base, when it leads to a feed of
+// the same site under base by its path, see Linked.
+func ownFeed(base *url.URL, href string) (string, bool) {
+	link, ok := sources.Page(base, href)
+	if !ok {
+		return "", false
+	}
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || sources.Site(u.Host) != sources.Site(base.Host) {
+		return "", false
+	}
+	path := strings.ToLower(strings.TrimSuffix(u.Path, "/"))
+	under := strings.ToLower(strings.TrimSuffix(base.Path, "/")) + "/"
+	return link, strings.HasPrefix(path, under) && feedNames[path[strings.LastIndexByte(path, '/')+1:]] && !strings.Contains(path, "/comments/")
 }
 
 // Page is what a feed's name in Sources opens: the feed's own link, the

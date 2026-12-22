@@ -338,6 +338,15 @@ Ethereum left out. That reading is what changed above. What fills
 Suggested now is more, and less sure: the user removes what is not
 worth it, and a removed suggestion is never suggested again.
 
+## A wire added by hand
+
+Until 21 December 2026 a link added while Wires was shown became a
+source, and the page went to Sources, so the user could not tell what
+it had become. A link added on Wires is a wire from the start, its row
+shows there, and the field says so. One listed already as a source is
+refused with the tab it is on, where Wire on its row makes it one, and
+one removed comes back as what it is added as.
+
 ## What follows
 
 - The count of what a wire's links led to, by source, would show which

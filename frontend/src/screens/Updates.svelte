@@ -12,10 +12,10 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
-  import Rule from "../components/Rule.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
+  import Split from "../components/Split.svelte";
   import { channelName, conflicted as conflictedIn, ended as endedIn, following as followingIn, standing as standingOf, updates, updatesDot } from "../lib/updates.svelte";
 
   // What is on screen, which the sidebar's dot on Updates is read from
@@ -75,12 +75,13 @@
     }
   }
 
-  // The half beside Check picks how a newer build comes: downloaded
-  // from GitHub, or built here from the channel's newest commit, as Tim
-  // asked on 17 December 2026, the way the arrow beside Publish picks
-  // what it does. It wears the icon of the way picked, so the button
-  // says which way checks and relaunches. Everything else works the
-  // same. The pick shows at once and looks in the new way.
+  // The icon beside Check says how a newer build comes and turns it over:
+  // downloaded from GitHub, or built here from the channel's newest
+  // commit, as Tim asked on 17 December 2026, see Split.svelte.
+  // Everything else works the same. The pick shows at once and looks in
+  // the new way. It takes a click while a build is looked for, downloaded
+  // or built too, which ends that work, so a slow one is never waited
+  // out.
   const modes = [
     { value: "github", label: "Update from GitHub", icon: "update-github" },
     { value: "build", label: "Build on this Mac", icon: "update-here" },
@@ -168,7 +169,7 @@
   const building = $derived(update?.phase === "building");
   // The pick is there only on a Mac that has what a build needs, and
   // only for a build that updates itself from a channel.
-  const split = $derived(!!update?.canBuild);
+  const ways = $derived(update?.canBuild && !update.off && following ? modes : []);
 
   // Work the page started is the rule along the foot of its button,
   // waiting while Check looks or Relaunch restarts, filling while a build
@@ -222,7 +223,7 @@
               newest build by itself. <b>Relaunch</b> restarts the app into it, and if you quit instead,
               it goes in on the way out. A build made on this Mac follows nothing until you choose a
               channel. The commit under the version opens on GitHub. The icon beside <b>Check</b>, on a
-              Mac with Xcode's tools, Go and Node, says how a newer build comes: the arrow down
+              Mac with Xcode's tools, Go and Node, says how a newer build comes, and a click turns it over: the arrow down
               downloads GitHub's build, the laptop builds the newest commit here instead, without
               waiting for GitHub's build.
             </Info>
@@ -244,19 +245,22 @@
 
       <!-- Where things stand, and the one thing to do about it. -->
       {#snippet act()}
-        {#if split && !update.off && following}
-          <!-- One split button, as Publish is: its icon picks how a
-               newer build comes, and the rule of its work runs along
-               both halves, since the two are one button. Both halves are
-               plain buttons, as Publish's are. -->
-          <span class="split act">
+        {#if update.phase === "ready" || (!update.off && following)}
+          <Split
+            options={ways}
+            value={update.mode === "build" ? "build" : "github"}
+            onpick={pickMode}
+            disabled={restarting}
+            on={restarting || looking || downloading || building}
+            fraction={update.phase === "ready" ? -1 : share}
+          >
             {#if update.phase === "ready"}
-              <button onclick={install} disabled={restarting || !!working}
+              <button class:primary={ways.length === 0} onclick={install} disabled={restarting || !!working}
                 >{restarting ? "Relaunching" : "Relaunch"}</button
               >
             {:else}
-              <button onclick={check} disabled={looking || downloading || building}>
-                {building
+              <button onclick={check} disabled={looking || downloading || building}
+                >{building
                   ? "Building"
                   : downloading
                     ? "Downloading"
@@ -264,37 +268,10 @@
                       ? "Checking"
                       : update.phase === "failed"
                         ? "Retry"
-                        : "Check"}
-              </button>
+                        : "Check"}</button
+              >
             {/if}
-            <Pick
-              value={update.mode === "build" ? "build" : "github"}
-              options={modes}
-              onpick={pickMode}
-              label="How a newer build comes"
-              face="icon"
-              align="right"
-              split
-              disabled={restarting}
-            />
-            <Rule on={restarting || looking || downloading || building} fraction={update.phase === "ready" ? -1 : share} />
-          </span>
-        {:else if update.phase === "ready"}
-          <button
-            class="act primary"
-            onclick={install}
-            disabled={restarting || !!working}
-            >{restarting ? "Relaunching" : "Relaunch"}<Rule on={restarting} /></button
-          >
-        {:else if !update.off && following}
-          <button
-            class="act"
-            onclick={check}
-            disabled={looking || downloading}
-          >
-            {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
-            <Rule on={looking || downloading} fraction={share} />
-          </button>
+          </Split>
         {/if}
       {/snippet}
       <div class="item" class:told={!!detail}>
@@ -394,10 +371,6 @@
 
   .build .words {
     flex: 1 0 auto;
-  }
-
-  .act {
-    flex: none;
   }
 
   /* GitHub not answering, as Tim picked on 20 December 2026: Up to date
