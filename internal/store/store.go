@@ -279,7 +279,7 @@ type Store struct {
 	now       func() time.Time
 	// briefs keeps one writer at a time on the brief files, see briefs.go,
 	// and guards index, what the counts read of each brief, kept as each
-	// is read or written so a brief is parsed once while the app runs.
+	// is read or written, and in the brief's folder, see indexOf.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
 	// writes counts the writes of each brief while the app runs, see

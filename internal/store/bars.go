@@ -49,15 +49,15 @@ func (s *Store) Bars(since time.Time) (Bars, error) {
 	offered := map[string]finding{}
 	ran := map[string]bool{}
 	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
-		if !x.out {
+		if !x.Out {
 			return
 		}
-		for _, it := range x.items {
-			if it.measure != "" {
-				offered[it.id] = finding{it.measure, it.moved, x.to.After(since)}
+		for _, it := range x.Items {
+			if it.Measure != "" {
+				offered[it.ID] = finding{it.Measure, it.Moved, x.To.After(since)}
 			}
 		}
-		for _, story := range x.sent {
+		for _, story := range x.sent() {
 			for _, id := range story {
 				ran[id] = true
 			}

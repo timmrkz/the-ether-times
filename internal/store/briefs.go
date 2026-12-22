@@ -1180,84 +1180,6 @@ func (s *Store) Writes(id string) uint64 {
 	return s.writes[id]
 }
 
-// briefIndex is what the counts read of a brief: who gave each item and
-// when, and the items of each story it sent. It is a few bytes an item,
-// where the brief holds every text.
-type briefIndex struct {
-	// out says the brief went out, see Brief.Out, and to is the end of
-	// its window.
-	out   bool
-	to    time.Time
-	items []itemRef
-	// tagged are the handles it tagged as it went out, by Key, and
-	// sendAt when it went out, see Store.Tagged.
-	tagged []string
-	sendAt time.Time
-	// id is the brief's own, so a brief leaves itself out, see Tagged.
-	id string
-	// sent are the items of each story in a brief that went out.
-	sent [][]string
-	// briefed are the items of each story in the brief, Brief.Order,
-	// whether it went out or not.
-	briefed [][]string
-	// judged are the stories the judge scored or grouping set aside, in
-	// any brief.
-	judged []judgedRef
-	// words says an item holds words Forget would take out once the
-	// brief is old, see forget.go.
-	words bool
-}
-
-// judgedRef is a story the judge scored or grouping set aside: its id,
-// its items, and whether it is weak, see Story.Weak.
-type judgedRef struct {
-	id    string
-	items []string
-	weak  bool
-}
-
-type itemRef struct {
-	id     string
-	source int64
-	at     time.Time
-	// kind is the kind of place of a finding, see Item.Place, and place
-	// the place itself.
-	kind, place string
-	// measure and moved are what a finding moved in and how far, see
-	// Bars.
-	measure string
-	moved   float64
-}
-
-// keepIndex keeps b's index, with the briefs lock held.
-func (s *Store) keepIndex(b *Brief) {
-	x := &briefIndex{id: b.ID, out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
-	if b.Out() && b.Sent != nil {
-		x.tagged, x.sendAt = slices.Clone(b.Sent.Tags), b.SendAt
-	}
-	for _, it := range b.Items {
-		measure, moved := it.move()
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place, measure, moved})
-	}
-	for _, st := range b.Stories {
-		if st.Score > 0 || st.Elsewhere || st.Aside {
-			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
-		}
-	}
-	for _, st := range b.Stories {
-		if slices.Contains(b.Order, st.ID) {
-			x.briefed = append(x.briefed, slices.Clone(st.Items))
-		}
-	}
-	if b.Out() {
-		x.sent = x.briefed
-	}
-	if s.index == nil {
-		s.index = map[string]*briefIndex{}
-	}
-	s.index[b.ID] = x
-}
-
 // Out says the brief has started going out, or is out: from then on it
 // takes no more items, and the next collection starts the next brief. A
 // draft in the service is not out.
@@ -1510,12 +1432,9 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 		if id[:10] < day {
 			continue
 		}
-		x, ok := s.index[id]
-		if !ok {
-			if _, err := s.readBrief(id); err != nil {
-				return err
-			}
-			x = s.index[id]
+		x, err := s.indexOf(id)
+		if err != nil {
+			return err
 		}
 		fn(x)
 	}
@@ -1536,8 +1455,7 @@ const Carried = 5
 // counts as one that did: what was in the brief on its day is what
 // matters, not whether a mail service sent it, as Tim said on 19
 // December 2026 of the brief of the 17th that Kit refused. From their
-// index, so it costs one read of each brief the first time and none
-// after.
+// index, see indexOf.
 func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
@@ -1551,23 +1469,20 @@ func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 	}
 	ran := map[string]bool{}
 	for _, other := range ids[max(0, at-back):at] {
-		x, ok := s.index[other]
-		if !ok {
-			if _, err := s.readBrief(other); err != nil {
-				return nil, err
-			}
-			x = s.index[other]
+		x, err := s.indexOf(other)
+		if err != nil {
+			return nil, err
 		}
-		if len(x.briefed) == 0 {
+		if len(x.Briefed) == 0 {
 			continue
 		}
-		places := make(map[string]string, len(x.items))
-		for _, it := range x.items {
-			if it.place != "" {
-				places[it.id] = it.place
+		places := make(map[string]string, len(x.Items))
+		for _, it := range x.Items {
+			if it.Place != "" {
+				places[it.ID] = it.Place
 			}
 		}
-		for _, story := range x.briefed {
+		for _, story := range x.Briefed {
 			for _, item := range story {
 				if place := places[item]; place != "" {
 					ran[place] = true
@@ -1579,8 +1494,7 @@ func (s *Store) RanPlaces(id string, back int) (map[string]bool, error) {
 }
 
 // OutBefore counts the briefs before the brief id that went out, from
-// their index, so a brief's number costs one read of each brief the
-// first time and none after.
+// their index, see indexOf.
 func (s *Store) OutBefore(id string) (int, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
@@ -1593,14 +1507,11 @@ func (s *Store) OutBefore(id string) (int, error) {
 		if other >= id {
 			break
 		}
-		x, ok := s.index[other]
-		if !ok {
-			if _, err := s.readBrief(other); err != nil {
-				return 0, err
-			}
-			x = s.index[other]
+		x, err := s.indexOf(other)
+		if err != nil {
+			return 0, err
 		}
-		if x.out {
+		if x.Out {
 			n++
 		}
 	}
@@ -1608,13 +1519,13 @@ func (s *Store) OutBefore(id string) (int, error) {
 }
 
 // Sent is when each brief that went out ended its window, the oldest
-// first, from their index, so it costs one read of each brief the first
-// time and none after. A source's life is counted in them, see Data.Age.
+// first, from their index, see indexOf. A source's life is counted in
+// them, see Data.Age.
 func (s *Store) Sent() ([]time.Time, error) {
 	var out []time.Time
 	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
-		if x.out {
-			out = append(out, x.to)
+		if x.Out {
+			out = append(out, x.To)
 		}
 	})
 	slices.SortFunc(out, func(a, b time.Time) int { return a.Compare(b) })
@@ -1623,17 +1534,17 @@ func (s *Store) Sent() ([]time.Time, error) {
 
 // Tagged is when each handle was last tagged, by Key, by the briefs
 // that went out from the day of since on, but the brief except, from
-// their index, so it costs one read of each brief the first time and
-// none after. A brief going out again is not counted against itself.
+// their index, see indexOf. A brief going out again is not counted
+// against itself.
 func (s *Store) Tagged(since time.Time, except string) (map[string]time.Time, error) {
 	out := map[string]time.Time{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		if x.id == except {
+		if x.ID == except {
 			return
 		}
-		for _, h := range x.tagged {
-			if at, had := out[h]; !had || x.sendAt.After(at) {
-				out[h] = x.sendAt
+		for _, h := range x.Tagged {
+			if at, had := out[h]; !had || x.SendAt.After(at) {
+				out[h] = x.SendAt
 			}
 		}
 	})
@@ -1645,8 +1556,8 @@ func (s *Store) Tagged(since time.Time, except string) (map[string]time.Time, er
 func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
 	seen := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		for _, it := range x.items {
-			seen[it.id] = true
+		for _, it := range x.Items {
+			seen[it.ID] = true
 		}
 	})
 	return seen, err
@@ -1658,10 +1569,10 @@ func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
 func (s *Store) RanItems(id string, since time.Time) (map[string]bool, error) {
 	ran := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		if x.id == id {
+		if x.ID == id {
 			return
 		}
-		for _, items := range x.briefed {
+		for _, items := range x.Briefed {
 			for _, it := range items {
 				ran[it] = true
 			}
@@ -1752,15 +1663,15 @@ func (s *Store) PlaceCounts(since time.Time) (map[int64]map[string]PlaceCount, e
 	}
 	findings := map[string]*finding{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		if !x.out || !x.to.After(since) {
+		if !x.Out || !x.To.After(since) {
 			return
 		}
-		for _, it := range x.items {
-			if it.kind != "" && findings[it.id] == nil {
-				findings[it.id] = &finding{source: it.source, kind: it.kind}
+		for _, it := range x.Items {
+			if kind := PlaceKind(it.Place); kind != "" && findings[it.ID] == nil {
+				findings[it.ID] = &finding{source: it.Source, kind: kind}
 			}
 		}
-		for _, story := range x.sent {
+		for _, story := range x.sent() {
 			for _, id := range story {
 				if f := findings[id]; f != nil {
 					f.ran = true
@@ -1790,21 +1701,21 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	// An item in several briefs, a finding offered again, is one item.
 	counted := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		from := make(map[string]itemRef, len(x.items))
-		for _, it := range x.items {
-			if it.at.Before(since) {
+		from := make(map[string]itemRef, len(x.Items))
+		for _, it := range x.Items {
+			if it.At.Before(since) {
 				continue
 			}
-			from[it.id] = it
-			if counted[it.id] {
+			from[it.ID] = it
+			if counted[it.ID] {
 				continue
 			}
-			counted[it.id] = true
-			c := counts[it.source]
+			counted[it.ID] = true
+			c := counts[it.Source]
 			c.Items++
-			counts[it.source] = c
+			counts[it.Source] = c
 		}
-		for _, story := range x.sent {
+		for _, story := range x.sent() {
 			// A story with two items of one source counts once for it.
 			once := map[int64]bool{}
 			for _, id := range story {
@@ -1812,15 +1723,15 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 				if !ok {
 					continue
 				}
-				c := counts[it.source]
-				if x.to.After(c.Last) {
-					c.Last = x.to
+				c := counts[it.Source]
+				if x.To.After(c.Last) {
+					c.Last = x.To
 				}
-				if !once[it.source] {
-					once[it.source] = true
+				if !once[it.Source] {
+					once[it.Source] = true
 					c.InBriefs++
 				}
-				counts[it.source] = c
+				counts[it.Source] = c
 			}
 		}
 	})
@@ -1837,25 +1748,25 @@ func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {
 	// A story in several briefs, one carried over, is judged once.
 	seen := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		from := make(map[string]int64, len(x.items))
-		for _, it := range x.items {
-			if !it.at.Before(since) {
-				from[it.id] = it.source
+		from := make(map[string]int64, len(x.Items))
+		for _, it := range x.Items {
+			if !it.At.Before(since) {
+				from[it.ID] = it.Source
 			}
 		}
-		for _, story := range x.judged {
-			if seen[story.id] {
+		for _, story := range x.Judged {
+			if seen[story.ID] {
 				continue
 			}
-			seen[story.id] = true
+			seen[story.ID] = true
 			once := map[int64]bool{}
-			for _, id := range story.items {
+			for _, id := range story.Items {
 				src, ok := from[id]
 				if !ok || once[src] {
 					continue
 				}
 				once[src] = true
-				out[src] = append(out[src], Judged{At: x.to, Weak: story.weak})
+				out[src] = append(out[src], Judged{At: x.To, Weak: story.Weak})
 			}
 		}
 	})
