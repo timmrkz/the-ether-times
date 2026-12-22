@@ -13,6 +13,8 @@ const go = vi.hoisted(() => ({
   // waits for.
   asked: [] as string[],
   keep: Promise.resolve() as Promise<unknown>,
+  shown: { now: { brief: "b" } },
+  toasts: [] as string[],
 }));
 vi.mock("./api", () => ({
   api: {
@@ -37,8 +39,8 @@ vi.mock("./api", () => ({
     return () => {};
   },
 }));
-vi.mock("./today.svelte", () => ({ today: { now: { brief: "b" } } }));
-vi.mock("./toast.svelte", () => ({ toasts: { say: () => {} } }));
+vi.mock("./today.svelte", () => ({ today: go.shown }));
+vi.mock("./toast.svelte", () => ({ toasts: { say: (_: string, words: string) => go.toasts.push(words) } }));
 
 import { preview } from "./preview.svelte";
 
@@ -82,6 +84,60 @@ describe("preview", () => {
     await preview.postAgain();
     expect(go.asked).toEqual(["X: mine", "post", "X: lost"]);
     expect(preview.reposting).toBe(false);
+    // Said at the press, not only while it was typed.
+    expect(go.toasts.at(-1)).toContain("nothing was posted");
+    go.keep = Promise.resolve();
+  });
+
+  // The Go side posts the brief shown, so one opened while the words were
+  // kept is not posted by a press made on another, and words not kept on
+  // one brief take no press on another.
+  test("Post the rest posts only the brief it was pressed on", async () => {
+    go.asked.length = 0;
+    let done = () => {};
+    go.keep = new Promise<void>((ok) => (done = ok));
+    preview.now = made(20, "b");
+    preview.words = preview.reword("b", "X", "mine");
+    const posting = preview.postAgain();
+    go.shown.now = { brief: "c" };
+    done();
+    await posting;
+    expect(go.asked).toEqual(["X: mine"]);
+    expect(go.toasts.at(-1)).toContain("Another brief was opened");
+    go.shown.now = { brief: "b" };
+
+    go.keep = Promise.reject(new Error("the disk is full"));
+    preview.words = preview.reword("another", "X", "lost").catch(() => {});
+    preview.now = made(21, "b");
+    await preview.postAgain();
+    expect(go.asked).toEqual(["X: mine", "X: lost", "post"]);
+    go.keep = Promise.resolve();
+  });
+
+  // A field open in the panel says once the last words of a dictation
+  // are kept, and Post the rest waits for that, review of #435. Cut
+  // short, it posts nothing.
+  test("Post the rest waits for a dictation to be written down", async () => {
+    go.asked.length = 0;
+    let written = (_: boolean) => {};
+    const gone = preview.waitsFor(() => new Promise<boolean>((ok) => (written = ok)));
+    preview.now = made(30, "b");
+    let posting = preview.postAgain();
+    await Promise.resolve();
+    expect(go.asked).toEqual([]);
+    written(true);
+    await posting;
+    expect(go.asked).toEqual(["post"]);
+
+    preview.now = made(31, "b");
+    posting = preview.postAgain();
+    written(false);
+    await posting;
+    expect(go.asked).toEqual(["post"]);
+    expect(go.toasts.at(-1)).toContain("nothing was posted");
+    gone();
+    await preview.postAgain();
+    expect(go.asked).toEqual(["post", "post"]);
   });
 
   // The page can load again with the Go side running, after WebKit's

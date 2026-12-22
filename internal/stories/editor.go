@@ -389,7 +389,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		// the ID of that item's story, and the item with it.
 		r.Aside = putAside(b, aside)
 		// Last, once the stories are whole.
-		r.Again = markAgain(b, before, by, named)
+		r.Again = markAgain(b, before, by, named, len(m.event) > 0)
 		return nil
 	})
 }

@@ -181,35 +181,53 @@ class PreviewState {
   // reword gives the post a thread stopped at the words typed in the
   // panel of the preview's head, and words is every save of them so far,
   // which Post the rest waits for, so it never posts the words before.
-  // One that failed keeps it from posting, and says why in a toast.
+  // One that failed keeps it from posting, see postAgain.
   words: Promise<unknown> = Promise.resolve();
-  private unkept = false;
+  // The brief whose words were last not kept, "" for none.
+  private unkept = "";
+  // What Post the rest waits for: each field open in the panel, which
+  // says whether its words are kept, the last of a dictation with them.
+  private fields = new Set<() => Promise<boolean>>();
+  waitsFor(settled: () => Promise<boolean>): () => void {
+    this.fields.add(settled);
+    return () => this.fields.delete(settled);
+  }
   async reword(brief: string, network: string, text: string) {
     const ticket = ++this.asked;
     try {
       const p = await api.rewordPost(brief, network, text);
-      this.unkept = false;
+      this.unkept = "";
       if (ticket === this.asked && p.brief === this.now?.brief) this.now = p;
     } catch (e) {
-      this.unkept = true;
+      this.unkept = brief;
       throw e;
     }
   }
 
   // postAgain posts what is left of the brief's threads, once its email
   // went out, see Publish.svelte. The window is told each post as it
-  // goes, so an answer older than one of those is dropped.
+  // goes, so an answer older than one of those is dropped. The words of a
+  // post are kept first, and it posts nothing, and says so, when they are
+  // not, or when another brief was opened meanwhile, since the Go side
+  // posts the brief shown.
   async postAgain() {
     if (this.reposting || threadState(this.now?.threads)?.posting) return;
     this.reposting = true;
-    this.again = this.now?.brief ?? "";
+    const brief = this.now?.brief ?? "";
+    this.again = brief;
+    const kept = (await Promise.all([...this.fields].map((settled) => settled()))).every(Boolean);
     await this.words;
-    if (this.unkept) {
-      // The toast of the save said why. The next press posts the words
-      // kept, which the panel shows again.
-      this.unkept = false;
+    const why =
+      !kept || (this.unkept && this.unkept === brief)
+        ? "The post's words were not kept whole, so nothing was posted. Check them under the time the brief went out, then press Post the rest again."
+        : today.now?.brief !== brief
+          ? "Another brief was opened before the post's words were kept, so nothing was posted."
+          : "";
+    if (why) {
+      this.unkept = "";
       this.again = "";
       this.reposting = false;
+      toasts.say("today", why);
       return;
     }
     const ticket = ++this.asked;

@@ -2,6 +2,7 @@ package stories
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -162,20 +163,95 @@ func TestNearInMeaningAndWordsIsTheSameNews(t *testing.T) {
 	}
 }
 
+// Only news is held against news. Numbers of a dashboard, changes to
+// code and items whose words are gone tell nothing again and are told
+// by nothing, two events are two things that happened, and a story set
+// aside as not about crypto takes no mark.
+func TestOnlyNewsIsToldAgain(t *testing.T) {
+	t.Parallel()
+	const words = "The bridge of Gala Games lost billions of tokens"
+	of := func(id, kind string, code bool) store.Item {
+		it := post(id, words, day)
+		it.Kind, it.Code = kind, code
+		return it
+	}
+	now := day
+	st := openClock(t, &now)
+	gone := store.Item{ID: "gone", At: day, Kind: "post"}
+	all := []store.Item{of("news", "post", false), of("number", "finding", false), of("code", "merged", true), gone}
+	states := map[string]string{}
+	for _, it := range all {
+		states[it.ID] = store.StateReject
+	}
+	tellBefore(t, st, day, states, all...)
+	now = day.AddDate(0, 0, 1)
+	b, err := st.Brief(withItems(t, st, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := earlierNews(st, &b)
+	if err != nil || len(before) != 1 || len(before[0].items) != 1 || before[0].items[0].ID != "news" {
+		t.Errorf("the news before is %+v, %v, want the post alone", before, err)
+	}
+
+	event := []earlier{{items: []store.Item{of("w", "event", false)}}}
+	b.Items = []store.Item{of("n", "post", false), of("f", "finding", false), of("c", "merged", true), of("e", "event", false)}
+	by := retold(&b, event, nil)
+	if len(by) != 1 || len(by["n"]) != 1 {
+		t.Errorf("told again are %v, want the post alone", by)
+	}
+	b.Stories = []store.Story{{ID: "aside", Items: []string{"n"}, Aside: true}, {ID: "news", Items: []string{"n"}}}
+	markAgain(&b, event, by, nil, true)
+	if b.Stories[0].Again != nil || b.Stories[1].Again == nil {
+		t.Errorf("stories %+v, want the one not set aside marked", b.Stories)
+	}
+}
+
+// A run that measured no meaning, its model failed or gone, finds fewer
+// ties, so it takes no mark away that an earlier run found by meaning:
+// the app would take the old story into the brief.
+func TestARunWithoutTheModelKeepsTheMarks(t *testing.T) {
+	t.Parallel()
+	now := day
+	st := openClock(t, &now)
+	first := tellBefore(t, st, day, map[string]string{"was": store.StateAccept}, post("was", "Devnet 3 for the next Ethereum fork starts today", day))
+	now = day.AddDate(0, 0, 1)
+	id := withItems(t, st, now, post("n", "Client teams of Ethereum opened a devnet", now))
+	e := &Editor{Store: st, Embed: ownMeaning()}
+	want := first + " was"
+	for _, embed := range []Embed{ownMeaning(), func(context.Context, []string) ([][]float32, error) {
+		return nil, errors.New("the model did not start")
+	}, nil} {
+		e.Embed = embed
+		if _, err := e.Run(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := againIn(t, st, id)["n"]; got != want {
+			t.Errorf("the story tells again %q, want %q", got, want)
+		}
+		// A new item each time, so the next run groups.
+		writeItems(t, st, id, post(fmt.Sprint("more", now.Unix()), "Something else entirely", now))
+		now = now.Add(time.Hour)
+	}
+}
+
 // A story marked is news of its own again once new items outweigh what
-// was told, and one Tim acted on is left as it is.
+// was told, one Tim acted on too, which is never marked anew.
 func TestAStoryThatGainsNewsIsNoLongerToldAgain(t *testing.T) {
 	t.Parallel()
 	before := []earlier{{by: store.Again{Brief: "b", Story: "s"}}}
 	by := map[string][]int{"a": {0}}
 	b := &store.Brief{Stories: []store.Story{{ID: "one", Items: []string{"a"}}, {ID: "noted", Items: []string{"a"}, Note: "mine"}, {ID: "named", Items: []string{"a"}}}}
-	markAgain(b, before, by, map[string]bool{"named": true})
+	markAgain(b, before, by, map[string]bool{"named": true}, true)
 	if b.Stories[0].Again == nil || b.Stories[1].Again != nil || b.Stories[2].Again != nil {
 		t.Fatalf("stories %+v, want only the one nobody touched marked", b.Stories)
 	}
-	b.Stories[0].Items = append(b.Stories[0].Items, "new")
-	if got := markAgain(b, before, by, nil); b.Stories[0].Again != nil || slices.ContainsFunc(got, func(r Retold) bool { return r.Story == "one" }) {
-		t.Errorf("story %+v, want no mark once half of it is new", b.Stories[0])
+	for _, note := range []string{"", "mine"} {
+		s := &b.Stories[0]
+		s.Items, s.Note, s.Again = []string{"a", "new"}, note, &before[0].by
+		if got := markAgain(b, before, by, nil, true); s.Again != nil || slices.ContainsFunc(got, func(r Retold) bool { return r.Story == "one" }) {
+			t.Errorf("story %+v, want no mark once half of it is new", *s)
+		}
 	}
 }
 

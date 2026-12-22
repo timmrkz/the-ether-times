@@ -93,6 +93,33 @@ func TestItemsAreAskedAboutWhileTheSourcesAreRead(t *testing.T) {
 	}
 }
 
+// The news of the briefs before that nobody asked about yet, as after an
+// update, is asked about while the sources are read too, so grouping
+// holds the new stories against it and asks nothing.
+func TestTheNewsBeforeIsAskedOnTheSameStart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	st := openClock(t, &now)
+	tellBefore(t, st, now, map[string]string{"was": store.StateAccept}, post("was", "Devnet 3 for the next fork of Ethereum starts today", now))
+	now = now.AddDate(0, 0, 1)
+	id := withItems(t, st, now)
+	h, grouping := &heldModel{m: &embedder{}}, &embedder{}
+	e := &Editor{Store: st, Embed: grouping.embed, Hold: h.hold, Embedder: "qwen3"}
+	fresh := post("a", "Client teams of Ethereum opened a devnet", now)
+	ahead := e.Ahead(context.Background())
+	ahead.Add([]store.Item{fresh})
+	writeItems(t, st, id, fresh)
+	if made := ahead.Keep(id); made.Asked != 1 || made.After != 1 || made.Failed != "" || h.starts != 1 {
+		t.Errorf("made %+v in %d starts, want the news before asked after the new item, on one start", made, h.starts)
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := againIn(t, st, id)["a"]; got == "" || grouping.asked != 0 {
+		t.Errorf("the story tells again %q and grouping asked about %d texts, want it marked and none asked", got, grouping.asked)
+	}
+}
+
 // A new brief starts with the items of the stories queued in the one
 // before, which no source brought. Keep asks about them too, on the
 // start of the model the new items were asked on, so grouping still

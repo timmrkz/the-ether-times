@@ -1878,10 +1878,12 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}, {ID: "w", URL: "https://a.example/w", Title: "Airflow fixes a flaw", At: now},
-			{ID: "m", URL: "https://github.com/o/r/pull/1", Title: "o/r: lower the gas target", At: now, Kind: "merged", Code: true}}
+			{ID: "m", URL: "https://github.com/o/r/pull/1", Title: "o/r: lower the gas target", At: now, Kind: "merged", Code: true},
+			{ID: "g", URL: "https://a.example/g", Title: "Gala bridge drained", At: now}}
 		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true},
 			{ID: "w", Items: []string{"w"}, Headline: "Airflow fixes a flaw", Aside: true},
-			{ID: "m", Items: []string{"m"}, Headline: "o/r: lower the gas target"}}
+			{ID: "m", Items: []string{"m"}, Headline: "o/r: lower the gas target"},
+			{ID: "g", Items: []string{"g"}, Headline: "Gala bridge drained", Judged: "j", Score: 5, Again: &store.Again{Brief: "2026-12-09", Story: "gala"}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1906,12 +1908,19 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if err := r.Accept(b.ID, "m"); err != nil {
 		t.Fatal(err)
 	}
-	// The log keeps what the judge said, what grouping set aside and
-	// what it kept apart as code, so how often each was wrong can be
+	if err := r.Accept(b.ID, "g"); err != nil {
+		t.Fatal(err)
+	}
+	// The log keeps what the judge said, what grouping set aside, what
+	// it kept apart as code and what it found told before, so how often each was wrong can be
 	// counted later.
 	lines, err := st.Decisions().All()
-	if err != nil || len(lines) != 3 {
+	if err != nil || len(lines) != 4 {
 		t.Fatalf("log %v, err %v", lines, err)
+	}
+	var again proposed
+	if err := json.Unmarshal(lines[3].Proposed, &again); err != nil || !again.Again {
+		t.Errorf("the accept of news told before proposed %s, want again", lines[3].Proposed)
 	}
 	var code proposed
 	if err := json.Unmarshal(lines[2].Proposed, &code); err != nil || !code.Code || code.Aside || code.Elsewhere {

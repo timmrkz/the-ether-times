@@ -268,7 +268,8 @@ func (p *xPosts) server(t *testing.T) *httptest.Server {
 				Refs []ref  `json:"referenced_tweets,omitempty"`
 			}
 			var page struct {
-				Data []post `json:"data"`
+				Data []post   `json:"data"`
+				Meta struct{} `json:"meta"`
 			}
 			for i, said := range slices.Backward(p.said()) {
 				to, text, _ := strings.Cut(said, ">")

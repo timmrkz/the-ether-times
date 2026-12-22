@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"ethertimes/internal/brief"
+	"ethertimes/internal/publish"
 )
 
 // A post is counted as X counts it, or more, never less, so a post the
@@ -165,9 +166,14 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.since = append(f.since, r.URL.Query().Get("since_id"))
 		since, _ := strconv.Atoi(r.URL.Query().Get("since_id"))
 		var page []map[string]any
-		for i := len(f.posts) - 1; i >= 0 && len(page) < 10; i-- {
+		meta := map[string]any{}
+		for i := len(f.posts) - 1; i >= 0; i-- {
 			p := f.posts[i]
 			if id, _ := strconv.Atoi(p.ID); id <= since {
+				break
+			}
+			if len(page) == 10 {
+				meta["next_token"] = "older"
 				break
 			}
 			f.reads++
@@ -177,7 +183,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			text = strings.ReplaceAll(text, "ethereum.org", "https://t.co/Ab12Cd34Ef")
 			page = append(page, map[string]any{"id": p.ID, "text": text, "referenced_tweets": p.Referenced})
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": page})
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": page, "meta": meta})
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -261,20 +267,20 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := x.Post(ctx, "Clients ship & test", first); err == nil {
-		t.Fatal("a lost answer was taken as a post made")
+	if _, err := x.Post(ctx, "Clients ship & test", first); err == nil || errors.Is(err, publish.ErrNotOut) {
+		t.Fatalf("a lost answer gave %v, want one that leaves open whether the post is out", err)
 	}
-	if _, err := x.Post(ctx, "Clients ship & test", first); !errors.Is(err, ErrDuplicate) {
-		t.Errorf("posting again gave %v, want ErrDuplicate", err)
+	if _, err := x.Post(ctx, "Clients ship & test", first); !errors.Is(err, ErrDuplicate) || !errors.Is(err, publish.ErrNotOut) {
+		t.Errorf("posting again gave %v, want ErrDuplicate, a refusal", err)
 	}
-	got, err := x.Find(ctx, "Clients ship & test", first)
+	got, _, err := x.Find(ctx, "Clients ship & test", first)
 	if err != nil || got != "1001" {
 		t.Errorf("Find gave %q, %v, want 1001", got, err)
 	}
-	if got, err := x.Find(ctx, "Clients ship & test", "999"); err != nil || got != "" {
+	if got, _, err := x.Find(ctx, "Clients ship & test", "999"); err != nil || got != "" {
 		t.Errorf("a post answering another post was found: %q, %v", got, err)
 	}
-	if got, err := x.Find(ctx, "Never posted", ""); err != nil || got != "" {
+	if got, _, err := x.Find(ctx, "Never posted", ""); err != nil || got != "" {
 		t.Errorf("a post never made was found: %q, %v", got, err)
 	}
 	if len(f.posts) != 2 {
@@ -289,7 +295,7 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	if _, err := x.Post(ctx, "Read it on ethereum.org", "1001"); err == nil {
 		t.Fatal("a lost answer was taken as a post made")
 	}
-	if got, err := x.Find(ctx, "Read it on ethereum.org", "1001"); err != nil || got != "1002" {
+	if got, _, err := x.Find(ctx, "Read it on ethereum.org", "1001"); err != nil || got != "1002" {
 		t.Errorf("Find of a reply with a link word gave %q, %v, want 1002", got, err)
 	}
 	g := &fake{lose: map[string]bool{"Brief\n\nSee ethereum.org": true}}
@@ -297,10 +303,10 @@ func TestAPostWhoseAnswerWasLostIsFound(t *testing.T) {
 	if _, err := y.Post(ctx, "Brief\n\nSee ethereum.org", ""); err == nil {
 		t.Fatal("a lost answer was taken as a post made")
 	}
-	if got, err := y.Find(ctx, "Brief\n\nSee ethereum.org", ""); err != nil || got != "1000" {
+	if got, _, err := y.Find(ctx, "Brief\n\nSee ethereum.org", ""); err != nil || got != "1000" {
 		t.Errorf("Find of a first post with a link word gave %q, %v, want 1000", got, err)
 	}
-	if got, err := y.Find(ctx, "Brief\n\nSee another page", ""); err != nil || got != "" {
+	if got, _, err := y.Find(ctx, "Brief\n\nSee another page", ""); err != nil || got != "" {
 		t.Errorf("a first post with other words was found: %q, %v", got, err)
 	}
 }
@@ -371,7 +377,7 @@ func TestNoCallCarriesAnIDThatIsNoNumber(t *testing.T) {
 	if _, err := x.Post(ctx, "Hello", "../users/42"); err == nil {
 		t.Error("a reply to an ID that is no number was taken")
 	}
-	if _, err := x.Find(ctx, "Hello", "../users/42"); err == nil {
+	if _, _, err := x.Find(ctx, "Hello", "../users/42"); err == nil {
 		t.Error("a reply to an ID that is no number was looked for")
 	}
 	mu.Lock()
@@ -379,7 +385,7 @@ func TestNoCallCarriesAnIDThatIsNoNumber(t *testing.T) {
 		t.Errorf("calls went out for an ID that is no number: %q", paths)
 	}
 	mu.Unlock()
-	if _, err := x.Find(ctx, "Hello", ""); err == nil {
+	if _, _, err := x.Find(ctx, "Hello", ""); err == nil {
 		t.Error("an account that is no number was taken")
 	}
 	mu.Lock()
@@ -400,6 +406,33 @@ func TestAnAnswerTooLargeIsRefused(t *testing.T) {
 	x := &X{Client: srv.Client(), Base: srv.URL, Token: func(context.Context) (string, error) { return "t", nil }}
 	if id, err := x.Post(context.Background(), "Hello", ""); err == nil || !strings.Contains(err.Error(), "larger") {
 		t.Errorf("an answer over %d bytes gave %q, %v", answerMost, id, err)
+	}
+}
+
+// A post not found is surely not there only when X named no older post
+// past the ones it gave, those since the post it answers for a reply.
+func TestAPostNotFoundIsNotThereOnceAllWereSeen(t *testing.T) {
+	t.Parallel()
+	f := &fake{}
+	x := client(t, f)
+	var last string
+	for i := range 12 {
+		if i == 10 {
+			if _, all, err := x.Find(t.Context(), "Never posted", ""); err != nil || !all {
+				t.Errorf("of 10 posts all seen %v, %v, want them all", all, err)
+			}
+		}
+		id, err := x.Post(t.Context(), fmt.Sprint("Post ", i), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = id
+	}
+	if _, all, err := x.Find(t.Context(), "Post 0", ""); err != nil || all {
+		t.Errorf("of 12 posts all seen %v, %v, want the older ones left open", all, err)
+	}
+	if _, all, err := x.Find(t.Context(), "Never posted", last); err != nil || !all {
+		t.Errorf("since the last post all seen %v, %v, want them all", all, err)
 	}
 }
 

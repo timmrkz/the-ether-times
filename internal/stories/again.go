@@ -138,15 +138,21 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) map[s
 // one story of before again: more than half of its items do, see
 // retold, so a story whose news is new keeps its place though one of
 // its items looks back. Marked afresh each time, so a story that new
-// items joined is news of its own again. It gives those marked, for the log.
-func markAgain(b *store.Brief, before []earlier, by map[string][]int, named map[string]bool) []Retold {
+// items joined is news of its own again, one Tim touched too, which is
+// never marked anew. With measured false nothing measured meaning, and a
+// mark found by it stays. It gives those marked, for the log.
+func markAgain(b *store.Brief, before []earlier, by map[string][]int, named map[string]bool, measured bool) []Retold {
 	var out []Retold
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		if s.Aside || named[s.ID] || b.Touched(s.ID) {
+		touched := named[s.ID] || b.Touched(s.ID)
+		if s.Aside || touched && s.Again == nil {
 			continue
 		}
-		s.Again = nil
+		was := s.Again
+		if s.Again = nil; !measured {
+			s.Again = was
+		}
 		count := make([]int, len(before))
 		for _, id := range s.Items {
 			for _, k := range by[id] {

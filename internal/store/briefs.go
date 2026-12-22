@@ -373,7 +373,8 @@ type Story struct {
 	Main string `json:"main,omitempty"`
 	// Again is the story of a recent brief whose news this one tells
 	// again, one that brief ran or Tim rejected in it, nil for news of
-	// its own. Grouping writes it, by its ties, see stories.markAgain:
+	// its own. Grouping writes it, by its ties, see stories.markAgain, and
+	// a merge or a split that may bring fresh news takes it away:
 	// the app takes no such story in by itself and it stands under the
 	// other news in Rejected. Nothing shows it: the judge's marks of
 	// news a recent brief ran were wrong every time Tim looked, and he
@@ -607,12 +608,17 @@ type Thread struct {
 // as too long. Was is the words before the user changed them, once a
 // post did not go out, kept until it is asked for with the new ones: the
 // post that may be out already says Was, so that is what is looked for.
+// Unanswered is a post asked for whose answer never came, so it may be
+// out, where one the network refused is not: it goes out in other words
+// only once it is found not to be, see publish.Share.
 type ThreadPost struct {
 	Text  string `json:"text"`
 	Was   string `json:"was,omitempty"`
 	Short string `json:"short,omitempty"`
 	Asked bool   `json:"asked,omitempty"`
 	ID    string `json:"id,omitempty"`
+
+	Unanswered bool `json:"unanswered,omitempty"`
 }
 
 // Due says whether the brief's email is out at now, or on its way and

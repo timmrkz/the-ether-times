@@ -79,6 +79,13 @@ points, with no store and no model, as `Plan` is. A test hands it points
 it chose. The briefs are read by a second function, which a test gives a
 store in memory.
 
+### Beside them: the old stories take part in the plan
+
+`Plan` could take the old stories as units that never change, and mark
+the cluster that holds one. That is one rule for ties in place of two.
+But the plan joins by shared keys, and keys are what tied every new post
+on an EIP to the first story that named it, see the table. Dropped.
+
 ## What converges
 
 3 holds the mark and 5 its shape. From 4 comes what counts as told: a
@@ -103,6 +110,12 @@ internal/stories   earlierNews: what the briefs of the last FreshDays told
                    stories are grouped, on none anybody touched
 internal/store     Story.Again, and points.bin moved to the next brief
 ```
+
+A story anybody touched is never marked anew, but it loses its mark once
+new items outweigh what was told. A story with news of its own merged
+with a marked one is unmarked, and so is a story an item is split from,
+until Undo. A run in which the embedding model failed finds fewer ties,
+so it only adds marks.
 
 Nothing on Today says a story is marked. The log names both stories by
 their IDs, and the decision log keeps the mark with what was proposed

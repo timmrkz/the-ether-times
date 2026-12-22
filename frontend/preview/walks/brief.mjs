@@ -677,7 +677,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest, pressed from the field right after the last letter, waits for the words and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
+  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. With Send a test the one kept, the button still wears Publish's plane while it posts");
   await page.evaluate(() => localStorage.setItem("send-to", "test"));
   await page.reload();
   await page.locator(".today .rows .row").first().waitFor();
@@ -701,14 +701,16 @@ try {
   await page.locator(".pane .status button").click();
   await reworded.waitFor();
   expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
-  await reworded.fill("A headline X takes at last");
+  await reworded.fill("A headline X takes at last.");
+  await page.locator(".panel.thread .dictate").click();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
   await page.locator(".pane .head .split > button").click();
   const frames = await page.evaluate(() => window.__frames);
   expect(frames.every((f) => f === "Posting Publish true"), `after Post the rest the button said ${frames.join(", ")}`);
   await page.evaluate(() => window.__release("PostAgain"));
   await until(() => window.__calls.some((c) => c.name === "PostAgain"));
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
-  expect(order.at(-2) === "RewordPost A headline X takes at last" && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
+  expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test sent at \d\d:\d\d)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");

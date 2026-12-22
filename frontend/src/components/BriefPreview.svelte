@@ -37,7 +37,7 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
-  import Note from "./Note.svelte";
+  import Reword from "./Reword.svelte";
   import TagPop from "./TagPop.svelte";
   import Publish from "./Publish.svelte";
   import ReadingTime from "./ReadingTime.svelte";
@@ -348,7 +348,12 @@
   });
   // The panel opens from the status while there is something to show
   // and no thread is posting, whose count the status says.
-  const opens = $derived(!thread?.posting && (groups.length > 0 || pages.length > 0));
+  // While a post's words are dictated in it, it stays until the last of
+  // them are written down, whatever closes it otherwise, so Post the rest
+  // pressed meanwhile posts them whole.
+  let talking = $state<Record<string, boolean>>({});
+  const dictated = $derived(Object.values(talking).some(Boolean));
+  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
   $effect(() => {
     if (!opens) open = false;
   });
@@ -385,7 +390,7 @@
   <ReadingTime />
   {#if opens}
     <span class="status told-in">
-      <Popover.Root bind:open>
+      <Popover.Root bind:open={() => open, (on) => (open = on || dictated)}>
         <Popover.Trigger>
           {#snippet child({ props })}
             <button {...props} class="quiet told"
@@ -442,23 +447,8 @@
                             <li class="why selectable">{g.why}</li>
                           {/if}
                           {#if g.stop.words && p}
-                            <!-- The words of the post it stopped at, the
-                                 only one that can still change, so one
-                                 X refused goes out in Tim's own, as he
-                                 asked on 21 December 2026. Kept as they
-                                 are typed, and Post the rest waits for
-                                 them. Emptied, the words before are back. -->
-                            {@const brief = p.brief}
-                            {@const network = g.e.network}
                             <li class="reword">
-                              <Note
-                                value={g.stop.words}
-                                label={`The words of the post on ${network}`}
-                                placeholder="The words before come back"
-                                save={(text) => preview.reword(brief, network, text)}
-                                done={() => Promise.resolve()}
-                                track={(kept) => (preview.words = kept)}
-                              />
+                              <Reword brief={p.brief} network={g.e.network} words={g.stop.words} bind:talking={talking[g.e.network]} />
                             </li>
                           {/if}
                         {/if}

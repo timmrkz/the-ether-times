@@ -200,7 +200,8 @@ type mark struct {
 // item's own title, which the split took off it and Undo gives back from
 // the item, so the log keeps no words of a post, see issue 111.
 // Headline is From's headline as a line written before that kept it,
-// read only for such a line.
+// read only for such a line. Again is From's mark of news told before,
+// which the split takes off it, since the item may be all of it that was.
 type splitMark struct {
 	From     string `json:"from"`
 	Item     string `json:"item"`
@@ -208,6 +209,8 @@ type splitMark struct {
 	At       int    `json:"at,omitempty"`
 	Titled   bool   `json:"titled,omitempty"`
 	Headline string `json:"headline,omitempty"`
+
+	Again *store.Again `json:"again,omitempty"`
 }
 
 // handMark is the order of the list Group, by ID, empty for the order
@@ -876,7 +879,7 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		}
 		prop, note = proposalOf(b, s), s.Note
 		fresh = stories.FreeID(b, b.Items[at])
-		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at])}
+		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at]), Again: s.Again}
 		before = mark{Split: &m}
 		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At}}
 		return split(b, fresh, *after.Split)
@@ -921,6 +924,7 @@ func split(b *store.Brief, id string, m splitMark) error {
 			from.Items = slices.Insert(from.Items, min(max(m.At, 0), len(from.Items)), m.Item)
 		}
 		from.Apart = slices.DeleteFunc(from.Apart, func(a string) bool { return a == id })
+		from.Again = m.Again
 		if s, err := story(b, id); err == nil {
 			s.Items = slices.DeleteFunc(s.Items, func(i string) bool { return i == m.Item })
 			s.Apart = slices.DeleteFunc(s.Apart, func(a string) bool { return a == m.From })
@@ -936,6 +940,7 @@ func split(b *store.Brief, id string, m splitMark) error {
 		return nil
 	}
 	from.Items = slices.DeleteFunc(from.Items, func(i string) bool { return i == m.Item })
+	from.Again = nil
 	if from.Main == m.Item {
 		from.Main = ""
 	}

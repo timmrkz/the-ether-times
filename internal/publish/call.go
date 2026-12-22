@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,7 +33,13 @@ func Call(client *http.Client, req *http.Request, who string, most int) (int, []
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return 0, nil, fmt.Errorf("%s could not be reached: %w", who, err)
+		said := fmt.Errorf("%s could not be reached: %w", who, err)
+		// With no line to the service, nothing was asked of it.
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return 0, nil, NotOut(said)
+		}
+		return 0, nil, said
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(most)+1))
@@ -43,6 +50,34 @@ func Call(client *http.Client, req *http.Request, who string, most int) (int, []
 		return 0, nil, fmt.Errorf("%s's answer is larger than any answer it gives", who)
 	}
 	return resp.StatusCode, raw, nil
+}
+
+// ErrNotOut is a post that is surely not out: the network said no to it,
+// or was never asked. A call that ends any other way may have posted.
+var ErrNotOut = errors.New("the post is not out")
+
+// notOut is an error that is ErrNotOut too, in its own words.
+type notOut struct{ error }
+
+func (notOut) Is(target error) bool { return target == ErrNotOut }
+func (e notOut) Unwrap() error      { return e.error }
+
+// NotOut is err, and ErrNotOut with it, nil for nil.
+func NotOut(err error) error {
+	if err == nil {
+		return nil
+	}
+	return notOut{err}
+}
+
+// Answered is err, what an answer with status says went wrong, and
+// ErrNotOut with it when the service refused the call: a status of 400
+// to 499, but for 408, a call the service gave up waiting on.
+func Answered(status int, err error) error {
+	if status >= 400 && status < 500 && status != http.StatusRequestTimeout {
+		return NotOut(err)
+	}
+	return err
 }
 
 // OneLine is a service's own words on one line, at most 300 letters, so

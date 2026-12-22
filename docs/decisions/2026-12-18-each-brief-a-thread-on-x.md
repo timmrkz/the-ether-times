@@ -275,8 +275,18 @@ them until one of them stops too. The email and the brief stay as they
 went.
 
 A post whose answer was lost may be out in its old words, so those are
-kept beside the new ones, `ThreadPost.Was`, and looked for first. Words
-the network is known to refuse are kept as typed and said under the
+kept beside the new ones, `ThreadPost.Was`, and looked for first. The
+same words a network refuses to take twice, new ones it does not. So a
+post that went unanswered, `ThreadPost.Unanswered`, and is not found goes
+out in new words only when the look up saw every post that could be it.
+Otherwise the thread stops and says so. A post the network refused was
+never out, `publish.ErrNotOut`, and is reworded freely.
+
+The app never cuts what the user typed: refused as too long, the thread
+stops. Post the rest ends a dictation in the field, waits for its last
+words, and posts nothing when they were not kept.
+
+Words the network is known to refuse are kept as typed and said under the
 post, and stop the thread before a call that costs money. Nothing of
 this is in the decision log, as nothing of a thread is: the publish line
 keeps what the brief said.
