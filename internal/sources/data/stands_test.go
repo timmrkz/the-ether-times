@@ -156,3 +156,84 @@ func BenchmarkStands(b *testing.B) {
 		f.stands(1_000)
 	}
 }
+
+// A share of a top is told only from the bar Tim's own briefs give, and
+// a week apart from the rest is still told of a row whose share is under
+// it. With no bar yet a share is told from five points on. The finding
+// says what it moved in and how far, so the next bar can be worked out,
+// and one written before it did says the same from its words.
+func TestAShareIsHeldToTheBarOfTheRequest(t *testing.T) {
+	t.Parallel()
+	s := standing{row: row{Name: "P"}, now: 3, then: 3, share: 0.20, shareThen: 0.14}
+	apart := s
+	apart.weekKnown, apart.weekChange = true, 0.9
+	for _, c := range []struct {
+		name string
+		s    standing
+		bar  float64
+		rule string
+	}{
+		{"six points with no bar", s, 0, RuleShare},
+		{"six points over the bar", s, 0.05, RuleShare},
+		{"six points under the bar", s, 0.07, ""},
+		{"a week far from the rest, its share under the bar", apart, 0.07, RuleApart},
+	} {
+		b := steady(30)
+		b.Bars = store.Bars{store.MeasureShare: c.bar}
+		if got, _ := b.rule(c.s, nil, top, 0, 0.1); got.rule != c.rule {
+			t.Errorf("%s: told by %q, want %q", c.name, got.rule, c.rule)
+		}
+	}
+	b := steady(30)
+	o, _ := b.rule(s, nil, top, 0, 0)
+	told := b.item("https://defillama.com", firstDay, o, s, b.Rows, b.Rows)
+	if told.Measure != store.MeasureShare || math.Abs(told.Moved-0.06) > 1e-9 {
+		t.Errorf("the finding moved %v in %q, want 0.06 in share", told.Moved, told.Measure)
+	}
+	old := told
+	old.Measure, old.Moved = "", 0
+	for _, it := range []store.Item{told, old} {
+		if !(store.Bars{store.MeasureShare: 0.061}).Under(it) || (store.Bars{store.MeasureShare: 0.059}).Under(it) {
+			t.Errorf("a finding of six points, measure %q, is not held to its bar", it.Measure)
+		}
+	}
+}
+
+// The largest week of a list or a chart is brought only when it moved as
+// far as the bar asks, so a walk goes on past a small one.
+func TestAWeekIsHeldToTheBarOfTheRequest(t *testing.T) {
+	t.Parallel()
+	b := steady(30)
+	b.Rows[6].Week = b.Rows[6].WeekBefore * 0.9
+	b.Bars = store.Bars{store.MeasureWeek: 0.14}
+	if mv := b.Mover("https://defillama.com", firstDay); mv != nil {
+		t.Errorf("a list brings a week of %v under a bar of 14 %%", mv.move)
+	}
+	b.Rows[6].Week = b.Rows[6].WeekBefore * 0.8
+	mv := b.Mover("https://defillama.com", firstDay)
+	if mv == nil {
+		t.Fatal("a list does not bring a week of 20 % over a bar of 14 %")
+	}
+	if it := mv.bring().item; it.Measure != store.MeasureWeek || math.Abs(it.Moved-0.2) > 1e-9 {
+		t.Errorf("the finding moved %v in %q, want 0.2 in week", it.Moved, it.Measure)
+	}
+
+	st, ok := find("https://www.growthepie.com")
+	if !ok {
+		t.Fatal("no growthepie")
+	}
+	up := stepped(flat(400, 1e6), 394, 399)
+	points := make([]point, len(up.Values))
+	for i, v := range up.Values {
+		points[i] = point{At: up.Day(i), Value: 1000 * v}
+	}
+	now := up.Day(len(points) - 1)
+	place := store.Place{Kind: "stables_mcap", Subject: "base", Name: "Base"}
+	for bar, want := range map[float64]bool{0: true, 0.31: false, 0.29: true} {
+		st.bars = store.Bars{store.MeasureWeek: bar}
+		_, mv, err := st.chart(place, points, now, now)
+		if err != nil || (mv != nil) != want {
+			t.Errorf("a chart up 30 %% in a week with a bar of %v brings a move: %v, want %v, %v", bar, mv != nil, want, err)
+		}
+	}
+}

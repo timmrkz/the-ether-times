@@ -139,6 +139,36 @@ tell nothing brings nothing.
 - Wrong if: most Collects bring no number at all, or the moves brought
   are still ones the user rejects.
 
+## Later, 22 December 2026: a bar from what the user takes in
+
+The user asked, of two kinds of data story he never took in, that no
+fixed number decides which reach Today, issue 380. They were a share of a
+top that moved a few points, and a small move of a week a walk brings.
+In the briefs of 10 to 21 December he passed over all 17 shares, and the
+smallest week's move he took in was 14 %.
+
+- A finding says what it moved in and how far, `Measure` and `Moved` in
+  `store.Item`, a share of a top or a number against a week before.
+- `Store.Bars` works out one bar for each of the two from the briefs of
+  the last 20 that went out: the smallest move that ran, or anything
+  larger than all he passed over when none ran. Under ten findings of a
+  kind there is no bar.
+- The reader holds a share of a top and the week a walk brings to it,
+  through `sources.Request.Bars`. A row whose share is under it can
+  still be told for a week far from the rest. A move rare in a chart's
+  own history, a record and a new leader have no bar.
+- `carry` does not offer a share under the bar again.
+
+The report's briefs give a bar of 22 points for a share, and 14 % for a
+week. Every one of the 11 shares on the brief of 21 December is under it.
+
+Findings under the bar are not offered, so nothing is learned from them.
+Once the briefs that showed them are more than 20 back there are fewer
+than ten, the bar is gone, and a few are offered again.
+
+It was wrong if data stories the user would take in go missing: then
+the bar follows too few of his picks.
+
 ## What follows
 
 - Faster: about 40 s less model work in a run like the report's, 40 of

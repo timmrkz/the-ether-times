@@ -42,6 +42,9 @@ type board struct {
 	// Jump is the least week a row's jump is told at, see RuleJump, 0 on
 	// a board that tells none.
 	Jump float64
+	// Bars is how far a row's share or week must have moved to be told,
+	// see sources.Request.Bars.
+	Bars store.Bars
 	Rows []row
 }
 
@@ -77,8 +80,9 @@ const (
 	lead = 10
 	// climbLeast is the fewest places a climb in the lead is.
 	climbLeast = 3
-	// shareLeast is the least move of a share of the top, in points, and
-	// shareOf how many leaders a share is said of.
+	// shareLeast is the least move of a share of the top, in points,
+	// where board.Bars asks for no more, and shareOf how many leaders a
+	// share is said of.
 	shareLeast = 0.05
 	shareOf    = 5
 	// apartLeast is how far from the others' week a row's week must be,
@@ -136,7 +140,8 @@ func (b board) Leaders(dashboard string, day time.Time) []found {
 
 // Mover is the leader of b that moved most in its last week, whether it
 // stands out or not, which a walk brings when nothing it visited stands
-// out, see RuleWeek, nil when none moved at least weekLeast. On a board
+// out, see RuleWeek, nil when none moved at least weekLeast and as far as
+// Bars asks. On a board
 // that compares with a week before, its week is its whole span.
 func (b board) Mover(dashboard string, day time.Time) *mover {
 	st, now, then, _ := b.standings()
@@ -146,7 +151,7 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 		if b.Week {
 			c, ok = s.row.Month/s.row.MonthBefore-1, s.then > 0
 		}
-		if ok && math.Abs(c) >= weekLeast && math.Abs(c) > math.Abs(change) {
+		if ok && math.Abs(c) >= max(weekLeast, b.Bars[store.MeasureWeek]) && math.Abs(c) > math.Abs(change) {
 			best, change = i, c
 		}
 	}
@@ -160,6 +165,7 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 			way = "down"
 		}
 		o := standout{rule: RuleWeek, way: way, weight: ruleWeight[RuleWeek], stands: min(math.Abs(change), 1) / 2,
+			measure: store.MeasureWeek, moved: math.Abs(change),
 			title: fmt.Sprintf("%s %s %s in a week in %s", s.row.Name, way, percent(math.Abs(change)), b.Name)}
 		return found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight}
 	}}
@@ -214,6 +220,10 @@ type standout struct {
 	// hundred days, a share of the top that moved by a few points about
 	// as much as an ordinary week.
 	stands float64
+	// measure and moved are what it moved in and how far, for a share and
+	// a week, see store.Item.Measure.
+	measure string
+	moved   float64
 }
 
 // rule is the strongest rule s stands out by, on a board whose top, of
@@ -237,12 +247,13 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 	case s.now <= lead && s.then-s.now >= climbLeast:
 		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5, stands: 1.2 + float64(min(s.then-s.now, 16))/20,
 			title: fmt.Sprintf("%s climbs to %s in %s, from %s", name, nth(s.now), b.Name, nth(s.then))}, true
-	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= shareLeast:
+	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= max(shareLeast, b.Bars[store.MeasureShare]):
 		way := "grows"
 		if s.share < s.shareThen {
 			way = "shrinks"
 		}
 		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
+			measure: store.MeasureShare, moved: math.Abs(s.share - s.shareThen),
 			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, k, b.Name, way, percent(s.share))}, true
 	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
 		way := "up"
@@ -251,6 +262,7 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 		}
 		z := math.Abs(s.weekChange-mid) / spread
 		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5, stands: min(math.Abs(s.weekChange), 1) + min(z, 10)/20,
+			measure: store.MeasureWeek, moved: math.Abs(s.weekChange),
 			title: fmt.Sprintf("%s %s %s in a week in %s, far from the rest of the top %d", name, way, percent(math.Abs(s.weekChange)), b.Name, k)}, true
 	}
 	return standout{}, false
@@ -314,6 +326,9 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		Text:   t.String(),
 		Kind:   "finding",
 		Stands: o.stands,
+
+		Measure: o.measure,
+		Moved:   o.moved,
 	}
 }
 

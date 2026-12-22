@@ -79,6 +79,12 @@ type Item struct {
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`
 	Section string  `json:"section,omitempty"`
+	// Measure is what a finding that tells a move moved in, MeasureShare
+	// or MeasureWeek, and Moved how far, as a share, 0.05 for five points
+	// or 5 %. Both are empty for a finding that tells something else, a
+	// record or a new leader, and for every other item. Bars reads them.
+	Measure string  `json:"measure,omitempty"`
+	Moved   float64 `json:"moved,omitempty"`
 	// Code says the item is a change to code: a pull request merged or an
 	// issue opened in a repository read whole, set by the GitHub reader.
 	// A list Tim named on its own, a repository's pull requests or its
@@ -1202,6 +1208,10 @@ type itemRef struct {
 	// kind is the kind of place of a finding, see Item.Place, and place
 	// the place itself.
 	kind, place string
+	// measure and moved are what a finding moved in and how far, see
+	// Bars.
+	measure string
+	moved   float64
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
@@ -1211,7 +1221,8 @@ func (s *Store) keepIndex(b *Brief) {
 		x.tagged, x.sendAt = slices.Clone(b.Sent.Tags), b.SendAt
 	}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place})
+		measure, moved := it.move()
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), it.Place, measure, moved})
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere || st.Aside {

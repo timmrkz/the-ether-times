@@ -601,7 +601,7 @@ func (f Finding) Item(s series) store.Item {
 	sum := sha256.Sum256([]byte(s.Address + "\n" + f.Rule + "\n" + f.Day.Format(time.DateOnly)))
 	from := max(f.At+1-Kept, 0)
 	kept := store.Series{Unit: f.Series.Unit, First: f.Series.Day(from), Values: slices.Clone(f.Series.Values[from : f.At+1])}
-	return store.Item{
+	it := store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: s.Name,
 		At:     f.Day,
@@ -612,6 +612,10 @@ func (f Finding) Item(s series) store.Item {
 		Series: &kept,
 		Stands: f.stands(s.floor()),
 	}
+	if f.Days == week && (f.Rule == RuleMove || f.Rule == RuleWeek) {
+		it.Measure, it.Moved = store.MeasureWeek, math.Abs(f.Change)
+	}
+	return it
 }
 
 // How a finding in a chart stands out, see stands.

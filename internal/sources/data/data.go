@@ -207,6 +207,9 @@ type site struct {
 	// compares is the exchanges whose prices of the same asset a site of
 	// gaps compares, see venues.go. nil for every other site.
 	compares []*site
+	// bars is how far a share or a week must have moved to be told, from
+	// the request the site is read for, see sources.Request.Bars.
+	bars store.Bars
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -358,6 +361,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if !ok {
 		return sources.Result{}, fmt.Errorf("%q is no site the app knows", req.Source.Address)
 	}
+	st.bars = req.Bars
 	m := store.Map{Mapped: -1}
 	if req.Map != nil {
 		m = *req.Map
@@ -778,6 +782,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		key := k.board(p.Subject)
 		for _, b := range boards {
 			if b.Key == key {
+				b.Bars = st.bars
 				day := now.UTC().Truncate(24 * time.Hour)
 				if k.bar == 0 {
 					return b.Leaders(st.Address, day), b.Mover(st.Address, day), nil
@@ -830,7 +835,7 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 	// visited stands out, see RuleWeek.
 	var mv *mover
 	floor := s.floor()
-	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 && !r.rises && r.moves(f.Series.Values, f.At, f.Days) {
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && math.Abs(f.Change) >= st.bars[store.MeasureWeek] && k.bar == 0 && !r.rises && r.moves(f.Series.Values, f.At, f.Days) {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
 		}}

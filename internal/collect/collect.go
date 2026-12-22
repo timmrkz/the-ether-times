@@ -302,7 +302,22 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		}
 		told(first)
 	}
-	carried, err := c.carry(brief)
+	// What the dashboards are read by: how far the moves Tim took in went,
+	// and how the findings of each kind of place fared, in the briefs a
+	// source's probation counts.
+	sent, err := c.Store.Sent()
+	if err != nil {
+		return Result{}, err
+	}
+	bars, err := c.Store.Bars(store.Proven(sent))
+	if err != nil {
+		return Result{}, err
+	}
+	ran, err := c.Store.PlaceCounts(store.Proven(sent))
+	if err != nil {
+		return Result{}, err
+	}
+	carried, err := c.carry(brief, bars)
 	if err != nil {
 		return Result{}, err
 	}
@@ -310,16 +325,6 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		if brief, err = c.Store.Brief(brief.ID); err != nil {
 			return Result{}, err
 		}
-	}
-	// What a walk learns from: how the findings of each kind of place
-	// fared in the briefs a source's probation counts.
-	sent, err := c.Store.Sent()
-	if err != nil {
-		return Result{}, err
-	}
-	ran, err := c.Store.PlaceCounts(store.Proven(sent))
-	if err != nil {
-		return Result{}, err
 	}
 	seen, err := c.Store.ItemIDs(now.Add(-Kept))
 	if err != nil {
@@ -357,7 +362,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// Every due source is read once. One that failed in a way that may
 	// pass is asked again once the others are read, after a wait that
 	// grows each time, see Waits and MostRetried.
-	p := &pass{from: brief.Window.From, budgets: budgets, briefs: len(sent), ran: ran, w: w, fl: fl, left: MostRetried, usual: usual}
+	p := &pass{from: brief.Window.From, budgets: budgets, briefs: len(sent), ran: ran, bars: bars, w: w, fl: fl, left: MostRetried, usual: usual}
 	round := due
 	// The links the collection before left over are read beside the
 	// sources, in the time the slowest of them usually has to take.
@@ -419,6 +424,7 @@ type pass struct {
 	budgets *Budgets
 	briefs  int
 	ran     map[int64]map[string]store.PlaceCount
+	bars    store.Bars
 	// usual is what each kind of source gives, see cutoff.
 	usual map[store.SourceKind]history
 	w     *writer
@@ -455,7 +461,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
 				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
@@ -676,7 +682,7 @@ type limits struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool, held limits) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, bars store.Bars, seen func(string) bool, held limits) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -695,7 +701,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		if err != nil {
 			return read{err: err}
 		}
-		req.Map, req.Briefs, req.Ran, req.Seen, req.Calls = &m, briefs, ran, seen, held.calls
+		req.Map, req.Briefs, req.Ran, req.Bars, req.Seen, req.Calls = &m, briefs, ran, bars, seen, held.calls
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
