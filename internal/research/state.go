@@ -46,6 +46,8 @@ type state struct {
 	// it whatever they name, see aboutStory.
 	subject subject
 	near    map[string]bool
+	// written is how other news writes a word, from the app's archive.
+	written usage
 	// titles are the titles of the pages read in this run, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
@@ -72,8 +74,8 @@ const maxFrontier = 100
 // newState readies res for a run on the story s: the research questions
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
-func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}}
+func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, written: written}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
 	var told strings.Builder
 	for _, d := range drafts {
@@ -142,7 +144,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: "linked by an item of the story", From: clean(it.URL), Step: 1})
 		}
 	}
-	st.subject = subjectOf(s.Headline, text.String(), st.core != "")
+	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
 
@@ -351,7 +353,7 @@ func (st *state) about(f store.Fact, q store.Question) bool {
 		return true
 	}
 	text := f.Quote + " " + f.Page + " " + st.titles[f.Page]
-	for _, term := range q.Subject {
+	for _, term := range termsOf(q) {
 		if names(text, term) {
 			return true
 		}
@@ -373,20 +375,34 @@ func (st *state) aboutOnly(ids []int, q store.Question) []int {
 // aboutStory says the page of lead is about the story: its title, its
 // link or its text names the story's subject, or what a question of the
 // note still open asks about. One read for a question of the note that
-// names no subject counts too, since nothing says what it is about. The
+// names no subject, or none but Ethereum, counts too, since nothing says
+// what it is about. The
 // pages the story, its items or its note lead to are about it whatever
 // they name, see cited, and every page is about a story with no subject.
 func (st *state) aboutStory(lead store.Lead, page Page) bool {
 	if st.subject.none() || st.given[lead.Link] || st.near[lead.Link] || st.cited(lead) {
 		return true
 	}
-	text := page.Title + " " + lead.Link + " " + page.Text
-	return st.subject.in(text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
+	return st.subject.in(page.Title, lead.Link, page.Text) || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool {
 		if !q.Note || q.State != store.QuestionOpen {
 			return false
 		}
-		return len(q.Subject) == 0 && slices.Contains(lead.For, q.ID) || slices.ContainsFunc(q.Subject, func(term string) bool { return mentions(text, term) })
+		if !slices.ContainsFunc(q.Subject, func(term string) bool { return !allGeneral(term) }) {
+			return slices.Contains(lead.For, q.ID)
+		}
+		return subjectOfTerms(termsOf(q), st.written).in(page.Title, lead.Link, page.Text)
 	})
+}
+
+// termsOf is the terms of q's subject that say what it is about, all of
+// them when none does: of Swarm and Ethereum, Swarm. Nearly every page
+// names Ethereum, so 10 pages of other news were read for a question on
+// Swarm on 22 December 2026, and kept 15 facts.
+func termsOf(q store.Question) []string {
+	if terms := slices.DeleteFunc(slices.Clone(q.Subject), allGeneral); len(terms) > 0 {
+		return terms
+	}
+	return q.Subject
 }
 
 // cited says an item's own page links to the lead and it is at the
@@ -404,25 +420,29 @@ func (st *state) cited(lead store.Lead) bool {
 // between them, the last maybe plural. So "prop AMM" is named by "prop
 // AMMs", "prop-AMM" and "propAMM", never by "bopAMM", and Base never by
 // "based" or coinbase.com, Sky never by "skyrocketed".
-func names(text, term string) bool {
+func names(text, term string) bool { return named(text, term) > 0 }
+
+// named is how often text names term, see names.
+func named(text, term string) int {
 	want := strings.Join(words(term), "")
 	if want == "" {
-		return false
+		return 0
 	}
-	got := words(text)
+	got, n := words(text), 0
 	for i := range got {
 		joined := ""
 		for _, w := range got[i:] {
 			joined += w
 			if joined == want || joined == want+"s" || joined == want+"es" {
-				return true
+				n++
+				break
 			}
 			if len(joined) >= len(want)+2 {
 				break
 			}
 		}
 	}
-	return false
+	return n
 }
 
 // words are the words of s in small letters, its letters and digits

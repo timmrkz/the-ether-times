@@ -1067,7 +1067,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		if got[i].err != nil || len(s.Values) == 0 {
 			return
 		}
-		told := hoursFrom(m.Series[hoursKey(p)], req.Since)
+		told := hoursFrom(m.Series[hoursKey(p)], req.Since, req.Fresh)
 		k := st.kinds[p.Kind]
 		page := k.page(p.Subject)
 		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}
@@ -1100,7 +1100,8 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		// A history still being read could tell a record or a round
 		// number it is not, so its days tell nothing until it is whole.
 		if f, ok := strongest(s, from, prices, func(f Finding) bool {
-			return not(!token || days.ownDays(f), f.Item(ser).ID, f.stands(0))
+			// A round number is dated the day before the first one read.
+			return f.Day.Before(req.Fresh) || not(!token || days.ownDays(f), f.Item(ser).ID, f.stands(0))
 		}); ok && s.Whole && f.stands(0) >= bar {
 			stands = f.stands(0)
 			best = &found{item: f.Item(ser), weight: ruleWeight[f.Rule]}

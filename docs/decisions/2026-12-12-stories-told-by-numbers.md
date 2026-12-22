@@ -687,6 +687,12 @@ The user then asked for the next step, the venues beside Derive.
   `store.FreshDays` old, by the day it gives, is no longer carried,
   `store.Brief.Old`, even within its 5 briefs, and a data story that old
   goes back from Queued to Rejected after a Collect.
+- On 22 December one took a place all the same: a round number is dated
+  the day it was passed, the day before the one read, so Curve's of 17
+  December was new on the 22nd and already too old for the brief, while
+  newer findings waited. A site's reader is now told the first day whose
+  news is still news, `sources.Request.Fresh`, and offers nothing before
+  it.
 - The same report showed a number of what a brief had just run come
   back as a story of its own: Aligned ran on 16 December, and its new
   week came in on the 17th at +437 %. A new finding of a place that a

@@ -158,7 +158,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	res.Runs++
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
-	st := newState(&res, s, items, questionsOf(r.Questions, s, items))
+	st := newState(&res, s, items, questionsOf(r.Questions, s, items), r.Archive.usage)
 	var c Counts
 	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
 		return res, c, err

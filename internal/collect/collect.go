@@ -713,6 +713,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 			return read{err: err}
 		}
 		req.Map, req.Briefs, req.Ran, req.Bars, req.Seen, req.Calls = &m, briefs, ran, bars, seen, held.calls
+		req.Fresh = store.FreshFrom(start)
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)

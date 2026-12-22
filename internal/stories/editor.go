@@ -379,12 +379,12 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	}
 	aside := setAside(&seen, m)
 	g := plannedApart(&seen, named, m.event, aside)
-	by := retold(&seen, before, m.event)
+	back := retold(&seen, before, m.event)
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
-			by = retold(b, before, m.event)
+			back = retold(b, before, m.event)
 		}
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
@@ -397,7 +397,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		// the ID of that item's story, and the item with it.
 		r.Aside = putAside(b, aside)
 		// Last, once the stories are whole.
-		r.Again = markAgain(b, before, by, named, len(m.event) > 0)
+		r.Again = markAgain(b, before, back, named, len(m.event) > 0)
 		return nil
 	})
 }

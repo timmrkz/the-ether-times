@@ -260,13 +260,17 @@ func hourly(closes map[time.Time]float64) (store.Series, error) {
 // Since's hour, or the end of the hours kept h if that is earlier, by a
 // day at most. On Coinbase the hours grow only at the first collection
 // of a day, so a move in the hours after it is told at the next day's,
-// and on Kraken when they are due, see venue.plan.
-func hoursFrom(h store.Series, since time.Time) time.Time {
+// and on Kraken when they are due, see venue.plan. It is never before
+// fresh, see sources.Request.Fresh.
+func hoursFrom(h store.Series, since, fresh time.Time) time.Time {
 	from := since.UTC().Truncate(time.Hour)
 	if n := len(h.Values); n > 0 && h.Step == time.Hour {
 		if end := h.Day(n); end.Before(from) && !end.Before(from.Add(-24*time.Hour)) {
-			return end
+			from = end
 		}
+	}
+	if from.Before(fresh) {
+		return fresh
 	}
 	return from
 }

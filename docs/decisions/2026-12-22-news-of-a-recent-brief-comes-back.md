@@ -40,6 +40,31 @@ back on four layer 2s, two more counts of the year's thefts, a theft
 through a flaw patched before. None is unrelated. The user took in none
 of the 13 and rejected two by hand.
 
+The user's report of 22 December 19:32 held the first two collections with
+the mark. It marked seven stories, five of them old news. The other two
+were the next post of a series: the notes on that day's developers'
+call, tied to those on the call of five days before at 0.28 in words and
+0.79 in meaning, and the day's liquidations. The user had rejected neither
+of the posts before them. Those were two of the items of large mixed
+stories, 162 and 56 items, rejected for what they began with, and every
+item of such a story counts as told.
+
+The posts of a series are written alike each time, so they tie, and what
+they tell is new. A title of the same source that begins with the same
+three words before its first number, and names another number than each
+one told, is therefore the next post of its series, and a story that
+holds one is never marked. One is enough: in the story on Monday's flows
+of the ETFs one item of seven was, and the rest told of the same flows.
+Over the briefs of 14 to 22 December, with the marks worked out afresh,
+that takes three of 27 marks away: the two above and those flows, which
+the app had taken in before the mark existed.
+
+To count only the items of a rejected story that tie to its first one
+frees the same three, but two pieces of real old news with them. It is
+not needed either: grouping has stopped making such large mixed stories
+since, and these two are five days old soon. A call's notes rejected by
+themselves tie to the next call's all the same.
+
 ## Five simulations
 
 ### 1. Who may know about whom: the collection drops them
@@ -105,9 +130,11 @@ internal/review    a story marked is under the news and over the changes
                    to code in Rejected, and the app's picks leave it out
 internal/stories   earlierNews: what the briefs of the last FreshDays told
                    retold: the ties between their items and the brief's,
-                   before the brief is held
+                   before the brief is held, and which of the brief's
+                   are the next post of a series told
                    markAgain: more than half of a story's items, once the
-                   stories are grouped, on none anybody touched
+                   stories are grouped, on none anybody touched and none
+                   with the next post of a series
 internal/store     Story.Again, and points.bin moved to the next brief
 ```
 
@@ -127,6 +154,13 @@ A story with a new fact on old news stands lower than its score says,
 about one every second day by the replay. The other way, to leave it at
 its score and only not take it in, keeps the SEC notice at the top of
 Rejected. It is one comparison in `listed`, so it is quickly changed.
+
+A source that tells a hack once more under the same first words with
+another sum counts as the next post of a series, so that hack comes back,
+and the app may take it in. None of the 64 pairs of such titles in the
+briefs of 10 to 22 December, five days apart at most, did that. The daily number told by another
+source each time is still marked, since its titles have nothing in common
+to go by.
 
 It is wrong if the user takes stories in from there: the decision log
 says `again` in what was proposed. It is too narrow if a note says

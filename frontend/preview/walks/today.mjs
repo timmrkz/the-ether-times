@@ -3212,6 +3212,50 @@ try {
   await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
   await find.waitFor();
 
+  say("Sources asks for its list once at a time: a run that starts and ends while an ask is out has the list asked for once more, and only when that one is answered, issue 455");
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await settled();
+  const listAsks = () => page.evaluate(() => window.__calls.filter((c) => c.name === "Sources").length);
+  const asksBefore = await listAsks();
+  await page.evaluate(() => window.__hold("Sources"));
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await find.waitFor();
+  await pressRun("Find sources");
+  await find.waitFor();
+  expect((await listAsks()) === asksBefore + 1, `${(await listAsks()) - asksBefore} asks for the list are out at once`);
+  await page.evaluate(() => window.__release("Sources"));
+  await until((n) => window.__calls.filter((c) => c.name === "Sources").length === n, asksBefore + 2);
+  await settled();
+  await page.locator('[aria-label="Sources"] .tabs [data-tab="sources"]').click();
+  await page.locator('[aria-label="Sources"] tbody tr').first().waitFor();
+
+  say("Pause on a source turns its button over at the click and it stays, though a list read before the click is answered while Go still saves it");
+  const firstRow = page.locator('[aria-label="Sources"] tbody tr').first();
+  const onRow = (word) => firstRow.getByRole("button", { name: new RegExp(`^${word} `) });
+  const askedThen = await listAsks();
+  await page.evaluate(() => (window.__hold("Sources"), window.__hold("PauseSource")));
+  await pressRun("Find sources");
+  await until((n) => window.__calls.filter((c) => c.name === "Sources").length === n, askedThen + 1);
+  await firstRow.hover();
+  await onRow("Pause").click();
+  await onRow("Resume").waitFor();
+  // The answer from before the click comes, and Pause is still being saved.
+  await page.evaluate(() => {
+    window.__turned = false;
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label="Sources"] tbody tr button[aria-label^="Pause "]')) window.__turned = true;
+    }).observe(document.querySelector('[aria-label="Sources"] tbody'), { childList: true, subtree: true, attributes: true });
+  });
+  await page.evaluate(() => window.__release("Sources"));
+  await until(() => window.__calls.findLast((c) => c.name === "Sources").drawn);
+  await page.evaluate(() => window.__release("PauseSource"));
+  await settled();
+  expect((await onRow("Resume").count()) === 1 && !(await page.evaluate(() => window.__turned)), "Pause turned back while it was being saved");
+  await firstRow.hover();
+  await onRow("Resume").click();
+  await onRow("Pause").waitFor();
+  await settled();
+
   say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
   await page.locator('nav.pages button[aria-label="Searches"]').click();
   const S = '[aria-label="Searches"]';

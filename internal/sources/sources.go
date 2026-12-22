@@ -51,6 +51,11 @@ type Request struct {
 	// feed read for the first time gives what it has, often months of
 	// it, and only the window's part is news.
 	Since time.Time
+	// Fresh is, for a kind that walks a site, the first day whose news is
+	// still news, see store.FreshFrom: a site's days run behind, and one
+	// before it is too old for the brief, so it takes no place of a newer
+	// one. Zero for no such day.
+	Fresh time.Time
 	// Budget is the month's money of a paid API, nil for a kind that
 	// costs nothing.
 	Budget Budget

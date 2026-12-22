@@ -117,7 +117,7 @@ func TestTheArchiveHoldsTheStoriesEarlierBriefsRan(t *testing.T) {
 	}
 	s.Note = "Is it a prop AMM?"
 	res := store.Research{}
-	st := newState(&res, s, items, nil)
+	st := newState(&res, s, items, nil, nil)
 	st.setNote(s.Note, []noteQuestion{{Question: s.Note}})
 	st.search(a)
 	for _, want := range []string{"brief:2026-12-18/g", "brief:2026-12-18/" + s.ID} {
@@ -247,7 +247,7 @@ func TestSettingsQuestionsSearchByTheHeadlineOnceARun(t *testing.T) {
 		{URL: "https://other.example/4", Title: "Validators exit"},
 	})), nil)
 	res := store.Research{}
-	st := newState(&res, s, items, []string{"What exactly happened?", "Compared to what?"})
+	st := newState(&res, s, items, []string{"What exactly happened?", "Compared to what?"}, nil)
 	if n := st.search(a); n != 2 {
 		t.Fatalf("%d leads, want the best 2 for the headline", n)
 	}
@@ -274,7 +274,7 @@ func TestAnOwnQuestionIsSearchedWithItsGuess(t *testing.T) {
 		want  int
 	}{{"", 0}, {"Quicknode", 1}} {
 		res := store.Research{Questions: []store.Question{{ID: 1, Text: "Who gains customers?", Own: true, Guess: c.guess, State: store.QuestionOpen}}}
-		st := newState(&res, s, items, nil)
+		st := newState(&res, s, items, nil, nil)
 		if n := st.search(a); n != c.want {
 			t.Errorf("guess %q: %d leads, want %d", c.guess, n, c.want)
 		}
@@ -295,7 +295,7 @@ func TestTheArchiveGivesOnlyPagesAboutTheStory(t *testing.T) {
 		{URL: "https://other.example/fraxtal", Title: "Frax moves its treasury to Fraxtal and rebuilds its bridge there"},
 	})), []Earlier{{Brief: "2026-12-16", Story: "b", Headline: "Convex revenue up 48 % in 30 days", Blurb: "Weekly revenue of Convex is up 48 % in 30 days."}})
 	res := store.Research{}
-	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	st.drop("https://defillama.com/chain/fraxtal")
 	if n := st.search(a); n != 1 || !st.onFrontier("https://other.example/fraxtal") {
 		t.Errorf("%d leads, %+v, want only the page that names Fraxtal", n, res.Frontier)
@@ -309,7 +309,7 @@ func TestTheArchiveIsAskedOnlyWhenNoLeadIsLeft(t *testing.T) {
 	s, items := story()
 	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})), nil)
 	res := store.Research{}
-	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
 	if n := st.search(a); n != 0 {
 		t.Fatalf("%d leads from the archive for a question a link is still for, want none", n)
@@ -331,7 +331,7 @@ func TestAnArchiveLeadStaysOnAFullFrontier(t *testing.T) {
 	}
 	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})), nil)
 	res := store.Research{}
-	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	if n := st.search(a); n != 1 || !st.onFrontier("https://other.example/1") || len(res.Frontier) != maxFrontier {
 		t.Errorf("%d leads, on the frontier %v, frontier of %d, want the archive's lead kept on a full frontier",
 			n, st.onFrontier("https://other.example/1"), len(res.Frontier))

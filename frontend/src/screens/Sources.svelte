@@ -34,6 +34,8 @@
   // marks of a player, stop and start a source, and Bring back reads a retired one again. Add,
   // Bring back and Keep move a row out of where it was, so it says so in
   // its place with Undo, as a removed row does.
+  import { onDestroy } from "svelte";
+
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Find from "../components/Find.svelte";
@@ -42,6 +44,7 @@
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
+  import { asking } from "../lib/asking";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { findShows } from "../lib/finding";
@@ -95,21 +98,15 @@
   // removal.
   let gone = $state<{ row: SourceRow; at: number; act?: LifeAct; tab: Tab }[]>([]);
 
-  // A ticket on every read, so an answer older than one already shown is
-  // dropped, see the interface skill. It gives the read, so Undo can wait
-  // for the page that holds the row before the row stops showing Removed.
-  let asked = 0;
-  function load(): Promise<void> {
-    const ticket = ++asked;
-    return api
-      .sources()
-      .then((p) => {
-        if (ticket !== asked) return;
-        page = p;
-        now = new Date();
-      })
-      .catch(() => {});
-  }
+  // The page, asked for once at a time, see asking. An act on a row goes
+  // through asks.act, so no page read before it is drawn over it, and
+  // Undo waits for the page that holds the row before the row stops
+  // showing Removed.
+  const asks = asking(api.sources, (p) => {
+    page = p;
+    now = new Date();
+  });
+  onDestroy(asks.leave);
 
   // Read again as a collection reads each source and as it ends, so the
   // rows say what happened while it happens, and as Find sources ends,
@@ -117,7 +114,7 @@
   const reads = $derived(readsWhen(collecting.now, finding.now));
   $effect(() => {
     void reads;
-    load();
+    asks.soon();
   });
 
   // The column the rows are sorted by, kept on this Mac as the sidebar's
@@ -180,7 +177,7 @@
         problem = addedProblem(r);
         pasted = r.ids.length > 1 ? r.ids : [];
         if (r.added) sourcesShow.tab = wire ? "wires" : "sources";
-        load();
+        asks.now();
       })
       .catch((e) => (problem = errorText(e)))
       .finally(() => (adding = false));
@@ -191,9 +188,7 @@
   function undoPaste() {
     const ids = pasted;
     pasted = [];
-    Promise.all(ids.map((id) => api.removeSource(id)))
-      .catch(failed)
-      .finally(load);
+    asks.act(Promise.all(ids.map((id) => api.removeSource(id)))).catch(failed);
   }
 
   // A paste of several lines lands on one line, its lines parted by a
@@ -214,7 +209,7 @@
   // time, which Go refused, as Tim found on 11 December 2026.
   function remove(row: SourceRow) {
     gone = [...gone, { row, at: rows.indexOf(row), tab: sourcesShow.tab }];
-    api.removeSource(row.id).finally(load).catch((e) => {
+    asks.act(api.removeSource(row.id)).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
       failed(e);
     });
@@ -234,7 +229,8 @@
   function live(r: SourceRow, act: LifeAct) {
     if (act === "accept" || act === "bring back" || act === "keep" || act === "wire") {
       gone = [...gone, { row: r, at: rows.indexOf(r), act, tab: sourcesShow.tab }];
-      ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource })[act](r.id).then(load).catch((e) => {
+      const save = { accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource }[act];
+      asks.act(save(r.id)).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
         failed(e);
       });
@@ -243,7 +239,7 @@
     const was = { state: r.state, life: r.life };
     r.state = act === "pause" ? "paused" : "active";
     r.life = act === "pause" ? "Paused" : "";
-    (act === "pause" ? api.pauseSource(r.id) : api.resumeSource(r.id)).then(load).catch((e) => {
+    asks.act(act === "pause" ? api.pauseSource(r.id) : api.resumeSource(r.id)).catch((e) => {
       r.state = was.state;
       r.life = was.life;
       failed(e);
@@ -251,17 +247,15 @@
   }
 
   function undoLife(id: number) {
-    api
-      .undoSource(id)
-      .then(load)
+    asks
+      .act(api.undoSource(id))
       .catch(failed)
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
   function putBack(id: number) {
-    api
-      .putBackSource(id)
-      .then(load)
+    asks
+      .act(api.putBackSource(id))
       .catch(failed)
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }

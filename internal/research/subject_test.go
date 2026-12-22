@@ -48,9 +48,206 @@ func TestAStoryIsAboutTheNamesOfItsHeadline(t *testing.T) {
 		{headline: "Paying the validators costs more than it brings", text: "The validators are paid more.", want: nil},
 		{headline: "", text: "", want: nil},
 	} {
-		if got := subjectOf(c.headline, c.text, c.finding); !slices.Equal(got.names, c.want) || got.none() != (c.want == nil) {
+		if got := subjectOf(c.headline, c.text, c.finding, nil); !slices.Equal(got.names, c.want) || got.none() != (c.want == nil) {
 			t.Errorf("%q is about %q, want %q", c.headline, got.names, c.want)
 		}
+	}
+}
+
+// written is how the 4,383 items of the user's report of 22 December
+// 2026 write a word: in how many in small letters and in how many with a
+// capital.
+func written(word string) (small, capital int) {
+	n := map[string][2]int{
+		"world": {96, 32}, "swarm": {5, 2}, "another": {295, 21}, "sells": {22, 7}, "largest": {170, 6}, "creditor": {6, 1},
+		"genesis": {70, 11}, "trading": {364, 75}, "median": {38, 11}, "digital": {212, 87}, "galaxy": {0, 21}, "bitgo": {0, 12},
+		"base": {246, 171}, "curve": {108, 25}, "panoptic": {0, 5}, "tokenized": {144, 66}, "gold": {29, 14}, "pauses": {31, 2},
+		"lighter": {3, 5}, "paying": {43, 5}, "russian": {0, 17}, "duma": {0, 7}, "prison": {10, 3}, "terms": {175, 5}, "rattle": {5, 19},
+		"draft": {111, 47}, "adjusts": {4, 6}, "pools": {120, 22}, "twocrypto": {0, 4}, "flaw": {40, 6}, "withdrawal": {60, 20}, "verifiable": {15, 3}, "inference": {11, 4}, "llamalend": {4, 6},
+	}[strings.ToLower(word)]
+	return n[0], n[1]
+}
+
+// article is text as an article has it, whose end is the headlines of other
+// news.
+func article(text string) string {
+	return strings.Repeat("The price rose and then it fell. ", 50) + text
+}
+
+// The pages of the user's report of 22 December 2026: research read some
+// 40 of other news, since a word of the headline stood somewhere in
+// them, and drafts told them, 7 of 8 on Swarm. It left out pages on
+// mining in Russia for a story of the Russian Duma. Each story is here
+// with the pages it got wrong and one it needs.
+func TestAnEverydayWordOfAHeadlineIsNoName(t *testing.T) {
+	t.Parallel()
+	type page struct {
+		title, link, text string
+		want              bool
+	}
+	for _, c := range []struct {
+		headline, text string
+		finding        bool
+		more           []store.Item
+		pages          []page
+	}{
+		{headline: "Value secured by World Chain up 27 % in a week", text: "The value secured by World Chain was $248 million.", finding: true, pages: []page{
+			{"USD1 Supply Drops 63%", "https://news.example/usd1", "World Liberty Financial cut the supply of USD1. World Liberty said the world changed.", false},
+			{"World Chain users shrink", "https://news.example/wc", "Fewer people use it.", true},
+			{"Total value secured", "https://growthepie.example/tvs", "Behind it stand Ink and World Chain.", true},
+		}},
+		{headline: "It's official: Swarm is coming home to @ethereum.", text: "It's official: Swarm is coming home to @ethereum. In summer 2027, Swarm's postage batch contracts will move.", pages: []page{
+			{"ERC-8568: Swarm Entropy Framework", "https://forum.example/t/erc-8568-swarm-entropy-framework", "The Swarm Entropy Framework measures how swarms allocate work.", false},
+			{"A post", "https://x.com/a/status/1", "Over the weekend, a swarm of agents wrote a parser. The agent swarm proved it.", false},
+			{"Storage on Ethereum", "https://news.example/storage", "Files are kept by Swarm, which pays with postage.", true},
+			{"Docs", "https://docs.swarm.example/postage", "Buy a batch.", true},
+			{"Swarm to move its contracts", "https://news.example/move", "They leave Gnosis.", true},
+			{"Drones", "https://news.example/drones", "It is called the Drone Swarm by all.", false},
+			{"Where files go", "https://news.example/files", article("More news: Swarm comes home"), false},
+		}},
+		{headline: "GENESIS TRADING'S LARGEST CREDITOR SELLS ANOTHER $14.71M IN ETH The creditor deposited another 9,950",
+			text: "GENESIS TRADING'S LARGEST CREDITOR SELLS ANOTHER $14.71M IN ETH The creditor deposited another 9,950 of them today, likely for sale, as it did in the week before.", pages: []page{
+				{"Metaplanet Bitcoin Transfers", "https://news.example/metaplanet", "The largest holder moved another 100 BTC. It is the largest move.", false},
+				{"erigon: refuse a beacon node", "https://github.com/erigontech/erigon/pull/28008", "Another client checks the genesis block.", false},
+				{"A post", "https://x.com/a/status/2", "The largest creditor of Genesis Trading keeps selling.", true},
+			}},
+		{headline: "Median L2 transaction costs dropped to $0.0008", text: "Median L2 transaction costs dropped to $0.0008.", pages: []page{
+			{"Bill Gates Warns of Weekly AI Cyberattacks", "https://news.example/gates", "The median firm takes a day. Median losses rose.", false},
+			{"L2 fees", "https://news.example/fees", "The median L2 now costs less than a cent.", true},
+		}},
+		{headline: "Galaxy Digital Ordered to Pay BitGo $100M", text: "A court ordered Galaxy Digital to pay BitGo.", pages: []page{
+			{"Virtual currencies", "https://news.example/virtual", "Digital money is digital. Digital coins are too.", false},
+			{"The merger", "https://news.example/merger", "Galaxy had walked away from it.", true},
+		}},
+		// The items write the sign only first, and it is the only name.
+		{headline: "RARI up 41 % in a day", text: "RARI was $0.1105 on 21 December 2026.", finding: true, pages: []page{
+			{"Bitcoin Miner Revenue Falls to $20M", "https://news.example/miners", "Miners earned less.", false},
+			{"Rarible price", "https://prices.example/rarible", "RARI trades at $0.11.", true},
+		}},
+		// A name other news knows, though the items write it only first.
+		{headline: "Panoptic pauses V2 markets after a security incident", text: "Panoptic paused its markets.", pages: []page{
+			{"Sei proposal pairs keys", "https://news.example/sei", "A proposal of Sei.", false},
+			{"Panoptic halts", "https://news.example/panoptic", "It lost $405,000.", true},
+		}},
+		// A headline with no name is about what its items' titles name.
+		{headline: "Out of extra precautions, new borrows have been paused on ...", text: "Out of extra precautions, new borrows have been paused on selected llamalend markets, the curve team said.",
+			more: []store.Item{{ID: "b", Title: "Curve Finance pauses LlamaLend loans", Text: "It paused LlamaLend. The team of Curve spoke."},
+				{ID: "c", Title: "The Conflux chain halts", Text: "It paused."}}, pages: []page{
+				{"30-Hour Conflux Finality Halt Ended", "https://news.example/conflux", "Out of caution the chain was paused.", false},
+				{"86 pools changed after a flaw", "https://news.example/pools", "The emergency DAO of Curve changed them.", true},
+			}},
+		// An everyday word is a name beside others too.
+		{headline: "Curve Adjusts 86 Ethereum Pools After Twocrypto Withdrawal Flaw", text: "The team of Curve changed pools after a flaw in Twocrypto.", pages: []page{
+			{"Fees raised", "https://news.example/fees", "The emergency DAO of Curve raised them.", true},
+			{"Bonds", "https://news.example/bonds", "The yield curve rose. The Yield Curve Report says so.", false},
+		}},
+		{headline: "Weekly operations on Lighter down 23 % in a week", text: "On Lighter they were 1.2 billion.", finding: true, pages: []page{
+			{"Blobs", "https://news.example/blobs", "A lighter client keeps fewer of them.", false},
+			{"Perps", "https://news.example/perps", "Traders leave Lighter.", true},
+		}},
+		// Kinds of a thing are on nearly every page.
+		{headline: "PancakeSwap AMM up 1024 % in a week in AMM volume on Ethereum", text: "The PancakeSwap AMM grew.", finding: true, pages: []page{
+			{"Ekubo", "https://github.example/ekubo", "Ekubo is an AMM.", false},
+			{"PancakeSwap fees", "https://news.example/cake", "They fell.", true},
+		}},
+		{headline: "Coinbase and Kraken join U.S. stock trading", text: "Coinbase and Kraken join U.S. stock trading, said Coinbase and Kraken.", pages: []page{
+			{"A bakery", "https://bakery.example", "Call us, or write to us.", false},
+			{"Kraken grows", "https://news.example/kraken", "It adds stocks.", true},
+		}},
+		// What a headline without a name repeats is no name of its story.
+		{headline: "The fastest path to pqai consensus: pq-orbit", text: "The fastest path to pqai consensus: pq-orbit. We think pqai consensus is the way.", pages: []page{
+			{"EIP-8302: Post-Quantum Orbit Consensus", "https://eips.example/8302", "Orbits sign blocks.", true},
+		}},
+		// The chain a hack was on is not what it is about.
+		{headline: "DexFi Aggregator hacked: $1,200,000 lost on Base and Arbitrum", text: "The attacker took the keys.", finding: true, pages: []page{
+			{"Base DEX volume", "https://defillama.com/dexs/chain/base", "Volume on Base was $899 million. Base leads.", false},
+			{"Arbitrum DEX volume", "https://defillama.com/dexs/chain/arbitrum", "Volume on Arbitrum. Arbitrum follows.", false},
+			{"DexFi Aggregator", "https://defillama.com/protocol/dexfi-aggregator", "Fees.", true},
+		}},
+		// Unless it names nothing else.
+		{headline: "Fees triple on Base", text: "Fees on Base tripled.", pages: []page{
+			{"Base DEX volume", "https://news.example/base", "Volume on Base was $899 million.", true},
+			{"Gas on Scroll", "https://news.example/scroll", "It fell.", false},
+		}},
+		{headline: "Russian Duma Passes Bill Establishing 5-Year Prison Terms for Illegal Crypto Mining", text: "The Russian Duma passed a bill on mining.", pages: []page{
+			{"Biggest Bitcoin miner BitRiver headed for bankruptcy", "https://news.example/russias-biggest-bitcoin-miner-bitriver", "Its head is detained.", true},
+			{"KuCoin challenges a ban", "https://news.example/kucoin", "The sanctions are on Russia.", true},
+			// The site's list of other news at the end of the page.
+			{"Cardano's Leios reaches its first release", "https://news.example/leios", article("Dec 22, 2026 Russian Duma passes crypto mining bill"), false},
+			{"The bill in full", "https://news.example/bill", article("The Duma voted. The Duma sends it on."), true},
+		}},
+		{headline: "Tokenized Stocks Nearly Catch Tokenized Gold on Market Cap", text: "The tokenized stocks grew. All tokenized stocks are worth nearly as much as Tokenized Gold.", pages: []page{
+			{"Voting", "https://news.example/voting", "Holders of tokenized stocks may vote.", true},
+			{"Tokenized assets hit $50 billion", "https://news.example/assets", "They grew.", true},
+			{"Gold prices slide", "https://news.example/gold", "The price of gold fell. Stocks fell too.", false},
+		}},
+		{headline: "Today, with @SuccinctLabs, we're introducing Draft ERC-8551", text: "Today, with @SuccinctLabs, we're introducing Draft ERC-8551.", pages: []page{
+			{"TRC-3009 Draft Enables Sponsored Gas Fees", "https://news.example/tron", "The Draft is on Tron.", false},
+			{"Partner with us", "https://forms.example/1", "Succinct proves programs.", true},
+		}},
+	} {
+		s := store.Story{ID: "s", Items: []string{"a"}, Headline: c.headline}
+		items := append([]store.Item{{ID: "a", URL: "https://own.example/a", Text: c.text}}, c.more...)
+		if c.finding {
+			items[0].Kind, items[0].Title = "finding", c.headline
+		}
+		st := newState(&store.Research{}, s, items, nil, written)
+		for _, p := range c.pages {
+			if got := st.aboutStory(store.Lead{Link: p.link}, Page{Title: p.title, Text: p.text}); got != p.want {
+				t.Errorf("%q is about %+v: page %q is the story's: %v, want %v", c.headline, st.subject, p.title, got, p.want)
+			}
+		}
+	}
+}
+
+// Research learns which words are everyday ones from the app's archive.
+func TestResearchLeavesOutAnotherWorldThanTheStorys(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: "World Chain gains users"}
+	items := []store.Item{{ID: "a", URL: "https://news.example/a", Text: "More people use World Chain. Users of World Chain doubled.",
+		Links: []string{"https://news.example/other"}}}
+	read := pages{
+		"https://news.example/a":          {Text: "More people use World Chain."},
+		"https://news.example/other":      {Text: "How it is counted.", Links: []string{"https://news.example/usd1", "https://news.example/worldchain"}},
+		"https://news.example/usd1":       {Title: "USD1 supply drops", Text: "World Liberty Financial cut the supply."},
+		"https://news.example/worldchain": {Title: "Growth", Text: "World Chain had 2,000 users."},
+	}
+	archive := ArchiveFrom(slices.Values([]store.Brief{{Items: []store.Item{
+		{URL: "https://old.example/1", Text: "The world watched."},
+		{URL: "https://old.example/2", Text: "All over the world it rained."},
+	}}}), nil)
+	_, given := aboutIn(t, s, items, read, nil, 4, archive)
+	if slices.Contains(given, "https://news.example/usd1") || !slices.Contains(given, "https://news.example/worldchain") {
+		t.Errorf("the model read %q, want the page on World Chain and not the one on World Liberty Financial", given)
+	}
+}
+
+// A question of the note on Swarm and Ethereum is about Swarm: nearly
+// every page names Ethereum, and 10 of other news were read for one. One
+// on Ethereum alone keeps the pages read for it, and no others.
+func TestANoteQuestionIsNotAboutEthereumAlone(t *testing.T) {
+	t.Parallel()
+	s, items := kleros()
+	st := newState(&store.Research{Questions: []store.Question{
+		{ID: 1, Text: "How will Swarm store data on Ethereum?", Subject: []string{"Swarm", "Ethereum"}, Note: true, State: store.QuestionOpen},
+		{ID: 2, Text: "What does Ethereum do?", Subject: []string{"Ethereum"}, Note: true, State: store.QuestionOpen},
+	}}, s, items, nil, written)
+	for _, c := range []struct {
+		text  string
+		asked []int
+		want  bool
+	}{
+		{"Ethereum plans wallets safe from quantum computers.", []int{1}, false},
+		{"Ethereum plans wallets safe from quantum computers.", []int{2}, true},
+		{"Files are kept by Swarm.", nil, true},
+		{"A swarm of agents works on Ethereum.", []int{1}, false},
+	} {
+		if got := st.aboutStory(store.Lead{Link: "https://news.example/a", For: c.asked}, Page{Text: c.text}); got != c.want {
+			t.Errorf("%q read for %v is the story's: %v, want %v", c.text, c.asked, got, c.want)
+		}
+	}
+	if st.about(store.Fact{Quote: "Ethereum plans quantum-safe wallets."}, st.res.Questions[0]) {
+		t.Error("a fact that names Ethereum alone answers a question on Swarm")
 	}
 }
 
@@ -66,6 +263,12 @@ func about(t *testing.T, s store.Story, items []store.Item, read pages, split fu
 // page.
 func aboutLinks(t *testing.T, s store.Story, items []store.Item, read pages, split func(string) string, links int) (store.Research, []string) {
 	t.Helper()
+	return aboutIn(t, s, items, read, split, links, nil)
+}
+
+// aboutIn is aboutLinks with the app's archive.
+func aboutIn(t *testing.T, s store.Story, items []store.Item, read pages, split func(string) string, links int, archive *Archive) (store.Research, []string) {
+	t.Helper()
 	var picked []string
 	for n := range links {
 		picked = append(picked, fmt.Sprintf(`{"n":%d,"for":[1]}`, n+1))
@@ -79,7 +282,7 @@ func aboutLinks(t *testing.T, s store.Story, items []store.Item, read pages, spl
 		text, _, _ = strings.Cut(text, "\n")
 		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[` + strings.Join(picked, ",") + `],"note":"a page"}`
 	}}
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}}
+	run := Run{Model: m.ask, Read: read.read, Archive: archive, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}}
 	res, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +372,7 @@ func TestANoteQuestionWithNoSubjectKeepsItsPages(t *testing.T) {
 		{ID: 1, Text: "How do others do it?", Note: true, State: store.QuestionOpen},
 		{ID: 2, Text: "And before?", Note: true, State: store.QuestionAside},
 		{ID: 3, Text: "Compared to what?", State: store.QuestionOpen},
-	}}, s, items, []string{"Compared to what?"})
+	}}, s, items, []string{"Compared to what?"}, nil)
 	page := Page{Text: "Coinbase lets AI agents trade."}
 	for _, c := range []struct {
 		asked []int
@@ -197,7 +400,7 @@ func TestWhatTheStorysPageCitesIsRead(t *testing.T) {
 	s, items := kleros()
 	finding := store.Item{ID: "f", Kind: "finding", URL: "https://defillama.com/protocol/kleros", Title: "Kleros up 30 %"}
 	s.Items = append(s.Items, "f")
-	st := newState(&store.Research{}, s, append(items, finding), nil)
+	st := newState(&store.Research{}, s, append(items, finding), nil, nil)
 	for _, c := range []struct {
 		from, link string
 		want       bool
@@ -268,13 +471,14 @@ func TestWhatTheNoteAsksAboutIsTheStorysToo(t *testing.T) {
 func TestTwoNamesTheItemsWriteOftenAreTheStorysToo(t *testing.T) {
 	t.Parallel()
 	s := subjectOf("Depeg was no reserve failure, OCC chief tells senators",
-		"The OCC spoke. The peg of USD1 broke. Reserves of USD1 are held by BitGo. Holders of USD1 asked BitGo. It said BitGo is whole.", false)
+		"The OCC spoke. The peg of USD1 broke. Reserves of USD1 are held by BitGo. Holders of USD1 asked BitGo. It said BitGo is whole.", false, nil)
 	for text, want := range map[string]bool{
-		"USD1 fell to $0.94 while BitGo held its reserves.": true,
-		"BitGo opens in Dubai.":                             false,
-		"The OCC grants a charter.":                         true,
+		"USD1 fell to $0.94 while BitGo held its reserves.":    true,
+		"BitGo opens in Dubai.":                                false,
+		article("More news: BitGo opens in Dubai, USD1 grows"): false,
+		"The OCC grants a charter.":                            true,
 	} {
-		if got := s.in(text); got != want {
+		if got := s.in("", "", text); got != want {
 			t.Errorf("%q names the story: %v, want %v", text, got, want)
 		}
 	}
@@ -321,10 +525,11 @@ func FuzzSubject(f *testing.F) {
 	f.Add("bopAMM up 289 % in a week", "Volume of bopAMM rose.", true)
 	f.Add("Sky\u2019s vault lost $2.66B", "\xff\u0130 -- \u2019", false)
 	f.Fuzz(func(t *testing.T, headline, text string, finding bool) {
-		s := subjectOf(headline, text, finding)
-		if slices.Contains(s.names, "") || slices.Contains(s.beside, "") {
-			t.Errorf("%q is about nothing named, %q beside %q", headline, s.names, s.beside)
+		// Every other word is an everyday one.
+		s := subjectOf(headline, text, finding, func(w string) (small, capital int) { return 2 * (len(w) % 2), 2 })
+		if slices.Contains(slices.Concat(s.names, s.plain, s.beside), "") {
+			t.Errorf("%q is about nothing named, %q, %q beside %q", headline, s.names, s.plain, s.beside)
 		}
-		s.in(text)
+		s.in(headline, text, text)
 	})
 }

@@ -1027,7 +1027,10 @@ channel's newest commit by itself, holds it ready and offers
   be older, and the app cannot tell. Picking another channel gets the
   build GitHub has of that one at once, even while its newest commit is
   still being built, and the newer build once it is there, as the user
-  asked on 22 December 2026. The
+  asked on 22 December 2026. Once GitHub had a build that may take the
+  place of the one made here, every later one may, whatever is pushed
+  after it, so a build that is ready stays until GitHub's next one
+  takes its place. The
   first build takes a few minutes, llama-server included. After it make
   builds only what changed. make fetches the packages of the commit,
   npm's for the interface and pip's for cmake, which the user chose on 17

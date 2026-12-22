@@ -206,6 +206,10 @@ type updating struct {
 	// pick, so a broken commit does not take the processor every minute.
 	builder     localBuilder
 	builtFailed string
+	// passedHere is set once GitHub had a build of this build's own
+	// channel that may take the place of the one made here, see
+	// newerThanHere.
+	passedHere bool
 	// github reads what is happening on GitHub with the token from
 	// Settings, one for both ways of updating. Nil reads nothing.
 	github askGitHub

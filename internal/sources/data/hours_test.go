@@ -1,6 +1,7 @@
 package data
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -272,9 +274,45 @@ func TestHourMovesAreLookedAtFromWhereTheHoursEnded(t *testing.T) {
 		{"hours past Since", store.Series{Unit: Price, First: h.First, Step: time.Hour, Values: make([]float64, 48)}, time.Date(2026, 12, 19, 18, 0, 0, 0, time.UTC)},
 		{"hours of days ago", store.Series{Unit: Price, First: h.First.AddDate(0, 0, -5), Step: time.Hour, Values: make([]float64, 36)}, time.Date(2026, 12, 19, 18, 0, 0, 0, time.UTC)},
 	} {
-		if got := hoursFrom(c.h, since); !got.Equal(c.want) {
+		if got := hoursFrom(c.h, since, since.AddDate(0, 0, -5)); !got.Equal(c.want) {
 			t.Errorf("%s: from %s, want %s", c.name, got, c.want)
 		}
+	}
+	// Never from before what is still news, whenever the hours ended.
+	fresh := time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC)
+	if got := hoursFrom(h, since, fresh); !got.Equal(fresh) {
+		t.Errorf("with news fresh from %s, the hours are looked at from %s", fresh, got)
+	}
+}
+
+// After days without a Collect an exchange tells no hour move too old
+// for the brief, which would take the place of a newer one: ETH fell on
+// 5 December 2026, the hours kept end the evening before, and the next
+// Collect is on the 10th, whose news begins on the 6th.
+func TestAnHourMoveTooOldForTheBriefIsNotTold(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	fell := time.Date(2026, 12, 5, 0, 30, 0, 0, time.UTC)
+	first, _, _ := readCoinbase(t, a, fell, nil)
+	now := time.Date(2026, 12, 10, 13, 32, 0, 0, time.UTC)
+	read := func(fresh time.Time) []store.Item {
+		t.Helper()
+		r := a.reader(1)
+		r.Now = func() time.Time { return now }
+		res, err := r.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindData, Address: coinbase.Address},
+			Since: fell, Fresh: fresh, Map: first.Map, Briefs: 3, Room: sources.NewRoom(plenty, r.Now)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Items
+	}
+	fresh := store.FreshFrom(now)
+	tooOld := func(it store.Item) bool { return it.At.Before(fresh) }
+	if items := read(time.Time{}); !slices.ContainsFunc(items, tooOld) {
+		t.Fatalf("nothing of before %s is there to be told, so its going proves nothing: %+v", fresh, items)
+	}
+	if items := read(fresh); slices.ContainsFunc(items, tooOld) {
+		t.Errorf("news is fresh from %s, and told is %+v", fresh, items)
 	}
 }
 

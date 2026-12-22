@@ -131,6 +131,68 @@ func TestNewsOfARecentBriefIsMarkedWhenItComesBack(t *testing.T) {
 	}
 }
 
+// The next post of a series is written as the last was, so it ties to it,
+// but it is never old news: the call after the one Tim rejected, or the
+// day's liquidations. A story one of them is in is not old news either.
+// The same post told once more is, and so is a number in the title of
+// another source, or in one that begins in other words.
+func TestTheNextPostOfASeriesIsNews(t *testing.T) {
+	t.Parallel()
+	titled := func(id string, source int64, title, text string) store.Item {
+		it := post(id, text, day)
+		it.Source, it.Title = source, title
+		return it
+	}
+	const (
+		call  = "Developers of Ethereum met on the call and agreed the scope of the next fork"
+		money = "Traders lost money on positions closed by force, by data of Coinglass"
+	)
+	before := []earlier{{by: store.Again{Brief: "b", Story: "s"}, items: []store.Item{
+		titled("w250", 1, "Ethereum Protocol Update: ACDE #250", call),
+		titled("w251", 1, "Ethereum Protocol Update: ACDE #251", call),
+		titled("w473", 2, "Crypto liquidations total $473 million in 24 hours, split evenly", money),
+		titled("plain", 3, "Gala Games bridge is drained by an attacker", money),
+		titled("w12", 5, "DeFi Markets Update 2026-12-12", money),
+		titled("bip", 6, "Bitcoin developers weigh BIP 363 for signatures", call),
+	}}}
+	for _, c := range []struct {
+		name  string
+		items []store.Item
+		old   bool
+	}{
+		{"the next call", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDC #194", call)}, false},
+		{"the next day's number", []store.Item{titled("n", 2, "Crypto liquidations total $265 million in 24 hours, most of them longs", money)}, false},
+		{"the next call among posts on the last", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDC #194", call), titled("o", 4, "", call), titled("p", 5, "", call)}, false},
+		{"a day whose number is the month's too", []store.Item{titled("n", 5, "DeFi Markets Update 2026-12-17", money)}, false},
+		{"a title with two words alike", []store.Item{titled("n", 6, "Bitcoin developers drop BIP 360 for signatures", call)}, true},
+		{"the last call once more", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDE #251", call)}, true},
+		{"the last call in more words", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDE #251, 90 minutes long", call)}, true},
+		{"the last number in fewer words", []store.Item{titled("n", 2, "Crypto liquidations total $473 million", money)}, true},
+		{"another source's number", []store.Item{titled("n", 4, "Crypto liquidations total $480 million in 24 hours", money)}, true},
+		{"a title that begins in other words", []store.Item{titled("n", 2, "Crypto traders lose $480 million in 24 hours", money)}, true},
+		{"a title with no number", []store.Item{titled("n", 3, "Gala Games bridge is drained", money)}, true},
+	} {
+		b := &store.Brief{Items: c.items, Stories: []store.Story{{ID: "new"}}}
+		// Every item means the same, so each ties to every story before.
+		points := map[string][]float32{"w250": {1}, "w251": {1}, "w473": {1}, "plain": {1}, "w12": {1}, "bip": {1}}
+		for _, it := range c.items {
+			b.Stories[0].Items = append(b.Stories[0].Items, it.ID)
+			points[it.ID] = []float32{1}
+		}
+		back := retold(b, before, points)
+		markAgain(b, before, back, nil, true)
+		if got := b.Stories[0].Again != nil; got != c.old {
+			t.Errorf("%s is old news: %v, want %v", c.name, got, c.old)
+		}
+		// A mark a run before left goes too, the model there or not.
+		b.Stories[0].Again = &store.Again{Brief: "b", Story: "s"}
+		markAgain(b, before, back, nil, false)
+		if got := b.Stories[0].Again != nil; got != c.old {
+			t.Errorf("%s stays old news: %v, want %v", c.name, got, c.old)
+		}
+	}
+}
+
 // openClock is openStore on a clock that stands at now, which the test
 // moves.
 func openClock(t *testing.T, now *time.Time) *store.Store {
@@ -156,7 +218,7 @@ func TestNearInMeaningAndWordsIsTheSameNews(t *testing.T) {
 	}{{near, 0.78, true}, {near, 0.70, false}, {far, 0.78, false}, {far, 0.80, true}} {
 		b := &store.Brief{Items: []store.Item{post("n", c.text, day)}}
 		points := map[string][]float32{"w": {1, 0}, "n": {c.meaning, 0.6}}
-		if got := len(retold(b, before, points)["n"]) == 1; got != c.want {
+		if got := len(retold(b, before, points).by["n"]) == 1; got != c.want {
 			v := weighed([]store.Item{was, b.Items[0]})
 			t.Errorf("%q at %.2f in meaning and %.2f in words is the same news: %v, want %v", c.text, c.meaning, cosine(v[0], v[1]), got, c.want)
 		}
@@ -197,8 +259,8 @@ func TestOnlyNewsIsToldAgain(t *testing.T) {
 	event := []earlier{{items: []store.Item{of("w", "event", false)}}}
 	b.Items = []store.Item{of("n", "post", false), of("f", "finding", false), of("c", "merged", true), of("e", "event", false)}
 	by := retold(&b, event, nil)
-	if len(by) != 1 || len(by["n"]) != 1 {
-		t.Errorf("told again are %v, want the post alone", by)
+	if len(by.by) != 1 || len(by.by["n"]) != 1 {
+		t.Errorf("told again are %v, want the post alone", by.by)
 	}
 	b.Stories = []store.Story{{ID: "aside", Items: []string{"n"}, Aside: true}, {ID: "news", Items: []string{"n"}}}
 	markAgain(&b, event, by, nil, true)
@@ -240,7 +302,7 @@ func TestARunWithoutTheModelKeepsTheMarks(t *testing.T) {
 func TestAStoryThatGainsNewsIsNoLongerToldAgain(t *testing.T) {
 	t.Parallel()
 	before := []earlier{{by: store.Again{Brief: "b", Story: "s"}}}
-	by := map[string][]int{"a": {0}}
+	by := lookBack{by: map[string][]int{"a": {0}}}
 	b := &store.Brief{Stories: []store.Story{{ID: "one", Items: []string{"a"}}, {ID: "noted", Items: []string{"a"}, Note: "mine"}, {ID: "named", Items: []string{"a"}}}}
 	markAgain(b, before, by, map[string]bool{"named": true}, true)
 	if b.Stories[0].Again == nil || b.Stories[1].Again != nil || b.Stories[2].Again != nil {
@@ -298,6 +360,7 @@ func BenchmarkRetold(b *testing.B) {
 		out := make([]store.Item, n)
 		for i := range out {
 			out[i] = post(fmt.Sprint(kind, i), fmt.Sprintf("Client team %d ships release %d of the node with faster sync, lower memory and a fix for peers %d", i%30, i, i%7), day)
+			out[i].Title = fmt.Sprintf("Client team news %d", i)
 			p := make([]float32, 1024)
 			p[i%25], p[25+i] = 0.85, 0.53
 			points[out[i].ID] = p
