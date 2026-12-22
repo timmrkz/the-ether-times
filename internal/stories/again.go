@@ -26,8 +26,8 @@ import (
 //
 // The next post of a series is never old news. The notes on the
 // developers' call of 22 December 2026 stood under the day's news for
-// being written like those on the call of the 17th, in a story Tim had
-// rejected.
+// being written like those on the call of the 17th, one of 162 items of
+// a story Tim had rejected for its first one.
 
 // A key is no tie here. Two items share a pull request's EIP, a
 // repository or a page of prices for weeks, whatever is new about it:
@@ -109,14 +109,17 @@ func seriesName(it store.Item) (string, []string) {
 	return strings.Join(w[:seriesWords], " "), figure.FindAllString(it.Title, -1)
 }
 
-// goesOn says a title with the numbers new is the next post of the
-// series one with the numbers was is in: each names a number the other
-// does not, so the same title told once more is no next post.
-func goesOn(was, new []string) bool {
-	lacks := func(a, b []string) bool {
-		return slices.ContainsFunc(a, func(n string) bool { return !slices.Contains(b, n) })
+// goesOn says a title with the numbers now is the next post of the
+// series one with the numbers was is in: read side by side, two of them
+// differ. The same title told once more is no next post, whatever it
+// leaves out or adds behind.
+func goesOn(was, now []string) bool {
+	for i := range min(len(was), len(now)) {
+		if was[i] != now[i] {
+			return true
+		}
 	}
-	return lacks(new, was) && lacks(was, new)
+	return false
 }
 
 // newsItem says it is something somebody told, not a number of a
@@ -197,7 +200,8 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 // retold, so a story whose news is new keeps its place though one of
 // its items looks back. A story with the next post of a series is never
 // one: the week's call or the day's liquidations are written as the last
-// were, so they tie to them, but what they tell is new. Marked afresh
+// were, so they tie to them, but what they tell is new. One is enough,
+// since the story's other items tell of the same call or day. Marked afresh
 // each time, so a story that new items joined is news of its own again,
 // one Tim touched too, which is never marked anew. With measured false
 // nothing measured meaning, and a mark found by it stays. It gives those

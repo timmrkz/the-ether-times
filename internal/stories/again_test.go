@@ -152,6 +152,8 @@ func TestTheNextPostOfASeriesIsNews(t *testing.T) {
 		titled("w251", 1, "Ethereum Protocol Update: ACDE #251", call),
 		titled("w473", 2, "Crypto liquidations total $473 million in 24 hours, split evenly", money),
 		titled("plain", 3, "Gala Games bridge is drained by an attacker", money),
+		titled("w12", 5, "DeFi Markets Update 2026-12-12", money),
+		titled("bip", 6, "Bitcoin developers weigh BIP 363 for signatures", call),
 	}}}
 	for _, c := range []struct {
 		name  string
@@ -161,6 +163,8 @@ func TestTheNextPostOfASeriesIsNews(t *testing.T) {
 		{"the next call", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDC #194", call)}, false},
 		{"the next day's number", []store.Item{titled("n", 2, "Crypto liquidations total $265 million in 24 hours, most of them longs", money)}, false},
 		{"the next call among posts on the last", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDC #194", call), titled("o", 4, "", call), titled("p", 5, "", call)}, false},
+		{"a day whose number is the month's too", []store.Item{titled("n", 5, "DeFi Markets Update 2026-12-17", money)}, false},
+		{"a title with two words alike", []store.Item{titled("n", 6, "Bitcoin developers drop BIP 360 for signatures", call)}, true},
 		{"the last call once more", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDE #251", call)}, true},
 		{"the last call in more words", []store.Item{titled("n", 1, "Ethereum Protocol Update: ACDE #251, 90 minutes long", call)}, true},
 		{"the last number in fewer words", []store.Item{titled("n", 2, "Crypto liquidations total $473 million", money)}, true},
@@ -170,7 +174,7 @@ func TestTheNextPostOfASeriesIsNews(t *testing.T) {
 	} {
 		b := &store.Brief{Items: c.items, Stories: []store.Story{{ID: "new"}}}
 		// Every item means the same, so each ties to every story before.
-		points := map[string][]float32{"w250": {1}, "w251": {1}, "w473": {1}, "plain": {1}}
+		points := map[string][]float32{"w250": {1}, "w251": {1}, "w473": {1}, "plain": {1}, "w12": {1}, "bip": {1}}
 		for _, it := range c.items {
 			b.Stories[0].Items = append(b.Stories[0].Items, it.ID)
 			points[it.ID] = []float32{1}
@@ -356,6 +360,7 @@ func BenchmarkRetold(b *testing.B) {
 		out := make([]store.Item, n)
 		for i := range out {
 			out[i] = post(fmt.Sprint(kind, i), fmt.Sprintf("Client team %d ships release %d of the node with faster sync, lower memory and a fix for peers %d", i%30, i, i%7), day)
+			out[i].Title = fmt.Sprintf("Client team news %d", i)
 			p := make([]float32, 1024)
 			p[i%25], p[25+i] = 0.85, 0.53
 			points[out[i].ID] = p
