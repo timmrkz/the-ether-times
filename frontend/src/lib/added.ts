@@ -1,13 +1,6 @@
-// How adding what was pasted into the field over a table went, on Sources
-// and on Tags, see components/AddField.svelte, AddSources in sources.go
-// and AddTags in tags.go: how many were added, how many were there
-// already, and the links not added, which stay in the field with why.
-export interface Added {
-  added: number;
-  there: number;
-  left: string;
-  why: string;
-}
+// What the field over a table does with a paste of links, on Sources and
+// on Tags, see components/AddField.svelte.
+import type { Added } from "./api";
 
 // A paste into the field on one line, its lines parted by a space: a
 // text field takes line breaks out and joins the lines, so a list of links

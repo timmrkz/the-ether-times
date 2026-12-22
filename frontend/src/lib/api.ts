@@ -2,8 +2,6 @@
 // service in main.go.
 import { Call, Events } from "@wailsio/runtime";
 
-import type { Added } from "./added";
-
 // Every call into the Go side. One that fails, or takes longer than a
 // person waits without noticing, goes to the app's log, and so do the
 // calls of a second with more of them than the app makes on its own, which
@@ -1011,8 +1009,15 @@ export interface LinksWhere {
 }
 
 // How adding a paste of links went, see AddSources in sources.go and
-// AddTags in tags.go. Undo takes out what ids names, and makes a tag that
+// AddTags in tags.go: how many were added, how many were there already,
+// and the links not added, which stay in the field with why. Undo takes out what ids names, and makes a tag that
 // was there before, removed or rejected, back, what it was.
+export interface Added {
+  added: number;
+  there: number;
+  left: string;
+  why: string;
+}
 export interface AddedSources extends Added {
   ids: number[];
 }

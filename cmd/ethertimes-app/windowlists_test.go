@@ -43,7 +43,12 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, licences, page, searches, tags)
+	// A paste of links on Tags that added none.
+	pasted, err := s.AddTags("https://x.com/home https://x.com/i")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, licences, page, searches, tags, pasted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
 	if err := s.store.data.Update(func(d *istore.Data) error {

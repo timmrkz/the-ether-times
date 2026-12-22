@@ -7,8 +7,8 @@
   // link is and what is added is Go's to say, see AddSources and AddTags.
   import Info from "./Info.svelte";
   import SearchField from "./SearchField.svelte";
-  import { addedProblem, oneLine, type Added } from "../lib/added";
-  import { errorText } from "../lib/api";
+  import { addedProblem, oneLine } from "../lib/added";
+  import { errorText, type Added } from "../lib/api";
   import { asked } from "../lib/kindsearch";
 
   let {

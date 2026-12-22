@@ -509,6 +509,8 @@ func splitTop(s string) []string {
 // measured, and it marshalled each answer about 50 % slower.
 var filledWhereBuilt = map[string]bool{
 	"main.AddedSources.ids":      true,
+	"main.AddedTags.back":        true,
+	"main.AddedTags.ids":         true,
 	"browser.Browser.profiles":   true,
 	"main.Dictation.said":        true,
 	"main.LinksWhere.browsers":   true,
