@@ -180,13 +180,6 @@ export function after(before: Today, now: Today, id: string): string {
   return id;
 }
 
-// lifted says whether a press has moved far enough to be a drag rather
-// than a click: 4 px from where it went down. A row and a source's pill
-// are dragged by the same rule.
-export function lifted(x: number, y: number, e: { clientX: number; clientY: number }): boolean {
-  return Math.hypot(e.clientX - x, e.clientY - y) >= 4;
-}
-
 // dragged is the brief's rows while id is dragged to place to, in the
 // order they show meanwhile. The brief has no sections any more, so a
 // story goes anywhere in it.

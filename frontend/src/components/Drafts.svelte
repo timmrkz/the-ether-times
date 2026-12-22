@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, sentences, slots, spans, taken, without } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
-  import { lifted } from "../lib/today";
+  import { Drag, type Hand } from "../lib/drag.svelte";
   import Icon from "./Icon.svelte";
   import TagPop from "./TagPop.svelte";
   import { today } from "../lib/today.svelte";
@@ -317,20 +317,25 @@
   type Held = {
     from: number;
     words: string;
-    x: number;
-    y: number;
-    moved: boolean;
     caret: Caret | null;
-    el: HTMLElement;
     // A sentence of the picked card itself, where its words start in its
     // card's blurb, and whether letting go now would remove it.
     own?: boolean;
     start?: number;
     out?: boolean;
   };
-  let held = $state<Held | null>(null);
+  const drag = new Drag<Held>({
+    follow: move,
+    drop: letGo,
+    click: ({ own }, e) => {
+      if (!own) return;
+      grip = null;
+      extend(e.clientX, e.clientY);
+    },
+    off: () => (grip = null),
+  });
+  const held = $derived(drag.held);
   let root = $state<HTMLElement>();
-  let justDragged = false;
   const pickedBlurb = $derived(cards.find((c) => c.at === typed)?.blurb ?? "");
   // The press neither selects words nor puts the keyboard anywhere, so
   // nothing is marked in the picked card's field as the hand passes over
@@ -341,17 +346,9 @@
     if (at instanceof HTMLElement && root?.contains(at)) at.blur();
     // Where its words start in its card's blurb, the k-th sentence.
     const start = sentences(c.blurb).slice(0, k).join("").length + words.length - words.trimStart().length;
-    held = { from: c.at, words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: e.currentTarget as HTMLElement, start };
+    drag.start(e, { from: c.at, words, caret: null, start });
   }
-  function move(e: PointerEvent) {
-    if (!held) return;
-    if (!held.moved && !lifted(held.x, held.y, e)) return;
-    // The sentence held takes the pointer, so it keeps the drag wherever
-    // the pointer goes.
-    if (!held.moved) held.el.setPointerCapture?.(e.pointerId);
-    held.moved = true;
-    held.x = e.clientX;
-    held.y = e.clientY;
+  function move(held: Held & Hand, e: PointerEvent) {
     // Over a card, picked or not, the place in its blurb nearest the
     // pointer, read from where the words are now, only read, never
     // turned into a size, see CLAUDE.md.
@@ -361,14 +358,8 @@
     held.caret = field && cards[to] ? { ...nearest(field, e.clientX, e.clientY), to: cards[to].at } : null;
     held.out = !held.caret;
   }
-  function letGo(e: PointerEvent) {
-    const was = held;
-    held = null;
-    if (was?.own) grip = null;
-    if (was?.own && !was.moved) return extend(e.clientX, e.clientY);
-    if (!was?.moved) return;
-    justDragged = true;
-    requestAnimationFrame(() => (justDragged = false));
+  function letGo(was: Held & Hand) {
+    if (was.own) grip = null;
     // Where it came from, its place counts only in its own card.
     const here = was.caret?.to === was.from ? was.start : undefined;
     if (was.caret && was.caret.to !== typed) {
@@ -381,20 +372,6 @@
       if (c) void removeFrom(c, was.words, was.x, was.y, was.start);
     }
   }
-
-  // Escape calls a drag off with nothing changed, before Today reads the
-  // key, which would close the story.
-  onMount(() => {
-    const off = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !held?.moved) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      held = null;
-      grip = null;
-    };
-    window.addEventListener("keydown", off, true);
-    return () => window.removeEventListener("keydown", off, true);
-  });
 
   // extend marks the words of the blurb from the caret to a press with
   // Shift that did not move, as Shift-click does in a field on the Mac,
@@ -463,7 +440,7 @@
     // when let go of, see extend.
     e.preventDefault();
     grip = g;
-    held = { from: typed, words: g.words, x: e.clientX, y: e.clientY, moved: false, caret: null, el: blurb, own: true, start: g.start, out: false };
+    drag.start(e, { from: typed, words: g.words, caret: null, own: true, start: g.start, out: false });
   }
 
   // The words of a field as it holds them, a line the webview broke with
@@ -678,14 +655,7 @@
   }
 </script>
 
-<!-- A sentence held is followed on the window, see move. -->
 <svelte:window
-  onpointermove={move}
-  onpointerup={letGo}
-  onpointercancel={() => {
-    held = null;
-    grip = null;
-  }}
   onkeydown={(e) => e.key === "Shift" && (shift = true)}
   onkeyup={(e) => e.key === "Shift" && (shift = false)}
   onblur={() => {
@@ -712,7 +682,7 @@
       aria-checked={on}
       aria-label={names[i]}
       tabindex={on ? -1 : 0}
-      onclick={() => !justDragged && pick(c)}
+      onclick={() => !drag.dropped && pick(c)}
       onkeydown={(e) => !on && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(c))}
       onfocusout={on ? left : undefined}
     >
@@ -757,7 +727,7 @@
           class:grab={!!grip && shift}
           class:grabbing={held?.own && held.moved}
           oninput={changed}
-          onclick={(e) => !justDragged && clicked(e)}
+          onclick={(e) => !drag.dropped && clicked(e)}
           onpointermove={hovered}
           onpointerleave={() => !held && (grip = null)}
           onpointerdown={holdOwn}

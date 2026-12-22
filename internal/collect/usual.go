@@ -153,6 +153,39 @@ func cutoff(s store.Source, kind history, from, now time.Time, fewest, due int) 
 	return max(quantile(rate*max(hours, 0), spread, tail), own.most, fewest, 1)
 }
 
+// leastReads is how many reads of a site must be kept before they say
+// what it usually asks.
+const leastReads = 3
+
+// callsCutoff is the most calls a walk of s may ask before it begins no
+// more places, 0 for no limit. It is the cut-off of a kind whose items
+// are few whatever it reads, Kind.Most, and goes by the most one of the
+// reads kept asked, by the read and not by the hour: the count a source
+// that always asked that many would go past less than once in Odds times
+// due reads, due the sources the Collect reads. The most and not the
+// middle, since an exchange asks a call an asset at the first Collect of
+// a day and none at the next, and counted together the two say it is
+// bursty and may ask hundreds. The reader raises it to what the site's
+// upkeep takes. There is no kind's usual to lean on, an exchange asks a
+// hundred calls and a dashboard five, so a site with fewer than
+// leastReads kept has no cut-off yet. A read that was cut says nothing,
+// as in historyOf, nor does one kept by a build that counted no calls,
+// Visited 0.
+func callsCutoff(s store.Source, due int) int {
+	reads, most := 0, 0
+	for _, c := range s.Health {
+		if c.Error != "" || c.Skipped != "" || c.More || c.Visited == 0 {
+			continue
+		}
+		reads++
+		most = max(most, c.Calls)
+	}
+	if reads < leastReads {
+		return 0
+	}
+	return max(quantile(float64(most), 1, 1/(float64(Odds)*float64(max(due, 1)))), 1)
+}
+
 // quantile is the fewest items k such that a count with this mean and
 // spread goes past k with a chance less than tail: a Poisson count when
 // the spread is 1, and a negative binomial one, whose variance is spread

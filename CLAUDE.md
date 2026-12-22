@@ -844,7 +844,9 @@ messages, pull request text, code comments and chat replies.
   once a day, as the user asked on 19 and 21 December 2026. A source
   reads no more than its cut-off, `sources.Request.Most`, worked out
   from what it usually gives once its health holds enough collections,
-  the circuit breaker of the sources. A reader that can leave work to
+  the circuit breaker of the sources, which is `sources.Request.Calls`
+  on an exchange, whose items do not say what it read. A reader that can
+  leave work to
   the next Collect spends no more than its room, `sources.Request.Room`,
   which today reaches the kinds that walk a site. An answer
   that comes only whole is read as seldom as its news allows and kept.
