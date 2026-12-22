@@ -3,6 +3,7 @@
 
 import type { AddedSources, Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
+import { asked } from "./kindsearch";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
 // source that costs nothing says so with a dash.
@@ -32,23 +33,6 @@ export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
 // Whether a row is on Sources: a source read for stories that is no
 // wire, or paused.
 const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
-
-// A kind asked for in the search, kind:forum, the way Finder's search
-// reads kind:pdf, and the words around it.
-const kindWord = /(?:^|\s)kind:(\S*)/i;
-const around = (typed: string) => typed.replace(new RegExp(kindWord, "gi"), " ").trim().replace(/\s+/g, " ");
-export function asked(typed: string): { kind: string; words: string } {
-  return { kind: (typed.match(kindWord)?.[1] ?? "").toLowerCase(), words: around(typed).toLowerCase() };
-}
-
-// What a click on a kind makes of the search: the rows of that kind
-// alone, with the words typed kept, and all kinds again when it is the
-// kind asked for already, as Tim asked on 14 December 2026.
-export function withKind(typed: string, kind: string): string {
-  const rest = around(typed);
-  if (asked(typed).kind === kind.toLowerCase()) return rest;
-  return [`kind:${kind.toLowerCase()}`, rest].filter(Boolean).join(" ");
-}
 
 // A paste into the field on one line, its lines parted by a space: a
 // text field takes line breaks out and joins the lines, so a list of links

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { placeBubble, type Box } from "./bubble";
+import { placeBubble, placeUnder, type Box } from "./bubble";
 
 // A text that takes so many pixels of area: twice as wide, half as tall.
 const text = (area: number) => (width: number) => Math.ceil(area / width);
@@ -82,5 +82,34 @@ describe("where an info bubble goes", () => {
         }
       }
     }
+  });
+});
+
+// The @ list and a tag's menu, over a draft card, never over the words
+// they belong to, as Tim found on 22 December 2026.
+describe("where a panel over a card goes", () => {
+  const card: Box = { top: 100, bottom: 300, left: 40, right: 320 };
+  const line = (n: number, left: number, right: number): Box => ({ top: 150 + n * 19, bottom: 166 + n * 19, left, right });
+
+  test("under the words, in the card's own pixels", () => {
+    expect(placeUnder([line(1, 60, 82)], card, 76, 900)).toEqual({ top: 89, bottom: null });
+  });
+
+  test("under the line typed in, when WebKit's first box is the empty end of the line before", () => {
+    expect(placeUnder([line(0, 300, 300), line(1, 60, 82)], card, 76, 900)).toEqual({ top: 89, bottom: null });
+  });
+
+  test("under the last line of words that run over two", () => {
+    expect(placeUnder([line(0, 250, 310), line(1, 60, 82)], card, 76, 900)).toEqual({ top: 89, bottom: null });
+  });
+
+  test("near the foot of the app over the words, over the first line of two", () => {
+    expect(placeUnder([line(1, 60, 82)], card, 76, 250)).toEqual({ top: null, bottom: 135 });
+    expect(placeUnder([line(0, 250, 310), line(1, 60, 82)], card, 76, 250)).toEqual({ top: null, bottom: 154 });
+    expect(placeUnder([line(0, 300, 300), line(1, 60, 82)], card, 76, 250)).toEqual({ top: null, bottom: 135 });
+  });
+
+  test("under the words when there is room neither under nor over them", () => {
+    expect(placeUnder([line(1, 60, 82)], card, 300, 400)).toEqual({ top: 89, bottom: null });
   });
 });

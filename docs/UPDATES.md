@@ -886,7 +886,9 @@ build:
 **A build that is ready is replaced by a newer one.** The app always
 holds the newest build of the channel it follows. While a build waits for
 a relaunch, the looks go on, and a newer commit's build downloads quietly
-beside it. The page keeps saying **A newer build is ready**, with
+beside it. The page keeps saying **A newer build is ready**, or **The
+build of Branch main is ready** when main was picked on a build of
+another channel, since that one may be the older of the two, with
 Relaunch, and quitting puts the waiting build in place, for as long as
 the newer one is on its way. Once the newer one has fully arrived and
 passed every check the first one passed, checksum, signature and
@@ -1019,9 +1021,13 @@ channel's newest commit by itself, holds it ready and offers
   builds at all. In the mode from GitHub, a build made
   here is replaced by GitHub's build of the same commit, signed with the
   Developer ID, so macOS keeps the app's permissions, as the user asked
-  on 19 December 2026, `updates.Source.Here`. Of another commit it is
-  replaced only by GitHub's build of the channel's newest commit, as git
-  names it, since every build an entry names before that is older. The
+  on 19 December 2026, `updates.Source.Here`. Of another commit of the
+  same channel it is replaced only by GitHub's build of the newest
+  commit, as git names it, since a build an entry names before that may
+  be older, and the app cannot tell. Picking another channel gets the
+  build GitHub has of that one at once, even while its newest commit is
+  still being built, and the newer build once it is there, as the user
+  asked on 22 December 2026. The
   first build takes a few minutes, llama-server included. After it make
   builds only what changed. make fetches the packages of the commit,
   npm's for the interface and pip's for cmake, which the user chose on 17

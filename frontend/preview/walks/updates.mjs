@@ -86,7 +86,7 @@ try {
   await page.evaluate(() => window.__release("FollowChannel"));
 
   say("The pull request's build comes in by itself, the page offers Relaunch with its version, and the dot on Updates in the sidebar says a build is ready");
-  await standsAs("A newer build is ready", "Relaunch");
+  await standsAs("The build of PR #20 is ready", "Relaunch");
   const ready = await standing();
   expect(ready.says.startsWith("0.4.0-pr20.2222222."), `ready, the page says ${JSON.stringify(ready)}`);
   await until(() => document.querySelector('button[aria-label="Updates"] .dot')?.classList.contains("ready"));
