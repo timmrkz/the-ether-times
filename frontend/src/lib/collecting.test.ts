@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import type { Collecting, CollectionEnd } from "./api";
 import { collectView, ended, forward, pressed, pulses } from "./collecting";
+import { collecting } from "./collecting.svelte";
+import { toasts } from "./toast.svelte";
 
 const end = (e: Partial<CollectionEnd>): CollectionEnd => ({
   at: new Date(2026, 11, 10, 13, 2).toISOString(),
@@ -69,6 +71,26 @@ describe("Collect", () => {
     expect(ended(running, broken)).toBe("What was collected could not be saved. disk full");
     expect(ended(broken, broken)).toBe("");
     expect(ended(running, idle(end({})))).toBe("");
+  });
+
+  // Bookmarks on X that could not be read are a toast once, while the
+  // collection still runs, and again by the next collection that cannot.
+  // One that waits for Connect offers no Report, one that failed does.
+  test("says bookmarks it could not read once a collection", () => {
+    const picks = { why: "Your bookmarks on X were not read. Press Connect", failed: false };
+    const running: Collecting = { ...idle(null), running: true };
+    const toast = () => toasts.list.filter((t) => t.from === "collect").map((t) => [t.text, t.report]);
+    collecting.told({ ...running, done: 1 });
+    expect(toast()).toEqual([]);
+    collecting.told({ ...running, done: 2, picks });
+    expect(toast()).toEqual([[picks.why, false]]);
+    toasts.clear("collect");
+    collecting.told({ ...running, done: 3, picks: { ...picks } });
+    collecting.told(idle(end({})));
+    expect(toast()).toEqual([]);
+    collecting.told({ ...running, picks: { ...picks, failed: true } });
+    expect(toast()).toEqual([[picks.why, true]]);
+    toasts.clear("collect");
   });
 
   // After the sources come the stories: grouped, judged and drafted,

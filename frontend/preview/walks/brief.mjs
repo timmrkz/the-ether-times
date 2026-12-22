@@ -972,6 +972,15 @@ try {
   await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
   await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
   const newestDate = await title();
+
+  say("Searches lists the search of a story two briefs hold once, and draws: in Tim's report of 22 December 2026 the page was empty, since a brief that never went out held the stories the next one took over");
+  await page.locator('nav.pages button[aria-label="Searches"]').click();
+  await until(() => document.querySelectorAll('[aria-label="Searches"] tbody tr').length > 0);
+  const listed = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .words')].map((w) => w.textContent.trim()));
+  expect(new Set(listed).size === listed.length, `Searches lists a search twice: ${listed.join(" | ")}`);
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+
   await page.getByRole("button", { name: "The brief before" }).click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   // Publish is in the head of the preview, and only there.
