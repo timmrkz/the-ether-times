@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
-  import { cardNames, live, numberedCard, place, sentences, slots, spans, without } from "../lib/brief";
+  import { cardNames, live, numberedCard, place, slots, spans, without } from "../lib/brief";
   import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
   import { found, readDraft, repeated, together, type Chosen, type Span } from "../lib/facts";
   import { highlighter } from "../lib/highlight";
+  import { apart, linesOf } from "../lib/lines";
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
@@ -181,6 +182,7 @@
   type Marks = { at: Span[]; text: string };
   const grey = highlighter("repeated", (_, given: Marks) => given.at, -1);
   const yellow = highlighter("found", (_, given: Marks) => given.at, 1);
+  const faded = highlighter("held", (_, given: Marks) => given.at, 2);
 
   // Words are selected on every card as in any text, and never dragged
   // from a card not picked: Shift is the way to drag a sentence, and the
@@ -386,9 +388,8 @@
   // draft, as all it says already is, and dragged again it moves to where
   // it is let go of, as Tim asked on 20 December 2026.
   //
-  // A sentence of the picked card itself, washed under the pointer as
-  // the field's words lie, see grip, is held the same way, and let go of
-  // in the card it moves there. Any sentence, of any card, let go of
+  // A sentence of the picked card itself is held the same way, and let go
+  // of in the card it moves there. Any sentence, of any card, let go of
   // outside every card is removed from its card: the copy that follows
   // the hand shows the bin while it would be, and fades where it is let
   // go of, so the sentence is seen going. Z brings it back, as it takes
@@ -407,8 +408,8 @@
     caret: Caret | null;
     // A sentence of the picked card itself, where its words start in its
     // card's blurb, and whether letting go now would remove it.
-    own?: boolean;
-    start?: number;
+    own: boolean;
+    start: number;
     out?: boolean;
   };
   const drag = new Drag<Held>({
@@ -422,18 +423,29 @@
     off: () => (grip = null),
   });
   const held = $derived(drag.held);
+  // Where the sentence held stands in its card, faded there meanwhile.
+  const heldIn = (c: DraftCard): Span[] => (held?.moved && held.from === c.at ? [[held.start, held.start + held.words.length]] : []);
   let root = $state<HTMLElement>();
-  // The press neither selects words nor puts the keyboard anywhere, and
-  // lets go of words selected before, so nothing is marked in the picked
-  // card's field as the hand passes over it. What was typed there is kept first, as leaving the card keeps it.
-  function hold(e: PointerEvent, c: DraftCard, words: string, k: number) {
+  // The press neither marks words nor moves the keyboard, see the
+  // blurb's mousedown. On the picked card the field keeps the keyboard and
+  // its caret through the drag, and a press that does not move marks the
+  // words to it when let go of, see extend. On another the keyboard leaves
+  // the cards, what was typed kept first, as leaving the card keeps it,
+  // and words selected are let go of, so nothing is marked in the picked
+  // card's field as the hand passes over it.
+  function hold(e: PointerEvent & { currentTarget: HTMLElement }, c: DraftCard) {
     if (e.button !== 0 || !e.shiftKey || typed === null) return;
-    const at = document.activeElement;
-    if (at instanceof HTMLElement && root?.contains(at)) at.blur();
-    getSelection()?.removeAllRanges();
-    // Where its words start in its card's blurb, the k-th sentence.
-    const start = sentences(c.blurb).slice(0, k).join("").length + words.length - words.trimStart().length;
-    drag.start(e, { from: c.at, words, caret: null, start });
+    const g = gripAt(e.currentTarget, c, e.clientX, e.clientY);
+    if (!g) return;
+    e.preventDefault();
+    const own = c.at === typed;
+    if (!own) {
+      const at = document.activeElement;
+      if (at instanceof HTMLElement && root?.contains(at)) at.blur();
+      getSelection()?.removeAllRanges();
+    }
+    grip = g;
+    drag.start(e, { from: c.at, words: g.words, caret: null, own, start: g.start });
   }
   function move(held: Held & Hand, e: PointerEvent) {
     // Over a card, picked or not, the place in its blurb nearest the
@@ -446,7 +458,7 @@
     held.out = !held.caret;
   }
   function letGo(was: Held & Hand) {
-    if (was.own) grip = null;
+    grip = null;
     // Where it came from, its place counts only in its own card.
     const here = was.caret?.to === was.from ? was.start : undefined;
     if (was.caret && was.caret.to !== typed) {
@@ -492,54 +504,52 @@
     return r ? { node: r.startContainer, offset: r.startOffset } : null;
   }
 
-  // The sentence of the picked card under the pointer, washed as a
-  // sentence of another draft is under the pointer, by boxes laid over
-  // the words, since the field holds its words whole.
-  type Grip = { words: string; start: number; boxes: Box[] };
+  // The sentence under the pointer, washed by boxes laid over its words.
+  // The blurb of every card is one run of text with no element round any
+  // sentence: the picked card's is a field, whose words are Tim's to
+  // change, and WebKit breaks the lines of words cut into elements
+  // elsewhere than those of the same words whole, so a card reflowed as it
+  // was picked, found by Tim on 22 December 2026.
+  type Grip = { card: number; words: string; start: number; boxes: Box[] };
   let grip = $state<Grip | null>(null);
-  function gripAt(px: number, py: number): Grip | null {
-    const card = blurb?.closest<HTMLElement>(".card");
-    if (!blurb || !card) return null;
-    const { text, parts } = words(blurb);
-    for (const s of spans(text)) {
+  function gripAt(field: HTMLElement, c: DraftCard, px: number, py: number): Grip | null {
+    const card = field.closest<HTMLElement>(".card");
+    if (!card) return null;
+    const { text, parts } = words(field);
+    // Between a line of one sentence and one of the next, the press is on
+    // the next.
+    for (const s of spans(text).reverse()) {
       const rects = [...(spanOf(parts, s.start, s.end)?.getClientRects() ?? [])];
       // The wash reaches 3 px beside the words and 2 px over and under
-      // them, as a sentence of another draft does, and so does the press.
+      // them, 16 px high in lines of 19, and so does the press, so
+      // between two of its lines is on it too.
       if (rects.some((r) => px >= r.left - 3 && px <= r.right + 3 && py >= r.top - 2 && py <= r.bottom + 2)) {
-        return { words: s.words, start: s.start, boxes: boxesOver(card, rects) };
+        return { card: c.at, words: s.words, start: s.start, boxes: boxesOver(card, rects) };
       }
     }
     return null;
   }
+  // Drafts that come in under a hand at rest hold other words.
+  $effect(() => {
+    const on = grip && cards.find((c) => c.at === grip!.card);
+    if (on && on.at !== typed && !on.blurb.startsWith(grip!.words, grip!.start)) grip = null;
+  });
   // Only a hand that moves looks again: the webview may send a move of
   // its own, where the pointer stands, as the words under it change
   // while Tim types.
   let lastX = NaN;
   let lastY = NaN;
-  function hovered(e: PointerEvent) {
+  function hovered(e: PointerEvent & { currentTarget: HTMLElement }, c: DraftCard) {
     const same = e.clientX === lastX && e.clientY === lastY;
     lastX = e.clientX;
     lastY = e.clientY;
     if (held || same) return;
-    grip = gripAt(e.clientX, e.clientY);
+    grip = gripAt(e.currentTarget, c, e.clientX, e.clientY);
   }
 
   // Whether Shift is down, so a sentence shows the hand that grabs only
   // while a press would drag it.
   let shift = $state(false);
-  function holdOwn(e: PointerEvent) {
-    if (e.button !== 0 || !e.shiftKey || typed === null || !blurb) return;
-    const g = gripAt(e.clientX, e.clientY);
-    if (!g) return;
-    // The press neither marks words nor moves the keyboard, see the
-    // field's mousedown, so the field keeps the keyboard and its caret
-    // through the drag. A press that does not move marks the words to it
-    // when let go of, see extend.
-    e.preventDefault();
-    grip = g;
-    drag.start(e, { from: typed, words: g.words, caret: null, own: true, start: g.start, out: false });
-  }
-
   // The words of a field as it holds them, a line the webview broke with
   // a <br> as a line, and where each of its text nodes starts in them.
   function words(el: HTMLElement): { text: string; parts: { node: Node; start: number }[] } {
@@ -726,12 +736,15 @@
   // the wash of a sentence reaches.
   function boxesOver(card: HTMLElement, rects: DOMRect[]): Box[] {
     const at = card.getBoundingClientRect();
-    return rects.map((b) => ({
-      x: Math.round(b.left - at.left - card.clientLeft) - 3,
-      y: Math.round(b.top - at.top - card.clientTop) - 2,
-      w: Math.round(b.width) + 6,
-      h: Math.round(b.height) + 4,
-    }));
+    return apart(linesOf(rects), 2).map((b) => {
+      const y = Math.round(b.top - at.top - card.clientTop);
+      return {
+        x: Math.round(b.left - at.left - card.clientLeft) - 3,
+        y,
+        w: Math.round(b.right - b.left) + 6,
+        h: Math.round(b.bottom - at.top - card.clientTop) - y,
+      };
+    });
   }
 
   // The wash over a sentence where it landed, a box for each of its
@@ -835,13 +848,14 @@
           use:unstated={{ numbers: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
-          class:grab={!!grip && shift}
-          class:grabbing={held?.own && held.moved}
+          use:faded={{ at: heldIn(c), text: c.blurb }}
+          class:grab={grip?.card === c.at && shift}
+          class:grabbing={held?.moved && held.from === c.at}
           oninput={changed}
           onclick={(e) => !drag.dropped && clicked(e)}
-          onpointermove={hovered}
+          onpointermove={(e) => hovered(e, c)}
           onpointerleave={() => !held && (grip = null)}
-          onpointerdown={holdOwn}
+          onpointerdown={(e) => hold(e, c)}
           onmousedown={(e) => e.shiftKey && grip && e.preventDefault()}
           onkeyup={(e) => (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) && !pop?.tag ? listAtCaret() : undefined)}
           onkeydown={(e) => key(e, "blurb")}
@@ -865,18 +879,6 @@
             onclose={() => (pop = null)}
           />
         {/if}
-        {#each grip?.boxes ?? [] as b, k (k)}
-          <!-- The sentence of this card under the pointer with Shift
-               held, washed, and faded while it is held. -->
-          <span
-            class="wash"
-            class:held={held?.own && held.moved}
-            aria-hidden="true"
-            style:translate="{b.x}px {b.y}px"
-            style:width="{b.w}px"
-            style:height="{b.h}px"
-          ></span>
-        {/each}
         {#if flash}
           {#key flash.n}
             {#each flash.boxes as b, k (k)}
@@ -906,15 +908,28 @@
           use:tagged={inBlurb(c.blurb, c.headline)}
           use:grey={{ at: known[i], text: c.blurb }}
           use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
-          >{#each sentences(c.blurb) as words, k (k)}{@const said = words.trimEnd()}<span
-              class="sentence"
-              class:held={held?.moved && held.from === c.at && held.words === words}
-              role="presentation"
-              onmousedown={(e) => e.shiftKey && e.preventDefault()}
-              onpointerdown={(e) => hold(e, c, words, k)}>{said}</span
-            >{words.slice(said.length)}{/each}</span
+          use:faded={{ at: heldIn(c), text: c.blurb }}
+          class:grab={grip?.card === c.at && shift}
+          class:grabbing={held?.moved && held.from === c.at}
+          role="presentation"
+          onpointermove={(e) => hovered(e, c)}
+          onpointerleave={() => !held && (grip = null)}
+          onpointerdown={(e) => hold(e, c)}
+          onmousedown={(e) => e.shiftKey && grip && e.preventDefault()}>{c.blurb}</span
         >
       {/if}
+      {#each grip?.card === c.at ? grip.boxes : [] as b, k (k)}
+        <!-- The sentence under the pointer, washed, and faded while it is
+             held. -->
+        <span
+          class="wash"
+          class:held={held?.moved}
+          aria-hidden="true"
+          style:translate="{b.x}px {b.y}px"
+          style:width="{b.w}px"
+          style:height="{b.h}px"
+        ></span>
+      {/each}
     </div>
   {/each}
   {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
@@ -1004,17 +1019,17 @@
   }
 
   /* A card with words marked is a layer of its own, so the yellow lies
-     behind its words and over the card, see Found. A field takes no
-     background meanwhile, which would lie over it. */
+     behind its words and over the card, see Found. */
   .card.marked {
     isolation: isolate;
   }
 
-  .card.marked .field {
-    background: none;
-  }
-
-  .card:not(.on, .waiting):hover {
+  /* The ground of the page's lists, under the pointer and for as long as
+     the card is picked, so a press changes nothing that shows but the
+     edge and the dot, and the headline and the blurb typed into have no
+     ground of their own, as Tim asked on 22 December 2026. */
+  .card.on,
+  .card:not(.waiting):hover {
     background: var(--ink-1);
   }
 
@@ -1111,41 +1126,8 @@
     white-space: pre-line;
   }
 
-  /* A sentence of a draft not picked, which the hand takes to the
-     picked card: washed in blue under the pointer, the way macOS marks
-     text, and faded while it is held.
-     The wash reaches 3 px beyond its words on either side and 2 px over
-     and under them, words 16 px high in lines of 19, so a press between
-     two of its lines is on it too, and it takes no room, its margins
-     giving the 3 px back. Its corners are 2 px, as subtle as Tim asked
-     on 20 December 2026. */
-  .sentence {
-    padding: 2px 3px;
-    margin: 0 -3px;
-    border-radius: 2px;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-  }
-
-  .sentence:hover,
-  .sentence.held {
-    background: var(--hold-wash);
-  }
-
-  .sentence.held {
-    cursor: grabbing;
-    opacity: var(--dimmed);
-  }
-
-  /* The hand that grabs shows only while Shift is down, when a press
-     drags. */
-  .shift .sentence:not(.held) {
-    cursor: grab;
-  }
-
   /* The sentence where it landed in the picked card, washed as it was
-     held and fading out. It lies over the words, as a selection does,
-     since the field under the pointer takes a background of its own. */
+     held and fading out. It lies over the words, as a selection does. */
   .flash {
     position: absolute;
     left: 0;
@@ -1232,9 +1214,10 @@
     }
   }
 
-  /* The sentence of the picked card under the pointer with Shift held,
-     washed as a sentence of another draft is, over the words, and faded
-     while it is held, where it stands. */
+  /* The sentence under the pointer, washed in blue over its words, the
+     way macOS marks text, and faded with its words while it is held,
+     where it stands, see ::highlight(held) in app.css. Its corners are
+     2 px, as subtle as Tim asked on 20 December 2026. */
   .wash {
     position: absolute;
     left: 0;
@@ -1248,38 +1231,23 @@
     opacity: var(--dimmed);
   }
 
-  .field.grab {
+  .blurb.grab {
     cursor: grab;
   }
 
-  .field.grabbing {
+  .blurb.grabbing {
     cursor: grabbing;
   }
 
   /* The words of the card in the brief are typed into where they stand,
-     with a caret and nothing else, until the pointer is on them. */
+     with a caret and nothing else, whether the keyboard is in them or
+     not. The press reaches 2 px over and under them and 4 px beside. */
   .field {
     display: block;
     margin: -2px -4px;
     padding: 2px 4px;
-    border-radius: var(--radius-s);
     outline: none;
     cursor: text;
     white-space: pre-wrap;
-  }
-
-  .field:hover {
-    background: var(--ink-1);
-  }
-
-  /* A field the keyboard is in, as every field to type in shows it, see
-     app.css. */
-  .field:focus-visible,
-  .field:focus {
-    outline: none;
-    background: var(--ink-2);
-    box-shadow:
-      0 0 0 var(--line-w) var(--muted),
-      0 0 0 3px var(--accent-wash);
   }
 </style>
