@@ -433,6 +433,8 @@
 <svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={() => (onSlot = false)} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
+  <!-- The icons the rows point at, see Kind.svelte. -->
+  <Kind />
   <section class="list" aria-label="Stories">
     <!-- The head of the list, level with the story's head beside it: the
          day of the brief with its arrows and calendar, the search,
@@ -861,6 +863,10 @@
     text-align: left;
     color: var(--text);
     touch-action: none;
+    /* What is in a row out of sight is not laid out or painted until it
+       scrolls near, so Rejected opens at once with hundreds of stories.
+       The row itself keeps its place: its height is .card .item's. */
+    content-visibility: auto;
   }
 
   .row:first-child {

@@ -120,6 +120,7 @@
     </section>
     <section>
       <h3>Where a story came from</h3>
+      <Kind />
       <div class="card">
         {#each ["news", "data", "bookmark"] as const as kind (kind)}
           <div class="item kinds" data-kind={kind}>

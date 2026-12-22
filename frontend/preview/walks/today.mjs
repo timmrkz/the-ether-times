@@ -2640,7 +2640,7 @@ try {
           id: r.dataset.id,
           word,
           matches: [getComputedStyle(icon).color, getComputedStyle(r.querySelector(".mark .disc")).fill].every((c) => c === colours[word]),
-          last: r.lastElementChild === icon && !!icon.querySelector("svg") && r.querySelector(".headline").getBoundingClientRect().right <= at.left,
+          last: r.lastElementChild === icon && !!document.querySelector(icon.querySelector("use").getAttribute("href"))?.querySelector("path") && r.querySelector(".headline").getBoundingClientRect().right <= at.left,
           whole: Number.isInteger(at.top) && at.width === 18 && at.height === 18,
         };
       });
