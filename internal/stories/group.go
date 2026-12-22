@@ -204,6 +204,9 @@ func init() {
 	}
 }
 
+// StopWord says w is one of the words Terms leaves out.
+func StopWord(w string) bool { return stopWords[strings.ToLower(w)] }
+
 // Terms are the words of a text that say what it is about, in their
 // order and as often as they come: lower case, three letters or more,
 // and none of the stop words. Grouping compares items by them, and
