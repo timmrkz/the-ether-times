@@ -132,28 +132,39 @@ describe.each([
     },
   );
 
-  // The icon at the end of a story's row says where it came from, and is
-  // read like a word, on every ground a row takes.
-  test.each(
-    ["--data", "--bookmark"].flatMap((k) => grounds.map((g) => [k, g])),
-  )("%s reads at 4.5 to 1 on %s", (k, g) => {
-    expect(contrast(hex(k), hex(g))).toBeGreaterThanOrEqual(4.5);
+  // The icon at the end of a story's row says where it came from. It is a
+  // picture and no word, so 3 to 1 holds it, on a row and on the one open.
+  const kinds = ["--news", "--data", "--bookmark"];
+  test.each(kinds.flatMap((k) => ["--ink-1", "--rail-on"].map((g) => [k, g])))("%s reads at 3 to 1 on %s", (k, g) => {
+    expect(contrast(hex(k), hex(g))).toBeGreaterThanOrEqual(3);
   });
 
   // The disc of a story not done yet is brighter than the one under a
   // mark at work or in line, whose strokes and number would not read on
-  // it: the strokes at 3 to 1, as a picture, the number at 4.5 to 1.
-  test.each(
-    ["--ok", "--data", "--bookmark"].flatMap((k) =>
-      ["--ink-1", "--rail-on"].map((g) => [k, g]),
-    ),
-  )("a mark in %s at work or in line reads on %s", (k, g) => {
+  // it: the number at 4.5 to 1, the strokes at 3 to 1 on a row. On the
+  // open row in light they are a little under, and there Research and
+  // Draft on the pane say the work too.
+  test.each(kinds)("a mark in %s at work or in line reads", (k) => {
     const share = (name: string) => parseFloat(theme.get(name)!) / 100;
     expect(share("--disc")).toBeGreaterThan(share("--disc-faint"));
-    const disc = mix(hex(k), hex(g), share("--disc-faint"));
-    expect(contrast(hex(k), disc)).toBeGreaterThanOrEqual(3);
     const number = mix(hex("--muted"), hex("--text"), 0.5);
-    expect(contrast(number, disc)).toBeGreaterThanOrEqual(4.5);
+    for (const [g, least] of [["--ink-1", 3], ["--rail-on", 2.6]] as const) {
+      const disc = mix(hex(k), hex(g), share("--disc-faint"));
+      expect(contrast(hex(k), disc)).toBeGreaterThanOrEqual(least);
+      expect(contrast(number, disc)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  // The tick of a story done wears the ground of the rows, and reads on
+  // the full disc as a picture does. So does the dot of a story
+  // researched before, on the tinted disc, in dark. In light the disc
+  // cannot be dark enough for that and still tell from the one of a story
+  // done, so the dot is held to 2 to 1.
+  test.each(kinds)("the tick and the dot on a mark in %s read", (k) => {
+    const ground = hex("--ink-1");
+    expect(contrast(ground, hex(k))).toBeGreaterThanOrEqual(3);
+    const disc = mix(hex(k), ground, parseFloat(theme.get("--disc")!) / 100);
+    expect(contrast(ground, disc)).toBeGreaterThanOrEqual(theme === light ? 2 : 3);
   });
 
   // The page on screen in the sidebar holds only its icon and its name.

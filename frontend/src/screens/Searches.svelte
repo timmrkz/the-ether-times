@@ -27,6 +27,7 @@
   import { api, errorText, type SearchesPage, type SearchRow } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
+  import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
   import { actLabel, answered, columns, groups, kindOf, madeSaid, numbersSaid, offers, ownedByStory, sections, shownSearches, summary, type Offer } from "../lib/searches";
   import { Sorting } from "../lib/sorting.svelte";
@@ -81,6 +82,11 @@
   // puts the keyboard in it, as on Sources.
   let typed = $state("");
   let search = $state<HTMLInputElement>();
+  keepScroll(
+    () => typed,
+    () => here?.querySelector<HTMLElement>(".body"),
+    () => "searches",
+  );
   let picked = $state(0);
   let doing = $state<Offer | null>(null);
   const offered = $derived(page ? offers(page.searches, page.excluded.map((e) => e.site), typed) : []);

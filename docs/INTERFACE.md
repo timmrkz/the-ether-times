@@ -280,6 +280,14 @@ the row it adds takes its place.
 - An edge that moved by `left` beside a mark that moved by `transform`
   stood still on 6 frames of 240 in an idle harness. Two things that move
   together move the same way.
+- A draft card broke its lines elsewhere picked than not, in WebKit alone.
+  A sentence of a card not picked was an element of its own, and WebKit
+  took its 3 px of padding off the end of every line, and rounds words cut
+  into elements otherwise than words whole. 172 of 415 real blurbs moved.
+  The words of a text shown in two ways are one run of text in both, and a
+  wash is boxes laid over them, `frontend/src/lib/lines.ts`.
+- A fade driven by a scroll jumped in WebKit, all of it at once. With no
+  duration named the build writes `0s`, so name one, `1ms`.
 - `text-box: trim-both cap alphabetic` centres a name, and `overflow:
   hidden`, for the ellipsis, then clipped the descender of a `y`.
 - The bar's box is twice the window buttons' middle. Fullscreen takes the

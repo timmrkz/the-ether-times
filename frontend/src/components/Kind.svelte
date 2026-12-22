@@ -18,6 +18,10 @@
   // apart at a glance down the list, as Tim chose on 22 December 2026. It
   // stands still: he tried a bounce and wanted none.
   //
+  // A click on it shows the stories of its kind alone, see Today. It is
+  // no button of its own: it stands in the row, which is one, and a second
+  // for each row would be three hundred more to draw.
+  //
   // With no kind it draws nothing on screen but holds the three icons,
   // once for the page, which every row then points at. Built anew for each
   // row they took as long as the rest of a list of 300 rows.
@@ -37,6 +41,21 @@
     display: block;
     flex: none;
     color: var(--kind);
+    /* A round of 30 px to press, which takes only the icon's 18 px of
+       the row, so the headline ends where it did. */
+    box-sizing: content-box;
+    padding: 6px;
+    margin: -6px;
+    border-radius: 50%;
+  }
+
+  /* A faint round under the hand and while its kind is the one shown, as
+     a kind on Sources has a pill. --lift lies over whatever the row wears,
+     its own under the hand and its face when open. The list says once that
+     it shows one kind, .one-kind, since then every row is of it. */
+  .kind:hover,
+  :global(.one-kind) .kind {
+    background: var(--lift);
   }
 
   .held {

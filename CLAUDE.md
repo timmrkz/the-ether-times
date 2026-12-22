@@ -651,7 +651,8 @@ messages, pull request text, code comments and chat replies.
   with nothing there come last either way, the order is kept over a
   restart, a removed row offers itself back, and a narrow window scrolls
   the table under its first column. A kind clicked, `KindPill.svelte`,
-  shows that kind alone, the keys are `lib/pagekey.ts`, and the field
+  shows that kind alone, the keys are `lib/pagekey.ts`, a search emptied puts
+  the list back where it stood, `lib/keepscroll.svelte.ts`, and the field
   that takes a paste of links is `AddField.svelte`. What one page
   needs goes into the table, never into a copy: `table.test.ts` fails on
   a `<table` in any other file but the calendar's.
@@ -857,7 +858,10 @@ messages, pull request text, code comments and chat replies.
   blue bars for a story told from a dashboard's numbers, and a magenta
   bookmark for one with a post the user bookmarked on X, whatever it is
   about. A story is of one kind, the row itself takes no colour, and the
-  icon never moves, as the user chose on 22 December 2026.
+  icon never moves, as the user chose on 22 December 2026. A click on the
+  icon shows the stories of that kind alone, `kind:data` in the search,
+  as a kind does on Sources. A second click, Escape or the cross in the
+  search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches and Tags at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when

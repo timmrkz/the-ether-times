@@ -24,6 +24,7 @@
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { api, errorText, type AddedTags, type TagRow } from "../lib/api";
+  import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked, withKind } from "../lib/kindsearch";
   import { pageKey } from "../lib/pagekey";
   import { Sorting } from "../lib/sorting.svelte";
@@ -36,6 +37,11 @@
   let typed = $state("");
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
+  keepScroll(
+    () => typed,
+    () => here?.querySelector<HTMLElement>(".body"),
+    () => tab,
+  );
 
   $effect(() => {
     void tags.load();

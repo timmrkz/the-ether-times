@@ -44,6 +44,7 @@
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { findShows } from "../lib/finding";
+  import { keepScroll } from "../lib/keepscroll.svelte";
   import { pageKey } from "../lib/pagekey";
   import { actSaid, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
@@ -58,6 +59,11 @@
   let typed = $state("");
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
+  keepScroll(
+    () => typed,
+    () => here?.querySelector<HTMLElement>(".body"),
+    () => sourcesShow.tab,
+  );
 
   // The slash and Escape, see lib/pagekey.ts.
   function key(e: KeyboardEvent) {
