@@ -66,7 +66,7 @@ func Hack(s store.Story, items map[string]store.Item) bool {
 	// Today asks this of every story the judge proposed at every act, so
 	// a text is read once for its loss, and for what was hit only when it
 	// tells of one.
-	told := loss.MatchString(title)
+	told := lossesIn(title) > 0
 	if told && onchain.MatchString(title) {
 		return true
 	}
@@ -93,7 +93,7 @@ func lossesIn(text string) int {
 			}
 			continue
 		}
-		if size >= lossLeast && isLoss[string(word[:size])] {
+		if size >= lossLeast && lossBegins[word[0]&0x1f]>>(word[1]&0x1f)&1 == 1 && isLoss[string(word[:size])] {
 			n++
 		}
 		size = 0
@@ -101,13 +101,16 @@ func lossesIn(text string) int {
 	return n
 }
 
-// isLoss is lossWords, to look one up.
-var isLoss = func() map[string]bool {
-	out := map[string]bool{}
+// isLoss is lossWords, to look one up, and lossBegins their first two
+// letters, a bit for the second at the place of the first, each by its
+// place in the alphabet, so most words of a text are never looked up.
+var isLoss, lossBegins = func() (map[string]bool, [32]uint32) {
+	words, begins := map[string]bool{}, [32]uint32{}
 	for _, w := range lossWords {
-		out[w] = true
+		words[w] = true
+		begins[w[0]&0x1f] |= 1 << (w[1] & 0x1f)
 	}
-	return out
+	return words, begins
 }()
 
 // lossLeast and lossMost are the letters of the shortest and the longest

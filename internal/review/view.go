@@ -227,8 +227,9 @@ func (r *Review) Today(brief string) (Today, error) {
 // Rejected: the stories Tim moved there, the last first, then the rest
 // by score, from the best to the worst, as Tim asked on 14 December
 // 2026, a hack the judge proposed before them all, stories.Better, so
-// the stories the judge proposes head it, then those that tell the news of a recent brief again, by score
-// too, see store.Story.Again, then the stories of changes to code alone, which are not judged,
+// the stories the judge proposes head it, then those that tell the news
+// of a recent brief again, by score too, see store.Story.Again, then
+// the stories of changes to code alone, which are not judged,
 // the largest first, as Tim chose on 17 December 2026, then a story not
 // about Ethereum, and last a story grouping set aside as not about
 // crypto at all, as he asked on 16 December 2026. It takes no drag.
@@ -244,37 +245,32 @@ func listed(b *store.Brief, g string) []store.Story {
 		for _, it := range b.Items {
 			items[it.ID] = it
 		}
-		better := stories.Better(items)
-		code := make(map[string]bool, len(out))
-		for _, s := range out {
-			code[s.ID] = stories.Code(s, items)
-		}
 		moved := make(map[string]int, len(b.Hand[g]))
 		for i, id := range b.Hand[g] {
 			moved[id] = i + 1
 		}
 		// at is the place of a story Tim moved there, from 1, and the
-		// rest follow them.
-		at := func(s *store.Story) int {
-			if i := moved[s.ID]; i > 0 {
-				return i
-			}
-			return len(moved) + 1
+		// rest follow them. Each is worked out once and the stories are
+		// sorted by where they are, since a story is large to move.
+		type placed struct {
+			*store.Story
+			at, code int
 		}
-		// Sorted by where they are, since a story is large to move.
-		order := make([]*store.Story, len(out))
+		order := make([]placed, len(out))
 		for i := range out {
-			order[i] = &out[i]
+			s := &out[i]
+			order[i] = placed{s, cmp.Or(moved[s.ID], len(moved)+1), boolInt(stories.Code(*s, items))}
 		}
-		slices.SortStableFunc(order, func(a, b *store.Story) int {
-			if c := cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
+		better := stories.Better(items)
+		slices.SortStableFunc(order, func(a, b placed) int {
+			if c := cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(a.code, b.code), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
 				return c
 			}
-			return better(a, b)
+			return better(a.Story, b.Story)
 		})
 		sorted := make([]store.Story, len(out))
-		for i, s := range order {
-			sorted[i] = *s
+		for i, p := range order {
+			sorted[i] = *p.Story
 		}
 		return sorted
 	}

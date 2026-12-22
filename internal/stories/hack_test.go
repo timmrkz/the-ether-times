@@ -70,6 +70,7 @@ func TestALossIsCountedAsWholeWords(t *testing.T) {
 		"Hacked! The exploiters' EXPLOIT was un-hacked, then drained.": 5,
 		"A hackathon, hack_day, hackers, exploitations and shack2":     0,
 		"Le hack, volé — stolen":                                       2,
+		"A heist: attackers stole it":                                  3,
 	} {
 		if got := lossesIn(text); got != want {
 			t.Errorf("%q says a loss %d times, want %d", text, got, want)
