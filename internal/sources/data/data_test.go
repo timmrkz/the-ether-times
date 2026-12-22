@@ -37,6 +37,13 @@ var recorded = map[string]string{
 	llamaDexsOverview: "llama-dexs.json",
 	llamaFeesOverview: "llama-fees.json",
 	growthepieMaster:  "growthepie-master.json",
+	// Recorded on 22 December 2026, at 00:24 UTC: growthepie's
+	// fundamentals, cut to the core's eight numbers of Ethereum, Base,
+	// Ink and Polygon PoS from 9 to 16 December, the eight days one
+	// answer holds, and to the 30 days to 12
+	// December of every chain, added up as growthepieTopCut keeps them.
+	growthepieDays:    "growthepie-days.json",
+	growthepieQuarter: "growthepie-quarter.json",
 	"https://api.ethbeat.org/v1/tvs?range=max":      "ethbeat-tvs.json",
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
 	ethbeatProjects: "ethbeat-projects.json",
@@ -841,6 +848,12 @@ func TestEverySiteStartsOnceWithANameAndAPage(t *testing.T) {
 func parsers() map[string]parser {
 	out := map[string]parser{}
 	for _, s := range sites {
+		if s.core != nil {
+			out[s.Name+" core"] = parser{address: s.core.recent, parse: func(doc, _ []byte) (int, error) {
+				all, err := s.core.read(doc, []store.Place{{Kind: s.core.kinds[0].key, Subject: "base"}})
+				return len(all), err
+			}}
+		}
 		for name, k := range s.kinds {
 			address := k.address("aave-v3")
 			switch {

@@ -335,8 +335,8 @@ describe("a site's map", () => {
   const places = { count: 1212, seen: 38, failed: [{ name: "Weekly fees paid to Aave V3", why: "it answered 404" }], unread: ["Yields"] };
 
   test("says how many places it holds and how many were visited", () => {
-    expect(placesSaid(places)).toBe("1,212 places on the site. Each collection visits a few of them, 38 so far");
-    expect(placesSaid({ ...places, count: 1, seen: 0 })).toBe("1 place on the site. Each collection visits a few of them, 0 so far");
+    expect(placesSaid(places)).toBe("1,212 places on the site. Each collection visits some of them, 38 so far");
+    expect(placesSaid({ ...places, count: 1, seen: 0 })).toBe("1 place on the site. Each collection visits some of them, 0 so far");
     expect(placesSaid({ ...places, count: 0, seen: 0 })).toBe("Not mapped yet. The next collection reads the site's index");
   });
 

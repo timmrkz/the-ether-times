@@ -46,7 +46,8 @@ type Map struct {
 	// closes of the last year, where the exchange gives them. The gaps
 	// between exchanges keep by "hours:", the product and the exchange's
 	// address each exchange's hourly closes of 30 days. See the decision
-	// record 2026-12-18-prices-read-from-exchanges.md.
+	// record 2026-12-18-prices-read-from-exchanges.md. A dashboard keeps
+	// the values a day of each place of its core, see Place.Core.
 	Series map[string]Series `json:"series,omitempty"`
 	// Ranges is, for a site of prices that keeps only an exchange's
 	// recent hours, the lowest and highest each place traded at since
@@ -89,6 +90,10 @@ type Place struct {
 	// Failed is why its last visit could not read it, empty when it
 	// could.
 	Failed string `json:"failed,omitempty"`
+	// Core says the place is read at every collection, beside the ones a
+	// walk draws, see the decision record
+	// 2026-12-22-a-core-read-at-every-collect.md.
+	Core bool `json:"core,omitempty"`
 	// Sites is, for a place read from several sites, the addresses of
 	// those it is read from, as a gap between exchanges is read from the
 	// exchanges that list its asset.

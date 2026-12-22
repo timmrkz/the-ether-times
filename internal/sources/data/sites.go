@@ -2,11 +2,13 @@ package data
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -126,12 +128,14 @@ var growthepie = site{
 	Name:    "growthepie",
 	Section: "layer2",
 	kinds:   joined(growthepieKinds, growthepieDAKinds),
-	index:   []index{{address: growthepieMaster, read: growthepieMap}},
+	index:   []index{{address: growthepieMaster, read: growthepieMap, with: growthepieQuarter, pair: growthepieCoreMap}},
+	core:    growthepieCore,
+	kept:    map[string]keep{growthepieQuarter: {most: growthepieMost, cut: growthepieTopCut}},
 	// 1: the layers of data availability. 2: transaction costs and
 	// throughput. 3: Ethereum's blobs and their fees left to Blobscan,
 	// for a few hours of 21 December 2026. 4: both read again, as the
-	// user asked, so two sources confirm one number.
-	version: 4,
+	// user asked, so two sources confirm one number. 5: the core.
+	version: 5,
 }
 
 // joined is the kinds of every map in one.
@@ -210,6 +214,199 @@ func growthepieMap(doc []byte) (listed, error) {
 	}
 	if len(out.places) == 0 {
 		return listed{}, errNoSeries
+	}
+	return out, nil
+}
+
+// The addresses of growthepie's answers its core is read from. The
+// fundamentals of the last 90 days, which its top layer 2s are worked out
+// from, are 3.5 MB and grow with every chain, so they are kept like
+// llamaTagged, cut to what growthepieTop reads.
+const (
+	growthepieDays     = "https://api.growthepie.com/v1/fundamentals_7d.json"
+	growthepieQuarter  = "https://api.growthepie.com/v1/fundamentals.json"
+	growthepieMost     = 32 << 20
+	growthepieEthereum = "ethereum"
+	// growthepieTopSize is how many layer 2s are in the core, as the user
+	// chose on 22 December 2026, and growthepieTopDays the days they are
+	// ranked over.
+	growthepieTopSize = 10
+	growthepieTopDays = 30
+)
+
+// growthepieCore is the core of growthepie: eight numbers of Ethereum
+// and of the ten largest layer 2s, as the user chose on 22 December 2026.
+// Users come first, whose moves were missed most.
+var growthepieCore = &core{
+	kinds: []coreKind{
+		{"daa", "active addresses"},
+		{"txcount", "transactions"},
+		{"fees", "fees"},
+		{"app_revenue", "app revenue"},
+		{"tvl", "value secured"},
+		{"stables_mcap", "stablecoins"},
+		{"txcosts", "transaction costs"},
+		{"throughput", "throughput"},
+	},
+	recent:  growthepieDays,
+	history: func(kind string) string { return "https://api.growthepie.com/v1/export/" + kind + ".json" },
+	most:    growthepieMost,
+	read:    readGrowthepieRows,
+}
+
+// growthepieMetrics is the name growthepie's rows give the metric of each
+// kind of place of the core, in dollars where they give ETH too.
+var growthepieMetrics = map[string]string{
+	"daa":          "daa",
+	"txcount":      "txcount",
+	"fees":         "fees_paid_usd",
+	"app_revenue":  "app_fees_usd",
+	"tvl":          "tvl",
+	"stables_mcap": "stables_mcap",
+	"txcosts":      "txcosts_median_usd",
+	"throughput":   "gas_per_second",
+}
+
+// A growthepieRow is one metric of one chain on one day.
+type growthepieRow struct {
+	Metric string   `json:"metric_key"`
+	Chain  string   `json:"origin_key"`
+	Date   string   `json:"date"`
+	Value  *float64 `json:"value"`
+}
+
+// readGrowthepieRows reads the values of places from an answer of
+// growthepie's in rows, one a metric, a chain and a day: its
+// fundamentals of the last days, and the export of one metric. A row of
+// no other place and one with no value are left out.
+func readGrowthepieRows(doc []byte, places []store.Place) (map[string][]point, error) {
+	var rows []growthepieRow
+	if err := decode(doc, &rows); err != nil {
+		return nil, err
+	}
+	type of struct{ metric, chain string }
+	keys := map[of]string{}
+	for _, p := range places {
+		keys[of{growthepieMetrics[p.Kind], p.Subject}] = p.Key()
+	}
+	out := map[string][]point{}
+	for _, r := range rows {
+		key, ok := keys[of{r.Metric, r.Chain}]
+		if !ok || r.Value == nil {
+			continue
+		}
+		at, err := time.Parse(time.DateOnly, r.Date)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = append(out[key], point{At: at, Value: *r.Value})
+	}
+	if len(out) == 0 {
+		return nil, errNoSeries
+	}
+	return out, nil
+}
+
+// growthepieTopCut is what the reader keeps of growthepie's fundamentals
+// of the last 90 days: of each chain what it secured, its transactions
+// and its fees, each added up over the newest growthepieTopDays days, one
+// row each, which growthepieTop reads as it reads the whole.
+func growthepieTopCut(doc []byte) ([]byte, error) {
+	var rows []growthepieRow
+	if err := decode(doc, &rows); err != nil {
+		return nil, err
+	}
+	newest := time.Time{}
+	days := make([]time.Time, len(rows))
+	for i, r := range rows {
+		at, err := time.Parse(time.DateOnly, r.Date)
+		if err != nil {
+			return nil, err
+		}
+		days[i] = at
+		if at.After(newest) {
+			newest = at
+		}
+	}
+	type of struct{ metric, chain string }
+	sums := map[of]float64{}
+	for i, r := range rows {
+		if slices.Contains(growthepieRanked, r.Metric) && r.Value != nil && days[i].After(newest.AddDate(0, 0, -growthepieTopDays)) {
+			sums[of{r.Metric, r.Chain}] += *r.Value
+		}
+	}
+	out := []growthepieRow{}
+	for k, sum := range sums {
+		out = append(out, growthepieRow{Metric: k.metric, Chain: k.chain, Date: newest.Format(time.DateOnly), Value: &sum})
+	}
+	if len(out) == 0 {
+		return nil, errNoSeries
+	}
+	slices.SortFunc(out, func(a, b growthepieRow) int {
+		return cmp.Or(cmp.Compare(a.Metric, b.Metric), cmp.Compare(a.Chain, b.Chain))
+	})
+	return json.Marshal(out)
+}
+
+// growthepieRanked is the metrics the largest layer 2s are ranked by:
+// what is on them, how much they are used and what is paid for it. One
+// alone puts a chain on top that is small in the others.
+var growthepieRanked = []string{"tvl", "txcount", "fees_paid_usd"}
+
+// growthepieTop is the largest of chains, the first largest: those with
+// the best place on the average over growthepieRanked, in rows as
+// growthepieTopCut keeps them. A chain with no number of a metric stands
+// last in it.
+func growthepieTop(doc []byte, chains []string) ([]string, error) {
+	var rows []growthepieRow
+	if err := decode(doc, &rows); err != nil {
+		return nil, err
+	}
+	places := map[string]int{}
+	for _, metric := range growthepieRanked {
+		sum := map[string]float64{}
+		for _, r := range rows {
+			if r.Metric == metric && r.Value != nil {
+				sum[r.Chain] = *r.Value
+			}
+		}
+		if len(sum) == 0 {
+			return nil, errNoSeries
+		}
+		for _, c := range chains {
+			for _, other := range chains {
+				if sum[other] > sum[c] || sum[c] <= 0 {
+					places[c]++
+				}
+			}
+		}
+	}
+	top := slices.Clone(chains)
+	slices.SortStableFunc(top, func(a, b string) int { return cmp.Compare(places[a], places[b]) })
+	return top[:min(growthepieTopSize, len(top))], nil
+}
+
+// growthepieCoreMap is growthepieMap with the places of its core marked:
+// the eight numbers of Ethereum and of the largest layer 2s, worked out
+// from quarter, its fundamentals.
+func growthepieCoreMap(master, quarter []byte) (listed, error) {
+	out, err := growthepieMap(master)
+	if err != nil {
+		return listed{}, err
+	}
+	var chains []string
+	for _, p := range out.places {
+		if _, ok := growthepieMetrics[p.Kind]; ok && p.Subject != growthepieEthereum && !slices.Contains(chains, p.Subject) {
+			chains = append(chains, p.Subject)
+		}
+	}
+	top, err := growthepieTop(quarter, chains)
+	if err != nil {
+		return listed{}, err
+	}
+	for i, p := range out.places {
+		_, ok := growthepieMetrics[p.Kind]
+		out.places[i].Core = ok && (p.Subject == growthepieEthereum || slices.Contains(top, p.Subject))
 	}
 	return out, nil
 }
