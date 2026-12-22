@@ -790,8 +790,8 @@ messages, pull request text, code comments and chat replies.
   the account connected in Settings goes into the brief, on top, whatever
   the judge made of it, each bookmark once, as the user asked on 22
   December 2026, and Z takes each back. A Collect looks at the newest
-  bookmark alone and reads on only while they are new, and pays for no
-  author the app knows, as the user asked the same day.
+  bookmark alone, reads on only while they are new, four at most, and
+  pays for no author the app knows, as the user asked the same day.
   Then the app takes the news the judge scored best into
   the brief, the best on top, up to the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December

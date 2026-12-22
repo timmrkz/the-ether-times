@@ -20,29 +20,20 @@ import (
 // the address of the one source of the kind.
 const BookmarksPage = "https://x.com/i/bookmarks"
 
-// X gives the newest bookmark first and charges for each post it returns,
-// so a read looks at the newest alone, and with nothing new that is all
-// it asks for. Only while all so far are new does it ask for one more,
-// from the newest again, up to most, so it pays for what is new and one
-// post beside, as Tim asked on 22 December 2026. X charges a post once a
-// day however often it is asked for, and its next page is not relied on.
-// A first read, which knows none, begins with few.
-const (
-	few  = 4
-	most = 20
-)
-
-// recent is how old a post may be to be taken from a read that cannot
-// tell new bookmarks from old: X does not say when a post was bookmarked.
-// The first read takes its few newest however old, the posts bookmarked
-// last night, and more only as long as they are recent.
-const recent = 48 * time.Hour
+// most is the most bookmarks one read asks for. X gives the newest first
+// and charges for each post it returns, so a read looks at the newest
+// alone, and asks for one more, from the newest again, only while all so
+// far are new. It stops at the first it knows, or at four, all new, with
+// no fifth asked for, as Tim asked on 22 December 2026. X charges a post
+// once a day however often it is asked for, and its next page is not
+// relied on. A first read, which knows none, asks for the four at once.
+const most = 4
 
 // knownMost is how many bookmarks read before the cursor keeps, and
-// authorsMost how many authors looked up.
+// authorsMost how many authors looked up, years of them.
 const (
 	knownMost   = 100
-	authorsMost = 500
+	authorsMost = 5000
 )
 
 // Owner is the account signed in to X and the token its bookmarks are
@@ -82,14 +73,12 @@ func RecogniseBookmarks(text string) (string, error) {
 }
 
 // kept is where the next read of the bookmarks carries on: whose they
-// are, the IDs of the newest read before, the newest first, and All,
-// that they were every bookmark there was, so any other is new. Paid is
+// are and the IDs of the newest read before, the newest first. Paid is
 // the posts X returned on Day, in UTC, which it charges for once a day,
 // and Authors the accounts looked up, each paid for once.
 type kept struct {
 	User    string            `json:"user"`
 	Known   []string          `json:"known,omitempty"`
-	All     bool              `json:"all,omitempty"`
 	Day     string            `json:"day,omitempty"`
 	Paid    []string          `json:"paid,omitempty"`
 	Authors map[string]Author `json:"authors,omitempty"`
@@ -120,46 +109,30 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 		return sources.Result{}, err
 	}
 	was := parseKept(req.Source.Cursor)
-	first, n := was.User != owner.User, 1
-	if first {
-		was, n = kept{User: owner.User, Authors: was.Authors}, few
+	n := 1
+	if was.User != owner.User {
+		was, n = kept{User: owner.User, Authors: was.Authors}, most
 	}
 	if day := b.now().UTC().Format(time.DateOnly); was.Day != day {
 		was.Day, was.Paid = day, nil
 	}
-	since := b.now().Add(-recent)
 	var page Posts
-	// ended says the read need not go on, and whole that the page is
-	// every bookmark there is.
-	ended, whole := false, false
-	for {
+	for ; ; n++ {
 		if page, err = b.ask(ctx, req.Budget, owner, n, &was); err != nil {
 			return sources.Result{}, err
 		}
 		// A post X no longer shows is left out of its answer, so a look at
 		// the newest alone that gives none says nothing yet.
-		whole = n > 1 && page.Returned < n && page.Next == ""
-		if first {
-			ended = slices.ContainsFunc(page.Items, func(it store.Item) bool { return it.At.Before(since) })
-		} else {
-			ended = reached(page.IDs, was.Known)
-		}
-		if ended || whole || n >= most {
+		whole := n > 1 && page.Returned < n && page.Next == ""
+		if n >= most || whole || reached(page.IDs, was.Known) {
 			break
 		}
-		n++
 	}
-	fresh := unread(page.IDs, was)
-	// With none read before on the page, only the recent are surely new.
-	unsure := !was.All && len(fresh) == len(page.IDs)
 	picked := map[string]bool{}
-	for i, id := range fresh {
-		picked[sources.ItemID("x", id)] = unsure && (!first || i >= few)
+	for _, id := range unread(page.IDs, was.Known) {
+		picked[sources.ItemID("x", id)] = true
 	}
-	page.Items = slices.DeleteFunc(page.Items, func(it store.Item) bool {
-		onlyRecent, ok := picked[it.ID]
-		return !ok || onlyRecent && it.At.Before(since)
-	})
+	page.Items = slices.DeleteFunc(page.Items, func(it store.Item) bool { return !picked[it.ID] })
 	if err := b.name(ctx, req.Budget, owner, page, &was); err != nil {
 		return sources.Result{}, err
 	}
@@ -167,15 +140,13 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 		page.Items[i].Source, page.Items[i].Bookmarked = req.Source.ID, true
 	}
 	next := was
-	next.Known, next.All = slices.Clone(page.IDs), whole || was.All && ended
+	next.Known = slices.Clone(page.IDs)
 	for _, id := range was.Known {
 		if !slices.Contains(page.IDs, id) {
 			next.Known = append(next.Known, id)
 		}
 	}
-	if len(next.Known) > knownMost {
-		next.Known, next.All = next.Known[:knownMost], false
-	}
+	next.Known = next.Known[:min(len(next.Known), knownMost)]
 	cursor, _ := json.Marshal(next)
 	return sources.Result{Items: page.Items, Cursor: string(cursor)}, nil
 }
@@ -196,21 +167,17 @@ func reached(ids, known []string) bool {
 	return false
 }
 
-// unread is the posts of ids not read before that stand over one that
-// was. What stands under them all was bookmarked before, unless every
-// bookmark had been read.
-func unread(ids []string, was kept) []string {
-	known := func(id string) bool { return slices.Contains(was.Known, id) }
-	if !was.All {
-		low := len(ids) - 1
-		for low >= 0 && !known(ids[low]) {
-			low--
-		}
-		if low >= 0 {
-			ids = ids[:low]
+// unread is the posts of ids not read before that stand over the lowest
+// one that was, known. What stands under it was bookmarked before.
+func unread(ids, known []string) []string {
+	was := func(id string) bool { return slices.Contains(known, id) }
+	low := len(ids)
+	for i, id := range ids {
+		if was(id) {
+			low = i
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(ids), known)
+	return slices.DeleteFunc(slices.Clone(ids[:low]), was)
 }
 
 // ask asks X for the newest n bookmarks, and counts each post it

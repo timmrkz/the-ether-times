@@ -163,20 +163,16 @@ func TestTheFirstReadOfTheBookmarksTakesTheNewestFour(t *testing.T) {
 	}
 }
 
-// The first read goes on past the four newest only as long as their
-// posts are recent, and leaves the bookmarks of long ago alone for good.
+// The first read asks for the four newest at once and for no fifth, and
+// leaves the bookmarks under them alone for good.
 func TestTheFirstReadLeavesOldBookmarksAlone(t *testing.T) {
 	t.Parallel()
 	s := serveShelf(t)
-	s.put(night.Add(-90*24*time.Hour), 101, 102, 103, 104, 105, 106, 107, 108, 109, 110)
-	s.put(night.Add(-time.Hour), 201, 202, 203, 204, 205, 206)
+	s.put(night.Add(-time.Hour), 101, 102, 201, 202, 203, 204)
 	b := &budget{room: 10 * store.Micros}
 	res, err := s.read(t, "", b)
-	if got := shown(res.Items); err != nil || !slices.Equal(got, []string{"201", "202", "203", "204", "205", "206"}) || !slices.Equal(s.sizes, []string{"4", "5", "6", "7"}) {
-		t.Errorf("it gave %v, %v, asking for %v", got, err, s.sizes)
-	}
-	if b.spent != 7*PostCost {
-		t.Errorf("it cost %d, want each of the 7 posts once", b.spent)
+	if got := shown(res.Items); err != nil || !slices.Equal(got, []string{"201", "202", "203", "204"}) || !slices.Equal(s.sizes, []string{"4"}) || b.spent != 4*PostCost {
+		t.Errorf("it gave %v, %v, asking for %v at %d", got, err, s.sizes, b.spent)
 	}
 	if again, err := s.read(t, res.Cursor, b); err != nil || len(again.Items) != 0 {
 		t.Errorf("read again it gave %+v, %v", again.Items, err)
@@ -190,7 +186,7 @@ func TestOnlyWhatIsNewIsPaidFor(t *testing.T) {
 	t.Parallel()
 	s := serveShelf(t)
 	s.authors = map[string]string{"7": "someone", "8": "newcomer"}
-	s.put(night.Add(-time.Hour), 101, 102, 103, 104, 105)
+	s.put(night.Add(-time.Hour), 101, 102, 103, 104)
 	b := &budget{room: store.Micros}
 	cursor := ""
 	step := func(name string, cost int64, asked []string, want ...string) {
@@ -209,7 +205,7 @@ func TestOnlyWhatIsNewIsPaidFor(t *testing.T) {
 			t.Errorf("%s gave posts of %q, asked for %q and cost %d, want %q, %q and %d", name, got, s.asked, b.spent-before, want, asked, cost)
 		}
 	}
-	step("the first read", 5*PostCost+LookupCost, []string{"7"}, "@someone", "@someone", "@someone", "@someone", "@someone")
+	step("the first read", 4*PostCost+LookupCost, []string{"7"}, "@someone", "@someone", "@someone", "@someone")
 	step("a second Collect that day", 0, nil)
 	s.now = night.Add(24 * time.Hour)
 	step("the day after", PostCost, nil)
@@ -236,10 +232,9 @@ func TestTheAuthorsOfTheSourcesAreKnown(t *testing.T) {
 }
 
 // With nothing new a read asks for one post. A new bookmark is given
-// once, however old its post is, and as many as were made since come at
-// once, one more asked for only while all so far are new. A bookmark
-// removed brings none back, and one no longer known is no old one taken
-// for new. An old one bookmarked again hides none made before it.
+// once, however old its post is, one more asked for only while all so far
+// are new, up to four and never a fifth. A bookmark removed brings none
+// back, and an old one bookmarked again hides none made before it.
 func TestABookmarkIsGivenOnce(t *testing.T) {
 	t.Parallel()
 	old := night.Add(-90 * 24 * time.Hour)
@@ -252,9 +247,8 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 	}{
 		{"nothing new", 30, func(*shelf) {}, nil, []string{"1"}},
 		{"one new, of an old post", 30, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "2"}},
-		{"four new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904) }, []string{"901", "902", "903", "904"}, []string{"1", "2", "3", "4", "5"}},
-		{"twelve new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912) },
-			[]string{"901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "912"}, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}},
+		{"four new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904) }, []string{"901", "902", "903", "904"}, []string{"1", "2", "3", "4"}},
+		{"five new", 30, func(s *shelf) { s.put(old, 901, 902, 903, 904, 905) }, []string{"902", "903", "904", "905"}, []string{"1", "2", "3", "4"}},
 		{"the newest removed", 30, func(s *shelf) { s.posts = s.posts[1:] }, nil, []string{"1", "2"}},
 		{"the newest shown no more", 30, func(s *shelf) { s.hidden = s.posts[0].id }, nil, []string{"1", "2", "3"}},
 		{"an old one again over a new one", 30, func(s *shelf) {
@@ -262,11 +256,10 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 			s.again(3)
 		}, []string{"901"}, []string{"1", "2", "3"}},
 		{"an old one again under new ones and over others", 30, func(s *shelf) {
-			s.put(old, 901, 902)
-			s.again(5)
-			s.put(old, 903, 904, 905)
-		}, []string{"901", "902", "903", "904", "905"}, []string{"1", "2", "3", "4", "5", "6", "7"}},
-		{"every known one removed", 90, func(s *shelf) { s.posts = s.posts[few:] }, nil, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"}},
+			s.put(old, 901)
+			s.again(3)
+			s.put(old, 902)
+		}, []string{"901", "902"}, []string{"1", "2", "3", "4"}},
 		{"the first one ever", 0, func(s *shelf) { s.put(old, 901) }, []string{"901"}, []string{"1", "2"}},
 		{"all removed, then one", 3, func(s *shelf) { s.posts = nil; s.put(old, 901) }, []string{"901"}, []string{"1", "2"}},
 	} {
@@ -278,7 +271,7 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 			}
 			b := &budget{room: 10 * store.Micros}
 			first, err := s.read(t, "", b)
-			if err != nil || len(first.Items) != min(c.had, few) {
+			if err != nil || len(first.Items) != min(c.had, most) {
 				t.Fatalf("the first read gave %+v, %v, want the newest four", first.Items, err)
 			}
 			c.then(s)
@@ -294,32 +287,6 @@ func TestABookmarkIsGivenOnce(t *testing.T) {
 				t.Errorf("the read after gave %+v, %v, asking for %v", last.Items, err, s.sizes)
 			}
 		})
-	}
-}
-
-// Once every bookmark is known it stays so while new ones come, so when
-// the known ones are all taken off, one of an old post is still new.
-func TestEveryBookmarkStaysKnown(t *testing.T) {
-	t.Parallel()
-	old := night.Add(-90 * 24 * time.Hour)
-	s := serveShelf(t)
-	s.put(old, 101, 102, 103)
-	b := &budget{room: 10 * store.Micros}
-	first, err := s.read(t, "", b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.put(old, 201)
-	second, err := s.read(t, first.Cursor, b)
-	if err != nil || len(second.Items) != 1 {
-		t.Fatalf("the second read gave %+v, %v", second.Items, err)
-	}
-	s.posts = nil
-	for i := range 60 {
-		s.put(old, 301+i)
-	}
-	if third, err := s.read(t, second.Cursor, b); err != nil || len(third.Items) != most {
-		t.Errorf("the third read gave %d, %v, want the %d of one read", len(third.Items), err, most)
 	}
 }
 
@@ -372,7 +339,7 @@ func TestTheBookmarksAreReadOnlyAsTheAccountSignedIn(t *testing.T) {
 	t.Parallel()
 	s := serveShelf(t)
 	s.put(night.Add(-time.Hour), 901)
-	other := kept{User: "41", Known: []string{"901"}, All: true}
+	other := kept{User: "41", Known: []string{"901"}}
 	raw, _ := json.Marshal(other)
 	if res, err := s.read(t, string(raw), &budget{room: store.Micros}); err != nil || len(res.Items) != 1 {
 		t.Errorf("another account's bookmarks gave %+v, %v", res.Items, err)
