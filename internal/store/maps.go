@@ -47,7 +47,8 @@ type Map struct {
 	// between exchanges keep by "hours:", the product and the exchange's
 	// address each exchange's hourly closes of 30 days. See the decision
 	// record 2026-12-18-prices-read-from-exchanges.md. A dashboard keeps
-	// the values a day of each place of its core, see Place.Core.
+	// the values a day of each place of its core, see Place.Core, where
+	// one answer holds the last days of all of them.
 	Series map[string]Series `json:"series,omitempty"`
 	// Ranges is, for a site of prices that keeps only an exchange's
 	// recent hours, the lowest and highest each place traded at since
