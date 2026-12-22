@@ -2930,7 +2930,7 @@ try {
         el.remove();
         return c;
       };
-      const colours = { News: token("--ok"), Data: token("--data"), Bookmark: token("--bookmark") };
+      const colours = { News: token("--news"), Data: token("--data"), Bookmark: token("--bookmark") };
       return [...document.querySelectorAll(".today .rows .row")].map((r) => {
         const icon = r.querySelector(".kind");
         const word = icon.getAttribute("aria-label");
