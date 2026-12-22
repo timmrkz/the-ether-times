@@ -1,6 +1,9 @@
 package store
 
 import (
+	"crypto/sha256"
+	_ "embed" // for indexExample
+	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"slices"
@@ -22,15 +25,28 @@ import (
 // read is no file.
 const IndexFile = "index.json"
 
-// indexVersion is the way keepIndex works an index out. It goes up with
-// every change to what an index says of the same brief, a field or a rule
-// like Story.Weak, or the files of an earlier build would be believed.
-// TestWhatAnIndexSaysHasAVersion fails until it does.
-const indexVersion = 1
+// indexExample is what indexed says of the briefs of
+// TestTheExampleIsWhatAnIndexSays, which have something of everything an
+// index reads. The test fails when a change, to a field or to a rule like
+// Story.Weak, makes an index say something else of them, until the file
+// says it too.
+//
+//go:embed index_example.json
+var indexExample []byte
+
+// indexWay names the way an index is worked out: the sum of the example.
+// A file of a build that works it out another way has another sum, so it
+// is not believed, also when both builds are of branches that never met,
+// which a number raised by hand in each would not tell apart.
+var indexWay = func() string {
+	sum := sha256.Sum256(indexExample)
+	return hex.EncodeToString(sum[:8])
+}()
 
 // indexFile is IndexFile as it is written.
 type indexFile struct {
-	Version int `json:"version"`
+	// Way is the indexWay of the build that wrote it.
+	Way string `json:"way"`
 	// Size and Written are those of the brief.json it was made from,
 	// Written in nanoseconds since 1970.
 	Size    int64       `json:"size"`
@@ -158,7 +174,7 @@ func (s *Store) indexOf(id string) (*briefIndex, error) {
 	if info != nil {
 		// One that cannot be written costs the next launch a read of the
 		// whole brief and nothing else, so it fails nothing here.
-		if raw, err := json.Marshal(indexFile{indexVersion, info.Size(), info.ModTime().UnixNano(), x}); err == nil {
+		if raw, err := json.Marshal(indexFile{indexWay, info.Size(), info.ModTime().UnixNano(), x}); err == nil {
 			_ = fileio.WriteUnflushed(s.files, at, raw)
 		}
 	}
@@ -173,7 +189,7 @@ func (s *Store) readIndex(path string, size, written int64) *briefIndex {
 		return nil
 	}
 	var f indexFile
-	if json.Unmarshal(raw, &f) != nil || f.Version != indexVersion || f.Size != size || f.Written != written {
+	if json.Unmarshal(raw, &f) != nil || f.Way != indexWay || f.Size != size || f.Written != written {
 		return nil
 	}
 	return f.Index

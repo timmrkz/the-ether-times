@@ -68,9 +68,13 @@ one step, so each write has a time of its own. A sum of the contents would
 need the whole file read, which is the cost to be rid of.
 
 An index also goes out of date when the code that makes it changes, like
-the score under which a story is weak. The file carries a version, and
-`TestWhatAnIndexSaysHasAVersion` fails when the same brief gives another
-index under the same version.
+the score under which a story is weak. A version raised by hand can be
+forgotten, and two branches can raise it to the same number for different
+changes. The user runs builds of open pull requests, so one would believe
+the other's files. So the code carries an example, what an index says of
+two made-up briefs, and the file names the example's sum.
+`TestTheExampleIsWhatAnIndexSays` fails when an index says something else
+of those briefs, until the example says it too.
 
 ## The decision
 
@@ -96,9 +100,13 @@ index, and one that cannot be written fails nothing.
 - The file holds the IDs, sources, times and places of the items and the
   handles tagged, none of the words Forget takes out. Forget leaves all
   of these in the brief too.
-- Research still reads every brief whole at its first run after a launch,
-  since it searches their words, see
-  [its record](2026-12-21-the-archive-kept-a-brief-at-a-time.md).
+- Three things still read old briefs whole, since they need more than an
+  index holds. The search for new sources after each Collect, and the
+  Searches page, read the briefs of the last 30 days for their links.
+  Research reads every brief at its first run after a launch, since it
+  searches their words, see
+  [its record](2026-12-21-the-archive-kept-a-brief-at-a-time.md). The
+  calendar reads every brief as it opens.
 - It would be wrong if a count after a launch differed from the count
   before it. `TestAfterALaunchTheCountsReadNoBriefWhole` compares every
   one of them.

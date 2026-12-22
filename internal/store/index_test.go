@@ -3,7 +3,6 @@ package store
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -37,7 +36,9 @@ func (o *openings) whole() []string {
 	return ids
 }
 
-// fullBrief gives b a bit of everything an index says something about.
+// fullBrief gives b something of everything an index reads. Its scores
+// are numbers and not WeakScore, so a change to that rule changes what an
+// index says of it.
 func fullBrief(b *Brief) error {
 	at := start.UTC()
 	b.Window = Window{From: at.Add(-24 * time.Hour), To: at}
@@ -46,11 +47,14 @@ func fullBrief(b *Brief) error {
 		{ID: "x:2", Source: 7, At: at.Add(-2 * time.Hour), Kind: "post", Title: "Another", Text: "its words"},
 		{ID: "d:1", Source: 9, At: at.Add(-time.Hour), Kind: "finding", Place: "list/Base", Measure: MeasureWeek, Moved: 0.25, Title: "Base is up"},
 		{ID: "d:2", Source: 9, At: at.Add(-time.Hour), Kind: "finding", Place: "chart/fees", Title: "Fees up 31 % in a week"},
+		{ID: "d:3", Source: 9, At: at.Add(-time.Hour), Kind: "finding", Place: "share/fees", Stands: 1, Title: "Base's share of the top 10"},
 	}
 	b.Stories = []Story{
-		{ID: "a", Items: []string{"x:1", "x:2"}, Score: 5, Headline: "A story"},
-		{ID: "b", Items: []string{"d:1"}, Score: WeakScore, Headline: "A weak one"},
+		{ID: "a", Items: []string{"x:1", "x:2"}, Score: 2, Headline: "The lowest score that is not weak"},
+		{ID: "b", Items: []string{"d:1"}, Score: 1, Headline: "A weak one"},
 		{ID: "c", Items: []string{"d:2"}, Aside: true, Headline: "One set aside"},
+		{ID: "d", Items: []string{"d:3"}, Score: 4, Elsewhere: true, Headline: "One of another chain"},
+		{ID: "e", Items: []string{"x:2"}, Headline: "One not judged"},
 	}
 	b.Order = []string{"a", "b"}
 	b.Step, b.SendAt, b.Sent = StepSent, at, &Email{Tags: []string{"base"}}
@@ -90,12 +94,19 @@ func TestAfterALaunchTheCountsReadNoBriefWhole(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.UpdateBrief(b.ID, fullBrief); err != nil {
+		err = s.UpdateBrief(b.ID, func(b *Brief) error {
+			err := fullBrief(b)
+			b.Sent.Tags = append(b.Sent.Tags, "only in "+b.ID)
+			return err
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	since := start.Add(-72 * time.Hour)
-	want := counted(t, s, since, "none")
+	// One of the briefs leaves itself out, as one that goes out again does.
+	const except = "2026-12-09-2"
+	want := counted(t, s, since, except)
 
 	reads := &openings{Fs: files}
 	for _, launch := range []struct {
@@ -106,7 +117,7 @@ func TestAfterALaunchTheCountsReadNoBriefWhole(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := counted(t, again, since, "none"); !reflect.DeepEqual(got, want) {
+		if got := counted(t, again, since, except); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s counts\n%+v, want\n%+v", launch.when, got, want)
 		}
 		if read := reads.whole(); len(read) != launch.read {
@@ -117,7 +128,7 @@ func TestAfterALaunchTheCountsReadNoBriefWhole(t *testing.T) {
 
 // An index is believed only for the brief it was made from: a brief
 // written since, as an older build does without touching the index, and a
-// file that is damaged or of another version, is read whole again.
+// file that is damaged or of a build that works it out another way, is read whole again.
 func TestAnIndexIsBelievedOnlyForItsOwnBrief(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -138,13 +149,32 @@ func TestAnIndexIsBelievedOnlyForItsOwnBrief(t *testing.T) {
 			if err := files.Chtimes(brief, start.Add(time.Hour), start.Add(time.Hour)); err != nil {
 				t.Fatal(err)
 			}
-		}, []string{"d:1", "d:2", "x:1", "x:9"}},
-		{"cut short", func(t *testing.T, files afero.Fs, _, index string) {
-			if err := afero.WriteFile(files, index, []byte(`{"version":1,"index":{"items":[{"id":"no`), 0o600); err != nil {
+		}, []string{"d:1", "d:2", "d:3", "x:1", "x:9"}},
+		{"the brief written since in the same moment", func(t *testing.T, files afero.Fs, brief, _ string) {
+			was, err := files.Stat(brief)
+			if err != nil {
 				t.Fatal(err)
 			}
-		}, []string{"d:1", "d:2", "x:1", "x:2"}},
-		{"of another version", func(t *testing.T, files afero.Fs, _, index string) {
+			at := was.ModTime()
+			raw, err := afero.ReadFile(files, brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw = bytes.Replace(raw, []byte(`"x:2"`), []byte(`"x:20"`), 1)
+			if err := afero.WriteFile(files, brief, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// The same time, so only its size tells.
+			if err := files.Chtimes(brief, at, at); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"d:1", "d:2", "d:3", "x:1", "x:20"}},
+		{"cut short", func(t *testing.T, files afero.Fs, _, index string) {
+			if err := afero.WriteFile(files, index, []byte(`{"way":"`+indexWay+`","index":{"items":[{"id":"no`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"d:1", "d:2", "d:3", "x:1", "x:2"}},
+		{"of a build that works it out another way", func(t *testing.T, files afero.Fs, _, index string) {
 			raw, err := afero.ReadFile(files, index)
 			if err != nil {
 				t.Fatal(err)
@@ -153,14 +183,14 @@ func TestAnIndexIsBelievedOnlyForItsOwnBrief(t *testing.T) {
 			if err := json.Unmarshal(raw, &f); err != nil {
 				t.Fatal(err)
 			}
-			f.Version, f.Index.Items = indexVersion+1, nil
+			f.Way, f.Index.Items = "another", nil
 			if raw, err = json.Marshal(f); err != nil {
 				t.Fatal(err)
 			}
 			if err := afero.WriteFile(files, index, raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
-		}, []string{"d:1", "d:2", "x:1", "x:2"}},
+		}, []string{"d:1", "d:2", "d:3", "x:1", "x:2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -221,31 +251,38 @@ func TestAnActWritesNoIndex(t *testing.T) {
 	}
 }
 
-// The files an earlier build left are believed as long as the version is
-// the same, so what an index says of a brief cannot change under one
-// version. The brief here has something of everything an index reads, and
-// testdata/index.json is what version indexVersion says of it. It holds no
-// word of an item either.
-//
-// On the real disk: the file read is the test's own fixture.
-func TestWhatAnIndexSaysHasAVersion(t *testing.T) {
+// What an index says of these briefs is index_example.json, and its sum is
+// the way every file names, see indexWay. So a change to what an index
+// says has to change the example, and with it the files of an earlier
+// build are made again. An index holds no word of an item either.
+func TestTheExampleIsWhatAnIndexSays(t *testing.T) {
 	t.Parallel()
-	b := Brief{ID: "2026-12-09"}
-	if err := fullBrief(&b); err != nil {
-		t.Fatal(err)
+	out, open := Brief{}, Brief{}
+	for _, b := range []*Brief{&out, &open} {
+		if err := fullBrief(b); err != nil {
+			t.Fatal(err)
+		}
 	}
-	got, err := json.MarshalIndent(indexFile{Version: indexVersion, Index: indexed(&b)}, "", "  ")
+	open.Step, open.Items, open.Stories = "", open.Items[:1], open.Stories[:1]
+	got, err := json.MarshalIndent([]*briefIndex{indexed(&out), indexed(&open)}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join("testdata", "index.json"))
-	if err != nil {
-		t.Fatal(err)
+	if !bytes.Equal(got, bytes.TrimSpace(indexExample)) {
+		t.Errorf("an index says something else of the same briefs. Put this into index_example.json:\n%s", got)
 	}
-	if string(got) != strings.TrimSpace(string(want)) {
-		t.Errorf("an index says something else of the same brief. Raise indexVersion, so the files of an earlier build are made again, and put this into testdata/index.json:\n%s", got)
+	for _, words := range []string{"its words", "A post", "Base is up", "A weak one"} {
+		if bytes.Contains(got, []byte(words)) {
+			t.Errorf("an index holds the words %q", words)
+		}
 	}
-	if strings.Contains(string(got), "its words") {
-		t.Error("an index holds the words of an item")
+	// A field the briefs leave empty is one the example cannot watch.
+	for _, of := range []reflect.Type{reflect.TypeFor[briefIndex](), reflect.TypeFor[itemRef](), reflect.TypeFor[judgedRef]()} {
+		for i := range of.NumField() {
+			name, _, _ := strings.Cut(of.Field(i).Tag.Get("json"), ",")
+			if name != "-" && !bytes.Contains(got, []byte(`"`+name+`":`)) {
+				t.Errorf("no brief of the example has a %s.%s", of.Name(), of.Field(i).Name)
+			}
+		}
 	}
 }
