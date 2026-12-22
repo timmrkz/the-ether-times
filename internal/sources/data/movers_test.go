@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -41,9 +42,9 @@ func TestAChainsFindingIsReadWithWhatMovedIt(t *testing.T) {
 		says map[string]string
 	}{
 		{"a chain whose apps growthepie knows", "txcount/base", metric, "Weekly transactions on Base up 13 % in a week", 20, map[string]string{
-			apps: "Transactions on Base by app in the last 7 days, against the 7 days before, for the apps growthepie knows, together 28.4 million, 21.9 million the week before, +30 %. The apps that changed the most, up or down:" +
-				" 1. ETH (Native Transfer), 9.02 million, 4.18 million the week before, +116 %." +
-				" 2. Metric (Oracle), 6.74 million, 5.82 million the week before, +16 %.",
+			apps: "Transactions on Base by app in the 7 days to 21 December 2026, against the 7 days before, for the apps growthepie knows, together 28.4 million, 21.9 million the week before, +30 %. The apps that changed the most, up or down:" +
+				" 1. Plain transfers of ETH, 9.02 million, 4.18 million the week before, +116 %." +
+				" 2. Metric, 6.74 million, 5.82 million the week before, +16 %. Metric is an oracle-priced DEX that quotes swaps from low-latency off-chain price feeds (Chainlink Data Streams, Pyth Lazer and its own push oracle) instead of pool reserves, deployed across Ethereum, Base, Arbitrum, Robinhood Chain and other EVM networks. 3. Aero, 1.64 million, 1.16 million the week before, +41 %.",
 			metric: "Weekly transactions on Base on 20 December 2026 against a week before, by growthepie's numbers: 83.5 million, +13 %. Of the 24 other chains it follows, 6 went up by 7 % or more over the same days, and 5 went the other way by as much. The largest that went up too: 1. OP Mainnet, 15 million, +31 %.",
 		}},
 		{"a fall most chains shared, of a finding of ETHBEAT older than the apps' week", "project-activity/arbitrum", "https://ethbeat.org/scaling/projects/arbitrum", "Weekly operations on Arbitrum One down 51 % in a week", 16, map[string]string{
@@ -79,25 +80,69 @@ func TestAChainsFindingIsReadWithWhatMovedIt(t *testing.T) {
 	}
 }
 
-// Only growthepie answering for the apps, or only for the chains, gives
-// the page it answers for, and an address counted for every app it uses
-// is never summed over the apps.
-func TestWhatGrowthepieDoesNotAnswerIsLeftOut(t *testing.T) {
+// The apps are given as what moved the chain only for a move of a week
+// that ends with theirs, on a number they say, which they moved the same
+// way: growthepie's apps on Arbitrum One stood still in the week to 21
+// December 2026 while its transactions were down 19 % to the 19th.
+func TestTheAppsAreGivenOnlyWhenTheyMovedTheChain(t *testing.T) {
 	t.Parallel()
-	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
-	answers := map[string]string{
-		growthepieApps: `{"data":{"types":["owner_project","origin_key","daa","prev_daa"],"data":[
-			["new-app","base",900,0],["old-app","base",100,400],["elsewhere","ink",5,1],["short"]]},"last_updated_utc":"2026-12-22 05:30:11"}`,
-	}
-	got := movers(func(address string, _ int64) ([]byte, error) {
-		if b, ok := answers[address]; ok {
-			return []byte(b), nil
+	const apps = `{"data":{"types":["owner_project","origin_key","daa","prev_daa","txcount","prev_txcount","gas_fees_eth","prev_gas_fees_eth"],"data":[
+		["new-app","base",900,0,60,50,3,1],["old-app","base",100,400,50,50,0.5,1],["eth","base",0,0,0,0,0,0],["elsewhere","ink",5,1,5,1,5,1],["short"]]},"last_updated_utc":"2026-12-22 05:30:11"}`
+	fees := "Gas fees paid on Base by app in the 7 days to 21 December 2026, against the 7 days before, for the apps growthepie knows, together 3.5 ETH, 2 ETH the week before, +75 %. The apps that changed the most, up or down: 1. New App, 3 ETH, 1 ETH the week before, +200 %. 2. Old App, 0.5 ETH, 1 ETH the week before, -50 %. 3. Plain transfers of ETH, 0 ETH, none the week before."
+	for _, tc := range []struct {
+		name, kind, span string
+		day              int
+		// change is the chain's own, a day's number for one before it.
+		change float64
+		want   string
+	}{
+		{"fees", "fees", " in a week", 20, 2, fees},
+		{"fees that end the days after", "fees", " in a week", 19, 2, fees},
+		{"an address counted for every app it uses is not summed", "daa", " in a week", 20, 2, "Active addresses on Base by app in the 7 days to 21 December 2026, against the 7 days before, for the apps growthepie knows. The apps that changed the most, up or down: 1. New App, 900, none the week before. 2. Old App, 100, 400 the week before, -75 %. 3. Plain transfers of ETH, 0, none the week before."},
+		{"a week that ended too long before", "fees", " in a week", 18, 2, ""},
+		{"a move of 30 days", "fees", " in 30 days", 20, 2, ""},
+		{"a chain that fell as its apps rose", "fees", " in a week", 20, 0.5, ""},
+		{"a chain that moved much more than its apps", "txcount", " in a week", 20, 2, ""},
+		{"what a transaction costs, which the fees paid do not say", "txcosts", " in a week", 20, 2, ""},
+	} {
+		var rows []string
+		at := time.Date(2026, 12, tc.day, 0, 0, 0, 0, time.UTC)
+		for i := range 60 {
+			v := 1.0
+			if i < week {
+				v = tc.change
+			}
+			rows = append(rows, fmt.Sprintf(`{"metric_key":%q,"origin_key":"base","date":%q,"value":%g}`, growthepieMetrics[tc.kind], at.AddDate(0, 0, -i).Format(time.DateOnly), v))
 		}
-		return nil, errNoSeries
-	}, "daa", "base", store.Item{Kind: "finding", At: day})
-	want := "Active addresses on Base by app in the last 7 days, against the 7 days before, for the apps growthepie knows. The apps that changed the most, up or down: 1. New App, 900, none the week before. 2. Old App, 100, 400 the week before, -75 %."
-	if len(got) != 1 || got[0].Text != want {
-		t.Errorf("the pages are %+v, want one that says %q", got, want)
+		answers := map[string]string{growthepieApps: apps, growthepieQuarter: "[" + strings.Join(rows, ",") + "]"}
+		got := movers(func(address string, _ int64) ([]byte, error) {
+			if b, ok := answers[address]; ok {
+				return []byte(b), nil
+			}
+			return nil, errNoSeries
+		}, tc.kind, "base", store.Item{Kind: "finding", Title: "x" + tc.span, At: at})
+		text := ""
+		if len(got) > 0 {
+			text = got[0].Text
+		}
+		if text != tc.want || len(got) > 1 {
+			t.Errorf("%s: the pages are %+v, want one that says %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// What growthepie says of an app is given whole or not at all.
+func TestAnAppIsSaidInOneWholeSentence(t *testing.T) {
+	t.Parallel()
+	for said, want := range map[string]string{
+		"Perpetual futures DEX for crypto & RWAs. Over 150 markets.": "Perpetual futures DEX for crypto & RWAs.",
+		"A bridge\nwith no stop":    "A bridge with no stop.",
+		strings.Repeat("long ", 80): "",
+		"":                          "",
+	} {
+		if got := firstSentence(said); got != want {
+			t.Errorf("%q is said as %q, want %q", said, got, want)
+		}
 	}
 }
 
@@ -112,7 +157,7 @@ func FuzzMoversAnswers(f *testing.F) {
 		f.Add(b)
 	}
 	f.Add([]byte(`[{"metric_key":"tvl","origin_key":"base","date":"2026-12-13","value":2},{"metric_key":"tvl","origin_key":"base","date":"2026-12-06","value":1},{"metric_key":"tvl","origin_key":"ink","date":"2026-12-13","value":1e12},{"metric_key":"tvl","origin_key":"ink","date":"2026-12-06","value":0.1}]`))
-	f.Add([]byte(`{"chains":{"base":{"name":" "}},"data":{"types":["owner_project","origin_key","txcount","prev_txcount"],"data":[["-","base",1e308,1e308]]},"last_updated_utc":"2026-12-13 00:00:00"}`))
+	f.Add([]byte(`{"chains":{"base":{"name":" "}},"data":{"types":["owner_project","origin_key","txcount","prev_txcount"],"data":[["-","base",1e308,1e308],["eth","base",3,1]]},"last_updated_utc":"2026-12-13 00:00:00"}`))
 	f.Fuzz(func(t *testing.T, body []byte) {
 		it := store.Item{Kind: "finding", Title: "x in a week", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
 		for _, kind := range []string{"txcount", "tvl"} {

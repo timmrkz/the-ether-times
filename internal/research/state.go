@@ -156,12 +156,12 @@ func (st *state) earlier(earlier []Earlier) {
 	}
 }
 
-// numbers puts what the dashboard's API says behind a data story's
-// finding first on the frontier, as a page given whole: Fraxtal's
+// numbers puts what the dashboards' APIs say behind a data story's
+// finding first on the frontier, up to three pages given whole: Fraxtal's
 // research looked on the web for why its transactions rose and read
 // pages of Solana and Abstract, when DefiLlama said Frax Swap's fees
-// rose 141 % that week, issue 344. Asked once a run, its page read once:
-// Research again asks again, 0.2 to 0.5 s, and reads it only if it was
+// rose 141 % that week, issue 344. Asked once a run, each page read once:
+// Research again asks again, 0.1 to 1 s, and reads a page only if it was
 // not read, since its link is only known from the answer.
 func (st *state) numbers(ctx context.Context, numbers func(context.Context, store.Item) []store.Linked, s store.Story, items []store.Item) {
 	if numbers == nil || st.core == "" {

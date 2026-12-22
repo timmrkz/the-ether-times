@@ -142,21 +142,29 @@ Design 4.
   too, and which protocols are used most.
 - `movers`, in `movers.go`, reads both from growthepie for a finding of
   a chain of growthepie or ETHBEAT. The apps are the five whose
-  transactions, addresses, gas or stablecoins changed the most in the
-  last 7 days, up or down, not the five largest: what moved a number is
+  transactions, addresses, fees paid or stablecoins changed the most in
+  growthepie's latest week, up or down, not the five largest: what moved a number is
   what changed. The other chains are those whose same number moved the
   same way over the finding's own days, a week or 30 days, by 10 % or
-  more, or by half as much as the chain itself when that is less, the
-  largest first, with how many did and how many went the other way.
+  more, or by half as much as the chain itself when that is less but
+  never under 3 %, the largest first, with how many did and how many went the other way.
 - On that rule 14 of the 24 other chains fell with Arbitrum One in the
   week to 16 December, Base by 26 % and Robinhood Chain by 34 %, so its
   fall was not its own news. 18 of 23 rose with Base's fees in the week
   to 10 December. Ink rose alone but for two small chains.
-- growthepie names the apps of 12 chains, and only for its last 7 days,
-  so a finding whose day is over 4 days before that week's end is not
-  read with them: Base's transactions were down 24 % in the week to 15
-  December and up 13 % in the week to the 20th. Its apps made about a
-  third of Base's transactions, and the page says it is about those.
+- growthepie names the apps of 12 chains, and only for its latest week,
+  so only a move of a week that ends within 2 days of that one is read
+  with them, and only when the apps together moved the chain's way by at
+  least half as much. Else the page gives a reason that is none: Arbitrum
+  One's transactions were down 19 % to 19 December, and those of its apps
+  stood still in the week to the 21st. Its apps made about a third of
+  Base's transactions, and the page says it is about those, and its week.
+- What a transaction costs and how much gas a chain used are read with no
+  apps: growthepie says only the fees they paid, which is another number.
+  Base's cost fell 14 % in a week while the fees of its apps rose 19 %.
+- An app is said with the first sentence growthepie writes of it, whole,
+  and not with its kind, which is often wrong: it calls the exchange
+  Metric an oracle and Binance a decentralized exchange.
 - The two are pages of their own, on the page of growthepie that shows
   them, so a fact links to where a reader finds it. `Breakdown` gives a
   list of pages for it, and research puts each on its frontier the way

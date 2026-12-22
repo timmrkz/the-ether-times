@@ -88,10 +88,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) []store.
 		// growthepie and DefiLlama are asked at once, so research waits
 		// for the slower.
 		var pages, apps []store.Linked
-		var wg sync.WaitGroup
-		wg.Go(func() { pages = movers(most, kind, key, it) })
-		wg.Go(func() { apps = page(chainBreakdown(fetch, chain)) })
-		wg.Wait()
+		atOnce(func() { pages = movers(most, kind, key, it) }, func() { apps = page(chainBreakdown(fetch, chain)) })
 		return append(pages, apps...)
 	case host == "ultrasound.money" && kind == "base_fee":
 		return page(spikeBreakdown(fetch, it.At))
