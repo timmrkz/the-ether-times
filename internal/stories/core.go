@@ -44,7 +44,8 @@ const coreFormat = "Every draft carries the core, the one to three facts the sto
 // An amount is a number a text states that counts as a fact: one with a
 // unit, a per cent, a dollar sign or a word of size, or one of 32 or
 // more that is not a year. A day of the month, a count of a few and a
-// year say too little to hold a draft to.
+// year say too little to hold a draft to. The interface reads them the
+// same in lib/amounts.ts, held to it by testdata/amounts.json.
 type amount struct {
 	value   float64
 	percent bool

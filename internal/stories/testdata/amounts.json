@@ -1,0 +1,27 @@
+{
+  "_": "What an amount is, read by internal/stories's core_test.go and frontend/src/lib/amounts.test.ts alike, so Go and the interface read a draft the same: in texts, each text and the amounts it states, in order, and in pairs, two texts and whether the first states the amount of the second.",
+  "texts": [
+    { "text": "Aztec hit a record 32,820 transactions", "amounts": [{ "value": 32820 }] },
+    { "text": "Value secured was $122 million, a week before $98.4 million, +24 %.", "amounts": [{ "value": 122000000 }, { "value": 98400000 }, { "value": 24, "percent": true }] },
+    { "text": "fees rose 318 percent to $1.2bn", "amounts": [{ "value": 318, "percent": true }, { "value": 1200000000 }] },
+    { "text": "5k validators left the queue", "amounts": [{ "value": 5000 }] },
+    { "text": "$3 for each swap", "amounts": [{ "value": 3 }] },
+    { "text": "EIP-8483 ships in v6 on an L2 with 0x02 keys", "amounts": [] },
+    { "text": "On 13 December 2026, 7 teams met", "amounts": [] },
+    { "text": "#211 and fact_12 and 1.5.2", "amounts": [] },
+    { "text": "2,000 validators left at 14:45", "amounts": [{ "value": 2000 }] },
+    { "text": "a 45-day wait, 2,026 of them, and 0.4% of 40", "amounts": [{ "value": 45 }, { "value": 2026 }, { "value": 0.4, "percent": true }, { "value": 40 }] }
+  ],
+  "pairs": [
+    { "a": "32,820", "b": "32.8k", "same": true },
+    { "a": "32,820", "b": "32k", "same": true },
+    { "a": "$1.63 million", "b": "1.6 million", "same": true },
+    { "a": "$404,500", "b": "$405k", "same": true },
+    { "a": "125 %", "b": "125 percent", "same": true },
+    { "a": "22%", "b": "22 per cent", "same": true },
+    { "a": "3 mn", "b": "3,000,000", "same": true },
+    { "a": "234,567", "b": "234k", "same": true },
+    { "a": "125 people", "b": "125 %", "same": false },
+    { "a": "32,820", "b": "36,000", "same": false }
+  ]
+}
