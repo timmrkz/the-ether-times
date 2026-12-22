@@ -844,9 +844,10 @@ messages, pull request text, code comments and chat replies.
   once a day, as the user asked on 19 and 21 December 2026. A source
   reads no more than its cut-off, `sources.Request.Most`, worked out
   from what it usually gives once its health holds enough collections,
-  the circuit breaker of the sources. Work that can wait goes through
-  the one primitive for it, `sources.Room`, which every reader is
-  handed and which says whether one more piece fits. An answer
+  the circuit breaker of the sources, which is `sources.Request.Calls`
+  on an exchange, whose items do not say what it read. Work that can
+  wait goes through the one primitive for it, `sources.Room`, which
+  every reader is handed and which says whether one more piece fits. An answer
   that comes only whole is read as seldom as its news allows and kept.
   Work that runs again in the maintenance skill says how, and where the
   rule stops. Nobody asks the user whether to batch.

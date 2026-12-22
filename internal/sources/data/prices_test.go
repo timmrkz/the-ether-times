@@ -630,8 +630,12 @@ func TestKrakenAsksOnceADayForEveryAsset(t *testing.T) {
 
 	// 25 days on, the hours kept run out in 5. With no room they are read
 	// all the same, two days' share of the assets, and the one call the
-	// history gets with no room is one more.
-	_, late, _ := readRoom(t, a, kraken, pricesAt.AddDate(0, 0, 25), m, nil, 0)
+	// history gets with no room is one more. The lowest cut-off on calls
+	// cuts none of them, and all but the history's one are counted in it.
+	on, late := readHeld(t, a, kraken, pricesAt.AddDate(0, 0, 25), m, 1, 0)
+	if on.More || on.Calls != len(late)-1 {
+		t.Errorf("25 days on, %d calls of %d counted, more left %v", on.Calls, len(late), on.More)
+	}
 	if share := (len(m.Places) + 22) / 23; hourCalls(late) != 2*share+1 {
 		t.Errorf("25 days on, with no room, %d assets' hours asked, want %d", hourCalls(late), 2*share+1)
 	}

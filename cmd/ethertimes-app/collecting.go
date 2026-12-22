@@ -631,6 +631,14 @@ func logRead(o collect.Outcome) {
 	if o.Filled > 0 {
 		ev = ev.Int64("filled_ms", o.Filled.Milliseconds())
 	}
+	// A dashboard says how many calls it took, and any source that its
+	// cut-off held says what it left out.
+	if o.Visited > 0 {
+		ev = ev.Int("calls", o.Calls).Int("places", o.Visited)
+	}
+	if o.Cut > 0 || o.More {
+		ev = ev.Int("cut", o.Cut).Bool("left_more", o.More)
+	}
 	// A source asked again, see collect.Waits, says how many times, so
 	// the log shows whether asking again helped.
 	if o.Tries > 1 {

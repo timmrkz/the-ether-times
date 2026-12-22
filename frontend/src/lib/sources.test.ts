@@ -156,6 +156,12 @@ describe("Sources", () => {
     expect(standing(row({ state: "probation", health: "bad", says: "Failed", life: "On probation, 12 briefs left", why: "Failed 1 of the last 4 collections: X answered 503" })).more).toBe(
       "On probation, 12 briefs left. Failed 1 of the last 4 collections: X answered 503",
     );
+    // A site read but for some of its places warns, with how many failed.
+    expect(standing(row({ health: "some", says: "2 failed", why: "2 of 4 places failed. Fees of Base: api.growthepie.com answered 503" }))).toEqual({
+      tone: "warn",
+      words: "2 failed",
+      more: "2 of 4 places failed. Fees of Base: api.growthepie.com answered 503",
+    });
     expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK", more: "On probation, 12 briefs left" });
     expect(standing(row({ state: "suggested", health: "new", says: "New", why: "Not collected yet", life: "Linked from 2 stories in briefs" }))).toEqual({
       tone: "off",

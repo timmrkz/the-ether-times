@@ -4,7 +4,8 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, inLine, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
+  import { busyIn, inLine, rowOf, sourceNames, unsent, workOn } from "../lib/today";
+  import { Drag, type Hand } from "../lib/drag.svelte";
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
   import Confirm from "./Confirm.svelte";
@@ -121,11 +122,8 @@
   // A source dragged to the front of the pills becomes the main one. The
   // pill stays in its place, faded, while a copy of it follows the hand,
   // and the front opens a place for it while the hand is over the main
-  // pill, or before it. A press that does not move is a click, which
-  // opens the source: the pill held takes the pointer once it moves, so
-  // the click is the pill's own let go, see the interface skill's What a
-  // hand feels. The hand is followed on the window, as a row's drag is,
-  // so a press near a pill's edge that leaves it at once is still a drag.
+  // pill, or before it. A press let go of on the pill without a drag
+  // opens the source, see lib/drag.svelte.ts.
   // Home on a pill makes it the main one from the keyboard. A pill
   // dragged out of the line, as a tab is dragged out of a window on the
   // Mac, or Delete on it, takes that source out of the story into a story
@@ -141,38 +139,22 @@
   // read only, and not into a story of Tim's own, whose sources are the
   // links of its note, so the info mark says so only where it can.
   const merges = $derived(!readOnly && !row?.own);
-  type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; out: boolean; width: number; height: number };
   let line = $state<HTMLElement>();
-  let held = $state<Held | null>(null);
+  type Pill = { n: number; front: boolean; out: boolean };
+  const pillDrag = new Drag<Pill>({
+    lifts: ({ n }) => n > 0 && sorts,
+    follow: pillMove,
+    drop: ({ n, front, out }) => (front ? makeMain(n) : out ? void splitOff(n) : undefined),
+    click: ({ n, el }, e) => el.contains(e.target as Node) && openItem(n),
+  });
+  const held = $derived(pillDrag.held);
   let first = $state<HTMLElement>();
-  function pillDown(e: PointerEvent, n: number) {
-    if (e.button !== 0) return;
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    held = { n, x: e.clientX, y: e.clientY, left: box.left, top: box.top, moved: false, front: false, out: false, width: box.width, height: box.height };
-  }
-  let pillEls: HTMLElement[] = $state([]);
-  function pillMove(e: PointerEvent) {
-    if (!held || held.n === 0 || !sorts) return;
-    if (!held.moved && !lifted(held.x, held.y, e)) return;
-    if (!held.moved) pillEls[held.n]?.setPointerCapture?.(e.pointerId);
-    held.moved = true;
-    held.left += e.clientX - held.x;
-    held.top += e.clientY - held.y;
-    held.x = e.clientX;
-    held.y = e.clientY;
+  function pillMove(held: Pill & Hand, e: PointerEvent) {
     const main = first?.getBoundingClientRect();
     held.front = !!main && e.clientX < main.right && e.clientY > main.top - main.height && e.clientY < main.bottom + main.height;
     // Out of the line: further from it than two pills are high.
     const room = line?.getBoundingClientRect();
     held.out = !held.front && !!room && (e.clientY > room.bottom + 2 * held.height || e.clientY < room.top - 2 * held.height);
-  }
-  function pillUp(n: number) {
-    const was = held;
-    held = null;
-    if (!was || was.n !== n) return;
-    if (!was.moved) return openItem(n);
-    if (was.front) makeMain(n);
-    else if (was.out) void splitOff(n);
   }
   function splitOff(n: number) {
     const item = story?.items[n]?.id;
@@ -337,9 +319,6 @@
   });
 </script>
 
-<!-- A pill held is followed on the window, see pillMove. -->
-<svelte:window onpointermove={pillMove} />
-
 <div class="head">
   {#if row && (!readOnly || unsent(row))}
     <button
@@ -434,9 +413,7 @@
             data-item={story?.items[0]?.id}
             class:giving={held?.moved && held.front}
             bind:this={first}
-            onpointerdown={(e) => pillDown(e, 0)}
-            onpointerup={() => pillUp(0)}
-            onpointercancel={() => (held = null)}
+            onpointerdown={(e) => pillDrag.start(e, { n: 0, front: false, out: false })}
             onclick={(e) => e.detail === 0 && openItem(0)}
             >{items[0].name}{#if items[0].nth}<span class="nth">{items[0].nth}</span>{/if}</button
           >
@@ -463,15 +440,12 @@
                 class="pill"
                 data-item={story?.items[it.n]?.id}
                 class:held={held?.moved && held.n === it.n}
-                bind:this={pillEls[it.n]}
-                onpointerdown={(e) => pillDown(e, it.n)}
-                onpointerup={() => pillUp(it.n)}
+                onpointerdown={(e) => pillDrag.start(e, { n: it.n, front: false, out: false })}
                 onfocus={reveal}
                 onkeydown={(e) => {
                   if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
                   else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(it.n));
                 }}
-                onpointercancel={() => (held = null)}
                 onclick={(e) => e.detail === 0 && openItem(it.n)}
                 >{it.name}{#if it.nth}<span class="nth">{it.nth}</span>{/if}</button
               >
@@ -482,7 +456,7 @@
     </p>
     {#if held?.moved}
       <!-- The copy of the pill held, which follows the hand. -->
-      <span class="pill lifted" class:out={held.out} aria-hidden="true" style:transform="translate({held.left}px, {held.top}px)"
+      <span class="pill lifted" class:out={held.out} aria-hidden="true" style:transform="translate({held.x - held.dx}px, {held.y - held.dy}px)"
         >{held.out ? "New story: " : ""}{items[held.n]?.name}{#if items[held.n]?.nth}<span class="nth">{items[held.n].nth}</span>{/if}</span
       >
     {/if}
