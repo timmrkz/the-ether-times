@@ -331,6 +331,20 @@ func (l *Log) All() ([]Decision, error) {
 	return l.lines[:len(l.lines):len(l.lines)], nil
 }
 
+// Bytes is the file of the log as it is on the disk, read under the lock
+// a line is written under, so no line is half there, and nothing before
+// the first act. A report of a problem carries it, and a log this build
+// cannot read is carried too, since it may be the fault.
+func (l *Log) Bytes() ([]byte, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	raw, err := afero.ReadFile(l.files, l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return raw, err
+}
+
 // read reads the log. A last line cut short by a crash in the middle of
 // a write is left out, since nothing after it was written.
 func (l *Log) read() ([]Decision, error) {

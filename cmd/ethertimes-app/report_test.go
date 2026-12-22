@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -107,6 +109,15 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	if err := st.data.AddPages(b.ID, "s1", []istore.ResearchPage{{Link: "https://blog.example.org/epbs", Text: "ePBS moves block building into the protocol", At: st.data.Now()}}); err != nil {
 		t.Fatal(err)
 	}
+	// Tim takes the story in, thinks better of it and takes that back,
+	// which the brief shows nothing of.
+	taken, err := st.data.Decisions().Append(istore.Decision{Act: istore.ActTakeIn, Brief: b.ID, Story: "s1", Note: "As in " + file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.data.Decisions().Undo(taken.Seq, ""); err != nil {
+		t.Fatal(err)
+	}
 	newer, err := st.data.NewBrief(st.data.Now().Add(48*time.Hour), st.data.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +215,20 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	if err := json.Unmarshal([]byte(later["briefs/"+newer.ID+".json"]), &newest); err != nil || !newest.Window.To.Equal(newer.Window.To) {
 		t.Errorf("the report does not hold the newest brief, err %v", err)
 	}
+	// And every act in the order it came, the one taken back too, which
+	// no brief holds.
+	var acts []istore.Decision
+	for line := range strings.Lines(later["decisions.jsonl"]) {
+		var d istore.Decision
+		if err := json.Unmarshal([]byte(line), &d); err != nil {
+			t.Fatalf("a line of the report's decisions.jsonl cannot be read: %v\n%s", err, line)
+		}
+		acts = append(acts, d)
+	}
+	if len(acts) != 2 || acts[0].Act != "take_in" || acts[0].Story != "s1" || acts[0].Note != "As in ~/Movies/start.mp4" ||
+		acts[1].Act != "undo" || acts[1].Undoes != 1 {
+		t.Errorf("the report does not hold the act and its undo:\n%s", later["decisions.jsonl"])
+	}
 	if !strings.Contains(later["about.json"], `"brief": "`+newer.ID+`"`) {
 		t.Errorf("about.json does not name the brief Today shows:\n%s", later["about.json"])
 	}
@@ -216,6 +241,50 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 		if strings.Contains(text, home) {
 			t.Errorf("%s names the home folder", name)
 		}
+	}
+}
+
+// unreadable is a disk that cannot read the decision log.
+type unreadable struct{ afero.Fs }
+
+func (u unreadable) Open(name string) (afero.File, error) {
+	if filepath.Base(name) == "decisions.jsonl" {
+		return nil, errors.New("input/output error")
+	}
+	return u.Fs.Open(name)
+}
+
+// A decision log that cannot be read never costs the person their
+// report: it is made with the rest, and its log says what is missing.
+//
+// On the real disk: the report and the app's log are written there.
+func TestAReportIsMadeWithoutADecisionLogItCannotRead(t *testing.T) {
+	_, read := testLog(t)
+	st, err := openStoreIn(unreadable{afero.NewMemMapFs()}, "/app", testClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.data.NewBrief(st.data.Now(), st.data.Now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	f := &EtherTimes{store: st, reportFolder: func() string { return folder }, showReport: func(string) error { return nil }}
+	path, err := f.ReportProblem("It froze.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := unzipped(t, path)
+	if _, ok := files["decisions.jsonl"]; ok {
+		t.Error("the report holds a decision log that could not be read")
+	}
+	if files["what-happened.txt"] != "It froze.\n" || files["briefs/"+b.ID+".json"] == "" {
+		t.Errorf("the report lost what the person wrote or the brief, it holds %v", slices.Sorted(maps.Keys(files)))
+	}
+	if !slices.ContainsFunc(read(), func(line map[string]any) bool {
+		return line["level"] == "warn" && line["from"] == "report" && line["error"] == "input/output error"
+	}) {
+		t.Error("the log does not say the report went without the decision log")
 	}
 }
 

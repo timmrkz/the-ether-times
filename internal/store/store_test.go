@@ -282,6 +282,22 @@ func TestALineCutShortByACrashIsLeftOut(t *testing.T) {
 	}
 }
 
+// A report of a problem carries the log as it is on the disk, a line this
+// build cannot read too, since that line may be the fault.
+func TestTheLogGoesIntoAReportAsItIs(t *testing.T) {
+	s, files, _ := open(t)
+	if raw, err := s.Decisions().Bytes(); err != nil || len(raw) != 0 {
+		t.Errorf("before the first act the log gave %q, err %v, want nothing", raw, err)
+	}
+	const broken = `{"seq":1,"act":"reject"}` + "\nnot a line\n" + `{"seq":2,"act":"accept"}` + "\n"
+	if err := afero.WriteFile(files, "/app/decisions.jsonl", []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := s.Decisions().Bytes(); err != nil || string(raw) != broken {
+		t.Errorf("the log gave %q, err %v, want the file as it is", raw, err)
+	}
+}
+
 // The next line after a crash starts on a line of its own, so the log
 // stays readable and carries on.
 func TestTheLogCarriesOnAfterALineCutShort(t *testing.T) {
