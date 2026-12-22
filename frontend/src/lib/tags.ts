@@ -136,19 +136,10 @@ export function withoutTag(text: string, span: TagSpan): string {
   return text.slice(0, span.start) + span.tag.name + text.slice(span.end);
 }
 
-// The profile link a field was given, or null: x.com, twitter.com,
-// farcaster.xyz and warpcast.com, with or without https, as Go's
-// store.ParseProfile reads it, which has the last word.
+// A profile link as Go's store.ParseProfile reads it, which has the last
+// word: x.com, twitter.com, farcaster.xyz and warpcast.com, with or
+// without https.
 const profile = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)\/?\S*$/i;
-export function profileLink(typed: string): string | null {
-  const t = typed.trim();
-  return profile.test(t) ? t : null;
-}
-
-// What was typed or pasted into the field on Tags, cut into its links and
-// words, so a list of profile links pasted at once adds each, as on
-// Sources.
-export const pieces = (typed: string): string[] => typed.split(/[\s,]+/).filter(Boolean);
 
 // The columns of a tab of Tags: when a brief last tagged them on Tags,
 // and on Suggested how the app met the account and in which story.
@@ -176,7 +167,7 @@ export function columnsOf(tab: TagsTab): Column<TagRow>[] {
 // for, kind:posted, and with links pasted those of the accounts they
 // name, so a link says at once whether it is a tag already.
 export function shownTags(rows: TagRow[], typed: string): TagRow[] {
-  const links = pieces(typed).flatMap((p) => {
+  const links = typed.split(/[\s,;]+/).flatMap((p) => {
     const m = profile.exec(p);
     return m ? [{ x: /^(x|twitter)\.com$/i.test(m[1]), handle: m[2].toLowerCase() }] : [];
   });

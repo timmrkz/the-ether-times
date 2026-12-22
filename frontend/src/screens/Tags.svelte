@@ -17,30 +17,23 @@
   // place with Undo, as a source's does. The field over the list finds a
   // tag, and profile links pasted into it and Return add them, one or a
   // list at once.
+  import AddField from "../components/AddField.svelte";
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
-  import Info from "../components/Info.svelte";
   import KindPill from "../components/KindPill.svelte";
-  import SearchField from "../components/SearchField.svelte";
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
-  import { api, errorText, type TagRow } from "../lib/api";
+  import { api, errorText, type AddedTags, type TagRow } from "../lib/api";
   import { asked, withKind } from "../lib/kindsearch";
   import { pageKey } from "../lib/pagekey";
   import { Sorting } from "../lib/sorting.svelte";
-  import { oneLine } from "../lib/sources";
   import { withGone, type Gone } from "../lib/table";
-  import { columnsOf, handleSaid, pieces, profileLink, shownTags, taggedSaid, type TagsTab } from "../lib/tags";
+  import { columnsOf, handleSaid, shownTags, taggedSaid, type TagsTab } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
   import { toasts } from "../lib/toast.svelte";
 
   const tab = $derived(tags.tab);
   let typed = $state("");
-  let problem = $state("");
-  let adding = $state(false);
-  // The tags the last paste of several links added, which Undo at the
-  // field takes back, as on Sources.
-  let pasted = $state<number[]>([]);
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
 
@@ -92,49 +85,16 @@
     api.openProfile(network, handle).catch(failed);
   }
 
-  // Return in the field adds the profiles pasted there, one after the
-  // other. A link not added stays in the field with why. Words alone only
-  // find, and say so at the field when Return is pressed.
-  async function add() {
-    if (adding || !typed.trim() || asked(typed).kind) return;
-    problem = "";
-    if (!pieces(typed).some(profileLink)) {
-      problem = "Paste a link to a profile on X or Farcaster";
-      return;
-    }
-    adding = true;
-    const ids: number[] = [];
-    const stay: string[] = [];
-    for (const p of pieces(typed)) {
-      try {
-        ids.push((await api.addTag(p, "", false)).id);
-      } catch (e) {
-        stay.push(p);
-        problem ||= errorText(e);
-      }
-    }
-    typed = stay.join(" ");
-    pasted = ids.length > 1 ? ids : [];
-    if (ids.length) show("tags");
-    await tags.load();
-    adding = false;
+  // Undo after a paste takes out the tags it made, and one that was there
+  // before, removed or rejected, is that again, with its name.
+  function added(r: AddedTags) {
+    if (r.added) show("tags");
+    void tags.load();
   }
-  function undoPaste() {
-    const ids = pasted;
-    pasted = [];
-    Promise.all(ids.map((id) => api.forgetTag(id)))
+  function undoAdded(r: AddedTags) {
+    Promise.all([...r.ids.map((id) => api.forgetTag(id)), ...r.back.map((id) => api.removeTag(id, true))])
       .catch(failed)
       .finally(() => tags.load());
-  }
-  // A list of links pasted lands on one line, see oneLine.
-  function paste(e: ClipboardEvent) {
-    const text = e.clipboardData?.getData("text/plain") ?? "";
-    const field = e.currentTarget as HTMLInputElement;
-    if (!/[\r\n]/.test(text)) return;
-    e.preventDefault();
-    field.setRangeText(oneLine(text), field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, "end");
-    typed = field.value;
-    problem = "";
   }
 
   // A row's act, shown in the row's place with Undo, then the list read.
@@ -217,24 +177,17 @@
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: counts[value] }))} value={tab} onpick={show} />
     </span>
     <span class="tools">
-      <span class="field" class:wrong={!!problem}>
-        <SearchField
-          framed
-          bind:value={typed}
-          bind:field={search}
-          aria-label="Search tags"
-          placeholder="Search, or paste profile links"
-          readonly={adding}
-          oninput={() => ((problem = ""), (pasted = []))}
-          onpaste={paste}
-          onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
-        >
-          {#if adding}<span class="muted">Adding</span>{:else}
-            {#if pasted.length}<span class="muted">Added {pasted.length}</span><button class="quiet back" onclick={undoPaste}>Undo</button>{/if}
-            {#if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
-          {/if}
-        </SearchField>
-      </span>
+      <AddField
+        bind:typed
+        bind:field={search}
+        label="Search tags"
+        placeholder="Search, or paste profile links"
+        one="that account is tagged already"
+        many="those accounts are tagged already"
+        add={api.addTags}
+        {added}
+        undo={undoAdded}
+      />
     </span>
   </div>
   <p class="run-line"></p>

@@ -651,7 +651,8 @@ messages, pull request text, code comments and chat replies.
   with nothing there come last either way, the order is kept over a
   restart, a removed row offers itself back, and a narrow window scrolls
   the table under its first column. A kind clicked, `KindPill.svelte`,
-  shows that kind alone, and the keys are `lib/pagekey.ts`. What one page
+  shows that kind alone, the keys are `lib/pagekey.ts`, and the field
+  that takes a paste of links is `AddField.svelte`. What one page
   needs goes into the table, never into a copy: `table.test.ts` fails on
   a `<table` in any other file but the calendar's.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,

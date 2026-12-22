@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -122,5 +123,78 @@ func TestTagsSuggestTheAccountsMetInTheBriefsStories(t *testing.T) {
 	}
 	if got, want := strings.Join(acts, " "), "false>true false>true false>true true>false"; got != want {
 		t.Errorf("the log's tag lines, before>after, are %q, want %q", got, want)
+	}
+}
+
+// A list of profile links pasted adds each, as a list on Sources does.
+// Undo then leaves what there was before: a tag the paste made goes, and
+// one Tim had removed is removed again, with the name and the account he
+// gave it, which forgetting it would have lost, as the review of pull
+// request 463 found.
+func TestAPasteOfProfilesAddsEachAndUndoLeavesWhatThereWas(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+	aave, err := s.AddTags("x.com/aave")
+	if err != nil || aave.Added != 1 || len(aave.IDs) != 1 {
+		t.Fatalf("one link gave %+v, %v", aave, err)
+	}
+	id := aave.IDs[0]
+	if _, err := s.EditTag(id, "Aave Labs", "aave", "aavefc"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveTag(id, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddTags("https://x.com/lido"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.AddTags("https://x.com/Aave;https://twitter.com/geth?s=21https://x.com/lido, https://x.com/home https://example.org/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Added != 2 || got.There != 1 || len(got.IDs) != 1 || !slices.Equal(got.Back, []int64{id}) {
+		t.Errorf("the paste gave %+v", got)
+	}
+	if got.Left != "https://x.com/home https://example.org/a" || !strings.Contains(got.Why, "https://x.com/home: ") || !strings.Contains(got.Why, "https://example.org/a: ") {
+		t.Errorf("left %q, why %q", got.Left, got.Why)
+	}
+
+	if err := s.ForgetTag(got.IDs[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveTag(got.Back[0], true); err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	s.store.data.Read(func(d *istore.Data) {
+		for _, tag := range d.Tags {
+			kept = append(kept, fmt.Sprintf("%s %s %s %t", tag.Name, tag.X, tag.Farcaster, tag.Never))
+		}
+	})
+	if want := []string{"Aave Labs aave aavefc true", "lido lido  false"}; !slices.Equal(kept, want) {
+		t.Errorf("after Undo the tags are %q, want %q", kept, want)
+	}
+}
+
+// What names no account is refused with why, and a paste adds at most
+// collect.MaxLinks.
+func TestAPasteOfProfilesSaysWhyNothingWasAdded(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+	if _, err := s.AddTags("austin griffith"); !errors.Is(err, istore.ErrNotProfile) {
+		t.Errorf("words gave %v", err)
+	}
+	var links []string
+	for i := range collect.MaxLinks + 1 {
+		links = append(links, fmt.Sprintf("https://x.com/account%d", i))
+	}
+	got, err := s.AddTags(strings.Join(links, "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Added != collect.MaxLinks || got.Left != links[collect.MaxLinks] || got.Why != collect.TooMany(1) {
+		t.Errorf("added %d, left %q, why %q", got.Added, got.Left, got.Why)
+	}
+	if _, err := s.AddTags(links[0]); !errors.Is(err, istore.ErrTagExists) {
+		t.Errorf("an account tagged already gave %v", err)
 	}
 }

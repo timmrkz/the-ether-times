@@ -238,11 +238,11 @@
                   <span class="line words" class:paused={r.paused} data-private={mine}>{r.words || "A story of a past brief"}</span>
                   <span class="line muted" class:paused={r.paused} data-private={mine}>{madeSaid(r)}</span>
                 </td>
-                <td class="muted"><KindPill kind={kindOf(r)} bind:typed /></td>
-                <td class="muted num">{lastCollected(r.asked, now)}</td>
-                <td class="n num">{answered(r) ? r.pages : "—"}</td>
-                <td class="n num">{r.found}</td>
-                <td class="n num" class:good={r.added > 0}>{r.added}</td>
+                <td class="muted"><span class:paused={r.paused}><KindPill kind={kindOf(r)} bind:typed /></span></td>
+                <td class="muted num"><span class:paused={r.paused}>{lastCollected(r.asked, now)}</span></td>
+                <td class="n num"><span class:paused={r.paused}>{answered(r) ? r.pages : "—"}</span></td>
+                <td class="n num"><span class:paused={r.paused}>{r.found}</span></td>
+                <td class="n num" class:good={r.added > 0}><span class:paused={r.paused}>{r.added}</span></td>
               {/snippet}
               {#snippet acts(r)}
                 <!-- Pause and Resume, the marks of a player, as on
@@ -394,6 +394,8 @@
     color: var(--err);
   }
 
+  /* Every word of a paused search is dimmed, and none of its row, whose
+     line and buttons stand as every row's do. */
   .paused {
     opacity: 0.5;
   }

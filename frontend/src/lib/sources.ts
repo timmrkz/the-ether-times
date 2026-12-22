@@ -1,7 +1,7 @@
 // How Sources says its numbers, and which rows it shows, see the spec's
 // Sources and Sources.svelte.
 
-import type { AddedSources, Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
+import type { Collecting, SourceFinding, SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
 import { asked } from "./kindsearch";
 import { timeOf, type Column } from "./table";
@@ -34,21 +34,6 @@ export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
 // Whether a row is on Sources: a source read for stories that is no
 // wire, or paused.
 const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
-
-// A paste into the field on one line, its lines parted by a space: a
-// text field takes line breaks out and joins the lines, so a list of links
-// pasted, as Tim asked to add on 21 December 2026, would run together.
-export function oneLine(text: string): string {
-  return text.replace(/\s*[\r\n]+\s*/g, " ").trim();
-}
-
-// What adding left for the field to say: why the links not added were
-// not, or that every link was a source already.
-export function addedProblem(r: AddedSources): string {
-  if (r.left) return r.why;
-  if (!r.added && r.there) return r.there === 1 ? "this source is there already" : "these sources are there already";
-  return "";
-}
 
 // The rows of a tab whose name, kind or address holds what was typed,
 // of the kind asked for, or whose address is the one what was typed
@@ -229,7 +214,7 @@ export function columnsOf(tab: Tab): Column<SourceRow, SortKey>[] {
     { key: "checked", label: "Collected", share: 12, fit: true, amount: (r) => timeOf(r.checked) },
     { key: "items", label: "Items", share: 10, fit: true, n: true, amount: (r) => r.items },
     { key: "in_briefs", label: "In briefs", share: 11, fit: true, n: true, amount: (r) => r.in_briefs },
-    { key: "cost", label: "Cost", share: 12, fit: true, n: true, amount: (r) => r.cost },
+    { key: "cost", label: "Cost", share: 12, fit: true, n: true, amount: (r) => (r.cost < 0 ? null : r.cost) },
   ];
 }
 

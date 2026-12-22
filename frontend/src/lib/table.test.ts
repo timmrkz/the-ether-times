@@ -41,10 +41,12 @@ describe("a table's sort", () => {
     expect(sorted(rows, columns, { key: "x", down: true }).map((r) => r.id)).toEqual([2, 4, 1, 3]);
   });
 
-  test("sorts by a time, never the oldest", () => {
+  // Last tagged turned round put every Never on top, as the review of
+  // pull request 463 found.
+  test("keeps a row with no amount in the column under those with one, both ways", () => {
     const rows = [row(1, "a", { at: "2026-12-10T10:00:00Z" }), row(2, "b"), row(3, "c", { at: "2026-12-14T10:00:00Z" })];
     expect(sorted(rows, columns, { key: "at", down: true }).map((r) => r.id)).toEqual([3, 1, 2]);
-    expect(sorted(rows, columns, { key: "at", down: false }).map((r) => r.id)).toEqual([2, 1, 3]);
+    expect(sorted(rows, columns, { key: "at", down: false }).map((r) => r.id)).toEqual([1, 3, 2]);
   });
 
   test("keeps the order Go gave where the column says it means something", () => {

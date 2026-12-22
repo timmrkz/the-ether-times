@@ -41,8 +41,8 @@ export const answered = (r: SearchRow): boolean => !!r.asked && !r.failed;
 export const columns: Column<SearchRow>[] = [
   { key: "words", label: "Search", share: 46, least: 12, words: (r) => r.words },
   { key: "kind", label: "Kind", share: 12, least: 6, words: kindOf },
-  { key: "asked", label: "Asked", share: 12, least: 5, given: true, amount: (r) => (r.next ? 0 : timeOf(r.asked)) },
-  { key: "pages", label: "Pages", share: 10, least: 4, n: true, amount: (r) => (answered(r) ? r.pages : -1) },
+  { key: "asked", label: "Asked", share: 12, least: 5, given: true, amount: (r) => (r.next ? null : timeOf(r.asked)) },
+  { key: "pages", label: "Pages", share: 10, least: 4, n: true, amount: (r) => (answered(r) ? r.pages : null) },
   { key: "found", label: "Found", share: 10, least: 4, n: true, amount: (r) => r.found },
   { key: "added", label: "Added", share: 10, least: 4, n: true, amount: (r) => r.added },
 ];

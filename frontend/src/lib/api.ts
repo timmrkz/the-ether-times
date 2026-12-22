@@ -2,6 +2,8 @@
 // service in main.go.
 import { Call, Events } from "@wailsio/runtime";
 
+import type { Added } from "./added";
+
 // Every call into the Go side. One that fails, or takes longer than a
 // person waits without noticing, goes to the app's log, and so do the
 // calls of a second with more of them than the app makes on its own, which
@@ -379,6 +381,7 @@ export const api = {
   // taken back by forgetTag.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
+  addTags: (text: string) => call<AddedTags>("AddTags", text),
   editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),
@@ -1007,14 +1010,15 @@ export interface LinksWhere {
   browsers: { app: string; profiles: { folder: string; name: string }[] }[];
 }
 
-// How adding a paste of links went, see AddSources in sources.go: the
-// links not added stay in the field, with why.
-export interface AddedSources {
-  added: number;
+// How adding a paste of links went, see AddSources in sources.go and
+// AddTags in tags.go. Undo takes out what ids names, and makes a tag that
+// was there before, removed or rejected, back, what it was.
+export interface AddedSources extends Added {
   ids: number[];
-  there: number;
-  left: string;
-  why: string;
+}
+export interface AddedTags extends Added {
+  ids: number[];
+  back: number[];
 }
 
 export interface SourceRow {

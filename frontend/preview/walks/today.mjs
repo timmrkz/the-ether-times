@@ -3046,7 +3046,7 @@ try {
   await until((n) => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length === n, before + 1);
   expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
 
-  say("Tags does all that Sources' table does, as Tim asked on 22 December 2026 when he could not sort them: a list of profile links pasted adds each, a head clicked sorts by it and clicked again turns it round, those with no account last, the sort and the tab are kept on coming back, an account or a pasted link finds its tag, and Undo takes the paste back");
+  say("Tags does all that Sources' table does, as Tim asked on 22 December 2026 when he could not sort them: a list of profile links pasted adds each, a head clicked sorts by it and clicked again turns it round, those with no account last, the sort and the tab are kept on coming back, an account or a pasted link finds its tag, Undo takes the paste back, and a click on a kind on Suggested shows it alone until the tab Tags");
   await page.locator('nav.pages button[aria-label="Tags"]').click();
   const tagField = page.getByLabel("Search tags", { exact: true });
   const tagsAre = (key, want) =>
@@ -3085,6 +3085,14 @@ try {
   await tagField.fill("https://twitter.com/Walk_Zulu?s=21");
   await tagsAre("x", ["@walk_zulu"]);
   await tagField.fill("");
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
+  // A click on how the app met an account shows that kind alone, and the
+  // tab Tags drops the kind, since a tag kept has none.
+  await page.locator('[aria-label="Tags"] tbody button.kind', { hasText: "Linked" }).first().click();
+  expect((await tagField.inputValue()) === "kind:linked", `a click on Linked searched ${await tagField.inputValue()}`);
+  await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
+  await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].some((r) => r.textContent.includes("@walk_zulu")));
+  expect((await tagField.inputValue()) === "", `on Tags the search still says ${await tagField.inputValue()}`);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
   // The page opens as it was left.
   await page.locator('nav.pages button[aria-label="Sources"]').click();

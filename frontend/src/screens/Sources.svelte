@@ -37,16 +37,15 @@
   import Empty from "../components/Empty.svelte";
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
+  import AddField from "../components/AddField.svelte";
   import Info from "../components/Info.svelte";
   import KindPill from "../components/KindPill.svelte";
-  import SearchField from "../components/SearchField.svelte";
-  import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
+  import { api, errorText, type AddedSources, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { findShows } from "../lib/finding";
-  import { asked as askedOf } from "../lib/kindsearch";
   import { pageKey } from "../lib/pagekey";
-  import { actSaid, addedProblem, oneLine, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
+  import { actSaid, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import { Sorting } from "../lib/sorting.svelte";
   import { withGone, type Gone } from "../lib/table";
@@ -57,12 +56,6 @@
   let page = $state<SourcesPage | null>(null);
   let now = $state(new Date());
   let typed = $state("");
-  let adding = $state(false);
-  let problem = $state("");
-  // The sources the last paste of several links added, which Undo at
-  // the field removes again, since removing each by its row would take
-  // a click a source.
-  let pasted = $state<number[]>([]);
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
 
@@ -139,51 +132,21 @@
   const typedAddress = $derived(named.text === typed.trim() ? named.address : "");
   const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map(gone.map((g) => [g.row.id, g.tab])), typedAddress));
 
-  // A search for a kind, kind:forum, only narrows the rows, as words do,
-  // and adds nothing.
-  // A list of links pasted at once adds a source for each, and the links
-  // not added stay in the field with why, see AddSources in sources.go.
   // What is added on Wires is a wire, and its row shows there, as Tim
-  // asked on 21 December 2026. On any other tab it is a source.
-  function add() {
-    const text = typed.trim();
-    if (!text || adding || askedOf(text).kind) return;
-    adding = true;
-    problem = "";
+  // asked on 21 December 2026. On any other tab it is a source. Undo after
+  // a paste removes what it added, see AddField.svelte.
+  const add = (text: string) => {
     const wire = sourcesShow.tab === "wires";
-    api
-      .addSources(text, wire)
-      .then((r) => {
-        typed = r.left;
-        problem = addedProblem(r);
-        pasted = r.ids.length > 1 ? r.ids : [];
-        if (r.added) sourcesShow.tab = wire ? "wires" : "sources";
-        load();
-      })
-      .catch((e) => (problem = errorText(e)))
-      .finally(() => (adding = false));
+    return api.addSources(text, wire).then((r) => ({ ...r, wire }));
+  };
+  function added(r: AddedSources & { wire: boolean }) {
+    if (r.added) sourcesShow.tab = r.wire ? "wires" : "sources";
+    load();
   }
-
-  // Undo after a paste removes what it added, and the rows go as a row
-  // removed by hand goes.
-  function undoPaste() {
-    const ids = pasted;
-    pasted = [];
-    Promise.all(ids.map((id) => api.removeSource(id)))
+  function undoAdded(r: AddedSources) {
+    Promise.all(r.ids.map((id) => api.removeSource(id)))
       .catch(failed)
       .finally(load);
-  }
-
-  // A paste of several lines lands on one line, its lines parted by a
-  // space, see oneLine.
-  function paste(e: ClipboardEvent) {
-    const text = e.clipboardData?.getData("text/plain") ?? "";
-    const field = e.currentTarget as HTMLInputElement;
-    if (!/[\r\n]/.test(text)) return;
-    e.preventDefault();
-    field.setRangeText(oneLine(text), field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, "end");
-    typed = field.value;
-    problem = "";
   }
 
   // The page is read again once Go has answered, so the row is gone from
@@ -281,24 +244,17 @@
          the search has room for its words and on a row of their own under
          them on a narrower window, as Tim chose on 19 December 2026. -->
     <span class="tools">
-      <span class="field" class:wrong={!!problem}>
-        <SearchField
-          framed
-          bind:value={typed}
-          bind:field={search}
-          aria-label="Search sources"
-          placeholder={sourcesShow.tab === "wires" ? "Search, or add links as wires" : "Search, or add links or search: words"}
-          readonly={adding}
-          oninput={() => ((problem = ""), (pasted = []))}
-          onpaste={paste}
-          onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
-        >
-          {#if adding}<span class="muted">Adding</span>{:else}
-            {#if pasted.length}<span class="muted">Added {pasted.length}</span><button class="quiet back" onclick={undoPaste}>Undo</button>{/if}
-            {#if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
-          {/if}
-        </SearchField>
-      </span>
+      <AddField
+        bind:typed
+        bind:field={search}
+        label="Search sources"
+        placeholder={sourcesShow.tab === "wires" ? "Search, or add links as wires" : "Search, or add links or search: words"}
+        one="this source is there already"
+        many="these sources are there already"
+        {add}
+        {added}
+        undo={undoAdded}
+      />
       <!-- Find sources is on every tab, as Tim asked on 16 December 2026,
            once Collect had gone to Today. What it finds lands on
            Suggested. -->

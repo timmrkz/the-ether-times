@@ -6,7 +6,8 @@
 // lib/sorting.svelte.ts. A screen says only what its columns hold.
 
 // A column of a table of R. What it sorts by comes with it, words or an
-// amount, so there is no column a click on its head does not sort.
+// amount, null where the row shows none, so there is no column a click on
+// its head does not sort.
 //
 // share is its share of the width the row's buttons leave, out of 100,
 // given once, so a long name ends in an ellipsis in its own column and
@@ -27,7 +28,7 @@ export type Column<R, K extends string = string> = {
   // Rows the same in the column keep the order Go gave them, rather than
   // the order of their names, where that order says something.
   given?: boolean;
-} & ({ words: (r: R) => string; amount?: undefined } | { amount: (r: R) => number; words?: undefined });
+} & ({ words: (r: R) => string; amount?: undefined } | { amount: (r: R) => number | null; words?: undefined });
 
 export type Sort<K extends string = string> = { key: K; down: boolean };
 
@@ -65,8 +66,9 @@ export function sortOn<R, K extends string>(columns: Column<R, K>[], chosen: Sor
 
 const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
-// rows sorted by s, a new list. A row with nothing in a column of words
-// stands under those with something, whichever way it is sorted. Rows the
+// rows sorted by s, a new list. A row with nothing in the column, no word
+// or no amount, a time that is Never or a dash, stands under those with
+// something, whichever way it is sorted. Rows the
 // same in the column keep the order of their names, the first column, A
 // first, and then the order they came in, so the order never jumps about.
 export function sorted<R, K extends string>(rows: R[], columns: Column<R, K>[], s: Sort): R[] {
@@ -74,7 +76,11 @@ export function sorted<R, K extends string>(rows: R[], columns: Column<R, K>[], 
   if (!by) return rows;
   const way = s.down ? -1 : 1;
   const compare = (a: R, b: R, c: Column<R, K>, way: number) => {
-    if (c.amount) return (c.amount(a) - c.amount(b)) * way;
+    if (c.amount) {
+      const [m, n] = [c.amount(a), c.amount(b)];
+      if (m === null || n === null) return Number(m === null) - Number(n === null);
+      return (m - n) * way;
+    }
     const [x, y] = [c.words(a), c.words(b)];
     if (!x || !y) return Number(!x) - Number(!y);
     return names.compare(x, y) * way;
@@ -82,8 +88,8 @@ export function sorted<R, K extends string>(rows: R[], columns: Column<R, K>[], 
   return [...rows].sort((a, b) => compare(a, b, by, way) || (by.given ? 0 : compare(a, b, columns[0], 1)));
 }
 
-// A time as an amount to sort by, the time never the oldest.
-export const timeOf = (at: string | null | undefined): number => (at ? Date.parse(at) : 0);
+// A time as an amount to sort by, null for never.
+export const timeOf = (at: string | null | undefined): number | null => (at ? Date.parse(at) : null);
 
 // The table's columns as the stylesheet lays them out: each its share
 // of what is left, a column of words never more than its share whatever

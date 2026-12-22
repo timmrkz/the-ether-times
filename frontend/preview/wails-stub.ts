@@ -1366,6 +1366,23 @@ const Answers = {
         return null;
       case "Tags":
         return { tags: stubTags.map((t) => ({ ...t })), suggested: stubSuggested.filter((r) => !stubTags.concat(stubNever).some((t) => t.link === r.link)).map((t) => ({ ...t })) };
+      // A paste of profile links, as AddTags in tags.go adds it.
+      case "AddTags": {
+        const parts = String(args[0]).split(/[\s,;]+/).filter(Boolean);
+        const out = { added: 0, ids: [] as number[], back: [] as number[], there: 0, left: [] as string[], why: [] as string[] };
+        for (const p of parts.length > 1 ? parts : [args[0]]) {
+          try {
+            out.ids.push((Answers.ByName("AddTag", p, "", false) as { id: number }).id);
+            out.added++;
+          } catch (e) {
+            const why = String((e as Error).message);
+            if (parts.length < 2) throw e;
+            if (why.endsWith("tagged already")) out.there++;
+            else (out.left.push(String(p)), out.why.push(`${p}: ${why}.`));
+          }
+        }
+        return { ...out, left: out.left.join(" "), why: out.why.join(" ") };
+      }
       case "AddTag": {
         const link = String(args[0]);
         const m = /^(?:https?:\/\/)?(?:www\.)?(x\.com|twitter\.com|farcaster\.xyz|warpcast\.com)\/@?([A-Za-z0-9_.-]+)/i.exec(link);

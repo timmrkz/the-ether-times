@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TagRow } from "./api";
-import { columnsOf, edited, findCashtags, findTags, firstTag, offered, offeredIn, pieces, profileLink, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
+import { columnsOf, edited, findCashtags, findTags, firstTag, offered, offeredIn, shownTags, staysOut, tagEdits, taggingOf, tagsFull, typing, withoutTag } from "./tags";
 import { firstSort, sorted } from "./table";
 // The cases Go's internal/store reads too, so both read a draft alike.
 import shared from "../../../internal/store/testdata/tag-tokens.json";
@@ -93,13 +93,6 @@ describe("the @ list", () => {
   });
 });
 
-it("knows a profile link from other words", () => {
-  expect(profileLink("https://x.com/austingriffith")).toBe("https://x.com/austingriffith");
-  expect(profileLink("farcaster.xyz/dwr")).toBe("farcaster.xyz/dwr");
-  expect(profileLink("austin griffith")).toBeNull();
-  expect(profileLink("https://example.com/a")).toBeNull();
-});
-
 it("reads a cashtag as Go reads it, in every case the two share", () => {
   for (const c of shared.cashtags) {
     expect(findCashtags(c.text).map((s) => c.text.slice(s.start, s.end)), c.text).toEqual(c.want);
@@ -187,10 +180,11 @@ describe("the Tags page", () => {
     expect(shownTags(suggested, "kind:named passkeys")).toEqual([]);
   });
 
-  it("finds the tag a pasted link names, on its own network, and adds each link of a list", () => {
+  it("finds the tag a pasted link names, on its own network, and those of a list", () => {
     expect(shownTags(kept, "https://twitter.com/Go_Ethereum?s=21").map((r) => r.name)).toEqual(["Geth"]);
     expect(shownTags(kept, "https://x.com/dwr")).toEqual([]);
     expect(shownTags(kept, "farcaster.xyz/dwr https://x.com/aave").map((r) => r.name)).toEqual(["Dan Romero", "Aave"]);
-    expect(pieces(" https://x.com/a, https://x.com/b\nfarcaster.xyz/c ")).toEqual(["https://x.com/a", "https://x.com/b", "farcaster.xyz/c"]);
+    expect(shownTags(kept, "farcaster.xyz/dwr;https://x.com/aave").map((r) => r.name)).toEqual(["Dan Romero", "Aave"]);
+    expect(shownTags(kept, "https://example.com/aave")).toEqual([]);
   });
 });
