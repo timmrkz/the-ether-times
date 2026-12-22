@@ -3335,6 +3335,13 @@ try {
   const tagXs = () => page.$$eval('[aria-label="Tags"] tbody tr', (rows) => rows.map((r) => r.children[1].textContent.trim()));
   await tagHead(/^X$/);
   await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="ascending"] .words')?.textContent === "X");
+  // The ground a head shows under the pointer has room round its words
+  // and its chevron, as Tim asked on 22 December 2026.
+  const headRoom = await page.$eval('[aria-label="Tags"] th[aria-sort] button', (b) => {
+    const [on, words, way] = [b, b.querySelector(".words"), b.querySelector(".way svg")].map((e) => e.getBoundingClientRect());
+    return [words.left - on.left, words.top - on.top, on.bottom - words.bottom, on.right - way.right];
+  });
+  expect(headRoom.every((r) => r >= 2) && headRoom[0] >= 4, `round the words of a head and its chevron the room is ${headRoom}`);
   const up = await tagXs();
   const withX = (list) => list.filter((x) => x !== "—");
   expect(up.at(-1) === "—" && up.indexOf("@walk_alpha") >= 0 && up.indexOf("@walk_alpha") < up.indexOf("@walk_zulu"), `sorted by X, the tags stand ${up}`);
