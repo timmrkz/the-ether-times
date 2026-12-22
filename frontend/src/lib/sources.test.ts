@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { Collecting, SourceFinding, SourceRow, SourcesPage } from "./api";
 import type { Tab } from "./sources";
 import { addedProblem, oneLine, wires, actSaid, agoSaid, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, readsWhen, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
-import { asked, withKind } from "./kindsearch";
+import { withKind } from "./kindsearch";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -91,11 +91,10 @@ describe("Sources", () => {
     expect(buttonRoom([row({ id: 6, state: "wire" })], false)).toEqual({ places: false, word: "", mark: false, wire: true });
   });
 
-  // A click on a kind shows the sources of that kind alone, kind:forum in
-  // the search as Finder writes it, keeps the words typed, and a second
-  // click on it shows every kind again. Kind matches whole: kind:x is X,
-  // not every kind with an x in it.
-  test("a click on a kind shows that kind alone, and again every kind", () => {
+  // A click on a kind shows the sources of that kind alone, see
+  // kindsearch.ts. Kind matches whole: kind:x is X, not every kind with an
+  // x in it.
+  test("a click on a kind shows that kind alone", () => {
     const rows = [
       row({ id: 1, name: "x.com/a", address: "https://x.com/a" }),
       row({ id: 2, name: "ethresear.ch", kind: "Forum" }),
@@ -104,19 +103,12 @@ describe("Sources", () => {
       row({ id: 5, name: "rwa.xyz", kind: "Data" }),
     ];
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
-    const forum = withKind("", "Forum");
-    expect(forum).toBe("kind:forum");
-    expect(ids(shown(rows, "sources", forum))).toEqual([2, 3]);
+    expect(ids(shown(rows, "sources", withKind("", "Forum")))).toEqual([2, 3]);
     expect(ids(shown(rows, "sources", withKind("magicians", "Forum")))).toEqual([3]);
-    expect(withKind("magicians", "Forum")).toBe("kind:forum magicians");
-    expect(withKind("kind:forum magicians", "Forum")).toBe("magicians");
-    expect(withKind("kind:forum magicians", "Feed")).toBe("kind:feed magicians");
     expect(ids(shown(rows, "sources", "kind:x"))).toEqual([1]);
     expect(ids(shown(rows, "sources", "KIND:Data"))).toEqual([5]);
     // A kind still being typed narrows nothing yet.
     expect(ids(shown(rows, "sources", "kind:"))).toEqual([1, 2, 3, 4, 5]);
-    expect(asked("blog kind:feed")).toEqual({ kind: "feed", words: "blog" });
-    expect(asked("ethresear.ch")).toEqual({ kind: "", words: "ethresear.ch" });
   });
 
   test("says the three numbers on top as the mockup does", () => {

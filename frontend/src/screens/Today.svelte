@@ -31,6 +31,7 @@
   import { collecting } from "../lib/collecting.svelte";
   import { hand } from "../lib/hand";
   import { asleep, keysElsewhere } from "../lib/keys";
+  import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked, withKind } from "../lib/kindsearch";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
@@ -52,6 +53,11 @@
   // The kind of story the search asks for, news, data or bookmark, which
   // a click on a row's icon puts there, or "" for every kind.
   const kind = $derived(asked(today.query).kind);
+  keepScroll(
+    () => today.query,
+    () => page?.querySelector<HTMLElement>(".rows"),
+    () => `${t?.brief}/${today.tab}`,
+  );
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));

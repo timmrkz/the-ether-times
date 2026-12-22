@@ -45,6 +45,7 @@
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { findShows } from "../lib/finding";
+  import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked as askedOf, withKind } from "../lib/kindsearch";
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
@@ -65,6 +66,11 @@
   let pasted = $state<number[]>([]);
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
+  keepScroll(
+    () => typed,
+    () => here?.querySelector<HTMLElement>(".body"),
+    () => sourcesShow.tab,
+  );
 
   // The slash puts the keyboard in the search, as on Today, or the key
   // Settings gave Search, see findKey. Escape outside the field shows

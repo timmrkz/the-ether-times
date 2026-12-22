@@ -2819,6 +2819,23 @@ try {
   await icon(dataStory).click();
   await showing(everyKind);
   expect((await stories.inputValue()) === "" && (await openId()) === stayed, "a second click left the search or opened another story");
+  // While one kind is shown its icons wear the round they have under the
+  // hand, and none does otherwise.
+  const round = (id) => icon(id).evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.mouse.move(4, 4);
+  const plain = await round(markedStory);
+  await icon(markedStory).click();
+  await showing([markedStory]);
+  await page.mouse.move(4, 4);
+  expect(plain === "rgba(0, 0, 0, 0)" && (await round(markedStory)) !== plain, `the icon's round is ${plain}, then ${await round(markedStory)}`);
+  // With the preview open too, Escape takes the kind away first.
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Preview");
+  await press("Escape");
+  await showing(everyKind);
+  expect(await page.evaluate(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Preview"), "the first Escape closed the preview");
+  await press("Escape");
+  await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Story");
   await icon(markedStory).click();
   await showing([markedStory]);
   await press("Escape");
