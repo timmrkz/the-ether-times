@@ -78,9 +78,10 @@ func RecogniseBookmarks(text string) (string, error) {
 // are and the IDs of the newest read before, the newest first. Paid is
 // the posts X returned on Day, in UTC, which it charges for once a day,
 // and Authors the accounts looked up, each paid for once. Posts is which
-// posts of each of those accounts were bookmarked, the newest last, see
-// Picks. An account looked up by a build before it kept them was looked
-// up for one, which stands there with no number.
+// posts of each author were bookmarked, the newest last, see Picks, by
+// the author's user ID, so one whose name X did not give counts too. An
+// account looked up by a build before it kept them was looked up for
+// one, which stands there with no number.
 type kept struct {
 	User    string              `json:"user"`
 	Known   []string            `json:"known,omitempty"`
@@ -249,16 +250,22 @@ func (b Bookmarks) name(ctx context.Context, budget sources.Budget, owner Owner,
 		if err != nil && ctx.Err() != nil {
 			return err
 		}
-		if was.Authors == nil || len(was.Authors) > authorsMost {
-			was.Authors, was.Posts = map[string]Author{}, map[string][]string{}
+		if max(len(was.Authors), len(was.Posts)) > authorsMost {
+			was.Authors, was.Posts = nil, nil
+		}
+		if was.Authors == nil {
+			was.Authors = map[string]Author{}
 		}
 		maps.Copy(was.Authors, found)
 		maps.Copy(authors, found)
 	}
+	if was.Posts == nil {
+		was.Posts = map[string][]string{}
+	}
 	for i := range page.Items {
 		by := page.By[page.Items[i].ID]
 		by.sign(&page.Items[i], authors)
-		if _, ok := was.Authors[by.author]; ok && !slices.Contains(was.Posts[by.author], by.post) {
+		if number.MatchString(by.author) && !slices.Contains(was.Posts[by.author], by.post) {
 			posts := append(was.Posts[by.author], by.post)
 			was.Posts[by.author] = posts[max(0, len(posts)-postsMost):]
 		}

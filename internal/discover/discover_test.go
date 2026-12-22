@@ -512,6 +512,34 @@ func TestAnAccountIsSuggestedOnceTwoOfItsPostsAreBookmarked(t *testing.T) {
 	}
 }
 
+// The batch after a Collect reads two of the sources found, and X has
+// room for one account more. The one the user bookmarked twice takes
+// both, before what the stories point at more.
+func TestAnAccountBookmarkedTwiceIsSuggestedAfterTheNextCollect(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	err := st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindBookmarks, Address: "https://x.com/i/bookmarks", State: store.Active, Added: now, Since: now,
+			Cursor: `{"user":"42","authors":{"8":{"handle":"Twice"}},"posts":{"8":["2","3"]}}`})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	if _, err := f.AfterCollect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(st)
+	if s, ok := got["x https://x.com/twice"]; !ok || s.By != ByPicks || len(got) != 2 {
+		t.Errorf("suggested %v, want the account bookmarked twice and one more", keys(got))
+	}
+	if _, ok := got["x https://x.com/newvoice"]; ok {
+		t.Error("the room X's budget has went to another account too")
+	}
+}
+
 func keys(m map[string]store.Source) []string {
 	var out []string
 	for k := range m {

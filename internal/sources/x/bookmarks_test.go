@@ -233,7 +233,9 @@ func TestTheAuthorsOfTheSourcesAreKnown(t *testing.T) {
 
 // Each post of an author counts once, however often it is bookmarked,
 // and so does the one an author was looked up for by a build that did
-// not keep its posts. An account the app reads is none of them.
+// not keep its posts. One X did not name at first counts from its first
+// post once it does. An account the app reads is none of them, and of an
+// author bookmarked very often the cursor keeps the ten newest posts.
 func TestThePostsBookmarkedOfAnAuthorAreCounted(t *testing.T) {
 	t.Parallel()
 	s := serveShelf(t)
@@ -256,6 +258,18 @@ func TestThePostsBookmarkedOfAnAuthorAreCounted(t *testing.T) {
 			cursor = strings.Replace(cursor, `"user":"42"`, `"user":"43"`, 1)
 			s.posts = []shelved{{id: 2, at: night, by: "71"}}
 		}, map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 2}},
+		{"a post whose author X does not name", func() {
+			cursor = strings.Replace(cursor, `"user":"43"`, `"user":"42"`, 1)
+			s.posts = slices.Insert(s.posts, 0, shelved{id: 5, at: night, by: "73"})
+		}, map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 2}},
+		{"a second one, once X names the author", func() {
+			s.authors["73"] = "named_late"
+			s.posts = slices.Insert(s.posts, 0, shelved{id: 6, at: night, by: "73"})
+		}, map[string]int{"https://x.com/example_fi": 1, "https://x.com/ethswarm": 2, "https://x.com/named_late": 2}},
+		{"the eleventh post of an author", func() {
+			cursor = `{"user":"42","known":["6"],"authors":{"72":{"handle":"ethswarm"}},"posts":{"72":["20","21","22","23","24","25","26","27","28","29"]}}`
+			s.posts = slices.Insert(s.posts, 0, shelved{id: 30, at: night, by: "72"})
+		}, map[string]int{"https://x.com/ethswarm": 10}},
 	} {
 		step.do()
 		res, err := s.read(t, cursor, b)

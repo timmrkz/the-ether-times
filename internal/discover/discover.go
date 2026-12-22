@@ -863,8 +863,7 @@ type tally struct {
 // A post the user picked himself, bookmarked on X, points at its author
 // only once he picked as many of its posts as its kind needs, two, in a
 // brief or not, as he asked on 22 December 2026, see collect.Kind.Picks.
-// Each then weighs as much as a post in a story of a brief, so the
-// account he picked stands before one a story only links to.
+// It then stands before every other source found, see ranked.
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, leave []string, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
@@ -906,7 +905,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		for link, n := range kd.Picks(s) {
 			kind, address, _ := k.candidate(link)
 			if need := table[kind].Suggest; kind != "" && n >= need {
-				if t := point(kind, address, n*need); t != nil {
+				if t := point(kind, address, n); t != nil {
 					t.picked = n
 				}
 			}
@@ -1072,7 +1071,8 @@ func firstFirst(ids []string, items map[string]store.Item) []string {
 	return append(out, ids[first+1:]...)
 }
 
-// Ranked is the sources found, the most pointed at first, those found
+// Ranked is the sources found, those the user picked first, then the
+// most pointed at, those found
 // where a story started before those as much pointed at, then by kind
 // and address, so a run always suggests the same ones first.
 func Ranked(found []Candidate) []store.Source {
@@ -1084,10 +1084,18 @@ func Ranked(found []Candidate) []store.Source {
 	return out
 }
 
-// ranked is Ranked as the candidates, a new list.
+// ranked is Ranked as the candidates, a new list. What the user picked
+// himself comes before all of it, so neither the few sources a run reads
+// nor the room in X's budget goes to another first.
 func ranked(found []Candidate) []Candidate {
 	c := slices.Clone(found)
 	slices.SortStableFunc(c, func(a, b Candidate) int {
+		if ap, bp := a.Source.By == ByPicks, b.Source.By == ByPicks; ap != bp {
+			if ap {
+				return -1
+			}
+			return 1
+		}
 		if a.Weight != b.Weight {
 			return b.Weight - a.Weight
 		}

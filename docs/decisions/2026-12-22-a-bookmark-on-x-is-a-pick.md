@@ -1,5 +1,9 @@
 # A bookmark on X is a pick
 
+Added on 22 December 2026, as the user asked: an account with two posts
+bookmarked is suggested on Sources, so the cursor keeps the posts of each
+author too, see `collect.Kind.Picks`.
+
 22 December 2026, for the user's ask to get posts from their phone into
 the next brief.
 
