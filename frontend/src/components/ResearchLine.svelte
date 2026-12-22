@@ -35,7 +35,7 @@
 {#if words.length > 0}
   <section class="research" aria-label="Research" data-private>
     {#if opens}
-      <button class="quiet head" aria-expanded={open} onclick={() => (open = !open)}
+      <button class="quiet head" data-log="What research did" aria-expanded={open} onclick={() => (open = !open)}
         ><span class="turn" class:open><Icon name="chevron" size={12} /></span>{@render said()}</button
       >
     {:else}
@@ -52,7 +52,7 @@
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.link}<button class="link page" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
+              >{#if r.link}<button class="link page" data-log="A page research read" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
                   >{r.words}</span
                 >{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >

@@ -20,6 +20,7 @@
   import Info from "../components/Info.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
+  import { shows } from "../lib/shows";
   import Tabs from "../components/Tabs.svelte";
   import { api, errorText, type TagRow } from "../lib/api";
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
@@ -182,6 +183,7 @@
   }
   const focus = (el: HTMLInputElement) => el.focus();
 
+  $effect(() => shows("tags tab", tab));
   const names: [Tab, string][] = [
     ["tags", "Tags"],
     ["suggested", "Suggested"],

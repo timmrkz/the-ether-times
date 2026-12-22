@@ -151,6 +151,17 @@ type Log struct {
 	mu     sync.Mutex
 	lines  []Decision
 	loaded bool
+	// told hears every line once it is on the disk, see Tell.
+	told func(Decision)
+}
+
+// Tell has told hear every line written from now on, in the order of
+// their numbers, once each is on the disk: the app's log notes them
+// there. It is called with the log locked, so told asks nothing of it.
+func (l *Log) Tell(told func(Decision)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.told = told
 }
 
 // errSeq is a decision handed in with a number of its own.
@@ -210,6 +221,9 @@ func (l *Log) append(d Decision) (Decision, error) {
 	// caller does to its raw fields later reaches the log's lines.
 	d.Proposed, d.Before, d.After = bytes.Clone(d.Proposed), bytes.Clone(d.Before), bytes.Clone(d.After)
 	l.lines = append(l.lines, d)
+	if l.told != nil {
+		l.told(d)
+	}
 	return d, nil
 }
 

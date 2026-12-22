@@ -393,7 +393,7 @@
       <Popover.Root bind:open={() => open, (on) => (open = on || dictated)}>
         <Popover.Trigger>
           {#snippet child({ props })}
-            <button {...props} class="quiet told"
+            <button {...props} class="quiet told" data-log="Where the brief went out"
               ><span class="words"
                 >{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
               ><Icon
@@ -422,7 +422,7 @@
                       <ul class="pages" class:over={groups.length > 0}>
                         {#each pages as place (place.network)}
                           <li>
-                            <button class="quiet page" onclick={() => visit(place)}
+                            <button class="quiet page" data-log="Open the brief on {place.network}" onclick={() => visit(place)}
                               ><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{place.words}</span><span class="site"
                                 >{place.site}</span
                               ></button
@@ -460,6 +460,7 @@
                         <!-- Report a Problem with these words, as a toast's Report opens it. -->
                         <div class="foot">
                           <button
+                            data-log="Report"
                             disabled={reporting.open}
                             onclick={() => {
                               api.reportAbout(`${g.e.words}. ${g.why}`).catch(() => {});

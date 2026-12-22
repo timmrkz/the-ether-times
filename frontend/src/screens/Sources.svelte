@@ -55,6 +55,7 @@
   import { newsShows } from "../lib/removed";
   import { actSaid, addedProblem, oneLine, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, readsWhen, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
+  import { shows } from "../lib/shows";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
 
@@ -129,6 +130,7 @@
   const columns = $derived(columnsOf(sourcesShow.tab));
   const shownSort = $derived(sortOn(columns, sort));
   const suggesting = $derived(sourcesShow.tab === "suggested");
+  $effect(() => shows("sources tab", sourcesShow.tab));
 
   // The rows on screen, sorted, the removed ones among them: a removed
   // row keeps what it had, so it sorts into the place it had.
@@ -401,7 +403,7 @@
                   {@const stands = standing(r)}
                   {@const life = lifeAct(r, suggesting)}
                   {@const asked = r.costly && suggesting}
-                  <tr class:asks={!!stands.more && !suggesting}>
+                  <tr class:asks={!!stands.more && !suggesting} data-of="source {r.id}">
                     <td class="name">
                       <span class="line"
                         >{#if r.page}<button class="link" onclick={() => openSource(r)}>{r.name}</button
@@ -416,7 +418,7 @@
                       <td class="newest" data-private>
                         {#if r.newest}
                           <span class="line"
-                            >{#if r.newest.url}<button class="link" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
+                            >{#if r.newest.url}<button class="link" data-log="Newest post" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
                               >{:else}{r.newest.title || "Untitled"}{/if}</span
                           >
                           <span class="line muted num">{agoSaid(r.newest.at, now)}</span>

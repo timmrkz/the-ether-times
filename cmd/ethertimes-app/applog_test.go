@@ -536,9 +536,11 @@ func (l *appLog) close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.root.Store(nil)
+	l.stepsRoot.Store(nil)
 	if l.file != nil {
 		_ = l.file.Close()
-		l.file = nil
+		_ = l.steps.Close()
+		l.file, l.steps = nil, nil
 	}
 }
 

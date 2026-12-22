@@ -25,6 +25,7 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 
 	"ethertimes/engine/runlog"
+	istore "ethertimes/internal/store"
 )
 
 // The app's own log: what the app did, the window's errors and every step
@@ -53,6 +54,13 @@ type appLog struct {
 	// The logger lines are written through, nil while the log is not open,
 	// which is so in the tests that do not open one.
 	root atomic.Pointer[zerolog.Logger]
+	// steps is the file the programs the engine started write their steps
+	// to, beside the log and with a cap of its own, and stepsRoot the
+	// logger of its lines, see said. In the log itself the language
+	// model's steps were 93 of every 100 bytes on 22 December 2026, so
+	// what the user did was gone after four days of them.
+	steps     *lumberjack.Logger
+	stepsRoot atomic.Pointer[zerolog.Logger]
 	// One start of the app, so a restart is seen and two runs never mix.
 	run    string
 	recent recentLines
@@ -69,10 +77,12 @@ type appLog struct {
 }
 
 // The log is at most 10 MB of lines in use and three older files
-// compressed beside it, a few MB more, whatever happens.
+// compressed beside it, a few MB more, whatever happens, and so are the
+// steps of the programs the engine started, in stepsName beside it.
 const (
 	appLogMB    = 10
 	appLogOlder = 3
+	stepsName   = "llama-server.log"
 )
 
 var theLog = &appLog{run: runID(), grew: make(chan struct{}, 1)}
@@ -111,24 +121,40 @@ func (l *appLog) open(path string) {
 	if l.file != nil {
 		_ = l.file.Close()
 	}
-	l.file = &lumberjack.Logger{Filename: path, MaxSize: appLogMB, MaxBackups: appLogOlder, Compress: true}
-	lg := zerolog.New(byLevel{file: l.file, recent: &l.recent, grew: l.grew}).Level(zerolog.TraceLevel)
-	l.root.Store(&lg)
+	if l.steps != nil {
+		_ = l.steps.Close()
+	}
+	at := func(path string) (*lumberjack.Logger, *zerolog.Logger) {
+		file := &lumberjack.Logger{Filename: path, MaxSize: appLogMB, MaxBackups: appLogOlder, Compress: true}
+		lg := zerolog.New(byLevel{file: file, recent: &l.recent, grew: l.grew}).Level(zerolog.TraceLevel)
+		return file, &lg
+	}
+	file, root := at(path)
+	steps, stepsRoot := at(filepath.Join(filepath.Dir(path), stepsName))
+	l.file, l.steps = file, steps
+	l.root.Store(root)
+	l.stepsRoot.Store(stepsRoot)
 }
 
-// files are the log's files, the older ones first, the one in use last,
-// or none while it is not open.
+// files are the log's files, the steps of the programs first, then the
+// log's own older ones, the one in use last, or none while it is not open.
 func (l *appLog) files() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.file == nil {
 		return nil
 	}
-	path := l.file.Filename
+	files := append(olderOf(l.steps.Filename), l.steps.Filename)
+	return append(append(files, olderOf(l.file.Filename)...), l.file.Filename)
+}
+
+// olderOf are the older files lumberjack keeps beside the one at path,
+// the oldest first.
+func olderOf(path string) []string {
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	older, _ := filepath.Glob(filepath.Join(filepath.Dir(path), base+"-*"))
 	sort.Strings(older)
-	return append(older, path)
+	return older
 }
 
 // LogStatus is the app's log as Settings shows it: where the
@@ -329,6 +355,7 @@ func (l *appLog) remove() (LogStatus, error) {
 	// went into a file that was no longer there.
 	if l.file != nil {
 		_ = l.file.Close()
+		_ = l.steps.Close()
 	}
 	l.mu.Unlock()
 	l.counting.Lock()
@@ -484,7 +511,10 @@ func (l *appLog) acting() string {
 
 // lineAt starts a line at a moment of its own, with no act.
 func (l *appLog) lineAt(level zerolog.Level, from string, at time.Time) *zerolog.Event {
-	lg := l.root.Load()
+	return l.lineIn(l.root.Load(), level, from, at)
+}
+
+func (l *appLog) lineIn(lg *zerolog.Logger, level zerolog.Level, from string, at time.Time) *zerolog.Event {
 	if lg == nil {
 		return nil
 	}
@@ -514,9 +544,44 @@ func (l *appLog) started() {
 }
 
 // said writes a line a program the engine started wrote for the log, from
-// that program with its process, see engine.ProgramSaid.
+// that program with its process, see engine.ProgramSaid. What went wrong
+// goes into the log and its steps into their own file, so a day of the
+// language model never pushes out what the user did, see appLog.steps.
 func (l *appLog) said(from string, pid int, level slog.Level, line string) {
-	l.line(fromSlog(level), from).Int("pid", pid).Msg(line)
+	root := l.root.Load()
+	if level < slog.LevelWarn {
+		root = l.stepsRoot.Load()
+	}
+	withAct(l.lineIn(root, fromSlog(level), from, time.Now()), l.acting()).Int("pid", pid).Msg(line)
+}
+
+// kept says an act the decision log took, by the number of its line there
+// and the ids of what it was on, never its words, so a press is joined to
+// what came of it, and one that kept nothing stands out by having no such
+// line. An act the app made by itself, and drafts and research that land
+// minutes after they were asked for, carry no act of the user's: the last
+// press then has nothing to do with them.
+func (l *appLog) kept(d istore.Decision) {
+	act := l.acting()
+	switch d.Act {
+	case istore.ActAutoQueue, istore.ActAutoUnqueue, istore.ActAutoTakeIn, istore.ActBookmark,
+		istore.ActResearch, istore.ActRedraft, istore.ActPolish:
+		act = ""
+	}
+	ev := withAct(l.lineAt(zerolog.InfoLevel, "decisions", time.Now()), act).Int64("seq", d.Seq).Str("did", d.Act)
+	if d.Brief != "" {
+		ev = ev.Str("brief", d.Brief)
+	}
+	if d.Story != "" {
+		ev = ev.Str("story", d.Story)
+	}
+	if d.Source != 0 {
+		ev = ev.Int64("source", d.Source)
+	}
+	if d.Undoes != 0 {
+		ev = ev.Int64("undoes", d.Undoes)
+	}
+	ev.Msg("kept in the decision log")
 }
 
 // takeStandardLog writes what is said through the standard library's log,
