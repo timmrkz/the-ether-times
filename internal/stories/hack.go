@@ -72,11 +72,17 @@ func Hack(s store.Story, items map[string]store.Item) bool {
 // hacks further down is often of another thing. Every hack the judge
 // proposed in Tim's briefs of 14 to 21 December 2026 is one.
 func headlineHack(s store.Story, items map[string]store.Item) bool {
+	return speaksOfHack(s, items) && Hack(s, items)
+}
+
+// speaksOfHack is the first half of headlineHack, a look at the headline
+// alone, so the words of a story that is no hack are never read for it.
+func speaksOfHack(s store.Story, items map[string]store.Item) bool {
 	if len(s.Items) == 0 {
 		return false
 	}
 	it, ok := items[s.Items[0]]
-	return ok && (listed(it) || loss.MatchString(Headline(it))) && Hack(s, items)
+	return ok && (listed(it) || loss.MatchString(Headline(it)))
 }
 
 // listed says it is a hack DefiLlama lists, see internal/sources/events.

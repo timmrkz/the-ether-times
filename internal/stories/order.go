@@ -2,7 +2,12 @@ package stories
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"slices"
+	"strconv"
+	"sync"
 
 	"ethertimes/internal/store"
 )
@@ -35,6 +40,29 @@ func InBrief(s store.Story) bool {
 // How many sources told a story, how new it is and what kind of source
 // it came from told his picks no better than chance.
 func Better(items map[string]store.Item) func(a, b *store.Story) int {
+	return new(Hacks).Better(items)
+}
+
+// Hacks remembers which stories are hacks put forward, see forward, from
+// one Better to the next. Today is drawn at every act, and reading the
+// words of two hacks for a chain again each time was about a third of
+// drawing Tim's brief of 22 December 2026. The answer is kept with the print of
+// what it was read from, so a story that gained an item or a fact is
+// read again. The zero Hacks is ready, and one is safe to share. It
+// keeps a few bytes for each story whose headline speaks of a hack.
+type Hacks struct {
+	mu   sync.Mutex
+	seen map[string]hackSeen
+}
+
+// hackSeen is whether a story is put forward, by the print of its words.
+type hackSeen struct {
+	print   [32]byte
+	forward bool
+}
+
+// Better is the order Better gives, asking h.
+func (h *Hacks) Better(items map[string]store.Item) func(a, b *store.Story) int {
 	hacks := map[string]bool{}
 	hack := func(s *store.Story) int {
 		if !Proposed(*s) {
@@ -42,13 +70,10 @@ func Better(items map[string]store.Item) func(a, b *store.Story) int {
 		}
 		is, known := hacks[s.ID]
 		if !known {
-			is = forward(*s, items)
+			is = h.forward(*s, items)
 			hacks[s.ID] = is
 		}
-		if is {
-			return 1
-		}
-		return 0
+		return boolInt(is)
 	}
 	return func(a, b *store.Story) int {
 		if first := cmp.Compare(hack(b), hack(a)); first != 0 {
@@ -56,6 +81,57 @@ func Better(items map[string]store.Item) func(a, b *store.Story) int {
 		}
 		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
 	}
+}
+
+// forward is the function forward, reading the words of s only when they
+// are not those it read before.
+func (h *Hacks) forward(s store.Story, items map[string]store.Item) bool {
+	if !Proposed(s) || !speaksOfHack(s, items) {
+		return false
+	}
+	sum := hackPrint(s, items)
+	h.mu.Lock()
+	seen, ok := h.seen[s.ID]
+	h.mu.Unlock()
+	if ok && seen.print == sum {
+		return seen.forward
+	}
+	is := forward(s, items)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.seen == nil {
+		h.seen = map[string]hackSeen{}
+	}
+	h.seen[s.ID] = hackSeen{sum, is}
+	return is
+}
+
+// hackPrint is the print of all that headlineHack and namesChain read of
+// s: its items, in their order, and what research found. Each text goes
+// in after its length, so no two stories run together to one print.
+func hackPrint(s store.Story, items map[string]store.Item) (sum [32]byte) {
+	w := sha256.New()
+	put := func(texts ...string) {
+		for _, t := range texts {
+			fmt.Fprintf(w, "%d:", len(t))
+			_, _ = io.WriteString(w, t)
+		}
+	}
+	for _, id := range s.Items {
+		it := items[id]
+		put(string(it.Kind), it.Title, it.Text, strconv.FormatBool(it.Code))
+	}
+	if res := s.Found(); res != nil {
+		put(ResearchFile(res))
+		for _, f := range res.Facts {
+			put(strconv.Itoa(f.ID), f.Words())
+		}
+		for _, q := range res.Questions {
+			put(q.Text, q.State, fmt.Sprint(q.Answer))
+		}
+	}
+	w.Sum(sum[:0])
+	return sum
 }
 
 // forward says s is a hack the app puts before any other news: one the
