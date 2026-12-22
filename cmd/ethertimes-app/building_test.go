@@ -470,6 +470,44 @@ func TestPickingAnotherChannelLeavesTheBuildMadeHereAtOnce(t *testing.T) {
 	}
 }
 
+// GitHub's build that is ready stays ready when a newer commit is pushed,
+// and the next build GitHub has takes its place, whatever was pushed
+// since. On 22 December 2026 main's build was ready on a build Tim had
+// made here, another pull request was merged two minutes later, and the
+// ready build was thrown away: quitting installed nothing.
+//
+// On the real disk: an update is a program that is downloaded, unpacked and run.
+func TestAPushLeavesTheBuildThatIsReady(t *testing.T) {
+	const first, second = "0.4.0-main.abc1234", "0.4.0-main.abc1235"
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", first, "one"})
+	f := &fakeBuilder{newest: "abc1234" + pushed[7:]}
+	u, _ := testUpdating(t, cs, false, "main", "")
+	u.after = never
+	u.builder, u.github = f, &fakeGitHub{pulls: cs}
+	u.state.Commit, u.state.Here = running, true
+	cleanStaged(t, u)
+	u.check()
+	if s := u.State(); s.Phase != "ready" || s.Next != first {
+		t.Fatalf("the newest commit's build was not taken: %+v", s)
+	}
+	staged := u.staged()
+
+	f.mu.Lock()
+	f.newest = pushed
+	f.mu.Unlock()
+	u.check()
+	if s := u.State(); s.Phase != "ready" || s.Next != first || staged == "" || u.staged() != staged {
+		t.Errorf("after a push: %+v, staged %q, was %q", s, u.staged(), staged)
+	}
+
+	cs.publish(t, [3]string{"main", second, "two"})
+	u.check()
+	if s := u.State(); s.Phase != "ready" || s.Next != second || u.staged() == staged {
+		t.Errorf("after the next build, with a newer commit pushed: %+v, staged %q", s, u.staged())
+	}
+}
+
 // In the mode from GitHub, GitHub's build of the very commit a build made
 // here was made of takes its place: the same code, signed with the
 // Developer ID, so macOS keeps the app's permissions. Tim switched back

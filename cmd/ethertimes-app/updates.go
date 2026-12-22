@@ -1399,7 +1399,11 @@ func (c *updating) checkOnce() {
 		})
 		return
 	}
-	if rel != nil && !c.newerThanHere(ctx, rel) {
+	// Asked only until a build of the channel is ready: that one was newer
+	// than the build made here, and an entry never goes back to an older
+	// one, see updates.Order. Asked again after a push, the answer was no,
+	// and the build that was ready was thrown away.
+	if rel != nil && was != "ready" && !c.newerThanHere(ctx, rel) {
 		rel = nil
 	}
 	c.mu.Lock()
