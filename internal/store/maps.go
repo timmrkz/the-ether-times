@@ -23,6 +23,9 @@ const MapsDir = "maps"
 type Map struct {
 	// Mapped is the briefs that had gone out when the site's index was
 	// last read, -1 before the first time.
+	//
+	// Kept, Series and Ranges stand last, since they are nearly all of
+	// the file and MapPlaces reads it only as far as the first of them.
 	Mapped int `json:"mapped"`
 	// Version is the version of the reader's kinds of place of the site
 	// the map was made with, 0 before a site first had one. A map of an
@@ -130,31 +133,67 @@ func (s *Store) Map(source int64) (Map, error) {
 }
 
 // MapPlaces is the map of the source as Map reads it, but for what it
-// keeps of the site's answers and prices, Kept and Series, which are
-// skipped rather than read: Sources shows only the places, and an
-// exchange's prices are most of its map.
+// keeps of the site's answers and prices, Kept, Series and Ranges.
+// Sources shows only the places, and asks for every site's at once, so
+// the file is read only up to those, which are most of it.
 func (s *Store) MapPlaces(source int64) (Map, error) {
 	s.maps.Lock()
 	defer s.maps.Unlock()
-	raw, err := afero.ReadFile(s.files, s.mapPath(source))
+	f, err := s.files.Open(s.mapPath(source))
 	if errors.Is(err, fs.ErrNotExist) {
 		return Map{Mapped: -1}, nil
 	}
 	if err != nil {
 		return Map{}, err
 	}
-	var m struct {
-		Mapped   int      `json:"mapped"`
-		Version  int      `json:"version,omitempty"`
-		Places   []Place  `json:"places"`
-		Unread   []string `json:"unread,omitempty"`
-		Unmapped string   `json:"unmapped,omitempty"`
-	}
-	if err := json.Unmarshal(raw, &m); err != nil {
+	defer func() { _ = f.Close() }()
+	m, err := decodePlaces(json.NewDecoder(f))
+	if err != nil {
 		return Map{Mapped: -1}, nil
 	}
-	return Map{Mapped: m.Mapped, Version: m.Version, Places: m.Places, Unread: m.Unread, Unmapped: m.Unmapped}, nil
+	return m, nil
 }
+
+// decodePlaces is the map dec reads, up to what it keeps, see MapPlaces.
+func decodePlaces(dec *json.Decoder) (Map, error) {
+	var m Map
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return Map{}, errors.Join(errNoMap, err)
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return Map{}, err
+		}
+		var into any
+		switch key {
+		case "mapped":
+			into = &m.Mapped
+		case "version":
+			into = &m.Version
+		case "places":
+			into = &m.Places
+		case "unread":
+			into = &m.Unread
+		case "unmapped":
+			into = &m.Unmapped
+		case "kept", "series", "ranges":
+			return m, nil
+		default:
+			// What another build wrote that this one does not know.
+			into = new(json.RawMessage)
+		}
+		if err := dec.Decode(into); err != nil {
+			return Map{}, err
+		}
+	}
+	// A file that ends before the map does is no map.
+	_, err := dec.Token()
+	return m, err
+}
+
+// errNoMap says a file holds something else than a map.
+var errNoMap = errors.New("no map")
 
 // WriteMap writes the map of the source whole.
 func (s *Store) WriteMap(source int64, m Map) error {
