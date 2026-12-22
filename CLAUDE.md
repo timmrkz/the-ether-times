@@ -790,6 +790,9 @@ messages, pull request text, code comments and chat replies.
   end. Rejected holds under the stories moved there the rest in the
   order of the judge's score, the best on top and the worst at the
   foot, and takes no drag.
+  Under the fresh news stand the stories that tell again what a brief of
+  the five days before ran or the user rejected there, with no mark, and
+  the app never takes one in or queues it by itself.
   Under the news wait the stories of changes to code alone, the merged
   pull requests and issues of a repository read whole, grouped only
   with each other and judged only once taken up, as the user chose on

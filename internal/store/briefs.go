@@ -371,10 +371,16 @@ type Story struct {
 	// empty for the one brief.Main picks: the original before posts
 	// about it.
 	Main string `json:"main,omitempty"`
-	// A story is never marked news a recent brief ran: Tim had those
-	// marks taken out on 14 December 2026, since the guesses were wrong
-	// every time he looked. Briefs written before keep covered, update,
-	// covers and covered_by in their file, and nothing reads them.
+	// Again is the story of a recent brief whose news this one tells
+	// again, one that brief ran or Tim rejected in it, nil for news of
+	// its own. Grouping writes it, by its ties, see stories.markAgain:
+	// the app takes no such story in by itself and it stands under the
+	// other news in Rejected. Nothing shows it: the judge's marks of
+	// news a recent brief ran were wrong every time Tim looked, and he
+	// had them taken out on 14 December 2026. Briefs written before keep
+	// covered, update, covers and covered_by in their file, and nothing
+	// reads them.
+	Again *Again `json:"again,omitempty"`
 	// Elsewhere is a story the judge found is not news of Ethereum or
 	// its layer 2s, like one of a protocol on Solana: the judge does not
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
@@ -404,6 +410,13 @@ type Story struct {
 	// Resume says a Relaunch ended the story's research, running or
 	// waiting its turn, nil when none did, see Resume.
 	Resume *Resume `json:"resume,omitempty"`
+}
+
+// Again names the story of an earlier brief, by the IDs of both, whose
+// news a story tells again.
+type Again struct {
+	Brief string `json:"brief"`
+	Story string `json:"story"`
 }
 
 // Wait is what the app found of whether a story could wait a day.
@@ -910,17 +923,27 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		carryQueued(last, &b)
 		b.markQueued()
 	}
-	// The briefs before are never grouped again, so their points go,
-	// before anything is written, see PointsFile. Every brief's, not only
-	// the last one's: an older build may have started a brief without
-	// taking the points of the one before it away.
+	// The briefs before are never grouped again, so none keeps its
+	// points, see PointsFile: the last one's move to the brief that
+	// starts, whose queued stories and whose news of the days before,
+	// see stories.markAgain, are texts the model said already. Every
+	// brief's before it go, not only the last one's: an older build may
+	// have started a brief without taking them away.
 	for _, old := range ids {
+		if last != nil && old == last.ID {
+			continue
+		}
 		if err := s.removePoints(old); err != nil {
 			return Brief{}, err
 		}
 	}
 	if err := s.writeBrief(b); err != nil {
 		return Brief{}, err
+	}
+	if last != nil && last.ID != "" {
+		if err := s.movePoints(last.ID, b.ID); err != nil {
+			return Brief{}, err
+		}
 	}
 	return b, nil
 }

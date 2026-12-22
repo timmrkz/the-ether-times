@@ -257,6 +257,10 @@ type proposed struct {
 	// Aside says grouping set the story aside as not about crypto, so
 	// an act that takes it up can be counted against that check.
 	Aside bool `json:"aside,omitempty"`
+	// Again says grouping found the story tells the news of a recent
+	// brief again, so an act that takes it in can be counted against
+	// that check.
+	Again bool `json:"again,omitempty"`
 	// Code says the story is of changes to code alone, which the judge
 	// does not read until Tim takes it up, see stories.Code, so an act
 	// that takes it up is counted against keeping code apart.
@@ -268,7 +272,7 @@ type proposed struct {
 
 // proposalOf is what the app proposed of s, a story of b.
 func proposalOf(b *store.Brief, s *store.Story) proposed {
-	return proposed{Score: s.Score, Elsewhere: s.Elsewhere, Aside: s.Aside, Code: stories.CodeIn(b, *s)}
+	return proposed{Score: s.Score, Elsewhere: s.Elsewhere, Aside: s.Aside, Again: s.Again != nil, Code: stories.CodeIn(b, *s)}
 }
 
 func ptr[T any](v T) *T { return &v }

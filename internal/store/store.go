@@ -12,7 +12,7 @@
 //     every save of one file slow, so each brief has a file of its own.
 //   - briefs/<id>/points.bin holds what the embedding model said of the
 //     open brief's texts, see points.go. Only internal/stories writes
-//     it, and the next brief removes it.
+//     it, and the next brief takes it over.
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
 //     ends and removed by Forget with the words of the brief's items.

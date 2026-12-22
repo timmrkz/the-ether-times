@@ -117,6 +117,9 @@ type Result struct {
 	Elsewhere int      `json:"elsewhere"`
 	Aside     int      `json:"aside"`
 	Joins     []Joined `json:"joins,omitempty"`
+	// Again is the stories in the brief that tell the news of a recent
+	// brief again, see markAgain, empty when this run grouped nothing.
+	Again []Retold `json:"again,omitempty"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -348,9 +351,13 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	if err != nil {
 		return err
 	}
+	before, err := earlierNews(e.Store, &seen)
+	if err != nil {
+		return err
+	}
 	var m meanings
 	if e.Embed != nil {
-		got, err := meaningsOf(ctx, e.Store, &seen, e.Embed, e.Embedder)
+		got, err := meaningsOf(ctx, e.Store, &seen, before, e.Embed, e.Embedder)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -364,10 +371,12 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	}
 	aside := setAside(&seen, m)
 	g := plannedApart(&seen, named, m.event, aside)
+	by := retold(&seen, before, m.event)
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
+			by = retold(b, before, m.event)
 		}
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
@@ -379,6 +388,8 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		// item set aside with the link of an item about crypto would take
 		// the ID of that item's story, and the item with it.
 		r.Aside = putAside(b, aside)
+		// Last, once the stories are whole.
+		r.Again = markAgain(b, before, by, named)
 		return nil
 	})
 }

@@ -227,7 +227,8 @@ func (r *Review) Today(brief string) (Today, error) {
 // Rejected: the stories Tim moved there, the last first, then the rest
 // by score, from the best to the worst, as Tim asked on 14 December
 // 2026, stories.Better, so the stories the judge proposes head
-// it, then the stories of changes to code alone, which are not judged,
+// it, then those that tell the news of a recent brief again, by score
+// too, see store.Story.Again, then the stories of changes to code alone, which are not judged,
 // the largest first, as Tim chose on 17 December 2026, then a story not
 // about Ethereum, and last a story grouping set aside as not about
 // crypto at all, as he asked on 16 December 2026. It takes no drag.
@@ -260,7 +261,7 @@ func listed(b *store.Brief, g string) []store.Story {
 			return len(moved) + 1
 		}
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), stories.Better(&a, &b))
+			return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil)), stories.Better(&a, &b))
 		})
 		return out
 	}
