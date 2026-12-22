@@ -130,3 +130,60 @@ Design 4.
 - The base fee's hours have one source, ultrasound.money. Where it does
   not answer there is no page, and research goes on without it, as it
   does for a spike older than the 30 days of hours.
+
+## Later: what took the gas of a spike's blocks
+
+- Most contracts that burned the most in a spike have no name anywhere.
+  Of the 7 behind the spike of 4 December 2026, ultrasound.money names
+  none, Sourcify has the code of 2, and only one of those says whose it
+  is, CoW DAO. On 22 December 2026 five designs were measured on that
+  spike, each from a principle of its own, in [a doc for the
+  user](https://claude.ai/artifact/B8L9xh1YWjgLWRDEyDCQMZ):
+  1. **Names only**, use what is published: ultrasound.money's name,
+     else the name of the verified code on Sourcify. It explained 1 of
+     the 7.
+  2. **What it did**, describe the behaviour where there is no name:
+     the transactions of the spike's top blocks, the methods they
+     call, the tokens they name, with design 1's names inside.
+  3. **Who deployed it**, follow the account that made the contract.
+     Bots are made from fresh accounts, so it often ends at another
+     unnamed one.
+  4. **Label lists**, borrow the tags of explorers. Etherscan's are not
+     in its free API, Blockscout's need a key, and the open lists were
+     out of reach of the cloud.
+  5. **Research looks it up**, the addresses as questions for the web
+     search. A search for 5 top burners on 21 December found nothing,
+     and Exa costs money.
+- They converge on design 2, the only one that says something true of
+  every contract, with 1 inside it. 3 and 4 can be later sources of
+  names inside it. The user chose it on 22 December 2026.
+- `traceText` in `trace.go` reads the 3 blocks of the spike's day that
+  burned the most, whole, from a public node of Ethereum,
+  ethereum-rpc.publicnode.com, and from Routescan's keyless API when
+  the node does not answer. It adds up the transactions by contract,
+  and tells the 4 that their transactions allowed the most gas: in how
+  many of the blocks, from how many accounts, which methods they call,
+  and which tokens the calls name, as DefiLlama knows them. A contract
+  is named by ultrasound.money, as a token by DefiLlama, or by its
+  verified code on Sourcify, with the title and author the code gives,
+  and a method by Sourcify's list of method names.
+- Different from the doc: a public node answers a block from the
+  cloud, where Routescan answered "too many requests", so the node
+  comes first and Routescan second. Neither gives the logs of a block
+  that old, the tokens a transaction moved, so the tokens are the ones
+  the calls name. And a block says the most gas a transaction may use,
+  not what each used, so the page says allowed, never used. No key is
+  read yet: Blockscout and Etherscan with a key of the user's are a
+  later step, for the logs.
+- A method's four bytes are easily made to match a name, so a name
+  that takes nothing, for a method called with more, is not said:
+  Sourcify's list gave IBribe2MuchZ7650399733() for 0xca8bd1f9 on 4
+  December.
+- On 4 December it says that the contract 0xd1c6…c7eb, whose code
+  Sourcify does not have, took the most gas in all 3 blocks, 8
+  transactions from 5 accounts, with one method no list names, calls
+  naming USDC, cbBTC, USDT, WBTC, USDe and LBTC. Research reads on from
+  there. It names no project it cannot show.
+- It costs about 1.6 MB of blocks, 3 calls at once, then up to 6 calls
+  for names at once, 1.1 s from the cloud, one run, only for research
+  of a base fee story with a spike, 11 stories in two years.

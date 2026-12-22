@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -293,6 +294,13 @@ func serve(t testing.TB) *apis {
 	a := &apis{}
 	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		address := "https://" + r.Header.Get("X-Asked-Host") + r.URL.RequestURI()
+		if r.Method == http.MethodPost {
+			// What a POST asks is in its body, so the body is part of
+			// the address it is known by: the address, a space and the
+			// body.
+			body, _ := io.ReadAll(r.Body)
+			address += " " + string(body)
+		}
 		a.mu.Lock()
 		a.asked = append(a.asked, address)
 		status := a.broken[address]
