@@ -80,8 +80,16 @@ brought. With a dozen finds a month the shares would be noise.
 All but the first work the score out from what is kept already: the source
 names the search that found it, `store.Source.Search`, and the brief names
 the source of each of its stories. 2, 3 and 5 agree that a story they took
-in is the only signal that counts, neither a find nor a source added. 3
-gives the new searches the issue asks for without a second place that
+in is the only signal that counts, neither a find nor a source added.
+
+To score a search by the sources the user added or removed was weighed
+too. An added source looked promising on the day, and its 20 briefs of
+probation are there to find out whether it was. Counted as a win, it would
+have a search asked again before anybody knows. So it only keeps the search
+until the trial is over. A source they removed gives no story, so it needs
+no count of its own.
+
+3 gives the new searches the user asked for without a second place that
 learns.
 
 ## The decision
