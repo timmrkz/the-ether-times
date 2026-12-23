@@ -295,6 +295,77 @@ func TestAReaderIsAskedFromTheWindow(t *testing.T) {
 	}
 }
 
+// What a source published while a Collect could not read it comes with
+// the next that can, in the brief after too, though another source ended
+// that Collect's brief. It was lost for good, issue 492: every source was
+// asked from where the brief before ended. The source is asked from its
+// own last whole read, whatever kept it from being read, back as far as
+// news stays news. Nothing is wanted from the time it was paused.
+func TestWhatASourcePublishedWhileItWasNotReadComesLater(t *testing.T) {
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		name string
+		// missed keeps the source from being read in the Collects missed.
+		missed func(st *store.Store, id int64, k keyring)
+		err    error
+		// days is how many days it is missed on.
+		days int
+		// want is when the source is asked from once it can be read.
+		want time.Time
+	}{
+		{"it failed", nil, sources.ErrMissing, 1, start},
+		{"its key was gone", func(_ *store.Store, _ int64, k keyring) {
+			delete(k, keys.Exa)
+		}, nil, 1, start},
+		{"it failed for a week", nil, sources.ErrMissing, 7, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)},
+		{"it was paused", func(st *store.Store, id int64, _ keyring) {
+			_ = st.Update(func(d *store.Data) error { d.Source(id).State = store.Paused; return nil })
+		}, nil, 1, start.Add(day)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, clk := open(t)
+			id := add(t, st, store.KindExa, "search")[0]
+			add(t, st, store.KindFeed, "feed")
+			k := keyring{keys.Exa: "key"}
+			var fail error
+			var since time.Time
+			col := &Collector{Store: st, Keys: k, Kinds: map[store.SourceKind]Kind{
+				store.KindExa: {Key: keys.Exa, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+					since = req.Since
+					return sources.Result{Cursor: "v1"}, fail
+				})},
+				// It has news in every Collect, so each ends its brief's window.
+				store.KindFeed: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+					return sources.Result{Items: []store.Item{item(clk.now().String(), clk.now())}}, nil
+				})},
+			}}
+			collect := func() {
+				t.Helper()
+				if _, err := col.Collect(context.Background(), nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			collect()
+			if c.missed != nil {
+				c.missed(st, id, k)
+			}
+			fail = c.err
+			for range c.days {
+				clk.move(day)
+				collect()
+			}
+			fail, k[keys.Exa] = nil, "key"
+			_ = st.Update(func(d *store.Data) error { d.Source(id).State = store.Active; return nil })
+			clk.move(day)
+			since = time.Time{}
+			collect()
+			if !since.Equal(c.want) {
+				t.Errorf("asked from %v, want %v", since, c.want)
+			}
+		})
+	}
+}
+
 // A source that fails says so in its health, and the others are kept.
 // Three failures in a row make it failing.
 func TestAFailingSourceFailsAlone(t *testing.T) {

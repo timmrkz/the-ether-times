@@ -410,10 +410,38 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			Failed: w.result.Failed, Stopped: w.result.Stopped, Queue: true}
 		w.err = c.Store.Update(func(d *store.Data) error {
 			d.Collected = end
+			// What a source publishes while no collection asks it, paused
+			// or removed, is not wanted later either.
+			for _, s := range d.Sources {
+				if !s.Due() {
+					s.ReadTo = time.Time{}
+				}
+			}
 			return nil
 		})
 	}
 	return w.result, w.err
+}
+
+// askedFrom is the moment a read of src at now asks from: the start of
+// the brief's window, window, or the source's own last whole read where
+// that is earlier. One that failed, or was not reached, in the last
+// Collect of the brief before is asked for what it published since it
+// was last read, issue 492, as far back as news stays news, see
+// store.FreshDays. One added an hour ago brings the window's news too:
+// the brief covers its window.
+func askedFrom(src store.Source, window, now time.Time) time.Time {
+	from := src.ReadTo
+	if from.IsZero() {
+		return window
+	}
+	if fresh := store.FreshFrom(now); from.Before(fresh) {
+		from = fresh
+	}
+	if from.After(window) {
+		return window
+	}
+	return from
 }
 
 // Waits are how long a collection waits before it asks the sources that
@@ -431,6 +459,7 @@ const MostRetried = 10
 
 // pass is what every read of one collection shares.
 type pass struct {
+	// from is the start of the brief's window, see askedFrom.
 	from    time.Time
 	budgets *Budgets
 	briefs  int
@@ -465,18 +494,18 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				}
 				// A kind that keeps its few strongest items, Most, has its
 				// cut-off in them, and the newest are not its strongest.
-				most := 0
+				most, from := 0, askedFrom(src, p.from, c.Store.Now())
 				if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
-					most = cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), kind.Fewest, p.w.total)
+					most = cutoff(src, p.usual[src.Kind], from, c.Store.Now(), kind.Fewest, p.w.total)
 				}
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
 				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+				r := c.read(ctx, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
-				r.cut, r.kept = trim(&r.res, most, cutBelow(src, p.from), p.w.isSeen)
+				r.cut, r.kept = trim(&r.res, most, cutBelow(src, from), p.w.isSeen)
 				if c.again(ctx, p, src, r, try) {
 					p.mu.Lock()
 					later = append(later, src)
@@ -703,17 +732,13 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		r.at = c.Store.Now()
 		r.took, r.filled = r.at.Sub(start), held.room.Filled()
 	}()
-	// Every source is asked from the start of the brief's window, one
-	// added an hour ago too: the brief covers its window, and an account
-	// added today brings today's news to it.
-	req := sources.Request{Source: src, Since: from, Most: held.most, Room: held.room}
+	req := sources.Request{Source: src, Since: from, Fresh: store.FreshFrom(start), Most: held.most, Room: held.room}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {
 			return read{err: err}
 		}
 		req.Map, req.Briefs, req.Ran, req.Bars, req.Seen, req.Calls = &m, briefs, ran, bars, seen, held.calls
-		req.Fresh = store.FreshFrom(start)
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
@@ -785,6 +810,9 @@ type writer struct {
 	// shares is Ethereum's shares a dashboard gave, see store.Share.
 	shares  []store.Share
 	cursors map[int64]string
+	// whole is the sources read whole since the last flush, whose ReadTo
+	// moves with their cursors.
+	whole map[int64]bool
 }
 
 // movedTo is the page a source now gives for one of its findings.
@@ -845,7 +873,7 @@ func (w *writer) flush() {
 			// went out. What was read is not kept, cursors and maps
 			// neither, so the next collection reads it again into the
 			// next brief.
-			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.cursors = nil, nil, nil, nil, nil, nil, nil
+			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.cursors, w.whole = nil, nil, nil, nil, nil, nil, nil, nil
 			return
 		}
 		if err != nil {
@@ -861,18 +889,22 @@ func (w *writer) flush() {
 		if err := w.c.Store.WriteMap(id, m); err != nil {
 			w.failed(err)
 			delete(w.cursors, id)
+			delete(w.whole, id)
 		}
 	}
 	w.maps = nil
 	if len(w.cursors) == 0 {
 		return
 	}
-	cursors := w.cursors
-	w.cursors = nil
+	cursors, whole := w.cursors, w.whole
+	w.cursors, w.whole = nil, nil
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
 			if cursor, ok := cursors[s.ID]; ok {
 				s.Cursor = cursor
+			}
+			if whole[s.ID] {
+				s.ReadTo = w.at
 			}
 		}
 		return nil
@@ -978,6 +1010,12 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 			w.cursors = map[int64]string{}
 		}
 		w.cursors[src.ID] = r.res.Cursor
+		if r.err == nil && r.skipped == "" {
+			if w.whole == nil {
+				w.whole = map[int64]bool{}
+			}
+			w.whole[src.ID] = true
+		}
 	}
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {

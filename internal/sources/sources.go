@@ -46,15 +46,16 @@ type Request struct {
 	// Key is the API key of the kind, empty for a kind that needs none.
 	// It never goes into an error or the log.
 	Key string
-	// Since is the oldest moment an item may be from: the start of the
-	// brief's window, or when the source was added if that is later. A
-	// feed read for the first time gives what it has, often months of
-	// it, and only the window's part is news.
+	// Since is the moment the read asks from: the start of the brief's
+	// window, or the source's own last whole read when that is earlier,
+	// see collect's askedFrom. A feed read for the first time gives what
+	// it has, often months of it, and only the window's part is news.
 	Since time.Time
-	// Fresh is, for a kind that walks a site, the first day whose news is
-	// still news, see store.FreshFrom: a site's days run behind, and one
-	// before it is too old for the brief, so it takes no place of a newer
-	// one. Zero for no such day.
+	// Fresh is the first day whose news is still news, see
+	// store.FreshFrom. The days of a site that is walked run behind, and
+	// one before it is too old for the brief, so it takes no place of a
+	// newer one. A post a feed lists later than it dates it is news from
+	// this day on. Zero for no such day.
 	Fresh time.Time
 	// Budget is the month's money of a paid API, nil for a kind that
 	// costs nothing.
