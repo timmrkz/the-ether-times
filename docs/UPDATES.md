@@ -434,11 +434,33 @@ reviewed yet, and `sign` runs only once it passed:
 
 A refused build says so on the commit that was built, as a failed
 Ready to update to with the first thing found, so the pull request shows
-why its build never reached the Updates page. A publish that fails for
-any other reason says so the same way. Such a build is tried again only
-when publish.yml is started by hand with retry, and its commit then says
-Being published again until the publish ends, well, badly or cancelled,
-so the Updates page says it is coming and not that it failed.
+why its build never reached the Updates page. It stays refused until the
+channel's next push, since a check that refused it once refuses it every
+time. When publish.yml is started by hand with retry, it is tried again.
+
+A publish that breaks for any other reason, mostly GitHub or Apple's
+time-stamp server not answering, says nothing about the build, so it is
+tried again without being asked:
+
+- **The request.** What reads from GitHub, or may reach it twice, is
+  asked again after 2, 10 and 30 seconds, see `steady` in
+  `cmd/ethertimes-release/github.go`.
+- **The run.** When a job of a run fails all the same, the run's last job
+  starts one more run, which looks at every channel again. It does so
+  only after a run that the end of a build started, so a failure that
+  stays starts no run after run.
+- **The next runs.** The commit says Not published, where a refused one
+  says Not signed, and that tells the two apart. Every run after it
+  tries the build again, three times in all, and then once an hour,
+  since a burst of builds uses up three tries in minutes.
+- **The hour.** A run every hour finds what an outage longer than all of
+  that left, like GitHub's request limit used up for an hour, though no
+  other build ends. So no error that passes leaves a build unpublished
+  for good.
+
+While a build is tried again its commit says Being published again, until
+the publish ends, well, badly or cancelled, so the Updates page says it is
+coming and not that it failed.
 
 The signer runs from main, so the lists are main's, and a branch that
 changes them changes nothing about how its own build is judged. Each
@@ -691,8 +713,10 @@ is not there has no build yet, and its name in the list says so, **PR
 #N, no build yet**. Followed, the page never calls it up to date: it
 says No build yet, or with the GitHub token that its first build is
 being built, or failed, and its first build comes in by itself. The
-publish workflow deletes an entry before it uploads the new one, since
-GitHub cannot replace a file in one step, so a look that finds no entry
+publish workflow uploads the new entry under a name of its own, deletes
+the old one and gives the new one its name, since GitHub cannot replace a
+file in one step. An upload that fails is tried twice more and leaves the
+old entry there. Between the last two steps there is none, so a look that finds no entry
 of a channel it read a build of the look before keeps that build, and so
 does one whose entry could not be read. A pull request no longer open is
 the exception: its entry is gone for good, so its build is not kept,
@@ -1203,8 +1227,8 @@ See `updates/build` and `cmd/ethertimes-app/building.go`, and
   `publish.yml`. A commit built already, or one that only changes docs
   against the build there is, gets no build, decided by `needsBuild` in
   `cmd/ethertimes-release`.
-- **The publishing**, `.github/workflows/publish.yml`: three jobs on
-  Linux, run from main whenever a build ends. Each run looks
+- **The publishing**, `.github/workflows/publish.yml`: four jobs on
+  Linux, run from main whenever a build ends, and every hour. Each run looks
   at every channel, publishes the newest finished build of each that is
   not up yet, every one in a job of its own at the same time, in a queue
   of its channel, and then tidies, so a run GitHub dropped or

@@ -507,15 +507,15 @@ fuzz: toolchain modules
 # which is why it is worth having on its own: it answers in well under a
 # minute while the Go work is still going.
 interface:
-	@if command -v $(NPM) >/dev/null 2>&1; then \
-		$(MAKE) -s --no-print-directory frontend/node_modules/.package-lock.json && \
-		out=$$(cd frontend && $(NPM) run --silent check 2>&1) || { echo "$$out"; exit 1; }; \
-		printf 'ok  \tinterface types\n'; \
-		out=$$(cd frontend && $(NPM) run --silent test $(if $(COVERAGE),-- --coverage.enabled --coverage.reportsDirectory='$(COVERDIR)/interface-unit') 2>&1) || { echo "$$out"; exit 1; }; \
-		printf 'ok  \tinterface rules\n'; \
-		out=$$(cd frontend && $(NPM) run --silent lint 2>&1) || { echo "$$out"; exit 1; }; \
-		printf 'ok  \tinterface waits on no clock\n'; \
-	fi
+	@command -v $(NPM) >/dev/null 2>&1 || { \
+		echo "missing  npm, $(if $(filter Darwin,$(UNAME)),brew install node,$(if $(EXE),winget install OpenJS.NodeJS,it comes with Node from https://nodejs.org))"; exit 1; }
+	@$(MAKE) -s --no-print-directory frontend/node_modules/.package-lock.json
+	@out=$$(cd frontend && $(NPM) run --silent check 2>&1) || { echo "$$out"; exit 1; }
+	@printf 'ok  \tinterface types\n'
+	@out=$$(cd frontend && $(NPM) run --silent test $(if $(COVERAGE),-- --coverage.enabled --coverage.reportsDirectory='$(COVERDIR)/interface-unit') 2>&1) || { echo "$$out"; exit 1; }
+	@printf 'ok  \tinterface rules\n'
+	@out=$$(cd frontend && $(NPM) run --silent lint 2>&1) || { echo "$$out"; exit 1; }
+	@printf 'ok  \tinterface waits on no clock\n'
 
 # Everything that reads the code without running it, over the whole tree,
 # the same here and in CI. gofmt and go vet. That ./... is our packages

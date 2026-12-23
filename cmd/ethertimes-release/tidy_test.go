@@ -43,6 +43,11 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 	// pr-7's build before, and its next build, uploaded beside this.
 	gh.put("app-pr-7-0.zip", []byte("zip"), old)
 	gh.put("app-pr-7-2.zip", []byte("zip"), now.Add(-10*time.Minute))
+	// What an upload that failed left, and one on its way beside this.
+	gh.put("next-channel-pr-9.json", []byte("{}"), old)
+	gh.put("next-channel-main.json", []byte("{}"), now.Add(-10*time.Minute))
+	empty := func(id int64, name string, at time.Time) asset { return asset{id: id, name: name, created: at} }
+	gh.left = []asset{empty(901, "app-main-2.zip", old), empty(902, "channel-pr-8.json", old), empty(903, "piece-x.zst", now.Add(-10*time.Minute))}
 	gh.put("channels.json", []byte("{}"), old)
 	gh.put("channels-a.json", []byte("{}"), old)
 
@@ -50,7 +55,7 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, gone := range []string{"channel-pr-9.json", "app-pr-9-1.zip", "app-pr-9-1.zip.zst", "app-pr-7-0.zip"} {
+	for _, gone := range []string{"channel-pr-9.json", "app-pr-9-1.zip", "app-pr-9-1.zip.zst", "app-pr-7-0.zip", "next-channel-pr-9.json"} {
 		if _, ok := gh.release[gone]; ok {
 			t.Errorf("%s, which no entry reaches, two hours old, is still there", gone)
 		}
@@ -58,11 +63,19 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 	for _, kept := range []string{
 		"channel-main.json", "app-main-1.zip", "app-main-1.zip.zst", "app-main-1.parts.json",
 		"channel-pr-7.json", "app-pr-7-1.zip", "app-pr-7-1.zip.zst", "app-pr-7-1.parts.json",
-		"app-pr-9-1.parts.json", "app-pr-7-2.zip", "channels.json", "channels-a.json",
+		"app-pr-9-1.parts.json", "app-pr-7-2.zip", "next-channel-main.json", "channels.json", "channels-a.json",
 	} {
 		if _, ok := gh.release[kept]; !ok {
 			t.Errorf("%s was taken away", kept)
 		}
+	}
+	for _, name := range []string{"app-main-2.zip", "channel-pr-8.json"} {
+		if !slices.Contains(gh.did, "remove "+name) {
+			t.Errorf("the empty %s, two hours old, was left: %q", name, gh.did)
+		}
+	}
+	if slices.Contains(gh.did, "remove piece-x.zst") {
+		t.Error("the empty piece-x.zst, which may still be on its way up, was taken away")
 	}
 	for _, did := range gh.did {
 		if strings.HasPrefix(did, "upload ") {
@@ -87,8 +100,8 @@ func TestTidyKeepsEveryEntryWhenThePullRequestsCannotBeRead(t *testing.T) {
 
 // An entry that cannot be downloaded leaves tidy not knowing what it
 // keeps, so tidy takes nothing away. The plan of a build leaves only
-// that one out: publish deletes an entry before it uploads the next, so
-// in a burst one is often missing for a moment, and the build is still
+// that one out: publish deletes an entry before the next takes its name,
+// so in a burst one can be missing for a moment, and the build is still
 // patched against every other.
 func TestAnEntryMissingForAMoment(t *testing.T) {
 	t.Parallel()

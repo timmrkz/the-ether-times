@@ -379,6 +379,8 @@ workflows. A run publishes every build it finds, and a build that ends
 while one works starts a run of its own, so no run needs to start
 another.
 
+A run that failed needs it after all, see Later below.
+
 What it costs: every run starts two machines more than before, the plan
 and the list, about 20 and 35 seconds each, on Linux, where the
 repository's runs cost nothing and wait for no Mac. A run whose plan
@@ -399,3 +401,45 @@ of its own that both call, so it waits until the fourth is measured.
 The plan's job is not where most of the time goes. In a publish of 16
 December, 180 s in all, packing took 73 s and the earlier copies of
 the libraries 42 s. The copies are now downloaded four at a time.
+
+## Later: a publish that broke is tried again
+
+On 23 December 2026 the record above turned out wrong in one point. A
+failed publish was left alone whatever failed it, because a refusal comes
+out the same every time. But of about 5000 runs of `publish.yml`, 66 had
+failed, most of them because GitHub did not answer, answered 503 or had
+no requests left. One such error was as final as a refusal,
+and the channel's build waited for its next push or for somebody to start
+a retry. An error on the way to GitHub in `publish-next` was even marked
+as a refusal.
+
+Now a commit's Ready to update to tells the two apart, by how it begins:
+Not signed for a refusal, Not published for a publish that broke. The
+first is left alone as before. The second is tried again by every run,
+three times, and then once an hour: in a burst every run tries it, and
+three tries are over in minutes. The statuses GitHub keeps of a commit
+are the count and the time, so nothing new is stored.
+
+Something has to start that run. Four ways were weighed:
+
+1. **Wait for the next build's end.** Nothing to add, but on a quiet
+   evening that is the next day.
+2. **Run the failed jobs again, from `again.yml`.** It runs from outside
+   the run it looks at, so it would start for each of the hundreds of
+   publish runs a day, only to find nothing failed.
+3. **A schedule.** A build waits up to an hour for it, but it comes
+   whatever happened. A run that finds nothing asks GitHub about 20
+   times, of 5000 an hour.
+4. **A last job in `publish.yml`, only when a job before it failed.** It
+   starts the workflow once more, on main.
+
+The third and the fourth were taken together. The fourth is fast and ends
+after one more run, within minutes, and GitHub was out for longer than
+that on 18, 19 and 20 December. The third, every hour, finds what is left
+then. It is the one workflow on a schedule that does not tell of itself in
+an issue when it fails, since the next hour's run does what it left.
+
+The fourth brings back `publish-again` and the right to
+start workflows, for that one job alone, which holds no key and cannot
+write the release. A run it started does not start another, so a failure
+that stays ends after two runs.

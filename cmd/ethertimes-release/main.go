@@ -18,8 +18,8 @@
 //	    of, and whether it needs one
 //	ethertimes-release publish-waiting [-retry]
 //	    for publish.yml: which channels' newest finished builds are not
-//	    up yet, each published in a job of its own. A build whose publish
-//	    failed before only with -retry, see next.go
+//	    up yet, each published in a job of its own. A build that was
+//	    refused before only with -retry, see next.go
 //	ethertimes-release publish-next -channel C [-retry]
 //	    for publish.yml: whether channel C's newest finished build is not
 //	    up yet and is published now, only a commit its channel's history
@@ -52,16 +52,20 @@
 //	    and mark a pull request's commit Ready to update to
 //	ethertimes-release not-published -commit X -run URL [-refusal F]
 //	    mark a commit whose build was not published, and why
+//	ethertimes-release publish-again
+//	    for publish.yml: start it once more after a run of it that failed,
+//	    see next.go
 //	ethertimes-release tidy
 //	    take away the entries of pull requests that ended, and what no
 //	    entry reaches any more
-//	ethertimes-release failed -workflow W -run URL -commit X -attempt N -event E
+//	ethertimes-release failed -workflow W -run URL -commit X -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
 //	ethertimes-release again -workflow W -run URL -commit X -attempt N [-build-of B]
 //	    for again.yml: run once more the jobs of a scheduled run on main
 //	    that no runner took, or a build of branch B whose machine went
-//	    silent, after its first try, see failed.go
+//	    silent, after its first try, and tell of the first kind after its
+//	    second, see failed.go
 //	ethertimes-release walks
 //	    for ci.yml: whether a pull request's merge commit changes what
 //	    the walks build, the app's programs and the app's own tests, see
@@ -170,6 +174,8 @@ func main() {
 		err = sign(args)
 	case "publish":
 		err = publishCommand(args, github())
+	case "publish-again":
+		err = publishAgain(github(), os.Stdout)
 	case "not-published":
 		err = notPublishedCommand(args, github())
 	case "tidy":

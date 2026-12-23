@@ -3,10 +3,10 @@
 # in December 2026, called the job cancelled and the run failed, and
 # nothing tested the Mac those nights. When such a run ends, this asks
 # GitHub to run its failed jobs again, once, the way Re-run failed jobs
-# does on the run's page. The job tell of the run runs with them, so a
-# second try that finds no runner either is told in the workflow's issue,
-# see tell.yml. When GitHub does not run them again, this tells of the
-# run itself, since nothing else would. What is run again is decided in
+# does on the run's page. A second try that finds no runner either it
+# tells of itself, in the workflow's issue, since GitHub skips the job
+# tell of such a run. It does so too when GitHub does not run the jobs
+# again. What is run again is decided in
 # Go, ethertimes-release again, see cmd/ethertimes-release/failed.go.
 #
 # It does the same for a build to update to whose Mac went silent. GitHub's
@@ -33,7 +33,7 @@ permissions:
   contents: read
   # To run the failed jobs of the run again.
   actions: write
-  # To tell of the run when GitHub does not run it again.
+  # To tell of a run no runner took twice, or GitHub does not run again.
   issues: write
   # To check the release tool's signature.
   attestations: read

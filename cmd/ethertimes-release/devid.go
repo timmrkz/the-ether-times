@@ -133,7 +133,13 @@ func hardenWith(sign signer, roots *x509.CertPool, args []string) (err error) {
 	entitlements := fs.String("entitlements", "build/entitlements.plist", "what the app is signed as entitled to")
 	kept := fs.String("kept", "", "the folder signed-before wrote earlier copies of the libraries to")
 	_ = fs.Parse(args)
-	defer func() { err = refused(*refusal, err, os.Stderr) }()
+	defer func() {
+		// Apple's time-stamp server not answering says nothing about the
+		// build, so it is no refusal, and the build is tried again.
+		if err == nil || !timestampMissed(err) {
+			err = refused(*refusal, err, os.Stderr)
+		}
+	}()
 	// The secrets are read once and leave the environment at once, so no
 	// program harden starts inherits them.
 	cert := os.Getenv("ETHERTIMES_DEVELOPER_ID")

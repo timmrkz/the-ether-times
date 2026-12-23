@@ -14,6 +14,8 @@ import (
 	"testing/fstest"
 
 	"gopkg.in/yaml.v3"
+
+	"ethertimes/internal/appbuild"
 )
 
 // The files GitHub runs: every workflow and the setup the CI jobs share.
@@ -804,9 +806,10 @@ func TestNoJobInASharedQueueMarksACommit(t *testing.T) {
 // The commands of ethertimes-release that mark a commit.
 var marks = regexp.MustCompile(`ethertimes-release (publish|not-published)(\s|$)`)
 
-// publishJobs are publish.yml's three jobs: plan, which names the
+// publishJobs are publish.yml's four jobs: plan, which names the
 // channels to publish, publish, which publishes each in a job of its own,
-// and tidy, which takes away what no entry reaches any more.
+// tidy, which takes away what no entry reaches any more, and again, which
+// starts one more run after a failure.
 //
 // On the real disk: what is read is the repository's own workflow.
 func publishJobs(t *testing.T) map[string]publishJob {
@@ -821,13 +824,13 @@ func publishJobs(t *testing.T) map[string]publishJob {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"plan", "publish", "tidy"} {
+	for _, name := range []string{"plan", "publish", "tidy", "again"} {
 		if _, ok := wf.Jobs[name]; !ok {
 			t.Fatalf("publish.yml has no job called %s, see docs/decisions/2026-12-14-how-a-build-reaches-the-app.md", name)
 		}
 	}
-	if len(wf.Jobs) != 3 {
-		t.Errorf("publish.yml has %d jobs, want plan, publish and tidy", len(wf.Jobs))
+	if len(wf.Jobs) != 4 {
+		t.Errorf("publish.yml has %d jobs, want plan, publish, tidy and again", len(wf.Jobs))
 	}
 	return wf.Jobs
 }
@@ -893,8 +896,7 @@ func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
 
 // A publish that fails says so on the commit that was built, whatever
 // failed, so the pull request shows why, the app stops saying a build is
-// coming, and the next run tries it only once nothing else
-// waits. The step that says so comes after every step that publishes,
+// coming, and the next run knows whether to try it again. The step that says so comes after every step that publishes,
 // so it hears each of them.
 //
 // On the real disk: what is read is the repository's own workflows.
@@ -918,8 +920,85 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	}
 }
 
-// Every end of a build runs publish.yml, of a build run again too, and a
-// run started by hand. Its start does not: on 18 December 2026 the runs
+// A run of publish.yml in which a job failed starts one more by itself, so
+// what it did not publish does not wait for the next build to end, or for
+// the next hour. Only a
+// run a build's end started does, or a failure that stays would start run
+// after run for good.
+//
+// On the real disk: what is read is the repository's own workflows.
+func TestAFailedPublishIsFollowedByOneMoreRun(t *testing.T) {
+	t.Parallel()
+	again := publishJobs(t)["again"]
+	// A plan its time limit ended is cancelled to GitHub, not failed.
+	if want := "!cancelled() && github.event_name == 'workflow_run' && (failure() || needs.plan.result == 'cancelled')"; strings.TrimSpace(again.If) != want {
+		t.Errorf("again runs on %q, want %q", again.If, want)
+	}
+	if got := fmt.Sprint(again.Needs); got != "[plan publish]" {
+		t.Errorf("again hears of %s, want both the job that names the channels and those that publish", got)
+	}
+	if stepRunning(again.Steps, "publish-again") < 0 || again.Permissions["actions"] != "write" {
+		t.Errorf("again starts no run: its steps are %v and its token may %v", again.Steps, again.Permissions)
+	}
+}
+
+// Every command a workflow or an action gives ethertimes-release is one
+// it has. Some run only after a failure, so a misspelt one would show on
+// the worst day.
+//
+// On the real disk: what is read is the repository's own workflows and code.
+func TestEveryCommandAWorkflowRunsExists(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", "cmd", "ethertimes-release", "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := map[string]bool{}
+	for _, c := range regexp.MustCompile(`(?m)^\tcase ("[a-z-]+"(?:, "[a-z-]+")*):$`).FindAllStringSubmatch(string(b), -1) {
+		for name := range strings.SplitSeq(c[1], ", ") {
+			has[strings.Trim(name, `"`)] = true
+		}
+	}
+	for step := range appbuild.Steps {
+		has[step] = true
+	}
+	ran := map[string]bool{}
+	for _, f := range actionFiles(t) {
+		var wf struct {
+			Jobs map[string]struct {
+				Steps []publishStep `yaml:"steps"`
+			} `yaml:"jobs"`
+			Runs struct {
+				Steps []publishStep `yaml:"steps"`
+			} `yaml:"runs"`
+		}
+		readYAML(t, f, &wf)
+		var script strings.Builder
+		for _, s := range wf.Runs.Steps {
+			script.WriteString(s.Run + "\n")
+		}
+		for _, j := range wf.Jobs {
+			for _, s := range j.Steps {
+				script.WriteString(s.Run + "\n")
+			}
+		}
+		for _, c := range regexp.MustCompile(`(?m)^[^#\n]*?ethertimes-release"? ([a-z][a-z-]*)(?:\s|$)`).FindAllStringSubmatch(script.String(), -1) {
+			ran[c[1]] = true
+			if !has[c[1]] {
+				t.Errorf("%s runs ethertimes-release %s, which it does not have", filepath.Base(f), c[1])
+			}
+		}
+	}
+	for _, want := range []string{"publish-again", "publish-next", "again", "tidy"} {
+		if !ran[want] {
+			t.Errorf("no workflow runs %s, so this test reads them wrong or it is not needed any more", want)
+		}
+	}
+}
+
+// Every end of a build runs publish.yml, of a build run again too, a run
+// every hour, for what a longer outage at GitHub left behind, and a run
+// started by hand. Its start does not: on 18 December 2026 the runs
 // at every start, each reading every channel, used up the workflows'
 // calls to GitHub's API, and the app asks GitHub itself whether a commit
 // is being built. A build of another repository's branch runs nothing.
@@ -937,10 +1016,16 @@ func TestEveryEndOfABuildStartsARun(t *testing.T) {
 				Types []string `yaml:"types"`
 			} `yaml:"workflow_run"`
 			Dispatch *struct{} `yaml:"workflow_dispatch"`
+			Schedule []struct {
+				Cron string `yaml:"cron"`
+			} `yaml:"schedule"`
 		} `yaml:"on"`
 	}
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
+	}
+	if s := wf.On.Schedule; len(s) != 1 || !regexp.MustCompile(`^\d+ \* \* \* \*$`).MatchString(s[0].Cron) {
+		t.Errorf("publish.yml starts on the schedule %v, want once an hour, so no build waits for a push", s)
 	}
 	if got := strings.Join(wf.On.WorkflowRun.Types, " "); got != "completed" {
 		t.Errorf("publish.yml starts on %s, want every end of a build and nothing more", got)
@@ -951,7 +1036,7 @@ func TestEveryEndOfABuildStartsARun(t *testing.T) {
 	cond := publishJobs(t)["plan"].If
 	// Whole, so the check of the repository holds for every event: a
 	// parenthesis lost would leave it on one of them.
-	want := "github.event_name == 'workflow_dispatch' || " +
+	want := "github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || " +
 		"github.event.workflow_run.head_repository.full_name == github.repository"
 	if got := strings.Join(strings.Fields(cond), " "); got != want {
 		t.Errorf("plan runs on %q, want %q", got, want)
@@ -1432,7 +1517,9 @@ func TestThePullRequestsMacTestsFollowItsMacCode(t *testing.T) {
 // tell.yml, the one place that has ethertimes-release open the
 // workflow's issue or add the run to it. A run by hand on a branch is its
 // session's to read, and a run that was stopped is no failure. See
-// failed.go in cmd/ethertimes-release.
+// failed.go in cmd/ethertimes-release. publish.yml alone is let off: its
+// run an hour later does all this one left, and a build it could not
+// publish says so on its commit.
 //
 // On the real disk: what is read is the repository's own workflows.
 func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
@@ -1509,11 +1596,11 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 		}
 		var wf workflow
 		readYAML(t, f, &wf)
-		if _, ok := wf.On["schedule"]; !ok {
+		name := filepath.Base(f)
+		if _, ok := wf.On["schedule"]; !ok || name == "publish.yml" {
 			continue
 		}
 		scheduled++
-		name := filepath.Base(f)
 		if !slices.Contains(againYML.On.Run.Workflows, wf.Name) {
 			t.Errorf("%s runs on a schedule and again.yml does not name %q, so a job no runner took is never run again", name, wf.Name)
 		}

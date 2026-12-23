@@ -4,7 +4,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +35,7 @@ func TestEveryRunPublishesEveryBuildStillWaiting(t *testing.T) {
 	}
 	// main's build is up, so the pull requests are left, by number.
 	gh.put("channel-main.json", []byte(`{"commit":"`+m[:12]+`"}`), now)
-	got, err := publishWaiting(gh, false, io.Discard)
+	got, err := publishWaiting(gh, false, now, io.Discard)
 	if err != nil || outputs(got)["channels"] != `["pr-7","pr-8"]` {
 		t.Errorf("named %v, %v, want pr-7 and pr-8", outputs(got), err)
 	}
@@ -46,7 +45,7 @@ func TestEveryRunPublishesEveryBuildStillWaiting(t *testing.T) {
 		t.Errorf("the builds were read knowing %v is up, want %v", gh.up, want)
 	}
 	// Each channel's job publishes its own build, and nothing else.
-	got, err = publishNext(gh, "pr-7", false, io.Discard)
+	got, err = publishNext(gh, "pr-7", false, now, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,30 +54,30 @@ func TestEveryRunPublishesEveryBuildStillWaiting(t *testing.T) {
 		"from": "17", "sha": p7, "made": "2026-12-16T13:40:00Z"}; !equalMaps(outputs(got), want) {
 		t.Errorf("planned %v, want %v", outputs(got), want)
 	}
-	if got, err := publishNext(gh, "pr-8", false, io.Discard); err != nil || outputs(got)["channel"] != "pr-8" {
+	if got, err := publishNext(gh, "pr-8", false, now, io.Discard); err != nil || outputs(got)["channel"] != "pr-8" {
 		t.Errorf("planned %v, %v, want pr-8", outputs(got), err)
 	}
 	// main's job, from a run that named it before its build went up,
 	// finds it up and publishes nothing.
-	if got, err := publishNext(gh, "main", false, io.Discard); err != nil || outputs(got)["run"] != "false" || got.notice == "" {
+	if got, err := publishNext(gh, "main", false, now, io.Discard); err != nil || outputs(got)["run"] != "false" || got.notice == "" {
 		t.Errorf("with main's build up, planned %v, %v, %q", outputs(got), err, got.notice)
 	}
 	// Once every one is up, no channel is named.
 	gh.put("channel-pr-7.json", []byte(`{"commit":"`+p7[:12]+`"}`), now)
 	gh.put("channel-pr-8.json", []byte(`{"commit":"`+p8[:12]+`"}`), now)
-	got, err = publishWaiting(gh, false, io.Discard)
+	got, err = publishWaiting(gh, false, now, io.Discard)
 	if err != nil || outputs(got)["channels"] != `[]` || got.notice == "" {
 		t.Errorf("with every build up, named %v, %v, %q", outputs(got), err, got.notice)
 	}
-	if _, err := publishNext(gh, "", false, io.Discard); err == nil {
+	if _, err := publishNext(gh, "", false, now, io.Discard); err == nil {
 		t.Error("publish-next with no channel said nothing failed")
 	}
 }
 
-// A build whose publish failed, and said so on its commit, is left alone:
-// a refusal fails the same way every time, and trying it on every run
-// would cost each a minute and a red mark. Started by hand with retry, a
-// run tries it again.
+// A build that was refused, and says so on its commit, is left alone: a
+// refusal comes out the same every time, and trying it on every run would
+// cost each a minute and a red mark. Started by hand with retry, a run
+// tries it again.
 //
 // On the real disk: the release tool reads the public key from its file in the repository.
 func TestARefusedBuildIsTriedAgainOnlyWhenAsked(t *testing.T) {
@@ -93,18 +92,106 @@ func TestARefusedBuildIsTriedAgainOnlyWhenAsked(t *testing.T) {
 		compares: map[string]string{m + "..." + m: "identical", p7 + "..." + p7: "identical"},
 		files:    map[string]string{"engine/doc.go@" + m: doc, "engine/doc.go@" + p7: doc},
 	}
-	if got, err := publishWaiting(gh, false, io.Discard); err != nil || outputs(got)["channels"] != `["pr-7"]` {
+	if got, err := publishWaiting(gh, false, now, io.Discard); err != nil || outputs(got)["channels"] != `["pr-7"]` {
 		t.Errorf("without retry, named %v, %v, want main's refused build left alone", outputs(got), err)
 	}
-	if got, err := publishNext(gh, "main", false, io.Discard); err != nil || outputs(got)["run"] != "false" {
+	if got, err := publishNext(gh, "main", false, now, io.Discard); err != nil || outputs(got)["run"] != "false" {
 		t.Errorf("without retry, main's job planned %v, %v, want nothing", outputs(got), err)
 	}
-	if got, err := publishWaiting(gh, true, io.Discard); err != nil || outputs(got)["channels"] != `["main","pr-7"]` {
+	if got, err := publishWaiting(gh, true, now, io.Discard); err != nil || outputs(got)["channels"] != `["main","pr-7"]` {
 		t.Errorf("with retry, named %v, %v, want main tried again", outputs(got), err)
 	}
-	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" {
+	if got, err := publishNext(gh, "main", true, now, io.Discard); err != nil || outputs(got)["channel"] != "main" {
 		t.Errorf("with retry, main's job planned %v, %v, want main", outputs(got), err)
 	}
+}
+
+// One brief failure at GitHub was final: a publish that broke was marked
+// like a refused build, and every run after it left the build alone until
+// somebody pushed or started a retry by hand. A build whose publish broke
+// is tried again by the next runs, without being asked. In a burst three
+// tries are over in minutes, so after the third it rests for an hour, and
+// is tried again after that however often it broke. A build that was
+// really refused is not.
+//
+// On the real disk: the release tool reads the public key from its file in the repository.
+func TestABuildWhosePublishBrokeIsTriedAgain(t *testing.T) {
+	release(t)
+	m := strings.Repeat("a", 40)
+	gh := &fakeGitHub{
+		main:     m,
+		done:     map[string]buildRun{"main": {id: "10", commit: m}},
+		zips:     map[string]int{"10": 1},
+		compares: map[string]string{m + "..." + m: "identical"},
+		files:    map[string]string{},
+	}
+	at := now
+	waits := func(want bool, when string) {
+		t.Helper()
+		got, err := publishWaiting(gh, false, at, io.Discard)
+		if (outputs(got)["channels"] == `["main"]`) != want || err != nil {
+			t.Fatalf("%s, named %v, %v, want main tried again: %v", when, outputs(got), err, want)
+		}
+	}
+	// GitHub cannot give the engine's version, which is no fault of the
+	// build: the job fails, so its run is followed by another.
+	if got, err := publishNext(gh, "main", false, now, io.Discard); err == nil || got.runs() {
+		t.Fatalf("a publish that could not read GitHub planned %v, %v, want it failed", outputs(got), err)
+	}
+	if gh.readies[m] != "failure" {
+		t.Errorf("the commit says %q, so the app waits for the build for good, want failure", gh.readies[m])
+	}
+	if got := gh.marks[m][0].Description; !strings.HasPrefix(got, "Not published: the engine's version at ") {
+		t.Errorf("the commit says %q, want why it is not published", got)
+	}
+	waits(true, "after the publish broke once")
+	// The next try gets further, and a step on the way fails.
+	gh.files["engine/doc.go@"+m] = doc
+	for _, broke := range []struct {
+		times string
+		again bool
+	}{{"twice", true}, {"three times", false}} {
+		got, err := publishNext(gh, "main", false, now, io.Discard)
+		if err != nil || !got.runs() || outputs(got)["again"] != "true" {
+			t.Fatalf("before it broke %s, planned %v, %v, want main, tried again", broke.times, outputs(got), err)
+		}
+		waits(true, "while it is published again")
+		// A job that died half way never said how it ended. The next one
+		// takes the mark over, or main's would stay Being published.
+		if got, err := publishNext(gh, "main", false, now, io.Discard); err != nil || outputs(got)["again"] != "true" {
+			t.Fatalf("after a job that died half way, planned %v, %v, want main, tried again", outputs(got), err)
+		}
+		if err := notPublished(gh, m, nil, "run"); err != nil {
+			t.Fatal(err)
+		}
+		waits(broke.again, "after the publish broke "+broke.times)
+	}
+	at = now.Add(59 * time.Minute)
+	waits(false, "59 minutes after it broke three times")
+	at = now.Add(time.Hour)
+	waits(true, "an hour after it broke three times")
+	// Its next failure starts the hour again.
+	gh.at = at
+	if err := notPublished(gh, m, nil, "run"); err != nil {
+		t.Fatal(err)
+	}
+	waits(false, "after it broke a fourth time")
+	at = now.Add(2 * time.Hour)
+	waits(true, "an hour after it broke a fourth time")
+	at = now
+	if got, err := publishNext(gh, "main", true, now, io.Discard); err != nil || !got.runs() {
+		t.Errorf("by hand with retry, planned %v, %v, want main", outputs(got), err)
+	}
+
+	// A refusal stands from the first time on, whatever broke before.
+	gh.marks = nil
+	if err := notPublished(gh, m, nil, "run"); err != nil {
+		t.Fatal(err)
+	}
+	if err := notPublished(gh, m, []byte("it reads the screen"), "run"); err != nil {
+		t.Fatal(err)
+	}
+	waits(false, "once the build is refused")
 }
 
 // A build whose publish failed, tried again by hand, says on its commit
@@ -127,17 +214,17 @@ func TestABuildTriedAgainIsComingWhileItIsPublished(t *testing.T) {
 		compares: map[string]string{m + "..." + m: "identical", p7 + "..." + p7: "identical"},
 		files:    map[string]string{"engine/doc.go@" + m: doc, "engine/doc.go@" + p7: doc},
 	}
-	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" || outputs(got)["again"] != "true" {
+	if got, err := publishNext(gh, "main", true, now, io.Discard); err != nil || outputs(got)["channel"] != "main" || outputs(got)["again"] != "true" {
 		t.Fatalf("with retry, main's job planned %v, %v, want main, tried again", outputs(got), err)
 	}
 	// Pending is what the app reads as a build coming, see github.Became.
 	if gh.readies[m] != "pending" {
 		t.Errorf("while the retry runs, main's commit says %q, want pending", gh.readies[m])
 	}
-	if got, err := publishNext(gh, "pr-7", false, io.Discard); err != nil || outputs(got)["channel"] != "pr-7" {
+	if got, err := publishNext(gh, "pr-7", false, now, io.Discard); err != nil || outputs(got)["channel"] != "pr-7" {
 		t.Fatalf("pr-7's job planned %v, %v, want pr-7", outputs(got), err)
 	}
-	if got, _ := publishNext(gh, "pr-7", false, io.Discard); outputs(got)["again"] != "" {
+	if got, _ := publishNext(gh, "pr-7", false, now, io.Discard); outputs(got)["again"] != "" {
 		t.Errorf("a build published the first time is planned as tried again, %v", outputs(got))
 	}
 	if gh.readies[p7] != "" {
@@ -173,11 +260,11 @@ func TestABranchIsTheChannelOfOnePullRequest(t *testing.T) {
 		compares: map[string]string{p + "..." + p: "identical"},
 		files:    map[string]string{"engine/doc.go@" + p: doc},
 	}
-	got, err := publishWaiting(gh, false, io.Discard)
+	got, err := publishWaiting(gh, false, now, io.Discard)
 	if err != nil || outputs(got)["channels"] != `["pr-9"]` {
 		t.Errorf("named %v, %v, want pr-9 alone, the pull request pullOf finds", outputs(got), err)
 	}
-	if got, err := publishNext(gh, "pr-5", false, io.Discard); err != nil || outputs(got)["run"] != "false" {
+	if got, err := publishNext(gh, "pr-5", false, now, io.Discard); err != nil || outputs(got)["run"] != "false" {
 		t.Errorf("pr-5's job planned %v, %v, want nothing", outputs(got), err)
 	}
 }
@@ -202,17 +289,17 @@ func TestOnlyANewerBuildOfTheChannelIsPublished(t *testing.T) {
 		files:    map[string]string{"engine/doc.go@" + tag: doc},
 	}
 	gh.put("channel-main.json", []byte(`{"commit":"`+m[:12]+`"}`), now)
-	if got, err := publishWaiting(gh, false, io.Discard); err != nil || outputs(got)["channels"] != `["pr-7"]` {
+	if got, err := publishWaiting(gh, false, now, io.Discard); err != nil || outputs(got)["channels"] != `["pr-7"]` {
 		t.Errorf("named %v, %v, want main's older build left out", outputs(got), err)
 	}
-	if got, err := publishNext(gh, "main", false, io.Discard); err != nil || outputs(got)["run"] != "false" {
+	if got, err := publishNext(gh, "main", false, now, io.Discard); err != nil || outputs(got)["run"] != "false" {
 		t.Errorf("main's job planned %v, %v, want nothing published", outputs(got), err)
 	}
-	if got, err := publishNext(gh, "pr-7", false, io.Discard); err != nil || outputs(got)["run"] != "false" {
+	if got, err := publishNext(gh, "pr-7", false, now, io.Discard); err != nil || outputs(got)["run"] != "false" {
 		t.Errorf("pr-7's job planned %v, %v, want nothing published", outputs(got), err)
 	}
-	if !slices.ContainsFunc(gh.did, func(d string) bool { return strings.HasPrefix(d, "mark "+tag+" failure") }) {
-		t.Errorf("the commit pull request 7 does not hold was not marked: %v", gh.did)
+	if m, _ := gh.ready(tag); !m.refused {
+		t.Errorf("the commit pull request 7 does not hold was not marked refused: %v", gh.did)
 	}
 }
 
@@ -222,10 +309,10 @@ func TestOnlyANewerBuildOfTheChannelIsPublished(t *testing.T) {
 // On the real disk: the release tool reads the public key from its file in the repository.
 func TestPublishingFailsWhenGitHubCannotBeRead(t *testing.T) {
 	release(t)
-	if _, err := publishWaiting(&fakeGitHub{down: true}, false, io.Discard); err == nil {
+	if _, err := publishWaiting(&fakeGitHub{down: true}, false, now, io.Discard); err == nil {
 		t.Error("with GitHub down, publish-waiting said nothing failed")
 	}
-	if _, err := publishNext(&fakeGitHub{down: true}, "main", false, io.Discard); err == nil {
+	if _, err := publishNext(&fakeGitHub{down: true}, "main", false, now, io.Discard); err == nil {
 		t.Error("with GitHub down, publish-next said nothing failed")
 	}
 }
