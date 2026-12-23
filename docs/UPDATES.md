@@ -678,8 +678,10 @@ is not there has no build yet, and its name in the list says so, **PR
 #N, no build yet**. Followed, the page never calls it up to date: it
 says No build yet, or with the GitHub token that its first build is
 being built, or failed, and its first build comes in by itself. The
-publish workflow deletes an entry before it uploads the new one, since
-GitHub cannot replace a file in one step, so a look that finds no entry
+publish workflow uploads the new entry under a name of its own, deletes
+the old one and gives the new one its name, since GitHub cannot replace a
+file in one step. An upload that fails is tried twice more and leaves the
+old entry there. Between the last two steps there is none, so a look that finds no entry
 of a channel it read a build of the look before keeps that build, and so
 does one whose entry could not be read. A pull request no longer open is
 the exception: its entry is gone for good, so its build is not kept,

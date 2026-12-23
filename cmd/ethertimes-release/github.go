@@ -55,7 +55,8 @@ type gitHub interface {
 	// download is the content of a file of the release.
 	download(a asset) ([]byte, error)
 	// upload puts a file into the release dev, in place of one of the
-	// same name, and makes the release first if there is none.
+	// same name, which goes only once the new one is up, and makes the
+	// release first if there is none.
 	upload(name string, data []byte) error
 	// uploadNew uploads a file named by what it holds, unless the release
 	// holds it already, see uploadNew of restGitHub.
@@ -133,6 +134,9 @@ type restGitHub struct {
 	api, repo, token string
 	client           *http.Client
 	release          releaseInfo
+	// wait is the pause before a failed upload is tried again, time.Sleep
+	// for nil.
+	wait func(time.Duration)
 
 	// mu holds read, the release as this program last read it and as its
 	// own uploads and removals changed it since, and what was asked. A command runs in one
@@ -489,10 +493,16 @@ type devRelease struct {
 type devAsset struct {
 	ID      int64     `json:"id"`
 	Name    string    `json:"name"`
+	State   string    `json:"state"`
 	Size    int64     `json:"size"`
 	Created time.Time `json:"created_at"`
 	Updated time.Time `json:"updated_at"`
 }
+
+// whole says whether the file is all there. An upload that failed at
+// GitHub, a 502, may leave an empty file of its name, in the state
+// starter, which holds the name until it is deleted.
+func (a devAsset) whole() bool { return a.State == "" || a.State == "uploaded" }
 
 // current reads the release from GitHub, every time, and keeps it for
 // the uploads after it.
@@ -559,6 +569,9 @@ func (g *restGitHub) assets() ([]asset, error) {
 	}
 	all := make([]asset, 0, len(r.Assets))
 	for _, a := range r.Assets {
+		if !a.whole() {
+			continue
+		}
 		all = append(all, asset{id: a.ID, name: a.Name, size: a.Size, created: a.Created, updated: a.Updated})
 	}
 	return all, nil
@@ -588,19 +601,8 @@ func (g *restGitHub) download(a asset) ([]byte, error) {
 }
 
 // upload puts a file in the release in place of the one of the same
-// name. The release cached may be behind another job's upload of that
-// name, and GitHub then refuses the upload, so a refused upload reads
-// the release again and tries once more.
-func (g *restGitHub) upload(name string, data []byte) error {
-	err := g.put(name, data, true)
-	if !errors.Is(err, errRefused) {
-		return err
-	}
-	if _, rerr := g.current(); rerr != nil {
-		return err
-	}
-	return g.put(name, data, true)
-}
+// name, see send.
+func (g *restGitHub) upload(name string, data []byte) error { return g.send(name, data, true) }
 
 // uploadNew uploads a file named by what it holds, a piece or a patch,
 // unless the release holds it already. Builds are published side by
@@ -610,25 +612,65 @@ func (g *restGitHub) upload(name string, data []byte) error {
 // Only when the two were packed by different zstd packages is it another
 // size than data. The parts then name a size the release does not have,
 // and an app without the file downloads the build's packed zip instead.
-func (g *restGitHub) uploadNew(name string, data []byte) error {
-	err := g.put(name, data, false)
-	if err == nil {
-		return nil
+func (g *restGitHub) uploadNew(name string, data []byte) error { return g.send(name, data, false) }
+
+// uploadWaits are the pauses before an upload that failed is tried
+// again: a 502 or a lost connection is mostly over in seconds. After the
+// last one the publish fails and says so on the commit, see publish.yml.
+var uploadWaits = []time.Duration{2 * time.Second, 10 * time.Second}
+
+// send uploads a file, and again when that failed, see uploadWaits. Every
+// try after the first goes by the release read anew, so it sees what the
+// failed one left there and what another job did meanwhile. The release
+// cached may be behind another job's upload of the name, and GitHub then
+// refuses this one at once, so that needs no pause.
+func (g *restGitHub) send(name string, data []byte, replace bool) error {
+	wait := g.wait
+	if wait == nil {
+		wait = time.Sleep
 	}
-	if r, rerr := g.current(); rerr == nil {
-		for _, a := range r.Assets {
-			if a.Name == name {
+	for try := 0; ; try++ {
+		err := g.put(name, data, replace)
+		if err == nil {
+			return nil
+		}
+		refused := errors.Is(err, errRefused)
+		r, rerr := g.current()
+		if !replace {
+			// A refused name may still be on its way up from the publish
+			// beside this one, so it need not be whole yet.
+			there := rerr == nil && slices.ContainsFunc(r.Assets, func(a devAsset) bool {
+				return a.Name == name && (refused || a.whole())
+			})
+			if there {
 				return nil
 			}
+			if refused {
+				return err
+			}
+		}
+		if try == len(uploadWaits) {
+			return err
+		}
+		fmt.Printf("::warning::The upload of %s failed, so it is tried again: %v\n", name, err)
+		if !refused {
+			wait(uploadWaits[try])
 		}
 	}
-	return err
 }
 
-// put uploads a file to the release, made first when there is none, and
-// with replace takes away the file of the same name before it. It goes
-// by the release cached, so an upload is one request, two with a file to
-// take away.
+// swapPrefix starts the name a file goes up under while the one it
+// replaces is still there. Nothing reads a file of such a name, and one a
+// failed upload left is taken away by the next upload of the name, or by
+// tidy.
+const swapPrefix = "next-"
+
+// put uploads a file to the release, made first when there is none. With
+// replace it takes the place of a file of the same name. GitHub cannot do
+// that in one step, so it goes up under a name of its own first, and only
+// once it is there does the old one go and the new one take the name: a
+// failed upload leaves the old file as it was. put goes by the release
+// cached, so an upload is one request, three with a file to replace.
 func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	r, err := g.cached()
 	if errors.Is(err, errNotFound) {
@@ -647,17 +689,41 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	} else if err != nil {
 		return err
 	}
+	var old *asset
 	for _, a := range r.Assets {
-		if a.Name != name {
-			continue
-		}
-		if !replace {
-			return nil
-		}
-		if err := g.remove(asset{id: a.ID, name: a.Name}); err != nil {
-			return err
+		switch {
+		case a.Name == name && a.whole():
+			if !replace {
+				return nil
+			}
+			old = &asset{id: a.ID, name: a.Name}
+		case a.Name == name || a.Name == swapPrefix+name:
+			// What an upload that failed left.
+			if err := g.remove(asset{id: a.ID, name: a.Name}); err != nil {
+				return err
+			}
 		}
 	}
+	if old == nil {
+		_, err := g.post(r, name, data)
+		return err
+	}
+	up, err := g.post(r, swapPrefix+name, data)
+	if err != nil {
+		return err
+	}
+	if up.ID == 0 {
+		return fmt.Errorf("GitHub did not say which file it made of %s", swapPrefix+name)
+	}
+	if err := g.remove(*old); err != nil {
+		return err
+	}
+	return g.rename(up, name)
+}
+
+// post uploads a file to the release r under a name nothing there has,
+// and hands back what GitHub made of it, empty when it did not say.
+func (g *restGitHub) post(r devRelease, name string, data []byte) (devAsset, error) {
 	at, _, _ := strings.Cut(r.UploadURL, "{")
 	kind := "application/octet-stream"
 	switch path.Ext(name) {
@@ -668,13 +734,25 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	}
 	var said []byte
 	if err := g.call(http.MethodPost, at+"?name="+url.QueryEscape(name), bytes.NewReader(data), kind, &said); err != nil {
-		return err
+		return devAsset{}, err
 	}
 	var up devAsset
 	if json.Unmarshal(said, &up) != nil || up.ID == 0 {
 		up = devAsset{}
 	}
 	g.track(name, &up)
+	return up, nil
+}
+
+// rename gives a file of the release another name.
+func (g *restGitHub) rename(a devAsset, name string) error {
+	body, _ := json.Marshal(map[string]string{"name": name})
+	if err := g.call(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.ID, 10), bytes.NewReader(body), "application/json", nil); err != nil {
+		return err
+	}
+	g.track(a.Name, nil)
+	a.Name = name
+	g.track(name, &a)
 	return nil
 }
 

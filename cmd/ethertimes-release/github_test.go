@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -319,6 +321,9 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		case r.URL.Path == "/repos/o/r/issues" && r.Method == http.MethodPost:
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"number":23}`))
+		case r.URL.Path == "/uploads/1/assets":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = fmt.Fprintf(w, `{"id":4,"name":%q}`, r.URL.Query().Get("name"))
 		case r.Method != http.MethodGet:
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte("{}"))
@@ -416,10 +421,11 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	want := []string{
 		`POST /repos/o/r/statuses/c application/json {"context":"Ready to update to","description":"On the Updates page as pr-7","state":"success"}`,
 		// The release was read for its files above, and an upload goes
-		// by that read. The file of the same name goes first, as gh
-		// release upload --clobber did.
+		// by that read. The file of the same name goes only once the new
+		// one is there.
+		`POST /uploads/1/assets?name=next-channel-main.json application/json new`,
 		`DELETE /repos/o/r/releases/assets/3`,
-		`POST /uploads/1/assets?name=channel-main.json application/json new`,
+		`PATCH /repos/o/r/releases/assets/4 application/json {"name":"channel-main.json"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,
@@ -519,6 +525,8 @@ func TestTheReleaseIsReadOncePerJob(t *testing.T) {
 		case r.Method == http.MethodPost:
 			w.WriteHeader(http.StatusCreated)
 			_, _ = fmt.Fprintf(w, `{"id":%d,"name":%q}`, 10+len(heard), name)
+		case r.Method == http.MethodPatch:
+			_, _ = w.Write([]byte(`{}`))
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
@@ -545,14 +553,17 @@ func TestTheReleaseIsReadOncePerJob(t *testing.T) {
 		"POST /uploads/1/assets piece-a.zst",
 		"POST /uploads/1/assets patch-a.zst",
 		"POST /uploads/1/assets b.zip",
+		"POST /uploads/1/assets next-b.zip",
 		"DELETE /repos/o/r/releases/assets/14",
-		"POST /uploads/1/assets b.zip",
+		"PATCH /repos/o/r/releases/assets/15",
+		"POST /uploads/1/assets next-channel-main.json",
 		"DELETE /repos/o/r/releases/assets/3",
-		"POST /uploads/1/assets channel-main.json",
+		"PATCH /repos/o/r/releases/assets/18",
 		"POST /uploads/1/assets channel-pr-7.json",
 		"GET /repos/o/r/releases/tags/dev",
+		"POST /uploads/1/assets next-channel-pr-7.json",
 		"DELETE /repos/o/r/releases/assets/8",
-		"POST /uploads/1/assets channel-pr-7.json",
+		"PATCH /repos/o/r/releases/assets/23",
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -560,7 +571,7 @@ func TestTheReleaseIsReadOncePerJob(t *testing.T) {
 		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
 	}
 	// The job's log ends on what it asked, so a burst can be measured.
-	if got, want := gh.spent(), "Asked GitHub 12 times. 988 of 1000 left of the core rate limit until 14:32 UTC."; got != want {
+	if got, want := gh.spent(), "Asked GitHub 15 times. 985 of 1000 left of the core rate limit until 14:32 UTC."; got != want {
 		t.Errorf("the tool ended on %q, want %q", got, want)
 	}
 }
@@ -622,5 +633,177 @@ func TestTheReleaseCachedIsSharedSafely(t *testing.T) {
 	defer mu.Unlock()
 	if len(up) != 16 {
 		t.Errorf("GitHub was given %d files, want the 16 uploaded: %v", len(up), up)
+	}
+}
+
+// releaseServer is GitHub's release dev, kept in memory. fails says of a
+// request, by its method and how many of that method came before it,
+// whether GitHub answers it with a 502. An upload that fails leaves an
+// empty file of its name behind, as GitHub says it may.
+type releaseServer struct {
+	mu    sync.Mutex
+	url   string
+	fails func(method string, before int) bool
+	heard map[string]int
+	files []devAsset
+	data  map[int64]string
+	ids   int64
+	// gone is each request after which the release had no whole
+	// channel-main.json.
+	gone []string
+}
+
+func (s *releaseServer) add(name, state, data string) devAsset {
+	s.ids++
+	a := devAsset{ID: s.ids, Name: name, State: state, Size: int64(len(data))}
+	s.files, s.data[a.ID] = append(s.files, a), data
+	return a
+}
+
+// held is what the release holds, whole files with their content.
+func (s *releaseServer) held() map[string]string {
+	held := map[string]string{}
+	for _, a := range s.files {
+		held[a.Name] = s.data[a.ID]
+		if !a.whole() {
+			held[a.Name] = a.State
+		}
+	}
+	return held
+}
+
+func (s *releaseServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	body, _ := io.ReadAll(r.Body)
+	name := r.URL.Query().Get("name")
+	failed := s.fails(r.Method, s.heard[r.Method])
+	s.heard[r.Method]++
+	id, _ := strconv.ParseInt(r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:], 10, 64)
+	at := slices.IndexFunc(s.files, func(a devAsset) bool { return a.ID == id })
+	named := func(name string) bool {
+		return slices.ContainsFunc(s.files, func(a devAsset) bool { return a.Name == name })
+	}
+	defer func() {
+		if held := s.held()["channel-main.json"]; held != "old" && held != "new" {
+			s.gone = append(s.gone, r.Method)
+		}
+	}()
+	switch {
+	case r.Method == http.MethodPost && named(name):
+		http.Error(w, `{"errors":[{"code":"already_exists"}]}`, http.StatusUnprocessableEntity)
+	case failed:
+		if r.Method == http.MethodPost {
+			s.add(name, "starter", "")
+		}
+		http.Error(w, "upstream", http.StatusBadGateway)
+	case r.Method == http.MethodGet:
+		_ = json.NewEncoder(w).Encode(devRelease{ID: 1, UploadURL: s.url + "/uploads/1/assets{?name,label}", Assets: s.files})
+	case r.Method == http.MethodPost:
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(s.add(name, "uploaded", string(body)))
+	case at < 0:
+		http.NotFound(w, r)
+	case r.Method == http.MethodDelete:
+		s.files = slices.Delete(s.files, at, at+1)
+		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodPatch:
+		var to struct{ Name string }
+		if json.Unmarshal(body, &to) != nil || named(to.Name) {
+			http.Error(w, `{"errors":[{"code":"already_exists"}]}`, http.StatusUnprocessableEntity)
+			return
+		}
+		s.files[at].Name = to.Name
+		_ = json.NewEncoder(w).Encode(s.files[at])
+	}
+}
+
+// A request to GitHub that fails while a build goes up is tried again,
+// and until the new entry is there the old one stays, so main or a pull
+// request never goes off the Updates page for a failed upload. The upload
+// deleted the old entry first and was tried once, so one 502 left the
+// channel with no build until its next push.
+func TestAFailedUploadLeavesTheOldEntry(t *testing.T) {
+	t.Parallel()
+	const entry = "channel-main.json"
+	first := func(method string) func(string, int) bool {
+		return func(m string, before int) bool { return m == method && before == 0 }
+	}
+	always := func(method string) func(string, int) bool {
+		return func(m string, _ int) bool { return m == method }
+	}
+	short, long := 2*time.Second, 10*time.Second
+	for _, c := range []struct {
+		name  string
+		fails func(string, int) bool
+		up    bool
+		waits []time.Duration
+		held  map[string]string
+		// gone are the requests that left the release with no entry.
+		gone []string
+	}{
+		{"nothing fails", func(string, int) bool { return false }, true, nil,
+			map[string]string{entry: "new"}, []string{"DELETE"}},
+		{"the upload fails once", first("POST"), true, []time.Duration{short},
+			map[string]string{entry: "new"}, []string{"DELETE"}},
+		{"every upload fails", always("POST"), false, []time.Duration{short, long},
+			map[string]string{entry: "old", "next-" + entry: "starter"}, nil},
+		{"the old entry cannot be deleted", always("DELETE"), false, []time.Duration{short, long},
+			map[string]string{entry: "old", "next-" + entry: "new"}, nil},
+		// The one moment there is no entry, and the next try ends it.
+		{"the new entry cannot take the name", always("PATCH"), true, []time.Duration{short},
+			map[string]string{entry: "new"}, []string{"DELETE", "PATCH", "GET", "DELETE"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := &releaseServer{fails: c.fails, heard: map[string]int{}, data: map[int64]string{}}
+			s.add(entry, "uploaded", "old")
+			srv := httptest.NewServer(s)
+			t.Cleanup(srv.Close)
+			s.url = srv.URL
+			var waits []time.Duration
+			gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds,
+				wait: func(d time.Duration) { waits = append(waits, d) }}
+			if err := gh.upload(entry, []byte("new")); (err == nil) != c.up {
+				t.Errorf("the upload ended with %v, want it up: %v", err, c.up)
+			}
+			if !slices.Equal(waits, c.waits) {
+				t.Errorf("it paused %v, want %v", waits, c.waits)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if held := s.held(); !maps.Equal(held, c.held) {
+				t.Errorf("the release holds %q, want %q", held, c.held)
+			}
+			if !slices.Equal(s.gone, c.gone) {
+				t.Errorf("the release had no entry after %q, want only after %q", s.gone, c.gone)
+			}
+		})
+	}
+}
+
+// A piece whose upload failed is tried again too, and the empty file the
+// failure left is not taken for the piece. Neither is one an earlier run
+// left, when the release is asked what it holds.
+func TestAnEmptyFileOfAFailedUploadIsNoPiece(t *testing.T) {
+	t.Parallel()
+	s := &releaseServer{fails: func(m string, before int) bool { return m == "POST" && before == 0 }, heard: map[string]int{}, data: map[int64]string{}}
+	s.add("piece-b.zst", "starter", "")
+	srv := httptest.NewServer(s)
+	t.Cleanup(srv.Close)
+	s.url = srv.URL
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds, wait: func(time.Duration) {}}
+	if all, err := gh.assets(); err != nil || len(all) != 0 {
+		t.Errorf("the release's files read as %v, %v, want none, since the one there is empty", all, err)
+	}
+	for _, name := range []string{"piece-a.zst", "piece-b.zst"} {
+		if err := gh.uploadNew(name, []byte("p")); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if held, want := s.held(), map[string]string{"piece-a.zst": "p", "piece-b.zst": "p"}; !maps.Equal(held, want) {
+		t.Errorf("the release holds %q, want %q", held, want)
 	}
 }

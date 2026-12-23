@@ -114,7 +114,7 @@ func (s *Source) Fetch(ctx context.Context) (List, error) {
 // take no token and count against no limit of GitHub's API. A channel
 // whose entry is not there has no build yet and is left out, unless the
 // look before read a build of it: the publish workflow deletes an entry
-// before it uploads the new one, as GitHub cannot replace a file in one
+// before the new one takes its name, as GitHub cannot replace a file in one
 // step, and a look in that moment keeps the build it had. So does one
 // whose entry could not be read. A channel followed that the app's
 // channels, read whole, no longer name has ended: its entry missing is

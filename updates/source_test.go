@@ -168,8 +168,8 @@ func TestTheCacheIsPrunedOnlyWhenEveryEntryWasRead(t *testing.T) {
 	}
 }
 
-// The publish workflow deletes an entry before it uploads the new one, so
-// a look in that moment finds none. The build the look before read stays,
+// The publish workflow deletes an entry before the new one takes its name,
+// so a look in that moment finds none. The build the look before read stays,
 // on the page and to install, and the cache is left as it is. One whose
 // entry cannot be read stays the same way.
 //

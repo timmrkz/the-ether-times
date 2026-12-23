@@ -83,8 +83,8 @@ func entryChannel(name string) string {
 // is left out and said in log, so its files go as no app is offered
 // them. One that cannot be downloaded fails it when strict, since what it
 // keeps is then not known. Not strict, it is left out too: the publish
-// deletes an entry before it uploads the next, see put, so a burst of
-// builds often finds one missing for a moment, and basesFor loses only
+// deletes an entry before the next takes its name, see put, so a burst of
+// builds can find one missing for a moment, and basesFor loses only
 // the patches against that one build, not every patch.
 func entriesOf(gh gitHub, all []asset, strict bool, log io.Writer) ([]updates.Build, error) {
 	var named []asset
@@ -119,8 +119,9 @@ func entriesOf(gh gitHub, all []asset, strict bool, log io.Writer) ([]updates.Bu
 }
 
 // removeUnreachable takes away every zip no entry points at, the packed
-// zip beside it, the parts of every build that is not a base, and every
-// piece and patch no remaining parts name. builds are the builds of the
+// zip beside it, the parts of every build that is not a base, every
+// piece and patch no remaining parts name, and what an upload that failed
+// left under the name it went up with, see swapPrefix. builds are the builds of the
 // entries. The bases are the builds a new build is patched against, see
 // basesOf: the builds of the entries and the newest few that have none
 // any more, whose parts and pieces pack reads to make the patches. Only
@@ -181,7 +182,7 @@ func removeUnreachable(gh gitHub, builds []updates.Build, now time.Time, log io.
 			(strings.HasSuffix(a.name, ".zip") || strings.HasSuffix(a.name, ".zip.zst") || strings.HasSuffix(a.name, ".parts.json"))
 		piece := known && (strings.HasPrefix(a.name, "piece-") && strings.HasSuffix(a.name, ".zst") ||
 			strings.HasPrefix(a.name, "patch-") && strings.HasSuffix(a.name, ".bsdiff"))
-		if !(build && !kept[a.name]) && !(piece && !named[a.name]) {
+		if !(build && !kept[a.name]) && !(piece && !named[a.name]) && !strings.HasPrefix(a.name, swapPrefix) {
 			continue
 		}
 		if now.Sub(a.created) > time.Hour {
