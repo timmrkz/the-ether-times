@@ -117,12 +117,6 @@ are not.
   `getBoundingClientRect`, and the bug was wrongly called unreproducible.
   A screenshot's pixels, read back per row, showed it: every bar
   straddled two pixels.
-- On macOS 27.3 a split button showed no icon: it stood a frame into its
-  roll, clipped at the foot of its half, for good. The page's own numbers
-  were right in every engine a session can run, WebKit 27.2 included.
-  Since 27.3 WebKit moves a transform and an opacity on a thread of its
-  own, so what is drawn can part from what the page says. The icon is now
-  moved by the page, by `top` in `Split.svelte`.
 - Three names reported the same right edge to the hundredth of a pixel,
   and the one too long for its box ended four pixels short on screen.
 
@@ -241,6 +235,14 @@ focus, as the sidebar and New story do, never on `:hover` alone. A
 click that moves the thing out from under a still pointer is a leave
 too, which a browser need not tell: New story and Cmd+N put the slot away, since the
 row it adds takes its place.
+
+On macOS 27.3 a split button showed no icon: it stood a frame into its
+roll, clipped at the foot of its half. The page's own numbers were right
+in every engine a session can run, WebKit 27.2 included. The best
+explanation, never seen in a session: since 27.3 WebKit moves a transform
+and an opacity on a thread of its own, so what is drawn can part from what
+the page says. The icon is now moved by the page, by `top` in
+`Split.svelte`.
 
 ### What a hand feels
 

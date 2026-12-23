@@ -60,9 +60,10 @@
   // An icon rolls in from below its half and out above it, by top and not
   // by a transform. On macOS 27.3 Tim saw a split button with no icon, on
   // 23 December 2026: its icon stood a frame into the roll, below the edge
-  // of its half, for good. That WebKit moves a transform on a thread of
-  // its own, apart from the page, and no other WebKit did it, 27.2
-  // included. top is moved by the page itself.
+  // of its half. The best explanation, never seen in a session, is that
+  // this WebKit moves a transform on a thread of its own, apart from the
+  // page. top is moved by the page itself. See WebKit in
+  // docs/INTERFACE.md.
   const roll = (_: Element, from: number) => ({
     duration: rolls,
     easing: cubicOut,
