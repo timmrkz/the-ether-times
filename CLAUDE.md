@@ -780,7 +780,9 @@ messages, pull request text, code comments and chat replies.
   the card picked says already is grey on the others, and words selected
   on any card are marked on every other in the yellow of a search, as
   the user chose on 22 December 2026. A sentence the sources say
-  otherwise is red on its card, and so is a number no source states.
+  otherwise is red on its card, and so is a number no source states, and
+  one given to another thing than in its source, as they asked on 24
+  December 2026.
   The user's own words are checked too, once they leave the field, as
   they asked on 23 December 2026, but only what the sources contradict
   turns red: never a line of opinion or mood, nor what no source speaks

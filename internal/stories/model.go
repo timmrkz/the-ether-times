@@ -45,7 +45,11 @@ type Ask struct {
 	unstated func(d store.Draft) string
 	// settle is, in a fact check, the verdict on the sentence of that
 	// place once Go has read the model's ruling on it, see settled.
-	settle func(i int, r ruling) string
+	settle func(i int, r ruling) ruling
+	// numbers is, in a fact check, the ask of whose the numbers of its
+	// sentences are, with the sentences it asks of by their places, see
+	// numbersAsk. Nil where none is asked.
+	numbers func(rulings []ruling) (Ask, []int)
 	// told says the drafts tell a data story, which all say first what
 	// the thing is, see numbersRule and echoed.
 	told bool

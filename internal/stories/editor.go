@@ -90,6 +90,12 @@ type Result struct {
 	Sentences   int   `json:"sentences"`
 	Differs     int   `json:"differs"`
 	FactCheckMS int64 `json:"fact_check_ms"`
+	// Numbers is how many sentences the fact check was asked whose their
+	// numbers are, Misgiven how many gave one to the wrong thing, and
+	// NumbersMS how many milliseconds of FactCheckMS that took, see whose.
+	Numbers   int   `json:"numbers"`
+	Misgiven  int   `json:"misgiven"`
+	NumbersMS int64 `json:"numbers_ms"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the

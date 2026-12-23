@@ -16,6 +16,9 @@ import (
 // ruled is the fact check's answer to a: each sentence it asks of agrees,
 // but one that has the words of a key of rulings, which takes that one.
 func ruled(a Ask, rulings map[string]ruling) string {
+	if a.System == whoseSystem {
+		return belongs(a, nil)
+	}
 	type check struct {
 		N       int    `json:"n"`
 		Says    string `json:"says"`
@@ -52,7 +55,8 @@ func differs(says string) ruling { return ruling{verdict: verdictDiffers, says: 
 
 // backedModel answers a drafting from drafts in turn and the check of a
 // round from checks in turn, see ruled, the last again once they run
-// out, and keeps every ask.
+// out, and keeps every ask but those of whose a number is, which it
+// finds right, see belongs.
 type backedModel struct {
 	drafts []string
 	checks []map[string]ruling
@@ -60,6 +64,9 @@ type backedModel struct {
 }
 
 func (m *backedModel) ask(_ context.Context, a Ask) (string, error) {
+	if a.System == whoseSystem {
+		return belongs(a, nil), nil
+	}
 	m.asks = append(m.asks, a)
 	if strings.Contains(a.Schema, `"verdict"`) {
 		return ruled(a, next(&m.checks)), nil
@@ -429,7 +436,7 @@ func TestANumberAtAnotherScaleDiffers(t *testing.T) {
 	// What the model gives as said against a sentence has to say something
 	// else than the sentence.
 	for says, want := range map[string]string{"weak key management causes Gala breach.": verdictMissing, "The bridge was closed.": verdictDiffers} {
-		if got := settled("Weak key management causes Gala breach", ruling{says: says, verdict: verdictDiffers}, pool); got != want {
+		if got := settled("Weak key management causes Gala breach", ruling{says: says, verdict: verdictDiffers}, pool, nil).verdict; got != want {
 			t.Errorf("ruled to differ from %q: %s, want %s", says, got, want)
 		}
 	}
@@ -442,7 +449,7 @@ func TestANumberAtAnotherScaleDiffers(t *testing.T) {
 		"The two cost $1.78 million of $50,000,000.": verdictDiffers,
 		"Social engineering cost $779K.":             verdictDiffers,
 	} {
-		if got := settled(text, says, nil); got != want {
+		if got := settled(text, says, nil, nil).verdict; got != want {
 			t.Errorf("%q: %s, want %s", text, got, want)
 		}
 	}

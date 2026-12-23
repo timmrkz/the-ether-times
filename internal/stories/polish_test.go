@@ -71,6 +71,9 @@ func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if a.System == whoseSystem {
+		return belongs(a, nil), nil
+	}
 	if strings.Contains(a.Schema, `"verdict"`) {
 		p.checked = append(p.checked, a)
 		if len(p.checks) == 0 {

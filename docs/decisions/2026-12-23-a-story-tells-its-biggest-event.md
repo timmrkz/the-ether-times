@@ -118,6 +118,8 @@ judge       a story of 4 items or more: LeadAsk     its event, items, score,
     tell    research, drafting, the pane, sources   Told()
 drafts      BackedAsk, by sentence                  what the source says,
                                                     agrees differs missing voice
+  numbers   onlyTold, then numbersAsk               whose each number is, by
+                                                    the lines that hold it
   again     differs and missing: written again once
   marked    still differs: Draft.Unstated, red
 his words   stories.Words, CheckWords               once a field is left, a
@@ -140,6 +142,15 @@ his words   stories.Words, CheckWords               once a field is left, a
 - Only a sentence the sources say otherwise is marked. One no source speaks
   of is written again in the model's drafts and left alone in the user's,
   who may know more, and a line of voice is never marked.
+- A sentence with a number is checked for whose the number is, on its own.
+  The user, 24 December 2026: "make sure that the numbered facts can't be
+  mixed up". "@Securitize added $16.6 billion" went out, and its source
+  says Securitize reports that tokenized assets added it. In the whole
+  sources the model read over that, with three wordings of a rule. So Go
+  finds the lines that hold the number, and the model says whose it is by
+  them alone before it says whose the sentence makes it, `numbersAsk`. Who
+  a line says only told a number is Go's to read, `onlyTold`, since the
+  model still took that one for the same.
 - The user's words are checked in the background. Nothing waits on it and
   nothing in the decision log says it ran. Undo and Redo bring words back
   as the log has them, without marks, so the marks are put back from what

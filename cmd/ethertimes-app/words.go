@@ -146,5 +146,6 @@ type factCheckOf stories.Result
 
 func (r factCheckOf) MarshalZerologObject(e *zerolog.Event) {
 	e.Int("fact_checks", r.FactChecks).Int("fact_check_fails", r.FactCheckFails).Int64("fact_check_ms", r.FactCheckMS).
-		Int("sentences", r.Sentences).Int("unbacked", r.Unbacked).Int("differs", r.Differs)
+		Int("sentences", r.Sentences).Int("unbacked", r.Unbacked).Int("differs", r.Differs).
+		Int("numbers", r.Numbers).Int("misgiven", r.Misgiven).Int64("numbers_ms", r.NumbersMS)
 }
