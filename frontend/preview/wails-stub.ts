@@ -758,7 +758,7 @@ function stubPreview() {
     cashtags_a_post: stubBrief.step ? 0 : 1,
     no_email: false,
     tags: stubBrief.step ? [] : shown.tags,
-    fields: stubBrief.step ? [] : rows.flatMap((r, at) => (r.drafted ? [{ story: r.id, at, headline: stubChosen(stubById(r.id))?.headline ?? r.headline }] : [])),
+    fields: stubBrief.step ? [] : rows.flatMap((r, at) => (r.drafted ? [{ story: r.id, at, headline: stubChosen(stubById(r.id))?.headline ?? r.headline, draft: stubById(r.id).mine ? (stubById(r.id).ownOf ?? -1) : stubById(r.id).picked }] : [])),
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -1085,7 +1085,7 @@ const Answers = {
           if (!st.mine) st.ownOf = st.picked;
         }
         (window as any).__editing = true;
-        const typed = method === "EditEmail" ? (args[2] as { headline: string; blurb: string }) : { headline: String(args[2]), blurb: String(args[3]) };
+        const typed = method === "EditEmail" ? (args[3] as { headline: string; blurb: string }) : { headline: String(args[2]), blurb: String(args[3]) };
         st.own = { ...typed, asked: "" };
         st.mine = true;
         return null;

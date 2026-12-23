@@ -49,10 +49,10 @@ func (s *EtherTimes) EditDraft(id string, at int, headline, blurb string) error 
 }
 
 // EditEmail keeps what the user typed into a story in the email of
-// Preview, from what it read there before, see review.EditEmail, and
-// EditDone logs it once it is left.
-func (s *EtherTimes) EditEmail(id string, before, now brief.Words) error {
-	return s.review.EditEmail(s.shown(), id, before, now)
+// Preview, over the draft the email showed there, from what it read there
+// before, see review.EditEmail, and EditDone logs it once it is left.
+func (s *EtherTimes) EditEmail(id string, draft int, before, now brief.Words) error {
+	return s.review.EditEmail(s.shown(), id, draft, before, now)
 }
 
 // EditDone logs what was typed into a story, or into the brief's title

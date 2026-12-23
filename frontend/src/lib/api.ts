@@ -469,8 +469,9 @@ export const api = {
   editDraft: (id: string, at: number, headline: string, blurb: string) =>
     call<void>("EditDraft", id, at, headline, blurb),
   // What the email reads where a story was typed into in Preview, and
-  // what it read there when that was last kept, or gone into.
-  editEmail: (id: string, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, before, now),
+  // what it read there when that was last kept, or gone into. draft is the
+  // one the email showed there, PreviewField's.
+  editEmail: (id: string, draft: number, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, draft, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
@@ -973,18 +974,20 @@ export interface PreviewTag {
   handle: string;
 }
 
-// A story of the email whose words may be typed into where they stand:
-// its place among the email's stories, from 0, and its headline there.
 // What a story reads in the email.
 export interface EmailWords {
   headline: string;
   blurb: string;
 }
 
+// A story of the email whose words may be typed into where they stand:
+// its place among the email's stories, from 0, its headline there, and
+// the draft its words stand on.
 export interface PreviewField {
   story: string;
   at: number;
   headline: string;
+  draft: number;
 }
 
 // One tag as its row shows it. id is 0 for a suggestion, handle what

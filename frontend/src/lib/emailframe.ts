@@ -16,8 +16,9 @@ import type { EmailWords, PreviewField } from "./api";
 export type FromFrame =
   // The page is there, and shows what it is told from now on.
   | { kind: "ethertimes-ready" }
-  // The story gone into and what it reads, "" once it is left.
-  | { kind: "ethertimes-typing"; story: string; words: EmailWords }
+  // The story gone into, the draft it shows and what it reads, "" once it
+  // is left.
+  | { kind: "ethertimes-typing"; story: string; draft: number; words: EmailWords }
   // What the email reads there now.
   | { kind: "ethertimes-typed"; story: string; words: EmailWords }
   // Cmd and a key that is Today's, pressed in a field.
@@ -106,7 +107,7 @@ export function emailFrame() {
         head.dataset.link = link.getAttribute("href") ?? "";
         link.replaceWith(...link.childNodes);
       }
-      field(head, f.story, "headline", "Headline");
+      field(head, f, "headline", "Headline");
       if (paragraphs.length > 0) {
         const blurb = document.createElement("div");
         // The words' own type, for those typed once the paragraphs that
@@ -122,7 +123,7 @@ export function emailFrame() {
           a.removeAttribute("href");
           mark(tags, a.firstChild);
         }
-        field(blurb, f.story, "blurb", "Blurb");
+        field(blurb, f, "blurb", "Blurb");
       }
       // The colour of a tag and a cashtag lies over the words, as on a
       // draft's card, so what is typed after one is not of its colour.
@@ -145,9 +146,10 @@ export function emailFrame() {
     range.setEnd(words, words.length);
     all.push(range);
   }
-  function field(el: HTMLElement, story: string, name: "headline" | "blurb", label: string) {
+  function field(el: HTMLElement, f: PreviewField, name: "headline" | "blurb", label: string) {
     el.dataset.field = name;
-    el.dataset.story = story;
+    el.dataset.story = f.story;
+    el.dataset.draft = String(f.draft);
     el.setAttribute("contenteditable", "plaintext-only");
     el.setAttribute("role", "textbox");
     el.setAttribute("aria-label", label);
@@ -175,18 +177,18 @@ export function emailFrame() {
   }
 
   document.addEventListener("focusin", (e) => {
-    const story = fieldOf(e.target)?.dataset.story ?? "";
+    const { story = "", draft } = fieldOf(e.target)?.dataset ?? {};
     if (story === typing) return;
     typing = story;
     entry = JSON.stringify(words(story));
     typedSince = false;
     undone = 0;
-    say({ kind: "ethertimes-typing", story, words: words(story) });
+    say({ kind: "ethertimes-typing", story, draft: Number(draft ?? -1), words: words(story) });
   });
   document.addEventListener("focusout", (e) => {
     if (!typing || fieldOf(e.relatedTarget)) return;
     typing = "";
-    say({ kind: "ethertimes-typing", story: "", words: words("") });
+    say({ kind: "ethertimes-typing", story: "", draft: -1, words: words("") });
     if (later && !touched) show(later);
   });
   document.addEventListener("input", (e) => {
