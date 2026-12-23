@@ -38,7 +38,7 @@
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
-  import { keysMean } from "../lib/said";
+  import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
   import type { StoryRow } from "../lib/api";
@@ -381,6 +381,7 @@
     if (!talking) return;
     talking = false;
     lost = true;
+    said("the app lost the keyboard, which ends the dictation its key held", { level: "info" });
     pane?.talk(false);
   }
 

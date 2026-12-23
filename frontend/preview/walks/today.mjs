@@ -1306,6 +1306,7 @@ try {
   await micSays("Dictate");
   await settled();
   expect((await stops()) === stopped + 1, "the microphone stayed on with the app at the back");
+  await until(() => window.__calls.some((c) => c.name === "Said" && JSON.stringify(c.args).includes("the app lost the keyboard")));
   const afterBack = await inNote();
   expect(afterBack.length > beforeBack.length, "what was said before the app went to the back is not in the note");
   // Playwright's second down of a key not let go of is the key repeating.
