@@ -9,6 +9,12 @@
 # again. What is run again is decided in
 # Go, ethertimes-release again, see cmd/ethertimes-release/failed.go.
 #
+# It does the same for a build to update to whose Mac went silent. GitHub's
+# Intel Macs did that to six builds from 19 to 23 December 2026: each
+# stood still for 25 minutes, was called cancelled and left no log. Most
+# cancelled builds were stopped by a newer push, and those are left as
+# they are, which only Go can tell apart.
+#
 # A run that ended is only seen from outside it, so this is a
 # workflow_run, which GitHub runs from main alone, never from a branch's
 # copy of this file. It reads no code of the run it looks at, only the
@@ -18,9 +24,10 @@ name: Run again
 on:
   # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, the job checks head_repository and runs main's code
   workflow_run:
-    workflows: ["Nightly on a Mac", "Nightly fuzzing", "Security"]
+    # Builds of every branch, so no branches here: a schedule runs on main
+    # alone anyway.
+    workflows: ["Nightly on a Mac", "Nightly fuzzing", "Security", "Builds to update to"]
     types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -33,11 +40,14 @@ permissions:
 
 jobs:
   again:
-    # A run on the schedule, of this repository, that failed.
+    # A run on the schedule that failed, or a build to update to that
+    # failed or was cancelled, of this repository.
     if: >-
-      github.event.workflow_run.event == 'schedule' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.conclusion == 'failure'
+      ((github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion == 'failure') ||
+      (github.event.workflow_run.path == '.github/workflows/builds.yml' &&
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -48,7 +58,7 @@ jobs:
       # main's own build of the tool, signed, from no cache anybody else
       # wrote, see .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
-      - name: Run the jobs no runner took once more
+      - name: Run the jobs GitHub let down once more
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -56,4 +66,8 @@ jobs:
           RUN: ${{ github.event.workflow_run.html_url }}
           COMMIT: ${{ github.event.workflow_run.head_sha }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: ethertimes-release again -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT" -attempt "$ATTEMPT"
+          # The branch a build is of, and nothing for a run on the schedule.
+          BUILD_OF: ${{ github.event.workflow_run.event != 'schedule' && github.event.workflow_run.head_branch || '' }}
+        run: >-
+          ethertimes-release again -workflow "$WORKFLOW" -run "$RUN"
+          -commit "$COMMIT" -attempt "$ATTEMPT" -build-of "$BUILD_OF"

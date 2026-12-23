@@ -334,7 +334,7 @@ endif
 llama:
 	@rm -rf $(STAMPS)/llama
 	@sh scripts/build-tools.sh --then sh scripts/build-llama.sh $(STAMPS)/llama
-	@cksum scripts/build-llama.sh | cut -d' ' -f1 >$(STAMPS)/llama/built
+	@sh scripts/build-llama.sh --recipe >$(STAMPS)/llama/built
 
 # The licence of what the programs bring with them whose version is pinned
 # by hand, and the text each asks to travel with every copy, into notices/,

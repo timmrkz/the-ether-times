@@ -226,6 +226,56 @@ func TestARunByHandIsToldAtOnce(t *testing.T) {
 	}
 }
 
+// A build whose Mac went silent runs once more by itself, since nothing
+// in the commit was at fault. A build stopped by a newer push, one that
+// failed of itself and one of a commit nobody waits for any more do not:
+// a build run again stops the one of the newer commit.
+func TestABuildWhoseMacWentSilentIsRunAgainOnce(t *testing.T) {
+	t.Parallel()
+	// As on 23 December 2026: GitHub ended the job, and the step that
+	// prepares the build never told how it went.
+	silent := job{name: "build", url: "https://j/b", late: true, lost: true}
+	stopped := job{name: "build", url: "https://j/b", late: true}
+	for _, c := range []struct {
+		name           string
+		jobs           []job
+		branch, commit string
+		attempt        string
+		want           []string
+	}{
+		{"a pull request's newest commit", []job{silent}, "topic", "p2", "1", []string{"rerun 5"}},
+		{"main's newest commit", []job{silent}, "main", "m2", "1", []string{"rerun 5"}},
+		{"its second try", []job{silent}, "topic", "p2", "2", nil},
+		{"an older commit of the pull request", []job{silent}, "topic", "p1", "1", nil},
+		{"an older commit of main", []job{silent}, "main", "m1", "1", nil},
+		{"a branch with no open pull request", []job{silent}, "gone", "g1", "1", nil},
+		{"a build somebody stopped", []job{stopped}, "topic", "p2", "1", nil},
+		{"a job that failed beside it", []job{{name: "tool"}, silent}, "topic", "p2", "1", nil},
+		{"nothing failed", nil, "topic", "p2", "1", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			gh := &fakeGitHub{main: "m2", open: []pull{{number: 7, branch: "topic", head: "p2"}}, jobs: map[int64][]job{5: c.jobs}}
+			args := []string{"-workflow", "Builds to update to", "-run", "https://github.com/o/r/actions/runs/5", "-commit", c.commit, "-attempt", c.attempt, "-build-of", c.branch}
+			if err := againCommand(args, gh, night, &strings.Builder{}); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(gh.did, c.want) {
+				t.Errorf("GitHub was asked %q, want %q", gh.did, c.want)
+			}
+		})
+	}
+	// Refused, it fails, and opens no issue: the red build is on the pull
+	// request, where its session hears of it.
+	gh := &refusingRerun{fakeGitHub{main: "m2", jobs: map[int64][]job{5: {silent}}}}
+	if err := buildAgain(gh, "main", "https://github.com/o/r/actions/runs/5", "m2", 1, &strings.Builder{}); !errors.Is(err, errNoRerun) {
+		t.Errorf("the build ended with %v, want GitHub's refusal", err)
+	}
+	if len(gh.did) != 0 {
+		t.Errorf("GitHub was told %q, want nothing", gh.did)
+	}
+}
+
 var errNoRerun = errors.New("GitHub runs nothing again")
 
 // refusingRerun is GitHub refusing to run a run's failed jobs again.
