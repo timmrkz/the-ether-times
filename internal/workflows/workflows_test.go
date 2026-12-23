@@ -1157,6 +1157,46 @@ func TestDependabotMovesNothingUnderGitHubButTheActions(t *testing.T) {
 	}
 }
 
+// Dependabot reads every folder of actions there is. It finds the workflows
+// from / by itself, but a composite action only in a folder its settings
+// name, and it reports none it was not told of. release-tool, which fetches
+// the tool publishing trusts, was left out that way.
+//
+// On the real disk: what is read is the repository's own Dependabot settings.
+func TestDependabotReadsEveryActionsFolder(t *testing.T) {
+	t.Parallel()
+	var named []string
+	for _, u := range readDependabot(t).Updates {
+		if u.Ecosystem != "github-actions" {
+			continue
+		}
+		for _, d := range append([]string{u.Directory}, u.Directories...) {
+			if d != "" {
+				named = append(named, path.Join("/", d))
+			}
+		}
+	}
+	there := []string{"/"}
+	for _, f := range actionFiles(t) {
+		if dir := filepath.Dir(f); filepath.Base(filepath.Dir(dir)) == "actions" {
+			there = append(there, path.Join("/.github/actions", filepath.Base(dir)))
+		}
+	}
+	if len(there) == 1 {
+		t.Fatal("found no composite action in .github/actions, so this test reads it wrong")
+	}
+	for _, d := range there {
+		if !slices.Contains(named, d) {
+			t.Errorf("dependabot.yml's github-actions entry does not name %s, so the actions used there never move", d)
+		}
+	}
+	for _, d := range named {
+		if !slices.Contains(there, d) {
+			t.Errorf("dependabot.yml's github-actions entry names %s, which holds no action", d)
+		}
+	}
+}
+
 // CI tests only the newest commit of a branch, main as well. A run left to
 // finish for a commit already outdated, often with a Mac job still waiting
 // in the Mac queue, held the newest commit of main back each time pull

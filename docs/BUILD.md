@@ -432,7 +432,9 @@ scan made once is out of date the week after.
   moved to other code and a commit cannot, and the comment beside it
   names the full version that commit is, `# v7.0.2` and never `# v7`.
   Dependabot moves the comment with the commit, so a bump shows which
-  release it goes to. `internal/workflows` checks both, in `make unit`. With Dependabot security updates on in the repository's
+  release it goes to. `internal/workflows` checks both, in `make unit`,
+  and that Dependabot's settings name every folder in `.github/actions`,
+  since it reads no other. With Dependabot security updates on in the repository's
   settings, it opens one at once for a fix to a known vulnerability.
   Wails comes in a pull request of its own, the Go module and
   `@wailsio/runtime` together, through one group that spans Go and npm,
