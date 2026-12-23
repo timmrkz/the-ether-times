@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/browser"
+	istore "ethertimes/internal/store"
 )
 
 // chromeWith is ~/Library/Application Support in memory with Chrome's
@@ -65,10 +66,16 @@ func TestTheOnlyProfileIsUsedWithoutChoosing(t *testing.T) {
 }
 
 // refusingDisk is a disk that refuses what macOS 27 refuses every app: to
-// open a file of a browser's.
-type refusingDisk struct{ afero.Fs }
+// open a file of a browser's, or of the one whose folder only names.
+type refusingDisk struct {
+	afero.Fs
+	only string
+}
 
-func (refusingDisk) Open(name string) (afero.File, error) {
+func (d refusingDisk) Open(name string) (afero.File, error) {
+	if !strings.Contains(name, d.only) {
+		return d.Fs.Open(name)
+	}
 	return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
 }
 
@@ -79,9 +86,30 @@ func TestTheProfileChosenStaysWhenTheMacRefusesTheBrowsers(t *testing.T) {
 	if _, err := s.SetLinksOpen("Google Chrome", "Profile 1"); err != nil {
 		t.Fatal(err)
 	}
-	s.browsers.fs = refusingDisk{s.browsers.fs}
+	s.browsers.fs = refusingDisk{Fs: s.browsers.fs}
 	if w := s.LinksOpen(); w.App != "Google Chrome" || w.Folder != "Profile 1" || w.Known || !w.Refused {
 		t.Fatalf("with the browsers refused, links open in %+v", w)
+	}
+}
+
+// The Mac allows the browsers one by one. A profile gone from a browser
+// that is read is said to be gone, whatever is refused beside it, and with
+// none chosen the one profile read may not be the only one there is.
+func TestOneBrowserRefusedSaysNothingOfAnother(t *testing.T) {
+	chrome := chromeWith(t, `"Default":{"name":"Personal"}`)
+	chrome.fs = refusingDisk{Fs: chrome.fs, only: "Brave-Browser"}
+	s := &EtherTimes{store: memoryStore(), browsers: chrome}
+	if w := s.LinksOpen(); w.Folder != "" || !w.Refused || len(w.Browsers) != 1 {
+		t.Fatalf("with none chosen and Brave refused, links open in %+v", w)
+	}
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.LinksOpen = istore.Where{App: "Google Chrome", Folder: "Profile 1"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.LinksOpen(); w.Folder != "Profile 1" || w.Known || w.Refused {
+		t.Fatalf("with the profile gone from Chrome and Brave refused, links open in %+v", w)
 	}
 }
 

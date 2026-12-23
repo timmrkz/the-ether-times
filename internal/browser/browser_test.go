@@ -41,8 +41,8 @@ func TestALinkOpensInTheProfileChosenWhenTheMacRefusesTheLook(t *testing.T) {
 	if _, err := Profiles(refused, "/support", "Google Chrome"); !errors.Is(err, ErrRefused) {
 		t.Fatalf("got %v, want ErrRefused", err)
 	}
-	if found, no := Found(refused, "/support"); len(found) != 0 || !no {
-		t.Errorf("found %+v, refused %v, want none and refused", found, no)
+	if found, no := Found(refused, "/support"); len(found) != 0 || len(no) != len(Apps) {
+		t.Errorf("found %+v, refused %v, want none and every browser refused", found, no)
 	}
 	for _, c := range []struct {
 		name, app, folder, link string
@@ -75,7 +75,7 @@ func TestProfilesReadsLocalState(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	found, refused := Found(support(t, localState), "/support")
-	if refused || len(found) != 1 || found[0].App != "Google Chrome" || !Has(found, "Google Chrome", "Profile 1") || Has(found, "Google Chrome", "Profile 9") {
+	if len(refused) != 0 || len(found) != 1 || found[0].App != "Google Chrome" || !Has(found, "Google Chrome", "Profile 1") || Has(found, "Google Chrome", "Profile 9") {
 		t.Errorf("found %+v", found)
 	}
 }

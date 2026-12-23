@@ -1036,8 +1036,8 @@ export interface SourcesPage {
 
 // Where links open: a profile of a browser on this Mac, whether it is
 // still there, and every browser with its profiles to choose from. With
-// refused, macOS kept the app from reading a browser's profiles, so one
-// not known may still be there.
+// refused, macOS kept the app from reading the profiles of the browser
+// chosen, or with none chosen of any, so one not known may still be there.
 export interface LinksWhere {
   app: string;
   folder: string;

@@ -461,7 +461,7 @@ func TestWithNoModelNoMakersSiteIsSearchedFor(t *testing.T) {
 // about Ethereum. One a wire's trail reached is suggested when it writes
 // about crypto at all, first-hand or not, as the user asked on 16
 // December 2026: a regulator, or another wire, whose links the trail
-// goes on from.
+// goes on from. Documentation is none, as they said on 23 December 2026.
 func TestASiteOnAWiresTrailFitsWhenItWritesAboutCrypto(t *testing.T) {
 	t.Parallel()
 	f := &Finder{Kinds: collect.Readers(http.DefaultClient)}
@@ -469,17 +469,19 @@ func TestASiteOnAWiresTrailFitsWhenItWritesAboutCrypto(t *testing.T) {
 	for _, c := range []struct {
 		by       string
 		noCrypto bool
+		notNews  bool
 		want     bool
 	}{
-		{ByWires, false, true},
-		{ByWires, true, false},
-		{ByBriefs, false, false},
+		{ByWires, false, false, true},
+		{ByWires, true, false, false},
+		{ByWires, false, true, false},
+		{ByBriefs, false, false, false},
 	} {
-		m := (&modelStandIn{noCrypto: c.noCrypto}).ask
+		m := (&modelStandIn{noCrypto: c.noCrypto, notNews: c.notNews}).ask
 		model := stories.Model(m)
 		src := store.Source{Kind: store.KindSite, Address: "https://senate.example.com/hearings", By: c.by}
 		if got := len(f.fits(context.Background(), &model, src, titles, &Result{})) == 0; got != c.want {
-			t.Errorf("found by %q, not about crypto %v: fits %v, want %v", c.by, c.noCrypto, got, c.want)
+			t.Errorf("found by %q, not about crypto %v, not news %v: fits %v, want %v", c.by, c.noCrypto, c.notNews, got, c.want)
 		}
 	}
 }

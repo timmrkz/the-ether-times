@@ -83,6 +83,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -228,7 +229,7 @@ const (
 func atStart(by string) bool { return by == ByExa || by == ByWires }
 
 // LeftOut is a source found that a run did not suggest, and the tests it
-// failed: Quiet, Copy, NoPosts, or the model's tests it did not pass,
+// failed: Quiet, Copy, NoPosts, NotRead, or the model's tests it did not pass,
 // firsthand, ethereum, news or crypto, or NoAnswer.
 type LeftOut struct {
 	Source store.Source
@@ -250,6 +251,8 @@ const (
 	// a project's documentation, is no source, as the user said on 23
 	// December 2026.
 	NoPosts = "no posts"
+	// NotRead is a site on a wire's trail that did not answer.
+	NotRead = "not read"
 )
 
 // Result is what a run did.
@@ -479,7 +482,11 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 		case src != nil:
 			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight, noted: noted})
 		case site.By == ByWires:
-			res.LeftOut = append(res.LeftOut, LeftOut{Source: store.Source{Kind: store.KindSite, Address: site.Link, Why: site.why(), By: ByWires}, Failed: []string{NoPosts}})
+			why := NoPosts
+			if err != nil {
+				why = NotRead
+			}
+			res.LeftOut = append(res.LeftOut, LeftOut{Source: store.Source{Kind: store.KindSite, Address: site.Link, Why: site.why(), By: ByWires}, Failed: []string{why}})
 		}
 	}
 	if told != nil && len(sites) > 0 {
@@ -770,27 +777,50 @@ func (f *Finder) briefsFrom(since time.Time) ([]store.Brief, error) {
 // ask asks a site what it is, through each kind that probes and that is
 // pointed at enough there, the one needing least first, and gives the
 // source it is, nil when it is none or one the app has, and the kinds
-// asked. An error is a site that could not be read.
+// asked. A site on a wire's trail that the page the trail found names no
+// source of is asked for a feed at its front page too, since an article
+// seldom names its site's feed. A forum is asked at its root already. An
+// error is a site that could not be read.
 func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.SourceKind, error) {
 	var asked []store.SourceKind
 	var failed error
-	for _, kind := range (kinds{f.Kinds}).probing() {
-		k := f.Kinds[kind]
-		if k.Suggest > site.Weight {
-			continue
-		}
-		asked = append(asked, kind)
+	probe := func(kind store.SourceKind, link string) *store.Source {
 		pctx, cancel := context.WithTimeout(ctx, probeTime)
-		address, err := k.Probe(pctx, f.Client, site.Link)
-		cancel()
+		defer cancel()
+		address, err := f.Kinds[kind].Probe(pctx, f.Client, link)
 		if err != nil && failed == nil && !errors.Is(err, context.Canceled) {
 			failed = err
 		}
-		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search}, asked, nil
+		if address == "" {
+			return nil
+		}
+		return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search}
+	}
+	for _, kind := range (kinds{f.Kinds}).probing() {
+		if f.Kinds[kind].Suggest > site.Weight {
+			continue
+		}
+		asked = append(asked, kind)
+		if src := probe(kind, site.Link); src != nil {
+			return src, asked, nil
+		}
+	}
+	if front := frontPage(site.Link); site.By == ByWires && front != site.Link && slices.Contains(asked, store.KindFeed) {
+		if src := probe(store.KindFeed, front); src != nil {
+			return src, asked, nil
 		}
 	}
 	return nil, asked, failed
+}
+
+// frontPage is the address of the front page of link's site, or link
+// itself when it cannot be told.
+func frontPage(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Host == "" {
+		return link
+	}
+	return u.Scheme + "://" + u.Host + "/"
 }
 
 // Found is what the briefs point at: sources pointed at enough by links,

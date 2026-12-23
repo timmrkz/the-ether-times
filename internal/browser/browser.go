@@ -141,14 +141,16 @@ type Browser struct {
 }
 
 // Found lists every browser of Apps with a profile on this Mac, read
-// anew each time, so a profile made since shows. Refused says the Mac
-// kept the app from reading at least one, see ErrRefused, so a browser
-// or a profile missing from the list may still be there.
-func Found(fsys afero.Fs, support string) (found []Browser, refused bool) {
+// anew each time, so a profile made since shows. Refused are those the
+// Mac kept the app from reading, see ErrRefused, which it allows one by
+// one: each may be there with profiles all the same.
+func Found(fsys afero.Fs, support string) (found []Browser, refused []string) {
 	found = []Browser{}
 	for _, b := range Apps {
 		ps, err := Profiles(fsys, support, b.App)
-		refused = refused || errors.Is(err, ErrRefused)
+		if errors.Is(err, ErrRefused) {
+			refused = append(refused, b.App)
+		}
 		if err != nil || len(ps) == 0 {
 			continue
 		}
