@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,5 +53,59 @@ func CashtagAt(text string, i int) int {
 	}
 	return end - i
 }
+
+// Marked is text, a rewording of his, with the $ and the @ of his
+// cashtags and tags put back: each he has that text has not is put where
+// its name first stands in text, the ticker, the handle, or the name of
+// the tag of ts. One whose name text no longer holds is left out, since
+// nothing says where it goes. A draft tags one account, its first, see
+// Tags.First, so only that one is put back.
+func Marked(his, text string, ts Tags) string {
+	for _, had := range Cashtags(his) {
+		c := his[had[0]:had[1]]
+		if slices.ContainsFunc(Cashtags(text), func(has [2]int) bool { return strings.EqualFold(text[has[0]:has[1]], c) }) {
+			continue
+		}
+		if at := wordAt(text, c[1:]); at >= 0 {
+			text = text[:at] + c + text[at+len(c)-1:]
+		}
+	}
+	first, ok := ts.First(his)
+	if _, has := ts.First(text); !ok || has {
+		return text
+	}
+	token := his[first.Start:first.End]
+	names := []string{token[1:]}
+	if t, ok := ts.tagOf(token[1:]); ok {
+		names = append(names, t.Name)
+	}
+	for _, name := range names {
+		if at := wordAt(text, name); at >= 0 {
+			return text[:at] + token + text[at+len(name):]
+		}
+	}
+	return text
+}
+
+// wordAt is where word first stands in text as a word of its own, in
+// its own case, with no $ or @ before it, -1 for nowhere.
+func wordAt(text, word string) int {
+	for from := 0; word != ""; {
+		i := strings.Index(text[from:], word)
+		if i < 0 {
+			break
+		}
+		at := from + i
+		before, _ := utf8.DecodeLastRuneInString(text[:at])
+		after, _ := utf8.DecodeRuneInString(text[at+len(word):])
+		if !partOfWord(before) && before != '$' && before != '@' && !partOfWord(after) {
+			return at
+		}
+		from = at + len(word)
+	}
+	return -1
+}
+
+func partOfWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' }
 
 func letter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
