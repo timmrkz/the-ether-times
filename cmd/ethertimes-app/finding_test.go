@@ -32,7 +32,8 @@ func findingWith(t *testing.T, f interface {
 // sayTo tells the test v without ever waiting on it: a channel that is
 // full is one the test does not read. A finder that waited to say its
 // 17th run began hung the tests that press Find sources from many
-// goroutines, for good.
+// goroutines, for good. The channel needs room, or what is said before the
+// test reads is lost.
 func sayTo[T any](to chan T, v T) {
 	select {
 	case to <- v:
