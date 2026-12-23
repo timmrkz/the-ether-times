@@ -184,7 +184,7 @@ func beforeDay(t time.Time) time.Time {
 // path. Exa leaves out all that starts with a path, so a page whose
 // address may be the start of others, a site's news page, is not
 // among them, nor one told apart by its query. Those are given again and
-// dropped.
+// dropped, and each takes one of the ten places until the day is over.
 func (c cursor) leaveOut() []string {
 	var out []string
 	for _, l := range c.Listed {

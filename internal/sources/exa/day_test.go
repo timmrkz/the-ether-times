@@ -154,10 +154,11 @@ func TestABusyDayComesInParts(t *testing.T) {
 
 // Exa leaves out all under a path, so a site's news page, a year, a day
 // or a topic a search gave is not left out, and what the site publishes there
-// is still found. It is not given twice either.
+// is still found. It is not given twice either. They are nine, since each
+// takes one of the ten places again.
 func TestASearchNeverLeavesOutAWholeSite(t *testing.T) {
 	t.Parallel()
-	hubs := []string{"https://a.example", "https://a.example/", "https://a.example/news", "https://a.example/news/", "https://a.example/news/2026", "https://a.example/news/layer-2",
+	hubs := []string{"https://a.example", "https://a.example/news", "https://a.example/news/", "https://a.example/news/2026", "https://a.example/news/layer-2",
 		"https://a.example/news/real-world-assets", "https://a.example/news/2026-12-08", "https://a.example/?p=1234567", "https://a.example/all-the-news-we-have?page=2"}
 	s := newSearcher(t, "Ethereum upgrades")
 	for _, u := range hubs {
