@@ -121,6 +121,10 @@ type kind struct {
 	// least is the smallest number a finding in a chart of this kind may
 	// be about, or 0 for the floor of its unit and flow, see least.
 	least float64
+	// empties says a chart of this kind stands near nothing at times and
+	// its filling is the news, a queue, so a move may start from under
+	// its floor.
+	empties bool
 	// A list, read by boards from one answer, or by pair from two, the
 	// one at address and the one at with. A chart may have with too.
 	boards func(doc []byte) ([]board, error)
@@ -424,7 +428,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		mu.Unlock()
 		return body, nil
 	}
-	if due := req.Briefs-m.Mapped >= remap; m.Mapped < 0 || due || m.Version < st.version || st.coreLost(m) {
+	if due := req.Briefs-m.Mapped >= remap; m.Mapped < 0 || due || m.Version < st.version || st.coreLost(m) || pagesLost(m) {
 		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
@@ -907,7 +911,7 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 	whole := s.series(points)
 	r := k.chartRules()
 	floor := s.floor()
-	if k.rules == nil {
+	if k.rules == nil && !k.empties {
 		// Rules of a kind's own say for themselves where a move starts.
 		r.start = floor
 	}

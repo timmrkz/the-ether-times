@@ -9,6 +9,7 @@ func TestARewordingGetsHisMarksBack(t *testing.T) {
 	tags := Tags{
 		{ID: 1, Name: "Securitize", X: "Securitize"},
 		{ID: 2, Name: "Ethereum Foundation", X: "ethereumfndn"},
+		{ID: 3, Name: "Base", X: "base"},
 	}
 	for _, tc := range []struct{ name, his, text, want string }{
 		{"a cashtag", "It pays in $USDC.", "Payment is in USDC, and USDC alone.", "Payment is in $USDC, and USDC alone."},
@@ -20,6 +21,8 @@ func TestARewordingGetsHisMarksBack(t *testing.T) {
 		{"money is no cashtag", "It took $12 million.", "It took 12 million.", "It took 12 million."},
 		{"a tag by its name", "@ethereumfndn backs it.", "The Ethereum Foundation backs it.", "The @ethereumfndn backs it."},
 		{"a tag by its handle", "@ethereumfndn backs it.", "Backed by ethereumfndn.", "Backed by @ethereumfndn."},
+		{"a handle that is an everyday word", "@base lowers it.", "Base cut the base fee.", "@base cut the base fee."},
+		{"no part of an address", "$STRK is listed.", "See x.com/STRK.", "See x.com/STRK."},
 		{"a tag kept", "@Securitize takes it.", "Securitize, or @Securitize, takes it.", "Securitize, or @Securitize, takes it."},
 		{"the one tag a draft has", "@Securitize and @ethereumfndn.", "Ethereum Foundation and Securitize.", "Ethereum Foundation and @Securitize."},
 		{"both", "@Securitize takes $USDC.", "USDC goes to Securitize.", "$USDC goes to @Securitize."},

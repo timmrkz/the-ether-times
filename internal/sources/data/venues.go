@@ -37,8 +37,7 @@ var venues = site{
 	Name:    "Coinbase, Kraken and Binance compared",
 	Section: "defi",
 	// 1: the assets two of the exchanges list, not those all list.
-	// 2: each asset's page on CoinGecko.
-	version: 2,
+	version: 1,
 	kinds: map[string]kind{
 		// A gap is read from the hourly closes of each exchange it is
 		// compared on, through that exchange's own site, see closes. Its
@@ -472,12 +471,8 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 		g.first.Format("15:00 on 2 January 2006"), g.last.Add(time.Hour).Format("15:00 on 2 January 2006"),
 		p.Name, cheap.Name, pct, dear.Name, say(cheap, low), say(dear, high), g.peak.Format("15:00"), days)
 	// CoinGecko's page of the asset lists its price on every exchange, so
-	// it shows both. A map made before the reader knew it links each
-	// exchange's own.
-	page, links := p.Page, []string(nil)
-	if page == "" {
-		page, links = dear.kinds["price"].page(p.Subject), []string{cheap.kinds["price"].page(p.Subject)}
-	}
+	// it shows both.
+	var links []string
 	if inUSDT(cheap) || inUSDT(dear) {
 		links = append(links, geckoPage("tether"))
 	}
@@ -485,7 +480,7 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: p.Name,
 		At:     g.last.Add(time.Hour),
-		URL:    page,
+		URL:    cmp.Or(p.Page, dear.kinds["price"].page(p.Subject)),
 		Links:  links,
 		Title:  title,
 		Text:   text,
@@ -527,7 +522,7 @@ func (r Reader) readGaps(ctx context.Context, req sources.Request, st site, m st
 	// A place with no exchanges named was written by a build that did not
 	// keep them.
 	unnamed := slices.ContainsFunc(m.Places, func(p store.Place) bool { return len(p.Sites) == 0 })
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || unnamed {
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || unnamed || pagesLost(m) {
 		if err := st.remapGaps(get, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err

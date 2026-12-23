@@ -75,9 +75,10 @@ func Marked(his, text string, ts Tags) string {
 		return text
 	}
 	token := his[first.Start:first.End]
+	// By its name first: a handle may be an everyday word, like base.
 	names := []string{token[1:]}
 	if t, ok := ts.tagOf(token[1:]); ok {
-		names = append(names, t.Name)
+		names = []string{t.Name, token[1:]}
 	}
 	for _, name := range names {
 		if at := wordAt(text, name); at >= 0 {
@@ -88,7 +89,8 @@ func Marked(his, text string, ts Tags) string {
 }
 
 // wordAt is where word first stands in text as a word of its own, in
-// its own case, with no $ or @ before it, -1 for nowhere.
+// its own case, with no $ or @ before it and no slash, which is an
+// address, -1 for nowhere.
 func wordAt(text, word string) int {
 	for from := 0; word != ""; {
 		i := strings.Index(text[from:], word)
@@ -98,7 +100,7 @@ func wordAt(text, word string) int {
 		at := from + i
 		before, _ := utf8.DecodeLastRuneInString(text[:at])
 		after, _ := utf8.DecodeRuneInString(text[at+len(word):])
-		if !partOfWord(before) && before != '$' && before != '@' && !partOfWord(after) {
+		if !partOfWord(before) && before != '$' && before != '@' && before != '/' && !partOfWord(after) {
 			return at
 		}
 		from = at + len(word)

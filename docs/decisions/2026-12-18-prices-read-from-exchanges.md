@@ -1121,11 +1121,16 @@ available". They named CoinGecko.
   its ID is still made from the exchange's page, so nothing told before
   is told again.
 - A gap links one page rather than two, since CoinGecko's lists the
-  price on every exchange. In a map from before, a gap and a price link
-  the exchange as they did, until the map is made again at the next
-  Collect.
+  price on every exchange. A map from before has no pages and is read
+  again at the next Collect, `pagesLost`. When that fails, a price and a
+  gap link the exchange as they did.
 - The brief credits such a link to coingecko.com, not to the exchange,
-  `credit` in `internal/brief/`.
+  `credit` in `internal/brief/`. So is a finding on Derive, which links
+  DefiLlama, credited to defillama.com.
+- CoinGecko's pages have a word of their own, `web_slug`, which can
+  differ from the ID: USDC's page is `usdc` and its ID `usd-coin`. That
+  the address with the ID leads there is taken as given, since DefiLlama
+  gives no slug, and is for the user to see once on their Mac.
 - CoinGecko stands behind Cloudflare, which may ask whoever comes to
   prove they are a person. It says so in the header `Cf-Mitigated`, and
   the check of a brief's links takes that as no verdict on the link.

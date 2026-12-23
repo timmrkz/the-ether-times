@@ -134,12 +134,13 @@ var chainSays = map[string]string{
 // a chain's transactions, its operations and its active addresses rising
 // in one week are one piece of news. Ink's three, each up 57 to 99 %,
 // came as three stories on 22 December 2026 and Tim merged them by hand.
-// A rise and a fall are two, whichever way the newest value stands to
-// the one a week before: Soneium's addresses rose 38 % in the week its
-// operations fell 26 %.
+// A rise and a fall are two: Soneium's addresses rose 38 % in the week
+// its operations fell 26 %. A finding about no week's move, a record or
+// a fall over 30 days, stays apart, since its last week may have gone
+// the other way.
 func chainKey(it store.Item) string {
 	says, about := chainSays[store.PlaceKind(it.Place)], store.PlaceAbout(it.Place)
-	if says == "" || about == "" || it.Series == nil || len(it.Series.Values) < 8 {
+	if says == "" || about == "" || it.Measure != store.MeasureWeek || it.Series == nil || len(it.Series.Values) < 8 {
 		return ""
 	}
 	way := "up"

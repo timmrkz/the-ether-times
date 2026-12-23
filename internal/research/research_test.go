@@ -421,6 +421,7 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 		"https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678": KindPost,
 		"https://blog.lido.fi/x":                                                 KindBlog,
 		"https://coindesk.com/x":                                                 KindNews,
+		"https://www.coingecko.com/en/coins/rarible":                             KindDashboard,
 	} {
 		if got := KindOf(link); got != want {
 			t.Errorf("KindOf(%q) = %q, want %q", link, got, want)

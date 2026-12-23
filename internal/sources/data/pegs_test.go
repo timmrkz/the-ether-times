@@ -129,6 +129,12 @@ func TestCoinsAreKeptWhenTheirListCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Each coin links its page on CoinGecko, by the list's own ID.
+	for _, p := range m.Places {
+		if want := map[string]string{"USDT": "https://www.coingecko.com/en/coins/tether", "USDC": "https://www.coingecko.com/en/coins/usd-coin"}[p.Name]; p.Kind == "peg" && want != "" && p.Page != want {
+			t.Errorf("%s links %q, want %q", p.Name, p.Page, want)
+		}
+	}
 	// USDC trading at 70 cents: new to the map it is left out, kept on
 	// it it stays.
 	quotes := map[string]quote{"USDC": {product: "USDC-USD", last: 0.7}, "USDT": {product: "USDT-USD", last: 0.999}}

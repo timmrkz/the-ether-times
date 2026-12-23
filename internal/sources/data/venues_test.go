@@ -184,13 +184,14 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 		t.Errorf("the first gap in 30 days stands %.2f, not %.2f", it.Stands, first)
 	}
 
-	// A map from before the assets' pages were known links the exchanges'.
+	// A map a build from before the assets' pages were known wrote is
+	// read again, so the pages are back.
 	old := *m
 	old.Places = slices.Clone(m.Places)
 	for i := range old.Places {
 		old.Places[i].Page = ""
 	}
-	if res, _, _ := readGapsAt(t, a, gapsAt, &old, nil); len(res.Items) != 1 || res.Items[0].URL != "https://www.coinbase.com/price/eth" || !slices.Equal(res.Items[0].Links, []string{"https://www.kraken.com/convert/eth/usd"}) {
+	if res, _, _ := readGapsAt(t, a, gapsAt, &old, nil); len(res.Items) != 1 || res.Items[0].URL != "https://www.coingecko.com/en/coins/ethereum" {
 		t.Errorf("an old map's gap is %+v", res.Items)
 	}
 

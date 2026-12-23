@@ -1080,6 +1080,34 @@ func TestAMoveFromUnderTheFloorIsNoNews(t *testing.T) {
 	}
 }
 
+// A queue stands empty at times, and its filling is news: the exit queue
+// of staking was under 1,000 ETH on 73 of the 366 days to 23 December
+// 2026, and grew from 869 ETH to 97,710 in a week.
+func TestAnEmptyQueueThatFillsIsNews(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	points := make([]point, 0, 400)
+	for i := range 400 {
+		v := 869.0
+		switch {
+		case i == 20:
+			v = 900_000
+		case i == 30:
+			v = 32
+		case i >= 396:
+			v = 97_710
+		}
+		points = append(points, point{At: at.AddDate(0, 0, i-399), Value: v})
+	}
+	for _, kind := range []string{"exit-queue", "entry-queue"} {
+		p := store.Place{Kind: kind, Name: validatorqueue.kinds[kind].name("")}
+		got, mv, err := validatorqueue.chart(p, points, at.AddDate(0, 0, -2), at)
+		if err != nil || len(got) == 0 && mv == nil {
+			t.Errorf("%s growing from 869 ETH to 97,710 is not told, %v", kind, err)
+		}
+	}
+}
+
 // A project's page is named by its slug, which is not always its ID:
 // World Chain's link led to a page that is not there, and Tim put the
 // right one in its place on 23 December 2026.
@@ -1133,9 +1161,9 @@ func TestOnePlaceThatFailsFailsOnlyItself(t *testing.T) {
 	gone := ethbeatProject("activity")("doma")
 	down := ethbeatProject("tvs")("zora")
 	a.broken = map[string]int{gone: http.StatusNotFound, down: http.StatusBadGateway}
-	m := &store.Map{Mapped: 0, Version: ethbeat.version, Places: []store.Place{
-		{Kind: "project-activity", Subject: "doma", Name: "Doma"},
-		{Kind: "project-tvs", Subject: "zora", Name: "Zora"},
+	m := &store.Map{Mapped: 0, Places: []store.Place{
+		{Kind: "project-activity", Subject: "doma", Name: "Doma", Page: ethbeatProjectPage("doma")},
+		{Kind: "project-tvs", Subject: "zora", Name: "Zora", Page: ethbeatProjectPage("zora")},
 		{Kind: "tvs", Name: "Value secured by layer 2s", Visited: true, Failed: "it failed before"},
 		{Kind: "a-kind-of-another-build", Subject: "x", Name: "X"},
 	}}

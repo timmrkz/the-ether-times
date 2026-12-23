@@ -446,8 +446,6 @@ var ethbeat = site{
 	Address: "https://ethbeat.org",
 	Name:    "ETHBEAT",
 	Section: "layer2",
-	// 1: each project's page by its slug.
-	version: 1,
 	kinds: map[string]kind{
 		"tvs": {address: fixedAddress("https://api.ethbeat.org/v1/tvs?range=max"), page: fixedAddress(ethbeatPage),
 			name: named("Value secured by layer 2s"), unit: USD, parse: parseEthbeatTVS},

@@ -29,6 +29,13 @@ func validatorqueueChart(field func(validatorqueueDay) *float64, page, name stri
 		name: named(name), unit: Count, parse: parseValidatorqueue(field)}
 }
 
+// queue is k as a queue, which was under its floor of 1,000 ETH on 73 of
+// the 366 days to 23 December 2026: 869 ETH growing to 97,710 is news.
+func queue(k kind) kind {
+	k.empties = true
+	return k
+}
+
 // validatorqueueDay is a day of validatorqueue.com's history, with the
 // fields the reader reads, null on a day one was not read.
 type validatorqueueDay struct {
@@ -46,8 +53,8 @@ var validatorqueue = site{
 	Name:    "Validator Queue",
 	Section: "protocol",
 	kinds: map[string]kind{
-		"entry-queue": validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Entry }, validatorqueueQueue, "ETH waiting to enter staking"),
-		"exit-queue":  validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Exit }, validatorqueueQueue, "ETH waiting to exit staking"),
+		"entry-queue": queue(validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Entry }, validatorqueueQueue, "ETH waiting to enter staking")),
+		"exit-queue":  queue(validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Exit }, validatorqueueQueue, "ETH waiting to exit staking")),
 		"staked":      validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Staked }, validatorqueueStake, "ETH staked"),
 		"credentials": {address: fixedAddress(validatorqueueData), boards: validatorqueueCredentials,
 			board: func(string) string { return "validatorqueue:credentials" }},

@@ -1014,14 +1014,20 @@ Three things the user met on 22 and 23 December 2026.
   The floor held only the number a move ends on. `rules.start` now holds
   the number it starts from too. The history a move is held against
   keeps every move, so no other finding becomes rarer or more common.
+  The queues of staking are left out, `kind.empties`: they stand near
+  empty at times, and their filling is the news.
 - **What one chain's charts say of one thing is one story.** Ink's
   transactions, operations and active addresses rose in one week and
   came as three stories, which the user merged by hand. `chainKey` in
   `internal/stories/group.go` ties a chain's charts of its use, those of
   its token's worth and those of the value it secures, on growthepie
-  and ETHBEAT alike, when they move the same way over the week. A rise
-  and a fall stay two stories.
+  and ETHBEAT alike, when each tells a week's move and they went the same
+  way. A rise and a fall stay two stories, and so do a record and a fall
+  over 30 days. Six chains the two sites name apart, ZKsync Era among
+  them, still come as two.
 - **ETHBEAT's page of a project is named by its slug.** World Chain's ID
   is `worldchain` and its page `/projects/world`, so its link led to a
   page that is not there. The map keeps the page by the slug on
-  `store.Place.Page`. Seven of 88 projects had a wrong link.
+  `store.Place.Page`. Seven of 88 projects had a wrong link. A map with
+  a page missing, `pagesLost`, is read again at the next Collect, also
+  when an older build the user went back to dropped it.

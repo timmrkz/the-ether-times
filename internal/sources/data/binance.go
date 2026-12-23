@@ -29,8 +29,7 @@ var binance = site{
 	Name:    "Binance",
 	Section: "defi",
 	// 1 and 2: ETH against bitcoin, see crosses.
-	// 3: each asset's page on CoinGecko.
-	version: 3,
+	version: 2,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return binanceCandles(product, time.Time{}, time.Time{})

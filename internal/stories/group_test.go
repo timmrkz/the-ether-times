@@ -317,7 +317,7 @@ func TestBlobMeasuresJoinOnEverySiteThatReadsThem(t *testing.T) {
 func TestWhatOneChainsChartsSayTogetherIsOneStory(t *testing.T) {
 	t.Parallel()
 	finding := func(id string, source int64, place, title string, was, is float64) store.Item {
-		return store.Item{ID: id, Source: source, Kind: "finding", Place: place, At: day, URL: "https://example.com/" + id, Title: title, Text: title + ".",
+		return store.Item{ID: id, Source: source, Kind: "finding", Place: place, At: day, URL: "https://example.com/" + id, Title: title, Text: title + ".", Measure: store.MeasureWeek,
 			Series: &store.Series{Unit: "count", First: day.AddDate(0, 0, -7), Values: []float64{was, was, was, was, was, was, was, is}}}
 	}
 	used := finding("a", 7, "txcount/ink", "Weekly transactions on Ink up 99 % in a week", 6_772_282, 13_461_677)
@@ -327,11 +327,15 @@ func TestWhatOneChainsChartsSayTogetherIsOneStory(t *testing.T) {
 	diluted := finding("e", 7, "fdv/ink", "Fully diluted value of Ink's token up 44 % in a week", 20, 28.8)
 	secured := finding("f", 7, "tvl/ink", "Value secured by Ink down 42 % in a week", 7_479_230, 4_368_392)
 	also := finding("g", 8, "project-tvs/ink", "Value secured by Ink down 41 % in a week", 7_479_230, 4_412_746)
+	// Down over 30 days, and up a little in the last of its weeks.
+	month := finding("m", 8, "project-activity/ink", "Weekly operations on Ink down 40 % in 30 days", 6_000_000, 6_100_000)
+	month.Measure = ""
 	for _, tc := range []struct {
 		a, b store.Item
 		want bool
 	}{
 		{used, operations, true},
+		{used, month, false},
 		{used, addresses, true},
 		{operations, addresses, true},
 		{token, diluted, true},

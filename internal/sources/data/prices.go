@@ -118,8 +118,7 @@ var coinbase = site{
 	Section: "defi",
 	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
 	// dollar, see pegs.go.
-	// 4: each asset's page on CoinGecko.
-	version: 4,
+	version: 3,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return coinbaseCandles(product, time.Time{}, time.Time{})
@@ -869,7 +868,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	if m.Series == nil {
 		m.Series = map[string]store.Series{}
 	}
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version || pagesLost(m) {
 		// The map's answers are asked one after another here, so the
 		// lock get takes on what the map keeps is only ever this one's.
 		var mu sync.Mutex

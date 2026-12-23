@@ -116,7 +116,7 @@ func TestTheHistoryIsNoPartOfTheCutOff(t *testing.T) {
 func few() *store.Map {
 	m := store.Map{Mapped: 3, Version: coinbase.version}
 	for _, name := range []string{"AAVE", "ARB", "COMP", "CRV", "ENA", "ETH", "LDO", "OP", "PENDLE", "SKY", "UNI", "ZK"} {
-		m.Places = append(m.Places, store.Place{Kind: "price", Subject: name + "-USD", Name: name})
+		m.Places = append(m.Places, store.Place{Kind: "price", Subject: name + "-USD", Name: name, Page: geckoPage(strings.ToLower(name))})
 	}
 	return &m
 }
