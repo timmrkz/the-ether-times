@@ -123,6 +123,48 @@ func TestARollupThatLeadsIsToldByGrowthepieToo(t *testing.T) {
 	}
 }
 
+// A rollup's jump is told on growthepie's board as on Blobscan's: seven
+// days far over its usual week, from 5,000 blobs' worth on, and none for
+// one that posts too little to be news.
+func TestARollupsJumpIsToldByGrowthepieToo(t *testing.T) {
+	t.Parallel()
+	last := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	jumps := func(week float64) []string {
+		chains := map[string]string{}
+		for i, name := range []string{"Base", "Robinhood Chain", "Ink", "Arbitrum"} {
+			days := make([]float64, 60)
+			for d := range days {
+				days[d] = float64(4-i) * 1e9
+				if name == "Ink" {
+					days[d] = week / 7 / 10
+					if d < 7 {
+						days[d] = week / 7
+					}
+				}
+			}
+			chains[strings.ToLower(name)] = consumerDays(name, last, days)
+		}
+		now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+		got, _, err := growthepie.visit(func(string) ([]byte, error) { return consumersDoc(chains), nil }, store.Place{Kind: "da_consumers", Subject: blobscanLayer}, now, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, g := range got {
+			out = append(out, g.item.Title)
+		}
+		return out
+	}
+	least := float64(5_000 * 128 << 10)
+	const jump = "Ink jumps to 0.61 GB in a week in data posted to Ethereum in blobs"
+	if got := jumps(least); !slices.Contains(got, jump) {
+		t.Errorf("a jump to 5,000 blobs' worth told %q, want %q", got, jump)
+	}
+	if got := jumps(least * 0.99); slices.ContainsFunc(got, func(title string) bool { return strings.Contains(title, "jumps") }) {
+		t.Errorf("a jump to less told %q", got)
+	}
+}
+
 // Every walk of growthepie reads its rollups, and asks for their answer
 // of 2 MB once a day, whatever the number of Collects, since it changes
 // once a day.

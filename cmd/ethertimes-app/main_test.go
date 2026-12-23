@@ -15,6 +15,7 @@ import (
 	"ethertimes/internal/hangdump"
 	"ethertimes/internal/keys"
 	"ethertimes/internal/review"
+	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 )
 
@@ -165,6 +166,10 @@ func TestMain(m *testing.M) {
 	// helper leaves at once, before any test.
 	if os.Getenv(updaterHelper) == "1" {
 		os.Exit(0)
+	}
+	// Started to read a PDF, as main is, it reads it and ends.
+	if os.Getenv(envReadPDF) == "1" {
+		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
 	}
 	// A test that hangs leaves what every goroutine was doing in the log.
 	flag.Parse()

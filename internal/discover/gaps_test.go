@@ -355,6 +355,16 @@ func TestWhatAGapsSearchFoundGoesBackToResearch(t *testing.T) {
 	if r := got[gapKey("sy0", who)]; r.Data {
 		t.Errorf("a question a page answers is listed as data wanted: %+v", r)
 	}
+	// Opened again by a run that ended before it was answered, it is still
+	// wanted, and its page is still a lead.
+	fees.State = store.QuestionOpen
+	asks(who, fees)
+	if r := rows()[gapKey("sy0", fees)]; !r.Data {
+		t.Errorf("left open, it is listed as %+v, want its data wanted still", r)
+	}
+	if got := leads(fees); !slices.Equal(got, want[3:]) {
+		t.Errorf("research is given %q for the question left open, want its page", got)
+	}
 	// Answered since, it keeps its story, and its data is wanted no more.
 	fees.State = store.QuestionAnswered
 	asks(who, fees)

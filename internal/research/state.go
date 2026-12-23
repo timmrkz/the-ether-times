@@ -59,6 +59,9 @@ type state struct {
 	// seen are the pages given the model since they were last kept, see
 	// Run.KeepPages.
 	seen []store.ResearchPage
+	// sought says a link was searched for, for a question an earlier run
+	// could not answer, see found.
+	sought map[string]bool
 	// told says a fact's words state a number the story's drafts or
 	// Tim's own wording tell, see stories.Told, so the file keeps it.
 	told func(fact string) bool
@@ -75,7 +78,7 @@ const maxFrontier = 100
 // of Settings open, Tim's note left to readNote, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, written: written}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, near: map[string]bool{}, sought: map[string]bool{}, written: written}
 	drafts := append(slices.Clone(s.Drafts), s.Worded()...)
 	var told strings.Builder
 	for _, d := range drafts {
@@ -200,7 +203,8 @@ func (st *state) behind(l store.Linked) {
 }
 
 // found puts the pages found for questions the last run could not answer
-// on the frontier, and opens a dead question a page not read yet was
+// on the frontier, before every other lead for them, since the links left
+// there are what the run before did not think worth reading, and opens a dead question a page not read yet was
 // found for: what closed it was that the pages read for it gave nothing,
 // and this one was not among them. It may then take deadPages more. A
 // question answered or set aside stays as it is. Once its pages are read
@@ -214,6 +218,7 @@ func (st *state) found(leads []store.Lead) {
 		if len(l.For) == 0 {
 			continue
 		}
+		st.sought[clean(l.Link)] = true
 		st.lead(l)
 		if !st.onFrontier(clean(l.Link)) {
 			continue
@@ -686,7 +691,8 @@ func serves(l store.Lead, open map[int]bool) bool {
 }
 
 // rank is how soon l is read: the closer to the source and the story,
-// the sooner, a lead for an open question before one for none, a site
+// the sooner, a lead for an open question before one for none, a page
+// searched for before both, a site
 // dead deadSite times late and a list of headlines last.
 func (st *state) rank(l store.Lead, open map[int]bool) int {
 	s := 2*closeness(KindOf(l.Link)) - 2*l.Step
@@ -698,6 +704,9 @@ func (st *state) rank(l store.Lead, open map[int]bool) int {
 	}
 	if serves(l, open) {
 		s += 6
+		if st.sought[l.Link] {
+			s += 20
+		}
 	}
 	return s
 }

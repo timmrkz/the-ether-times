@@ -189,42 +189,5 @@ Each uses only the ones under it.
 
 ## Later: a PDF is a page too
 
-23 December 2026. A story on an exchange taking a stablecoin as margin
-rested on a filing with the regulator, a PDF, and research worked from
-retellings of it, because the reader took HTML and plain text only.
-
-`page.Reader` now reads a PDF as it reads a page: the title the file
-gives itself, and its text from the first page on, up to `MaxText`. So
-research, a note's links and every other reader of a page have it, and
-nothing new crosses between the parts. A link that names a PDF may be
-16 MiB, any other page stays at `sources.MaxAnswer`.
-
-**The parser** is `github.com/ledongthuc/pdf`, pinned to a commit of
-9 December 2026. It has the licence of Go itself, BSD, and needs only
-`golang.org/x/text`. Its source starts no program, asks no network, reads
-no environment and runs nothing on import. What was tried and why not:
-
-- `razvandimescu/gopdf` lays text out best and needs nothing else, but a
-  broken file of 700 bytes kept it going for ever, found by fuzzing
-  within seconds. The one chosen read 1.9 million broken files with no
-  such one.
-- PDFium in WebAssembly needs memory a program may write and run, which
-  the hardened runtime refuses.
-- `pdfcpu` gives no text, and `tsawler/tabula` brings a program for
-  reading pictures.
-
-**The words are put together by the app,** `page/pdf.go`. A PDF holds
-pieces of text and where each stands, often with no spaces, and the
-parser's own text breaks words at the end of a piece. So the app reads
-where each piece ends from the widths of its letters, and parts two
-pieces by the room between them.
-
-**What a stranger's file can do** is held in one place. The parser reads
-the file only through `held`, which ends with the research it is for or
-after 2 seconds. A file of 2 MB made to unpack to 1 GiB fills about 1 GB
-of memory for those 2 seconds at worst. A panic is that file's failure
-alone. Forms, drawings a page calls by name, are not followed, since they
-may call each other.
-
-A scan holds no text and says so, and so does a file locked with a
-password. What a form or a stamp says, and a link in a PDF, are not read.
+Since 23 December 2026 the page reader reads a PDF as well, see
+[a PDF read in a process of its own](2026-12-23-a-pdf-read-in-a-process-of-its-own.md).

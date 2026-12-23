@@ -98,7 +98,7 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	r := Reader{Client: srv.Client()}
+	r := Reader{Client: srv.Client(), PDF: aside("1").Read}
 	ctx := context.Background()
 	if l, err := r.Follow(ctx, srv.URL+"/article", ""); err != nil || l.Title != "Glamsterdam is set for 26 January" {
 		t.Errorf("article: %+v, %v", l, err)
@@ -111,6 +111,9 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	}
 	if l, err := r.Follow(ctx, srv.URL+"/filing.pdf", ""); err != nil || !strings.HasPrefix(l.Text, "December 6, 2026 Re: Amendments Regarding USDC as Margin") {
 		t.Errorf("a PDF: %+v, %v", l, err)
+	}
+	if _, err := (Reader{Client: srv.Client()}).Follow(ctx, srv.URL+"/filing.pdf", ""); err == nil || !strings.Contains(err.Error(), "application/pdf, which the app does not read") {
+		t.Errorf("a PDF with nothing to read it gives %v", err)
 	}
 	if _, err := r.Follow(ctx, srv.URL+"/chart", ""); err == nil || !strings.Contains(err.Error(), "image/png, which the app does not read") {
 		t.Errorf("a picture gives %v", err)

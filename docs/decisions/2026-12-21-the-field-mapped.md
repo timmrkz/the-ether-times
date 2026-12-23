@@ -189,7 +189,8 @@ the question. Since 23 December 2026:
   of its own. The earliest was taken before, as for where a story
   started, which over a year is the oldest page and seldom the answer.
 - The next Research of the story reads them, `discover.Leads` and
-  `Run.Leads`, as leads for the question. One that was closed because its
+  `Run.Leads`, as leads for the question, before the links the run before
+  left unread for it. One that was closed because its
   pages gave nothing opens again while a page found for it is not read
   yet. They pass the same checks as every page: read by the app's page
   reader, about the story, a fact only in the page's own words.

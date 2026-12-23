@@ -37,7 +37,13 @@ func gapKey(story string, q store.Question) string {
 // research. The questions of Settings, like "Compared to what?", ask for
 // context any page may give, and those of Tim's note stay on his Mac.
 func gap(q store.Question) bool {
-	return q.Own && !q.Note && strings.TrimSpace(q.Text) != "" && (q.State == store.QuestionUnfound || q.State == store.QuestionDead)
+	return unanswered(q) && strings.TrimSpace(q.Text) != "" && q.State != store.QuestionOpen
+}
+
+// unanswered says the story raised q and its answer is still wanted: a
+// gap, or one a later run opened again and ended before it was answered.
+func unanswered(q store.Question) bool {
+	return q.Own && !q.Note && q.State != store.QuestionAnswered && q.State != store.QuestionAside
 }
 
 // gapAsk is the gaps of the kept stories that were never asked, the
@@ -100,7 +106,7 @@ func Leads(d *store.Data, story store.Story) []store.Lead {
 	}
 	var out []store.Lead
 	for _, q := range res.Questions {
-		if !gap(q) {
+		if !unanswered(q) {
 			continue
 		}
 		s := d.Search(gapKey(story.ID, q))
@@ -148,7 +154,7 @@ func gapsSaid(ks []keptStory) map[string]store.Search {
 		}
 		for _, q := range res.Questions {
 			if q.Own && !q.Note {
-				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: gap(q)}
+				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: unanswered(q)}
 			}
 		}
 	}

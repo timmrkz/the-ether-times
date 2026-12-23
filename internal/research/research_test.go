@@ -316,6 +316,37 @@ func TestResearchAgainReadsWhatWasFoundForItsGaps(t *testing.T) {
 	}
 }
 
+// The page searched for is read before the links the last run left for
+// the same question, though they are as close to the story and stood
+// there first: read last, a run that gives up on them never reaches it.
+func TestThePageSearchedForIsReadBeforeTheLinksLeft(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const found = "https://relays.example/who"
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2}}}
+	for i := range 4 {
+		s.Research.Frontier = append(s.Research.Frontier, store.Lead{Link: fmt.Sprintf("https://left%d.example/x", i), Step: 1, For: []int{1}})
+	}
+	var asked []string
+	var mu sync.Mutex
+	read := func(_ context.Context, link string) (Page, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, link)
+		return Page{}, errors.New("not found")
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
+	if _, _, err := (Run{Model: m.ask, Read: read, Leads: []store.Lead{{Link: found, Step: 1, For: []int{1}}}}).Research(context.Background(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(asked, found) {
+		t.Fatalf("asked for %q, never for the page searched for", asked)
+	}
+	if turn := asked[:min(len(asked), perTurn)]; !slices.Contains(turn, found) {
+		t.Errorf("asked for %q, want the page searched for in the first turn", asked)
+	}
+}
+
 // A question the story raises must grow from a fact of the file, serve
 // a research question, and differ from every question asked before.
 func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {

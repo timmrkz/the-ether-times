@@ -2,13 +2,12 @@ package page
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"math"
 	"net/url"
 	"path"
 	"strings"
-	"time"
+	"unicode/utf16"
 
 	"github.com/ledongthuc/pdf"
 
@@ -25,54 +24,36 @@ const maxPDF = 16 << 20
 // sooner, once there is text enough, but for one of pictures.
 const maxPDFPages = 40
 
-// pdfTime is how long reading one PDF may take. A long report takes some
-// milliseconds. One made to unpack to far more than it is ends here: 2 MB
-// that unpack to 1 GiB fill about 1 GB of memory by then, and no more.
-const pdfTime = 2 * time.Second
-
 // The PDFs that give no text, each with why, as the user reads it.
 var (
 	errScan   = errors.New("the PDF has no text the app can read, it may be a scan")
 	errLocked = errors.New("the PDF is locked with a password")
 	errBroken = errors.New("the PDF is broken")
-	errSlow   = errors.New("the PDF takes too long to read")
+	errHeavy  = errors.New("the PDF takes more time or memory than the app gives one")
 )
 
-// mostOf is the most of what link leads to that is read: more for a link
+// whys are those that readPDF finds.
+var whys = []error{errScan, errLocked, errBroken}
+
+// most is the most of what link leads to that r reads: more for a link
 // that names a PDF than for a page.
-func mostOf(link string) int64 {
-	if u, err := url.Parse(link); err == nil && strings.EqualFold(path.Ext(u.Path), ".pdf") {
+func (r Reader) most(link string) int64 {
+	if u, err := url.Parse(link); err == nil && r.PDF != nil && strings.EqualFold(path.Ext(u.Path), ".pdf") {
 		return maxPDF
 	}
 	return sources.MaxAnswer
 }
 
-// parsePDF reads what a PDF says, from its first page on until it has
-// far more than MaxText runes, and the title it gives itself.
-//
-// A PDF comes from strangers and its parser is somebody else's code, so
-// the parser reads doc only through held, which ends it with ctx or
-// after pdfTime, and a panic of it is this file's failure alone.
-func parsePDF(ctx context.Context, doc []byte) (store.Linked, error) {
-	in, cancel := context.WithTimeout(ctx, pdfTime)
-	defer cancel()
-	l, err := readPDF(in, doc)
-	switch {
-	case ctx.Err() != nil:
-		return store.Linked{}, ctx.Err()
-	case err != nil && in.Err() != nil:
-		return store.Linked{}, errSlow
-	}
-	return l, err
-}
-
-func readPDF(ctx context.Context, doc []byte) (l store.Linked, err error) {
+// readPDF reads what a PDF says, from its first page on until it has
+// far more than MaxText runes, and the title it gives itself. What it
+// costs has no bound of its own, so the app calls it only through Apart.
+func readPDF(doc []byte) (l store.Linked, err error) {
 	defer func() {
 		if recover() != nil {
 			l, err = store.Linked{}, errBroken
 		}
 	}()
-	r, err := pdf.NewReader(held{ctx, doc}, int64(len(doc)))
+	r, err := pdf.NewReader(bytes.NewReader(doc), int64(len(doc)))
 	if errors.Is(err, pdf.ErrInvalidPassword) {
 		return store.Linked{}, errLocked
 	}
@@ -81,10 +62,7 @@ func readPDF(ctx context.Context, doc []byte) (l store.Linked, err error) {
 	}
 	var w writing
 	for n := 1; n <= min(r.NumPage(), maxPDFPages) && !w.full(); n++ {
-		w.page(ctx, r.Page(n))
-		if ctx.Err() != nil {
-			return store.Linked{}, ctx.Err()
-		}
+		w.page(r.Page(n))
 	}
 	l = store.Linked{
 		Title: sources.Plain(r.Trailer().Key("Info").Key("Title").Text(), sources.MaxTitle),
@@ -94,19 +72,6 @@ func readPDF(ctx context.Context, doc []byte) (l store.Linked, err error) {
 		return store.Linked{}, errScan
 	}
 	return l, nil
-}
-
-// held is a file's bytes until ctx ends.
-type held struct {
-	ctx context.Context
-	doc []byte
-}
-
-func (h held) ReadAt(p []byte, at int64) (int, error) {
-	if err := h.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return bytes.NewReader(h.doc).ReadAt(p, at)
 }
 
 // writing puts the text a PDF draws together as it is drawn, which is
@@ -145,13 +110,13 @@ var errEnough = errors.New("enough")
 // before, as a page of HTML does. What stands in a form, a drawing the
 // page calls by name like a figure or a stamp, is left out: forms may
 // call each other, and what a filing says stands on its pages.
-func (w *writing) page(ctx context.Context, p pdf.Page) {
+func (w *writing) page(p pdf.Page) {
 	defer func() { _ = recover() }()
 	w.text.WriteString("\n")
 	w.state, w.saved = state{page: one, wide: 1}, nil
 	fonts := map[string]*font{}
 	do := func(stk *pdf.Stack, op string) {
-		if w.full() || ctx.Err() != nil {
+		if w.full() {
 			panic(errEnough)
 		}
 		args := make([]pdf.Value, stk.Len())
@@ -167,9 +132,9 @@ func (w *writing) page(ctx context.Context, p pdf.Page) {
 			return f
 		})
 	}
-	// Its parts are read one at a time, because the parser opens every
-	// part of a list at once, and a list may name one part a thousand
-	// times.
+	// Its parts are read one at a time: the parser puts them together with
+	// nothing between, which makes one word of the last of a part and the
+	// first of the next.
 	drawn := p.V.Key("Contents")
 	if drawn.Kind() != pdf.Array {
 		pdf.Interpret(drawn, do)
@@ -190,9 +155,7 @@ func (w *writing) do(op string, args []pdf.Value, fonts func(string) *font) {
 	}
 	switch op {
 	case "q":
-		if len(w.saved) < 1000 {
-			w.saved = append(w.saved, w.state)
-		}
+		w.saved = append(w.saved, w.state)
 	case "Q":
 		if n := len(w.saved); n > 0 {
 			w.state, w.saved = w.saved[n-1], w.saved[:n-1]
@@ -277,7 +240,7 @@ func (w *writing) show(raw string) {
 	if !(math.Abs(across) < lower*size && along < apart*size && along > -size) {
 		w.text.WriteString(" ")
 	}
-	w.text.WriteString(w.font.enc.Decode(raw))
+	w.text.WriteString(w.font.decode(raw))
 
 	letters, width := w.font.measure(raw)
 	run := width*w.size + float64(letters)*w.letter
@@ -304,10 +267,15 @@ func (m matrix) on(n matrix) matrix {
 	}
 }
 
-// font is what reading needs of a font: its letters and how wide each
-// is, as a share of the text's size.
+// font is what reading needs of a font: what each letter means and how
+// wide it is, as a share of the text's size.
 type font struct {
-	enc pdf.TextEncoding
+	// means is what the font itself says its letters mean, its ToUnicode,
+	// and enc the parser's reading of its encoding for one it says
+	// nothing of. A font that holds only the letters a file uses often
+	// numbers them anew, and then only means knows them.
+	means map[string]string
+	enc   pdf.TextEncoding
 	// wide says each letter is two bytes, as in a font of a whole script.
 	wide   bool
 	widths map[int]float64
@@ -315,6 +283,13 @@ type font struct {
 }
 
 func newFont(p pdf.Font) *font {
+	f := measured(p)
+	f.means = meanings(p.V)
+	return f
+}
+
+// measured is p with how wide its letters are.
+func measured(p pdf.Font) *font {
 	f := &font{enc: p.Encoder(), widths: map[int]float64{}, other: 0.5}
 	if p.V.Key("Subtype").Name() != "Type0" {
 		first := p.FirstChar()
@@ -340,7 +315,7 @@ func newFont(p pdf.Font) *font {
 			i += 2
 			continue
 		}
-		for c := from; c <= min(int(next.Int64()), math.MaxUint16); c++ {
+		for c := max(from, 0); c <= min(int(next.Int64()), math.MaxUint16); c++ {
 			f.widths[c] = ws.Index(i+2).Float64() / 1000
 		}
 		i += 3
@@ -348,18 +323,107 @@ func newFont(p pdf.Font) *font {
 	return f
 }
 
+// meanings reads a font's ToUnicode, a small program that gives letters
+// and ranges of letters their text in UTF-16, PDF 32000-1, 9.10.3.
+// It starts by asking for a dictionary to write its own name in, and is
+// lent the font's, which nothing reads after.
+func meanings(font pdf.Value) map[string]string {
+	program := font.Key("ToUnicode")
+	if program.Kind() != pdf.Stream {
+		return nil
+	}
+	means := map[string]string{}
+	pdf.Interpret(program, func(stk *pdf.Stack, op string) {
+		per := map[string]int{"endbfchar": 2, "endbfrange": 3}[op]
+		if per == 0 {
+			for stk.Len() > 0 {
+				stk.Pop()
+			}
+			if op == "findresource" || op == "begincmap" {
+				stk.Push(font)
+			}
+			return
+		}
+		for stk.Len() >= per {
+			to, last := stk.Pop(), stk.Pop().RawString()
+			first := last
+			if per == 3 {
+				first = stk.Pop().RawString()
+			}
+			if len(first) != len(last) || len(first) == 0 || len(first) > 2 {
+				continue
+			}
+			from := number(first)
+			for c := from; c <= number(last); c++ {
+				if to.Kind() == pdf.Array {
+					means[letter(c, len(first))] = utf16Text(to.Index(c-from).RawString(), 0)
+				} else {
+					means[letter(c, len(first))] = utf16Text(to.RawString(), c-from)
+				}
+			}
+		}
+	})
+	return means
+}
+
+// number is a letter's bytes as a number, and letter its bytes again.
+func number(b string) int {
+	n := 0
+	for i := range len(b) {
+		n = n<<8 | int(b[i])
+	}
+	return n
+}
+
+func letter(n, size int) string {
+	if size == 1 {
+		return string([]byte{byte(n)})
+	}
+	return string([]byte{byte(n >> 8), byte(n)})
+}
+
+// utf16Text is b, text in UTF-16, its last unit on by more, as a range
+// goes up from its first letter's.
+func utf16Text(b string, on int) string {
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = uint16(b[2*i])<<8 | uint16(b[2*i+1])
+	}
+	if n := len(units); n > 0 {
+		units[n-1] += uint16(on)
+	}
+	return string(utf16.Decode(units))
+}
+
+// decode is raw as text.
+func (f *font) decode(raw string) string {
+	if len(f.means) == 0 {
+		return f.enc.Decode(raw)
+	}
+	var b strings.Builder
+	for i := 0; i+f.step() <= len(raw); i += f.step() {
+		of := raw[i : i+f.step()]
+		text, ok := f.means[of]
+		if !ok && !f.wide {
+			text = f.enc.Decode(of)
+		}
+		b.WriteString(text)
+	}
+	return b.String()
+}
+
+// step is how many bytes a letter is.
+func (f *font) step() int {
+	if f.wide {
+		return 2
+	}
+	return 1
+}
+
 // measure is how many letters raw is and how wide they are together.
 func (f *font) measure(raw string) (letters int, width float64) {
-	step := 1
-	if f.wide {
-		step = 2
-	}
-	for i := 0; i+step <= len(raw); i += step {
-		c := int(raw[i])
-		if f.wide {
-			c = c<<8 | int(raw[i+1])
-		}
-		w, ok := f.widths[c]
+	for i := 0; i+f.step() <= len(raw); i += f.step() {
+		w, ok := f.widths[number(raw[i:i+f.step()])]
 		if !ok {
 			w = f.other
 		}
