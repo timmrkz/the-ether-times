@@ -123,8 +123,35 @@ func namesPaths(line string, tops map[string]bool) []string {
 var (
 	pathWord = regexp.MustCompile(`[\w./~-]+`)
 	nameIn   = regexp.MustCompile(`\.[A-Z]\w*$`)
-	comment  = regexp.MustCompile(`(?:^|\s)(?://|#|\*|<!--)(.*)`)
+	comment  = regexp.MustCompile(`(?:^|\s)(?://|#)(.*)`)
+	opens    = regexp.MustCompile(`(?:^|[\s{(])(/\*|<!--)`)
 )
+
+// comments is what each line of src says in a comment, "" for one with
+// none. A comment that opens with /* or <!-- goes on to where it closes.
+func comments(src string) []string {
+	var out []string
+	closes := ""
+	for line := range strings.Lines(src) {
+		said := ""
+		if closes == "" {
+			if m := opens.FindStringSubmatchIndex(line); m != nil {
+				closes = map[string]string{"/*": "*/", "<!--": "-->"}[line[m[2]:m[3]]]
+				line = line[m[3]:]
+			} else if m := comment.FindStringSubmatch(line); m != nil {
+				said = m[1]
+			}
+		}
+		if closes != "" {
+			var closed bool
+			if said, _, closed = strings.Cut(line, closes); closed {
+				closes = ""
+			}
+		}
+		out = append(out, said)
+	}
+	return out
+}
 
 // A path a doc or a comment names is where a session goes next, and one
 // that moved or was removed sends it to look for a file that is not
@@ -173,16 +200,11 @@ func TestTheDocsAndTheCodeNameWhatIsThere(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		n := 0
-		for line := range strings.Lines(string(src)) {
-			n++
-			if !doc {
-				m := comment.FindStringSubmatch(line)
-				if m == nil {
-					continue
-				}
-				line = m[1]
-			}
+		lines := strings.Split(string(src), "\n")
+		if !doc {
+			lines = comments(string(src))
+		}
+		for n, line := range lines {
 			for _, named := range namesPaths(line, tops) {
 				if doc {
 					inDocs++
@@ -193,7 +215,7 @@ func TestTheDocsAndTheCodeNameWhatIsThere(t *testing.T) {
 					continue
 				}
 				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(named))); err != nil {
-					t.Errorf("%s:%d names %s, which is not in the repository", rel, n, named)
+					t.Errorf("%s:%d names %s, which is not in the repository", rel, n+1, named)
 				}
 			}
 		}
@@ -225,6 +247,26 @@ func TestAPathIsToldFromWhatLooksLikeOne(t *testing.T) {
 	} {
 		if got := namesPaths(line, tops); !slices.Equal(got, want) {
 			t.Errorf("%q names %q, want %q", line, got, want)
+		}
+	}
+}
+
+// A comment is read to where it closes, whatever its lines begin with.
+func TestAnInnerLineOfACommentIsRead(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string][]string{
+		"a := 1 // one\n# two\nplain":              {" one", " two", ""},
+		"/* one\n   two */ .a { }\n.b { } /* c */": {" one", "   two ", " c "},
+		"<p><!-- not at a word\n<!-- one\ntwo -->": {"", " one", "two "},
+		"<div>\n  <!-- one -->\n</div>":            {"", " one ", ""},
+		"{/* one */}\nls dir/*\nafter":             {" one ", "", ""},
+	} {
+		got := comments(src)
+		for i := range got {
+			got[i] = strings.TrimSuffix(got[i], "\n")
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q says %q, want %q", src, got, want)
 		}
 	}
 }

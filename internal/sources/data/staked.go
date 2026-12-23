@@ -228,6 +228,9 @@ func (r Reader) readStood(ctx context.Context, asked *calls, st site, places []s
 			return nil, errNoAnswer
 		}
 		at, err := moment(got[i][0], 0)
+		if err == nil {
+			err = notAhead([]point{{At: at}}, now)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -326,6 +329,9 @@ func (r Reader) readStaked(ctx context.Context, req sources.Request, st site, m 
 					continue
 				}
 				prices, err := roundPoints(got[j])
+				if err == nil {
+					err = notAhead(prices, now)
+				}
 				if err != nil {
 					fail(i, err)
 					continue

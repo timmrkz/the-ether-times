@@ -901,14 +901,8 @@ func (st site) series(p store.Place) series {
 // place p, as visit does.
 func (st site) chart(p store.Place, points []point, from, now time.Time) ([]found, *mover, error) {
 	k, s := st.kinds[p.Kind], st.series(p)
-	// One value dated in the future would stretch the series to its day,
-	// copies of the last value up to it, and nothing would ever stand
-	// out again. The place says so instead.
-	latest := now.Add(ahead)
-	for _, pt := range points {
-		if pt.At.After(latest) {
-			return nil, nil, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, pt.At.Format("2 January 2006"))
-		}
+	if err := notAhead(points, now); err != nil {
+		return nil, nil, fmt.Errorf("%s answered with %w", s.Name, err)
 	}
 	whole := s.series(points)
 	r := k.chartRules()
@@ -926,6 +920,18 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 		return nil, mv, nil
 	}
 	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil
+}
+
+// notAhead refuses points with one dated after today. One would stretch
+// the series to its day, copies of the last value up to it, and nothing
+// would ever stand out again. The place says so instead.
+func notAhead(points []point, now time.Time) error {
+	for _, p := range points {
+		if p.At.After(now.Add(ahead)) {
+			return fmt.Errorf("a value dated %s, after today", p.At.Format("2 January 2006"))
+		}
+	}
+	return nil
 }
 
 // A mover is the largest move of a place's last week, a share, and how

@@ -42,12 +42,17 @@ func abi(n string) string {
 
 // node answers as Ethereum's nodes do, from the record, as they were at
 // now: a round given since is not there. silent are contracts whose reads
-// fail. asks counts the reads of each call it was asked.
+// fail, dated the time the newest price of a feed says once, clock the time
+// the newest block says, when not now, and fresh the sources.Request.Fresh
+// of a reading. asks counts the reads of each call it was asked.
 type node struct {
 	t      testing.TB
 	rec    stakedRecord
 	now    time.Time
 	silent map[string]bool
+	dated  map[string]time.Time
+	clock  time.Time
+	fresh  time.Time
 	asks   [][]int
 }
 
@@ -141,6 +146,9 @@ func (n *node) read(to, ask, block string) string {
 		at = time.Date(2026, 12, 23, 20, 18, 35, 0, time.UTC).Unix() - 12*(26_695_419-number)
 	}
 	if ask == "0f28c97d" {
+		if block == "latest" && !n.clock.IsZero() {
+			at = n.clock.Unix()
+		}
 		return abi(strconv.FormatInt(at, 10))
 	}
 	for token, answer := range map[string]string{"0xcd5fe23c85820f7b72d0926fc9b05b43e359b7ee": "679aefce", "0xae78736cd615f374d3085123a210448e74fc6393": "e6aa216c"} {
@@ -171,6 +179,10 @@ func (n *node) read(to, ask, block string) string {
 			given := strconv.FormatInt(int64(r[2].(float64)), 10)
 			if int64(r[2].(float64)) > n.now.Unix() || ask != "feaf968c" && ask != "9a6fc8f5"+abi(r[0].(string)) {
 				continue
+			}
+			if at, ok := n.dated[to]; ok && ask != "feaf968c" {
+				given = strconv.FormatInt(at.Unix(), 10)
+				delete(n.dated, to)
 			}
 			return abi(r[0].(string)) + abi(r[1].(string)) + abi(given) + abi(given) + abi(r[0].(string))
 		}
@@ -216,7 +228,7 @@ func readStakes(t *testing.T, n *node, m *store.Map, seen map[string]bool, down 
 	r.Now = func() time.Time { return n.now }
 	return r.Read(context.Background(), sources.Request{
 		Source: store.Source{Kind: store.KindData, Address: "https://data.chain.link"},
-		Since:  n.now.AddDate(0, 0, -1), Map: m, Briefs: 3,
+		Since:  n.now.AddDate(0, 0, -1), Fresh: n.fresh, Map: m, Briefs: 3,
 		Seen: func(id string) bool { return seen[id] },
 	})
 }
@@ -235,6 +247,7 @@ func titles(items []store.Item) []string {
 // and rETH did the day after. Each is told once, however often it is
 // read, and from the second reading on only the newest prices are asked.
 func TestStakedETHOffItsPegIsTold(t *testing.T) {
+	t.Parallel()
 	n := newNode(t, december(5).Add(11*time.Hour))
 	res, err := readStakes(t, n, nil, nil)
 	if err != nil {
@@ -296,6 +309,7 @@ func TestStakedETHOffItsPegIsTold(t *testing.T) {
 // A token that is worth more ETH each day is not over its peg, and one
 // that trades a little apart, as each does on most days, is no news.
 func TestStakedETHAtItsPegIsNoNews(t *testing.T) {
+	t.Parallel()
 	for _, now := range []time.Time{december(3), december(23).Add(18 * time.Hour)} {
 		res, err := readStakes(t, newNode(t, now), nil, nil)
 		if err != nil || len(res.Items) != 0 {
@@ -312,6 +326,7 @@ func TestStakedETHAtItsPegIsNoNews(t *testing.T) {
 // After weeks without a Collect the newest prices do not reach back to
 // the days kept, and the feed is read whole again.
 func TestStakedETHIsReadWholeAfterAGap(t *testing.T) {
+	t.Parallel()
 	n := newNode(t, december(5).Add(11*time.Hour).AddDate(0, 0, -120))
 	res, err := readStakes(t, n, nil, nil)
 	if err != nil {
@@ -331,6 +346,7 @@ func TestStakedETHIsReadWholeAfterAGap(t *testing.T) {
 // be read fails alone, and with no node the source fails and keeps what
 // it had.
 func TestStakedETHIsReadWithWhatAnswers(t *testing.T) {
+	t.Parallel()
 	n := newNode(t, december(5).Add(11*time.Hour))
 	first := "https://eth.drpc.org/"
 	res, err := readStakes(t, n, nil, nil, first)
@@ -353,6 +369,73 @@ func TestStakedETHIsReadWithWhatAnswers(t *testing.T) {
 	none, err := readStakes(t, n, res.Map, nil, first, "https://rpc.mevblocker.io/")
 	if err == nil || none.Map == nil || len(none.Map.Series["staked/steth-eth"].Values) < 365 {
 		t.Errorf("with no node: %v, the map %+v", err, none.Map)
+	}
+}
+
+// One price dated in the future would put every day kept after today, and
+// the token would never be told again. It fails for that reading, keeps
+// what it had, and is told once the nodes answer right. So is every token
+// when a block says it was made in the future.
+func TestStakedETHDatedInTheFutureIsNotKept(t *testing.T) {
+	t.Parallel()
+	steth := "0x86392dc19c0b719886221c78ab11eb8cf5c52812"
+	n := newNode(t, december(3).Add(11*time.Hour))
+	first, err := readStakes(t, n, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.now = december(5).Add(11 * time.Hour)
+	late := n.now.AddDate(14, 0, 0)
+	for _, c := range []struct {
+		what          string
+		dated         map[string]time.Time
+		clock         time.Time
+		told          []string
+		failed, fails bool
+	}{
+		{"a price dated in 2040", map[string]time.Time{steth: late}, time.Time{}, []string{"weETH 1.7 % under the ETH behind it"}, true, false},
+		{"a block dated in 2040", nil, late, nil, false, true},
+		{"right answers after them", nil, time.Time{}, []string{"stETH 1.4 % under the ETH behind it", "weETH 1.7 % under the ETH behind it"}, false, false},
+	} {
+		n.dated, n.clock = c.dated, c.clock
+		res, err := readStakes(t, n, first.Map, nil)
+		if (err != nil) != c.fails || !slices.Equal(titles(res.Items), c.told) {
+			t.Errorf("%s: told %q, %v, want %q", c.what, titles(res.Items), err, c.told)
+		}
+		for _, p := range res.Map.Places {
+			if failed := p.Failed != ""; !c.fails && failed != (c.failed && p.Name == "stETH") {
+				t.Errorf("%s: %s failed: %q", c.what, p.Name, p.Failed)
+			}
+		}
+		for key, s := range res.Map.Series {
+			if last := s.Day(len(s.Values) - 1); last.After(n.now) {
+				t.Errorf("%s: %s is kept up to %s", c.what, key, last)
+			}
+		}
+		first = res
+	}
+}
+
+// A break from before what is still news for the brief is not told, also
+// when it was earlier on the same day: stETH and weETH broke at 23:12 and
+// 23:17 UTC.
+func TestAStakedETHBreakTooOldForTheBriefIsNotTold(t *testing.T) {
+	t.Parallel()
+	n := newNode(t, december(5).Add(11*time.Hour))
+	n.fresh = december(4).Add(23*time.Hour + 30*time.Minute)
+	if res, err := readStakes(t, n, nil, nil); err != nil || len(res.Items) != 0 {
+		t.Errorf("told %q, %v", titles(res.Items), err)
+	}
+}
+
+// A day read again, once part of it is out of the newest prices, keeps
+// the farthest its token stood.
+func TestADayReadAgainKeepsTheFarthest(t *testing.T) {
+	t.Parallel()
+	kept := store.Series{Unit: PegETH, First: december(3), Values: []float64{0.98, 0.999}}
+	got := withDays(kept, map[time.Time]point{december(3): {At: december(3), Value: 0.99}, december(4): {At: december(4), Value: 0.97}})
+	if want := []float64{0.98, 0.97}; !slices.Equal(got.Values, want) || !got.First.Equal(december(3)) {
+		t.Errorf("kept %v from %s, want %v", got.Values, got.First, want)
 	}
 }
 
@@ -388,6 +471,7 @@ func FuzzNode(f *testing.F) {
 // The recorded answer of a node, the 12 newest prices of stETH, is read as
 // the feed gave them.
 func TestANodesAnswerIsRead(t *testing.T) {
+	t.Parallel()
 	points, err := staked.kinds["staked"].parse(fixture(t, "https://eth.drpc.org"))
 	if err != nil || len(points) != 12 {
 		t.Fatalf("read %v, %v", points, err)

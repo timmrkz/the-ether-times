@@ -1101,5 +1101,6 @@ from its peg beyond what its own history makes usual.
 - Dropped: (1), too noisy, (2), a reader for every pool, (3), a peg that
   follows the price, and (4), not the tokens.
 - What is left open: an answer of a node is believed as it is, as the
-  trace believes it. A price that is not a number above zero, or a time
-  outside what a clock can say, fails that token alone.
+  trace believes it. A price that is not a number above zero, or one
+  dated after today, fails that token alone, and a block dated after
+  today fails the reading.

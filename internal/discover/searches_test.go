@@ -324,7 +324,7 @@ func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	}
 }
 
-// wholes is a disk that counts the briefs read whole.
+// wholes is a file system that counts the briefs read whole.
 type wholes struct {
 	afero.Fs
 	read atomic.Int64
@@ -346,8 +346,8 @@ func (w *wholes) since() int64 { return w.read.Swap(0) }
 // they said of it read again.
 func TestABriefIsReadOnceForFindingSources(t *testing.T) {
 	t.Parallel()
-	disk := &wholes{Fs: afero.NewMemMapFs()}
-	st, err := store.Open(disk, "/app", func() time.Time { return now })
+	files := &wholes{Fs: afero.NewMemMapFs()}
+	st, err := store.Open(files, "/app", func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,12 +383,12 @@ func TestABriefIsReadOnceForFindingSources(t *testing.T) {
 	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
 	step := func(when string, want int64) {
 		t.Helper()
-		disk.since()
+		files.since()
 		got, err := f.Searches()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := disk.since(); n != want {
+		if n := files.since(); n != want {
 			t.Errorf("%s, Searches read %d briefs whole, want %d", when, n, want)
 		}
 		again, err := (&Finder{Store: st, Kinds: f.Kinds}).Searches()
@@ -410,6 +410,12 @@ func TestABriefIsReadOnceForFindingSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	step("with one written", 1)
+	// Memory lets go of a brief once it is older than the month: asked
+	// for by itself afterwards, it is read again.
+	if _, err := f.briefs(now.Add(Accepted)); err != nil {
+		t.Fatal(err)
+	}
+	step("after a month it had left", 3)
 
 	// Searches open while a Collect writes the brief, twice at once.
 	var wg sync.WaitGroup
