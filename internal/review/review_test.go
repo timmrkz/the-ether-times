@@ -467,7 +467,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 				id := fmt.Sprintf("s%d", (g*3+i)%12)
 				switch i % 9 {
 				case 5:
-					_ = r.Next(brief, id)
+					_ = r.Pick(brief, id, i%2, i%2)
 				case 6:
 					_ = r.Edit(brief, id, 0, "Mine", "As typed.")
 					_ = r.EditDone(brief, id)

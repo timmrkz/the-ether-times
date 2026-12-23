@@ -154,7 +154,7 @@ func PolishCheckAsk(mine, d store.Draft) Ask {
 
 // ErrNothingToPolish is Polish on a story with no card picked yet: it
 // has no drafts, so there is nothing to polish.
-var ErrNothingToPolish = errors.New("the story has no draft to polish yet. Draft writes its first ones")
+var ErrNothingToPolish = errors.New("the story has no draft to polish yet. Write makes its first ones")
 
 // ErrPolishedAlready is a polish that says what the card says already,
 // word for word, so there is nothing to put on it.

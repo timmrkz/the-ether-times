@@ -87,8 +87,7 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"Merge", func() error { return day(s.Merge("s1", "s5")) }},
 		{"Move", func() error { return day(s.Move("s3", -1)) }},
 		{"Place", func() error { return day(s.Place("s3", "")) }},
-		{"NextDraft", func() error { return day(s.NextDraft("s2")) }},
-		{"PickDraft", func() error { return day(s.PickDraft("s2", 0, 0)) }},
+		{"PickDraft", func() error { return day(s.PickDraft("s2", 1, 1)) }},
 		{"NoteDone", func() error {
 			if err := s.Note(b.ID, "s2", "a SECRET note"); err != nil {
 				return err

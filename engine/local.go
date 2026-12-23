@@ -103,7 +103,7 @@ func onlyModel(models []string) (string, error) {
 	case 0:
 		return "", inTheApp("No language model is on this Mac. Download one in Settings, under Language model.")
 	}
-	return "", inTheApp("Several language models are on this Mac and none is chosen. Choose one in Settings, under Language model, in Judge and draft with.")
+	return "", inTheApp("Several language models are on this Mac and none is chosen. Choose one in Settings, under Language model, in Judge and write with.")
 }
 
 // LocalModelFiles is every model in a folder, in order: each .gguf, a

@@ -34,8 +34,8 @@
   //
   // A story with no drafts yet shows the cards they will stand in,
   // waiting, as many as Settings' count, so the pane shows where the
-  // drafts will stand from the start: they say Not drafted yet, and
-  // Drafting while the model writes, breathing, `.breathing` in app.css,
+  // drafts will stand from the start: they say Not written yet, and
+  // Writing while the model writes, breathing, `.breathing` in app.css,
   // as Tim asked on 17 December 2026 in place of the rule along their
   // foot. How far the work has come is said once, on the button that
   // started it. The headline over them goes when the drafts come, since
@@ -241,7 +241,7 @@
   // browser would drop them in the middle of a word. A selection
   // that runs out of its card is cut back to it once let go of. A press
   // that selected words picks nothing, and nor do Enter and the space bar
-  // on that card while they are selected, so the space bar stays Done's.
+  // on that card while they are selected.
   // The keyboard stays on the card that long: WebKit clears a selection
   // with the focus of what holds it. A double click picks the card with
   // its first click and selects with its second.
@@ -270,8 +270,8 @@
     pick(c);
   }
   // A card pressed takes the keyboard, and hands it back once a card is
-  // picked, by a click or by any key: left there, the space bar would
-  // pick that card again rather than mark the story done.
+  // picked, by a click or by any key: left there, Enter or the space bar
+  // would pick that card again.
   function letGoOfCard() {
     const on = document.activeElement;
     if (on instanceof HTMLElement && on.matches(".card:not(.on)") && root?.contains(on)) on.blur();
@@ -1005,7 +1005,7 @@
   {/each}
   {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
     <div class="card waiting" class:breathing={drafting && !stopping} style:--breath-in="{i * 200}ms">
-      <span class="wait">{drafting ? (stopping ? "Stopping" : "Drafting") : "Not drafted yet"}</span>
+      <span class="wait">{drafting ? (stopping ? "Stopping" : "Writing") : "Not written yet"}</span>
     </div>
   {/each}
 </div>

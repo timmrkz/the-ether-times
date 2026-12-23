@@ -61,35 +61,6 @@ func ofCard(at int) int {
 	return at
 }
 
-// Next picks the next draft of those the story shows, after the last the
-// first, and Tim's own wording among them first, as V does on Today.
-func (r *Review) Next(brief, id string) error {
-	// An earlier brief takes no act, even one with no draft to go to.
-	if err := r.Store.Newest(brief); err != nil {
-		return err
-	}
-	b, err := r.Store.Brief(brief)
-	if err != nil {
-		return err
-	}
-	s, err := story(&b, id)
-	if err != nil {
-		return err
-	}
-	cards := Cards(s)
-	if len(cards) < 2 {
-		return nil
-	}
-	at := 0
-	for i, c := range cards {
-		if c.Picked {
-			at = i
-		}
-	}
-	next := cards[(at+1)%len(cards)]
-	return r.Pick(brief, id, next.N, next.At)
-}
-
 // Redrafted shows the round of drafts a Redraft wrote, as Tim asked with
 // asked, and picks its first draft: his act, which Z takes back to the
 // round and the draft before. It goes in unless his own wording is in:

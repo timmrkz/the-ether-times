@@ -933,12 +933,12 @@ try {
   await page.locator(".rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));
   expect(
-    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Draft|Done/.test(b.textContent ?? ""))),
+    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Write|Done/.test(b.textContent ?? ""))),
     "the pane of a sent story offers an act",
   );
   expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a sent story takes a note");
   const acts = await page.evaluate(() => window.__calls.length);
-  await press(" ");
+  await press("d");
   await press("x");
   await press("z");
   const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
@@ -1085,10 +1085,10 @@ try {
   // another day, and ran off there for a second or two.
   const queuedHere = await page.evaluate(() => Number(document.querySelector('.today [data-tab="queued"]')?.textContent.match(/\d+/)?.[0]));
   // The model held, so the story is drafted for as long as the walk
-  // looks, and Draft's call stays out until it is let go.
+  // looks, and Write's call stays out until it is let go.
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await open("queued");
-  await page.keyboard.press("r");
+  await page.keyboard.press("w");
   await until(() => !!document.querySelector('.today .tabs [data-tab="queued"] .mark.working'));
   // Every frame from here on: whether an earlier brief is shown, by the
   // arrow to the brief after it, since two briefs may share a date, and
@@ -1132,7 +1132,7 @@ try {
       (n) =>
         window.__calls
           .slice(n)
-          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Queue", "UndoAct", "Note", "NoteDone", "PickDraft", "NextDraft", "Redraft"].includes(c.name))
+          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Queue", "UndoAct", "Note", "NoteDone", "PickDraft", "Redraft"].includes(c.name))
           .map((c) => c.name),
       n,
     );
@@ -1234,7 +1234,7 @@ try {
   }
   seen = await page.evaluate(() => window.__calls.length);
   await page.locator(".today .rows .row").first().click();
-  await press(" ");
+  await press("d");
   await press("x");
   keys = await acted(seen);
   expect(keys.length === 0, `keys acted on the brief that went out: ${keys.join(", ")}`);
@@ -1362,9 +1362,9 @@ try {
   await press("t");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   // The newest brief has no story of the collection's, so the note is
-  // on a story of Tim's own, which C adds with the keyboard in its note.
+  // on a story of Tim's own, which Cmd+N adds with the keyboard in its note.
   const notedFrom = await page.evaluate(() => window.__calls.length);
-  await press("c");
+  await press("Meta+n");
   await until(() => document.activeElement?.matches(".pane textarea") && !document.activeElement.readOnly);
   await page.keyboard.type("We reported on this yesterday already.");
   await press("Escape");

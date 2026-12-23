@@ -284,8 +284,6 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.
-  One the app ended as it lost the keyboard with M held says so, from
-  the `window`.
   Every pass is a `trace` line, and a pass slower than the words should
   appear is a `warn`, once.
 - **Updates**, `updates`: a channel picked, the build a check found for

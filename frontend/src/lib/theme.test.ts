@@ -143,7 +143,7 @@ describe.each([
   // mark at work or in line, whose strokes and number would not read on
   // it: the number at 4.5 to 1, the strokes at 3 to 1 on a row. On the
   // open row in light they are a little under, and there Research and
-  // Draft on the pane say the work too.
+  // Write on the pane say the work too.
   test.each(kinds)("a mark in %s at work or in line reads", (k) => {
     const share = (name: string) => parseFloat(theme.get(name)!) / 100;
     expect(share("--disc")).toBeGreaterThan(share("--disc-faint"));

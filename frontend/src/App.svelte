@@ -211,8 +211,7 @@
 
   // A pointer that lands anywhere else takes the keyboard with it. Clicking
   // the arrows of a number field leaves that field holding the keyboard, and
-  // then the space bar types into it instead of marking the story done,
-  // however much else you did in between. A press in the field's own label
+  // then D types into it instead of marking the story done, however much else you did in between. A press in the field's own label
   // stays with the field: the label is the field to the hand, and the
   // cross that clears a search stands in it, see SearchField.svelte.
   function handOverFocus(event: PointerEvent) {

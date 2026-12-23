@@ -950,7 +950,7 @@ func named(s store.Story, tags store.Tags) store.Story {
 
 // ErrNothingYet is Draft on a story of Tim's own whose note says
 // nothing yet: there is nothing to draft it from.
-var ErrNothingYet = errors.New("write what the story is in its note first, then press Draft")
+var ErrNothingYet = errors.New("write what the story is in its note first, then press Write")
 
 // ErrNothingToResearch is Research on a story of Tim's own whose note
 // says nothing yet: the drafts research ends with would have nothing to

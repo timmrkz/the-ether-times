@@ -246,7 +246,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")
 		if errors.Is(err, stories.ErrNoFit) {
-			return review.Today{}, errors.New("research is kept, but the language model's drafts did not keep to the rules. Press Draft")
+			return review.Today{}, errors.New("research is kept, but the language model's drafts did not keep to the rules. Press Write")
 		}
 		return review.Today{}, err
 	}

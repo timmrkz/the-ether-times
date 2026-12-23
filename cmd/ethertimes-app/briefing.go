@@ -37,11 +37,6 @@ func (s *EtherTimes) PickDraft(id string, n, at int) (review.Today, error) {
 	return s.acted(s.review.Pick(s.shown(), id, n, at))
 }
 
-// NextDraft puts the next draft of a story into the brief, as V does.
-func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
-	return s.acted(s.review.Next(s.shown(), id))
-}
-
 // EditDraft keeps Tim's own wording of a story as it is typed into the
 // card at, see review.Card.
 func (s *EtherTimes) EditDraft(id string, at int, headline, blurb string) error {
@@ -150,7 +145,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the redraft failed")
 		if errors.Is(err, stories.ErrNoFit) {
-			return review.Today{}, errors.New("the language model's drafts did not keep to the rules, the words of a blurb among them. Try Draft again")
+			return review.Today{}, errors.New("the language model's drafts did not keep to the rules, the words of a blurb among them. Try Write again")
 		}
 		return review.Today{}, err
 	}

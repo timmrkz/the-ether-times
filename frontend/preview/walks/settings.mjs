@@ -157,6 +157,12 @@ try {
   await page.getByRole("button", { name: "Queue: Q", exact: true }).waitFor();
   await page.getByRole("button", { name: "Reject back to X", exact: true }).click();
   await page.getByRole("button", { name: "Reject: X", exact: true }).waitFor();
+  await cap("Queue").click();
+  await until(() => document.querySelector('.tile .cap[aria-pressed="true"]')?.textContent === "Press the new key");
+  await page.keyboard.press("Space");
+  await page.getByText("The space bar is no shortcut. Pick another for Queue.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Queue: Q", exact: true }).waitFor();
+  expect((await page.getByText("Press the new key", { exact: true }).count()) === 0, "the space bar refused still waits for a key");
   await settled();
 
   say("The theme picked is worn at once, and As the system wears the Mac's again");

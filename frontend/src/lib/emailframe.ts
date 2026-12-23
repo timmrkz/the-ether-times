@@ -213,7 +213,7 @@ export function emailFrame() {
       const blurb = headline && e.key === "Enter" ? byStory(at.dataset.story ?? "", "blurb") : null;
       if (blurb) caretAtEnd(blurb);
       else at.blur();
-    } else if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && (e.key === "f" || e.key === "n")) {
+    } else if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && ["f", "n", "1", "2", "3"].includes(e.key)) {
       // Today's own, which work in every field of the app.
       e.preventDefault();
       say({ kind: "ethertimes-key", key: e.key });

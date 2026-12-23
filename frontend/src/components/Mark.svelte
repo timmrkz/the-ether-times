@@ -406,7 +406,7 @@
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
      works shows an edge in the full colour, and its name says what the
-     model does, Judging or Drafting. */
+     model does, Judging or Writing. */
   @media (prefers-reduced-motion: reduce) {
     .disc,
     .disc.off,

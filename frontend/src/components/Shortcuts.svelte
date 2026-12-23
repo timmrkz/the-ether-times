@@ -101,8 +101,8 @@
     void keep(act, r.chosen, r.took, r.key);
   }
 
-  // The space bar presses a button on its way up, so the space bar given
-  // to a tile would press the key the keyboard is on again.
+  // The space bar presses a button on its way up, so the space bar pressed
+  // for a tile, which refuses it, would press the key the keyboard is on.
   function letGo(e: KeyboardEvent) {
     if (!ate || e.key !== ate) return;
     ate = "";

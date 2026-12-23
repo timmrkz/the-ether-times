@@ -70,7 +70,7 @@ describe("what a press is an act on", () => {
     expect(controlOf(el("div", card, { class: "note" }, "", { isContentEditable: true }))).toBe("div.note");
   });
 
-  // Queue, Reject and Draft in a story's pane were all "pressed button"
+  // Queue, Reject and Write in a story's pane were all "pressed button"
   // in the report of 22 December 2026.
   test("a button of a story's pane is named for the log, with its story", () => {
     const pane = el("section", card, { "data-private": "", "data-of": "story 3fa" });
