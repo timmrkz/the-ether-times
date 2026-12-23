@@ -114,16 +114,34 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 // A suggestion gives the name it shows, the account's own, which the
 // tag keeps, and the field and the @ list none.
 func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
+	return s.addOne(func(d *istore.Data) (tagAct, error) {
+		return addTag(d, link, name, never, s.store.data.Now())
+	})
+}
+
+// AddTagAs adds a suggestion with the name and the handles Tim typed over
+// it with its pencil, in one act: what EditTag refuses adds nothing. Only
+// what was typed counts, so a handle of the suggestion that a tag has on
+// the other network is no reason to refuse the one typed in its place.
+func (s *EtherTimes) AddTagAs(name, x, farcaster string) (TagRow, error) {
+	return s.addOne(func(d *istore.Data) (tagAct, error) {
+		after, err := d.AddTypedTag(name, x, farcaster, s.store.data.Now())
+		return tagAct{after: after}, err
+	})
+}
+
+// addOne does add, which adds one tag, logs it and tells the preview.
+func (s *EtherTimes) addOne(add func(*istore.Data) (tagAct, error)) (TagRow, error) {
 	var act tagAct
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		act, err = addTag(d, link, name, never, s.store.data.Now())
+		act, err = add(d)
 		return err
 	})
 	if err != nil {
 		return TagRow{}, err
 	}
 	s.logTag(act.before, &act.after)
-	theLog.line(zerolog.InfoLevel, "tags").Int64("tag", act.after.ID).Bool("never", never).Msg("added")
+	theLog.line(zerolog.InfoLevel, "tags").Int64("tag", act.after.ID).Bool("never", act.after.Never).Msg("added")
 	s.previewAgain()
 	return tagRow(act.after), nil
 }

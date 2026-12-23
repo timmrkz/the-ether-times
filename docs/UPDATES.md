@@ -1061,6 +1061,10 @@ channel's newest commit by itself, holds it ready and offers
   commit that does not build does not take the processor every minute.
   When an older build made here is ready, it stays ready, and the line
   says after it that the newer commit did not build.
+- **The line says what the last look found.** One that could not reach
+  GitHub says so, and the next that did takes it back: the build that is
+  ready stands alone again, or the commit that did not build is named
+  again, with why.
 - **Only a Mac with the tools offers it**: Xcode's command line tools, Go
   and Node with npm, looked for in Homebrew's folders and Go's as well as
   the app's own path. A customer's Mac has none of them, and its button

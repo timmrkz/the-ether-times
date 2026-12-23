@@ -496,6 +496,18 @@ func (d *Data) EditTag(id int64, name, x, farcaster string) (before, after Tag, 
 	return before, *t, nil
 }
 
+// AddTypedTag adds a tag Tim keeps with the name and the handles he
+// typed, as EditTag gives them, or nothing when it refuses them.
+func (d *Data) AddTypedTag(name, x, farcaster string, now time.Time) (Tag, error) {
+	id := d.NewID()
+	d.Tags = append(d.Tags, &Tag{ID: id, Added: now})
+	_, after, err := d.EditTag(id, name, x, farcaster)
+	if err != nil {
+		d.ForgetTag(id)
+	}
+	return after, err
+}
+
 // NeverTag removes the tag of id, never true, so it is never tagged nor
 // suggested again, or puts it back, and gives it as it was.
 func (d *Data) NeverTag(id int64, never bool) (Tag, error) {
