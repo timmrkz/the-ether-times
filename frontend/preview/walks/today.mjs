@@ -1292,6 +1292,68 @@ try {
   const asked = await page.evaluate(() => fetch("/outside").then((r) => r.json()));
   expect(asked.some((a) => a.startsWith("Listen")) && asked.some((a) => a.startsWith("StopListening")), `the microphone was asked ${asked}`);
 
+  say("The app going to the back while M is held ends the dictation and keeps what was said, issue 501: M held on writes no letters, M pressed again starts the next, and a dictation started with the button goes on");
+  const micSays = (words) => until((words) => document.querySelector(".pane .dictate")?.getAttribute("aria-label") === words, words);
+  const inNote = () => page.evaluate(() => document.querySelector(".pane textarea").value);
+  const stops = () => page.evaluate(() => window.__calls.filter((c) => c.name === "StopListening").length);
+  const toTheBack = () => page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await press("Escape");
+  const stopped = await stops();
+  const beforeBack = await inNote();
+  await page.keyboard.down("m");
+  await micSays("Stop");
+  await toTheBack();
+  await micSays("Dictate");
+  await settled();
+  expect((await stops()) === stopped + 1, "the microphone stayed on with the app at the back");
+  await until(() => window.__calls.some((c) => c.name === "Said" && JSON.stringify(c.args).includes("the app lost the keyboard")));
+  const afterBack = await inNote();
+  expect(afterBack.length > beforeBack.length, "what was said before the app went to the back is not in the note");
+  // Playwright's second down of a key not let go of is the key repeating.
+  await page.keyboard.down("m");
+  await settled();
+  expect((await inNote()) === afterBack, `M held on as the app came back wrote ${JSON.stringify(await inNote())}`);
+  await page.keyboard.up("m");
+  await press("Escape");
+  await page.keyboard.down("m");
+  await micSays("Stop");
+  await page.keyboard.up("m");
+  await micSays("Dictate");
+  expect((await stops()) === stopped + 2, "M pressed again after the app came back started no dictation of its own");
+  await page.locator(".pane .dictate").click();
+  await micSays("Stop");
+  await toTheBack();
+  await settled();
+  expect((await stops()) === stopped + 2, "the app going to the back ended a dictation started with the button");
+  await page.locator(".pane .dictate").click();
+  await micSays("Dictate");
+
+  say("A read of the story that began before its note was saved never puts the older words back, issue 502");
+  const note = page.locator(".pane textarea");
+  let letGo;
+  await page.route("**/call", async (route) => {
+    if (!route.request().postDataJSON().name.endsWith(".Story")) return route.continue();
+    // Go answers now, and the page has the answer once it is let go.
+    const answer = await route.fetch();
+    await new Promise((go) => {
+      letGo = go;
+      void page.evaluate(() => (window.__readOut = true));
+    });
+    await route.fulfill({ response: answer });
+  });
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await until(() => window.__readOut);
+  const oldWords = await inNote();
+  const logged = await page.evaluate(() => window.__calls.filter((c) => c.name === "NoteDone").length);
+  await note.evaluate((n) => (n.focus(), n.setSelectionRange(n.value.length, n.value.length)));
+  await page.keyboard.type(" Newer words.");
+  await page.keyboard.press("Escape");
+  await until((n) => window.__calls.filter((c) => c.name === "NoteDone" && c.drawn).length > n, logged);
+  letGo();
+  await settled();
+  expect((await inNote()) === `${oldWords} Newer words.`, `the note went back to ${JSON.stringify(await inNote())}`);
+  await page.unroute("**/call");
+
   say("J leaves the note with its story, and K finds it there again");
   const kept = await page.evaluate(() => document.querySelector(".pane textarea")?.value);
   await press("Escape");

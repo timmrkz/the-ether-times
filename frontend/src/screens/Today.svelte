@@ -38,7 +38,7 @@
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
-  import { keysMean } from "../lib/said";
+  import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
   import type { StoryRow } from "../lib/api";
@@ -184,6 +184,10 @@
   // held dictates into the story's note, and the space bar marks it done,
   // until Settings gives them other keys.
   let talking = false;
+  // Whether the app lost the keyboard while the key was held to dictate:
+  // the Mac tells the key coming up to the app in front, so here it may
+  // still be down as the app comes back.
+  let lost = false;
   // The key held down to dictate, the way the event names it as it comes
   // up, when Shift or Cmd may be let go of first.
   const isHeldKey = (e: KeyboardEvent) => isHeld(e, keymap.now.dictate);
@@ -217,9 +221,13 @@
   );
 
   function key(e: KeyboardEvent) {
-    if (talking && isHeldKey(e)) {
-      e.preventDefault();
-      return;
+    if (isHeldKey(e)) {
+      // Held on, it writes no letters into the note it dictated into.
+      if (talking || (lost && e.repeat)) {
+        e.preventDefault();
+        return;
+      }
+      lost = false;
     }
     // Cmd+F puts the keyboard in the search, as it does in every app on
     // the Mac, and so does the slash, below.
@@ -357,9 +365,23 @@
     e.preventDefault();
   }
   function keyUp(e: KeyboardEvent) {
-    if (!isHeldKey(e) || !talking) return;
+    if (!isHeldKey(e)) return;
+    lost = false;
+    if (!talking) return;
     talking = false;
     e.preventDefault();
+    pane?.talk(false);
+  }
+  // The app going to the back ends a dictation the key holds, as letting
+  // go of it does, and keeps what was said: the key comes up unheard
+  // there, and the microphone would stay on, issue 501. A dictation
+  // started with the button goes on.
+  function toTheBack() {
+    onSlot = false;
+    if (!talking) return;
+    talking = false;
+    lost = true;
+    said("the app lost the keyboard, which ends the dictation its key held", { level: "info" });
     pane?.talk(false);
   }
 
@@ -475,7 +497,7 @@
 
 </script>
 
-<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={() => (onSlot = false)} />
+<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={toTheBack} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <!-- The icons the rows point at, see Kind.svelte. -->
@@ -535,9 +557,12 @@
           line="The tabs say how many stories under each of them do."
         />
       {:else}
+        <!-- Brief comes here only on a brief that is read only, since New
+             story stands in an empty one that is not, and an earlier brief
+             takes no story on any tab, issue 503. -->
         <Empty
-          head={today.tab === "brief" ? "No story in the brief yet" : today.tab === "queued" ? "Nothing queued" : "Nothing rejected"}
-          line={today.tab === "brief" ? "Drag a story onto Brief, or press Done on it." : "Drag a story onto this tab to move it here."}
+          head={today.tab === "brief" ? "No story in the brief" : today.tab === "queued" ? "Nothing queued" : "Nothing rejected"}
+          line={today.tab === "brief" || t.earlier ? undefined : "Drag a story onto this tab to move it here."}
         />
       {/if}
     {:else}

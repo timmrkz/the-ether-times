@@ -113,6 +113,18 @@ describe("the open story as Today is told again", () => {
   });
 });
 
+// A story queued into the next brief keeps its id, so a note saved on the
+// brief before may be answered once the next one is shown.
+test("a note saved on another brief is not shown as this brief's", async () => {
+  today.close();
+  today.now = brief({});
+  today.show("a");
+  await answered();
+  today.noted("b", "a", "On this brief.");
+  today.noted("before", "a", "On the brief before.");
+  expect(today.story?.note).toBe("On this brief.");
+});
+
 // An act's answer and a Today told during a collection reach the window
 // by separate ways, and the one made first may come last. The window
 // kept whichever came last, and since #302 no Today told after the act

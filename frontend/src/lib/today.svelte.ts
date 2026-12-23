@@ -69,6 +69,9 @@ class TodayState {
   // dropped, see the interface skill.
   private asked = 0;
   private storyAsked = 0;
+  // The note last saved, and the last read of its story asked for before
+  // that, see noted.
+  private kept = { text: "", until: 0 };
 
   constructor() {
     if (typeof window === "undefined") return;
@@ -261,6 +264,7 @@ class TodayState {
       .story(id)
       .then((s) => {
         if (ticket !== this.storyAsked || this.open !== id) return;
+        if (ticket <= this.kept.until) s.note = this.kept.text;
         this.story = s;
         this.shown = id;
         this.giveWay();
@@ -394,13 +398,17 @@ class TodayState {
     }
   }
 
-  // noted keeps the note of story id as it was saved in the story the
-  // pane shows. A Today told after a note says nothing new of the story,
-  // see storyKey, so the story is not read again for it, and the note
-  // the pane was given would otherwise stay as before it was typed, and
-  // Z bringing that note back would change nothing there.
-  noted(id: string, text: string) {
+  // noted keeps the note of story id of brief as it was saved in the
+  // story the pane shows. A Today told after a note says nothing new of
+  // the story, see storyKey, so the story is not read again for it, and
+  // the note the pane was given would otherwise stay as before it was
+  // typed, and Z bringing that note back would change nothing there. The
+  // read of the story under way may have been answered before the note
+  // was saved, so its note is not taken, issue 502.
+  noted(brief: string, id: string, text: string) {
+    if (this.now?.brief !== brief) return;
     if (this.story?.id === id) this.story.note = text;
+    if (this.open === id) this.kept = { text, until: this.storyAsked };
   }
 
   // undo takes back the last act, and redo does the last one undone
