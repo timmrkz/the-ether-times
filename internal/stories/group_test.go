@@ -162,10 +162,6 @@ func FuzzKeys(f *testing.F) {
 	})
 }
 
-// Findings join only the findings of their own place: two chains of one
-// chart, a list and its chart, read the same words with other numbers and
-// link one page, and are each a story of their own. Two findings of one
-// place are one story.
 // Two hacks DefiLlama lists with no page of their own both link to its
 // page of hacks, and are two stories all the same. A post that links to
 // the same page is not about either.
@@ -193,6 +189,10 @@ func TestEventsJoinNothingByTheirLink(t *testing.T) {
 	}
 }
 
+// Findings join only the findings of their own place: two chains of one
+// chart, a list and its chart, read the same words with other numbers and
+// link one page, and are each a story of their own. Two findings of one
+// place are one story.
 func TestFindingsJoinOnlyByTheirPlace(t *testing.T) {
 	t.Parallel()
 	finding := func(id, place, title string) store.Item {
@@ -303,9 +303,50 @@ func TestBlobMeasuresJoinOnEverySiteThatReadsThem(t *testing.T) {
 	if grouped(t, leads, finding("i", 8, "da_consumers/da_ethereum_blobs/Ink", backed.URL, "Ink up 159 % in a week in data posted to Ethereum in blobs, far from the rest of the top 7")) {
 		t.Error("the moves of two rollups became one story")
 	}
-	other := finding("e", 9, "txcount/base", "https://example.com/base", "Weekly transactions on Base at a record 12 million")
-	if grouped(t, finding("f", 8, "txcount/base", "https://www.growthepie.com/fundamentals/transaction-count", other.Title), other) {
+	other := finding("e", 9, "fees/base", "https://example.com/base", "Weekly fees on Base at a record $2 million")
+	if grouped(t, finding("f", 8, "fees/base", "https://www.growthepie.com/fundamentals/fees-paid-by-users", other.Title), other) {
 		t.Error("a place of another kind joined across sites")
+	}
+}
+
+// What one chain's charts say of one thing is one story: Ink's
+// transactions, operations and active addresses all rose in the week to
+// 21 December 2026, and Tim merged the three by hand. A chain whose
+// addresses rose as its operations fell, another chain, and what its
+// token is worth are stories of their own.
+func TestWhatOneChainsChartsSayTogetherIsOneStory(t *testing.T) {
+	t.Parallel()
+	finding := func(id string, source int64, place, title string, was, is float64) store.Item {
+		return store.Item{ID: id, Source: source, Kind: "finding", Place: place, At: day, URL: "https://example.com/" + id, Title: title, Text: title + ".",
+			Series: &store.Series{Unit: "count", First: day.AddDate(0, 0, -7), Values: []float64{was, was, was, was, was, was, was, is}}}
+	}
+	used := finding("a", 7, "txcount/ink", "Weekly transactions on Ink up 99 % in a week", 6_772_282, 13_461_677)
+	operations := finding("b", 8, "project-activity/ink", "Weekly operations on Ink up 99 % in a week", 6_791_907, 13_489_391)
+	addresses := finding("c", 7, "daa/ink", "Daily active addresses on Ink, weekly average up 57 % in a week", 7_635, 12_007)
+	token := finding("d", 7, "market_cap/ink", "Market cap of Ink's token up 44 % in a week", 10, 14.4)
+	diluted := finding("e", 7, "fdv/ink", "Fully diluted value of Ink's token up 44 % in a week", 20, 28.8)
+	secured := finding("f", 7, "tvl/ink", "Value secured by Ink down 42 % in a week", 7_479_230, 4_368_392)
+	also := finding("g", 8, "project-tvs/ink", "Value secured by Ink down 41 % in a week", 7_479_230, 4_412_746)
+	for _, tc := range []struct {
+		a, b store.Item
+		want bool
+	}{
+		{used, operations, true},
+		{used, addresses, true},
+		{operations, addresses, true},
+		{token, diluted, true},
+		{secured, also, true},
+		{used, token, false},
+		{used, secured, false},
+		{operations, finding("h", 8, "project-activity/soneium", "Weekly operations on Soneium up 26 % in a week", 133_188, 179_362), false},
+		{finding("i", 7, "daa/soneium", "Daily active addresses on Soneium, weekly average up 38 % in a week", 2_755, 3_809),
+			finding("j", 8, "project-activity/soneium", "Weekly operations on Soneium down 26 % in a week", 179_362, 133_188), false},
+		// The chart of every layer 2 is of no one chain.
+		{finding("k", 8, "tvl/", "DeFi TVL on Ethereum up 9 % in a week", 10, 10.9), finding("l", 9, "tvl/", "TVL on Solana up 9 % in a week", 10, 10.9), false},
+	} {
+		if got := grouped(t, tc.a, tc.b); got != tc.want {
+			t.Errorf("%q and %q in one story: %v, want %v", tc.a.Title, tc.b.Title, got, tc.want)
+		}
 	}
 }
 

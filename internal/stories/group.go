@@ -58,8 +58,9 @@ func keys(it store.Item, lists map[string]bool) []string {
 		}
 	}
 	// A finding is about one place of its site, whose page many places
-	// share: a chart of every chain, a list and its chart. It joins only
-	// the findings of its place, and a price's, ETH's against bitcoin, a
+	// share: a chart of every chain, a list and its chart. It joins the
+	// findings of its place, those that say the same of its chain, see
+	// chainKey, and a price's, ETH's against bitcoin, a
 	// coin's off its peg, or a gap between two exchanges' prices, those
 	// of the same asset on every exchange, which
 	// names its product alike, ETH-USD, so a move two exchanges show, and
@@ -84,6 +85,7 @@ func keys(it store.Item, lists map[string]bool) []string {
 		if strings.HasPrefix(k, "da_") {
 			add("measure:" + it.Place)
 		}
+		add(chainKey(it))
 		return out
 	}
 	// An event links to its list's page or to what it happened to, a
@@ -117,6 +119,34 @@ func keys(it store.Item, lists map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+// chainSays is what the charts of one chain say together, by the kind of
+// their place on growthepie and ETHBEAT: how much it is used, what its
+// token is worth, and the value it secures.
+var chainSays = map[string]string{
+	"txcount": "used", "daa": "used", "throughput": "used", "project-activity": "used",
+	"market_cap": "token", "fdv": "token",
+	"tvl": "secured", "project-tvs": "secured",
+}
+
+// chainKey is what a finding of one chain says of it, "" for any other:
+// a chain's transactions, its operations and its active addresses rising
+// in one week are one piece of news. Ink's three, each up 57 to 99 %,
+// came as three stories on 22 December 2026 and Tim merged them by hand.
+// A rise and a fall are two, whichever way the newest value stands to
+// the one a week before: Soneium's addresses rose 38 % in the week its
+// operations fell 26 %.
+func chainKey(it store.Item) string {
+	says, about := chainSays[store.PlaceKind(it.Place)], store.PlaceAbout(it.Place)
+	if says == "" || about == "" || it.Series == nil || len(it.Series.Values) < 8 {
+		return ""
+	}
+	way := "up"
+	if v := it.Series.Values; v[len(v)-1] < v[len(v)-8] {
+		way = "down"
+	}
+	return "chain:" + about + "/" + says + "/" + way
 }
 
 // mostEIPs is the most EIPs a text can name and still be about each,
