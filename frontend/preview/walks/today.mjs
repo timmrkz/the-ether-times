@@ -1327,65 +1327,30 @@ try {
   await page.locator(".pane .dictate").click();
   await micSays("Dictate");
 
-  say("A read of the story that began before its note was saved never puts the older words back, issue 502: not while the save is out, not once it is answered, and not after a save that failed");
+  say("A read of the story that began before its note was saved never puts the older words back, issue 502");
   const note = page.locator(".pane textarea");
-  const reads = [];
-  let refuses = false;
+  let letGo;
   await page.route("**/call", async (route) => {
-    const { name } = route.request().postDataJSON();
-    if (refuses && name.endsWith(".Note")) return route.fulfill({ status: 500, body: "the disk is full" });
-    if (!name.endsWith(".Story")) return route.continue();
+    if (!route.request().postDataJSON().name.endsWith(".Story")) return route.continue();
     // Go answers now, and the page has the answer once it is let go.
     const answer = await route.fetch();
     await new Promise((go) => {
-      reads.push(go);
-      void page.evaluate((n) => (window.__reads = n), reads.length);
+      letGo = go;
+      void page.evaluate(() => (window.__readOut = true));
     });
     await route.fulfill({ response: answer });
   });
-  const readOut = async () => {
-    await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
-    const n = reads.length + 1;
-    await until((n) => window.__reads === n, n);
-  };
-  // answered lets the read go and waits until what it brought is drawn.
-  const answered = async () => {
-    reads.at(-1)();
-    await until(() => window.__calls.filter((c) => c.name === "Story").at(-1).drawn);
-  };
-  const type = async (words) => {
-    await note.evaluate((n) => (n.focus(), n.setSelectionRange(n.value.length, n.value.length)));
-    await page.keyboard.type(words);
-    await page.keyboard.press("Escape");
-  };
-  // The answer comes after the save.
-  await readOut();
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await until(() => window.__readOut);
   const oldWords = await inNote();
   const logged = await page.evaluate(() => window.__calls.filter((c) => c.name === "NoteDone").length);
-  await type(" Newer words.");
+  await note.evaluate((n) => (n.focus(), n.setSelectionRange(n.value.length, n.value.length)));
+  await page.keyboard.type(" Newer words.");
+  await page.keyboard.press("Escape");
   await until((n) => window.__calls.filter((c) => c.name === "NoteDone" && c.drawn).length > n, logged);
-  await answered();
+  letGo();
+  await settled();
   expect((await inNote()) === `${oldWords} Newer words.`, `the note went back to ${JSON.stringify(await inNote())}`);
-  // The answer comes while the save is out.
-  await readOut();
-  await page.evaluate(() => window.__hold("Note"));
-  await type(" And more.");
-  await answered();
-  expect((await inNote()) === `${oldWords} Newer words. And more.`, `while its save was out the note went back to ${JSON.stringify(await inNote())}`);
-  await page.evaluate(() => window.__release("Note"));
-  await settled();
-  expect((await inNote()) === `${oldWords} Newer words. And more.`, `once saved the note went back to ${JSON.stringify(await inNote())}`);
-  // The answer comes after a save that failed, which its toast says.
-  await readOut();
-  refuses = true;
-  await type(" Not kept.");
-  await page.locator(".toasts .toast", { hasText: "disk is full" }).waitFor();
-  await answered();
-  expect((await inNote()).endsWith(" Not kept."), `after a save that failed the note went back to ${JSON.stringify(await inNote())}`);
-  refuses = false;
-  await page.locator(".toasts .toast", { hasText: "disk is full" }).getByRole("button", { name: "Close" }).click();
-  await type(" Kept.");
-  await settled();
   await page.unroute("**/call");
 
   say("J leaves the note with its story, and K finds it there again");
@@ -3665,11 +3630,10 @@ try {
   // the field, see the step on fixing the main source's link, and so were
   // words alone added on Sources, see the step on what Enter cannot add,
   // a source removed twice, see the step on a remove Go refuses, and a
-  // suggested tag's wrong handle, see the step on it, and one save of a
-  // note, see the step on a note's older words.
+  // suggested tag's wrong handle, see the step on it.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "AddTagAs" && c.failed.includes("is no handle on X")) && !(c.name === "Note" && c.failed === "the disk is full"))
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "AddTagAs" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

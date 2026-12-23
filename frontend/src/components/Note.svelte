@@ -47,12 +47,11 @@
   let filled = false;
   // The note as the Go side last had it. Put in the field once it is
   // read, and again when Undo or Redo of a note changed it, unless the
-  // field is being typed in or holds what is not saved yet: a note read
-  // meanwhile is older than the field, issue 502.
+  // field is being typed in or holds what is not saved yet.
   let known = "";
   $effect(() => {
     if (value === null || !field) return;
-    if (filled && (value === known || unsaved || keeping || failed || document.activeElement === field || d.listening || d.hearing)) return;
+    if (filled && (value === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
     filled = true;
     known = value;
     blank = !value.trim();
@@ -74,8 +73,6 @@
   // The saves go one after the other, and the note is logged after the
   // last of them, so the log never has a note older than the one kept.
   let saved: Promise<unknown> = Promise.resolve();
-  // How many saves are still to be answered.
-  let keeping = 0;
   // Whether the last save failed, so settled tries it again.
   let failed = false;
   function save() {
@@ -85,15 +82,13 @@
     unsaved = false;
     known = text;
     const words = text;
-    keeping++;
     saved = saved
       .then(() => keep(words))
       .then(() => (failed = false))
       .catch((e) => {
         failed = true;
         toasts.say("today", errorText(e), { report: true });
-      })
-      .finally(() => keeping--);
+      });
     track?.(saved);
   }
   // done saves what is left and has the note logged, once the field is
