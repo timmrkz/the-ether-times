@@ -57,6 +57,12 @@ func folderOf(app string) (string, bool) {
 // Mac or was never started.
 var ErrNoBrowser = errors.New("this browser has no profiles on this Mac")
 
+// ErrRefused says the Mac keeps the app from reading the browser's Local
+// State. From macOS 27 on it refuses every app the folders of the
+// browsers until the user allows it under Files & Folders in System
+// Settings, and shows no question when it does.
+var ErrRefused = errors.New("macOS keeps the app from reading the profiles of this browser")
+
 // Profiles reads the profiles of app from its Local State under support,
 // which is ~/Library/Application Support on a Mac, sorted by name. Only
 // the names of the profiles are read, nothing else of the browser's.
@@ -68,6 +74,9 @@ func Profiles(fsys afero.Fs, support, app string) ([]Profile, error) {
 	raw, err := afero.ReadFile(fsys, filepath.Join(support, folder, "Local State"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNoBrowser
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return nil, ErrRefused
 	}
 	if err != nil {
 		return nil, err
@@ -132,17 +141,22 @@ type Browser struct {
 }
 
 // Found lists every browser of Apps with a profile on this Mac, read
-// anew each time, so a profile made since shows.
-func Found(fsys afero.Fs, support string) []Browser {
-	found := []Browser{}
+// anew each time, so a profile made since shows. Refused are those the
+// Mac kept the app from reading, see ErrRefused, which it allows one by
+// one: each may be there with profiles all the same.
+func Found(fsys afero.Fs, support string) (found []Browser, refused []string) {
+	found = []Browser{}
 	for _, b := range Apps {
 		ps, err := Profiles(fsys, support, b.App)
+		if errors.Is(err, ErrRefused) {
+			refused = append(refused, b.App)
+		}
 		if err != nil || len(ps) == 0 {
 			continue
 		}
 		found = append(found, Browser{App: b.App, Profiles: ps})
 	}
-	return found
+	return found, refused
 }
 
 // Where is where links open: the profile folder of app chosen, or else,
@@ -180,6 +194,34 @@ func CheckLink(link string) error {
 		return errors.New("the app only opens https links")
 	}
 	return nil
+}
+
+// openable says why link cannot open in the profile folder of app, nil
+// when it can. The folder has to be one of the browser's profiles still,
+// because Chrome makes a new, logged out profile for a folder it does not
+// know. Where the Mac refuses that look, see ErrRefused, the link opens
+// all the same: the folder was read from the browser when it was chosen,
+// and naming it to the browser reads nothing of the browser's.
+func openable(fsys afero.Fs, support, app, folder, link string) error {
+	if err := CheckLink(link); err != nil {
+		return err
+	}
+	if !plainFolder(folder) {
+		return fmt.Errorf("%q is not a profile of %s", folder, app)
+	}
+	profiles, err := Profiles(fsys, support, app)
+	if errors.Is(err, ErrRefused) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, p := range profiles {
+		if p.Folder == folder {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
 }
 
 // Command is what open is run with: a second copy of the browser, -n,

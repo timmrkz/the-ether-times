@@ -32,8 +32,9 @@ type trailPage struct {
 }
 
 // trailSite serves pages on hosts under example.com, which the test
-// server's client sends to it, and keeps which it was asked for.
-func trailSite(t *testing.T, pages map[string]trailPage) (*httptest.Server, func() []string) {
+// server's client sends to it, and keeps which it was asked for. Whole
+// are answers served as they are, a front page or a feed.
+func trailSite(t *testing.T, pages map[string]trailPage, whole ...map[string]string) (*httptest.Server, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var asked []string
@@ -42,6 +43,12 @@ func trailSite(t *testing.T, pages map[string]trailPage) (*httptest.Server, func
 		mu.Lock()
 		asked = append(asked, link)
 		mu.Unlock()
+		for _, answers := range whole {
+			if body, ok := answers[link]; ok {
+				fmt.Fprint(w, body)
+				return
+			}
+		}
 		p, ok := pages[link]
 		if !ok {
 			http.NotFound(w, r)
@@ -346,41 +353,72 @@ func TestAWirePagesLinksToPickFrom(t *testing.T) {
 	}
 }
 
-// A run suggests every site a wire's trail reached, as the user asked on
-// 16 December 2026. One no reader can read is suggested all the same,
-// at the page the trail found, saying so: taken in, it is work to do on
-// a reader. One that can be read is judged by what it published, and is
-// welcome when it writes about crypto, first-hand or not, a regulator or
-// another wire too.
-func TestASiteOnAWiresTrailIsSuggestedReadOrNot(t *testing.T) {
+// A page on a wire's trail told the news, which does not make its site a
+// source: the site is asked at its front page too, and suggested only when
+// it has a feed whose posts are news. The user's report of 23 December 2026
+// had one page of a project's documentation, the notice that it winds
+// down, suggested as a source.
+func TestASiteOnAWiresTrailIsASourceOnlyWhenItPublishesNews(t *testing.T) {
 	t.Parallel()
 	const (
-		wire   = "https://wire.example.com/usd1"
-		senate = "https://senate.example.com/hearings/oversight"
+		wire  = "https://wire.example.com/winddown"
+		found = "https://found.example.com/news/winddown"
+		front = "https://found.example.com/"
+		feed  = "https://found.example.com/feed.xml"
 	)
-	srv, _ := trailSite(t, map[string]trailPage{
-		wire:   {"USD1 is fully backed, the regulator says", []trailLink{{senate, "at the hearing on Tuesday"}}},
-		senate: {"Oversight of prudential regulators", nil},
-	})
-	m := &modelStandIn{verdicts: map[string]stories.Verdict{senate: stories.Origin}, picks: map[string][]string{wire: {"hearing"}}}
-	f, _, _ := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: wire, Title: "USD1 is fully backed"}}, m)
-	if err := f.Store.Update(func(d *store.Data) error {
-		d.Sources = append(d.Sources,
-			&store.Source{ID: 1, Kind: store.KindFeed, Address: "https://wire.example.com/feed.xml", Name: "mempoolbrief.com", State: store.Wire, Added: now, Since: now},
-			&store.Source{ID: 2, Kind: store.KindFeed, Address: "https://team.example.com/feed.xml", State: store.Active, Added: now, Since: now})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
+	plain := "<!doctype html><html><head><title>Home</title></head><body><p>Welcome.</p></body></html>"
+	names := `<!doctype html><html><head><title>Home</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body></body></html>`
+	var posts strings.Builder
+	for i := range 3 {
+		at := now.Add(-time.Duration(i+1) * time.Hour).Format(time.RFC1123Z)
+		fmt.Fprintf(&posts, "<item><title>The foundation opens its grant round %d</title><link>https://found.example.com/news/%d</link><pubDate>%s</pubDate></item>", i, i, at)
 	}
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	got := suggested(f.Store)
-	s, ok := got["site "+senate]
-	if !ok {
-		t.Fatalf("the Senate's page was not suggested, got %v", keys(got))
-	}
-	if s.By != ByWires || s.Why != "Where a story your wire mempoolbrief.com told started"+Unread {
-		t.Fatalf("suggested by %q, why %q", s.By, s.Why)
+	rss := `<?xml version="1.0"?><rss version="2.0"><channel><title>Found</title>` + posts.String() + `</channel></rss>`
+	for _, c := range []struct {
+		name    string
+		site    map[string]string
+		notNews bool
+		failed  string
+	}{
+		{"no feed behind it", map[string]string{front: plain}, false, NoPosts},
+		{"a front page that does not answer", nil, false, NotRead},
+		{"a feed of news", map[string]string{front: names, feed: rss}, false, ""},
+		{"a feed of documentation", map[string]string{front: names, feed: rss}, true, "news"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			srv, _ := trailSite(t, map[string]trailPage{
+				wire:  {title: "The rollup winds down, its team says", links: []trailLink{{found, "in a notice on Tuesday"}}},
+				found: {title: "Mainnet winddown notice"},
+			}, c.site)
+			m := &modelStandIn{verdicts: map[string]stories.Verdict{found: stories.Origin}, picks: map[string][]string{wire: {"notice"}}, notNews: c.notNews}
+			f, _, _ := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: wire, Title: "The rollup winds down"}}, m)
+			if err := f.Store.Update(func(d *store.Data) error {
+				d.Sources = append(d.Sources,
+					&store.Source{ID: 1, Kind: store.KindFeed, Address: "https://wire.example.com/feed.xml", Name: "mempoolbrief.com", State: store.Wire, Added: now, Since: now},
+					&store.Source{ID: 2, Kind: store.KindFeed, Address: "https://team.example.com/feed.xml", State: store.Active, Added: now, Since: now})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			res, err := f.Find(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := suggested(f.Store)
+			if c.failed == "" {
+				s, ok := got["feed "+feed]
+				if !ok || len(got) != 1 || s.By != ByWires || s.Why != "Where a story your wire mempoolbrief.com told started" {
+					t.Errorf("suggested %+v, left out %+v, want the site's feed", got, res.LeftOut)
+				}
+				return
+			}
+			if len(got) != 0 {
+				t.Errorf("suggested %v, want nothing", keys(got))
+			}
+			if len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{c.failed}) {
+				t.Errorf("left out %+v, want the site, for %q", res.LeftOut, c.failed)
+			}
+		})
 	}
 }

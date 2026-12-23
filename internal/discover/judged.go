@@ -93,7 +93,7 @@ func (f *Finder) started(ctx context.Context, m *stories.Model, headline string,
 
 // fits gives the tests the model reads src as failing by its newest
 // titles, none when it is a good source: first-hand, about Ethereum and
-// news, or for one found on a wire's trail, about crypto. A source the
+// news, or for one found on a wire's trail, news about crypto. A source the
 // run could not read for want of a key gave no titles, and is taken as
 // before, unjudged. A site whose answer does not fit is left out,
 // NoAnswer, since the run cannot say why it would be worth reading, and
@@ -109,11 +109,13 @@ func (f *Finder) fits(ctx context.Context, m *stories.Model, src store.Source, t
 	}
 	// A site found on a wire's trail is welcome if it writes about
 	// crypto, a regulator or another wire too, as the user asked on 16
-	// December 2026: the trail goes on from it.
+	// December 2026: the trail goes on from it. What it writes has to be
+	// news all the same, not documentation, as the user
+	// said on 23 December 2026.
 	tests := map[string]bool{"firsthand": fit.FirstHand, "ethereum": fit.Ethereum, "news": fit.News}
 	order := []string{"firsthand", "ethereum", "news"}
 	if src.By == ByWires {
-		tests, order = map[string]bool{"crypto": fit.Crypto}, []string{"crypto"}
+		tests, order = map[string]bool{"crypto": fit.Crypto, "news": fit.News}, []string{"crypto", "news"}
 	}
 	var failed []string
 	for _, name := range order {

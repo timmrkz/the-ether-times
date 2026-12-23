@@ -37,7 +37,7 @@
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
-  import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
+  import { linksChosen, linksGone, linksNone, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
@@ -520,6 +520,17 @@
       text: "Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had leaves that one with none. The arrow beside a key gives back the one it came with. A key in grey is the same on every Mac and does not change.",
     },
   ];
+  // Only while macOS keeps the app from the browsers' profiles, which it
+  // does without asking.
+  const linksNote = $derived<Part[] | undefined>(
+    links?.refused
+      ? [
+          {
+            text: `macOS does not let the app read the names of your browser's profiles. ${links.folder ? "Links still open in the profile chosen before. To choose another" : "To choose one"}, open System Settings, Privacy & Security, Files & Folders, turn on your browser under The Ether Times, and open this page again.`,
+          },
+        ]
+      : undefined,
+  );
   const labelOf = (options: { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label;
 
   // The groups of the settings the store keeps, drawn from its list, so
@@ -592,6 +603,7 @@
     {
       id: "links",
       head: "Links",
+      note: linksNote && plain(linksNote),
       rows: [
         {
           id: "open",
@@ -984,8 +996,12 @@
       <Shortcuts shows={(id) => found.row("shortcuts", id)} />
     </div>
 
-    <div class="group" class:gone={!found.area("links")}>
-      <h2><Marked text="Links" /></h2>
+    <div class="group" class:asks={!!linksNote} class:gone={!found.area("links")}>
+      {#if linksNote}
+        {@render head("links", "Links", "Why the profiles cannot be shown", linksNote)}
+      {:else}
+        <h2><Marked text="Links" /></h2>
+      {/if}
       <div class="card">
         <div class="item">
           <div class="words">
@@ -1003,9 +1019,9 @@
             value={linksChosen(links)}
             options={linksOptions(links)}
             label="Links open in"
-            placeholder={profiles ? "Choose a profile" : "No browser profiles"}
+            placeholder={linksNone(links)}
             disabled={!profiles}
-            tone={links && !links.known && links.folder ? "warn" : undefined}
+            tone={linksGone(links) ? "warn" : undefined}
             align="right"
             fit
             onpick={(v) => chooseLinks(v)}

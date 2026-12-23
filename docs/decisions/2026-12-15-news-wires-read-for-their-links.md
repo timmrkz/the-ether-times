@@ -316,7 +316,15 @@ wire pages above: the trail starts at the wire item's own page.
 - A site no kind reads is suggested all the same, at the page the trail
   found, said with No reader reads it yet. The user asked for that too:
   a site worth reading that the app cannot read is work to do on a
-  reader, not a site to lose.
+  reader, not a site to lose. No more since 23 December 2026: of
+  the five suggested this way four were single pages, a blog post, a
+  press release, a notice in a project's documentation and the page of a
+  bridge. The fifth, blockchainreporter.net, has a feed, which its
+  article did not name, and the user took it in by hand. So a site is
+  asked at its front page too, which gives such a feed, and one with
+  nothing to read there either is left out, with why in the log. What a
+  site found this way writes has to be news, `FitAsk`, not only about
+  crypto, since documentation is about crypto too.
 - A trail goes at most four links from the wire's page, reads at most
   eight pages, and a run at most `MaxTrailPages`, 8. The user asked on
   16 December 2026 that no run of Find sources grow longer: a run does
