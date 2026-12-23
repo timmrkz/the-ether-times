@@ -348,12 +348,6 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 		}
 	}
 	slices.Sort(its)
-	// A number beside the event the story tells makes it no story told
-	// from a dashboard's numbers.
-	told := map[string]bool{}
-	for _, id := range s.Told() {
-		told[id] = true
-	}
 	gone := len(its) > 0
 	for _, i := range slices.Compact(its) {
 		it := &b.Items[i]
@@ -363,7 +357,9 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 		// kept that they had one.
 		if it.Bookmarked || it.ByBookmark || srcs[it.Source].bookmarks {
 			kind = KindBookmark
-		} else if it.Kind == "finding" && kind == KindNews && told[it.ID] {
+		} else if it.Kind == "finding" && kind == KindNews && (len(s.Beside) == 0 || slices.Contains(s.Told(), it.ID)) {
+			// A number beside the event the story tells makes it no story
+			// told from a dashboard's numbers.
 			kind = KindData
 		}
 		find = append(find, it.Title, it.Author, srcs[it.Source].name, siteOf(it.URL))
