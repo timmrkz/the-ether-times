@@ -76,6 +76,19 @@ func source(s *server) store.Source {
 	return store.Source{ID: 7, Kind: store.KindFeed, Address: s.URL + "/en/feed.xml", State: store.Active}
 }
 
+// itemsOf is every post doc lists as an item, but for those with neither
+// a title nor a text.
+func itemsOf(doc []byte, base *url.URL) ([]store.Item, error) {
+	posts, err := Parse(doc, base)
+	var items []store.Item
+	for _, p := range posts {
+		if it, ok := p.Item(); ok {
+			items = append(items, it)
+		}
+	}
+	return items, err
+}
+
 func titles(items []store.Item) []string {
 	var out []string
 	for _, it := range items {
@@ -111,7 +124,7 @@ func TestTheFirstReadGivesThePostsOfTheWindow(t *testing.T) {
 	if res.Items[1].Text != "Grants of the third quarter & what they fund." {
 		t.Errorf("text %q: want the entity read", res.Items[1].Text)
 	}
-	if res.Cursor != `{"etag":"\"v1\""}` || res.Unchanged {
+	if !strings.HasPrefix(res.Cursor, `{"etag":"\"v1\"",`) || res.Unchanged {
 		t.Errorf("cursor %q, unchanged %v: want the ETag kept to send next time", res.Cursor, res.Unchanged)
 	}
 }
@@ -126,7 +139,7 @@ func TestASecondReadOfAnUnchangedFeedReadsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src.Cursor = first.Cursor
+	src.Cursor, src.ReadTo = first.Cursor, since.AddDate(0, 0, 8)
 	second, err := r.Read(context.Background(), sources.Request{Source: src, Since: since})
 	if err != nil {
 		t.Fatal(err)
@@ -139,14 +152,90 @@ func TestASecondReadOfAnUnchangedFeedReadsNothing(t *testing.T) {
 	}
 }
 
+// A post new to the feed is news by that, whatever date it says, while
+// the date is still news. The Ethereum Foundation's blog gave nothing in
+// 36 reads, issue 491: a post dated by its day alone, and published after
+// the day's last Collect, was dated before what every later one asked
+// from.
+func TestAPostNewToTheFeedIsNews(t *testing.T) {
+	const day = 24 * time.Hour
+	post := func(name, date string) string {
+		out := "<title>" + name + "</title><link>https://blog.example.org/" + name + "</link>"
+		if date != "" {
+			out += "<pubDate>" + date + "</pubDate>"
+		}
+		return out
+	}
+	readTo := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	old := post("old", "Thu, 10 Dec 2026 08:00:00 +0000")
+	undated := post("undated", "")
+	for _, c := range []struct {
+		name string
+		// before and after are what it lists at the first read and the
+		// next, which asks from the first on.
+		before, after []string
+		// paused is a source not read by a Collect since the first.
+		paused bool
+		want   []string
+	}{
+		{"dated by its day alone", []string{old}, []string{post("evening", "Thu, 10 Dec 2026 00:00:00 +0000"), old}, false, []string{"evening"}},
+		{"listed days after its date", []string{old}, []string{post("late", "Mon, 07 Dec 2026 10:00:00 +0000"), old}, false, []string{"late"}},
+		{"into a feed that listed nothing", []string{}, []string{post("evening", "Thu, 10 Dec 2026 00:00:00 +0000")}, false, []string{"evening"}},
+		{"with no date", []string{old}, []string{post("new", ""), old}, false, []string{"new"}},
+		{"listed before with no date", []string{undated}, []string{undated}, false, nil},
+		{"older than news stays news", []string{old}, []string{post("ancient", "Sun, 06 Dec 2026 10:00:00 +0000"), old}, false, nil},
+		{"listed before", []string{old}, []string{old}, false, nil},
+		{"into a feed that moved its posts", []string{old}, []string{post("moved", "Thu, 10 Dec 2026 08:00:00 +0000")}, false, nil},
+		{"while the feed was paused", []string{old}, []string{post("missed", "Thu, 10 Dec 2026 08:00:00 +0000"), undated, old}, true, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			read := func(src store.Source, since time.Time, posts []string) sources.Result {
+				t.Helper()
+				s := serve(t, rssOf(posts...), "")
+				src.Address = s.URL + "/feed.xml"
+				res, err := Reader{Client: s.client()}.Read(context.Background(), sources.Request{Source: src, Since: since, Fresh: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res
+			}
+			src := store.Source{ID: 7, Kind: store.KindFeed}
+			src.Cursor = read(src, readTo.Add(-day), c.before).Cursor
+			if !c.paused {
+				src.ReadTo = readTo
+			}
+			res := read(src, readTo, c.after)
+			if got := titles(res.Items); !slices.Equal(got, c.want) {
+				t.Errorf("gave %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A feed the build before this one read says nothing of what it lists, so
+// it is read whole once though it did not change, and a post that comes
+// next is told by it.
+func TestAFeedReadBeforeItsPostsWereKeptIsReadWholeOnce(t *testing.T) {
+	s := serve(t, fixture(t, "ef-blog.rss"), `"v1"`)
+	src := source(s)
+	src.Checked, src.Cursor = since, `{"etag":"\"v1\""}`
+	res, err := Reader{Client: s.client()}.Read(context.Background(), sources.Request{Source: src, Since: since.AddDate(0, 0, 14)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Unchanged || len(res.Items) != 0 || len(readCursor(res.Cursor).Listed) != 3 {
+		t.Errorf("read %+v: want the feed's three posts kept as listed, and none given", res)
+	}
+}
+
 func TestAFeedWithoutAnETagIsReadWholeEachTime(t *testing.T) {
 	s := serve(t, fixture(t, "substack.rss"), "")
 	res, err := Reader{Client: s.client()}.Read(context.Background(), sources.Request{Source: source(s), Since: since})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Cursor != "" || len(res.Items) != 1 {
-		t.Fatalf("got %+v: want one item and no cursor", res)
+	if readCursor(res.Cursor).Validators != (sources.Validators{}) || len(res.Items) != 1 {
+		t.Fatalf("got %+v: want one item and nothing to ask with next", res)
 	}
 	it := res.Items[0]
 	if it.Author != "Anthony Sassano" || it.Text != "The gas limit went to 60M this week. Blob fees stayed low." {
@@ -157,7 +246,7 @@ func TestAFeedWithoutAnETagIsReadWholeEachTime(t *testing.T) {
 func TestParse(t *testing.T) {
 	base, _ := url.Parse("https://example.org/feed.xml")
 	t.Run("Atom", func(t *testing.T) {
-		items, err := Parse(fixture(t, "releases.atom"), base, since, since)
+		items, err := itemsOf(fixture(t, "releases.atom"), base)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -171,7 +260,7 @@ func TestParse(t *testing.T) {
 		}
 	})
 	t.Run("Latin-1", func(t *testing.T) {
-		items, err := Parse(fixture(t, "latin1.rss"), base, since, since)
+		items, err := itemsOf(fixture(t, "latin1.rss"), base)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +271,7 @@ func TestParse(t *testing.T) {
 	// Windows-1252 writes dashes and quotes where Latin-1 has none, and
 	// a feed written in it was taken for no feed, issue 114.
 	t.Run("Windows-1252", func(t *testing.T) {
-		items, err := Parse(fixture(t, "windows1252.rss"), base, since, since)
+		items, err := itemsOf(fixture(t, "windows1252.rss"), base)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,20 +280,20 @@ func TestParse(t *testing.T) {
 		}
 	})
 	t.Run("the same post has the same ID every time", func(t *testing.T) {
-		a, _ := Parse(fixture(t, "ef-blog.rss"), base, since, since)
-		b, _ := Parse(fixture(t, "ef-blog.rss"), base, since, since)
+		a, _ := itemsOf(fixture(t, "ef-blog.rss"), base)
+		b, _ := itemsOf(fixture(t, "ef-blog.rss"), base)
 		if a[0].ID != b[0].ID || a[0].ID == a[1].ID || !strings.HasPrefix(a[0].ID, "feed:") {
 			t.Errorf("IDs %q, %q and %q", a[0].ID, b[0].ID, a[1].ID)
 		}
 	})
 	t.Run("a page that is no feed", func(t *testing.T) {
-		if _, err := Parse([]byte("<!doctype html><html><body>Hello</body></html>"), base, since, since); err == nil {
+		if _, err := itemsOf([]byte("<!doctype html><html><body>Hello</body></html>"), base); err == nil {
 			t.Error("an HTML page was read as a feed")
 		}
 	})
 	t.Run("an encoding the app does not read", func(t *testing.T) {
 		doc := `<?xml version="1.0" encoding="x-made-up"?><rss><channel><item><title>x</title><link>https://a.b/c</link></item></channel></rss>`
-		if _, err := Parse([]byte(doc), base, since, since); err == nil {
+		if _, err := itemsOf([]byte(doc), base); err == nil {
 			t.Error("a feed in an encoding nobody knows was read")
 		}
 	})
@@ -233,7 +322,7 @@ func FuzzParse(f *testing.F) {
 	f.Add(rssOf(`<title>a</title><link>https://wire.example/a</link><pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate><description><![CDATA[<a href="https://client.example/v2">out</a> <a href="/tag/eth">own</a> <a href="https://client.example/v2">again</a>]]></description>`))
 	base, _ := url.Parse("https://example.org/feed.xml")
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		items, err := Parse(doc, base, since, since)
+		items, err := itemsOf(doc, base)
 		if err != nil {
 			return
 		}
@@ -252,9 +341,6 @@ func FuzzParse(f *testing.F) {
 			}
 			if utf8.RuneCountInString(it.Text) > sources.MaxText || utf8.RuneCountInString(it.Title) > sources.MaxTitle {
 				t.Fatalf("text of %d runes or title of %d", utf8.RuneCountInString(it.Text), utf8.RuneCountInString(it.Title))
-			}
-			if it.At.Before(since) {
-				t.Fatalf("an item from %v, before the window", it.At)
 			}
 			if it.Title == "" && it.Text == "" {
 				t.Fatal("an item with neither a title nor a text")
@@ -300,7 +386,7 @@ func TestEveryRuleOfParse(t *testing.T) {
 	dated := "<pubDate>Tue, 08 Dec 2026 14:00:00 +0000</pubDate>"
 	one := func(t *testing.T, doc []byte) store.Item {
 		t.Helper()
-		items, err := Parse(doc, base, since, since)
+		items, err := itemsOf(doc, base)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -329,8 +415,8 @@ func TestEveryRuleOfParse(t *testing.T) {
 	})
 	t.Run("the same short guid in two feeds is two posts", func(t *testing.T) {
 		doc := rssOf("<title>A</title><guid>42</guid><link>https://x.org/a</link>" + dated)
-		a, _ := Parse(doc, base, since, since)
-		b, _ := Parse(doc, other, since, since)
+		a, _ := itemsOf(doc, base)
+		b, _ := itemsOf(doc, other)
 		if len(a) != 1 || len(b) != 1 || a[0].ID == b[0].ID {
 			t.Errorf("items %+v and %+v: want two IDs", a, b)
 		}
@@ -361,24 +447,13 @@ func TestEveryRuleOfParse(t *testing.T) {
 		for i := range MaxEntries + 5 {
 			entries = append(entries, fmt.Sprintf("<title>%d</title><link>https://blog.example.org/%d</link>%s", i, i, dated))
 		}
-		items, err := Parse(rssOf(entries...), base, since, since)
+		items, err := itemsOf(rssOf(entries...), base)
 		if err != nil || len(items) != MaxEntries {
 			t.Errorf("%d items, %v: want %d", len(items), err, MaxEntries)
 		}
 	})
-	t.Run("an undated post is dated as asked, or left out on a first read", func(t *testing.T) {
-		doc := rssOf("<title>A</title><link>https://blog.example.org/a</link>")
-		later := since.Add(time.Hour)
-		items, _ := Parse(doc, base, since, later)
-		if len(items) != 1 || !items[0].At.Equal(later) {
-			t.Errorf("items %+v: want one dated %v", items, later)
-		}
-		if items, _ := Parse(doc, base, since, time.Time{}); len(items) != 0 {
-			t.Errorf("items %+v on a first read: an undated post may be a year old", items)
-		}
-	})
 	t.Run("a post with neither a title nor a text is left out", func(t *testing.T) {
-		items, _ := Parse(rssOf("<title> </title><link>https://blog.example.org/a</link>"+dated), base, since, since)
+		items, _ := itemsOf(rssOf("<title> </title><link>https://blog.example.org/a</link>"+dated), base)
 		if len(items) != 0 {
 			t.Errorf("items %+v", items)
 		}
@@ -412,7 +487,7 @@ func TestEveryRuleOfParse(t *testing.T) {
 	})
 	t.Run("a link too long is no page", func(t *testing.T) {
 		long := "https://blog.example.org/" + strings.Repeat("a", sources.MaxLink)
-		items, _ := Parse(rssOf("<title>A</title><link>"+long+"</link>"+dated), base, since, since)
+		items, _ := itemsOf(rssOf("<title>A</title><link>"+long+"</link>"+dated), base)
 		if len(items) != 0 {
 			t.Errorf("a link of %d bytes was kept", len(long))
 		}

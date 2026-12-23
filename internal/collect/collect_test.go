@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/feed"
 	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 )
@@ -363,6 +365,44 @@ func TestWhatASourcePublishedWhileItWasNotReadComesLater(t *testing.T) {
 				t.Errorf("asked from %v, want %v", since, c.want)
 			}
 		})
+	}
+}
+
+// The Ethereum Foundation's blog gave nothing in 36 reads, issue 491. A
+// post that says only its day, and comes after the day's last Collect,
+// is in the next day's brief, once, through the reader the app has.
+func TestAPostDatedByItsDayAloneComesTheNextDay(t *testing.T) {
+	st, clk := open(t)
+	posts := `<item><title>Morning</title><link>https://blog.example/morning</link><pubDate>Thu, 10 Dec 2026 07:00:00 +0000</pubDate></item>`
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `<rss version="2.0"><channel><title>Blog</title>%s</channel></rss>`, posts)
+	}))
+	defer srv.Close()
+	add(t, st, store.KindFeed, srv.URL+"/feed.xml")
+	client := sources.Client()
+	client.Transport = srv.Client().Transport
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: feed.Reader{Client: client}}}}
+	var got [][]string
+	collect := func() {
+		t.Helper()
+		var given []string
+		if _, err := col.Collect(context.Background(), func(p Progress) {
+			for _, it := range p.New {
+				given = append(given, it.Title)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, given)
+	}
+	collect()
+	posts += `<item><title>Evening</title><link>https://blog.example/evening</link><pubDate>Thu, 10 Dec 2026 00:00:00 +0000</pubDate></item>`
+	clk.move(24 * time.Hour)
+	collect()
+	clk.move(24 * time.Hour)
+	collect()
+	if want := [][]string{{"Morning"}, {"Evening"}, nil}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the Collects of three days gave %q, want %q", got, want)
 	}
 }
 
