@@ -770,7 +770,10 @@ try {
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
   await mailShows(() => CSS.highlights.get("tag")?.size === 0 && CSS.highlights.get("tag-out")?.size === 0);
+  say("The brief is out on Substack already, found there before a Collect: with Kit on, Publish still sends it, and it is marked sent only then");
+  expect(await page.evaluate(() => fetch("/brief/substack", { method: "POST" }).then((r) => r.ok)), "the brief was not found on Substack");
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await until(() => document.querySelector(".pane .status")?.textContent.includes("Email copied"));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Publish");
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
@@ -817,7 +820,7 @@ try {
     };
   });
   expect(panel.out === 1 && panel.failed === 1, `the panel marks ${panel.out} posts out and ${panel.failed} failed`);
-  expect(panel.pages.join("|") === "The brief on the web|Its thread on X", `the panel lists the pages ${panel.pages.join(", ")}`);
+  expect(panel.pages.join("|") === "The brief on the web|The brief on Substack|Its thread on X", `the panel lists the pages ${panel.pages.join(", ")}`);
   expect(panel.text.includes("stopped after 1 of its 6 posts") && panel.text.includes("X says: X is over capacity.") && panel.text.includes("4 more wait"), `the panel says ${panel.text}`);
   expect(panel.inside && panel.email === emailTop, `the panel is not inside the window, or the email moved from ${emailTop} to ${panel.email}`);
 
@@ -872,7 +875,7 @@ try {
   await flip.click();
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Sent");
 
-  say("The time it went out opens the panel of where the brief is out, its page on Kit and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
+  say("The time it went out opens the panel of where the brief is out, its page on Kit, its page on Substack and its thread on X, each row opening its page, as Tim asked on 19 December 2026");
   // The toasts over the right of the window, of the brief changed
   // before, taken away.
   await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
@@ -891,9 +894,19 @@ try {
     };
   });
   expect(
-    where.rows.length === 2 && where.rows[0].startsWith("The brief on the web ") && where.rows[1] === "Its thread on X x.com" && where.top <= 1 && !where.lead,
+    where.rows.length === 3 && where.rows[0].startsWith("The brief on the web ") && where.rows[1] === "The brief on Substack theethertimes.substack.com" && where.rows[2] === "Its thread on X x.com" && where.top <= 1 && !where.lead,
     `the panel lists ${JSON.stringify(where)}`,
   );
+  await page.locator(".panel.thread .page", { hasText: "The brief on Substack" }).click();
+  await until(() => window.__calls.some((c) => c.name === "OpenBriefLink" && c.args?.[1] === true));
+  expect(
+    !(await page.evaluate(() => window.__calls.findLast((c) => c.name === "OpenBriefLink").failed?.includes("not on the web"))),
+    "the brief's page on Substack did not open",
+  );
+  await until(() => !document.querySelector(".panel.thread"));
+  await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
+  await until(() => !document.querySelector(".toast"));
+  await page.locator(".pane .status button").click();
   await page.locator(".panel.thread .page", { hasText: "Its thread on X" }).click();
   await until(() => !document.querySelector(".panel.thread"));
   await until(() => window.__calls.some((c) => c.name === "OpenThread" && c.args?.[1] === "X"));
@@ -1359,7 +1372,7 @@ try {
           c.failed &&
           !["Updates", "Chrome"].includes(c.name) &&
           !(c.name === "Publish" && c.failed.includes("changed since you looked")) &&
-          !(c.name === "OpenThread" && c.failed === "there is no app to open it from"),
+          !(["OpenThread", "OpenBriefLink"].includes(c.name) && c.failed === "there is no app to open it from"),
       )
       .map((c) => `${c.name}: ${c.failed}`),
   );

@@ -104,22 +104,79 @@ func (p *Publisher) now(id string) (store.Brief, Post, string, brief.Brief, erro
 func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bool) (store.Brief, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	b, err := p.Store.Brief(id)
+	b, err := p.copied(id)
 	if err != nil {
 		return b, err
 	}
-	if b.Out() {
-		return b, ErrOut
+	return p.markSent(ctx, b, f, anyway)
+}
+
+// Look looks on the service's feed for the brief id, whose email was
+// copied, before a collection, and says whether it is marked sent now,
+// see MarkSent. With Kit switched on too, a post found is one of two
+// places the brief goes to: its page is kept, Brief.Substack, and the
+// brief stays open until Kit sent it, issue 496. Once its day is over
+// the next brief begins and Kit sends it no more, see store.Brief.Over,
+// so what went out on the service alone is marked sent then.
+func (p *Publisher) Look(ctx context.Context, id string, f Finder) (sent bool, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b, err := p.copied(id)
+	if err != nil {
+		return false, err
 	}
-	if b.Step != store.StepEmailCopied || b.Sent == nil {
+	var kit bool
+	p.Store.Read(func(d *store.Data) { kit = d.On(store.PublishKit) })
+	if !kit || b.Over(p.Store.Now()) {
+		_, err := p.markSent(ctx, b, f, false)
+		return err == nil, err
+	}
+	if b.Substack != "" {
+		return false, nil
+	}
+	link, _, err := find(ctx, b, f)
+	if err != nil {
+		return false, err
+	}
+	return false, p.step(id, func(b *store.Brief) { b.Substack = link })
+}
+
+// copied is the brief id, whose email was copied and which is not out.
+func (p *Publisher) copied(id string) (store.Brief, error) {
+	b, err := p.Store.Brief(id)
+	switch {
+	case err != nil:
+		return b, err
+	case b.Out():
+		return b, ErrOut
+	case b.Step != store.StepEmailCopied || b.Sent == nil:
 		return b, ErrNotCopied
 	}
-	link, at, err := f.Find(ctx, b.Sent.Subject, b.SendAt.Add(-Lead))
-	if err != nil && !anyway {
-		return b, fmt.Errorf("%w: %w", ErrUnread, err)
+	return b, nil
+}
+
+// find is the page of the brief b on the service's feed and when it went
+// out, ErrNotFound for none and ErrUnread when the feed cannot be read.
+// A page found before stands for one the feed shows no more.
+func find(ctx context.Context, b store.Brief, f Finder) (link string, at time.Time, err error) {
+	link, at, err = f.Find(ctx, b.Sent.Subject, b.SendAt.Add(-Lead))
+	switch {
+	case link != "":
+		return link, at, nil
+	case b.Substack != "":
+		return b.Substack, b.SendAt, nil
+	case err != nil:
+		return "", at, fmt.Errorf("%w: %w", ErrUnread, err)
 	}
-	if link == "" && !anyway {
-		return b, ErrNotFound
+	return "", at, ErrNotFound
+}
+
+// markSent is MarkSent of the brief b, copied, with p.mu held.
+func (p *Publisher) markSent(ctx context.Context, b store.Brief, f Finder, anyway bool) (store.Brief, error) {
+	id := b.ID
+	link, at, err := find(ctx, b, f)
+	if err != nil && !anyway {
+		return b, err
 	}
 	if at.IsZero() {
 		at = p.Store.Now()

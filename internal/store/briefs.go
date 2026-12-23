@@ -588,6 +588,10 @@ type Brief struct {
 	Post string `json:"post,omitempty"`
 	Step string `json:"step,omitempty"`
 	Link string `json:"link,omitempty"`
+	// Substack is the brief's page on Substack, found before Kit sent
+	// it with both switched on. The brief is not out by it, as it is by
+	// a Link: Kit still sends it, issue 496.
+	Substack string `json:"substack,omitempty"`
 	// Sent is the email as it went out, written with StepSending, so a
 	// brief that went out shows the subject and the email its readers
 	// got, whatever Settings says since.

@@ -513,7 +513,7 @@ export const api = {
   // and the one to show on Today, "" for the newest.
   days: () => call<Day[]>("Days"),
   showBrief: (id: string) => call<Today>("ShowBrief", id),
-  openBriefLink: (id: string) => call<void>("OpenBriefLink", id),
+  openBriefLink: (id: string, substack: boolean) => call<void>("OpenBriefLink", id, substack),
   // The first post of the brief's thread on a network, X or Farcaster,
   // read from the brief, see store.Thread.Link.
   openThread: (id: string, network: string) => call<void>("OpenThread", id, network),
@@ -1304,6 +1304,8 @@ export interface Preview {
   send_at: string;
   step: Step;
   link: string;
+  // Its page on Substack beside Kit's, "" for none.
+  substack: string;
   // The places Publish sends it to, as Settings switches them.
   // X and Farcaster are posted to as well, once the email went out,
   // while each is switched on and set up.

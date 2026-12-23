@@ -187,7 +187,7 @@ export const CALLS = {
   MarkSent: plain,
   PostAgain: plain,
   RewordPost: (id: string, network: string) => `${story(id)} on ${network}`,
-  OpenBriefLink: first,
+  OpenBriefLink: (id: string, substack: boolean) => (substack ? `${id} on Substack` : id),
   OpenThread: (id: string, network: string) => `${id} on ${network}`,
 } satisfies Record<string, Kind>;
 

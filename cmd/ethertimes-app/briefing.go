@@ -860,16 +860,21 @@ func (s *EtherTimes) settle(ids []string) {
 }
 
 // OpenBriefLink opens a brief that went out on the web, read from the
-// brief, never taken from the window.
-func (s *EtherTimes) OpenBriefLink(id string) error {
+// brief, never taken from the window: its page on Substack beside Kit's
+// with substack, see store.Brief.Substack.
+func (s *EtherTimes) OpenBriefLink(id string, substack bool) error {
 	b, err := s.store.data.Brief(id)
 	if err != nil {
 		return err
 	}
-	if b.Link == "" {
+	link := b.Link
+	if substack {
+		link = b.Substack
+	}
+	if link == "" {
 		return errors.New("the brief is not on the web yet")
 	}
-	return s.openWeb(b.Link)
+	return s.openWeb(link)
 }
 
 // OpenThread opens the first post of the brief's thread on network, as
@@ -1016,7 +1021,8 @@ func (s *EtherTimes) substackFinder() publish.Finder {
 
 // sentFromSubstack marks a brief sent, before a collection, when its
 // email was copied and the feed shows the post: Tim sent it and did not
-// press Mark sent. That is the newest brief, or one its day left behind,
+// press Mark sent. With Kit on too, it is not sent until Kit sent it,
+// and only its page on Substack is kept, see publish.Look. That is the newest brief, or one its day left behind,
 // see stories.Copied. A brief the feed does not show stays as it is: the
 // collection adds to it on its own day, and starts the next brief on a
 // later one, without its stories, see store.Brief.Over.
@@ -1030,11 +1036,12 @@ func (s *EtherTimes) sentFromSubstack(ctx context.Context) {
 	}
 	feed := s.substackFinder()
 	for _, id := range ids {
-		if _, err := s.publisher().MarkSent(ctx, id, feed, false); err != nil {
+		sent, err := s.publisher().Look(ctx, id, feed)
+		if err != nil {
 			theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
 			continue
 		}
-		theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
+		theLog.line(zerolog.InfoLevel, "brief").Bool("marked_sent", sent).Msg("a brief copied for Substack was found sent before the collection")
 	}
 }
 

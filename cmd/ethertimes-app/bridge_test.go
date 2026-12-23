@@ -716,6 +716,17 @@ func TestWalks(t *testing.T) {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 				}
 			})
+			// The brief copied and sent on Substack too, whose feed the look
+			// before a collection then finds it on.
+			mux.HandleFunc("POST /brief/substack", func(w http.ResponseWriter, r *http.Request) {
+				post, _, err := s.publisher().CopyEmail(s.newest())
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.substackFeed = &substackFeed{title: post.Subject, link: "https://theethertimes.substack.com/p/one", at: testNow}
+				s.sentFromSubstack(r.Context())
+			})
 			// The checks landing on the newest brief, which tell the
 			// window its preview whatever brief Today shows.
 			mux.HandleFunc("POST /brief/checked", func(w http.ResponseWriter, r *http.Request) {

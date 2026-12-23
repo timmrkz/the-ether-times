@@ -259,6 +259,14 @@ describe("the brief's thread", () => {
     // On X alone, with no page of its own.
     expect(places(sent({ threads: [x] })).map((p) => p.network)).toEqual(["X"]);
     expect(places(sent({ step: "", threads: [x] }))).toEqual([]);
+    // On Kit and on Substack, a row each, and none before Kit sent it.
+    const both = { link: "https://www.the-ether-times.com/posts/12", substack: "https://theethertimes.substack.com/p/one" };
+    expect(places(sent({ ...both, threads: [x] })).map((p) => `${p.words}, ${p.site}, ${p.network}`)).toEqual([
+      "The brief on the web, the-ether-times.com, ",
+      "The brief on Substack, theethertimes.substack.com, Substack",
+      "Its thread on X, x.com, X",
+    ]);
+    expect(places(sent({ ...both, step: "email copied", link: "" }))).toEqual([]);
     expect(places(null)).toEqual([]);
   });
 });

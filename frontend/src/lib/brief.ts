@@ -243,15 +243,19 @@ export function out(step: Step, link: string): boolean {
 
 // A place the brief went out to with a page on the web, as the panel
 // under the time it went out lists them, to open in the browser, as Tim
-// asked on 19 December 2026: its own page, Kit's or Substack's, then the
-// first post of each thread that is out. network names the thread, ""
-// for the brief's own page, and site is where the page is.
+// asked on 19 December 2026: its own page, Kit's or Substack's, or both
+// where it went out on both, then the first post of each thread that is
+// out. network names the thread, "" for the brief's own page and SUBSTACK
+// for the one beside Kit's, and site is where the page is.
 export type Place = { words: string; site: string; network: string };
+
+export const SUBSTACK = "Substack";
 
 export function places(p: Preview | null): Place[] {
   if (!p || !out(p.step, p.link)) return [];
   const list: Place[] = [];
   if (p.link) list.push({ words: "The brief on the web", site: siteOf(p.link), network: "" });
+  if (p.substack) list.push({ words: "The brief on Substack", site: siteOf(p.substack), network: SUBSTACK });
   for (const t of p.threads ?? []) {
     if (t.link) list.push({ words: `Its thread on ${t.network}`, site: siteOf(t.link), network: t.network });
   }
