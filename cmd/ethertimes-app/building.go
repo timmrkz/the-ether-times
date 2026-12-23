@@ -273,7 +273,7 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 	mineNow := c.round == round
 	have := mineNow && c.state.Phase == "ready" && sameCommit(c.state.NextCommit, commit)
 	swap := mineNow && c.state.Phase == "ready"
-	failedHere := c.builtFailed == commit
+	failedHere, why := c.builtFailed.commit == commit, c.builtFailed.why
 	c.mu.Unlock()
 	switch {
 	case sameCommit(running, commit):
@@ -285,11 +285,17 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 		})
 		return
 	case have:
-		mine(func(s *UpdateState) { s.Checked = time.Now() })
+		// Whatever the look before could not do, this one could.
+		mine(func(s *UpdateState) {
+			s.Problem, s.Detail = "", ""
+			s.Checked = time.Now()
+		})
 		return
 	case failedHere && !hand:
-		// Said once, when it failed, and left as it stands until Check.
-		mine(func(s *UpdateState) { s.Checked = time.Now() })
+		mine(func(s *UpdateState) {
+			notBuilt(s, commit, why)
+			s.Checked = time.Now()
+		})
 		return
 	}
 	// A build of this commit that went in and did not start is not made
@@ -307,8 +313,8 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 		if !swap {
 			s.Phase, s.Next, s.NextName, s.NextCommit, s.Step = "building", "", "", commit, build.StepFetch
 			s.Written, s.Total = 0, 0
-			s.Problem, s.Detail = "", ""
 		}
+		s.Problem, s.Detail = "", ""
 		s.Checked = time.Now()
 	})
 	began := time.Now()
@@ -317,23 +323,15 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 		if ctx.Err() == context.Canceled {
 			return
 		}
+		why := plainUpdateError(err)
 		c.mu.Lock()
-		c.builtFailed = commit
+		c.builtFailed.commit, c.builtFailed.why = commit, why
 		c.mu.Unlock()
 		theLog.line(zerolog.WarnLevel, "updates").Str("channel", channel).Str("commit", commit).Err(err).Msg("the build here failed")
-		// A build that is ready still is, and the line under it says the
-		// newer commit did not build. Check tries again.
-		if swap {
-			mine(func(s *UpdateState) {
-				s.Problem, s.Detail = commit[:7]+" did not build. Check builds it again.", plainUpdateError(err)
-			})
-			return
+		if !swap {
+			c.drop(round)
 		}
-		c.drop(round)
-		mine(func(s *UpdateState) {
-			s.Phase, s.Step = "failed", ""
-			s.Problem, s.Detail = commit[:7]+" did not build. Retry builds it again.", plainUpdateError(err)
-		})
+		mine(func(s *UpdateState) { notBuilt(s, commit, why) })
 		return
 	}
 	var gone staged
@@ -343,7 +341,7 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 			return
 		}
 		gone, c.held = c.held, built
-		c.builtFailed = ""
+		c.builtFailed.commit, c.builtFailed.why = "", ""
 		if c.relaunching || c.leaving {
 			gone = nil
 		}
@@ -353,4 +351,18 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 	unstage(gone)
 	theLog.line(zerolog.InfoLevel, "updates").Str("channel", channel).Str("build", built.Version).Str("file", built.App).
 		Dur("took", time.Since(began)).Msg("the build made here is ready for Relaunch")
+}
+
+// notBuilt says in s that the build of commit made here failed, and why.
+// A build that is ready still is, and the line under it says the newer
+// commit did not build. Every look that finds the commit still the newest
+// says it, since a look before it that could not reach GitHub said that in
+// its place. Check, or Retry with nothing ready, builds it again.
+func notBuilt(s *UpdateState, commit, why string) {
+	again := "Check"
+	if s.Phase != "ready" {
+		s.Phase, s.Step = "failed", ""
+		again = "Retry"
+	}
+	s.Problem, s.Detail = commit[:7]+" did not build. "+again+" builds it again.", why
 }

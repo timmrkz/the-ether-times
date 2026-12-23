@@ -106,8 +106,10 @@
 
   // A row's act, shown in the row's place with Undo, then the list read.
   function acted(r: TagRow, what: string, act: Promise<unknown>, undo: () => Promise<void>) {
-    const at = listed.findIndex((x) => keyOf(x) === keyOf(r));
-    gone = [...gone, { row: r, at: Math.max(0, at), tab, what, undo }];
+    // The list the row is of, whichever tab shows by now.
+    const of: TagsTab = r.id ? "tags" : "suggested";
+    const at = (tags.now?.[of] ?? []).findIndex((x) => keyOf(x) === keyOf(r));
+    gone = [...gone, { row: r, at: Math.max(0, at), tab: of, what, undo }];
     act.then(() => tags.load()).catch((e) => {
       gone = gone.filter((g) => keyOf(g.row) !== keyOf(r));
       failed(e);
@@ -119,13 +121,11 @@
   // A suggestion taken or rejected is a tag the store keeps, whose id
   // Undo forgets, so it is suggested again.
   function decide(r: TagRow, never: boolean) {
-    let id = 0;
-    const act = api.addTag(r.link, r.name, never).then((t) => {
-      id = t.id;
-      if (!never && editing && keyOf(editing.row) === keyOf(r)) return api.editTag(t.id, editing.name, editing.x, editing.farcaster);
-    });
     editing = null;
-    acted(r, never ? "Never suggested again" : "Added to Tags", act, () => act.then(() => api.forgetTag(id)));
+    taken(r, never ? "Never suggested again" : "Added to Tags", api.addTag(r.link, r.name, never));
+  }
+  function taken(r: TagRow, what: string, act: Promise<TagRow>) {
+    acted(r, what, act, () => act.then((t) => api.forgetTag(t.id)));
   }
   function undo(r: TagRow) {
     const g = gone.find((x) => keyOf(x.row) === keyOf(r));
@@ -153,20 +153,25 @@
       save();
     }
   }
-  function save() {
+  // A suggestion is added as typed, and a tag kept is given what was
+  // typed. What Go refuses is said at the fields, which stay.
+  let saving = false;
+  async function save() {
     const ed = editing;
-    if (!ed) return;
-    if (!ed.row.id) {
-      decide(ed.row, false);
-      return;
+    if (!ed || saving) return;
+    saving = true;
+    const { row, name, x, farcaster } = ed;
+    try {
+      const tag = await (row.id ? api.editTag(row.id, name, x, farcaster) : api.addTagAs(name, x, farcaster));
+      if (editing === ed) editing = null;
+      if (row.id) void tags.load();
+      else taken(row, "Added to Tags", Promise.resolve(tag));
+    } catch (e) {
+      if (editing === ed) wrong = errorText(e);
+      else failed(e);
+    } finally {
+      saving = false;
     }
-    api
-      .editTag(ed.row.id, ed.name, ed.x, ed.farcaster)
-      .then(() => {
-        editing = null;
-        return tags.load();
-      })
-      .catch((e) => (wrong = errorText(e)));
   }
   const focus = (el: HTMLInputElement) => el.focus();
 

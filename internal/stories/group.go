@@ -48,8 +48,9 @@ var (
 // keys are what makes two items one story: the pages they are and point
 // to, by one name each, the post they quote, the forum thread, and the
 // EIP or ERC their title names. A link to a site's front page says
-// nothing about what the item is about and is no key.
-func keys(it store.Item) []string {
+// nothing about what the item is about and is no key. lists are the
+// pages that are lists, see listPages.
+func keys(it store.Item, lists map[string]bool) []string {
 	var out []string
 	add := func(k string) {
 		if k != "" && !slices.Contains(out, k) {
@@ -94,7 +95,7 @@ func keys(it store.Item) []string {
 		links = nil
 	}
 	for _, l := range append([]string{it.URL}, links...) {
-		add(PageKey(l))
+		add(entryKey(l, lists))
 		add(repoKey(l))
 	}
 	// The post a thread's later post carries on is the same story.
@@ -140,6 +141,48 @@ func repoKey(link string) string {
 		return ""
 	}
 	return "repo:" + strings.ToLower(parts[0]+"/"+strings.TrimSuffix(parts[1], ".git"))
+}
+
+// listPages are the pages that are lists, by PageKey: a source gave two
+// items or more as places on the one page, page#one and page#two, the
+// way pqtracker.xyz gives its updates. The page is about none of them,
+// and tied by it, unrelated news became one story. A forum's topic is no
+// list: its posts are places on it too, and all about it.
+func listPages(items []store.Item) map[string]bool {
+	type page struct {
+		source int64
+		key    string
+	}
+	first := map[page]string{}
+	lists := map[string]bool{}
+	for _, it := range items {
+		_, place, _ := strings.Cut(it.URL, "#")
+		k := PageKey(it.URL)
+		if place == "" || !strings.HasPrefix(k, "page:") {
+			continue
+		}
+		at := page{it.Source, k}
+		if was, ok := first[at]; !ok {
+			first[at] = place
+		} else if was != place {
+			lists[k] = true
+		}
+	}
+	return lists
+}
+
+// entryKey is PageKey, but on a list, where it names the entry link leads
+// to, and is "" for a link to the whole list.
+func entryKey(link string, lists map[string]bool) string {
+	k := PageKey(link)
+	if !lists[k] {
+		return k
+	}
+	_, place, _ := strings.Cut(link, "#")
+	if place == "" {
+		return ""
+	}
+	return k + "#" + place
 }
 
 // PageKey is the one name of the page link leads to, "" for no page or a

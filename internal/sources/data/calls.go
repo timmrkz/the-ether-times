@@ -75,18 +75,15 @@ func turns(places []store.Place) []int {
 	return out
 }
 
-// begun is fetch for one place: its first call is refused with
-// errCallsSpent once the cut-off is spent, and once it was let through
-// so is every later one, so the place is read whole or not at all. A
-// place that has nothing to ask is never refused. One goroutine asks
-// for a place, so it holds no lock.
-func (c *calls) begun(fetch func(address string) ([]byte, error)) func(address string) ([]byte, error) {
-	began := false
-	return func(address string) ([]byte, error) {
-		if !began && c.spent() {
-			return nil, errCallsSpent
-		}
-		began = true
-		return fetch(address)
+// begun is fetch for one place whose turn was given with the cut-off
+// spent or not: once spent, all it asks is refused with errCallsSpent,
+// so the place is read whole or not at all. A place that has nothing to
+// ask is never refused. Spent is asked where the turns are given, in
+// their order, never on the place's own goroutine: one that runs late
+// would find the cut-off spent by places whose turn came after it.
+func begun(spent bool, fetch func(address string) ([]byte, error)) func(address string) ([]byte, error) {
+	if !spent {
+		return fetch
 	}
+	return func(string) ([]byte, error) { return nil, errCallsSpent }
 }

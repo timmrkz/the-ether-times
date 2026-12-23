@@ -331,8 +331,9 @@ func ties(items []store.Item, meant func(i, j int) float32) [][]int {
 	}
 	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
 	byKey := map[string][]int{}
+	lists := listPages(items)
 	for i, it := range roundupThreads(items) {
-		for _, k := range keys(it) {
+		for _, k := range keys(it, lists) {
 			byKey[k] = append(byKey[k], i)
 		}
 	}

@@ -217,9 +217,9 @@ of its own chain, an options protocol that lost 68 ETH.
 
 - `stories.Unlisted` reads the story's items once more as the judge's
   answer is kept. A story is written `unlisted`, and Today does not show
-  it, when every item came from a wire, a title names the other chain,
-  none names Ethereum, and the texts name Ethereum at most once or less
-  than half as often as the other chain. On those briefs that is about
+  it, when every item came from a wire, a title names the other chain, by
+  its name or its ticker, none names Ethereum, and the texts name
+  Ethereum at most once or less than half as often as the other chain. On those briefs that is about
   145 of the 227, counted with the chain a story names most, since a
   report does not hold the judge's answer.
 - Only wires, because the judge was wrong most where a source is

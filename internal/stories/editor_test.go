@@ -547,7 +547,7 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 }
 
 // A story is out only when the judge names the other chain it is about
-// and its items name that chain too. Asked yes or no, the model said
+// and its items name that chain too, by its name or its ticker. Asked yes or no, the model said
 // no Ethereum to 94 of 118 stories on Tim's Mac on 13 December 2026, most
 // of them Ethereum's own news that never said the word. A chain the
 // items never name, Ethereum's test networks and layer 2s, and a word
@@ -558,6 +558,8 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 		"solana": item("solana", "https://a.example/1", "Lender opens on Solana", ""),
 		"proofs": item("proofs", "https://b.example/2", "", "We checked how fast proofs reach the network on Hoodi"),
 		"linked": {ID: "linked", URL: "https://c.example/3", Text: "Big day", Linked: []store.Linked{{URL: "https://d.example", Title: "Bitcoin miners vote", Followed: true}}},
+		"ticker": item("ticker", "https://f.example/5", "Treasury firm adds 4,950 SOL", ""),
+		"tons":   item("tons", "https://g.example/6", "Whales buy a ton of memecoins", ""),
 		"mixed":  item("mixed", "https://e.example/4", "", "The bridge moves funds from Base to Ethereum mainnet"),
 	}
 	for _, c := range []struct {
@@ -574,7 +576,10 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 		{"Base", []string{"mixed"}, false},
 		{"Ethereum mainnet", []string{"mixed"}, false},
 		{"None", []string{"proofs"}, false},
-		{"Sol", []string{"solana"}, false},
+		{"Sola", []string{"solana"}, false},
+		{"SOL", []string{"solana"}, true},
+		{"Solana", []string{"ticker"}, true},
+		{"TON", []string{"tons"}, false},
 		{"Solana", []string{"missing"}, false},
 		{"(", []string{"solana"}, false},
 	} {
@@ -591,7 +596,8 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 // Ethereum in a title, or more than once and at least half as often as
 // the other chain, since the judge is wrong about some of them, and
 // every one on a source that is no wire. An everyday word a layer 2 is
-// called by names nothing.
+// called by names nothing. A chain is named by its ticker too, which is
+// all some headlines hold.
 func TestAStoryThatSpeaksOfEthereumIsStillListed(t *testing.T) {
 	t.Parallel()
 	const wire, forum = 1, 2
@@ -616,6 +622,14 @@ func TestAStoryThatSpeaksOfEthereumIsStillListed(t *testing.T) {
 		"no chain in a title":         {"Bitcoin", []store.Item{told(wire, "Tokenized stocks nearly catch tokenized gold", "Bitcoin fell")}, false},
 		"the chain in one title":      {"Bitcoin", []store.Item{told(wire, "Fees fall", ""), told(wire, "Bitcoin fees fall", "")}, true},
 		"never named, on a forum":     {"Bitcoin", []store.Item{told(forum, "Bitcoin fees fall", "")}, false},
+		"only its ticker in a title":  {"Solana", []store.Item{told(wire, "540,000 SOL worth $30.9M moved to four crypto exchanges", "")}, true},
+		"its ticker with a dollar":    {"Solana", []store.Item{told(wire, "Whale sells $SOL", "")}, true},
+		"the judge says the ticker":   {"SOL", []store.Item{told(wire, "Solana fees fall", "")}, true},
+		"another name of it":          {"BNB Chain", []store.Item{told(wire, "BNB Smart Chain ships a hard fork", "")}, true},
+		"a ticker as a word":          {"Near Protocol", []store.Item{told(wire, "Outflows near a record", "a ton of them")}, false},
+		"a ticker beside ETH":         {"Solana", []store.Item{told(wire, "ETH and SOL funds lose money", "SOL, SOL and SOL")}, false},
+		"a ticker inside another":     {"Bitcoin", []store.Item{told(wire, "WBTC supply grows", "")}, false},
+		"a company named as a chain":  {"XRP Ledger", []store.Item{told(wire, "Moody's rates Ripple's stablecoin", "")}, false},
 		"a forum's item beside wires": {"Bitcoin", []store.Item{told(wire, "Bitcoin fees fall", ""), told(forum, "Bitcoin fees", "")}, false},
 	} {
 		s := store.Story{Items: []string{"missing"}}

@@ -179,6 +179,51 @@ func TestAnExchangeCatchesUpOverTheCollects(t *testing.T) {
 	}
 }
 
+// Ether's turn is the first, and it is read however late its work gets
+// to run: held here until the assets behind it have spent the cut-off,
+// it still has every day and hour a whole read has.
+func TestEtherIsReadHoweverLateItsWorkRuns(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	whole, _ := readHeld(t, a, coinbase, pricesAt, few(), 0, plenty)
+	m := behind(whole.Map, 40*24)
+	const most = 16
+	ether := store.Place{Kind: "price", Subject: "ETH-USD"}
+	spent := make(chan struct{})
+	n := 0
+	a.instead = func(string) (int, string, bool) {
+		if n++; n == most {
+			close(spent)
+		}
+		return 0, "", false
+	}
+	late, venue := coinbase, *coinbase.venue
+	venue.hours = func(product string, from, to time.Time) string {
+		if product == "ETH-USD" {
+			<-spent
+		}
+		return coinbase.venue.hours(product, from, to)
+	}
+	late.venue = &venue
+	r := a.reader(1)
+	r.Now = func() time.Time { return pricesAt }
+	res, err := r.readPrices(context.Background(), sources.Request{Since: pricesSince, Briefs: 3, Calls: most}, late, *m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.More {
+		t.Fatal("the read had room for every asset, want a cut-off that leaves some")
+	}
+	if read := visitedBy(res); !slices.Contains(read, ether.Key()) {
+		t.Fatalf("the Collect left ether and read %v", read)
+	}
+	for _, key := range []string{ether.Key(), hoursKey(ether)} {
+		if got, want := len(res.Map.Series[key].Values), len(whole.Map.Series[key].Values); got == 0 || got != want {
+			t.Errorf("%s keeps %d values, want %d", key, got, want)
+		}
+	}
+}
+
 // The gaps between exchanges do the same: an asset is compared once the
 // hours of every exchange it is on fit in the cut-off, and one left
 // keeps the hours it had.

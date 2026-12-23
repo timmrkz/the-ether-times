@@ -114,6 +114,7 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"RemoveSource", func() error { return s.RemoveSource(gone) }},
 		{"PutBackSource", func() error { return s.PutBackSource(gone) }},
 		{"AddTag", func() (err error) { tag, err = s.AddTag("https://x.com/lido", "", false); return err }},
+		{"AddTagAs", func() error { return day(s.AddTagAs("SECRET Austin", "austingriffith", "austin")) }},
 		{"AddTags", func() error { return day(s.AddTags("https://x.com/arbitrum")) }},
 		{"EditTag", func() error { return day(s.EditTag(tag.ID, "Lido", "LidoFinance", "")) }},
 		{"RemoveTag", func() error { return s.RemoveTag(tag.ID, true) }},

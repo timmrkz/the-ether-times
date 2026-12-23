@@ -122,6 +122,7 @@ export const CALLS = {
   OpenNewest: source,
   Tags: "asks",
   AddTag: kept(plain),
+  AddTagAs: kept(plain),
   AddTags: kept(plain),
   EditTag: kept(tag),
   RemoveTag: kept(tag),
