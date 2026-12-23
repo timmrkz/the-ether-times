@@ -13,7 +13,7 @@ export function madeSaid(r: SearchRow): string {
     case "story":
       return `Where “${r.from}” started`;
     case "like":
-      return `Sites like ${r.from}`;
+      return r.from ? `More like “${r.from}”` : "More like a story you took in";
     case "built":
       return `Built in: ${r.from}`;
     case "home":
@@ -49,11 +49,11 @@ export const columns: Column<SearchRow>[] = [
 export const numbersSaid = "Pages is how many Exa gave the last time. Found is how many sources a search led to, and Added how many of those you added.";
 
 // Whether a search's words are a story's: Find sources made it from the
-// words a story started with, or from a question research on a story
-// could not answer. The row marks them data-private, so the
+// words a story started with, from a story the user took in, or from a
+// question research on a story could not answer. The row marks them data-private, so the
 // log never holds them, see lib/said.ts.
 export function ownedByStory(r: SearchRow): boolean {
-  return r.way === "story" || r.way === "gap";
+  return r.way === "story" || r.way === "gap" || r.way === "like";
 }
 
 // The label of a button on a search's row, Pause, Resume or Remove, which

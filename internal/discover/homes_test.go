@@ -28,42 +28,33 @@ func TestAMakerIsCountedByItsName(t *testing.T) {
 	}
 }
 
-// A maker's search waits in briefs, as the user's own do: asked, it is
-// due again once store.ProbationBriefs briefs went out since, however
-// many days that is, and when it was asked outlives the month a story's
-// search is kept. A paused one, or one that found a source, is not
-// asked.
-func TestAMakersSearchWaitsInBriefsAndNotOnceItFoundAHome(t *testing.T) {
+// A maker's own site is searched for once: a search that found it has
+// done its work, even one the user removed what it found of, and one that
+// found none is not asked again, however long ago it was. A paused one is
+// not asked.
+func TestAMakersSiteIsSearchedForOnce(t *testing.T) {
 	asked := time.Date(2026, 11, 1, 13, 0, 0, 0, time.UTC)
 	searches := []store.Search{{Key: "a", Way: store.SearchStory, Maker: "Gattaca"}, {Key: "b", Way: store.SearchStory, Maker: "Gattaca"}}
-	looked := map[string]time.Time{originKey("home gattaca"): asked}
-	sent := make([]time.Time, store.ProbationBriefs-1)
-	for i := range sent {
-		sent[i] = asked.Add(time.Duration(i+1) * 24 * time.Hour)
-	}
-	keys := func(have []store.Source, paused map[string]bool) []string {
+	keys := func(have []store.Source, looked map[string]time.Time, paused map[string]bool) []string {
 		var out []string
-		for _, a := range homeAsk(searches, have, looked, sent, paused, MaxOrigins) {
+		for _, a := range homeAsk(searches, have, looked, paused, MaxOrigins) {
 			out = append(out, a.story)
 		}
 		return out
 	}
-	if got := keys(nil, nil); len(got) != 0 {
-		t.Errorf("asked %v after %d briefs, want none before %d", got, len(sent), store.ProbationBriefs)
+	if got := keys(nil, nil, nil); !slices.Equal(got, []string{"home gattaca"}) {
+		t.Errorf("asked %v, want Gattaca's home", got)
 	}
-	sent = append(sent, asked.Add(60*24*time.Hour))
-	if got := keys(nil, nil); !slices.Equal(got, []string{"home gattaca"}) {
-		t.Errorf("asked %v after %d briefs, want Gattaca's home", got, len(sent))
-	}
-	if got := keys(nil, map[string]bool{"home gattaca": true}); len(got) != 0 {
+	if got := keys(nil, nil, map[string]bool{"home gattaca": true}); len(got) != 0 {
 		t.Errorf("asked %v, want none while paused", got)
 	}
-	if got := keys([]store.Source{{Search: "home gattaca", State: store.Removed}}, nil); len(got) != 0 {
+	if got := keys([]store.Source{{Search: "home gattaca", State: store.Removed}}, nil, nil); len(got) != 0 {
 		t.Errorf("asked %v, want none once it found a home, even one removed", got)
 	}
+	looked := map[string]time.Time{originKey("home gattaca"): asked}
 	forget(looked, asked.Add(90*24*time.Hour))
-	if _, ok := looked[originKey("home gattaca")]; !ok {
-		t.Error("when a maker's search was asked was let go of after a month")
+	if got := keys(nil, looked, nil); len(got) != 0 {
+		t.Errorf("asked %v again after 90 days, want the search that found nothing left alone", got)
 	}
 }
 
@@ -96,7 +87,7 @@ func TestTheMakersResearchNamedCountForTheirHomes(t *testing.T) {
 	if len(got) != 1 || got[0].Key != "b" || got[0].Maker != "Gattaca" {
 		t.Fatalf("researched makers %+v, want only b's, since a's search named it", got)
 	}
-	asks := homeAsk(append(searches, got...), nil, nil, nil, nil, MaxOrigins)
+	asks := homeAsk(append(searches, got...), nil, nil, nil, MaxOrigins)
 	if len(asks) != 1 || asks[0].story != "home gattaca" {
 		t.Errorf("asked %+v, want Gattaca's home, made by two stories", asks)
 	}

@@ -494,13 +494,13 @@ const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOStr
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
   searchRow("s1", "where the first proposal for shorter slots was written", "story", "Research post weighs shorter slots against validator load", { next: true }),
-  searchRow("l1", "sites like ethresear.ch", "like", "ethresear.ch", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
+  searchRow("l1", "We measured how fast blobs reach every node, and publish the data", "like", "Test network checks how fast blobs spread", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
   searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { asked: askedAt(0), pages: 10, found: 3, added: 2 }),
   searchRow("g1", "how much did the bridge lose", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 4, found: 1 }),
   searchRow("h1", "official blog of Gattaca", "home", "Gattaca", { asked: askedAt(3), failed: "Exa answered 500, and it was not asked again" }),
   searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { asked: askedAt(5), pages: 8 }),
   searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums"),
-  searchRow("l2", "sites like cointelegraph.com", "like", "cointelegraph.com", { asked: askedAt(9), pages: 10, paused: true }),
+  searchRow("l2", "We found a flaw in a lending market and paid back everyone it reached", "like", "Lending market repays a loss", { asked: askedAt(9), pages: 10, paused: true }),
 ];
 const searchGone = new Set<string>();
 function stubSearches(): SearchesPage {

@@ -626,20 +626,22 @@ func (r *Review) Work(brief, id string) (bool, error) {
 
 // Began marks a story the app researches by itself, one taken into the
 // brief with no drafts, worked on once its research begins, and puts
-// it under the stories done, as Research
-// pressed would, see Work, since what Tim sees on the list is the same
+// it under the stories done, as Research pressed would, see Work, since what Tim sees on the list is the same
 // work. It is no act, as its drafts are none: Z goes on taking back
 // what he did, and the taking in. So it moves a story in the brief
 // alone, whose order keeps each act's own place, see apply: in Queued
 // and Rejected, Z gives a list back whole as an act left it, and would
 // take a place the log never held. It says whether it changed anything.
-// A story done keeps its place.
-func (r *Review) Began(brief, id string) (bool, error) {
+// A story done keeps its place, and so does one the app took in by
+// itself, byApp: it put its stories under those done with the best
+// first, and each landing on top of the one before turned that order
+// upside down, so the story of the day ended last.
+func (r *Review) Began(brief, id string, byApp bool) (bool, error) {
 	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
 		if s.Done {
 			return false
 		}
-		if Group(*s) == GroupBrief {
+		if Group(*s) == GroupBrief && !byApp {
 			under(b, s)
 		}
 		s.Began = tick(b)
@@ -650,13 +652,14 @@ func (r *Review) Began(brief, id string) (bool, error) {
 // Ended marks the drafts of a story the app researched by itself
 // landed, and puts it as landed does, as Tim asked on 19 December 2026
 // when the first story researched stayed at the foot of Brief. It is
-// no act, see Began, and says whether it changed anything.
-func (r *Review) Ended(brief, id string) (bool, error) {
+// no act, and one the app took in keeps its place, see Began. It says
+// whether it changed anything.
+func (r *Review) Ended(brief, id string, byApp bool) (bool, error) {
 	return r.placed(brief, id, func(b *store.Brief, s *store.Story) bool {
 		if !running(*s) {
 			return false
 		}
-		if Group(*s) != GroupBrief {
+		if Group(*s) != GroupBrief || byApp {
 			s.Landed = tick(b)
 			return true
 		}

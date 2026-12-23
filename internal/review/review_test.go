@@ -922,8 +922,8 @@ func TestTheDoneStandOnTopWhateverIsDone(t *testing.T) {
 			{"Queue again", func(id string) error { return r.Reopen(brief, id) }},
 			{"Research", func(id string) error { return told(r.Work(brief, id)) }},
 			{"drafts land", func(id string) error { return r.ResearchDrafted(brief, id, 1) }},
-			{"own research", func(id string) error { return told(r.Began(brief, id)) }},
-			{"own drafts land", func(id string) error { return told(r.Ended(brief, id)) }},
+			{"own research", func(id string) error { return told(r.Began(brief, id, false)) }},
+			{"own drafts land", func(id string) error { return told(r.Ended(brief, id, false)) }},
 			{"Stop", func(id string) error { return told(r.Halted(brief, id)) }},
 			{"Z", func(string) error { return stepped(r.Undo(brief)) }},
 			{"Shift Z", func(string) error { return stepped(r.Redo(brief)) }},
@@ -1057,7 +1057,7 @@ func TestDraftsLandingOnAStoryDoneEndItsWork(t *testing.T) {
 		}
 		land := func() error { return r.ResearchDrafted(brief, "a", 1) }
 		if own {
-			land = func() error { _, err := r.Ended(brief, "a"); return err }
+			land = func() error { _, err := r.Ended(brief, "a", false); return err }
 		}
 		if err := land(); err != nil {
 			t.Fatal(err)
@@ -2525,7 +2525,8 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 // Before, only a press counted, and the first story researched in
 // Tim's 19 December 2026 report stayed at the foot of Brief. Work that
 // ends with no drafts stops counting as worked on, and outside Brief
-// the app moves nothing, since Z gives those lists back whole.
+// the app moves nothing, since Z gives those lists back whole. A story
+// the app took in keeps the place it gave it.
 func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 	t.Parallel()
 	var ss []store.Story
@@ -2548,26 +2549,30 @@ func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 		t.Fatal(err)
 	}
 	logged := len(acts(t, r))
-	c, err := r.Began(brief, "z")
+	c, err := r.Began(brief, "z", false)
 	step("z's research begins", c, err, true, "d", "z", "w", "x", "y")
 	c, err = r.Work(brief, "y")
 	step("Research pressed on y", c, err, true, "d", "y", "z", "w", "x")
-	c, err = r.Began(brief, "x")
+	c, err = r.Began(brief, "x", false)
 	step("x's research begins", c, err, true, "d", "x", "y", "z", "w")
-	c, err = r.Ended(brief, "z")
+	c, err = r.Ended(brief, "z", false)
 	step("z's drafts land first, over x and y still at work", c, err, true, "d", "z", "x", "y", "w")
-	c, err = r.Ended(brief, "x")
+	c, err = r.Ended(brief, "x", false)
 	step("x's land next, over z", c, err, true, "d", "x", "z", "y", "w")
-	c, err = r.Ended(brief, "z")
+	c, err = r.Ended(brief, "z", false)
 	step("z landing again leaves it", c, err, false, "d", "x", "z", "y", "w")
-	c, err = r.Began(brief, "d")
+	c, err = r.Began(brief, "d", false)
 	step("research on d, done, leaves it", c, err, false, "d", "x", "z", "y", "w")
-	c, err = r.Ended(brief, "w")
+	c, err = r.Ended(brief, "w", false)
 	step("w, never begun, stays", c, err, false, "d", "x", "z", "y", "w")
 	c, err = r.Halted(brief, "y")
 	step("y stopped with no drafts stays", c, err, true, "d", "x", "z", "y", "w")
 	c, err = r.Halted(brief, "y")
 	step("and stopping again changes nothing", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Began(brief, "y", true)
+	step("research of y as the app's own pick begins where it stands", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "y", true)
+	step("and its drafts land there", c, err, true, "d", "x", "z", "y", "w")
 	c, err = r.Work(brief, "w")
 	step("Draft on w goes under d", c, err, true, "d", "w", "x", "z", "y")
 	if got := len(acts(t, r)); got != logged+2 {
@@ -2580,7 +2585,7 @@ func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 		t.Errorf("Z gives Brief %v, want the app's own places kept", got)
 	}
 	queued := ids(today(t, r, brief).Queued)
-	c, err = r.Began(brief, "q2")
+	c, err = r.Began(brief, "q2", false)
 	if err != nil || !c {
 		t.Fatalf("q2's research begins: changed %v, %v", c, err)
 	}

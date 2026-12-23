@@ -105,9 +105,10 @@ func read(ctx context.Context, r sources.Reader, req sources.Request) (res sourc
 // forget takes out of looked what no longer counts: a story asked where
 // it started, and the page of a wire's item read, once past Accepted,
 // which no run reads again, and what an older version noted of a source
-// asked for its related, which nothing asks any more. A wider search,
-// one of the user's and a site asked stay, since their turn comes again
-// by the briefs sent since, see waited.
+// asked for its related, which nothing asks any more. One of the user's
+// and a site asked stay, since their turn comes again by the briefs sent
+// since, see waited, and so does a wider search, which goes with its row,
+// see find.
 func forget(looked map[string]time.Time, now time.Time) {
 	for k, at := range looked {
 		switch {

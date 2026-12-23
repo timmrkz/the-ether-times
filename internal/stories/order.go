@@ -38,7 +38,10 @@ func InBrief(s store.Story) bool {
 // first story was one he kept in the brief on 1 day and is on 3 with
 // hacks first, and the first 8 held 14 of the 37 he kept and hold 19.
 // How many sources told a story, how new it is and what kind of source
-// it came from told his picks no better than chance.
+// it came from told his picks no better than chance. Neither did the
+// model, measured on 23 December 2026 with Gemma 4 26B: not how sure it
+// was of its score, and not when it thought about the stories of a day
+// side by side and named the best, which would have cost a Collect 25 s.
 func Better(items map[string]store.Item) func(a, b *store.Story) int {
 	return new(Hacks).Better(items)
 }

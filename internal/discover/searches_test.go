@@ -88,7 +88,7 @@ func TestEverySearchAskedIsKeptWithWhatItFound(t *testing.T) {
 // A search paused on Searches is not asked, the next not yet asked
 // takes its place, and Searches lists first what the next run asks, in
 // the order it asks them, the user's own first, then the stories, then
-// the sites like those read, and the paused last.
+// the wider ones, and the paused last.
 func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
@@ -288,7 +288,7 @@ func TestTheSitesLeftOutAreTheUsers(t *testing.T) {
 
 // The searches the runs made go once Looked forgets them, a month after
 // they were asked, and the user's stay. One that failed, and a story's
-// paused, stay for a month, and a wider search goes with its source.
+// paused, stay for a month, and a wider search goes once it is weak.
 func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	d := &store.Data{Looked: map[string]time.Time{"origin s1": now}}
 	d.Asked(store.Search{Key: "s1", Way: store.SearchStory}, now)
@@ -300,16 +300,16 @@ func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	if _, _, err := d.PauseSearch(store.Search{Key: "s6", Way: store.SearchStory}, true, now); err != nil {
 		t.Fatal(err)
 	}
-	d.Looked[originKey("like feed gone")] = now
-	d.Asked(store.Search{Key: "like feed gone", Way: store.SearchLike, Paused: true}, now)
-	d.Search("like feed gone").Paused = true
+	d.Looked[originKey("like weak")] = now
+	d.Asked(store.Search{Key: "like weak", Way: store.SearchLike, Paused: true}, now)
+	d.Search("like weak").Paused = true
 	if _, _, err := d.PauseSearch(store.Search{Key: "s3"}, true, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.AddSearch("words", now); err != nil {
 		t.Fatal(err)
 	}
-	d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return s.Key == "like feed gone" })
+	d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return s.Key == "like weak" })
 	var left []string
 	for _, s := range d.Searches {
 		left = append(left, s.Key)
@@ -370,12 +370,12 @@ func BenchmarkSearches(b *testing.B) {
 	}
 }
 
-// A search asked more than once, one of the user's or a wider one, takes
-// its turn again once 20 briefs went out since it was asked, never by
-// the days gone, and forget keeps when it was asked however long ago.
+// A search of the user's takes its turn again once 20 briefs went out
+// since it was asked, whatever it brought, never by the days gone, and
+// forget keeps when it was asked however long ago, a wider one's too.
 func TestASearchAskedAgainWaitsTwentyBriefs(t *testing.T) {
 	asked := now.Add(-90 * 24 * time.Hour)
-	looked := map[string]time.Time{originKey("yours 1"): asked, originKey("like feed x"): asked}
+	looked := map[string]time.Time{originKey("yours 1"): asked, originKey("like s1"): asked}
 	forget(looked, now)
 	if len(looked) != 2 {
 		t.Fatalf("forget took %v, want both kept", looked)
@@ -391,8 +391,8 @@ func TestASearchAskedAgainWaitsTwentyBriefs(t *testing.T) {
 	if got := yoursAsk(mine, looked, sent, now, 1); len(got) != 1 {
 		t.Errorf("not asked again after %d briefs", store.ProbationBriefs)
 	}
-	if !again(looked, sent, "like feed x") || again(looked, sent[:1], "like feed x") || !again(looked, nil, "never asked") {
-		t.Error("a wider search waits the same 20 briefs")
+	if !again(looked, sent, "like s1") || again(looked, sent[:1], "like s1") || !again(looked, nil, "never asked") {
+		t.Error("a wider search has the same 20 briefs")
 	}
 }
 

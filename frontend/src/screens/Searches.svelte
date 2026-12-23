@@ -233,7 +233,7 @@
                   {/each}
                   {#if list.rows.length === 0 && offered.length === 0}
                     <tr class="none">
-                      <td colspan={columns.length + 1} class="muted">Nothing is due. A search asked comes back once 20 briefs have gone out.</td>
+                      <td colspan={columns.length + 1} class="muted">Nothing is due. The next story you take in writes a search.</td>
                     </tr>
                   {/if}
                 {/if}

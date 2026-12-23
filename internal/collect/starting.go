@@ -45,13 +45,13 @@ var Starting = []store.Source{
 func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			d.Readdress(s, s.Kind, asLink(kinds[s.Kind], s.Address))
+			s.Readdress(s.Kind, asLink(kinds[s.Kind], s.Address))
 			// A forum an older build kept as its feed is read as the
 			// forum, see forum.Recognise.
 			if s.Kind == store.KindFeed {
 				if f := kinds[store.KindForum]; f.Recognise != nil {
 					if address, _ := f.Recognise(s.Address); address != "" {
-						d.Readdress(s, store.KindForum, address)
+						s.Readdress(store.KindForum, address)
 					}
 				}
 			}

@@ -119,7 +119,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	}
 	defer given()
 	if !pressed || as.resumed {
-		s.placed(s.review.Began(brief, id))
+		s.placed(s.review.Began(brief, id, as.byApp))
 	}
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
@@ -252,7 +252,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if !pressed {
 		// Its drafts landing place it with no act, see review.Ended, so
 		// showing them after changes nothing more and logs no act either.
-		s.placed(s.review.Ended(brief, id))
+		s.placed(s.review.Ended(brief, id, as.byApp))
 		return s.worked(s.review.Redrafted(brief, id, round, ""))
 	}
 	return s.worked(s.review.ResearchDrafted(brief, id, round))

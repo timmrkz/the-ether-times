@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -91,6 +92,80 @@ func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Toda
 		mu.Lock()
 		defer mu.Unlock()
 		return slices.Clone(told)
+	}
+}
+
+// dayOfNews gives three pieces of news of the hour before, told once,
+// twice and three times. The judge scores them the same, so the more
+// often told is the better.
+type dayOfNews struct{}
+
+func (dayOfNews) Read(context.Context, sources.Request) (sources.Result, error) {
+	var out []istore.Item
+	for i, title := range []string{"Wallet adds a theme", "Lender opens in Spain", "Mainnet doubles its gas limit"} {
+		for told := range i + 1 {
+			it := istore.Item{ID: fmt.Sprintf("feed:%d-%d", i, told), Title: title, URL: fmt.Sprintf("https://example.org/%d/%d", i, told), At: testNow.Add(-time.Hour), Kind: "article"}
+			if told > 0 {
+				it.Links = []string{fmt.Sprintf("https://example.org/%d/%d", i, told-1)}
+			}
+			out = append(out, it)
+		}
+	}
+	return sources.Result{Items: out}, nil
+}
+
+// What a Collect takes into the brief starts with the best story, and
+// still does once the app has researched and drafted them all: each
+// landing on top of the one before put the best last.
+func TestTheBestOfACollectStaysFirstOnceItIsDrafted(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.collecting.collector.Kinds = collect.Kinds{istore.KindFeed: {Reader: dayOfNews{}}}
+	s.collecting.queue = s.afterCollect
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.StoryCountMin, json.RawMessage("2"), testNow)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Both are researched at once, and the lender's waits for the other
+	// to land, so the best always lands first.
+	s.researchTurn.room = func() int { return 2 }
+	landed := make(chan struct{})
+	var once sync.Once
+	s.tell = emitterFunc(func(_ string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && r.Done {
+			once.Do(func() { close(landed) })
+		}
+		return true
+	})
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if !strings.Contains(a.Schema, `"score"`) && strings.Contains(a.User, "Lender") {
+			<-landed
+		}
+		return standInModel(ctx, a)
+	}
+	s.Collect()
+	ended(t, s, idle)
+	s.researchRuns.Wait()
+	now := mustToday(t, s)
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drafted, a row wears its draft's headline, so each is told by its
+	// story's own.
+	var got []string
+	for _, r := range now.InBrief {
+		if !r.Drafted {
+			t.Errorf("a row of the brief is not drafted: %+v", r)
+		}
+		for _, st := range b.Stories {
+			if st.ID == r.ID {
+				got = append(got, st.Headline)
+			}
+		}
+	}
+	if want := []string{"Mainnet doubles its gas limit", "Lender opens in Spain"}; !slices.Equal(got, want) {
+		t.Errorf("the brief starts with %q, want %q", got, want)
 	}
 }
 

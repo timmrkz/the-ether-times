@@ -39,7 +39,8 @@ func init() {
 // builtAsk is the built-in searches, in their order, but those the user
 // paused or removed, each due, see again, at most room. Each asks for
 // the pages of the last Pushed. Eleven of them leave a first run room
-// for one story, and once asked each waits store.ProbationBriefs briefs.
+// for one story, and one is asked again store.ProbationBriefs briefs
+// later, as one of the user's own is: it is theirs to pause.
 func builtAsk(builtIn, searches []store.Search, looked map[string]time.Time, sent []time.Time, now time.Time, room int) []asking {
 	var out []asking
 	for _, b := range builtIn {

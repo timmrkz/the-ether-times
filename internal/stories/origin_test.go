@@ -74,13 +74,6 @@ func TestAnOpeningThatDoesNotFitIsAskedOnceMore(t *testing.T) {
 	}
 }
 
-func TestTheWiderSearchIsWrittenFromASourcesTitlesForAnotherMaker(t *testing.T) {
-	ask := LikeAsk("Lighthouse releases", []string{"Lighthouse v8.0.0", "Lighthouse v7.1.0"})
-	if !strings.Contains(ask.User, "- Lighthouse v8.0.0\n") || !strings.Contains(ask.User, "not this one") || ask.Schema != openingSchema {
-		t.Errorf("the wider question: %q", ask.User)
-	}
-}
-
 func TestAPageIsJudgedOnlyBySentencesItHas(t *testing.T) {
 	page := Page{Link: "https://blog.example.org/v130", Title: "Lodestar v1.30", At: time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC),
 		Text: "Today we are releasing Lodestar v1.30. It adds the new fork choice, which we tested for months."}

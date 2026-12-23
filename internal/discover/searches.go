@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -55,6 +56,7 @@ func (f *Finder) Searches() (Listed, error) {
 	in := f.read(sent)
 	_, ask := f.plan(briefs, in, now, MaxOrigins)
 	said := gapsSaid(stories)
+	maps.Copy(said, likesSaid(stories))
 	for _, k := range stories {
 		if k.first.ID != "" {
 			said[k.story.ID] = store.Search{Words: wordsOf(k.story, k.first), From: headlineOf(k.story, k.first)}
@@ -64,7 +66,7 @@ func (f *Finder) Searches() (Listed, error) {
 	f.Store.Read(func(d *store.Data) {
 		yields := d.SearchYields()
 		row := func(s store.Search, next bool) Row {
-			if (s.Way == store.SearchStory || s.Way == store.SearchGap) && s.Words == "" {
+			if (s.Way == store.SearchStory || s.Way == store.SearchGap || s.Way == store.SearchLike) && s.Words == "" {
 				s.Words, s.From = said[s.Key].Words, said[s.Key].From
 			}
 			if b, ok := f.builtIn(s.Key); ok {
@@ -128,13 +130,4 @@ func (f *Finder) Searches() (Listed, error) {
 		}
 	})
 	return out, nil
-}
-
-// gone says whether the wider search of key, "like " and a source's kind
-// and address, looks for sites like a source the app no longer has, or
-// has removed, so its search and when it was asked can go.
-func gone(sources []*store.Source, key string) bool {
-	return !slices.ContainsFunc(sources, func(s *store.Source) bool {
-		return s.State != store.Removed && store.LikeKey(s.Kind, s.Address) == key
-	})
 }
