@@ -103,8 +103,10 @@ updates:
   - package-ecosystem: github-actions
     cooldown:
       default-days: 7
-    # The workflows, and the setup every CI job shares.
-    directories: [/, /.github/actions/node, /.github/actions/prepare, /.github/actions/save]
+    # The workflows, and every folder in .github/actions, each by its name:
+    # / covers the workflows alone. internal/workflows fails when one is
+    # missing.
+    directories: [/, /.github/actions/node, /.github/actions/prepare, /.github/actions/release-tool, /.github/actions/save]
     schedule:
       interval: weekly
     groups:
