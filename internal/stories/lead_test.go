@@ -254,10 +254,10 @@ func TestAStoryTakenUpWhileTheJudgeReadsItKeepsItsEvent(t *testing.T) {
 	}
 }
 
-// What the judge could not name is told when it tells the event: an event
-// names twelve items at most, and a hack has thirty. An item it named for
-// another event, or left out with room to name it, stays beside, and every
-// post Tim bookmarked is told.
+// What the judge did not name is told when it tells the event: an event
+// names twelve items at most, and a hack has thirty, and of seven items on
+// one fund it once named a single one. An item it named for another event,
+// or of other news, stays beside, and every post Tim bookmarked is told.
 func TestAnEventOfManyItemsTellsAllOfThem(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{}
@@ -286,8 +286,8 @@ func TestAnEventOfManyItemsTellsAllOfThem(t *testing.T) {
 		t.Errorf("%v stand beside the hack, want %v", s.Beside, want)
 	}
 	l.Items = named[:3]
-	if tell(&s, l, read, items, nil); len(s.Told()) != 4 {
-		t.Errorf("told from %v, want the three named and the bookmark", s.Told())
+	if tell(&s, l, read, items, nil); len(s.Told()) != 21 {
+		t.Errorf("told from %v, want every item on the hack and the bookmark, also with three named", s.Told())
 	}
 }
 

@@ -59,7 +59,7 @@ const (
 const leadAsk = "These items were put together because they share words, and they often tell several events. " +
 	"An event is one thing that happened: one decision, one launch, one hack, one report. Items that tell it in other words, or add a detail or a reaction to it, belong to it. Two hacks, two launches or two votes are two events, also when they share a day or a topic, and a headline never adds them up. Answer first:\n\n" +
 	"lead: the one event the readers of the brief most need to know today. Not the oldest, and not the one with the most items. An event about another chain alone is never the lead when one about Ethereum is there. " +
-	"Give a headline of at most 12 words that names who and what, the numbers of its items, and as title the number of the one of them whose title says best what happened.\n" +
+	"Give a headline of at most 12 words that names who and what, the numbers of every item that tells it, first reports and later ones alike, and as title the number of the one of them whose title says best what happened.\n" +
 	"others: at most 3 further events about Ethereum that would each deserve a story of their own today, told the same way, each with its score. Empty when the rest is only detail, reaction, talk or small news.\n\n" +
 	"Then judge the lead alone, as if its items were the whole story: chain, section, score and the rest are the lead's.\n\n"
 
@@ -235,10 +235,11 @@ func pickedIn(s store.Story, items map[string]store.Item) string {
 // tell makes s tell the lead l, whose places are among read: what is no
 // item of it goes beside, see store.Story.Beside, and the item whose
 // title says it best heads the story. A post Tim bookmarked is always
-// told, since each of them goes into the brief. An event of more items
-// than the judge may name, or a story of more than it reads, has items it
-// could not name, and those that tell the event's news by their words
-// and points are told too.
+// told, since each of them goes into the brief. The judge may leave items
+// of the event out: it can name only so many, it reads only so many, and
+// of seven items on VanEck's fund on 22 December 2026 it named one. So
+// those that tell the event's news by their words and points are told
+// too.
 func tell(s *store.Story, l Lead, read []string, items map[string]store.Item, points map[string][]float32) {
 	s.Beside = nil
 	if len(l.Items) == 0 {
@@ -278,8 +279,7 @@ func tell(s *store.Story, l Lead, read []string, items map[string]store.Item, po
 }
 
 // unnamed is the items of s that tell the news of told, the items the
-// lead l names, and that the judge could not name: those it did not read,
-// and all it left out when the event names as many as it may.
+// lead l names, and that the judge named for no event.
 func unnamed(s store.Story, l Lead, told, read []string, items map[string]store.Item, points map[string][]float32) []string {
 	other := map[string]bool{}
 	for _, o := range l.Others {
@@ -294,7 +294,7 @@ func unnamed(s store.Story, l Lead, told, read []string, items map[string]store.
 		case !ok:
 		case slices.Contains(told, id):
 			of = append(of, it)
-		case !other[id] && (len(l.Items) == leadNamed || !slices.Contains(read, id)):
+		case !other[id]:
 			its = append(its, it)
 		}
 	}

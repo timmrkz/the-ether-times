@@ -157,8 +157,9 @@ his words   stories.Words, CheckWords               once a field is left, a
   again at the same Collect. One in the brief or in Queued never is, so a
   big event that starts beside it that day stays on its pane, unseen in the
   lists. That is the price of never changing a story under the user's hand.
-- An event names 12 items at most. What an event of more has no room to
-  name is told too when its words or its points tell the same news.
+- An event names 12 items at most, and the model may name fewer than there
+  are: of seven items on one fund it named one. What it named for no event
+  is told too when its words or its points tell the same news.
 - A story whose titles say Ethereum is never another chain's, whatever
   chain the judge names: a hack one of them puts on Ethereum, or news in
   which none names that chain. The judge filed a hack on Ethereum under the
