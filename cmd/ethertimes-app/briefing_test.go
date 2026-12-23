@@ -493,6 +493,40 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 	}
 }
 
+// With Kit and Substack both on, a brief sent on Substack first and found
+// there by the look before a Collect is still Kit's to send, issue 496.
+func TestKitStillSendsABriefFoundOnSubstack(t *testing.T) {
+	s, kit := publishingWith(t)
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		if err := substackOnly(d); err != nil {
+			return err
+		}
+		return d.SetSetting(istore.PublishKit, []byte("true"), testNow)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.richClipboard = func(string, string) bool { return true }
+	p, err := s.CopyEmail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const page = "https://theethertimes.substack.com/p/one"
+	s.substackFeed = &substackFeed{title: p.Title, link: page, at: testNow}
+	s.sentFromSubstack(context.Background())
+	if p, err = s.Preview(); err != nil || p.Step != istore.StepEmailCopied || p.Substack != page {
+		t.Fatalf("found on Substack, the brief is at %q with %q, %v", p.Step, p.Substack, err)
+	}
+	if err := s.OpenBriefLink(p.Brief, false); err == nil {
+		t.Error("a page of Kit's opens before Kit sent the brief")
+	}
+	if p, err = s.Publish("", p.VersionNow); err != nil {
+		t.Fatal(err)
+	}
+	if kit.sends != 1 || p.Substack != page {
+		t.Errorf("Kit sent the brief %d times, and its page on Substack is %q", kit.sends, p.Substack)
+	}
+}
+
 // substackOnly switches Substack on and Kit off, at the publication's
 // address.
 func substackOnly(d *istore.Data) error {

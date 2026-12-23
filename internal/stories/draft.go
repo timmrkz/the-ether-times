@@ -885,7 +885,7 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 // on 21 December 2026, until the drafts are good enough to tag well.
 func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
 	round := -1
-	err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	err := e.Store.UpdateWork(id, story, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
 			if s.ID != story {
@@ -983,6 +983,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if e.Model == nil {
 		return 0, nil, Result{}, ErrNoModel
 	}
+	id = e.Store.Home(id, story)
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return 0, nil, Result{}, err

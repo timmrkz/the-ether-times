@@ -130,3 +130,18 @@ in between is in the brief again, and one taken in after the copy is
 queued for the next brief, also when that brief starts before Mark sent. The other way, closing the brief to acts from
 the copy on, as `Store.Hold` does for Kit's send, was left out: a mistake
 seen while pasting could then not be put right and copied again.
+
+## Later: Substack alone does not send a brief Kit has yet to send
+
+23 December 2026, found in a review. With Kit and Substack both switched
+on, a brief pasted into Substack before Publish was found on the feed by
+the next Collect and marked sent, and Kit's subscribers never got it. The
+look before a Collect, `Publisher.Look`, now keeps the page found,
+`Brief.Substack`, and leaves the brief open until Kit has sent it. It is
+a field beside `Brief.Link`, since a brief with a link is out. Once the
+brief's day is over the next one begins and Kit sends the old one no
+more, so it is marked sent then, by what went out on Substack.
+
+A send Kit refuses puts the brief back where it was, at the email copied,
+with that email and when it was copied, `Brief.Copied`. The send wrote
+over them before, and a brief already out on Substack was forgotten.

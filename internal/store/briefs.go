@@ -1,7 +1,6 @@
 package store
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -589,6 +588,15 @@ type Brief struct {
 	Post string `json:"post,omitempty"`
 	Step string `json:"step,omitempty"`
 	Link string `json:"link,omitempty"`
+	// Substack is the brief's page on Substack, found before Kit sent
+	// it with both switched on. The brief is not out by it, as it is by
+	// a Link: Kit still sends it, issue 496.
+	Substack string `json:"substack,omitempty"`
+	// Copied is the email copied for Substack, set aside while Kit sends
+	// the brief, whose own email Sent holds then. A send Kit refuses
+	// puts it back, since that email may be out already, issue 518. nil
+	// at any other time.
+	Copied *Copied `json:"copied,omitempty"`
 	// Sent is the email as it went out, written with StepSending, so a
 	// brief that went out shows the subject and the email its readers
 	// got, whatever Settings says since.
@@ -732,6 +740,14 @@ const (
 	// it went, see Publisher.MarkSent in internal/publish.
 	StepEmailCopied = "email copied"
 )
+
+// Copied is what a brief whose email was copied keeps of it: when it was
+// copied, the email and its threads, see StepEmailCopied.
+type Copied struct {
+	At      time.Time `json:"at"`
+	Email   *Email    `json:"email"`
+	Threads []Thread  `json:"threads,omitempty"`
+}
 
 // Check is one check before publishing and what it found, see the spec's
 // Checks before publishing.
@@ -985,6 +1001,15 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		return Brief{}, err
 	}
 	if last != nil && last.ID != "" {
+		// The work running on a story carried goes on in b, see Home.
+		went := carried{brief: b.ID, stories: map[string]bool{}}
+		for _, st := range b.Stories {
+			went.stories[st.ID] = true
+		}
+		if s.carried == nil {
+			s.carried = map[string]carried{}
+		}
+		s.carried[last.ID] = went
 		if err := s.movePoints(last.ID, b.ID); err != nil {
 			return Brief{}, err
 		}
@@ -1042,9 +1067,9 @@ var ErrEarlier = errors.New("an earlier brief is only read, only the newest take
 
 // UpdateOpen is UpdateBrief for the work on a brief, the model's and
 // Tim's, refused with ErrOut once the brief went out, and with
-// ErrEarlier when it is not the newest. Work still running when the
-// brief is sent, a drafting or a redraft, then writes nothing into it,
-// and no act on it reaches the decision log. While Publish sends it,
+// ErrEarlier when it is not the newest, so no act on it reaches the
+// decision log. The research and the drafting of a story, which may
+// still run then, write through UpdateWork. While Publish sends it,
 // see Hold, it is refused with ErrSending. Publishing writes a brief
 // that is out, through UpdateBrief, and Queue and Reject reach a story
 // it did not send, through UpdateUnsent.
@@ -1081,21 +1106,7 @@ func (s *Store) UpdateUnsent(id string, fn func(b *Brief) error) error {
 		if !b.Out() {
 			return fn(b)
 		}
-		was, err := b.sentPart()
-		if err != nil {
-			return err
-		}
-		if err := fn(b); err != nil {
-			return err
-		}
-		now, err := b.sentPart()
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(was, now) {
-			return ErrOut
-		}
-		return nil
+		return b.keepingSent(fn, ErrOut)
 	})
 }
 
@@ -1139,6 +1150,11 @@ func (s *Store) newest(id string) error {
 func (s *Store) UpdateBrief(id string, fn func(b *Brief) error) error {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
+	return s.updateBrief(id, fn)
+}
+
+// updateBrief is UpdateBrief with the lock held.
+func (s *Store) updateBrief(id string, fn func(b *Brief) error) error {
 	b, err := s.readBrief(id)
 	if err != nil {
 		return err

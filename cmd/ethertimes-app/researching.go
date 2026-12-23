@@ -40,7 +40,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
-	ctx, done := s.redrafts.begin(brief, id, workAs{research: true})
+	ctx, done := s.begin(brief, id, workAs{research: true})
 	defer done()
 	return s.research(ctx, brief, id, e, workAs{research: true})
 }
@@ -58,6 +58,10 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // a Research a Relaunch ended is his still, see relaunched.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (review.Today, error) {
 	pressed, behind := as.research && !as.taken, as.byApp
+	// The story may be carried into the next brief while the run goes, or
+	// waits its turn, and the run goes with it: everything it reads and
+	// tells is of the brief that holds the story then, issue 494.
+	home := func() string { return s.store.data.Home(brief, id) }
 	// Research's asks of the language model, its drafts' too, wait while
 	// a Collect's judging or a Draft Tim pressed runs, issue 393.
 	ctx = engine.Behind(ctx)
@@ -93,7 +97,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// December 2026. Only the research's own goroutine touches it.
 	var live *liveRun
 	tell := func(f float64) {
-		r := Researching{Brief: brief, Story: id, Fraction: f, Room: s.researchTurn.size()}
+		r := Researching{Brief: home(), Story: id, Fraction: f, Room: s.researchTurn.size()}
 		if live != nil {
 			live.fraction = f
 			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
@@ -101,14 +105,14 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 		researchEvent.to(s.tell, r)
 	}
-	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
+	defer func() { researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: 1, Done: true}) }()
 	waited := time.Now()
 	take := s.researchTurn.take
 	if behind {
 		take = s.researchTurn.takeBehind
 	}
 	given, err := take(ctx, func(place int) {
-		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size()})
+		researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size()})
 	})
 	if err != nil {
 		return s.stoppedToday()
@@ -164,7 +168,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			tell(live.fraction)
 		},
 		KeepPages: func(pages []istore.ResearchPage) {
-			if err := s.store.data.AddPages(brief, id, pages); err != nil {
+			if err := s.store.data.AddPages(home(), id, pages); err != nil {
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
 			}
 		},
@@ -176,7 +180,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// The other briefs come from the shelf, so the run reads only its
 	// own brief from disk, issue 400.
 	built := time.Now()
-	earlier, archive, err := s.shelf.For(s.store.data, brief)
+	earlier, archive, err := s.shelf.For(s.store.data, home())
 	if err != nil {
 		return review.Today{}, err
 	}
@@ -432,23 +436,25 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 	if e.Model == nil {
 		return
 	}
+	after := s.lastAct()
 	for _, id := range ids {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
 		w := as(id)
+		w.after = after
 		if w.byApp {
 			s.appPicks.first(brief + "/" + id)
 		}
 		// The work is begun before its goroutine, so an act right after
 		// this one finds it, see redrafts.left and gone.
-		ctx, done := s.redrafts.begin(brief, id, w)
+		ctx, done := s.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
 			defer s.storiesChanged()
 			failed := func(why string) {
 				theLog.line(zerolog.WarnLevel, "research").Str("why", why).Msg("the research of a story taken in failed")
-				researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true, Error: why})
+				researchEvent.to(s.tell, Researching{Brief: s.store.data.Home(brief, id), Story: id, Fraction: 1, Done: true, Error: why})
 			}
 			defer func() {
 				if v := recover(); v != nil {
@@ -461,6 +467,16 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 			}
 		})
 	}
+}
+
+// lastAct is the number of the last line of the decision log, 0 while
+// it has none or cannot be read, which the act itself said already.
+func (s *EtherTimes) lastAct() int64 {
+	all, err := s.store.data.Decisions().All()
+	if err != nil || len(all) == 0 {
+		return 0
+	}
+	return all[len(all)-1].Seq
 }
 
 // researchAtStart counts the stories in the newest brief with no drafts
@@ -682,11 +698,18 @@ func (l *liveReads) end(brief, story string) {
 	delete(l.runs, [2]string{brief, story})
 }
 
-// read says whether the run going on story kept link.
-func (l *liveReads) read(brief, story, link string) bool {
+// read says whether a run going on story kept link, one of the brief
+// that holds the story now, by home, see store.Store.Home, since the
+// story may have been carried there since its run began.
+func (l *liveReads) read(home func(brief, story string) string, brief, story, link string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.runs[[2]string{brief, story}][link]
+	for run, links := range l.runs {
+		if run[1] == story && links[link] && home(run[0], story) == brief {
+			return true
+		}
+	}
+	return false
 }
 
 // told is the run as the window hears it, its pages the newest first,
@@ -727,9 +750,10 @@ func (s *EtherTimes) researchable(brief, id string) error {
 	return nil
 }
 
-// storyOf is the story id of brief and its items.
+// storyOf is the story id of brief and its items, as the brief that
+// holds it now has them, see store.Store.Home.
 func (s *EtherTimes) storyOf(brief, id string) (istore.Story, []istore.Item, error) {
-	b, err := s.store.data.Brief(brief)
+	b, err := s.store.data.Brief(s.store.data.Home(brief, id))
 	if err != nil {
 		return istore.Story{}, nil, err
 	}

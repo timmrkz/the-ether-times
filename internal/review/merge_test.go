@@ -108,9 +108,13 @@ func TestAMergedStoryGoesToTheBetterList(t *testing.T) {
 	}
 	// Undo and Redo say it was the merge, and of which two stories, for
 	// the app's log, see issue 135.
-	want := Step{Act: store.ActMerge, Story: "open", Gone: "dropped"}
-	if st, err := r.Undo(brief); st != want || err != nil {
-		t.Fatalf("undo took %+v, %v, want %+v", st, err, want)
+	want := Step{Act: store.ActMerge, Story: "open", Gone: "dropped", Seq: all[2].Seq}
+	// The merge brought the open story into the brief, and Undo took it
+	// out again, which ends research the merge started.
+	out := want
+	out.TookOut = true
+	if st, err := r.Undo(brief); st != out || err != nil {
+		t.Fatalf("undo took %+v, %v, want %+v", st, err, out)
 	}
 	check("undone", false)
 	if st, err := r.Redo(brief); st != want || err != nil {

@@ -674,6 +674,9 @@ type Preview struct {
 	SendAt time.Time `json:"send_at"`
 	Step   string    `json:"step"`
 	Link   string    `json:"link"`
+	// Substack is its page on Substack, found with Kit switched on too,
+	// see store.Brief.Substack.
+	Substack string `json:"substack"`
 	// Places are the places the brief goes out to, as Settings switches
 	// them, see store.PublishKit.
 	Places Places `json:"places"`
@@ -858,7 +861,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}, Fields: []PreviewField{}}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}, Fields: []PreviewField{}}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -877,7 +880,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
 		Tags: previewTags(&out), Fields: previewFields(&out), CashtagsAPost: r.cashtags()}, nil
 }
 

@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/brief"
 	"ethertimes/internal/review"
@@ -263,5 +267,183 @@ func TestABriefKeepsWhomItTagged(t *testing.T) {
 	tagged, err := st.Tagged(now.AddDate(0, 0, -store.TagDays), "")
 	if err != nil || !tagged["austingriffith"].Equal(now) {
 		t.Errorf("tagged %v, %v", tagged, err)
+	}
+}
+
+// With Kit and Substack both on, a post the look before a Collect finds
+// on Substack leaves the brief open with its page there kept, and Kit
+// still sends it, once, and it keeps both pages, issue 496: it was
+// marked sent, and Kit's subscribers never got it. With Kit off the look
+// marks it sent, and so it does once the brief's day is over, when Kit
+// sends it no more, by the page found before if the feed shows no more.
+func TestABriefFoundOnSubstackStaysOpenUntilKitSentIt(t *testing.T) {
+	t.Parallel()
+	const page = "https://theethertimes.substack.com/p/one"
+	for name, c := range map[string]struct {
+		kit, over bool
+		found     string
+		step      string
+	}{
+		"Kit on":                  {kit: true, step: store.StepEmailCopied},
+		"Kit off":                 {step: store.StepSent},
+		"Kit on and the day over": {kit: true, over: true, step: store.StepSent},
+		"Kit on, the day over, gone from the feed": {kit: true, over: true, found: page, step: store.StepSent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			now := time.Date(2026, 12, 9, 17, 0, 0, 0, store.Berlin)
+			st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Update(func(d *store.Data) error {
+				for key, on := range map[string]bool{store.PublishKit: c.kit, store.PublishSubstack: true} {
+					if err := d.SetSetting(key, json.RawMessage(strconv.FormatBool(on)), now); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			b, err := st.OpenBrief(now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kit := &oneKit{}
+			p := &Publisher{Store: st, Service: kit}
+			ctx := context.Background()
+			post, _, err := p.CopyEmail(b.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			feed := &feedOf{title: post.Subject, link: page, at: now}
+			if c.found != "" {
+				if sent, err := p.Look(ctx, b.ID, feed); sent || err != nil {
+					t.Fatalf("the look on its day answered %v, %v", sent, err)
+				}
+				feed = &feedOf{}
+			}
+			if c.over {
+				now = now.AddDate(0, 0, 1)
+			}
+			sent, err := p.Look(ctx, b.ID, feed)
+			if err != nil || sent != (c.step == store.StepSent) {
+				t.Fatalf("the look answered %v, %v", sent, err)
+			}
+			got, err := st.Brief(b.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Step != c.step || got.Out() != sent {
+				t.Fatalf("found on Substack, the brief is at %q, out %v", got.Step, got.Out())
+			}
+			if sent {
+				if got.Link != page || got.Substack != "" {
+					t.Errorf("marked sent, its page is %q and the one beside it %q, want the page once", got.Link, got.Substack)
+				}
+				return
+			}
+			if got.Substack != page {
+				t.Errorf("its page on Substack is %q", got.Substack)
+			}
+			if got, err = p.Send(ctx, b.ID, time.Time{}, ""); err != nil {
+				t.Fatal(err)
+			}
+			if kit.sent == nil || got.Step != store.StepSent || got.Link != "https://example.org/1" || got.Substack != page {
+				t.Errorf("after Publish Kit sent it %v, the brief is at %q with %q and %q", kit.sent != nil, got.Step, got.Link, got.Substack)
+			}
+		})
+	}
+}
+
+// refusingKit is oneKit whose calls of the names in no fail, and whose
+// Find counts how often a draft was looked for.
+type refusingKit struct {
+	oneKit
+	no    string
+	finds int
+}
+
+func (k *refusingKit) Create(ctx context.Context, p Post) (string, error) {
+	if k.no == "create" {
+		return "", errors.New("403")
+	}
+	return k.oneKit.Create(ctx, p)
+}
+
+func (k *refusingKit) Find(context.Context, string) (string, error) { k.finds++; return "", nil }
+
+func (k *refusingKit) Send(ctx context.Context, id string, p Post, at time.Time) error {
+	if k.no == "send" {
+		return errors.New("403")
+	}
+	return k.oneKit.Send(ctx, id, p, at)
+}
+
+// A send Kit refuses leaves a brief copied for Substack as it was before,
+// with the email copied and when, issue 518: it may be out there, and it
+// was forgotten. The look finds it still, whether it was found before
+// the refusal or not, Mark sent takes it, and Kit can be asked again.
+func TestASendKitRefusesKeepsTheEmailCopied(t *testing.T) {
+	t.Parallel()
+	const page = "https://theethertimes.substack.com/p/one"
+	for _, no := range []string{"create", "send"} {
+		for _, found := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s refused, found before %v", no, found), func(t *testing.T) {
+				t.Parallel()
+				now := time.Date(2026, 12, 9, 17, 0, 0, 0, store.Berlin)
+				st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, err := st.OpenBrief(now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				kit := &refusingKit{no: no}
+				p := &Publisher{Store: st, Service: kit}
+				ctx := context.Background()
+				post, _, err := p.CopyEmail(b.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				feed := &feedOf{title: post.Subject, link: page, at: now}
+				if found {
+					if _, err := p.Look(ctx, b.ID, feed); err != nil {
+						t.Fatal(err)
+					}
+				}
+				was, _ := st.Brief(b.ID)
+				if _, err := p.Send(ctx, b.ID, time.Time{}, ""); err == nil {
+					t.Fatal("the send refused answered no error")
+				}
+				got, _ := st.Brief(b.ID)
+				if got.Step != store.StepEmailCopied || got.Sent == nil || got.Sent.Markdown != was.Sent.Markdown || !got.SendAt.Equal(was.SendAt) || got.Copied != nil {
+					t.Fatalf("after the refusal the brief is at %q, copied at %v, with the copy aside %v", got.Step, got.SendAt, got.Copied != nil)
+				}
+				if _, err := p.Look(ctx, b.ID, feed); err != nil {
+					t.Errorf("the look after the refusal answered %v", err)
+				}
+				if got, _ = st.Brief(b.ID); got.Substack != page {
+					t.Errorf("after the refusal the look keeps the page %q", got.Substack)
+				}
+				if no == "create" {
+					// The answer may have been lost with a draft made.
+					kit.no, kit.finds = "", 0
+					if got, err = p.Send(ctx, b.ID, time.Time{}, ""); err != nil || got.Step != store.StepSent || got.Copied != nil {
+						t.Errorf("Publish again ended at %q, the copy aside %v, %v", got.Step, got.Copied != nil, err)
+					}
+					if kit.finds != 1 {
+						t.Errorf("the draft whose answer was lost was looked for %d times, want 1", kit.finds)
+					}
+					return
+				}
+				now = now.AddDate(0, 0, 1)
+				if sent, err := p.Look(ctx, b.ID, feed); !sent || err != nil {
+					t.Errorf("the next day's look marked it sent %v, %v", sent, err)
+				}
+			})
+		}
 	}
 }

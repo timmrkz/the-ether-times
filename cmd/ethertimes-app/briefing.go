@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"runtime/debug"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -99,7 +98,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	// is pressed, in the list it is in, see review.Work. The window is
 	// told at once, without afterAct, and the drafting after an act
 	// leaves the story to this Draft while it runs, see redrafts.
-	ctx, done := s.redrafts.begin(brief, id, workAs{})
+	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
 	// The user waits on the Draft they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
@@ -212,14 +211,20 @@ func draftShare(asks int) float64 {
 // took a story in ends the research that act started, see left, and a
 // Relaunch ends research to start it again as the app comes back, see
 // relaunch.
+//
+// A story keeps its ID as it is carried into the next brief, and the
+// work on it goes with it, so the work is kept by its story and says
+// itself which brief that is in now, see work.on.
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
 }
 
-// work is one Draft or Research on a story: the context it runs in,
-// what ends it, what it is, and ended, closed once it ended.
+// work is one Draft or Research on a story: the brief that holds the
+// story now, see store.Store.Home, the context it runs in, what ends it,
+// what it is, and ended, closed once it ended.
 type work struct {
+	on     func() string
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	workAs
@@ -235,6 +240,10 @@ type workAs struct {
 	taken    bool
 	byApp    bool
 	resumed  bool
+	// after is the last line of the decision log as research of a story
+	// taken in began, so Undo knows whether the act it takes back
+	// started it, see redrafts.left.
+	after int64
 }
 
 // errStopped is why work Tim stopped by hand ended.
@@ -257,26 +266,31 @@ var errRejected = errors.New("the story the app took in was rejected")
 // to start again as it comes back, see relaunch.
 var errRelaunch = errors.New("the app relaunches")
 
-// begin says Draft or Research writes story id of brief, until the func
-// it gives is called, and gives the context the work runs in, which
-// stop ends. as says what the work is.
-func (r *redrafts) begin(brief, id string, as workAs) (context.Context, func()) {
-	key := brief + "/" + id
+// begin begins work on story id of brief, see redrafts.begin, which goes
+// with the story as it is carried into the next brief.
+func (s *EtherTimes) begin(brief, id string, as workAs) (context.Context, func()) {
+	return s.redrafts.begin(id, func() string { return s.store.data.Home(brief, id) }, as)
+}
+
+// begin says Draft or Research writes story id of the brief on gives,
+// until the func it gives is called, and gives the context the work runs
+// in, which stop ends. as says what the work is.
+func (r *redrafts) begin(id string, on func() string, as workAs) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(context.Background())
-	w := &work{ctx: ctx, cancel: cancel, workAs: as, ended: make(chan struct{})}
+	w := &work{on: on, ctx: ctx, cancel: cancel, workAs: as, ended: make(chan struct{})}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.now == nil {
 		r.now = map[string][]*work{}
 	}
-	r.now[key] = append(r.now[key], w)
+	r.now[id] = append(r.now[id], w)
 	return ctx, func() {
 		cancel(nil)
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.now[key] = slices.DeleteFunc(r.now[key], func(o *work) bool { return o == w })
-		if len(r.now[key]) == 0 {
-			delete(r.now, key)
+		r.now[id] = slices.DeleteFunc(r.now[id], func(o *work) bool { return o == w })
+		if len(r.now[id]) == 0 {
+			delete(r.now, id)
 		}
 		close(w.ended)
 	}
@@ -292,13 +306,13 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 	defer r.mu.Unlock()
 	cut := map[string]map[string]istore.Resume{}
 	var ended []<-chan struct{}
-	for key, all := range r.now {
-		brief, id, _ := strings.Cut(key, "/")
+	for id, all := range r.now {
 		for _, w := range all {
 			if !w.research || w.ctx.Err() != nil {
 				continue
 			}
 			w.cancel(errRelaunch)
+			brief := w.on()
 			if cut[brief] == nil {
 				cut[brief] = map[string]istore.Resume{}
 			}
@@ -315,17 +329,21 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 func (r *redrafts) has(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return slices.ContainsFunc(r.now[brief+"/"+id], func(w *work) bool { return w.ctx.Err() == nil })
+	return slices.ContainsFunc(r.now[id], func(w *work) bool { return w.ctx.Err() == nil && w.on() == brief })
 }
 
 // stop ends the work on story id of brief, and says whether any ran.
 func (r *redrafts) stop(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, w := range r.now[brief+"/"+id] {
-		w.cancel(errStopped)
+	ran := false
+	for _, w := range r.now[id] {
+		if w.on() == brief {
+			w.cancel(errStopped)
+			ran = true
+		}
 	}
-	return len(r.now[brief+"/"+id]) > 0
+	return ran
 }
 
 // gone ends the work on every story of brief that is on none of
@@ -339,12 +357,14 @@ func (r *redrafts) gone(brief string, on func(id string) bool) []string {
 	return r.end(brief, on, errGone, func(*work) bool { return true })
 }
 
-// left ends the research of every story taken into brief that Undo took
-// out of it again, waiting its turn or running, and gives their IDs. Z
-// after A takes back the taking in, and the minutes of research it
-// started with it. What Tim pressed himself runs on until he stops it.
-func (r *redrafts) left(brief string, in func(id string) bool) []string {
-	return r.end(brief, in, errUndone, func(w *work) bool { return w.taken })
+// left ends the research the act on line seq of the log started as it
+// took story id into brief, waiting its turn or running, and says
+// whether there was any: Undo took that act back, and the minutes of
+// research go with it. Research that ran before the act, of a story
+// taken in, queued and taken in again, is an earlier act's and runs on,
+// and what Tim pressed himself runs on until he stops it.
+func (r *redrafts) left(brief, id string, seq int64) bool {
+	return len(r.end(brief, func(o string) bool { return o != id }, errUndone, func(w *work) bool { return w.taken && w.after >= seq })) > 0
 }
 
 // rejected ends the research the app started by itself on every story
@@ -364,13 +384,12 @@ func (r *redrafts) end(brief string, keep func(id string) bool, why error, of fu
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var ids []string
-	for key, all := range r.now {
-		b, id, _ := strings.Cut(key, "/")
-		if b != brief || keep(id) {
+	for id, all := range r.now {
+		if keep(id) {
 			continue
 		}
 		for _, w := range all {
-			if of(w) && w.ctx.Err() == nil {
+			if of(w) && w.ctx.Err() == nil && w.on() == brief {
 				w.cancel(why)
 				ids = append(ids, id)
 			}
@@ -841,16 +860,21 @@ func (s *EtherTimes) settle(ids []string) {
 }
 
 // OpenBriefLink opens a brief that went out on the web, read from the
-// brief, never taken from the window.
-func (s *EtherTimes) OpenBriefLink(id string) error {
+// brief, never taken from the window: its page on Substack beside Kit's
+// with substack, see store.Brief.Substack.
+func (s *EtherTimes) OpenBriefLink(id string, substack bool) error {
 	b, err := s.store.data.Brief(id)
 	if err != nil {
 		return err
 	}
-	if b.Link == "" {
+	link := b.Link
+	if substack {
+		link = b.Substack
+	}
+	if link == "" {
 		return errors.New("the brief is not on the web yet")
 	}
-	return s.openWeb(b.Link)
+	return s.openWeb(link)
 }
 
 // OpenThread opens the first post of the brief's thread on network, as
@@ -997,7 +1021,8 @@ func (s *EtherTimes) substackFinder() publish.Finder {
 
 // sentFromSubstack marks a brief sent, before a collection, when its
 // email was copied and the feed shows the post: Tim sent it and did not
-// press Mark sent. That is the newest brief, or one its day left behind,
+// press Mark sent. With Kit on too, it is not sent until Kit sent it,
+// and only its page on Substack is kept, see publish.Look. That is the newest brief, or one its day left behind,
 // see stories.Copied. A brief the feed does not show stays as it is: the
 // collection adds to it on its own day, and starts the next brief on a
 // later one, without its stories, see store.Brief.Over.
@@ -1011,11 +1036,12 @@ func (s *EtherTimes) sentFromSubstack(ctx context.Context) {
 	}
 	feed := s.substackFinder()
 	for _, id := range ids {
-		if _, err := s.publisher().MarkSent(ctx, id, feed, false); err != nil {
+		sent, err := s.publisher().Look(ctx, id, feed)
+		if err != nil {
 			theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
 			continue
 		}
-		theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
+		theLog.line(zerolog.InfoLevel, "brief").Bool("marked_sent", sent).Msg("a brief copied for Substack was found sent before the collection")
 	}
 }
 

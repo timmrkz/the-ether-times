@@ -28,7 +28,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, onUndo, type TagRow } from "../lib/api";
-  import { live, out, places, stepWords, wentWords, type Place } from "../lib/brief";
+  import { live, out, places, stepWords, SUBSTACK, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
@@ -451,7 +451,8 @@
     open = false;
     if (!p) return;
     const brief = p.brief;
-    (place.network ? api.openThread(brief, place.network) : api.openBriefLink(brief)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    const own = place.network === "" || place.network === SUBSTACK;
+    (own ? api.openBriefLink(brief, place.network === SUBSTACK) : api.openThread(brief, place.network)).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
   // A brief posted on the social networks alone had no email to tell of,
   // whatever Settings says now.

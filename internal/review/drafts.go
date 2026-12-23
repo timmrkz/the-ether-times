@@ -105,7 +105,7 @@ func (r *Review) Next(brief, id string) error {
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
-	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.landing(brief, id, store.ActRedraft, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before, after, err := shown(s, round)
 		if err == nil {
 			landed(b, s, &before, &after)
@@ -128,7 +128,7 @@ var ErrCardChanged = errors.New("you changed the card while it was being polishe
 // Like Draft, the polish landing puts the story under those done, see
 // landed.
 func (r *Review) Polished(brief, id string, p stories.Polished) error {
-	return r.act(brief, id, ptr(store.ActPolish), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.landing(brief, id, store.ActPolish, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		at, ok := polishedCard(s, p)
 		if !ok {
 			return mark{}, mark{}, ErrCardChanged
@@ -184,7 +184,8 @@ func polishedCard(s *store.Story, p stories.Polished) (int, bool) {
 func (r *Review) Researched(brief, id string, found store.Research, asked bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+	if err := r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
+		brief = b.ID
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -208,7 +209,7 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+	return r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -227,7 +228,7 @@ func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
 // both back. The drafts landing put the story under those done in
 // its list, see landed.
 func (r *Review) ResearchDrafted(brief, id string, round int) error {
-	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.landing(brief, id, store.ActRedraft, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before, after, err := shown(s, round)
 		if err == nil {
 			landed(b, s, &before, &after)

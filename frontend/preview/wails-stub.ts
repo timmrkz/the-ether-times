@@ -748,6 +748,7 @@ function stubPreview() {
     send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
+    substack: "",
     // The places Publish sends to, as Settings' tiles switch them.
     places: { kit: stubOn("publish_kit"), substack: stubOn("publish_substack"), x: stubOn("publish_x") && keysSaved.has("x-posting"), farcaster: stubOn("publish_farcaster") && keysSaved.has("neynar") && keysSaved.has("farcaster-signer") },
     threads: stubThreads(
@@ -1187,7 +1188,7 @@ const Answers = {
         return todayNow();
       }
       case "OpenBriefLink":
-        (window as any).__openedBrief = args[0];
+        (window as any).__openedBrief = args[1] ? `${args[0]} on Substack` : args[0];
         return null;
       case "OpenThread":
         (window as any).__openedThread = args[1];

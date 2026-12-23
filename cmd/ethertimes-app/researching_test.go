@@ -521,7 +521,9 @@ func TestAStoryTakenOutAndInAgainAtOnceIsResearched(t *testing.T) {
 // The research of a story taken in runs on to its drafts when the story
 // moves on, to Queued or to Rejected, while it runs, as Tim asked on 18
 // December 2026: a research nearly done had ended as he queued its story
-// for the next day. Taken out and in again, it is researched once.
+// for the next day. Taken out and in again, it is researched once. Z of
+// an act that did not start the research leaves it running too, issue
+// 495: any Z at all had ended it once its story was out of the brief.
 func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
 	moves := map[string]func(s *EtherTimes, id string) (review.Today, error){
 		"queue":  (*EtherTimes).Queue,
@@ -531,6 +533,36 @@ func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
 				return review.Today{}, err
 			}
 			return s.TakeIn(id)
+		},
+		"queue, and another story queued and taken back": func(s *EtherTimes, id string) (review.Today, error) {
+			t, err := s.Queue(id)
+			if err != nil {
+				return t, err
+			}
+			i := slices.IndexFunc(t.LeftOut, func(r review.Row) bool { return r.ID != id })
+			if i < 0 {
+				return t, errors.New("there is no other story to queue")
+			}
+			if t, err = s.Queue(t.LeftOut[i].ID); err != nil || len(t.Queued) != 2 {
+				return t, fmt.Errorf("Queued holds %d stories, want 2, %v", len(t.Queued), err)
+			}
+			if t, err = s.UndoAct(); err == nil && len(t.Queued) != 1 {
+				err = fmt.Errorf("Z left %d stories in Queued, want 1", len(t.Queued))
+			}
+			return t, err
+		},
+		"out and in again, and that taken back": func(s *EtherTimes, id string) (review.Today, error) {
+			if _, err := s.Queue(id); err != nil {
+				return review.Today{}, err
+			}
+			if _, err := s.TakeIn(id); err != nil {
+				return review.Today{}, err
+			}
+			t, err := s.UndoAct()
+			if err == nil && len(t.Queued) != 1 {
+				err = fmt.Errorf("Z left %d stories in Queued, want 1", len(t.Queued))
+			}
+			return t, err
 		},
 	}
 	for name, move := range moves {
@@ -600,6 +632,227 @@ func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
 				t.Error("the story moved was researched a second time")
 			}
 		})
+	}
+}
+
+// The research of a story queued while it runs lands on that story
+// whatever becomes of its brief meanwhile, issue 494: it went out and
+// what the research found was thrown away, with a toast that the brief
+// has already been sent. Here the brief goes out, is going out now, and
+// is followed by the next one, which holds the queued story from then on.
+// Tim may take the story into that brief, and it is not researched again.
+func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
+	goOut := func(t *testing.T, s *EtherTimes, brief string) {
+		if err := s.store.data.UpdateBrief(brief, func(b *istore.Brief) error {
+			b.Step = istore.StepSent
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(t *testing.T, s *EtherTimes) {
+		if _, opened, err := s.store.data.BriefToCollect(testNow.AddDate(0, 0, 1)); err != nil || !opened {
+			t.Fatalf("the next brief opened %v, %v", opened, err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		then func(t *testing.T, s *EtherTimes, brief, id string)
+		next bool
+	}{
+		{name: "it went out", then: func(t *testing.T, s *EtherTimes, brief, _ string) { goOut(t, s, brief) }},
+		{name: "it is going out now", then: func(t *testing.T, s *EtherTimes, brief, _ string) {
+			release, err := s.store.data.Hold(brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(release)
+		}},
+		{name: "it went out and the next began", next: true, then: func(t *testing.T, s *EtherTimes, brief, _ string) {
+			goOut(t, s, brief)
+			open(t, s)
+		}},
+		{name: "its day passed and the next began", next: true, then: func(t *testing.T, s *EtherTimes, _, _ string) { open(t, s) }},
+		{name: "taken into the next", next: true, then: func(t *testing.T, s *EtherTimes, brief, id string) {
+			goOut(t, s, brief)
+			open(t, s)
+			if now := mustToday(t, s); len(now.Queued) != 1 || now.Brief == brief {
+				t.Fatalf("Today shows %s with %d stories in Queued, want the next brief with one", now.Brief, len(now.Queued))
+			}
+			if _, err := s.TakeIn(id); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		for _, pressed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, pressed %v", c.name, pressed), func(t *testing.T) {
+				s, idle, _ := todayWith(t)
+				s.Collect()
+				ended(t, s, idle)
+				now := mustToday(t, s)
+				id := now.LeftOut[1].ID
+				// Its item links to a page, which the research reads.
+				if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
+					for i := range b.Items {
+						b.Items[i].Links = []string{"https://github.com/example/rollup/pull/7"}
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				s.pages = func(context.Context, string) (istore.Linked, error) {
+					return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup."}, nil
+				}
+				var mu sync.Mutex
+				var heard []Researching
+				var drafted string
+				s.tell = emitterFunc(func(name string, data ...any) bool {
+					if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+						mu.Lock()
+						heard = append(heard, r)
+						mu.Unlock()
+					}
+					return true
+				})
+				// The first ask of the research holds until its brief is
+				// where the case takes it, as a run of minutes does.
+				var once sync.Once
+				first, moved := make(chan struct{}), make(chan struct{})
+				s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+					if strings.Contains(a.Schema, `"quote"`) {
+						once.Do(func() { close(first) })
+						select {
+						case <-moved:
+						case <-ctx.Done():
+							return "", context.Cause(ctx)
+						}
+						return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+					}
+					if strings.Contains(a.Schema, `"drafts"`) {
+						mu.Lock()
+						drafted = a.System + a.User
+						mu.Unlock()
+					}
+					return standInModel(ctx, a)
+				}
+				done := make(chan error, 1)
+				if pressed {
+					if _, err := s.Queue(id); err != nil {
+						t.Fatal(err)
+					}
+					go func() { _, err := s.Research(id); done <- err }()
+					<-first
+				} else {
+					if _, err := s.TakeIn(id); err != nil {
+						t.Fatal(err)
+					}
+					<-first
+					if _, err := s.Queue(id); err != nil {
+						t.Fatal(err)
+					}
+					done <- nil
+				}
+				c.then(t, s, now.Brief, id)
+				holds := s.store.data.Home(now.Brief, id)
+				if got := holds != now.Brief; got != c.next {
+					t.Fatalf("the story went on to the next brief: %v, want %v", got, c.next)
+				}
+				if !s.redrafts.has(holds, id) {
+					t.Error("the brief that holds the story does not say its research runs")
+				}
+				// A note typed in the next brief is on the story the drafts
+				// are written from.
+				const note = "Say what the fee floor was before"
+				if c.next {
+					if err := s.Note(holds, id, note); err != nil {
+						t.Fatal(err)
+					}
+				}
+				close(moved)
+				if err := <-done; err != nil {
+					t.Errorf("Research answered %v", err)
+				}
+				s.researchRuns.Wait()
+
+				st, _, err := s.storyOf(holds, id)
+				if err != nil || st.Research == nil || len(st.Drafts) == 0 {
+					t.Fatalf("the queued story has research %v and %d drafts, %v", st.Research != nil, len(st.Drafts), err)
+				}
+				if st.Landed == 0 || st.Began > st.Landed {
+					t.Errorf("the story still counts as worked on, begun at %d and landed at %d", st.Began, st.Landed)
+				}
+				if ran := st.Research.Ran; len(ran) == 0 || ran[len(ran)-1].Drafted.IsZero() {
+					t.Error("the run does not say when its drafts landed")
+				}
+				if pages, err := s.store.data.PagesBytes(holds); err != nil || len(pages) != 1 {
+					t.Errorf("the brief that holds the story keeps the pages of %d stories, want its own, %v", len(pages), err)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if c.next && !strings.Contains(drafted, note) {
+					t.Error("the drafts were asked for without the note typed in the next brief")
+				}
+				for _, r := range heard {
+					if r.Error != "" {
+						t.Errorf("the window was told %q", r.Error)
+					}
+					if r.Run != nil && r.Run.N > 1 {
+						t.Error("the story was researched a second time")
+					}
+				}
+				if last := heard[len(heard)-1]; !last.Done || last.Brief != holds {
+					t.Errorf("the window heard %+v last, want the end of the research on %s", last, holds)
+				}
+				if !pressed || !c.next {
+					return
+				}
+				// The drafts are an act on the brief they landed in, so Z
+				// there takes them back, and sets what research found aside.
+				back, err := s.UndoAct()
+				if err != nil || back.Brief != holds {
+					t.Fatalf("Z on %s, want %s, %v", back.Brief, holds, err)
+				}
+				if st, _, err := s.storyOf(holds, id); err != nil || st.Found() != nil {
+					t.Errorf("Z left what research found on the story, %v", err)
+				}
+			})
+		}
+	}
+}
+
+// Stop on a story carried into the next brief ends the research that
+// began in the brief before, where Tim now finds the story.
+func TestStopFindsTheResearchOfACarriedStory(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	id := mustToday(t, s).LeftOut[1].ID
+	first := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		once.Do(func() { close(first) })
+		<-ctx.Done()
+		return "", context.Cause(ctx)
+	}
+	if _, err := s.Queue(id); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(id); done <- err }()
+	<-first
+	if _, err := s.store.data.OpenBrief(testNow.AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	mustToday(t, s)
+	if err := s.StopStory(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("Research stopped answered %v, want Today as it is", err)
+	}
+	st, _, err := s.storyOf(mustToday(t, s).Brief, id)
+	if err != nil || st.Began > st.Landed {
+		t.Errorf("stopped, the story still counts as worked on, begun at %d and landed at %d, %v", st.Began, st.Landed, err)
 	}
 }
 
@@ -1270,27 +1523,28 @@ func TestTurnHoldsFromManyAtOnce(t *testing.T) {
 func TestThePagesOfTheRunGoingOpen(t *testing.T) {
 	t.Parallel()
 	var l liveReads
+	stays := func(brief, _ string) string { return brief }
 	l.start("2026-12-17", "a")
 	l.start("2026-12-17", "c")
 	l.kept("2026-12-17", "a", "https://example.org/page")
 	l.kept("2026-12-17", "c", "https://example.org/beside")
-	if !l.read("2026-12-17", "a", "https://example.org/page") {
+	if !l.read(stays, "2026-12-17", "a", "https://example.org/page") {
 		t.Error("a page the run kept does not open")
 	}
-	if !l.read("2026-12-17", "c", "https://example.org/beside") {
+	if !l.read(stays, "2026-12-17", "c", "https://example.org/beside") {
 		t.Error("a page the run beside it kept does not open")
 	}
 	for _, c := range [][3]string{{"2026-12-17", "b", "https://example.org/page"}, {"2026-12-16", "a", "https://example.org/page"},
 		{"2026-12-17", "a", "https://example.org/other"}, {"2026-12-17", "c", "https://example.org/page"}} {
-		if l.read(c[0], c[1], c[2]) {
+		if l.read(stays, c[0], c[1], c[2]) {
 			t.Errorf("%q opens, which the run going on it did not keep", c)
 		}
 	}
 	l.end("2026-12-17", "a")
-	if l.read("2026-12-17", "a", "https://example.org/page") {
+	if l.read(stays, "2026-12-17", "a", "https://example.org/page") {
 		t.Error("a page of a run that ended opens from the run, not the story")
 	}
-	if !l.read("2026-12-17", "c", "https://example.org/beside") {
+	if !l.read(stays, "2026-12-17", "c", "https://example.org/beside") {
 		t.Error("the end of one run closed the pages of the run beside it")
 	}
 }

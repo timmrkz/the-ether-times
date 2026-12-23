@@ -57,8 +57,10 @@
 //
 // Who writes what in a brief, through Store.UpdateBrief and
 // Store.UpdateOpen, with Store.Newest for an act logged without a
-// change, and Store.UpdateUnsent for Queue, Reject and their take back
-// on a story the newest brief did not send once it went out:
+// change, Store.UpdateUnsent for Queue, Reject and their take back on a
+// story the newest brief did not send once it went out, and
+// Store.UpdateWork for what research and drafting write, which run for
+// minutes and follow their story, see work.go:
 //
 //   - Its items: the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
@@ -76,7 +78,10 @@
 //   - A story's state, its note, the draft picked, the user's own
 //     wording, a story of the user's own, and the brief's title, note
 //     and order: only internal/review. After the brief went out, only
-//     the state of a story it did not send, and Queued's hand order.
+//     of a story it did not send, and Queued's hand order: its state,
+//     and what the work running on it lands with, see UpdateWork, its
+//     drafts, the draft picked, its research and its place among those
+//     worked on.
 //     Marked sent on Substack, the brief takes the order of the email
 //     copied and the states that go with it from Brief.WentAsCopied,
 //     which internal/publish calls.
@@ -95,7 +100,8 @@
 //     quits into a new build and TakeResumes as it comes back.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
-//     link, when it goes out and the email as it went out, with the
+//     link, its page on Substack beside Kit's, when it goes out, the
+//     email copied and the email as it went out, with the
 //     reading time cap it went out under, and the threads, the brief
 //     posted on a social network: only internal/publish.
 package store
@@ -292,6 +298,9 @@ type Store struct {
 	// Hold. It is kept only in memory: a send cut off by a quit is no
 	// send in hand when the app starts again.
 	held map[string]bool
+	// carried is where the queued stories of each brief went as the
+	// next one started, see Home, under briefs.
+	carried map[string]carried
 	// log is the decision log, see decisions.go.
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.
