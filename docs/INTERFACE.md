@@ -285,6 +285,10 @@ the row it adds takes its place.
   field, which keeps its element and its words, see `stays` in
   `Drafts.svelte` and `holds` in `Settings.svelte`. Cmd+Z there takes back
   the typing, in the email's frame too.
+- What a held key does ends as the app loses the keyboard. A Mac tells
+  the key coming up to the app in front, so M let go of after Cmd+Tab left
+  the microphone on, and the next M ended that dictation rather than start
+  one, see `toTheBack` in `Today.svelte`.
 
 ### Layout and pixels
 

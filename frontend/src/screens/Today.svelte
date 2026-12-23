@@ -184,6 +184,10 @@
   // held dictates into the story's note, and the space bar marks it done,
   // until Settings gives them other keys.
   let talking = false;
+  // Whether the app lost the keyboard while the key was held to dictate:
+  // the Mac tells the key coming up to the app in front, so here it may
+  // still be down as the app comes back.
+  let lost = false;
   // The key held down to dictate, the way the event names it as it comes
   // up, when Shift or Cmd may be let go of first.
   const isHeldKey = (e: KeyboardEvent) => isHeld(e, keymap.now.dictate);
@@ -217,9 +221,13 @@
   );
 
   function key(e: KeyboardEvent) {
-    if (talking && isHeldKey(e)) {
-      e.preventDefault();
-      return;
+    if (isHeldKey(e)) {
+      // Held on, it writes no letters into the note it dictated into.
+      if (talking || (lost && e.repeat)) {
+        e.preventDefault();
+        return;
+      }
+      lost = false;
     }
     // Cmd+F puts the keyboard in the search, as it does in every app on
     // the Mac, and so does the slash, below.
@@ -357,9 +365,22 @@
     e.preventDefault();
   }
   function keyUp(e: KeyboardEvent) {
-    if (!isHeldKey(e) || !talking) return;
+    if (!isHeldKey(e)) return;
+    lost = false;
+    if (!talking) return;
     talking = false;
     e.preventDefault();
+    pane?.talk(false);
+  }
+  // The app going to the back ends a dictation the key holds, as letting
+  // go of it does, and keeps what was said: the key comes up unheard
+  // there, and the microphone would stay on, issue 501. A dictation
+  // started with the button goes on.
+  function toTheBack() {
+    onSlot = false;
+    if (!talking) return;
+    talking = false;
+    lost = true;
     pane?.talk(false);
   }
 
@@ -475,7 +496,7 @@
 
 </script>
 
-<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={() => (onSlot = false)} />
+<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={toTheBack} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <!-- The icons the rows point at, see Kind.svelte. -->

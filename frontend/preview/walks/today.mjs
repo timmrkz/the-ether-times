@@ -1292,6 +1292,41 @@ try {
   const asked = await page.evaluate(() => fetch("/outside").then((r) => r.json()));
   expect(asked.some((a) => a.startsWith("Listen")) && asked.some((a) => a.startsWith("StopListening")), `the microphone was asked ${asked}`);
 
+  say("The app going to the back while M is held ends the dictation and keeps what was said, issue 501: M held on writes no letters, M pressed again starts the next, and a dictation started with the button goes on");
+  const micSays = (words) => until((words) => document.querySelector(".pane .dictate")?.getAttribute("aria-label") === words, words);
+  const inNote = () => page.evaluate(() => document.querySelector(".pane textarea").value);
+  const stops = () => page.evaluate(() => window.__calls.filter((c) => c.name === "StopListening").length);
+  const toTheBack = () => page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await press("Escape");
+  const stopped = await stops();
+  const beforeBack = await inNote();
+  await page.keyboard.down("m");
+  await micSays("Stop");
+  await toTheBack();
+  await micSays("Dictate");
+  await settled();
+  expect((await stops()) === stopped + 1, "the microphone stayed on with the app at the back");
+  const afterBack = await inNote();
+  expect(afterBack.length > beforeBack.length, "what was said before the app went to the back is not in the note");
+  // Playwright's second down of a key not let go of is the key repeating.
+  await page.keyboard.down("m");
+  await settled();
+  expect((await inNote()) === afterBack, `M held on as the app came back wrote ${JSON.stringify(await inNote())}`);
+  await page.keyboard.up("m");
+  await press("Escape");
+  await page.keyboard.down("m");
+  await micSays("Stop");
+  await page.keyboard.up("m");
+  await micSays("Dictate");
+  expect((await stops()) === stopped + 2, "M pressed again after the app came back started no dictation of its own");
+  await page.locator(".pane .dictate").click();
+  await micSays("Stop");
+  await toTheBack();
+  await settled();
+  expect((await stops()) === stopped + 2, "the app going to the back ended a dictation started with the button");
+  await page.locator(".pane .dictate").click();
+  await micSays("Dictate");
+
   say("J leaves the note with its story, and K finds it there again");
   const kept = await page.evaluate(() => document.querySelector(".pane textarea")?.value);
   await press("Escape");
