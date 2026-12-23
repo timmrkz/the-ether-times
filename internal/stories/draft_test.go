@@ -198,7 +198,7 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 		},
 		backed: func(a Ask) string {
 			checked = a.User
-			return `{"unbacked": []}`
+			return ruled(a, nil)
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
@@ -617,17 +617,17 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 		`{"drafts":[` + draft("Testnet later") + `]}`,
 		`{"drafts":[` + draft("Date agreed") + `]}`,
 	}
-	checks := []string{`{"unbacked":[{"draft":1,"says":["the devnet is public"]}]}`, `{"unbacked":[]}`}
+	checks := []map[string]ruling{{"The headline: Devnet date set": missing}, nil}
 	var asks []string
 	checked := 0
-	e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+	e := backing(t, func(_ context.Context, a Ask) (string, error) {
 		if a.System == backedSystem {
 			checked++
-			return checks[min(checked, len(checks))-1], nil
+			return ruled(a, checks[min(checked, len(checks))-1]), nil
 		}
 		asks = append(asks, a.User)
 		return answers[min(len(asks), len(answers))-1], nil
-	}}
+	})
 	drafts, err := e.checked(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), items, nil, note, nil)
 	}, func(drafts []store.Draft) Ask {
@@ -639,7 +639,7 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 	if len(asks) != 3 {
 		t.Fatalf("%d asks, want the first, one again for the copy and one for the draft the fact check threw out", len(asks))
 	}
-	for i, said := range map[int][]string{1: {"written already", "repeated the sentences", "shared phrases with another draft"}, 2: {"written already", "left out for saying"}} {
+	for i, said := range map[int][]string{1: {"written already", "repeated the sentences", "shared phrases with another draft"}, 2: {"written already", "left out for sentences"}} {
 		for _, w := range said {
 			if !strings.Contains(asks[i], w) {
 				t.Errorf("ask %d does not say %q:\n%s", i+1, w, asks[i])
@@ -939,7 +939,7 @@ func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 		t.Errorf("the drafting still asks to explain every term:\n%s", draft)
 	}
 	check := BackedAsk(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).System
-	if !strings.Contains(check, "But "+namedThings+" is a claim, checked like any other") {
+	if !strings.Contains(check, "So is "+namedThings+".") {
 		t.Errorf("the fact check lets what the story's own things are through as background:\n%s", check)
 	}
 }

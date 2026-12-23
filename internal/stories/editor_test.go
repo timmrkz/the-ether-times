@@ -65,12 +65,12 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		m.asked = map[string]int{}
 	}
 	switch {
-	case strings.Contains(a.Schema, `"unbacked"`):
+	case strings.Contains(a.Schema, `"verdict"`):
 		m.asked["backed"]++
 		if m.backed != nil {
 			return m.backed(a), nil
 		}
-		return `{"unbacked": []}`, nil
+		return ruled(a, nil), nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		m.asked["draft"]++
 		if m.drafts != nil {

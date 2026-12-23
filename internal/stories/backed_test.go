@@ -2,38 +2,96 @@ package stories
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 )
 
+// ruled is the fact check's answer to a: each sentence it asks of agrees,
+// but one that has the words of a key of rulings, which takes that one.
+func ruled(a Ask, rulings map[string]ruling) string {
+	type check struct {
+		N       int    `json:"n"`
+		Says    string `json:"says"`
+		Verdict string `json:"verdict"`
+	}
+	checks := []check{}
+	_, asked, _ := strings.Cut(a.User, "The sentences to check:\n")
+	for line := range strings.Lines(asked) {
+		n, text, ok := strings.Cut(strings.TrimSpace(line), ". ")
+		if !ok {
+			continue // the head of a draft
+		}
+		c := check{Verdict: verdictAgrees}
+		c.N, _ = strconv.Atoi(n)
+		for words, r := range rulings {
+			if strings.Contains(text, words) {
+				c.Says, c.Verdict = r.says, r.verdict
+			}
+		}
+		checks = append(checks, c)
+	}
+	answer, err := json.Marshal(map[string][]check{"checks": checks})
+	if err != nil {
+		panic(err)
+	}
+	return string(answer)
+}
+
+// missing and differs are rulings of a sentence no source states, and of
+// one the sources say otherwise, as says.
+var missing = ruling{verdict: verdictMissing}
+
+func differs(says string) ruling { return ruling{verdict: verdictDiffers, says: says} }
+
 // backedModel answers a drafting from drafts in turn and the check of a
-// round from checks in turn, the last again once they run out, and
-// keeps every ask.
+// round from checks in turn, see ruled, the last again once they run
+// out, and keeps every ask.
 type backedModel struct {
-	drafts, checks []string
-	asks           []Ask
+	drafts []string
+	checks []map[string]ruling
+	asks   []Ask
 }
 
 func (m *backedModel) ask(_ context.Context, a Ask) (string, error) {
 	m.asks = append(m.asks, a)
-	list := &m.drafts
-	if strings.Contains(a.Schema, `"unbacked"`) {
-		list = &m.checks
+	if strings.Contains(a.Schema, `"verdict"`) {
+		return ruled(a, next(&m.checks)), nil
 	}
-	answer := (*list)[0]
+	return next(&m.drafts), nil
+}
+
+// next takes the first of list, and keeps the last for good.
+func next[T any](list *[]T) T {
+	v := (*list)[0]
 	if len(*list) > 1 {
 		*list = (*list)[1:]
 	}
-	return answer, nil
+	return v
 }
 
-// A draft that says what no source of its story states is left out and
-// written again, from its angle, told the claim it made, and only the
-// new draft is checked in turn, as Tim asked on 14 December 2026, when
-// drafts made up what no source said. The drafts the fact check found
-// backed stay as they were, in their places.
+// backing is an editor of m, for a round with no brief.
+func backing(t *testing.T, m Model) *Editor {
+	t.Helper()
+	return &Editor{Store: openStore(t, time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)), Model: m}
+}
+
+func backedNow(drafts []store.Draft) Ask {
+	return BackedAsk(store.Story{}, drafts, nil, nil, "", nil)
+}
+
+// A draft with a sentence no source of its story states, or one a source
+// says otherwise, is left out and written again, from its angle, told
+// the sentence and what the sources say, and only the new draft is
+// checked in turn, as Tim asked on 14 December 2026, when drafts made up
+// what no source said. The drafts the fact check found backed stay as
+// they were, in their places.
 func TestADraftThatSaysWhatNoSourceStatesIsWrittenAgain(t *testing.T) {
 	t.Parallel()
 	m := &backedModel{
@@ -41,39 +99,38 @@ func TestADraftThatSaysWhatNoSourceStatesIsWrittenAgain(t *testing.T) {
 			`{"drafts":[{"angle":"change","headline":"Fork date set","blurb":"` + told(aBlurb, "change") + `"},{"angle":"how","headline":"Devnet in March","blurb":"` + told(aBlurb, "how") + `"}]}`,
 			`{"drafts":[{"angle":"how","headline":"How devnets work","blurb":"` + told(aBlurb, "again") + `"}]}`,
 		},
-		checks: []string{`{"unbacked":[{"draft":2,"says":["the devnet starts on 3 March"]}]}`, `{"unbacked":[]}`},
+		checks: []map[string]ruling{{"Devnet in March": differs("the devnet runs in April")}, nil},
 	}
-	e := &Editor{Model: m.ask}
 	r := &Result{}
-	drafts, err := e.checked(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
+	drafts, err := backing(t, m.ask).checked(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
 		keys := ""
 		for _, a := range angles {
 			keys += a.Key + " "
 		}
 		return Ask{User: "Angles: " + keys, Think: draftThink}
-	}, func(drafts []store.Draft) Ask { return BackedAsk(store.Story{}, drafts, nil, nil, "", nil) })
+	}, backedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := draftHeadlines(drafts); got != "Fork date set|How devnets work" || r.Unbacked != 1 || r.FactChecks != 2 || r.FactCheckFails != 0 {
-		t.Errorf("the round is %v after %d fact checks and %d unbacked, want the unbacked draft written again", got, r.FactChecks, r.Unbacked)
+	if got := draftHeadlines(drafts); got != "Fork date set|How devnets work" || r.Unbacked != 1 || r.FactChecks != 2 || r.FactCheckFails != 0 || r.Differs != 0 {
+		t.Errorf("the round is %v after %+v, want the unbacked draft written again and nothing marked", got, r)
 	}
 	if len(m.asks) != 4 {
 		t.Fatalf("%d asks, want a drafting, a fact check, a drafting again and a fact check", len(m.asks))
 	}
 	again := m.asks[2].User
-	if !strings.Contains(again, "Angles: how ") || !strings.Contains(again, "- the devnet starts on 3 March") || !strings.Contains(again, "- Fork date set: ") {
-		t.Errorf("the drafting asked again is not told the angle it lacks, the claim and the draft it keeps:\n%s", again)
+	if !strings.Contains(again, "Angles: how ") || !strings.Contains(again, "- Devnet in March (the sources say: the devnet runs in April)") || !strings.Contains(again, "- Fork date set: ") {
+		t.Errorf("the drafting asked again is not told the angle it lacks, the sentence and the draft it keeps:\n%s", again)
 	}
 	if m.asks[2].Think != 0 {
-		t.Errorf("the drafting asked again thinks for %d tokens, want none: it only leaves out the claims named, issue 187", m.asks[2].Think)
+		t.Errorf("the drafting asked again thinks for %d tokens, want none: it only leaves out the sentences named, issue 187", m.asks[2].Think)
 	}
-	if second := m.asks[3].User; !strings.Contains(second, "1. How devnets work: ") || strings.Contains(second, "Fork date set") {
+	if second := m.asks[3].User; !strings.Contains(second, "1. The headline: How devnets work") || strings.Contains(second, "Fork date set") {
 		t.Errorf("the second fact check does not read the new draft alone:\n%s", second)
 	}
 }
 
-// A draft written again for a claim no source states mends the draft
+// A draft written again for a sentence no source states mends the draft
 // it replaces, so it may keep most of its words: it is taken, not left
 // out as a copy of the draft it mends and asked for again, issue 187,
 // when that pushed Drafts to eight asks.
@@ -86,13 +143,12 @@ func TestADraftThatMendsAnUnbackedOneIsNoCopy(t *testing.T) {
 			`{"drafts":[{"angle":"change","headline":"Fork date set","blurb":"` + told(aBlurb, "change") + `"},{"angle":"how","headline":"Devnet in March","blurb":"` + unbacked + `"}]}`,
 			`{"drafts":[{"angle":"how","headline":"Devnet soon","blurb":"` + mended + `"}]}`,
 		},
-		checks: []string{`{"unbacked":[{"draft":2,"says":["the devnet starts in March"]}]}`, `{"unbacked":[]}`},
+		checks: []map[string]ruling{{"Devnet in March": missing}, nil},
 	}
-	e := &Editor{Model: m.ask}
 	r := &Result{}
-	drafts, err := e.checked(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
+	drafts, err := backing(t, m.ask).checked(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
 		return Ask{Think: draftThink}
-	}, func(drafts []store.Draft) Ask { return BackedAsk(store.Story{}, drafts, nil, nil, "", nil) })
+	}, backedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,69 +166,82 @@ func draftHeadlines(drafts []store.Draft) string {
 	return strings.Join(got, "|")
 }
 
-// A place no backed draft fills takes the unbacked draft of the fewest
-// claims, so a story shows as many cards as Settings asks, as Tim chose
-// on 12 December 2026. A fact check that does not answer in a way that
-// reads, or is stopped, keeps the round as it was written, and the log
-// counts it.
+// A place no backed draft fills takes the draft with the fewest
+// sentences the sources say otherwise, then the fewest none states, so a
+// story shows as many cards as Settings asks, as Tim chose on 12
+// December 2026, and only a sentence the sources say otherwise is marked
+// on it. A fact check that does not answer in a way that reads, or is
+// stopped, keeps the round as it was written, and the log counts it.
 func TestARoundKeepsItsCountWhateverTheFactCheckFinds(t *testing.T) {
 	t.Parallel()
-	round := `{"drafts":[{"angle":"change","headline":"Fork date set","blurb":"` + told(aBlurb, "change") + `"},{"angle":"how","headline":"Devnet in March","blurb":"` + told(aBlurb, "how") + `"}]}`
-	redraft := `{"drafts":[{"angle":"how","headline":"Devnet on a Monday","blurb":"` + told(aBlurb, "again") + `"}]}`
-	both := `{"drafts":[{"angle":"change","headline":"Date agreed","blurb":"` + told(aBlurb, "c2") + `"},{"angle":"how","headline":"Devnet on a Monday","blurb":"` + told(aBlurb, "h2") + `"}]}`
+	one := func(angle, headline, mark string) string {
+		return fmt.Sprintf(`{"angle":%q,"headline":%q,"blurb":%q}`, angle, headline, told(aBlurb, mark)+". It is "+mark+".")
+	}
+	round := `{"drafts":[` + one("change", "Fork date set", "change") + `,` + one("how", "Devnet in March", "how") + `]}`
+	redraft := `{"drafts":[` + one("how", "Devnet on a Monday", "again") + `]}`
+	both := `{"drafts":[` + one("change", "Date agreed", "c2") + `,` + one("how", "Devnet on a Monday", "h2") + `]}`
 	for _, c := range []struct {
 		name   string
 		drafts []string
-		checks []string
+		checks []map[string]ruling
+		// answer takes the place of the check's, and stop stops it.
+		answer string
 		stop   bool
 		want   string
+		marks  string
 		fails  int
 	}{
-		{"the new draft makes fewer claims", []string{round, redraft},
-			[]string{`{"unbacked":[{"draft":2,"says":["in March","on 3 March"]}]}`, `{"unbacked":[{"draft":1,"says":["on a Monday"]}]}`}, false, "Fork date set|Devnet on a Monday", 0},
-		{"the draft before makes fewer claims", []string{round, redraft},
-			[]string{`{"unbacked":[{"draft":2,"says":["in March"]}]}`, `{"unbacked":[{"draft":1,"says":["on a Monday","by clients"]}]}`}, false, "Fork date set|Devnet in March", 0},
-		{"all are unbacked", []string{round, both},
-			[]string{`{"unbacked":[{"draft":1,"says":["a date","a call"]},{"draft":2,"says":["a month","a day","a team"]}]}`, `{"unbacked":[{"draft":1,"says":["agreed"]},{"draft":2,"says":["Monday"]}]}`}, false, "Date agreed|Devnet on a Monday", 0},
-		{"the answer does not read", []string{round}, []string{`the drafts look fine`}, false, "Fork date set|Devnet in March", 1},
-		{"it is stopped", []string{round}, []string{`{"unbacked":[]}`}, true, "Fork date set|Devnet in March", 1},
+		{name: "the new draft has fewer", drafts: []string{round, redraft},
+			checks: []map[string]ruling{{"Devnet in March": missing, "It is how.": missing}, {"on a Monday": missing}}, want: "Fork date set|Devnet on a Monday", marks: "|"},
+		{name: "the draft before has fewer", drafts: []string{round, redraft},
+			checks: []map[string]ruling{{"Devnet in March": missing}, {"on a Monday": missing, "It is again.": missing}}, want: "Fork date set|Devnet in March", marks: "|"},
+		{name: "one said otherwise is worse than two not stated", drafts: []string{round, redraft},
+			checks: []map[string]ruling{{"Devnet in March": missing, "It is how.": missing}, {"on a Monday": differs("on a Tuesday")}}, want: "Fork date set|Devnet in March", marks: "|"},
+		{name: "a sentence still said otherwise is marked", drafts: []string{round, redraft},
+			checks: []map[string]ruling{{"Devnet in March": differs("in May"), "It is how.": differs("it is not")}, {"It is again.": differs("it is not")}}, want: "Fork date set|Devnet on a Monday", marks: "|It is again."},
+		{name: "all are unbacked", drafts: []string{round, both},
+			checks: []map[string]ruling{{"Fork date set": missing, "Devnet in March": missing, "It is": missing}, {"Date agreed": missing, "on a Monday": missing}}, want: "Date agreed|Devnet on a Monday", marks: "|"},
+		{name: "the answer does not read", drafts: []string{round}, answer: `the drafts look fine`, want: "Fork date set|Devnet in March", marks: "|", fails: 1},
+		{name: "it is stopped", drafts: []string{round}, stop: true, want: "Fork date set|Devnet in March", marks: "|", fails: 1},
 	} {
 		m := &backedModel{drafts: c.drafts, checks: c.checks}
 		ctx, stop := context.WithCancel(context.Background())
-		model := m.ask
-		if c.stop {
-			model = func(ctx context.Context, a Ask) (string, error) {
-				if strings.Contains(a.Schema, `"unbacked"`) {
+		e := backing(t, func(ctx context.Context, a Ask) (string, error) {
+			if strings.Contains(a.Schema, `"verdict"`) {
+				if c.stop {
 					stop()
 					return "", ctx.Err()
 				}
-				return m.ask(ctx, a)
+				if c.answer != "" {
+					return c.answer, nil
+				}
 			}
-		}
-		e := &Editor{Model: model}
+			return m.ask(ctx, a)
+		})
 		r := &Result{}
-		drafts, err := e.checked(ctx, settings{words: 40}, 2, r, nil, func([]Angle) Ask { return Ask{} },
-			func(drafts []store.Draft) Ask { return BackedAsk(store.Story{}, drafts, nil, nil, "", nil) })
+		drafts, err := e.checked(ctx, settings{words: 40}, 2, r, nil, func([]Angle) Ask { return Ask{} }, backedNow)
 		stop()
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if got := draftHeadlines(drafts); got != c.want || r.FactCheckFails != c.fails {
-			t.Errorf("%s: the round is %v with %d fact checks failed, want %s with %d", c.name, got, r.FactCheckFails, c.want, c.fails)
+		marks := drafts[0].Unstated + "|" + drafts[1].Unstated
+		if got := draftHeadlines(drafts); got != c.want || marks != c.marks || r.FactCheckFails != c.fails {
+			t.Errorf("%s: the round is %v marked %q with %d fact checks failed, want %s marked %q with %d", c.name, got, marks, r.FactCheckFails, c.want, c.marks, c.fails)
 		}
 	}
 }
 
-// The fact check reads what the drafting read, the items, the pages of Tim's
-// note and the note, whose facts count as sources, and the model's
-// drafts, never Tim's own wording. It thinks first.
+// The fact check reads the items, the pages of Tim's note and the note,
+// whose facts count as sources, and every sentence of the model's drafts
+// by its number, the headline first, never Tim's own wording.
 func TestTheCheckReadsTheSourcesAndTheModelsDrafts(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{"a": {ID: "a", URL: "https://a.example/1", Kind: "post", Title: "Devnet date", Text: "The first devnet runs on 3 March."}}
 	s := store.Story{ID: "s", Items: []string{"a"}, HandEdit: &store.Draft{Headline: "Tim's own", Blurb: "His words."}}
 	pages := []store.Linked{{URL: "https://b.example/notes", Title: "Call notes", Text: "Clients agreed the date."}}
-	a := BackedAsk(s, []store.Draft{{Headline: "Fork date set", Blurb: "The devnet runs in March."}}, items, nil, "The date was agreed on the call.", pages)
-	for _, want := range []string{"The first devnet runs on 3 March.", "Clients agreed the date.", "Tim's note, whose facts are as good as the items': The date was agreed on the call.", "1. Fork date set: The devnet runs in March."} {
+	a := BackedAsk(s, []store.Draft{{Headline: "Fork date set", Blurb: "The devnet runs in March. Clients agreed."}, {Headline: "Devnet soon", Blurb: "It is close."}}, items, nil, "The date was agreed on the call.", pages)
+	for _, want := range []string{"The first devnet runs on 3 March.", "Clients agreed the date.", "Tim's note, whose facts are as good as the items': The date was agreed on the call.",
+		"Draft 1:\n1. The headline: Fork date set\n2. The devnet runs in March.\n3. Clients agreed.\nDraft 2:\n4. The headline: Devnet soon\n5. It is close.\n"} {
 		if !strings.Contains(a.User, want) {
 			t.Errorf("the check does not read %q:\n%s", want, a.User)
 		}
@@ -180,19 +249,46 @@ func TestTheCheckReadsTheSourcesAndTheModelsDrafts(t *testing.T) {
 	if strings.Contains(a.User, "His words.") {
 		t.Errorf("the check reads Tim's own wording:\n%s", a.User)
 	}
-	if a.Think != backedThink {
-		t.Errorf("the check thinks for %d tokens, want %d", a.Think, backedThink)
+}
+
+// A researched story is checked against what its pages say in their own
+// words, never the core, the background or the sides, which are the
+// model's retelling: research's core had turned the SEC's news round,
+// and the check passed the drafts that said it, 17 December 2026.
+func TestTheCheckReadsOnlyThePagesOwnWords(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Core: "The SEC keeps the rule.", Background: "The rule is old.",
+		Facts: []store.Fact{{ID: 1, Says: "The SEC keeps it.", Quote: "the Commission rescinds the rule", Page: "https://sec.example/1", Kind: "primary"}, {ID: 2, Says: "It is from 2005.", Page: "https://sec.example/2", Kind: "primary"}},
+		Sides: []store.Side{{Who: "brokers", Says: "They like the rule."}}}}
+	a := BackedAsk(s, []store.Draft{{Headline: "SEC keeps the rule", Blurb: "It stays."}}, nil, nil, "", nil)
+	sources, _, _ := strings.Cut(a.User, "The sentences to check:")
+	for _, want := range []string{"the Commission rescinds the rule", "It is from 2005."} {
+		if !strings.Contains(sources, want) {
+			t.Errorf("the check does not read %q:\n%s", want, sources)
+		}
+	}
+	for _, never := range []string{"SEC keeps", "rule is old", "They like"} {
+		if strings.Contains(sources, never) {
+			t.Errorf("the check reads the model's own words, %q:\n%s", never, sources)
+		}
+	}
+	if s.Research.Core == "" || s.Research.Facts[0].Says == "" {
+		t.Error("the check changed the story's research")
 	}
 }
 
-// The check's answer is held to the round it checked.
+// The check's answer is held to the sentences it was asked of.
 func TestParseBackedKeepsTheRules(t *testing.T) {
 	t.Parallel()
-	got, err := ParseBacked(`{"unbacked":[{"draft":1,"says":["a date\nin March","a date in March"]},{"draft":1,"says":["a name"]}]}`, 2)
-	if err != nil || strings.Join(got[0], "|") != "a date in March|a name" || len(got) != 1 {
+	got, err := ParseBacked(`{"checks":[{"n":2,"says":"in\nApril","verdict":"differs"},{"n":1,"says":"none","verdict":"voice"}]}`, 2)
+	if err != nil || !slices.Equal(got, []ruling{{"none", verdictVoice}, {"in April", verdictDiffers}}) {
 		t.Errorf("read %v, %v", got, err)
 	}
-	for _, bad := range []string{`{}`, `{"unbacked":[{"draft":3,"says":["x y z"]}]}`, `{"unbacked":[{"draft":1,"says":[]}]}`, `{"unbacked":[{"draft":1}]}`, `[]`} {
+	for _, bad := range []string{`{}`, `[]`, `{"checks":[{"n":1,"says":"","verdict":"agrees"}]}`,
+		`{"checks":[{"n":1,"says":"","verdict":"agrees"},{"n":1,"says":"","verdict":"agrees"}]}`,
+		`{"checks":[{"n":1,"says":"","verdict":"agrees"},{"n":3,"says":"","verdict":"agrees"}]}`,
+		`{"checks":[{"n":1,"says":"","verdict":"agrees"},{"n":2,"says":"","verdict":"wrong"}]}`,
+		`{"checks":[{"n":1,"says":"","verdict":"agrees"},{"n":2,"verdict":"agrees"}]}`} {
 		if _, err := ParseBacked(bad, 2); err == nil {
 			t.Errorf("%s reads", bad)
 		}
@@ -200,26 +296,102 @@ func TestParseBackedKeepsTheRules(t *testing.T) {
 }
 
 // FuzzParseBacked reads what the model answers, which is untrusted: it
-// never panics, and what it reads names only drafts of the round, each
-// with a few claims on one line.
+// never panics, and what it reads has one of the four verdicts for each
+// sentence, and what the sources say on one line.
 func FuzzParseBacked(f *testing.F) {
-	f.Add(`{"unbacked":[{"draft":2,"says":["the devnet starts on 3 March"]}]}`, 4)
-	f.Add(`{"unbacked":[]}`, 1)
-	f.Add(`{"unbacked":[{"draft":0,"says":["x"]}]}`, 0)
+	f.Add(`{"checks":[{"n":1,"says":"on 3 March","verdict":"differs"}]}`, 1)
+	f.Add(`{"checks":[]}`, 0)
+	f.Add(`{"checks":[{"n":0,"says":"x","verdict":"agrees"}]}`, 1)
 	f.Fuzz(func(t *testing.T, answer string, n int) {
+		if n < 0 || n > 100 {
+			return
+		}
 		got, err := ParseBacked(answer, n)
 		if err != nil {
 			return
 		}
-		for i, claims := range got {
-			if i < 0 || i >= n || len(claims) == 0 || len(claims) > claimsMost {
-				t.Errorf("draft %d of %d with %d claims", i, n, len(claims))
-			}
-			for _, c := range claims {
-				if c != oneLine(c) {
-					t.Errorf("a claim on more than one line: %q", c)
-				}
+		if len(got) != n {
+			t.Errorf("%d rulings of %d sentences", len(got), n)
+		}
+		for _, c := range got {
+			if c.says != oneLine(c.says) || !slices.Contains([]string{verdictAgrees, verdictDiffers, verdictMissing, verdictVoice}, c.verdict) {
+				t.Errorf("read %+v", c)
 			}
 		}
 	})
+}
+
+// Tim's own words are checked too, as he asked on 23 December 2026: he
+// typed £40 where the source says £35. Only what he wrote himself is
+// asked of, against the story's sources and his note, and of it only a
+// sentence the sources say otherwise is marked, never his own voice nor
+// what no source speaks of. The number a draft made up stays marked.
+func TestYourOwnWordsAreCheckedAgainstTheSources(t *testing.T) {
+	t.Parallel()
+	e, st, id, story := polishing(t)
+	mine := store.Draft{Headline: "Rattle checks 570k signatures", Blurb: "It synced a devnet of 37,045 blocks. The release comes in Q3 2027. Its makers met in Berlin. I like where this goes."}
+	edit := func(d store.Draft, note string) {
+		t.Helper()
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			s := &b.Stories[0]
+			s.HandEdit, s.Note = &d, note
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marks := func() string {
+		b, _ := st.Brief(id)
+		return b.Stories[0].HandEdit.Unstated
+	}
+	mine.Unstated = "570k"
+	edit(mine, "")
+	m := &backedModel{checks: []map[string]ruling{{"Q3 2027": differs("the release is in Q1 2027"), "Berlin": missing, "I like": {verdict: verdictVoice}}}}
+	e.Model = m.ask
+	took, err := e.CheckWords(context.Background(), id, story)
+	if err != nil || took.Differs != 1 || took.Sentences != 3 || took.FactChecks != 1 {
+		t.Fatalf("err %v, %+v, want his three sentences asked of and one marked", err, took)
+	}
+	if got := marks(); got != "570k\nThe release comes in Q3 2027." {
+		t.Errorf("marked %q, want the sentence the sources say otherwise beside the number", got)
+	}
+	if _, asked, _ := strings.Cut(m.asks[0].User, "The sentences to check:\n"); strings.Contains(asked, "37,045") || strings.Contains(asked, "The headline") {
+		t.Errorf("a sentence of the model's is checked again:\n%s", asked)
+	}
+	if !strings.Contains(m.asks[0].User, "whole:\n"+mine.Blurb) {
+		t.Errorf("the check does not read his blurb whole:\n%s", m.asks[0].User)
+	}
+
+	// His note says it is Q3 now, so the sentence loses its mark.
+	mine.Unstated = marks()
+	edit(mine, "The release moved to Q3 2027, its makers told me.")
+	m.checks = []map[string]ruling{nil}
+	if _, err := e.CheckWords(context.Background(), id, story); err != nil || marks() != "570k" {
+		t.Errorf("marked %q, err %v, want his sentence free once his note backs it", marks(), err)
+	}
+	if !strings.Contains(m.asks[1].User, "its makers told me") {
+		t.Errorf("the check does not read his note:\n%s", m.asks[1].User)
+	}
+
+	// A sentence he changed while the check ran is left alone.
+	changed := mine
+	changed.Blurb = strings.Replace(mine.Blurb, "Q3", "Q1", 1)
+	e.Model = func(_ context.Context, a Ask) (string, error) {
+		edit(changed, "")
+		return ruled(a, map[string]ruling{"Q3 2027": differs("the release is in Q1 2027")}), nil
+	}
+	if took, err := e.CheckWords(context.Background(), id, story); err != nil || took.Differs != 0 {
+		t.Errorf("err %v, %+v, want nothing marked", err, took)
+	}
+	if b, _ := st.Brief(id); b.Stories[0].HandEdit.Blurb != changed.Blurb || strings.Contains(marks(), "2027") {
+		t.Errorf("his wording is %q marked %q, want it as he left it", b.Stories[0].HandEdit.Blurb, marks())
+	}
+
+	// Words that are all the model's ask nothing.
+	edit(mineTaken, "")
+	m = &backedModel{}
+	e.Model = m.ask
+	if _, err := e.CheckWords(context.Background(), id, story); err != nil || len(m.asks) != 0 {
+		t.Errorf("err %v, %d asks, want none for sentences of the model's drafts", err, len(m.asks))
+	}
 }

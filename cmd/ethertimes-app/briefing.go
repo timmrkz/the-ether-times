@@ -57,12 +57,17 @@ func (s *EtherTimes) EditEmail(id string, draft int, before, now brief.Words) er
 
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and tells the window
-// Today, which has an act more to undo.
+// Today, which has an act more to undo. The words typed into a story are
+// then checked against its sources, see checkWords.
 func (s *EtherTimes) EditDone(id string) error {
-	if err := s.review.EditDone(s.shown(), id); err != nil {
+	brief := s.shown()
+	if err := s.review.EditDone(brief, id); err != nil {
 		return err
 	}
 	s.storiesChanged()
+	if id != "" {
+		s.checkWords(brief, id)
+	}
 	return nil
 }
 
@@ -120,7 +125,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
 	if polish {
 		polished, took, err := e.Polish(ctx, brief, id)
-		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Int("thin", took.Thin).Int("made", took.Made).Msg("the polish's asks ended")
+		theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).EmbedObject(factCheckOf(took)).Int("thin", took.Thin).Int("made", took.Made).Msg("the polish's asks ended")
 		if err != nil && stopped(ctx) {
 			return s.stoppedToday()
 		}
@@ -133,11 +138,14 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 		}
 		err = s.review.Polished(brief, id, polished)
 		drafted = err == nil
+		if drafted {
+			s.checkWords(brief, id)
+		}
 		return s.worked(err)
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
-	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
+	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
 		// log never holds. The story's pane says which, see

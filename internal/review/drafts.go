@@ -453,8 +453,15 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 	return r.log(d, prop, before, after)
 }
 
+// same says two wordings read alike. Their marks are the app's, which a
+// check of them may change at any moment, never words of the user's.
 func same(a, b *store.Draft) bool {
-	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	x, y := *a, *b
+	x.Unstated, y.Unstated = "", ""
+	return x == y
 }
 
 func sameOf(a, b *int) bool {
@@ -500,8 +507,9 @@ type Card struct {
 	Picked   bool   `json:"picked"`
 	// Asked is what Tim asked of the round, empty for the first.
 	Asked string `json:"asked"`
-	// Unstated are the numbers of the model's draft no source states,
-	// as it writes them, which the card marks, see store.Draft. Tim's
+	// Unstated are the numbers no source states, as the card writes them,
+	// and its sentences the sources say otherwise, which the card marks,
+	// see store.Draft. Tim's
 	// words typed into a draft, or sentences dragged into it from
 	// another, keep the marks of the round's drafts they still say, so
 	// those he has not taken out yet stay marked as he edits, see

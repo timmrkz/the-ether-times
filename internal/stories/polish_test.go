@@ -60,7 +60,7 @@ func polishing(t *testing.T) (*Editor, *store.Store, string, string) {
 type polisher struct {
 	mu       sync.Mutex
 	answers  []string
-	checks   []string
+	checks   []map[string]ruling
 	polishes []Ask
 	checked  []Ask
 }
@@ -71,12 +71,12 @@ func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if strings.Contains(a.Schema, `"unbacked"`) {
+	if strings.Contains(a.Schema, `"verdict"`) {
 		p.checked = append(p.checked, a)
 		if len(p.checks) == 0 {
-			return `{"unbacked":[]}`, nil
+			return ruled(a, nil), nil
 		}
-		return p.checks[min(len(p.checked), len(p.checks))-1], nil
+		return ruled(a, p.checks[min(len(p.checked), len(p.checks))-1]), nil
 	}
 	p.polishes = append(p.polishes, a)
 	return p.answers[min(len(p.polishes), len(p.answers))-1], nil
@@ -172,12 +172,12 @@ func TestAPolishWithHypeIsAskedAgain(t *testing.T) {
 func TestAPolishThatAddsAClaimIsAskedAgain(t *testing.T) {
 	t.Parallel()
 	e, _, id, story := polishing(t)
-	p := &polisher{answers: []string{keptAll}, checks: []string{`{"unbacked":[{"draft":1,"says":["the devnet led to the release"]}]}`, `{"unbacked":[]}`}}
+	p := &polisher{answers: []string{keptAll}, checks: []map[string]ruling{{"mainnet release": differs("the Foundation supports it")}, nil}}
 	e.Model = p.ask
 	if _, took, err := e.Polish(context.Background(), id, story); err != nil || took.Unbacked != 1 {
 		t.Fatalf("err %v, %+v", err, took)
 	}
-	if len(p.polishes) != 2 || !strings.Contains(p.polishes[1].User, "- the devnet led to the release\nLeave each of them out.") {
+	if len(p.polishes) != 2 || !strings.Contains(p.polishes[1].User, "- The Ethereum Foundation supports a mainnet release in Q1 2027. (the sources say: the Foundation supports it)\nLeave each of them out.") {
 		t.Errorf("the ask again did not name the claim: %d asks\n%s", len(p.polishes), p.polishes[len(p.polishes)-1].User)
 	}
 }
@@ -199,7 +199,7 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	worse := polished("In a major step, the Rattle tool has verified 570k signatures, and 37,045 blocks of a devnet led to a release in Q1 2027.")
 	p := &polisher{
 		answers: []string{made, worse},
-		checks:  []string{`{"unbacked":[{"draft":1,"says":["up from 400k"]}]}`, `{"unbacked":[{"draft":1,"says":["the devnet led to a release"]}]}`},
+		checks:  []map[string]ruling{{"up from 400k": missing}, {"led to a release": missing}},
 	}
 	e.Model = p.ask
 	got, took, err := e.Polish(context.Background(), id, story)
@@ -233,7 +233,7 @@ func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	lost := polished("The Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
 	p := &polisher{
 		answers: []string{lost, keptAll},
-		checks:  []string{`{"unbacked":[{"draft":1,"says":["the Foundation supports the tool"]}]}`, `{"unbacked":[{"draft":1,"says":["its tool"]}]}`},
+		checks:  []map[string]ruling{{"Foundation supports it": missing}, {"Its Rattle tool": missing}},
 	}
 	e.Model = p.ask
 	got, took, err := e.Polish(context.Background(), id, story)

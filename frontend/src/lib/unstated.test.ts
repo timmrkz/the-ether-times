@@ -19,6 +19,18 @@ describe("unstatedAt", () => {
     expect(unstatedAt("It ended at 40,000. Then", ["40,000"])).toEqual([[12, 18]]);
   });
 
+  // Go's fact check marks a sentence the sources say otherwise whole, its
+  // full stop too, beside a number in it that no source states.
+  it("marks a whole sentence, and a headline", () => {
+    const text = "Aztec leads. The SEC keeps the rule, up 9 %. More on Monday.";
+    expect(unstatedAt(text, ["9 %", "The SEC keeps the rule, up 9 %."])).toEqual([
+      [13, 44],
+      [40, 43],
+    ]);
+    expect(unstatedAt("SEC keeps the rule", ["SEC keeps the rule"])).toEqual([[0, 18]]);
+    expect(unstatedAt("The SEC keeps the rule, for now.", ["The SEC keeps the rule."])).toEqual([]);
+  });
+
   it("marks nothing for no numbers, or an empty one", () => {
     expect(unstatedAt("Aztec hit 40,000.", [])).toEqual([]);
     expect(unstatedAt("Aztec hit 40,000.", [""])).toEqual([]);

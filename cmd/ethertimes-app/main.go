@@ -404,6 +404,8 @@ type EtherTimes struct {
 	// after a collection, see engine.Machine.HoldBehind. Nil holds
 	// nothing back.
 	holdBehind func() (done func())
+	// wordChecks are the checks of the user's own wording, see words.go.
+	wordChecks wordChecks
 	// embed stands in for the embedding model when a test sets it, nil
 	// for none.
 	embed stories.Embed
