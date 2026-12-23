@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -108,11 +109,12 @@ func ParseAddress(address string) (Search, error) {
 
 // request is what a search sends.
 type request struct {
-	Query              string `json:"query"`
-	Type               string `json:"type"`
-	Category           string `json:"category"`
-	NumResults         int    `json:"numResults"`
-	StartPublishedDate string `json:"startPublishedDate"`
+	Query              string   `json:"query"`
+	Type               string   `json:"type"`
+	Category           string   `json:"category"`
+	NumResults         int      `json:"numResults"`
+	StartPublishedDate string   `json:"startPublishedDate"`
+	ExcludeDomains     []string `json:"excludeDomains,omitempty"`
 	Contents           struct {
 		Text struct {
 			MaxCharacters int `json:"maxCharacters"`
@@ -120,8 +122,104 @@ type request struct {
 	} `json:"contents"`
 }
 
+// cursor is what a search leaves for the next: when the newest page it
+// gave was published, and the pages it gave that the next one may be
+// given again, those of that day on.
+type cursor struct {
+	sources.Cursor
+	Listed []listed `json:"listed,omitempty"`
+}
+
+// listed is a page a search gave, and when Exa says it was published.
+type listed struct {
+	URL string    `json:"url"`
+	At  time.Time `json:"at"`
+}
+
+// MaxListed is the most pages a search remembers it gave, the newest.
+const MaxListed = 100
+
+func readCursor(s string) cursor {
+	var c cursor
+	if s == "" || json.Unmarshal([]byte(s), &c) != nil {
+		return cursor{}
+	}
+	c.Cursor = sources.ParseCursor(s)
+	return c
+}
+
+func (c cursor) String() string {
+	if len(c.Listed) == 0 {
+		return c.Cursor.String()
+	}
+	b, _ := json.Marshal(c)
+	return string(b)
+}
+
+// has says the search gave link before.
+func (c cursor) has(link string) bool {
+	return slices.ContainsFunc(c.Listed, func(l listed) bool { return l.URL == link })
+}
+
+// add remembers items as given, and forgets what the next search, which
+// asks from the day of c.After, is not given again.
+func (c *cursor) add(items []store.Item) {
+	for _, it := range items {
+		c.Listed = append(c.Listed, listed{it.URL, it.At})
+	}
+	c.Listed = slices.DeleteFunc(c.Listed, func(l listed) bool { return !l.At.After(beforeDay(c.After)) })
+	slices.SortStableFunc(c.Listed, func(a, b listed) int { return a.At.Compare(b.At) })
+	c.Listed = sources.Newest(c.Listed, MaxListed)
+}
+
+// beforeDay is the last moment before the day of t in UTC. Exa gives
+// what was published after the moment it is asked from, and dates a page
+// it knows only the day of at that day's first moment.
+func beforeDay(t time.Time) time.Time {
+	return t.UTC().Truncate(24 * time.Hour).Add(-time.Millisecond)
+}
+
+// leaveOut is the pages given as Exa is asked to leave them out, so they
+// take no place among the Results of a search: each as its site and
+// path. Exa leaves out all that starts with a path, so a page whose
+// address may be the start of others, a site's news page, is not
+// among them, nor one told apart by its query. Those are given again and
+// dropped.
+func (c cursor) leaveOut() []string {
+	var out []string
+	for _, l := range c.Listed {
+		u, err := url.Parse(l.URL)
+		if err != nil || u.RawQuery != "" {
+			continue
+		}
+		path := strings.TrimSuffix(u.EscapedPath(), "/")
+		if names(path[strings.LastIndexByte(path, '/')+1:]) {
+			out = append(out, sources.Site(u.Host)+path)
+		}
+	}
+	return out
+}
+
+// names says the last part of an address names one article: words of its
+// title, joined, or a number too long for a year.
+func names(part string) bool {
+	digits := 0
+	for _, r := range part {
+		if '0' <= r && r <= '9' {
+			digits++
+		}
+	}
+	return digits > 4 || strings.Count(part, "-") > 1
+}
+
 // Read searches Exa for what was published since the cursor, or since
-// the window started.
+// req.Since when that is later. A search for news asks from the start of
+// that day once it was read before, and leaves out what it gave: Exa
+// knows only the day of many pages and dates them at its start, so one
+// published after the last search was never found, issue 507. Exa has no
+// way to ask for what it found since a moment, it ended its
+// startCrawlDate on 1 May 2026. A post on X has its own time, and a
+// search of posts asks from the cursor itself.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	search, err := ParseAddress(req.Source.Address)
 	if err != nil {
@@ -137,10 +235,15 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// Exa guesses when a page was published, at times a year ahead, so
 	// its dates never move the cursor past the moment of the search.
 	now := r.now()
-	cur := sources.ParseCursor(req.Source.Cursor).Upto(now)
+	cur := readCursor(req.Source.Cursor)
+	cur.Cursor = cur.Upto(now)
 	from := cur.From(req.Since)
+	var leave []string
+	if search.Category == "news" && !req.Source.ReadTo.IsZero() {
+		from, leave = beforeDay(from), cur.leaveOut()
+	}
 	body := request{Query: search.Query, Type: "auto", Category: search.Category, NumResults: Results,
-		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z")}
+		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z"), ExcludeDomains: leave}
 	body.Contents.Text.MaxCharacters = sources.MaxText
 	send, err := json.Marshal(body)
 	if err != nil {
@@ -170,11 +273,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if err != nil {
 		return sources.Result{}, err
 	}
-	next := sources.Cursor{After: cur.After}
+	items = slices.DeleteFunc(items, func(it store.Item) bool { return cur.has(it.URL) })
+	next := cursor{Cursor: sources.Cursor{After: cur.After}, Listed: cur.Listed}
 	for i := range items {
 		items[i].Source = req.Source.ID
 		next.PastBy(items[i].At, now)
 	}
+	next.add(items)
 	return sources.Result{Items: items, Cursor: next.String()}, nil
 }
 
