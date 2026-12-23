@@ -17,6 +17,11 @@ What the app takes into the brief by itself, and what heads Rejected, is
 the first of that order. Hacks were put before the rest on 22 December.
 The rest stayed as it was.
 
+What was first did not stay first either. The app researches the stories
+it took in, the best first, and each went on top again as its drafts
+landed. So the one drafted last stood first, and the best of the day last.
+A test of a whole Collect showed it.
+
 ## Five simulations
 
 Each was held against what the user kept in the briefs of 14 to 21
@@ -80,6 +85,8 @@ compared   those at 4 or 5 that nobody acted on,
            side by side, the model thinking      best, CompareAsk
 kept       the best, up to five, in order        store.Brief.Best
 used       hacks, then the best, then the score  Better
+held       a story the app took in keeps its
+           place while the app researches it     Began, Ended
 ```
 
 - One question a Collect, after the last story is judged and before the
@@ -93,6 +100,8 @@ used       hacks, then the best, then the score  Better
   since is no story of the day any more.
 - An answer that does not fit leaves the order as it was, and the next
   run asks again.
+- What the user takes in, or presses Research or Draft on, still goes on
+  top as it lands, as they asked. Only the app's own picks stay put.
 - Nothing new is on screen. The best story is the first the app takes
   into the brief, and the first of Rejected once the brief is full.
 

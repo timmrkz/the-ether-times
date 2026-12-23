@@ -753,7 +753,8 @@ messages, pull request text, code comments and chat replies.
   or failed, no longer counts as worked on. Research the app runs by
   itself on a story taken in places it in Brief the same way when its
   turn begins and when its drafts land, with no act, as the user asked
-  on 19 December 2026. Research on the
+  on 19 December 2026. A story the app took in by itself keeps the place
+  it gave it, so the best of them stays first. Research on the
   pane, or S, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on

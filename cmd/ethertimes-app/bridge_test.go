@@ -302,18 +302,12 @@ var walkTeams = []string{"Geth", "Nethermind", "Besu", "Erigon", "Reth", "Lighth
 // walkAgain is the title of the second report of the devnet.
 const walkAgain = "Devnet for the next fork live, as its client teams tell it"
 
-// walkBest are the stories of the day as the walk's model compares them,
-// the best first, by how their headlines begin. The devnet has the most
-// items and would lead without it.
-var walkBest = []string{"Rollup", "Devnet", "Execution", "Close call: wallet", "Close call: DAO"}
-
 // walkPolish is what a polish of the walk's model adds to a blurb.
 const walkPolish = " It reads as one."
 
 // walkModel answers as the local model would: a rollup is layer 2 and
 // the rest protocol, the first three judged 5, the close calls 4 and the
-// validator count 2, and of those it proposes it names the stories of
-// the day by walkBest, so Rejected lists them in that order after a
+// validator count 2, so Rejected lists them in that order after a
 // collection, for the walk to take into the brief by hand.
 func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
@@ -335,17 +329,6 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	// The note asks research nothing, so research reads its links alone.
 	case strings.Contains(a.Schema, `"subject"`):
 		return `{"questions":[]}`, nil
-	// The stories compared stand a line each, after their number.
-	case strings.Contains(a.Schema, `"order"`):
-		var order []string
-		for _, best := range walkBest {
-			for line := range strings.Lines(a.User) {
-				if n, title, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(title, best) {
-					order = append(order, n)
-				}
-			}
-		}
-		return `{"order":[` + strings.Join(order, ",") + `]}`, nil
 	}
 	section, score := "protocol", 5
 	switch {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -93,6 +94,74 @@ func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Toda
 		mu.Lock()
 		defer mu.Unlock()
 		return slices.Clone(told)
+	}
+}
+
+// dayOfNews gives three pieces of news of the hour before, which the
+// judge scores the same.
+type dayOfNews struct{}
+
+func (dayOfNews) Read(context.Context, sources.Request) (sources.Result, error) {
+	at := testNow.Add(-time.Hour)
+	return sources.Result{Items: []istore.Item{
+		{ID: "feed:1", Title: "Wallet adds a theme", URL: "https://example.org/wallet", At: at, Kind: "article"},
+		{ID: "feed:2", Title: "Lender opens in Spain", URL: "https://example.org/lender", At: at, Kind: "article"},
+		{ID: "feed:3", Title: "Mainnet doubles its gas limit", URL: "https://example.org/mainnet", At: at, Kind: "article"},
+	}}, nil
+}
+
+// A Collect ends with the story of the day first in the brief: of the
+// stories judged the same, the model says which its readers need most.
+// The user could not tell which it was, 19 December 2026.
+func TestACollectPutsTheStoryOfTheDayFirst(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.collecting.collector.Kinds = collect.Kinds{istore.KindFeed: {Reader: dayOfNews{}}}
+	s.collecting.queue = s.afterCollect
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.StoryCountMin, json.RawMessage("2"), testNow)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if !strings.Contains(a.Schema, `"order"`) {
+			return standInModel(ctx, a)
+		}
+		var order []string
+		for _, best := range []string{"Mainnet", "Lender"} {
+			for line := range strings.Lines(a.User) {
+				if n, title, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(title, best) {
+					order = append(order, n)
+				}
+			}
+		}
+		return `{"order":[` + strings.Join(order, ",") + `]}`, nil
+	}
+	s.Collect()
+	ended(t, s, idle)
+	s.researchRuns.Wait()
+	now := mustToday(t, s)
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drafted, a row wears its draft's headline, so each is told by its
+	// story's own.
+	named := func(rows []review.Row) []string {
+		var out []string
+		for _, r := range rows {
+			for _, st := range b.Stories {
+				if st.ID == r.ID {
+					out = append(out, st.Headline)
+				}
+			}
+		}
+		return out
+	}
+	if got, want := named(now.InBrief), []string{"Mainnet doubles its gas limit", "Lender opens in Spain"}; !slices.Equal(got, want) {
+		t.Errorf("the brief starts with %q, want %q", got, want)
+	}
+	if got, want := named(now.LeftOut), []string{"Wallet adds a theme"}; !slices.Equal(got, want) {
+		t.Errorf("Rejected holds %q, want %q", got, want)
 	}
 }
 
