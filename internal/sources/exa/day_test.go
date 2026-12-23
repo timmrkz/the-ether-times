@@ -132,12 +132,33 @@ func TestPagesFoundBeforeTakeNoPlaceOfANewOne(t *testing.T) {
 	}
 }
 
-// Exa leaves out all under a path, so a site's news page, a year or a
-// topic a search gave is not left out, and what the site publishes there
+// More pages of a day than one search takes all come, the best first,
+// ten with each search, a new one that Exa puts last among them.
+func TestABusyDayComesInParts(t *testing.T) {
+	t.Parallel()
+	s := newSearcher(t, "Ethereum upgrades")
+	for n := range 2*Results + 5 {
+		s.web.pages = append(s.web.pages, page{fmt.Sprintf("https://a.example/post/3800%02d", n), fmt.Sprintf("Page %d", n), "2026-12-08T10:00:00.000Z"})
+	}
+	if got := s.at(clock(8, 15), clock(7, 13)); len(got) != Results || got[0] != "Page 0" {
+		t.Fatalf("the first search found %q, want the ten best", got)
+	}
+	s.web.pages = append(s.web.pages, page{"https://b.example/audit-of-the-fork", "Audit", "2026-12-08T16:00:00.000Z"})
+	if got := s.at(clock(8, 17), clock(7, 13)); len(got) != Results || got[0] != "Page 10" {
+		t.Errorf("the second search found %q, want the ten after them", got)
+	}
+	if got := s.at(clock(8, 19), clock(7, 13)); !slices.Equal(got, []string{"Page 20", "Page 21", "Page 22", "Page 23", "Page 24", "Audit"}) {
+		t.Errorf("the third search found %q, want the rest, the new page too", got)
+	}
+}
+
+// Exa leaves out all under a path, so a site's news page, a year, a day
+// or a topic a search gave is not left out, and what the site publishes there
 // is still found. It is not given twice either.
 func TestASearchNeverLeavesOutAWholeSite(t *testing.T) {
 	t.Parallel()
-	hubs := []string{"https://a.example", "https://a.example/", "https://a.example/news", "https://a.example/news/", "https://a.example/news/2026", "https://a.example/news/layer-2", "https://a.example/?p=1234567"}
+	hubs := []string{"https://a.example", "https://a.example/", "https://a.example/news", "https://a.example/news/", "https://a.example/news/2026", "https://a.example/news/layer-2",
+		"https://a.example/news/real-world-assets", "https://a.example/news/2026-12-08", "https://a.example/?p=1234567", "https://a.example/all-the-news-we-have?page=2"}
 	s := newSearcher(t, "Ethereum upgrades")
 	for _, u := range hubs {
 		s.web.pages = append(s.web.pages, page{u, u, "2026-12-08T10:00:00.000Z"})

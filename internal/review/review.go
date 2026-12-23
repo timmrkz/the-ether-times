@@ -1169,7 +1169,7 @@ func (r *Review) noteDone(brief string, s store.Story, prop proposed) error {
 // last one first: a note is logged once, however many briefs its story
 // waits in, issue 497. Called with r.mu held.
 func (r *Review) logged(brief string, s store.Story) (string, error) {
-	for _, b := range slices.Backward(append(slices.Clone(s.Carried), brief)) {
+	for _, b := range slices.Backward(append(slices.Clone(s.WaitedIn), brief)) {
 		bk, err := r.bookOf(b)
 		if err != nil {
 			return "", err

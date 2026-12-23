@@ -90,7 +90,9 @@
 //     act of the user's names, Brief.Touched and Log.Named, so Undo
 //     always finds the story it takes back.
 //   - The stories a new brief starts with, those queued in the brief
-//     before it, whole: only the store, as Store.OpenBrief starts it, see carryQueued.
+//     before it, whole, and on each the briefs it waited in,
+//     Story.WaitedIn: only the store, as Store.OpenBrief starts it, see
+//     carryQueued.
 //   - The day a story went into Queued, Story.QueuedOn: only the store,
 //     as it writes and reads a brief, see Brief.markQueued.
 //   - What research found on a story, Story.Research: only

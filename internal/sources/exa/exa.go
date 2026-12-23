@@ -200,23 +200,30 @@ func (c cursor) leaveOut() []string {
 	return out
 }
 
-// names says the last part of an address names one article: words of its
-// title, joined, or a number too long for a year.
+// names says the last part of an address names one article: four words
+// of its title or more, joined, or a number too long for a year. A topic
+// like real-world-assets and a day are neither.
 func names(part string) bool {
 	digits := 0
 	for _, r := range part {
-		if '0' <= r && r <= '9' {
-			digits++
+		if r < '0' || r > '9' {
+			digits = 0
+		} else if digits++; digits > 4 {
+			return true
 		}
 	}
-	return digits > 4 || strings.Count(part, "-") > 1
+	return strings.Count(part, "-") > 2
 }
 
 // Read searches Exa for what was published since the cursor, or since
 // req.Since when that is later. A search for news asks from the start of
 // that day once it was read before, and leaves out what it gave: Exa
 // knows only the day of many pages and dates them at its start, so one
-// published after the last search was never found, issue 507. Exa has no
+// published after the last search was never found, issue 507. So a search
+// finds the ten best pages of that day it has not given, not the newest,
+// and the next one the ten after them. A page Exa lists only once a
+// search found one of a later day is still missed. To ask further back
+// would fill the ten with the news of yesterday. Exa has no
 // way to ask for what it found since a moment, it ended its
 // startCrawlDate on 1 May 2026. A post on X has its own time, and a
 // search of posts asks from the cursor itself.
