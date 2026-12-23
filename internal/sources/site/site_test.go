@@ -216,13 +216,13 @@ func TestALongListOfNewArticlesIsReadOverCollections(t *testing.T) {
 	s.mu.Unlock()
 	src.Cursor, src.Checked = first.Cursor, since
 	second := s.read(t, src, since)
-	if len(second.Items) != MaxRead || len(s.articlesAsked()) != MaxRead {
-		t.Fatalf("%d items from %d asked, want %d", len(second.Items), len(s.articlesAsked()), MaxRead)
+	if !second.Left || len(second.Items) != MaxRead || len(s.articlesAsked()) != MaxRead {
+		t.Fatalf("%d items from %d asked, left %v, want %d and some left", len(second.Items), len(s.articlesAsked()), second.Left, MaxRead)
 	}
 	src.Cursor = second.Cursor
 	third := s.read(t, src, since)
-	if len(third.Items) != 5 || third.Items[0].Title != fmt.Sprintf("New %d", MaxRead) {
-		t.Errorf("the next read gave %+v, want the 5 left over", third.Items)
+	if third.Left || len(third.Items) != 5 || third.Items[0].Title != fmt.Sprintf("New %d", MaxRead) {
+		t.Errorf("the next read gave %+v, left %v, want the 5 left over and none left", third.Items, third.Left)
 	}
 }
 
@@ -298,8 +298,8 @@ func TestASiteThatStopsAnsweringIsAskedNoMore(t *testing.T) {
 	client.Transport = timeouts{next: client.Transport, slow: map[string]bool{"/insights/a": true}}
 	src.Cursor, src.Checked = first.Cursor, since
 	got, err := Reader{Client: &client}.Read(context.Background(), sources.Request{Source: src, Since: since})
-	if err != nil || len(got.Items) != 0 || len(s.articlesAsked()) != 0 {
-		t.Fatalf("got %+v, %v, asked %v: want nothing asked after the article that timed out", got.Items, err, s.articlesAsked())
+	if err != nil || !got.Left || len(got.Items) != 0 || len(s.articlesAsked()) != 0 {
+		t.Fatalf("got %+v, left %v, %v, asked %v: want nothing asked after the article that timed out, and both left", got.Items, got.Left, err, s.articlesAsked())
 	}
 	src.Cursor = got.Cursor
 	again := s.read(t, src, since)

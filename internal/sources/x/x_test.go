@@ -514,14 +514,14 @@ func TestAReadCutShortByTheBudgetSkipsNoPost(t *testing.T) {
 	tl.add(1001, 1012)
 	b := &budget{room: MinPosts * PostCost}
 	first := tl.read(t, `{"user":"1491234567890123456","since":"1000"}`, b)
-	if got := numbers(first.Items); !slices.Equal(got, span(1008, 1012)) {
-		t.Fatalf("the first read gave %v, want the five newest", got)
+	if got := numbers(first.Items); !slices.Equal(got, span(1008, 1012)) || !first.Left {
+		t.Fatalf("the first read gave %v, left %v, want the five newest and the rest left", got, first.Left)
 	}
 	tl.add(1013, 1015)
 	b.room = store.Micros
 	second := tl.read(t, first.Cursor, b)
-	if got := numbers(second.Items); !slices.Equal(got, append(span(1001, 1007), span(1013, 1015)...)) {
-		t.Fatalf("the second read gave %v, want the seven it had no room for and the three new ones", got)
+	if got := numbers(second.Items); !slices.Equal(got, append(span(1001, 1007), span(1013, 1015)...)) || second.Left {
+		t.Fatalf("the second read gave %v, left %v, want the seven it had no room for, the three new ones and none left", got, second.Left)
 	}
 	if b.spent != 15*PostCost {
 		t.Errorf("paid for %d posts, want each of the 15 once", b.spent/PostCost)

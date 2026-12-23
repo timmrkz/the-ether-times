@@ -85,7 +85,7 @@ internal/store     Collection.Cut and More, Spend.Day, Data.Share
   its sources, so busy and quiet sources of one kind do not make it
   look bursty.
 - **Cut-off.** The count that usual, over the hours since the last read
-  and at most since the window began, goes past with a chance under one
+  and at most since the moment it is asked from, goes past with a chance under one
   in 1,000 times the sources the Collect reads, a Poisson count, or a
   negative binomial one when the source's reads vary more than chance.
   So a Collect where every source gives what it usually gives cuts any
@@ -101,7 +101,7 @@ internal/store     Collection.Cut and More, Spend.Day, Data.Share
   the newest are not the strongest.
 - **Kept.** The newest. The cursor moves past the rest, so it is never
   read or paid for, and the next read carries on as usual. A source
-  that gives its whole window on every read, a feed, gives the rest
+  that gives all it has since then on every read, a feed, gives the rest
   again: what is no newer than the oldest item kept stays out for the
   rest of the brief, `Collection.Kept`.
 - **Pace.** On a day in Berlin a collection spends at most what the

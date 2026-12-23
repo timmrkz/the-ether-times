@@ -425,8 +425,8 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 
 // askedFrom is the moment a read of src at now asks from: the start of
 // the brief's window, window, or the source's own last whole read where
-// that is earlier. One that failed, or was not reached, in the last
-// Collect of the brief before is asked for what it published since it
+// that is earlier. One that failed, was not reached, or was read only
+// in part in the last Collect of the brief before is asked for what it published since it
 // was last read, issue 492, as far back as news stays news, see
 // store.FreshDays. One added an hour ago brings the window's news too:
 // the brief covers its window.
@@ -800,8 +800,8 @@ type writer struct {
 	picks []store.Item
 	// pending is the new items of the sources read since the last
 	// flush, moves the findings whose page moved, by ID, maps the maps
-	// of the sites walked and cursors where each source read is to carry
-	// on from, both by the source's ID, all written by flush.
+	// of the sites walked and reached how far each source was read, both
+	// by the source's ID, all written by flush.
 	// late is what the links left over before lead to, by their item.
 	pending []store.Item
 	moves   map[string]movedTo
@@ -809,10 +809,15 @@ type writer struct {
 	maps    map[int64]store.Map
 	// shares is Ethereum's shares a dashboard gave, see store.Share.
 	shares  []store.Share
-	cursors map[int64]string
-	// whole is the sources read whole since the last flush, whose ReadTo
-	// moves with their cursors.
-	whole map[int64]bool
+	reached map[int64]reach
+}
+
+// reach is how far a read of a source came: the cursor the next one
+// carries on from, and whether it was read whole, so its ReadTo moves.
+// The two are kept together or not at all.
+type reach struct {
+	cursor string
+	whole  bool
 }
 
 // movedTo is the page a source now gives for one of its findings.
@@ -873,7 +878,7 @@ func (w *writer) flush() {
 			// went out. What was read is not kept, cursors and maps
 			// neither, so the next collection reads it again into the
 			// next brief.
-			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.cursors, w.whole = nil, nil, nil, nil, nil, nil, nil, nil
+			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.reached = nil, nil, nil, nil, nil, nil, nil
 			return
 		}
 		if err != nil {
@@ -884,26 +889,27 @@ func (w *writer) flush() {
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why. One that
-	// cannot be written keeps its source's cursor where it was.
+	// cannot be written keeps its source where it was.
 	for id, m := range w.maps {
 		if err := w.c.Store.WriteMap(id, m); err != nil {
 			w.failed(err)
-			delete(w.cursors, id)
-			delete(w.whole, id)
+			delete(w.reached, id)
 		}
 	}
 	w.maps = nil
-	if len(w.cursors) == 0 {
+	if len(w.reached) == 0 {
 		return
 	}
-	cursors, whole := w.cursors, w.whole
-	w.cursors, w.whole = nil, nil
+	reached := w.reached
+	w.reached = nil
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			if cursor, ok := cursors[s.ID]; ok {
-				s.Cursor = cursor
+			to, ok := reached[s.ID]
+			if !ok {
+				continue
 			}
-			if whole[s.ID] {
+			s.Cursor = to.cursor
+			if to.whole {
 				s.ReadTo = w.at
 			}
 		}
@@ -1006,16 +1012,10 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	// see flush, so a Mac that stops in between reads it again rather
 	// than lose it.
 	if (r.err == nil && r.skipped == "") || r.res.Cursor != "" {
-		if w.cursors == nil {
-			w.cursors = map[int64]string{}
+		if w.reached == nil {
+			w.reached = map[int64]reach{}
 		}
-		w.cursors[src.ID] = r.res.Cursor
-		if r.err == nil && r.skipped == "" {
-			if w.whole == nil {
-				w.whole = map[int64]bool{}
-			}
-			w.whole[src.ID] = true
-		}
+		w.reached[src.ID] = reach{cursor: r.res.Cursor, whole: r.err == nil && r.skipped == "" && !r.res.Left}
 	}
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {

@@ -164,13 +164,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			items = append(items, it)
 		}
 	}
-	validators := ans.Validators
-	if len(next) < len(links) {
+	validators, left := ans.Validators, len(next) < len(links)
+	if left {
 		// Articles are left over, so the next read must look at the
 		// list again even if it did not change.
 		validators = sources.Validators{}
 	}
-	return sources.Result{Items: items, Cursor: cursor{Validators: validators, Seen: next}.String()}, nil
+	return sources.Result{Items: items, Cursor: cursor{Validators: validators, Seen: next}.String(), Left: left}, nil
 }
 
 // timedOut says err is an article the site did not answer in time.

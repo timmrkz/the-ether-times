@@ -17,7 +17,7 @@ type Cursor struct {
 }
 
 // ParseCursor reads a cursor written by Cursor.String. An empty or
-// unreadable one is no cursor, which reads the list from the window.
+// unreadable one is no cursor, which reads the list from Request.Since.
 func ParseCursor(s string) Cursor {
 	c := Cursor{Validators: ParseValidators(s)}
 	var raw struct {
@@ -39,7 +39,7 @@ func (c Cursor) String() string {
 }
 
 // From is the moment a read of the list starts from: the cursor's, or
-// since, the start of the window, when that is later.
+// since, Request.Since, when that is later.
 func (c Cursor) From(since time.Time) time.Time {
 	if c.After.After(since) {
 		return c.After
@@ -57,7 +57,7 @@ func (c *Cursor) Past(at time.Time) {
 // Upto is the cursor never past now, for a list whose dates are guessed,
 // like a search's: one result dated next year moved it there, and every
 // read after asked only for what is newer than that, so it found nothing
-// until then. A cursor already past now reads from the window again.
+// until then. A cursor already past now reads from Request.Since again.
 func (c Cursor) Upto(now time.Time) Cursor {
 	if c.After.After(now) {
 		c.After = time.Time{}

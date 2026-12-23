@@ -85,14 +85,17 @@ func BenchmarkACollectionIntoABusyBrief(b *testing.B) {
 }
 
 // briefDisk is a disk in memory that counts the times a brief file is
-// replaced, and refuses it while fail is set.
+// replaced, and refuses it while fail is set, and a map while noMaps is.
 type briefDisk struct {
 	afero.Fs
-	fail   atomic.Bool
-	writes atomic.Int64
+	fail, noMaps atomic.Bool
+	writes       atomic.Int64
 }
 
 func (f *briefDisk) Rename(from, to string) error {
+	if strings.Contains(to, "/"+store.MapsDir+"/") && f.noMaps.Load() {
+		return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("the disk is full")}
+	}
 	if strings.HasSuffix(to, store.BriefFile) {
 		if f.fail.Load() {
 			return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("the disk is full")}
@@ -185,6 +188,35 @@ func TestAWalksMapIsKeptOnlyWithItsFindings(t *testing.T) {
 	}
 }
 
+// A walk whose map could not be written counts as not read: its cursor
+// and ReadTo stay, so the next Collect asks it from as far back again.
+func TestAWalkWhoseMapIsLostIsReadAgain(t *testing.T) {
+	files := &briefDisk{Fs: afero.NewMemMapFs()}
+	col := busyBrief(t, files, 0, 0)
+	id := add(t, col.Store, store.KindData, "https://defillama.com")[0]
+	col.Kinds = map[store.SourceKind]Kind{store.KindData: {Walks: true, Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Cursor: "c", Map: &store.Map{Mapped: 7}}, nil
+	})}}
+	files.noMaps.Store(true)
+	if _, err := col.Collect(context.Background(), nil); err == nil {
+		t.Fatal("a Collect whose map could not be written said nothing")
+	}
+	col.Store.Read(func(d *store.Data) {
+		if s := d.Source(id); s.Cursor != "" || !s.ReadTo.IsZero() {
+			t.Errorf("it kept cursor %q and counts as read to %v, with its map lost", s.Cursor, s.ReadTo)
+		}
+	})
+	files.noMaps.Store(false)
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	col.Store.Read(func(d *store.Data) {
+		if s := d.Source(id); s.Cursor != "c" || !s.ReadTo.Equal(start) {
+			t.Errorf("it kept cursor %q and counts as read to %v, want c and %v", s.Cursor, s.ReadTo, start)
+		}
+	})
+}
+
 // A brief that went out while the sources were read, Publish pressed
 // during a Collect, takes none of what was read, since nothing groups a
 // brief that went out, and keeps no cursor, so the next Collect reads
@@ -215,8 +247,8 @@ func TestWhatIsReadWhileTheBriefGoesOutGoesIntoTheNext(t *testing.T) {
 	}
 	col.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
-			if s.Cursor != "" {
-				t.Errorf("%s kept cursor %q for items no brief kept", s.Address, s.Cursor)
+			if s.Cursor != "" || !s.ReadTo.IsZero() {
+				t.Errorf("%s kept cursor %q and counts as read to %v for items no brief kept", s.Address, s.Cursor, s.ReadTo)
 			}
 		}
 	})

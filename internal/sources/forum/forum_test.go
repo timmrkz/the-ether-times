@@ -333,8 +333,8 @@ func TestTopicsLeftForTheNextReadAreNotHiddenByThe304(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Items) != MaxTopics {
-		t.Fatalf("%d items, want %d", len(res.Items), MaxTopics)
+	if len(res.Items) != MaxTopics || !res.Left {
+		t.Fatalf("%d items, left %v, want %d and one left", len(res.Items), res.Left, MaxTopics)
 	}
 	if c := sources.ParseCursor(res.Cursor); c.Validators != (sources.Validators{}) {
 		t.Errorf("cursor %q keeps the list's ETag, so the topic left over would wait on a 304", res.Cursor)

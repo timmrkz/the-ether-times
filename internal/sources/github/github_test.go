@@ -259,6 +259,9 @@ func TestAdvisoriesRefused(t *testing.T) {
 	if !strings.Contains(res.Cursor, `"advisories":{"etag":"\"a0\""}`) || !strings.Contains(res.Cursor, `"releases"`) {
 		t.Errorf("cursor %s, want the advisories' as it was beside the releases'", res.Cursor)
 	}
+	if !res.Left {
+		t.Error("the read does not say it left the advisories to the next")
+	}
 	if !slices.ContainsFunc(a.asked, func(r *http.Request) bool { return r.URL.Path == "/repos/example/refused/releases" }) {
 		t.Error("its releases were not asked")
 	}

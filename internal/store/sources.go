@@ -68,8 +68,10 @@ type Source struct {
 	Checked time.Time `json:"checked,omitzero"`
 	// ReadTo is when the last collection that read it whole and kept what
 	// it gave began: everything it published before then was asked for.
-	// Zero for a source never read, or not read by a collection since,
-	// like a paused one, see Collector.Collect.
+	// Zero for a source never read whole, or not read by a collection
+	// since, like a paused one, see Collector.Collect. Health does not
+	// say it: that keeps the last KeptCollections alone, and counts a
+	// read whose news was not kept, or that left some to the next.
 	ReadTo time.Time `json:"read_to,omitzero"`
 	// Errors is how many collections in a row failed on it.
 	Errors int `json:"errors,omitempty"`

@@ -32,8 +32,8 @@
 //
 // Who writes what in ethertimes.json, one writer for each part:
 //
-//   - A source's cursor and health and how the last collection ended:
-//     only the collection, internal/collect.
+//   - A source's cursor and health, how far it was read, ReadTo, and how
+//     the last collection ended: only the collection, internal/collect.
 //   - How long the steps of a run took, Took, and whether the work on
 //     the stories after it was stopped and in which stage, Stopped and
 //     StoppedIn: the app's run, as it ends.

@@ -189,8 +189,8 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if cur.After.After(after) {
 		after = cur.After
 	}
-	// Page after page, until a page reaches back to the cursor or the
-	// brief's window, so a busy channel loses none of its new casts,
+	// Page after page, until a page reaches back to the cursor or to
+	// Request.Since, so a busy channel loses none of its new casts,
 	// issue 217: one page of the newest moved the cursor past the rest.
 	var items []store.Item
 	next := ""

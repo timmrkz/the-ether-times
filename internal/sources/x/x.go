@@ -340,9 +340,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if older {
 			oldest = page.Oldest
 		}
-		// The brief's window is as far back as an ask pages: posts
-		// before it are no news, so a backlog after a month without
-		// budget costs a page, not every post since.
+		// Since is as far back as an ask pages: posts before it are no
+		// news, so a backlog after a month without budget costs the
+		// posts of the days news stays news, up to the cut-off, not
+		// every post since.
 		back := !req.Since.IsZero() && len(page.Items) > 0 && page.Items[0].At.Before(req.Since)
 		on := page.Next != "" && older && !back
 		// The cut-off reached with more to read: the rest, and a gap
@@ -392,7 +393,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items[i].Name = cur.Name
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return sources.Result{Items: items, Cursor: cur.String(), More: more}, nil
+	// A gap, or an ask the budget or a failure ended, is left to the next
+	// read, which must reach as far back as this one.
+	part := cur.Upto != "" || err != nil
+	return sources.Result{Items: items, Cursor: cur.String(), More: more, Left: part}, nil
 }
 
 // below says the post a is older than the post b, by their IDs, which

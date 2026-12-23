@@ -21,6 +21,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/feed"
+	"ethertimes/internal/sources/site"
 	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 )
@@ -366,6 +367,106 @@ func TestWhatASourcePublishedWhileItWasNotReadComesLater(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A second Collect of a day asks for the whole of the brief's window
+// again, not only from the first: a source that dates its news before it
+// lists it is still heard.
+func TestASecondCollectOfTheDayAsksForTheWholeWindow(t *testing.T) {
+	st, clk := open(t)
+	add(t, st, store.KindForum, "forum")
+	var since []time.Time
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindForum: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		since = append(since, req.Since)
+		return sources.Result{Items: []store.Item{item(clk.now().String(), clk.now())}}, nil
+	})}}}
+	for range 2 {
+		if _, err := col.Collect(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		clk.move(2 * time.Hour)
+	}
+	if len(since) != 2 || !since[1].Equal(since[0]) || !since[0].Before(start) {
+		t.Errorf("asked from %v, want the start of the window both times", since)
+	}
+}
+
+// What a source left to its next read comes the next day, through the
+// site reader the app has: articles past the most one read takes, and
+// those of a site that stopped answering in the day's last Collect.
+func TestWhatAReadLeftComesTheNextDay(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		fresh      int
+		slow       bool
+		last, next int
+	}{
+		{"more than one read takes", site.MaxRead + 2, false, site.MaxRead, 2},
+		{"the site stopped answering", 1, true, 0, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, clk := open(t)
+			list := `<a href="/insights/old">An article the site had before</a>`
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/insights" {
+					_, _ = fmt.Fprint(w, list)
+					return
+				}
+				_, _ = fmt.Fprintf(w, `<html><head><title>%s</title><meta property="article:published_time" content="%s"></head><body><article><p>Words of it.</p></article></body></html>`,
+					r.URL.Path, start.Add(2*time.Hour).Format(time.RFC3339))
+			}))
+			defer srv.Close()
+			add(t, st, store.KindSite, srv.URL+"/insights")
+			add(t, st, store.KindFeed, "feed")
+			client := sources.Client()
+			slow := &slowArticles{RoundTripper: srv.Client().Transport}
+			client.Transport = slow
+			col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{
+				store.KindSite: {Reader: site.Reader{Client: client}},
+				// It has news in every Collect, so each ends its brief's window.
+				store.KindFeed: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+					return sources.Result{Items: []store.Item{item(clk.now().String(), clk.now())}}, nil
+				})},
+			}}
+			collect := func() (articles int) {
+				t.Helper()
+				if _, err := col.Collect(context.Background(), func(p Progress) {
+					if p.Last.Kind == store.KindSite {
+						articles = len(p.New)
+					}
+				}); err != nil {
+					t.Fatal(err)
+				}
+				return articles
+			}
+			collect()
+			clk.move(3 * time.Hour)
+			for i := range c.fresh {
+				list += fmt.Sprintf(`<a href="/insights/new-%d">New article number %d of the day</a>`, i, i)
+			}
+			slow.on.Store(c.slow)
+			last := collect()
+			slow.on.Store(false)
+			clk.move(24 * time.Hour)
+			if next := collect(); last != c.last || next != c.next {
+				t.Errorf("the day's last Collect gave %d articles and the next day's %d, want %d and %d", last, next, c.last, c.next)
+			}
+		})
+	}
+}
+
+// slowArticles is a way to a site whose list answers and whose articles
+// do not in time while on is set.
+type slowArticles struct {
+	http.RoundTripper
+	on atomic.Bool
+}
+
+func (s *slowArticles) RoundTrip(r *http.Request) (*http.Response, error) {
+	if s.on.Load() && r.URL.Path != "/insights" {
+		return nil, fmt.Errorf("asking %s: %w", r.URL.Path, context.DeadlineExceeded)
+	}
+	return s.RoundTripper.RoundTrip(r)
 }
 
 // The Ethereum Foundation's blog gave nothing in 36 reads, issue 491. A

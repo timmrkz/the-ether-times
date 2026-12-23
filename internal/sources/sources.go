@@ -148,6 +148,12 @@ type Result struct {
 	// carries on from the newest it read. For a kind that walks a site it
 	// says the read left places at Request.Calls, for the next collection.
 	More bool
+	// Left says the read did not fail and still left news it found, or
+	// could not ask for, to the next one: articles past what one read
+	// takes, a list refused, a budget that ran out halfway. The next read
+	// then asks from as far back as this one, see collect's askedFrom, or
+	// what was left would be too old for it.
+	Left bool
 	// Calls is how many calls of the network a walk asked, but for the
 	// site's index and what it filled in Room, what its cut-off is worked out from.
 	Calls int
