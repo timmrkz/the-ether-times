@@ -161,14 +161,7 @@ jobs:
     # runs what it builds, so the Mac need not be the one the app runs
     # on. CI's Mac tests and mac-nightly.yml stay on Apple silicon, since
     # they do. See The Developer ID in docs/UPDATES.md.
-    #
-    # With macOS 15, not 26: from 19 to 23 December 2026 six builds on
-    # macos-26-intel stood still while they were set up, until GitHub
-    # ended them after 25 minutes with no log. Others saw that image
-    # stall too and went back to this one, see
-    # https://github.com/actions/runner-images/issues/13882. A build whose
-    # Mac goes silent all the same is run once more, see again.yml.
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     # 20 minutes, not five: of the 261 builds that passed from 11 to 17
     # December 2026 most took 2 to 4 minutes and the longest 8.3. One
     # that found no llama-server in the cache took 11.9 on 16 December,
@@ -192,15 +185,6 @@ jobs:
           # The branch as it is, not merged with main: the build Tim tests is
           # the pull request's own.
           ref: ${{ needs.which.outputs.sha }}
-
-      # The app is built with the macOS 26 SDK, which decides how macOS
-      # draws it. The image has that Xcode too, but selects Xcode 16.
-      - name: Xcode 26
-        run: |
-          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
-          sudo xcode-select --switch "$xcode"
-          xcodebuild -version
-          xcrun --show-sdk-version
 
       # Go, Node, the llama-server we ship beside the app, and Go's build
       # cache, the one this job saves on main after every push, below.
