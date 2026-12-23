@@ -39,6 +39,7 @@ const areas: SearchArea[] = [
     note: "Click a key, then press the new one. Esc keeps the key it had.",
     rows: shortcutRows(),
   },
+  { id: "links", head: "Links", rows: [{ id: "open", name: "Links open in", choices: ["Chosen before"], chosen: "Chosen before", line: "Google Chrome" }] },
   { id: "logs", head: "Logs", rows: [] },
 ];
 
@@ -50,7 +51,7 @@ const shows = (typed: string) => {
 describe("search", () => {
   it("shows everything with nothing typed", () => {
     expect(search(areas, "  ").searching).toBe(false);
-    expect(shows("")).toHaveLength(6);
+    expect(shows("")).toHaveLength(7);
   });
 
   it("finds a row by a choice of its list it does not have", () => {
@@ -59,6 +60,16 @@ describe("search", () => {
 
   it("finds a row by the choice it has", () => {
     expect(shows("gemma")).toEqual(["language: model"]);
+  });
+
+  // Tim searched for Google and for Chrome on 23 December 2026 and found
+  // nothing, with Google Chrome on screen under Links open in.
+  it("finds a row by the line under its name, as typed and never by its letters", () => {
+    expect(shows("google")).toEqual(["links: open"]);
+    expect(shows("chrome")).toEqual(["links: open"]);
+    expect(marksOf("Google Chrome", "chrome", "exact", "line")).toEqual([7, 8, 9, 10, 11, 12]);
+    expect(shows("gglchr")).toEqual([]);
+    expect(marksOf("Google Chrome", "gglchr", "fuzzy", "line")).toBeNull();
   });
 
   it("shows an area whole when its head holds what was typed", () => {
@@ -110,8 +121,8 @@ describe("marksOf", () => {
   });
 
   it("marks the words behind an info mark only when they made it show", () => {
-    expect(marksOf("Berlin time", "berlin", "notes", true)).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(marksOf("Berlin time", "berlin", "exact", true)).toBeNull();
+    expect(marksOf("Berlin time", "berlin", "notes", "note")).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(marksOf("Berlin time", "berlin", "exact", "note")).toBeNull();
     expect(marksOf("Send at", "send", "notes")).toBeNull();
   });
 });

@@ -4,17 +4,20 @@
 // Substack setting.
 //
 // A row answers by its name, by a choice in its list, by the choice it
-// has, or by the area of shortcuts it stands under, and an area whose
+// has, by the line under its name, or by the area of shortcuts it stands
+// under, and an area whose
 // head answers shows whole. Three ways of answering are tried in turn,
 // and the first that finds anything is the one the search shows and
 // marks, so what is marked is always why it shows:
 //
-// - exact: a name holds what was typed as it stands,
+// - exact: a name or a line under one holds what was typed as it stands,
 // - notes: the words behind an info mark hold it from the start of a
 //   word, see heldAt, lighting the mark, and an area's own mark shows it
 //   whole,
 // - fuzzy: a name holds the letters typed in order, as a list answers
-//   its search field, see match.ts, for a word typed wrong.
+//   its search field, see match.ts, for a word typed wrong. A line under
+//   a name is long enough to hold almost any letters in order, so it
+//   does not answer this way.
 //
 // Names come first, as theme found Fix the main source's link by its
 // letters and key every shortcut by the words of its note.
@@ -26,6 +29,8 @@ export type SearchRow = {
   name: string;
   // The words behind the row's info mark.
   note?: string;
+  // The line under the row's name, as it is on screen.
+  line?: string;
   // The choices of the row's list, and the one it has.
   choices?: string[];
   chosen?: string;
@@ -48,19 +53,22 @@ export type Found = {
 };
 
 // Which letters of a text a search marks: of a name in exact and fuzzy,
-// of the words behind an info mark in notes, and nothing otherwise.
-export function marksOf(text: string, typed: string, mode: Mode, note = false): number[] | null {
+// of the line under one in exact, of the words behind an info mark in
+// notes, and nothing otherwise.
+export type Kind = "name" | "line" | "note";
+export function marksOf(text: string, typed: string, mode: Mode, kind: Kind = "name"): number[] | null {
   if (typed.trim() === "" || !text) return null;
-  if (note) return mode === "notes" ? heldAt(text, typed) : null;
+  if (kind === "note") return mode === "notes" ? heldAt(text, typed) : null;
   if (mode === "exact") return containedAt(text, typed);
-  return mode === "fuzzy" ? matchedAt(text, typed) : null;
+  return mode === "fuzzy" && kind === "name" ? matchedAt(text, typed) : null;
 }
 
-const answers = (text: string | undefined, typed: string, mode: Mode, note = false) =>
-  !!text && marksOf(text, typed, mode, note) !== null;
+const answers = (text: string | undefined, typed: string, mode: Mode, kind: Kind = "name") =>
+  !!text && marksOf(text, typed, mode, kind) !== null;
 
 export function rowAnswers(row: SearchRow, typed: string, mode: Mode): boolean {
-  if (mode === "notes") return answers(row.note, typed, mode, true);
+  if (mode === "notes") return answers(row.note, typed, mode, "note");
+  if (answers(row.line, typed, mode, "line")) return true;
   return [row.name, row.chosen, row.group, ...(row.choices ?? [])].some((t) => answers(t, typed, mode));
 }
 
@@ -79,7 +87,7 @@ export function search(areas: SearchArea[], typed: string): Found {
     const shown = new Map<string, Set<string>>();
     let count = 0;
     for (const a of areas) {
-      const whole = mode === "notes" ? answers(a.note, typed, mode, true) : answers(a.head, typed, mode);
+      const whole = mode === "notes" ? answers(a.note, typed, mode, "note") : answers(a.head, typed, mode);
       const rows = a.rows.filter((r) => whole || rowAnswers(r, typed, mode));
       if (!whole && rows.length === 0) continue;
       shown.set(a.id, new Set(rows.map((r) => r.id)));

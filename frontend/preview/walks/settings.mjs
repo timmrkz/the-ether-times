@@ -206,6 +206,12 @@ try {
   await page.evaluate(() => fetch("/browsers/refused", { method: "POST" }));
   await open();
   expect((await keySays("Links open in")) === "Google Chrome · Work" && (await looks()) === 0, `the row says ${await keySays("Links open in")} after ${await looks()} looks`);
+  // The search finds the row by that line, with its letters marked.
+  await search.fill("chrome");
+  await until(() => [...document.querySelectorAll(".settings mark")].some((m) => m.textContent === "Chrome"));
+  expect((await links.count()) === 1 && (await budget.count()) === 0, "the search for chrome does not show the links alone");
+  await search.press("Escape");
+  await budget.waitFor();
   await links.click();
   await page.getByText("macOS blocks 5 browsers", { exact: true }).waitFor();
   expect((await page.locator('[role="option"]').allTextContents()).map((t) => t.trim()).join() === "Work,Open System Settings", "the list refused does not keep the profile chosen");

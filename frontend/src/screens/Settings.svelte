@@ -551,6 +551,13 @@
         ]
       : undefined,
   );
+  // The lines under names that more than one place reads: the row that
+  // draws them, and the search.
+  const spentLine = (b: (typeof budgets)[number]) => `${dollars(b.spent_micros)} spent this month`;
+  const placeLine = (p: (typeof places)[number]) => (p.ready ? p.readyText : p.needs);
+  const logName = $derived(
+    `${plural(appLog.files, "file", "files")}, ${size(appLog.bytes) || "empty"}, ${plural(appLog.lines, "line", "lines")}`,
+  );
   const labelOf = (options: { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label;
 
   // The groups of the settings the store keeps, drawn from its list, so
@@ -565,12 +572,12 @@
   // a shortcut are found by themselves. An area or a row drawn by hand
   // below needs its entry here, under the id its markup asks found about.
   const areas = $derived<SearchArea[]>([
-    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title })) },
+    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title, line: keyLine(k) })) },
     {
       id: "budgets",
       head: "Budgets",
       note: plain(budgetsNote),
-      rows: budgets.map((b) => ({ id: b.api, name: b.api === "x" ? "X" : "Exa" })),
+      rows: budgets.map((b) => ({ id: b.api, name: b.api === "x" ? "X" : "Exa", line: spentLine(b) })),
     },
     // The places Publish sends to: a tile answers by its name, by what
     // it sends, by the words behind its mark, and by the name of its
@@ -580,7 +587,7 @@
       id: "publish",
       head: "Publish to",
       rows: places.flatMap((p) => [
-        { id: p.name, name: p.name, note: p.on?.description, choices: [p.what] },
+        { id: p.name, name: p.name, note: p.on?.description, choices: [p.what], line: placeLine(p) },
         ...(p.field ? [{ id: p.field.key, name: nameOf(p.field), group: p.name }] : []),
       ]),
     },
@@ -599,6 +606,7 @@
           name: "Judge and write with",
           choices: languageOptions(language).map((o) => o.label),
           chosen: inUse?.title,
+          line: languageLine.text,
         },
       ],
     },
@@ -606,13 +614,13 @@
       id: "embedding",
       head: "Embedding model",
       note: plain(embeddingNote),
-      rows: [{ id: "model", name: "Group with", choices: embeddingOptions(embedding).map((o) => o.label), chosen: embeddingModel?.title }],
+      rows: [{ id: "model", name: "Group with", choices: embeddingOptions(embedding).map((o) => o.label), chosen: embeddingModel?.title, line: embeddingLine.text }],
     },
     {
       id: "speech",
       head: "Speech model",
       note: plain(speechNote),
-      rows: [{ id: "model", name: "Dictate with", choices: speechOptions(speech).map((o) => o.label), chosen: speechInUse?.title }],
+      rows: [{ id: "model", name: "Dictate with", choices: speechOptions(speech).map((o) => o.label), chosen: speechInUse?.title, line: speechLine.text }],
     },
     {
       id: "appearance",
@@ -630,16 +638,17 @@
           name: "Links open in",
           choices: profiles.filter((o) => o.value !== ALLOW).map((o) => o.label),
           chosen: labelOf(profiles, profile),
+          line: linksSay(links, linksRead),
         },
       ],
     },
-    { id: "logs", head: "Logs", rows: [] },
+    { id: "logs", head: "Logs", rows: appLog.path ? [{ id: "log", name: logName, line: shownPath(appLog.path, home) }] : [] },
   ]);
   const found = $derived(search(areas, sought));
   giveSought(() => ({ typed: sought, mode: found.mode }));
   // Whether the words behind an info mark found what was typed, which
   // marks the mark, see Info.svelte.
-  const lit = (note: string | undefined) => !!note && marksOf(note, sought, found.mode, true) !== null;
+  const lit = (note: string | undefined) => !!note && marksOf(note, sought, found.mode, "note") !== null;
   const areaNote = (id: string) => areas.find((a) => a.id === id)?.note;
 
   // The slash puts the keyboard in the search, as on Today and Sources,
@@ -670,7 +679,7 @@
   });
 </script>
 
-{#snippet note(parts: Part[])}{#each parts as p, i (i)}{#if p.text === "\n"}<br />{:else if p.bold}<b>{p.text}</b>{:else}<Marked text={p.text} note />{/if}{/each}{/snippet}
+{#snippet note(parts: Part[])}{#each parts as p, i (i)}{#if p.text === "\n"}<br />{:else if p.bold}<b>{p.text}</b>{:else}<Marked text={p.text} kind="note" />{/if}{/each}{/snippet}
 
 {#snippet head(id: string, text: string, label: string, parts: Part[])}
   <div class="headrow">
@@ -719,7 +728,7 @@
               {#if refused[k.kind] || k.failed}
                 <span class="small error selectable">{refused[k.kind] || k.failed}</span>
               {:else}
-                <span class="small muted line">{keyLine(k)}</span>
+                <span class="small muted line"><Marked text={keyLine(k)} kind="line" /></span>
               {/if}
             </div>
             {#if k.saved}
@@ -770,7 +779,7 @@
           <div class="item">
             <div class="words">
               <span class="head"><Marked text={b.api === "x" ? "X" : "Exa"} /></span>
-              <span class="small muted num">{dollars(b.spent_micros)} spent this month</span>
+              <span class="small muted num"><Marked text={spentLine(b)} kind="line" /></span>
               {#if s && fieldError[s.key]}<span class="small error">{fieldError[s.key]}</span>{/if}
             </div>
             {#if s}
@@ -803,14 +812,14 @@
                 <span class="head"
                   ><Marked text={p.name} /><span class="ask after" class:found={lit(p.on?.description)}
                     ><Info label="About publishing to {p.name}" side="left" found={lit(p.on?.description)}
-                      ><Marked text={p.on?.description ?? ""} note />.</Info
+                      ><Marked text={p.on?.description ?? ""} kind="note" />.</Info
                     ></span
                   ></span
                 >
                 <Switch {on} label="Publish to {p.name}" onturn={(v) => p.on && save(p.on, String(v))} />
               </div>
               <span class="small muted"><Marked text={p.what} /></span>
-              <span class="small" class:ok={p.ready} class:warn={!p.ready}>{p.ready ? p.readyText : p.needs}</span>
+              <span class="small" class:ok={p.ready} class:warn={!p.ready}><Marked text={placeLine(p)} kind="line" /></span>
               {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
               {#if p.field}
                 {@const f = p.field}
@@ -845,7 +854,7 @@
                   <span class="head"
                     ><Marked text={nameOf(s)} /><span class="ask after" class:found={lit(s.description)}
                       ><Info label="About {nameOf(s)}" side="left" found={lit(s.description)}
-                        ><Marked text={s.description} note />.</Info
+                        ><Marked text={s.description} kind="note" />.</Info
                       ></span
                     ></span
                   >
@@ -1030,7 +1039,7 @@
             {#if linksError}
               <span class="small error">{linksError}</span>
             {:else if links}
-              <span class="small muted">{linksSay(links, linksRead)}</span>
+              <span class="small muted"><Marked text={linksSay(links, linksRead)} kind="line" /></span>
             {/if}
           </div>
           <Pick
@@ -1060,10 +1069,8 @@
         <div class="item">
           <div class="words">
             {#if appLog.path}
-              <span class="head num">
-                {plural(appLog.files, "file", "files")}, {size(appLog.bytes) || "empty"}, {plural(appLog.lines, "line", "lines")}
-              </span>
-              <span class="small muted selectable path">{shownPath(appLog.path, home)}</span>
+              <span class="head num"><Marked text={logName} /></span>
+              <span class="small muted selectable path"><Marked text={shownPath(appLog.path, home)} kind="line" /></span>
             {:else}
               <span class="head">Nothing written yet</span>
             {/if}
