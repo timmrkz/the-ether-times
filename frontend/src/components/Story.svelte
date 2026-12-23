@@ -344,14 +344,14 @@
     </Split>
     <!-- Done, which with its key is the one way to mark a story done,
          waits while the story is researched or drafted, as Tim asked on
-         23 December 2026. -->
+         23 December 2026. A Done put on before is still taken off. -->
     <button
       class="done"
       data-log="Done"
       class:on={row.accepted}
       data-kind={row.kind}
       aria-pressed={row.accepted}
-      disabled={!takesDone(doing)}
+      disabled={!row.accepted && !takesDone(doing)}
       onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}

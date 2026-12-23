@@ -744,8 +744,8 @@ messages, pull request text, code comments and chat replies.
   takes the mark off and leaves the story in its list, under the lowest
   story still done. Its button and its key are the one way to mark a
   story done, and neither does while the story is researched, waits its
-  turn or is drafted, as the user asked on 23 December 2026. Judging
-  holds up no Done. Done is the
+  turn or is drafted, as the user asked on 23 December 2026. A Done put
+  on before is still taken off then, and judging holds up no Done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not

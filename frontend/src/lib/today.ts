@@ -275,17 +275,18 @@ export function takesDone(work: Work): boolean {
 // on 23 December 2026: it starts the story's research, and stops the
 // research or the Draft that runs on it, or waits its turn, or it does
 // nothing of its own, and the press opens the story as anywhere on its
-// row. running is Research or Draft on the story, stopping is Tim's stop
-// of it on its way.
+// row. running is Research or Draft on the story. stopping is Tim's stop
+// of it on its way, when a press does nothing at all.
 //
 // A story done has its tick there, which only Done puts on and takes
 // off. Work the app does after a collection, judging, is no one's to
 // stop, so the mark starts research over it as the pane's Research does.
 // A story of Tim's own that says nothing yet has nothing to research.
-export type MarkAct = "" | "start" | "stop";
+export type MarkAct = "" | "start" | "stop" | "stopping";
 
 export function markAct(r: StoryRow, how: { readOnly: boolean; running: boolean; stopping: boolean }): MarkAct {
-  if (how.readOnly || how.stopping) return "";
+  if (how.readOnly) return "";
+  if (how.stopping) return "stopping";
   if (how.running) return "stop";
   if (r.accepted || (r.own && !r.headline)) return "";
   return "start";

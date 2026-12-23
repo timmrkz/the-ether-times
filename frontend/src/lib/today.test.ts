@@ -379,9 +379,11 @@ describe("a press on the mark of a story", () => {
   test("is the row's where it has nothing to do", () => {
     expect(markAct({ ...row("s", "brief"), accepted: true }, rest)).toBe("");
     expect(markAct(row("s", "brief"), { ...rest, readOnly: true })).toBe("");
-    expect(markAct(row("s", "brief"), { ...rest, running: true, stopping: true })).toBe("");
     expect(markAct({ ...row("s", "queued"), own: true, headline: "" }, rest)).toBe("");
     expect(markAct({ ...row("s", "queued"), own: true }, rest)).toBe("start");
+  });
+  test("does nothing while the work is stopping", () => {
+    expect(markAct(row("s", "brief"), { ...rest, running: true, stopping: true })).toBe("stopping");
   });
   test("Done waits for research and drafting, and not for judging", () => {
     expect([takesDone(""), takesDone("Judging"), takesDone("Researching"), takesDone("Drafting")]).toEqual([true, true, false, false]);

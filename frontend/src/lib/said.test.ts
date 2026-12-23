@@ -85,8 +85,8 @@ describe("what a press is an act on", () => {
   // The mark on a story's row starts its research, and the row opens it.
   test("a part of a control that does its own is named before the control", () => {
     const row = el("button", card, { "data-private": "", "data-log": "Row", "data-of": "story 3fa" });
-    const mark = el("span", row, { "data-log": "Research" });
-    expect(controlOf(el("svg", mark))).toBe('button "Research" of story 3fa');
+    const mark = el("span", row, { "data-log": "Mark" });
+    expect(controlOf(el("svg", mark))).toBe('button "Mark" of story 3fa');
     expect(controlOf(el("span", row, {}, "Devnet goes live"))).toBe('button "Row" of story 3fa');
   });
 

@@ -11,6 +11,7 @@ const written = import.meta.glob(
     "../components/ModelCard.svelte",
     "../components/ModelList.svelte",
     "../screens/Settings.svelte",
+    "../screens/Today.svelte",
   ],
   {
     query: "?raw",
@@ -45,6 +46,10 @@ describe("one press", () => {
     expect(written["../screens/Settings.svelte"]).toMatch(
       /onclick=\{onePress\(\(\) => connectX\(k\)\)\}/,
     );
+    // The mark of a story's row, whose press the row hears.
+    expect(written["../screens/Today.svelte"]).toMatch(
+      /onePress\(\(\) => pressMark\(row\)\)\(e\)/,
+    );
     // Cancel takes the place of Download, so the second click of a
     // double click on Download lands on it.
     expect(written["../components/ModelCard.svelte"]).toMatch(
@@ -55,6 +60,6 @@ describe("one press", () => {
     );
     // No button keeps a check of its own beside it.
     for (const [file, text] of Object.entries(written))
-      expect(text, file).not.toMatch(/detail < 2/);
+      expect(text, file).not.toMatch(/detail (< 2|> 1)/);
   });
 });

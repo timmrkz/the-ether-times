@@ -57,9 +57,10 @@
   //              ran on the story, and what it found is in use
   //
   // Pressed, the mark of a row starts the story's research or stops the
-  // work on it, does, as Tim asked on 23 December 2026, see markAct in
-  // lib/today.ts. An empty round is what a list of things to do marks
-  // done with, so under the hand it shows what it does: the flask of the
+  // work on it, as Tim asked on 23 December 2026, so presses gives it more
+  // room under the hand. An empty round is what a list of things to do marks
+  // done with, so under the hand it shows what it does, does, which Today
+  // gives only the mark the hand is on, see markAct in lib/today.ts: the flask of the
   // pane's Research, or in its ring the square an app coming from the App
   // Store is stopped with. A press on it is the row's, see Today: it is
   // no button of its own, as the icon at the row's end is none.
@@ -75,14 +76,9 @@
     place = 0,
     fraction = -1,
     before = false,
-    does,
-  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean; does?: () => MarkAct } = $props();
-
-  // Whether the hand has been on the mark. What a press does is asked and
-  // drawn only once it has, so a list of hundreds opens at once, and it
-  // shows while the hand is on it, which the stylesheet says.
-  let met = $state(false);
-  const act = $derived(met && does ? does() : "");
+    presses = false,
+    does = "",
+  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean; presses?: boolean; does?: MarkAct } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -194,11 +190,10 @@
   class:bare
   class:waits
   class:filled={fill >= 0}
-  class:takes={!!does}
-  class:starts={act === "start"}
-  class:stops={act === "stop"}
-  data-log={act === "start" ? "Research" : act === "stop" ? "Stop" : undefined}
-  onpointerover={() => (met = true)}
+  class:presses
+  class:starts={does === "start"}
+  class:stops={does === "stop"}
+  data-log={presses ? "Mark" : undefined}
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
@@ -225,19 +220,14 @@
         {/if}
       </g>
     {/if}
-    <!-- One look at all three, so a mark at rest that no hand was on
-         costs a long list no more than it did. -->
-    {#if waits || dot || act}
-      {#if waits}
-        <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
-      {:else if dot}
-        <circle cx="9" cy="9" r="1.9" class="dot" />
-      {/if}
-      {#if act === "start"}
-        <g class="does" transform="translate(3 3)"><Icon name="research" size={12} /></g>
-      {:else if act === "stop"}
-        <rect x="6" y="6" width="6" height="6" rx="1" class="does" />
-      {/if}
+    {#if does === "start"}
+      <g class="flask" transform="translate(3 3)"><Icon name="research" size={12} /></g>
+    {:else if does === "stop"}
+      <rect x="6" y="6" width="6" height="6" rx="1" class="square" />
+    {:else if waits}
+      <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
+    {:else if dot}
+      <circle cx="9" cy="9" r="1.9" class="dot" />
     {/if}
     <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
     <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
@@ -387,7 +377,7 @@
   /* A mark that takes a press is a round of 30 px, which takes no more of
      the row than its 24 px, and has the faint round under the hand that
      the icon at the row's end has, see Kind.svelte. */
-  .mark.takes {
+  .mark.presses {
     box-sizing: border-box;
     width: 30px;
     height: 30px;
@@ -395,29 +385,22 @@
     border-radius: 50%;
   }
 
-  .mark.starts:hover,
-  .mark.stops:hover {
+  .mark.starts,
+  .mark.stops {
     background: var(--lift);
   }
 
-  .does {
-    display: none;
-    color: var(--ink-1);
-    fill: var(--mark);
-  }
-
-  .mark:hover .does {
-    display: inline;
-  }
-
   /* The flask is cut out of the disc in its full colour, as the tick is. */
-  .starts:hover .wash {
+  .starts .wash {
     fill: var(--mark);
   }
 
-  .starts:hover .dot,
-  .stops:hover .place {
-    opacity: 0;
+  .flask {
+    color: var(--ink-1);
+  }
+
+  .square {
+    fill: var(--mark);
   }
 
   /* The drafts are in: the ring fills once from the top, then the whole

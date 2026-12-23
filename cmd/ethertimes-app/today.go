@@ -295,10 +295,11 @@ func (s *EtherTimes) worked(err error) (review.Today, error) {
 }
 
 // Accept marks a story done and puts it under the stories done in its
-// list, see review.Accept. While the story is researched, waits its turn
-// of it or is drafted, it is not done, as Tim asked on 23 December 2026:
+// list, see review.Accept. While Research or Draft works on the story, or
+// waits its turn, it is not marked done, as Tim asked on 23 December 2026:
 // Done shows that it waits, and a press that came before the window heard
-// of the work changes nothing.
+// of that work changes nothing. The drafting after a Collect is held back
+// by the window alone.
 func (s *EtherTimes) Accept(id string) (review.Today, error) {
 	brief := s.shown()
 	if s.redrafts.has(brief, id) {
