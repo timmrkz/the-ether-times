@@ -351,9 +351,9 @@ func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Sou
 		return out
 	}
 	seen := map[string]bool{}
-	ids := s.Items
+	ids := s.Told()
 	if main := Main(s, items); main != "" {
-		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Items), func(id string) bool { return id == main })...)
+		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Told()), func(id string) bool { return id == main })...)
 	}
 	for _, id := range ids {
 		it, ok := items[id]
@@ -379,7 +379,7 @@ func Main(s *store.Story, items map[string]store.Item) string {
 		return s.Main
 	}
 	best := ""
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		it, ok := items[id]
 		if !ok || !web(it.URL) {
 			continue

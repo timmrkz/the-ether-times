@@ -84,6 +84,12 @@ type Result struct {
 	FactChecks     int `json:"fact_checks"`
 	FactCheckFails int `json:"fact_check_fails"`
 	Unbacked       int `json:"unbacked"`
+	// Sentences is how many sentences the fact check was asked of,
+	// Differs how many a card now marks since the sources say otherwise,
+	// and FactCheckMS how many milliseconds its answers took.
+	Sentences   int   `json:"sentences"`
+	Differs     int   `json:"differs"`
+	FactCheckMS int64 `json:"fact_check_ms"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the
@@ -110,6 +116,16 @@ type Result struct {
 	// Numbered is how many data stories were scored by their numbers
 	// rather than judged, see byNumbers.
 	Numbered int `json:"numbered"`
+	// Led is how many stories of many items the judge was asked the lead
+	// of, see LeadAsk, LedMS how many milliseconds that took and JudgedMS
+	// what the other stories took, Mixed how many told other news too,
+	// and Parted the stories made of a further event, each with the story
+	// it came from, for the log.
+	Led      int      `json:"led"`
+	LedMS    int64    `json:"led_ms"`
+	JudgedMS int64    `json:"judged_ms"`
+	Mixed    int      `json:"mixed"`
+	Parted   []Joined `json:"parted,omitempty"`
 	// Elsewhere is how many stories this run's judge found are not about
 	// Ethereum, Unlisted how many of them Today does not show, Aside how
 	// many items grouping set aside as not about crypto, see aside.go,
@@ -295,7 +311,8 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	set := e.settings()
 
 	tell(Progress{Stage: StageGroup})
-	if err := e.group(ctx, id, &r); err != nil {
+	seen, err := e.group(ctx, id, &r)
+	if err != nil {
 		return e.ended(ctx, r, err)
 	}
 	if e.Grouped != nil {
@@ -310,7 +327,7 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		r.NoModel = true
 		return r, nil
 	}
-	if err := e.judge(ctx, id, set, &r, tell); err != nil {
+	if err := e.judge(ctx, id, set, seen, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	if err := e.draft(ctx, id, set, &r, tell); err != nil {
@@ -344,31 +361,31 @@ func (e *Editor) ended(ctx context.Context, r Result, err error) (Result, error)
 // out before the brief is held, so a key pressed on Today meanwhile
 // waits on none of it, and again under the hold only when the brief
 // changed in between.
-func (e *Editor) group(ctx context.Context, id string, r *Result) error {
+func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return groupWork{}, err
 	}
 	seen, err := e.Store.Brief(id)
 	if err != nil {
-		return err
+		return groupWork{}, err
 	}
 	if !hasLoose(&seen) {
-		return nil
+		return groupWork{}, nil
 	}
 	named, err := e.Store.Decisions().Named(id)
 	if err != nil {
-		return err
+		return groupWork{}, err
 	}
 	before, err := earlierNews(e.Store, &seen)
 	if err != nil {
-		return err
+		return groupWork{}, err
 	}
 	var m meanings
 	if e.Embed != nil {
 		got, err := meaningsOf(ctx, e.Store, &seen, before, e.Embed, e.Embedder)
 		switch {
 		case ctx.Err() != nil:
-			return ctx.Err()
+			return groupWork{}, ctx.Err()
 		case err != nil:
 			r.NoMeaning = err.Error()
 		default:
@@ -380,7 +397,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	aside := setAside(&seen, m)
 	g := plannedApart(&seen, named, m.event, aside)
 	back := retold(&seen, before, m.event)
-	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	err = e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
@@ -400,6 +417,16 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		r.Again = markAgain(b, before, back, named, len(m.event) > 0)
 		return nil
 	})
+	return groupWork{points: m.event, before: before, back: back}, err
+}
+
+// groupWork is what grouping worked out that the judge needs once it finds
+// a story's lead: the points of the items, and the news of the briefs
+// before. All empty when there was nothing to group.
+type groupWork struct {
+	points map[string][]float32
+	before []earlier
+	back   lookBack
 }
 
 // plannedApart is Plan over b without the items set aside, now or before:
@@ -466,14 +493,18 @@ func shape(b *store.Brief) string {
 		w.WriteByte(',')
 	}
 	for _, s := range b.Stories {
-		fmt.Fprintf(&w, "|%s:%s:%s:%t", s.ID, strings.Join(s.Items, ","), strings.Join(s.Apart, ","), b.Touched(s.ID))
+		fmt.Fprintf(&w, "|%s:%s:%s:%t", s.ID, strings.Join(s.Items, ","), strings.Join(slices.Concat(s.Apart, s.Parted), ","), b.Touched(s.ID))
 	}
 	return w.String()
 }
 
 // judge judges every story whose judgement is not of what it is now.
-func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
+func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupWork, r *Result, told func(Progress)) error {
 	b, err := e.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	named, err := e.Store.Decisions().Named(id)
 	if err != nil {
 		return err
 	}
@@ -482,11 +513,15 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		items[it.ID] = it
 	}
 	var todo []store.Story
+	lead := map[string]bool{}
 	for _, s := range b.Stories {
 		// A story of Tim's own has no items to judge: he chose it. A
 		// story set aside, or of changes to code alone, is not judged
 		// until he takes it up.
 		if !s.Own() && !((s.Aside || Code(s, items)) && !takenUp(s)) && s.Judged != Judged(s, set.brief) {
+			if lead[s.ID] = leads(&b, s, items, named); lead[s.ID] {
+				s.Beside = nil
+			}
 			todo = append(todo, s)
 		}
 	}
@@ -509,58 +544,119 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		}
 	})
 	today := e.Store.Now()
-	tell(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
-	for i, s := range todo {
+	told(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
+	// A story the judge gives an event of another is judged after the
+	// rest, so todo grows.
+	for i := 0; i < len(todo); i++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		ask := JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names)
-		j, err := askFor(ctx, e.Model, ask, ParseJudgement, tries)
+		s := todo[i]
+		var (
+			j     Judgement
+			l     Lead
+			read  []string
+			err   error
+			began = e.Store.Now()
+		)
+		if lead[s.ID] {
+			read = leadIDs(s, items)
+			picked := slices.Index(read, pickedIn(s, items))
+			ask := LeadAsk(s, set.brief, decisions, b.Shares, today, items, names, picked)
+			l, err = askFor(ctx, e.Model, fit(ask), func(text string) (Lead, error) { return ParseLead(text, len(read)) }, tries)
+			j = l.Judgement
+			r.Led++
+			r.LedMS += e.Store.Now().Sub(began).Milliseconds()
+		} else {
+			j, err = askFor(ctx, e.Model, JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names), ParseJudgement, tries)
+			r.JudgedMS += e.Store.Now().Sub(began).Milliseconds()
+		}
 		switch {
 		case errors.Is(err, ErrNoFit):
 			r.Unfit++
 		case err != nil:
 			return err
 		default:
-			out := Elsewhere(j.Chain, j.Subject, s, items)
-			unlisted := out && Unlisted(j.Chain, s, items, wires)
-			var share *store.Share
-			// A hack is news of what was hacked, whatever part it is of.
-			if !out && !Hack(s, items) {
-				share = shareIn(j.Subject, b.Shares)
-			}
-			fp := Judged(s, set.brief)
-			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
-				for k := range b.Stories {
-					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
-						st.Section, st.Score, st.Share = j.Section, j.Score, share
-						// A story Today showed after it was judged, or one
-						// Tim acted on, is never gone from it when it is
-						// judged again.
-						seen := (st.Judged != "" && !st.Unlisted) || b.Touched(st.ID)
-						st.Elsewhere, st.Unlisted = out, unlisted && !seen
-						if st.Unlisted {
-							r.Unlisted++
-						}
-						st.Judged = fp
-						// Judged, it is a story like any other: grouped,
-						// in Rejected by its score, weak only by it.
-						st.Aside = false
-					}
-				}
-				return nil
-			})
+			parted, err := e.judged(id, s, set, j, l, read, items, wires, seen, named, r)
 			if err != nil {
 				return err
 			}
-			if out {
-				r.Elsewhere++
-			}
+			todo = append(todo, parted...)
 			r.Judged++
 		}
-		tell(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo), Stories: ids(todo[i+1:])})
+		told(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo), Stories: ids(todo[i+1:])})
 	}
 	return nil
+}
+
+// judged writes what the judge said of s, j, on the story, and for a
+// story of many items its lead l, whose places are among read, see tell.
+// It gives the stories made of its further events, for the judge to read,
+// see part. s is the story as the judge read it: one that changed since is
+// left to the next run.
+func (e *Editor) judged(id string, s store.Story, set settings, j Judgement, l Lead, read []string, items map[string]store.Item, wires map[int64]bool, seen groupWork, named map[string]bool, r *Result) ([]store.Story, error) {
+	if read != nil {
+		tell(&s, l, read, items)
+	}
+	out := Elsewhere(j.Chain, j.Subject, s, items)
+	unlisted := out && Unlisted(j.Chain, s, items, wires)
+	var share *store.Share
+	fp := Judged(s, set.brief)
+	var parted []store.Story
+	err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
+		k := slices.IndexFunc(b.Stories, func(st store.Story) bool { return st.ID == s.ID })
+		if k < 0 || Judged(b.Stories[k], set.brief) != fp {
+			return nil
+		}
+		// A hack is news of what was hacked, whatever part it is of.
+		if !out && !Hack(s, items) {
+			share = shareIn(j.Subject, b.Shares)
+		}
+		st := &b.Stories[k]
+		st.Section, st.Score, st.Share = j.Section, j.Score, share
+		st.Reach, st.NoEvent = j.Reach, j.Reach > 0 && !j.Event
+		// A story Today showed after it was judged, or one Tim acted on,
+		// is never gone from it when it is judged again.
+		was := (st.Judged != "" && !st.Unlisted) || b.Touched(st.ID)
+		st.Elsewhere, st.Unlisted = out, unlisted && !was
+		if st.Unlisted {
+			r.Unlisted++
+		}
+		// Judged, it is a story like any other: grouped, in Rejected by
+		// its score, weak only by it.
+		st.Aside = false
+		if read != nil {
+			st.Beside, st.Headline = s.Beside, s.Headline
+			for _, o := range l.Others {
+				if o.Score < proposedScore {
+					continue
+				}
+				ids := make([]string, len(o.Items))
+				for i, at := range o.Items {
+					ids[i] = read[at]
+				}
+				if fresh := part(b, s.ID, ids, seen.points); fresh != "" {
+					parted = append(parted, b.Stories[len(b.Stories)-1])
+					r.Parted = append(r.Parted, Joined{Story: fresh, Into: s.ID})
+				}
+			}
+			st = &b.Stories[k]
+			if len(st.Beside) > 0 {
+				r.Mixed++
+			}
+			// The news of a recent brief is told again by what a story
+			// tells, which is known only now.
+			if seen.before != nil {
+				r.Again = markAgain(b, seen.before, seen.back, named, len(seen.points) > 0)
+			}
+		}
+		st.Judged = Judged(*st, set.brief)
+		return nil
+	})
+	if out {
+		r.Elsewhere++
+	}
+	return parted, err
 }
 
 // sourceNames is every source's name, as the model reads where an item

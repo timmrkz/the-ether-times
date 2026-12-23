@@ -291,7 +291,7 @@ func coreSaid(core []string) string {
 // says, which a data story's core is held to, see coreRule.
 func findingsOf(s store.Story, items map[string]store.Item) []string {
 	var out []string
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		if it, ok := items[id]; ok && it.Kind == "finding" {
 			out = append(out, it.Title+". "+it.Text)
 		}

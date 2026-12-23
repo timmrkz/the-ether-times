@@ -1,0 +1,129 @@
+# A story tells its biggest event, checked by sentence
+
+23 December 2026, for the user, who asked what the app has to do to
+represent the day in Ethereum most reliably. It changes how a story is
+judged and ordered, of [stories and review](2026-12-10-stories-and-review.md),
+and replaces the fact check of whole drafts.
+
+## The problem
+
+The user, 23 December 2026: "why is the app not just talking about the
+most important event in the mixed story so that the other stuff in the mix
+that's not so important is either just used as context or not told in the
+story?" And: "getting the scoring right and making sure that the big
+events are at the top of each list, whether it's rejected, queued, or
+brief, is all we have to do". And on facts: "also my own words should be
+verified because I can get the facts wrong", but not a personal note at
+the end, "because it's style".
+
+What was measured, on the user's report of 22 December 19:32, nine days of
+briefs:
+
+- Of 24 big events of 14 to 22 December, picked by hand from the web, 14
+  were in a brief, 6 were in the app and not told, 3 were not taken yet and
+  1 had no item. So sources are not the first need.
+- Most of the 6 sat inside a story named after another item. A story was
+  named after its oldest item, and the judge and the drafting read the 8
+  oldest. The cut of a fork's scope was items 108 and 110 of 120.
+- The judge's score says how good a story is, from 1 to 5, and most of a
+  day's best have the same 4. Of pairs of stories of one day, one the user
+  kept and one they did not, the order by it had 52 % right.
+- Of 32 stories of four briefs that went out, 6 had a wrong fact. One had
+  the news the wrong way round, since research's own summary did, and the
+  fact check read that summary as a source. One was typed by the user.
+
+## Five simulations
+
+### 1. Split every story into its events
+
+Each event is a story, so every one is named and judged. Asked for all
+events, the model split two stories of one event into many. The user ruled
+it out, since the pieces come back as duplicates. It touches grouping,
+which has to hold the pieces apart at every Collect after.
+
+### 2. One lead, chosen by the judge
+
+The judge reads all titles of a story, names the items of the one event
+readers need most, and judges that event. The rest stays with the story as
+its sources and is not told. One field on the story, the items beside the
+lead, and every reader of what a story tells asks the story. A second event
+gets a story only if it is about Ethereum, scores 4 or more and no other
+story tells it.
+
+### 3. Order without the model
+
+Rank by number of items, sources, money or freshness. Nothing is asked.
+None of them told kept stories from others better than chance on the day,
+and the user ruled the number of sources out.
+
+### 4. Ask the model to compare stories
+
+Pairs or a ranking of all tied stories. It asks what the user wants
+directly. Tried twice before with the app's model and it did no better than
+its order today, for minutes a Collect.
+
+### 5. Ask for facts about a story, and compute the order
+
+The model says of a story it scores 4 or 5 whether something happened and
+how many people it touches, two facts it can read off the page. Go orders
+by them. On 102 stories of four days it had 68 % of pairs right against
+52 %. Asked inside the judge's own answer it costs the tokens of two short
+fields.
+
+For facts there were the same five questions. The one that converged is
+like 5: the model says what the source's words say, one sentence at a time,
+and whether they agree, and Go decides what follows.
+
+## What converges
+
+2 and 5 ask the model for something it can read off the page and leave what
+follows to Go. 1 and 2 agree that a story has one event. 3 and 5 agree that
+the order is computed in one place, for every list. 1 and 4 cost the most
+and were measured to do worse.
+
+## The decision
+
+```
+judge       a story of 4 items or more: LeadAsk     its event, items, score,
+                                                    reach, what else it holds
+            every other: JudgeAsk                   score, event, reach
+  store     Story.Beside, Reach, NoEvent, Parted    Told() is what it tells
+    order   stories.Better                          every list, one order
+    tell    research, drafting, the pane, sources   Told()
+drafts      BackedAsk, by sentence                  what the source says,
+                                                    agrees differs missing voice
+  again     differs and missing: written again once
+  marked    still differs: Draft.Unstated, red
+his words   CheckWords, once the field is left      differs: red, nothing else
+```
+
+- The lead ask takes the place of the judge's for the story, with the same
+  first turn, so the model reads the rules once for both.
+- A story the user touched, or one with a post they bookmarked, keeps its
+  event. The bookmarked post leads.
+- A story made of a second event remembers which it came from, so grouping
+  never joins them again.
+- Better orders: a hack whose chain something names, then what happened,
+  then what only talks, then the rest. In each, by reach, then score, then
+  items told.
+- The fact check reads only the pages' own words. The core, the background
+  and the sides of research are the model's, and are left out of it.
+- Only a sentence the sources say otherwise is marked. One no source speaks
+  of is written again in the model's drafts and left alone in the user's,
+  who may know more, and a line of voice is never marked.
+- The user's words are checked in the background. Nothing waits on it and
+  nothing in the decision log says it ran.
+
+## What follows
+
+- Collect gets longer by the lead asks, which read more than the judge did,
+  and by two short fields for the best stories. The log says how long each
+  took, `led_ms` and `judged_ms`. The user accepted about 30 to 50 s.
+- The fact check says something of every sentence where it thought first
+  before, so it writes a little more for a round of drafts.
+- An item that joins a story later is told until the judge reads the story
+  again, which it does at the same Collect.
+- It would be wrong if the user keeps moving stories up past others in
+  Rejected as often as before, if a second event comes back as a duplicate,
+  or if red sentences are mostly right. The decision log and `differs` in
+  the app's log show all three.

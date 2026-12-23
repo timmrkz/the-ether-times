@@ -43,6 +43,32 @@ const (
 	againWords   = 0.20
 )
 
+// tellsAgain says two items whose words and meaning are that near tell the
+// same news.
+func tellsAgain(words float64, meaning float32) bool {
+	return words >= wordTie || meaning >= sameNews || words >= againWords && meaning >= againMeaning
+}
+
+// sameNewsAs says one of items tells the news of one of told, by
+// tellsAgain. points is the point of each item by its ID, empty when
+// nothing measured meaning.
+func sameNewsAs(items, told []store.Item, points map[string][]float32) bool {
+	n := len(items)
+	vecs := weighed(slices.Concat(items, told))
+	for i, it := range items {
+		for j, t := range told {
+			// Two events are two things that happened, see ties.
+			if it.Kind == "event" && t.Kind == "event" {
+				continue
+			}
+			if tellsAgain(cosine(vecs[i], vecs[n+j]), Dot(points[it.ID], points[t.ID])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // earlier is a story an earlier brief ran, or that Tim rejected in it, and
 // its items of news.
 type earlier struct {
@@ -78,7 +104,7 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 		}
 		for _, s := range p.Stories {
 			t := earlier{by: store.Again{Brief: p.ID, Story: s.ID}}
-			for _, id := range s.Items {
+			for _, id := range s.Told() {
 				if it, ok := items[id]; ok {
 					t.items = append(t.items, it)
 				}
@@ -186,8 +212,7 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
 				continue
 			}
-			words, meaning := cosine(vecs[i], vecs[j]), Dot(at[i], at[j])
-			if words >= wordTie || meaning >= sameNews || words >= againWords && meaning >= againMeaning {
+			if tellsAgain(cosine(vecs[i], vecs[j]), Dot(at[i], at[j])) {
 				out[items[i].ID] = append(out[items[i].ID], of[j])
 			}
 		}
@@ -214,7 +239,7 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 		if s.Aside || touched && s.Again == nil {
 			continue
 		}
-		if slices.ContainsFunc(s.Items, func(id string) bool { return back.next[id] }) {
+		if slices.ContainsFunc(s.Told(), func(id string) bool { return back.next[id] }) {
 			s.Again = nil
 			continue
 		}
@@ -223,13 +248,13 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 			s.Again = was
 		}
 		count := make([]int, len(before))
-		for _, id := range s.Items {
+		for _, id := range s.Told() {
 			for _, k := range back.by[id] {
 				count[k]++
 			}
 		}
 		for k, n := range count {
-			if 2*n > len(s.Items) {
+			if 2*n > len(s.Told()) {
 				a := before[k].by
 				s.Again = &a
 				out = append(out, Retold{Story: s.ID, Again: a})

@@ -51,10 +51,10 @@ const (
 // many that recalls an old hack makes a whale's liquidation none.
 // DefiLlama's list of hacks says so itself, in the title of its items.
 func Hack(s store.Story, items map[string]store.Item) bool {
-	if len(s.Items) == 0 {
+	if len(s.Told()) == 0 {
 		return false
 	}
-	it, ok := items[s.Items[0]]
+	it, ok := items[s.Told()[0]]
 	if !ok || it.Code || it.Kind == "finding" {
 		return false
 	}
@@ -78,10 +78,10 @@ func headlineHack(s store.Story, items map[string]store.Item) bool {
 // speaksOfHack is the first half of headlineHack, a look at the headline
 // alone, so the words of a story that is no hack are never read for it.
 func speaksOfHack(s store.Story, items map[string]store.Item) bool {
-	if len(s.Items) == 0 {
+	if len(s.Told()) == 0 {
 		return false
 	}
-	it, ok := items[s.Items[0]]
+	it, ok := items[s.Told()[0]]
 	return ok && (listed(it) || loss.MatchString(Headline(it)))
 }
 
@@ -128,12 +128,12 @@ func ChainsNamed(text string) []string {
 // item on Binance's loss of October recalled BNB Chain's of 2022. nil
 // when none says it.
 func HackedOn(s store.Story, items map[string]store.Item) []string {
-	if len(s.Items) == 0 {
+	if len(s.Told()) == 0 {
 		return nil
 	}
-	first := items[s.Items[0]]
+	first := items[s.Told()[0]]
 	head := textOf(first)
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		what, on, ok := listedOn(items[id])
 		// Another hack than the story's may have been joined to it.
 		if ok && strings.Contains(head, what) {
@@ -230,5 +230,5 @@ func namesChain(s store.Story, items map[string]store.Item) bool {
 	if len(hackOn(s, items)) > 0 || len(ChainsNamed(ResearchFile(s.Found()))) > 0 {
 		return true
 	}
-	return slices.ContainsFunc(s.Items, func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
+	return slices.ContainsFunc(s.Told(), func(id string) bool { return len(ChainsNamed(textOf(items[id]))) > 0 })
 }

@@ -49,7 +49,7 @@ func TestADataStoryIsScoredByItsNumbersNotByTheModel(t *testing.T) {
 	e := &Editor{Store: st, Model: m.ask}
 	// One left out as another chain's while a post headed it is a
 	// dashboard's number now, and those are Ethereum's.
-	if err := e.group(context.Background(), id, &Result{}); err != nil {
+	if _, err := e.group(context.Background(), id, &Result{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {

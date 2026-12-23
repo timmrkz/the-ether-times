@@ -658,7 +658,7 @@ func TestAStoryOnceShownIsNeverGoneFromToday(t *testing.T) {
 		onWire(item("noted", "https://b.example/2", "Exchange closes on Solana", "")),
 		onWire(item("new", "https://b.example/3", "Wallet comes to Solana", "")))
 	e := &Editor{Store: st, Model: (&model{judge: func(string) string { return elsewhere() }}).ask}
-	if err := e.group(context.Background(), id, &Result{}); err != nil {
+	if _, err := e.group(context.Background(), id, &Result{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {

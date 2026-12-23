@@ -48,7 +48,7 @@ func keeper(b *store.Brief, group []string, named map[string]bool) int {
 func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 	k := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == keep })
 	g := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == gone })
-	if k < 0 || g < 0 || k == g || named[gone] || b.Touched(gone) || slices.Contains(b.Stories[k].Apart, gone) || slices.Contains(b.Stories[g].Apart, keep) {
+	if k < 0 || g < 0 || k == g || named[gone] || b.Touched(gone) || apart(b.Stories[k], gone) || apart(b.Stories[g], keep) {
 		return false
 	}
 	for _, id := range b.Stories[g].Items {
@@ -56,6 +56,9 @@ func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 			b.Stories[k].Items = append(b.Stories[k].Items, id)
 		}
 	}
+	// What told other news there tells it here too.
+	b.Stories[k].Beside = append(b.Stories[k].Beside, b.Stories[g].Beside...)
+	b.Stories[k].Parted = append(b.Stories[k].Parted, b.Stories[g].Parted...)
 	followFinding(&b.Stories[k], ItemsOf(b, b.Stories[k]))
 	if !named[keep] && !b.Touched(keep) {
 		b.Stories[k].Drafts = nil
@@ -63,6 +66,12 @@ func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 	b.Stories = slices.Delete(b.Stories, g, g+1)
 	b.Order = slices.DeleteFunc(b.Order, func(id string) bool { return id == gone })
 	return true
+}
+
+// apart says s is kept apart from the story id, by Tim's split or since
+// the app gave each an event of its own.
+func apart(s store.Story, id string) bool {
+	return slices.Contains(s.Apart, id) || slices.Contains(s.Parted, id)
 }
 
 // Joined is a story joined to another that tells the same news, for the

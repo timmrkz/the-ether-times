@@ -26,8 +26,10 @@ func InBrief(s store.Story) bool {
 }
 
 // Better orders two stories out of the brief, the better first: a hack
-// put forward, see forward, then the judge's higher score, then the one
-// with more items. items is every item of the brief by its ID. It is the
+// put forward, see forward, then one in which something happened before
+// one that only talks, then the one that touches more people, see
+// reachScale, then the judge's higher score, then the one told by more
+// items. items is every item of the brief by its ID. It is the
 // order of Rejected on Today, and the best of a Collect's news is the
 // first of it.
 //
@@ -82,8 +84,22 @@ func (h *Hacks) Better(items map[string]store.Item) func(a, b *store.Story) int 
 		if first := cmp.Compare(hack(b), hack(a)); first != 0 {
 			return first
 		}
-		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
+		return cmp.Or(cmp.Compare(eventful(*b), eventful(*a)), cmp.Compare(b.Reach, a.Reach), cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Told()), len(a.Told())))
 	}
+}
+
+// eventful is how a story stands by whether something happened in it: 2
+// for one of the day's stories in which something did, or of which the
+// judge was not asked, like a dashboard's number, 1 for one that only
+// talks, and 0 for a story scored lower, which is asked neither.
+func eventful(s store.Story) int {
+	switch {
+	case s.Score < proposedScore:
+		return 0
+	case s.NoEvent:
+		return 1
+	}
+	return 2
 }
 
 // forward is the function forward, reading the words of s only when they
@@ -144,8 +160,8 @@ func forward(s store.Story, items map[string]store.Item) bool {
 	return Proposed(s) && headlineHack(s, items) && namesChain(s, items)
 }
 
-// itemsOf is every item of b by its ID.
-func itemsOf(b *store.Brief) map[string]store.Item {
+// Items is every item of b by its ID.
+func Items(b *store.Brief) map[string]store.Item {
 	items := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
 		items[it.ID] = it
@@ -218,7 +234,7 @@ func Order(b *store.Brief) {
 		}
 	}
 	if len(fresh) > 1 {
-		slices.SortStableFunc(fresh, Better(itemsOf(b)))
+		slices.SortStableFunc(fresh, Better(Items(b)))
 	}
 	b.Order = slices.Insert(kept, Under(b, kept, Done), idsOf(fresh)...)
 }
@@ -245,7 +261,11 @@ func Under(b *store.Brief, list []string, over func(store.Story) bool) int {
 // what their votes picked or left open: taking in a story it does not
 // propose is a pull in, and Find sources asks where a proposed story
 // Tim has not acted on started.
-func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
+func Proposed(s store.Story) bool { return s.Score >= proposedScore && !s.Elsewhere }
+
+// proposedScore is the least score of a story the judge proposes, one of
+// the day's stories, as scoreScale has it.
+const proposedScore = 4
 
 // ToTakeIn is the stories of b the app takes into the brief by itself
 // after a Collect, the best first, as Tim chose on 19 December 2026:
@@ -265,7 +285,7 @@ func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }
 // such a hack is put before Tim and not left in Rejected, as he asked on
 // 19 December 2026.
 func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) (in, queue []string) {
-	items := itemsOf(b)
+	items := Items(b)
 	room := least
 	for _, s := range b.Stories {
 		if InBrief(s) {

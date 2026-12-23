@@ -189,8 +189,11 @@ type Draft struct {
 	// Unstated are the numbers of the model's draft that none of the
 	// sources it was written from states, as it writes them, one a
 	// line, which its card marks so Tim takes the rest and leaves them,
-	// as he asked on 20 December 2026. On his own wording, those a polish
-	// of it states and his words before did not. Text, as Unread is.
+	// as he asked on 20 December 2026, and its sentences the sources say
+	// otherwise, whole, see stories.Editor's fact check. On his own
+	// wording, the numbers a polish of it states and his words before did
+	// not, and his own sentences the sources say otherwise, as he asked
+	// on 23 December 2026. Text, as Unread is.
 	Unstated string `json:"unstated,omitempty"`
 	// From is what the card read before the polish this wording is, see
 	// stories.Polish, zero for every other: so its card shows what the
@@ -300,8 +303,8 @@ func (s *Story) On(at int) *Draft {
 	return nil
 }
 
-// MarksOn is the numbers no source states, see Draft's Unstated, that d
-// still says, each once, one a line: its own, which a polish of Tim's
+// MarksOn is the numbers no source states and the sentences the sources
+// say otherwise, see Draft's Unstated, that d still says, each once, one a line: its own, which a polish of Tim's
 // words made up, then those of the drafts of round, which stay marked on
 // words he typed into one, on sentences he dragged in from others and on
 // a polish of them, so a number he has not taken out stays marked
@@ -330,12 +333,24 @@ func (s Story) MarksOn(d Draft, round int) string {
 type Story struct {
 	// ID is a hash of the first item's normalised link, so the same news
 	// keeps one ID across collections and briefs.
-	ID       string   `json:"id"`
-	Items    []string `json:"items"`
+	ID    string   `json:"id"`
+	Items []string `json:"items"`
+	// Beside is the items of Items that tell other news than the event
+	// the story is told by, as the judge found in a story of many items,
+	// see stories.LeadAsk. They stay the story's sources on its pane and
+	// what grouping ties by, and nothing is written from them, see Told.
+	// An item that joins later is told until the judge reads it.
+	Beside   []string `json:"beside,omitempty"`
 	Headline string   `json:"headline,omitempty"`
 	Section  string   `json:"section,omitempty"`
 	// Score is the judge's, from 1 to 5.
 	Score int `json:"score,omitempty"`
+	// Reach is how many people the news of a story scored 4 or 5
+	// touches, from 1 to 5 as the judge says, 0 when it was not asked,
+	// and NoEvent that nothing happened in it, it only talks. Both order
+	// the lists, see stories.Better, and nothing shows them.
+	Reach   int  `json:"reach,omitempty"`
+	NoEvent bool `json:"no_event,omitempty"`
 	// Judged says what the judge read, see stories.Judged, so a story is
 	// judged again when an item joins it or the brief changes. Empty
 	// before its first judgement.
@@ -362,6 +377,11 @@ type Story struct {
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
 	Apart []string `json:"apart,omitempty"`
+	// Parted is the stories the app gave a second event of this one's
+	// items to, or that this one came from, see stories.part: grouping
+	// never puts them together again, as with Apart, but it is no act of
+	// Tim's, so the story does not count as touched.
+	Parted []string `json:"parted,omitempty"`
 	// Merged is the stories Tim merged into this one by hand, see
 	// review.Merge. A story that took another in counts as touched.
 	Merged []string `json:"merged,omitempty"`
@@ -479,6 +499,25 @@ type Wait struct {
 	Words   int     `json:"words"`
 	// Would says both checks agree it could wait.
 	Would bool `json:"would"`
+}
+
+// Told is the items the story is told from: all of Items but those of
+// Beside, which tell other news. The item Tim chose for its headline is
+// always told. All of them when Beside would leave none.
+func (s *Story) Told() []string {
+	if len(s.Beside) == 0 {
+		return s.Items
+	}
+	told := make([]string, 0, len(s.Items))
+	for _, id := range s.Items {
+		if id == s.Main || !slices.Contains(s.Beside, id) {
+			told = append(told, id)
+		}
+	}
+	if len(told) == 0 {
+		return s.Items
+	}
+	return told
 }
 
 // Touched says Tim acted on the story id of b, by what Tim's acts on
@@ -1226,13 +1265,14 @@ func (b *Brief) Out() bool {
 }
 
 // Used is the items b is done with: those of the stories it ran, or may
-// have run, see copied, and those Tim rejected. What a brief that went out did not use is still news,
+// have run, see copied, and those Tim rejected, told of each, see
+// Story.Told. What a brief that went out did not use is still news,
 // see collect's carry.
 func (b *Brief) Used() map[string]bool {
 	used := map[string]bool{}
 	for _, s := range b.Stories {
 		if slices.Contains(b.Order, s.ID) || s.State == StateReject || b.copied(s) {
-			for _, id := range s.Items {
+			for _, id := range s.Told() {
 				used[id] = true
 			}
 		}
@@ -1329,7 +1369,7 @@ func (b *Brief) Aged() map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, s := range b.Stories {
-		for _, id := range s.Items {
+		for _, id := range s.Told() {
 			if old[id] {
 				out[s.ID] = true
 				break
@@ -1423,6 +1463,8 @@ func carryQueued(last, next *Brief) {
 		}
 		st.State = StateQueued
 		st.Items = slices.Clone(st.Items)
+		st.Beside = slices.Clone(st.Beside)
+		st.Parted = slices.Clone(st.Parted)
 		st.Drafts = slices.Clone(st.Drafts)
 		st.Apart = slices.Clone(st.Apart)
 		st.WaitedIn = append(slices.Clone(st.WaitedIn), last.ID)

@@ -122,10 +122,10 @@ func indexed(b *Brief) *briefIndex {
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere || st.Aside {
-			x.Judged = append(x.Judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
+			x.Judged = append(x.Judged, judgedRef{st.ID, slices.Clone(st.Told()), st.Weak()})
 		}
 		if slices.Contains(b.Order, st.ID) {
-			x.Briefed = append(x.Briefed, slices.Clone(st.Items))
+			x.Briefed = append(x.Briefed, slices.Clone(st.Told()))
 		}
 	}
 	return x

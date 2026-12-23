@@ -779,7 +779,7 @@ func (s *EtherTimes) storyOf(brief, id string) (istore.Story, []istore.Item, err
 	st := b.Stories[i]
 	var items []istore.Item
 	for _, it := range b.Items {
-		if slices.Contains(st.Items, it.ID) {
+		if slices.Contains(st.Told(), it.ID) {
 			items = append(items, it)
 		}
 	}

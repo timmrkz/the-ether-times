@@ -30,8 +30,8 @@ type mergeMark struct {
 	// Items is the items the story that went gave the one that kept them.
 	Items []string `json:"items,omitempty"`
 	Took  bool     `json:"took,omitempty"`
-	// State, Done, Began, Landed, Note, Apart, Merged, Score, Judged and
-	// Again are the story that kept them, before.
+	// State, Done, Began, Landed, Note, Apart, Merged, Score, Reach,
+	// NoEvent, Judged and Again are the story that kept them, before.
 	State  string   `json:"state,omitempty"`
 	Done   bool     `json:"done,omitempty"`
 	Began  int64    `json:"began,omitempty"`
@@ -41,6 +41,9 @@ type mergeMark struct {
 	Merged []string `json:"merged,omitempty"`
 	Score  int      `json:"score,omitempty"`
 	Judged string   `json:"judged,omitempty"`
+
+	Reach   int  `json:"reach,omitempty"`
+	NoEvent bool `json:"no_event,omitempty"`
 
 	Again *store.Again `json:"again,omitempty"`
 	// Order and Hand are the brief's order and its lists' hand orders,
@@ -136,7 +139,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		before = mark{Merge: &mergeMark{
 			Gone: gone, Story: &was, Index: i, Items: gave, Took: k.Research == nil && b.Stories[i].Research != nil,
-			State: k.State, Done: k.Done, Began: k.Began, Landed: k.Landed, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Judged: k.Judged, Again: k.Again,
+			State: k.State, Done: k.Done, Began: k.Began, Landed: k.Landed, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Reach: k.Reach, NoEvent: k.NoEvent, Judged: k.Judged, Again: k.Again,
 			Order: slices.Clone(b.Order), Hand: cloneHands(b.Hand),
 		}}
 		return merge(b, keep, gone)
@@ -163,6 +166,9 @@ func merge(b *store.Brief, keep, gone string) error {
 			k.Items = append(k.Items, id)
 		}
 	}
+	// An item that told other news than gone tells other news here too.
+	k.Beside = append(k.Beside, g.Beside...)
+	k.Parted = slices.DeleteFunc(append(k.Parted, g.Parted...), func(id string) bool { return id == keep || id == gone })
 	k.Note = bothNotes(k.Note, g.Note)
 	if k.Research == nil {
 		k.Research = g.Research
@@ -253,7 +259,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 	}
 	k.Items = slices.DeleteFunc(k.Items, func(id string) bool { return slices.Contains(m.Items, id) })
 	k.State, k.Done, k.Began, k.Landed, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Done || m.State == store.StateAccept, m.Began, m.Landed, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
-	k.Again = m.Again
+	k.Again, k.Reach, k.NoEvent = m.Again, m.Reach, m.NoEvent
 	g := *m.Story
 	g.Items = slices.Clone(g.Items)
 	if m.Took {
