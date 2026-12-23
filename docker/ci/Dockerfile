@@ -133,3 +133,4 @@ RUN --mount=type=bind,from=node,source=/usr/local,target=/opt/node \
 	test -n "$PLAYWRIGHT" && \
 	PATH="/opt/node/bin:$PATH" npx --yes "playwright@$PLAYWRIGHT" install --with-deps --only-shell chromium && \
 	rm -rf /root/.npm /var/lib/apt/lists/*
+# Trial of the queue, taken out again before the merge.
