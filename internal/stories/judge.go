@@ -394,8 +394,10 @@ const exampleMost = 160
 // "This is not Ethereum". On one he took it says how to draft it, which
 // tells the judge nothing. Half of the places for the newest he rejected
 // without a reason was tried on 62 of his stories on 23 December 2026:
-// 9 of the 15 he took scored 4 or more, instead of 11. A data story is left out, since Go scores
-// those, see byNumbers, and the judge reads none.
+// 9 of the 15 he took scored 4 or more, instead of 11.
+//
+// A data story is left out, since Go scores those, see byNumbers, and the
+// judge reads none.
 func Decisions(briefs []store.Brief) string {
 	// skip is the stories that are no example: a data story, and one of
 	// Tim's own, which is no verdict on what the app found and whose note
