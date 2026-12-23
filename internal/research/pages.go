@@ -174,7 +174,7 @@ func KindOf(link string) string {
 		return KindSpec
 	case has("ethresear.ch", "ethereum-magicians.org") || strings.HasPrefix(h, "forum.") || strings.HasPrefix(h, "gov.") || strings.HasPrefix(h, "governance.") || strings.HasPrefix(h, "research."):
 		return KindForum
-	case has("defillama.com", "growthepie.com", "l2beat.com", "dune.com", "etherscan.io", "ultrasound.money", "rwa.xyz", "ethbeat.org"):
+	case has("defillama.com", "growthepie.com", "l2beat.com", "dune.com", "etherscan.io", "ultrasound.money", "rwa.xyz", "ethbeat.org", "coingecko.com"):
 		return KindDashboard
 	case has("x.com", "twitter.com", "warpcast.com", "farcaster.xyz", "explorer.neynar.com", "bsky.app"):
 		return KindPost

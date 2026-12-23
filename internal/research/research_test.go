@@ -836,6 +836,20 @@ func TestAFindingIsReadBeforeItsDashboardsPage(t *testing.T) {
 	}
 }
 
+// Two exchanges' findings of one asset link one page, and research reads
+// what both say.
+func TestTwoFindingsOfOnePageAreBothRead(t *testing.T) {
+	t.Parallel()
+	const page = "https://www.coingecko.com/en/coins/rarible"
+	st := newState(&store.Research{}, store.Story{}, []store.Item{
+		{ID: "a", Kind: "finding", URL: page, Title: "RARI up 80 % in a day", Text: "RARI rose 80 % on Coinbase."},
+		{ID: "b", Kind: "finding", URL: page, Title: "RARI up 78 % in a day", Text: "RARI rose 78 % on Kraken."},
+	}, nil, nil)
+	if got := st.items[clean(page)].Text; got != "RARI rose 80 % on Coinbase.\n\nRARI rose 78 % on Kraken." {
+		t.Errorf("the page of both is read as %q", got)
+	}
+}
+
 // A run that fails keeps what its whole turns found, so Research again
 // goes on from there rather than reading the same pages again.
 func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {

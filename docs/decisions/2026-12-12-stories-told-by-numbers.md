@@ -1004,3 +1004,24 @@ fell and grew.
   August 2026, a record over October 2022's high on 10 February 2025,
   three turns to shrinking and three back to growing from October 2022
   to April 2024, and three years' highs and lows.
+
+## Later: small starts, one chain's charts, and a project's page
+
+Three things the user met on 22 and 23 December 2026.
+
+- **A move starts from no less than the chart's floor.** Phala's 8
+  operations a week growing to 1,049 was queued as a rise of 13012 %.
+  The floor held only the number a move ends on. `rules.start` now holds
+  the number it starts from too. The history a move is held against
+  keeps every move, so no other finding becomes rarer or more common.
+- **What one chain's charts say of one thing is one story.** Ink's
+  transactions, operations and active addresses rose in one week and
+  came as three stories, which the user merged by hand. `chainKey` in
+  `internal/stories/group.go` ties a chain's charts of its use, those of
+  its token's worth and those of the value it secures, on growthepie
+  and ETHBEAT alike, when they move the same way over the week. A rise
+  and a fall stay two stories.
+- **ETHBEAT's page of a project is named by its slug.** World Chain's ID
+  is `worldchain` and its page `/projects/world`, so its link led to a
+  page that is not there. The map keeps the page by the slug on
+  `store.Place.Page`. Seven of 88 projects had a wrong link.

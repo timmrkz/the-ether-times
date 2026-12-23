@@ -37,7 +37,8 @@ var venues = site{
 	Name:    "Coinbase, Kraken and Binance compared",
 	Section: "defi",
 	// 1: the assets two of the exchanges list, not those all list.
-	version: 1,
+	// 2: each asset's page on CoinGecko.
+	version: 2,
 	kinds: map[string]kind{
 		// A gap is read from the hourly closes of each exchange it is
 		// compared on, through that exchange's own site, see closes. Its
@@ -120,7 +121,7 @@ func (st site) remapGaps(fetch func(address string) ([]byte, error), m *store.Ma
 				continue
 			}
 			c := common[p.Subject]
-			c.Kind, c.Subject, c.Name = "gap", p.Subject, p.Name
+			c.Kind, c.Subject, c.Name, c.Page = "gap", p.Subject, p.Name, p.Page
 			c.Sites = append(c.Sites, v.Address)
 			common[p.Subject] = c
 		}
@@ -470,15 +471,21 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 	text := fmt.Sprintf("From %s to %s UTC, %s's hourly closes on %s stood up to %s %% under %s's: %s against %s at %s UTC. No gap as wide lasted two hours in the %d days before.",
 		g.first.Format("15:00 on 2 January 2006"), g.last.Add(time.Hour).Format("15:00 on 2 January 2006"),
 		p.Name, cheap.Name, pct, dear.Name, say(cheap, low), say(dear, high), g.peak.Format("15:00"), days)
-	links := []string{cheap.kinds["price"].page(p.Subject)}
+	// CoinGecko's page of the asset lists its price on every exchange, so
+	// it shows both. A map made before the reader knew it links each
+	// exchange's own.
+	page, links := p.Page, []string(nil)
+	if page == "" {
+		page, links = dear.kinds["price"].page(p.Subject), []string{cheap.kinds["price"].page(p.Subject)}
+	}
 	if inUSDT(cheap) || inUSDT(dear) {
-		links = append(links, coinbasePage(usdtProduct))
+		links = append(links, geckoPage("tether"))
 	}
 	return store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: p.Name,
 		At:     g.last.Add(time.Hour),
-		URL:    dear.kinds["price"].page(p.Subject),
+		URL:    page,
 		Links:  links,
 		Title:  title,
 		Text:   text,

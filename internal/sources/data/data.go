@@ -894,7 +894,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 // series is the chart of the place p.
 func (st site) series(p store.Place) series {
 	k := st.kinds[p.Kind]
-	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, Least: k.least, parse: k.parse}
+	return series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: cmp.Or(p.Page, k.page(p.Subject)), Unit: k.unit, Flow: k.flow, Least: k.least, parse: k.parse}
 }
 
 // chart gives what stands out in points, the values of the chart of the

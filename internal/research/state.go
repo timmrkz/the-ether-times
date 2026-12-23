@@ -143,7 +143,13 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if link == "" {
 			continue
 		}
-		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		// Two findings of one page, a price two exchanges show, are both
+		// read.
+		if had, ok := st.items[link]; ok && it.Kind == "finding" {
+			p.Title, p.Text = had.Title, had.Text+"\n\n"+p.Text
+		}
+		st.items[link] = p
 		st.own[link], st.near[link] = true, true
 		st.findings[link] = it.Kind == "finding"
 		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})

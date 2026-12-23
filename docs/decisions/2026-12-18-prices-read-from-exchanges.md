@@ -1104,3 +1104,28 @@ from its peg beyond what its own history makes usual.
   trace believes it. A price that is not a number above zero, or one
   dated after today, fails that token alone, and a block dated after
   today fails the reading.
+
+## Later: each asset's page on CoinGecko
+
+The user found on 22 December 2026 that neither page of a story on RARI
+opened. Kraken's answered 410, gone, and an exchange's page is an odd
+source for a reader: "I'm not sure why we would link some weird exchange
+page in a news article if somewhat more neutral price feeds are
+available". They named CoinGecko.
+
+- A finding of a price, a cross, a peg and a gap links CoinGecko's page
+  of its asset, `geckoPage`. The map keeps it on the place,
+  `store.Place.Page`, from the CoinGecko ID DefiLlama gives with each
+  asset and stablecoin, so nothing new is fetched or guessed.
+- The finding's text still names the exchange its closes are from, and
+  its ID is still made from the exchange's page, so nothing told before
+  is told again.
+- A gap links one page rather than two, since CoinGecko's lists the
+  price on every exchange. In a map from before, a gap and a price link
+  the exchange as they did, until the map is made again at the next
+  Collect.
+- The brief credits such a link to coingecko.com, not to the exchange,
+  `credit` in `internal/brief/`.
+- CoinGecko stands behind Cloudflare, which may ask whoever comes to
+  prove they are a person. It says so in the header `Cf-Mitigated`, and
+  the check of a brief's links takes that as no verdict on the link.

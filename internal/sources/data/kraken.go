@@ -27,7 +27,8 @@ var kraken = site{
 	Section: "defi",
 	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
 	// dollar, see pegs.go.
-	version: 3,
+	// 4: each asset's page on CoinGecko.
+	version: 4,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return krakenCandles(product, time.Time{}, time.Time{})

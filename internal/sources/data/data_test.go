@@ -1080,6 +1080,49 @@ func TestAMoveFromUnderTheFloorIsNoNews(t *testing.T) {
 	}
 }
 
+// A project's page is named by its slug, which is not always its ID:
+// World Chain's link led to a page that is not there, and Tim put the
+// right one in its place on 23 December 2026.
+func TestAProjectLinksThePageOfItsSlug(t *testing.T) {
+	doc, err := testdata.ReadFile("testdata/ethbeat-projects.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ethbeatMap(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]string{}
+	for _, p := range got.places {
+		pages[p.Key()] = ethbeat.series(p).Page
+	}
+	boards, err := ethbeatBoards(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range boards {
+		for _, r := range b.Rows {
+			pages[r.Name] = b.RowPage(r.Slug)
+		}
+	}
+	for place, want := range map[string]string{
+		"project-tvs/worldchain":      "https://ethbeat.org/scaling/projects/world",
+		"project-activity/worldchain": "https://ethbeat.org/scaling/projects/world",
+		"World Chain":                 "https://ethbeat.org/scaling/projects/world",
+		"project-tvs/optimism":        "https://ethbeat.org/scaling/projects/op-mainnet",
+		"project-activity/zksync2":    "https://ethbeat.org/scaling/projects/zksync-era",
+		"project-tvs/base":            "https://ethbeat.org/scaling/projects/base",
+	} {
+		if pages[place] != want {
+			t.Errorf("%s links %q, want %q", place, pages[place], want)
+		}
+	}
+	// A slug that is no name in an address is not asked for.
+	if p := (ethbeatProjectEntry{ID: "x", Slug: "../y"}).page(); p != "x" {
+		t.Errorf("a slug of ../y is named %q", p)
+	}
+}
+
 // A walk where one place cannot be read gives what the others found and
 // says why on that place, and a place read well again says nothing of
 // its failure before. A place the site says is not there leaves the map
@@ -1090,7 +1133,7 @@ func TestOnePlaceThatFailsFailsOnlyItself(t *testing.T) {
 	gone := ethbeatProject("activity")("doma")
 	down := ethbeatProject("tvs")("zora")
 	a.broken = map[string]int{gone: http.StatusNotFound, down: http.StatusBadGateway}
-	m := &store.Map{Mapped: 0, Places: []store.Place{
+	m := &store.Map{Mapped: 0, Version: ethbeat.version, Places: []store.Place{
 		{Kind: "project-activity", Subject: "doma", Name: "Doma"},
 		{Kind: "project-tvs", Subject: "zora", Name: "Zora"},
 		{Kind: "tvs", Name: "Value secured by layer 2s", Visited: true, Failed: "it failed before"},

@@ -414,10 +414,17 @@ func credit(it store.Item, src store.Source) string {
 	if (it.Kind == "post" || it.Kind == "cast") && it.Author != "" {
 		return "@" + strings.TrimPrefix(it.Author, "@")
 	}
-	if src.Name != "" {
+	u, err := url.Parse(it.URL)
+	// A finding is credited to the dashboard it was read on, but for one
+	// that links another site: a price read on Kraken links CoinGecko.
+	elsewhere := false
+	if at, bad := url.Parse(src.Address); it.Kind == "finding" && err == nil && bad == nil && at.Host != "" {
+		elsewhere = sources.Site(u.Host) != sources.Site(at.Host)
+	}
+	if src.Name != "" && !elsewhere {
 		return src.Name
 	}
-	if u, err := url.Parse(it.URL); err == nil {
+	if err == nil {
 		return sources.Site(u.Host)
 	}
 	return "Source"

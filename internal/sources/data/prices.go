@@ -118,7 +118,8 @@ var coinbase = site{
 	Section: "defi",
 	// 1 and 3: ETH against bitcoin, see crosses. 2: coins held at a
 	// dollar, see pegs.go.
-	version: 3,
+	// 4: each asset's page on CoinGecko.
+	version: 4,
 	kinds: exchangeKinds(kind{
 		address: func(product string) string {
 			return coinbaseCandles(product, time.Time{}, time.Time{})
@@ -157,7 +158,15 @@ var product = regexp.MustCompile(`^[A-Z0-9]{1,15}-USD$`)
 // so a build that knows no such kind drops them from the map rather than
 // read them in dollars, and their moves are told by the rules of prices,
 // in bitcoin.
-var crosses = []store.Place{{Kind: "cross", Subject: "ETH-BTC", Name: "ETH/BTC"}}
+var crosses = []store.Place{{Kind: "cross", Subject: "ETH-BTC", Name: "ETH/BTC", Page: geckoPage("ethereum") + "/btc"}}
+
+// geckoPage is CoinGecko's page of the asset it calls id. A price's
+// finding links it, as the user asked on 22 December 2026: neither page
+// of an exchange opened for a story on RARI, Kraken's was gone, and "I'm
+// not sure why we would link some weird exchange page in a news article
+// if somewhat more neutral price feeds are available". The finding's
+// text still names the exchange its closes are from.
+func geckoPage(id string) string { return "https://www.coingecko.com/en/coins/" + url.PathEscape(id) }
 
 // exchangeKinds is the kinds of an exchange whose products are read by
 // k: its assets' prices, the crosses, in bitcoin, and, with pegs, the
@@ -525,7 +534,7 @@ func (st site) remapPrices(fetch func(address string) ([]byte, error), m *store.
 		if !(want > 0) || math.Abs(q.last/want-1) > priceTolerance {
 			continue
 		}
-		p := store.Place{Kind: "price", Subject: q.product, Name: a.symbol}
+		p := store.Place{Kind: "price", Subject: q.product, Name: a.symbol, Page: geckoPage(a.gecko)}
 		if old, ok := known[p.Key()]; ok {
 			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
 		}
@@ -1072,7 +1081,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		told := hoursFrom(m.Series[hoursKey(p)], req.Since, req.Fresh)
 		k := st.kinds[p.Kind]
 		page := k.page(p.Subject)
-		ser := series{Address: page, Name: k.name(p.Name), Page: page, Unit: k.unit}
+		ser := series{Address: page, Name: k.name(p.Name), Page: cmp.Or(p.Page, page), Unit: k.unit}
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
 		// A coin held at a dollar is news for how far it is from it.
 		if p.Kind == "peg" {
