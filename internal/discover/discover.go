@@ -227,9 +227,9 @@ const (
 // MaxTrailPages hold instead.
 func atStart(by string) bool { return by == ByExa || by == ByWires }
 
-// LeftOut is a source found that a run read and did not suggest, and
-// the tests it failed: Quiet, Copy, or the model's tests it did not
-// pass, firsthand, ethereum, news or crypto, or NoAnswer.
+// LeftOut is a source found that a run did not suggest, and the tests it
+// failed: Quiet, Copy, NoPosts, or the model's tests it did not pass,
+// firsthand, ethereum, news or crypto, or NoAnswer.
 type LeftOut struct {
 	Source store.Source
 	Failed []string
@@ -245,6 +245,11 @@ const (
 	// Copy is a source whose posts are mostly pages a source the app
 	// reads gave already, see copied.
 	Copy = "copy"
+	// NoPosts is a site on a wire's trail that no kind reads, so nothing
+	// shows that it publishes news. One page that told news, a notice in
+	// a project's documentation, is no source, as the user said on 23
+	// December 2026.
+	NoPosts = "no posts"
 )
 
 // Result is what a run did.
@@ -474,7 +479,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 		case src != nil:
 			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight, noted: noted})
 		case site.By == ByWires:
-			found.Sources = append(found.Sources, Candidate{Source: store.Source{Kind: store.KindSite, Address: site.Link, Why: site.why() + Unread, By: ByWires}, Weight: site.Weight, noted: noted, unread: true})
+			res.LeftOut = append(res.LeftOut, LeftOut{Source: store.Source{Kind: store.KindSite, Address: site.Link, Why: site.why(), By: ByWires}, Failed: []string{NoPosts}})
 		}
 	}
 	if told != nil && len(sites) > 0 {
@@ -690,13 +695,6 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		if told != nil {
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
-		if c.unread {
-			// No reader reads it, so there is nothing to read first: the
-			// model read the page the trail found it on.
-			reached = i + 1
-			keep = append(keep, c.Source)
-			continue
-		}
 		newest, titles, recent, worth := f.newest(ctx, c.Source)
 		if ctx.Err() != nil {
 			break
@@ -810,15 +808,7 @@ type Candidate struct {
 	// noted is what Data.Looked notes of how it was found, taken back
 	// when a run stops before it is read.
 	noted []string
-	// unread is a site found on a wire's trail that no kind reads yet,
-	// suggested as it is, see Unread.
-	unread bool
 }
-
-// Unread is said of a site found on a wire's trail that no reader reads
-// yet. It is suggested all the same, as the user asked on 16 December
-// 2026: taken in, it is work to do on a reader, not a site to lose.
-const Unread = ". No reader reads it yet"
 
 // Site is a site the stories of briefs link to, that no kind can tell
 // from the link alone: its one name, the link to ask it with, the newest,

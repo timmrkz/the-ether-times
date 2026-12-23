@@ -316,7 +316,11 @@ wire pages above: the trail starts at the wire item's own page.
 - A site no kind reads is suggested all the same, at the page the trail
   found, said with No reader reads it yet. The user asked for that too:
   a site worth reading that the app cannot read is work to do on a
-  reader, not a site to lose.
+  reader, not a site to lose. No more since 23 December 2026: the five
+  suggested this way were single pages, a press release, a notice in a
+  project's documentation, the page of a bridge, and none told whether
+  its site brings news. Such a site is left out, and the log says so
+  with `NoPosts`.
 - A trail goes at most four links from the wire's page, reads at most
   eight pages, and a run at most `MaxTrailPages`, 8. The user asked on
   16 December 2026 that no run of Find sources grow longer: a run does
