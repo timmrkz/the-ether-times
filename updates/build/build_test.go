@@ -3,6 +3,8 @@ package build
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -165,6 +167,7 @@ func TestABuildFetchesMakesAndStagesBesideTheApp(t *testing.T) {
 		dir + " git init --quiet",
 		dir + " git -c gc.autoDetach=false -c maintenance.autoDetach=false fetch --quiet --no-tags --depth=1 " + repo + " refs/pull/171/head",
 		dir + " git checkout --quiet --force --detach FETCH_HEAD",
+		dir + " git clean -ffd --quiet",
 		dir + " git rev-parse HEAD",
 		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1",
 	}
@@ -277,6 +280,89 @@ func TestACopyGitFailsInIsMadeAgain(t *testing.T) {
 	}
 	if ok, _ := afero.Exists(b.Fs, filepath.Join(dir, "engine", "doc.go")); !ok {
 		t.Error("what was checked out went with the copy's .git")
+	}
+}
+
+// One lost connection is enough for the copy's .git to be made again.
+// Git then knew nothing of what an earlier commit had left there, so files
+// the new commit does not have stayed for good and Go compiled them. Every
+// build after stopped on them, or was not of the commit it said.
+//
+// On the real disk: git itself is what this is about, which files it
+// leaves and which it removes.
+func TestALostConnectionLeavesNoFileOfAnOlderCommit(t *testing.T) {
+	t.Parallel()
+	from, root := t.TempDir(), t.TempDir()
+	env := append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	git := func(dir string, args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir, cmd.Env = dir, env
+		return cmd.CombinedOutput()
+	}
+	must := func(args ...string) {
+		t.Helper()
+		if out, err := git(from, args...); err != nil {
+			t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
+		}
+	}
+	write := func(root string, names ...string) {
+		t.Helper()
+		for _, name := range names {
+			path := filepath.Join(root, name)
+			if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("const Version = \"0.4.0\"\n"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// main, and a pull request that adds a file, a package and a folder
+	// where main has a file.
+	must("init", "--quiet", "--initial-branch=main")
+	write(from, "engine/doc.go", "main.go", "tags")
+	if err := os.WriteFile(filepath.Join(from, ".gitignore"), []byte("/bin/\n/.build/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	must("add", ".")
+	must("commit", "--quiet", "--message=main")
+	must("checkout", "--quiet", "-b", "pull")
+	must("rm", "--quiet", "tags")
+	write(from, "show.go", "added/added.go", "tags/tags.go")
+	must("add", ".")
+	must("commit", "--quiet", "--message=pull")
+	must("update-ref", "refs/pull/1/head", "HEAD")
+
+	lost := false
+	b := &Builder{Repo: from, Dir: filepath.Join(root, "source"), Beside: root, Fs: afero.NewOsFs()}
+	b.Run = runFunc(func(name string, args ...string) ([]byte, error) {
+		if name == "make" {
+			// What make builds, llama-server's own clone among it.
+			write(b.Dir, "bin/The Ether Times.app/app", ".build/llama/work/llama.cpp/.git/config")
+			return nil, nil
+		}
+		if lost && slices.Contains(args, "fetch") {
+			lost = false
+			return []byte("fatal: Could not resolve host: github.com\n"), errors.New("exit status 128")
+		}
+		return git(b.Dir, args...)
+	})
+	if _, err := b.Build(t.Context(), "pr-1", commit); err != nil {
+		t.Fatal(err)
+	}
+	lost = true
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatalf("the build after a lost connection: %v", err)
+	}
+	if lost {
+		t.Fatal("no connection was lost, so this test proves nothing")
+	}
+	for name, want := range map[string]bool{
+		"main.go": true, "engine/doc.go": true, "tags": true,
+		".build/llama/work/llama.cpp/.git/config": true,
+		"show.go": false, "added": false, "tags/tags.go": false,
+	} {
+		if there, _ := afero.Exists(b.Fs, filepath.Join(b.Dir, name)); there != want {
+			t.Errorf("%s is in the copy: %v, want %v", name, there, want)
+		}
 	}
 }
 

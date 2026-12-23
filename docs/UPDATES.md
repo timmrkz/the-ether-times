@@ -1050,9 +1050,12 @@ channel's newest commit by itself, holds it ready and offers
   on any it finds. So each build clears the locks in the copy's `.git`
   before it fetches. When git still fails in the copy, and the build
   was not called off, the copy's `.git` is made again and the commit
-  fetched once more, while what was checked out and built stays. So
-  nothing a git left there, after a stop, a crash or a power cut, stops
-  every build after it.
+  fetched once more, while what make built stays. After every checkout
+  `git clean` removes each file that is neither the commit's nor named
+  in `.gitignore`, since a `.git` made again knows nothing of the files
+  an earlier commit left, and Go would compile them. So nothing left
+  there, after a stop, a crash, a lost connection or a power cut, stops
+  every build after it or gets into one.
 - **It goes in the way a download does.** The bundle is staged beside the
   app in a folder `ethertimes-build-*`, which the step that puts a build
   in place takes as it takes Wails' `wails-update-*`, with the same trial.
