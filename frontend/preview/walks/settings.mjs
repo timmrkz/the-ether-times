@@ -207,9 +207,14 @@ try {
   await open();
   expect((await keySays("Links open in")) === "Google Chrome · Work" && (await looks()) === 0, `the row says ${await keySays("Links open in")} after ${await looks()} looks`);
   await links.click();
-  await page.getByText("macOS does not let the app read 5 browsers", { exact: true }).waitFor();
-  expect((await page.locator('[role="option"]').allTextContents()).map((t) => t.trim()).join() === "Work", "the list refused does not keep the profile chosen");
-  await page.keyboard.press("Escape");
+  await page.getByText("macOS blocks 5 browsers", { exact: true }).waitFor();
+  expect((await page.locator('[role="option"]').allTextContents()).map((t) => t.trim()).join() === "Work,Open System Settings", "the list refused does not keep the profile chosen");
+  // Its last row asks for System Settings, which the bridge has none of,
+  // so the row says so, and the profile stays picked.
+  await page.locator('[role="option"]', { hasText: "Open System Settings" }).click();
+  await until(() => window.__calls.some((c) => c.name === "AllowBrowsers" && c.failed));
+  await settled();
+  expect((await links.textContent()).trim() === "Work" && (await keySays("Links open in")).includes("System Settings"), `the row says ${await keySays("Links open in")}`);
   await page.getByRole("button", { name: "Why the profiles cannot be shown", exact: true }).waitFor({ state: "attached" });
   await settled();
 

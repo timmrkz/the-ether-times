@@ -308,8 +308,9 @@ What that gives up is two cases. A profile removed in Chrome since is
 made anew by Chrome, empty, on the next link, and is said to be gone
 once the list opens. And with no profile chosen a link opens where the
 Mac opens links, also with only one profile there. A list macOS refuses
-says so under its rows, `browser.ErrRefused`, never that the profile or
-the browser is gone, and the info mark of Links says where to allow it.
+says so, `browser.ErrRefused`, never that the profile or the browser is
+gone, and its last row opens System Settings at Files & Folders, where
+it is allowed, as the user asked the same day.
 
 ## Later: one recording for one field
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linksChosen, linksFoot, linksOptions, linksSay } from "./links";
+import { ALLOW, linksChosen, linksFoot, linksOptions, linksSay } from "./links";
 
 // Every link the app opens goes through the Go side, OpenSource, OpenItem
 // or OpenLink, which opens it in the Chrome profile chosen in Settings.
@@ -37,9 +37,9 @@ describe("where links open", () => {
     ["chosen, not read", work, null, "Google Chrome · Work", ["Work"], "Work", "Looking for profiles"],
     ["chosen before names were kept", { ...work, name: "" }, null, "Google Chrome", ["Chosen before"], "Chosen before", "Looking for profiles"],
     ["chosen, read", work, { ...read, where: work }, "Google Chrome · Work", ["Personal", "Work"], "Work", undefined],
-    ["chosen, refused", work, { ...read, where: work, refused: [chrome], browsers: [] }, "Google Chrome · Work", ["Work"], "Work", "macOS does not let the app read Google Chrome"],
+    ["chosen, refused", work, { ...read, where: work, refused: [chrome], browsers: [] }, "Google Chrome · Work", ["Work", "Open System Settings"], "Work", undefined],
     ["gone", { ...work, folder: "Profile 9" }, { ...read, where: work, gone: true }, "The profile chosen is gone. Choose another", ["Personal", "Work"], undefined, undefined],
-    ["none chosen, refused", none, { ...read, where: none, refused: [chrome, "Vivaldi"], browsers: [] }, "Not chosen yet. Links open where the Mac opens them", [], undefined, "macOS does not let the app read 2 browsers"],
+    ["none chosen, refused", none, { ...read, where: none, refused: [chrome, "Vivaldi"], browsers: [] }, "Not chosen yet. Links open where the Mac opens them", ["Open System Settings"], undefined, undefined],
     ["no browser", none, { ...read, where: none, browsers: [] }, "Not chosen yet. Links open where the Mac opens them", [], undefined, "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac"],
   ])("%s", (_, w, c, says, rows, picked, foot) => {
     const options = linksOptions(w, c);
@@ -47,5 +47,11 @@ describe("where links open", () => {
     expect(options.map((o) => o.label)).toEqual(rows);
     expect(options.find((o) => o.value === linksChosen(w, c))?.label).toBe(picked);
     expect(linksFoot(c)).toBe(foot);
+  });
+
+  it("says over the row to System Settings what macOS blocks", () => {
+    const over = (refused: string[]) => linksOptions(none, { ...read, where: none, refused, browsers: [] }).at(-1);
+    expect(over([chrome])).toEqual({ value: ALLOW, label: "Open System Settings", group: "macOS blocks Google Chrome" });
+    expect(over([chrome, "Vivaldi"])?.group).toBe("macOS blocks 2 browsers");
   });
 });

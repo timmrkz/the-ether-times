@@ -38,7 +38,7 @@
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
-  import { linksChosen, linksFoot, linksOptions, linksSay, whereOf } from "../lib/links";
+  import { ALLOW, linksChosen, linksFoot, linksOptions, linksSay, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
@@ -474,11 +474,12 @@
   }
 
   async function chooseLinks(v: string) {
-    const at = whereOf(v);
-    if (!at) return;
-    const [app, folder] = at;
     linksError = "";
     try {
+      if (v === ALLOW) return await api.allowBrowsers();
+      const at = whereOf(v);
+      if (!at) return;
+      const [app, folder] = at;
       links = await api.setLinksOpen(app, folder);
       if (linksRead) linksRead.gone = false;
     } catch (err) {
@@ -545,7 +546,7 @@
     linksRead?.refused.length
       ? [
           {
-            text: `macOS does not let the app read the names of your browser's profiles. ${links?.folder ? "Links still open in the profile chosen before. To choose another" : "To choose one"}, open System Settings, Privacy & Security, Files & Folders, turn on your browser under The Ether Times, and open the list again.`,
+            text: `macOS does not let the app read the names of your browser's profiles. ${links?.folder ? "Links still open in the profile chosen before. To choose another" : "To choose one"}, pick Open System Settings in the list, turn on your browser under The Ether Times in Files & Folders, and open the list again. Files & Folders is under Privacy & Security.`,
           },
         ]
       : undefined,
@@ -627,7 +628,7 @@
         {
           id: "open",
           name: "Links open in",
-          choices: profiles.map((o) => o.label),
+          choices: profiles.filter((o) => o.value !== ALLOW).map((o) => o.label),
           chosen: labelOf(profiles, profile),
         },
       ],
@@ -1025,7 +1026,7 @@
         <div class="item">
           <div class="words">
             <span class="head"><Marked text="Links open in" /></span>
-            <Choices choices={profiles.map((o) => o.label)} chosen={labelOf(profiles, profile)} />
+            <Choices choices={profiles.filter((o) => o.value !== ALLOW).map((o) => o.label)} chosen={labelOf(profiles, profile)} />
             {#if linksError}
               <span class="small error">{linksError}</span>
             {:else if links}

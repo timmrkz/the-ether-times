@@ -1449,6 +1449,8 @@ const Answers = {
           refused: linksRefused ? ["Google Chrome"] : [],
           browsers: linksRefused ? [] : [{ app: "Google Chrome", profiles: linksProfiles }],
         };
+      case "AllowBrowsers":
+        return;
       case "SetLinksOpen": {
         const p = linksProfiles.find((x) => x.folder === args[1]);
         if (args[0] !== "Google Chrome" || !p) throw new Error(`there is no such profile in ${args[0]}`);

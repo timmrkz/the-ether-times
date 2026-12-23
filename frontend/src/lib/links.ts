@@ -8,6 +8,9 @@ import type { LinksChoices, LinksWhere } from "./api";
 // folder being what the browser knows it by, whatever its name.
 export const whereValue = (app: string, folder: string) => JSON.stringify([app, folder]);
 
+// The value of the row that opens System Settings, which is no profile.
+export const ALLOW = "allow";
+
 export function whereOf(value: string): [string, string] | null {
   try {
     const v = JSON.parse(value);
@@ -19,14 +22,22 @@ export function whereOf(value: string): [string, string] | null {
 
 // The rows of the list. The profile chosen is one of them before the
 // browsers are read, and while macOS keeps its browser from the app, so
-// the control says it without a look at the browser.
+// the control says it without a look at the browser. Where macOS keeps
+// one, the last row opens System Settings, where it is allowed.
 export function linksOptions(w: LinksWhere | null, c: LinksChoices | null) {
   const rows = (c?.browsers ?? []).flatMap((b) =>
     b.profiles.map((p) => ({ value: whereValue(b.app, p.folder), label: p.name, group: b.app })),
   );
   const chosen = linksChosen(w, c);
-  if (!w || !chosen || rows.some((r) => r.value === chosen)) return rows;
-  return [{ value: chosen, label: w.name || "Chosen before", group: w.app }, ...rows];
+  if (w && chosen && !rows.some((r) => r.value === chosen)) {
+    rows.unshift({ value: chosen, label: w.name || "Chosen before", group: w.app });
+  }
+  const refused = c?.refused ?? [];
+  if (refused.length) {
+    const what = refused.length === 1 ? refused[0] : `${refused.length} browsers`;
+    rows.push({ value: ALLOW, label: "Open System Settings", group: `macOS blocks ${what}` });
+  }
+  return rows;
 }
 
 // The value picked, none once the profile is known to be gone.
@@ -43,6 +54,5 @@ export function linksSay(w: LinksWhere | null, c: LinksChoices | null): string {
 // The line under the rows, when there is something to say of the list.
 export function linksFoot(c: LinksChoices | null): string | undefined {
   if (!c) return "Looking for profiles";
-  if (c.refused.length) return `macOS does not let the app read ${c.refused.length === 1 ? c.refused[0] : `${c.refused.length} browsers`}`;
-  return c.browsers.length ? undefined : "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac";
+  return c.browsers.length || c.refused.length ? undefined : "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac";
 }

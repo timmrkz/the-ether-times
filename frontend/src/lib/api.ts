@@ -456,6 +456,8 @@ export const api = {
   // them each time, so a profile made since shows up.
   linksOpen: () => call<LinksWhere>("LinksOpen"),
   linksChoices: () => call<LinksChoices>("LinksChoices"),
+  // Opens System Settings where macOS lets the app read the browsers.
+  allowBrowsers: () => call<void>("AllowBrowsers"),
   setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
   // The keys chosen in Settings in place of the ones Today's acts came
   // with, act to key, see lib/shortcuts.ts and shortcuts.go. All of them

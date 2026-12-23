@@ -85,8 +85,8 @@
     // docs/LOGGING.md.
     private: secret = false,
     // A line under the rows about the list as a whole: that they are
-    // still being read, that macOS keeps some from the app, or that there
-    // are none, so a list with no rows says why. A list to search says
+    // still being read, or that there are none, so a list with no rows
+    // says why. A list to search says
     // Nothing matches itself and has no other line yet.
     foot = undefined,
   }: {

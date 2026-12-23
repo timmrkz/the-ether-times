@@ -79,6 +79,14 @@ func (s *EtherTimes) LinksChoices() (LinksChoices, error) {
 	})
 }
 
+// AllowBrowsers opens System Settings where macOS lets the app read the
+// browsers it refused, picked in the list that says so.
+func (s *EtherTimes) AllowBrowsers() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return browser.Allow(ctx)
+}
+
 // SetLinksOpen chooses the browser profile links open in, the folder of
 // a profile of app. Only a profile that is there now can be chosen. One
 // removed in its browser later is noticed as the list next opens.
