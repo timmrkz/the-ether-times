@@ -273,13 +273,39 @@ func TestTheCIImageBringsTheGoOfGoMod(t *testing.T) {
 	}
 }
 
-// The CI image carries the checkers at the versions the Makefile and
-// security.yml need, and CI refuses to fetch one the image lacks. So a
-// version raised in one place and not the other turns the lint red on the
-// pull request that raises it, here, rather than after the merge.
+// golangci-lint is pinned once, in the CI image's FROM line, by version
+// and digest, which Dependabot moves. The Makefile reads its version there
+// and names none of its own, a pin Dependabot could not move.
 //
-// On the real disk: what is read is the repository's own Makefile, CI
-// image and workflow.
+// On the real disk: what is read is the repository's own Makefile and CI
+// image.
+func TestGolangciLintIsPinnedOnce(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	docker, err := os.ReadFile(filepath.Join(root, "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^FROM golangci/golangci-lint:v\d+\.\d+\.\d+-\S+@sha256:[0-9a-f]{64} AS golangci$`).Match(docker) {
+		t.Error("docker/ci/Dockerfile has no FROM golangci/golangci-lint:vX.Y.Z-...@sha256: line, the one pin of golangci-lint")
+	}
+	makefile, err := os.ReadFile(filepath.Join(root, "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^GOLANGCI_LINT_VERSION := (.*)$`).FindSubmatch(makefile)
+	if m == nil || !strings.HasSuffix(string(m[1]), " docker/ci/Dockerfile)") {
+		t.Errorf("the Makefile's GOLANGCI_LINT_VERSION is %q, want it read from docker/ci/Dockerfile, which Dependabot moves", m)
+	}
+}
+
+// The CI image carries osv-scanner at the version security.yml needs, and
+// CI refuses to fetch one the image lacks. So a version raised in one
+// place and not the other turns the lint red on the pull request that
+// raises it, here, rather than after the merge.
+//
+// On the real disk: what is read is the repository's own CI image and
+// workflow.
 func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..")
@@ -298,7 +324,6 @@ func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^ENV ETHERTIMES_CI_TOOLS=/opt/ci-tools$`).MatchString(docker) {
 		t.Error("the CI image does not say where its checkers are, ENV ETHERTIMES_CI_TOOLS=/opt/ci-tools")
 	}
-	makefile := file("Makefile")
 	security := file(".github", "workflows", "security.yml")
 	find := func(text, pattern string) string {
 		if m := regexp.MustCompile(pattern).FindStringSubmatch(text); m != nil {
@@ -307,7 +332,6 @@ func TestTheCIImageCarriesTheCheckersCIRuns(t *testing.T) {
 		return "none"
 	}
 	for _, need := range []struct{ tool, where, version string }{
-		{"golangci-lint", "the Makefile", find(makefile, `(?m)^GOLANGCI_LINT_VERSION := (\S+)$`)},
 		{"osv-scanner", "security.yml", find(security, `osv-scanner-(\d+\.\d+\.\d+)/osv-scanner`)},
 	} {
 		if got, ok := carries[need.tool]; !ok || got != need.version {

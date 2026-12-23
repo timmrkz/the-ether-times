@@ -32,7 +32,7 @@ describe("where an info bubble goes", () => {
     readable(at, 300, app, mark(1400, 800));
   });
 
-  // The clip timeline's: 828 pixels tall at the narrow width, its mark at
+  // A long text: 828 pixels tall at the narrow width, its mark at
   // 700, so it fits neither under nor over. It used to go under anyway and
   // run 635 pixels past the foot of the app.
   test("a text too tall for either side is made wider until it fits", () => {

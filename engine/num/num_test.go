@@ -1,23 +1,11 @@
 package num
 
 import (
-	"encoding/json"
 	"math"
 	"math/rand/v2"
 	"strconv"
 	"testing"
 )
-
-// Each case is how the files written so far round, sum, read and write
-// their numbers, so they read the same here.
-
-func TestRoundTakesHalvesToEven(t *testing.T) {
-	for x, want := range map[float64]int{0.5: 0, 1.5: 2, 2.5: 2, -0.5: 0, -1.5: -2, 2.4: 2, 2.6: 3} {
-		if got := Round(x); got != want {
-			t.Errorf("Round(%v) = %d, want %d", x, got, want)
-		}
-	}
-}
 
 func TestRoundToKeepsNDecimals(t *testing.T) {
 	cases := []struct {
@@ -49,9 +37,7 @@ func TestRoundToKeepsNDecimals(t *testing.T) {
 }
 
 // TestRoundToGivesWhatTheTextGives holds RoundTo to its definition, the
-// number written with n decimals and read back, bit for bit. Every time
-// the engine keeps is rounded so, and a plan or a transcript written
-// before must read the same.
+// number written with n decimals and read back, bit for bit.
 func TestRoundToGivesWhatTheTextGives(t *testing.T) {
 	t.Parallel()
 	byText := func(x float64, n int) float64 {
@@ -62,7 +48,7 @@ func TestRoundToGivesWhatTheTextGives(t *testing.T) {
 		return v
 	}
 	check := func(x float64, n int) {
-		if !IsFinite(x) {
+		if math.IsNaN(x) || math.IsInf(x, 0) {
 			return // kept as they are, see TestRoundToKeepsNDecimals
 		}
 		if want, got := byText(x, n), RoundTo(x, n); math.Float64bits(got) != math.Float64bits(want) {
@@ -74,7 +60,7 @@ func TestRoundToGivesWhatTheTextGives(t *testing.T) {
 		n := rng.IntN(6)
 		var x float64
 		switch rng.IntN(5) {
-		case 0: // any time in a long video
+		case 0: // any time in a long recording
 			x = rng.Float64() * 400000
 		case 1: // a time already on the millisecond grid
 			x = float64(rng.IntN(400000000)) / 1000
@@ -94,74 +80,9 @@ func TestRoundToGivesWhatTheTextGives(t *testing.T) {
 	}
 }
 
-func TestSumCompensatesForWhatIsLost(t *testing.T) {
-	// Left to right this is 0.0. The compensation gives 1e-16 back.
-	if got := Sum([]float64{1, 1e-16, -1}); got != 1e-16 {
-		t.Errorf("Sum = %v, want 1e-16", got)
-	}
-	if got := Sum([]float64{0.1, 0.2, 0.3}); got != 0.6 {
-		t.Errorf("Sum = %v, want 0.6", got)
-	}
-}
-
-func TestFloatsAreWrittenWithAPointAndNoExponent(t *testing.T) {
-	for x, want := range map[float64]string{1: "1.0", 0.1: "0.1", -2.5: "-2.5", 1e15: "1000000000000000.0"} {
-		if got := Format(x); got != want {
-			t.Errorf("Format(%v) = %s, want %s", x, got, want)
-		}
-	}
-	got, err := json.Marshal([]Float{1, 0.25, Float(math.NaN())})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "[1.0,0.25,null]" {
-		t.Errorf("JSON = %s, want [1.0,0.25,null]", got)
-	}
+func TestFixedWritesEveryDecimal(t *testing.T) {
 	if Fixed(2.5, 0) != "2" || Fixed(0.1, 3) != "0.100" {
 		t.Errorf("Fixed = %s and %s, want 2 and 0.100", Fixed(2.5, 0), Fixed(0.1, 3))
-	}
-}
-
-func TestParseReadsNumbersInText(t *testing.T) {
-	for text, want := range map[string]float64{" 1.5\n": 1.5, "1_000": 1000, "-Infinity": math.Inf(-1)} {
-		got, ok := Parse(text)
-		if !ok || got != want {
-			t.Errorf("Parse(%q) = %v, %v, want %v", text, got, ok, want)
-		}
-	}
-	if got, ok := Parse("nan"); !ok || !math.IsNaN(got) {
-		t.Errorf("Parse(nan) = %v, %v, want NaN", got, ok)
-	}
-	for _, text := range []string{"", "1,5", "one"} {
-		if _, ok := Parse(text); ok {
-			t.Errorf("Parse(%q) read a number where there is none", text)
-		}
-	}
-	if IsFinite(math.Inf(1)) || IsFinite(math.NaN()) || !IsFinite(0) {
-		t.Error("IsFinite is wrong for inf, NaN or 0")
-	}
-}
-
-func TestJSONValuesAreReadAndWritten(t *testing.T) {
-	for v, want := range map[any]float64{2.5: 2.5, 3: 3, true: 1, " 4.5 ": 4.5, json.Number("6.25"): 6.25} {
-		if got, ok := AsFloat(v); !ok || got != want {
-			t.Errorf("AsFloat(%#v) = %v, %v, want %v", v, got, ok, want)
-		}
-	}
-	for v, want := range map[any]int{2.9: 2, -2.9: -2, 7: 7, false: 0, " 12 ": 12, json.Number("8"): 8} {
-		if got, ok := AsInt(v); !ok || got != want {
-			t.Errorf("AsInt(%#v) = %v, %v, want %v", v, got, ok, want)
-		}
-	}
-	for _, v := range []any{nil, "x", "2.5", math.NaN(), []any{1}} {
-		if _, ok := AsInt(v); ok {
-			t.Errorf("AsInt(%#v) read a number where there is none", v)
-		}
-	}
-	for v, want := range map[any]string{nil: "None", true: "True", 1.0: "1.0", 2.5: "2.5", 3: "3", "word": "word"} {
-		if got := FormatValue(v); got != want {
-			t.Errorf("FormatValue(%#v) = %q, want %q", v, got, want)
-		}
 	}
 }
 

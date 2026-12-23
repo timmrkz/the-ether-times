@@ -1767,8 +1767,8 @@ const loudListeners = new Set<(ev: unknown) => void>();
 // long dictation.
 const dictTalk = Number(new URLSearchParams(location.search).get("talk") ?? 1);
 const dictScript = Array.from({ length: dictTalk }, (_, i) => [
-  `The picture stopped when I pressed play${dictTalk > 1 ? ` ${i + 1}` : ""}.`,
-  "It came back when I clicked the clip again.",
+  `Nothing happened when I pressed Collect${dictTalk > 1 ? ` ${i + 1}` : ""}.`,
+  "It came back when I pressed it again.",
 ]).flat();
 let dictCount = 0;
 let dict: { id: number; step: number; asked: number; timer: ReturnType<typeof setInterval> } | null = null;

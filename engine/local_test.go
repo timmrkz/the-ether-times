@@ -116,7 +116,7 @@ func TestWhatTheServerSaysIsInTheLog(t *testing.T) {
 	}
 	// What the model took from memory is only said from level 4, and at
 	// level 5 the server writes every request and answer whole, which is
-	// the transcript, and a report must never hold it.
+	// the day's stories, and a report must never hold it.
 	if !strings.Contains(strings.Join(lines, "\n"), " -lv 4 ") {
 		t.Errorf("llama-server was not started at level 4: %q", lines)
 	}
@@ -170,8 +170,7 @@ func TestTheModelsDescriptionIsSaidOnlyWhenTheLoadFails(t *testing.T) {
 }
 
 // A llama-server that will not go when asked is killed a moment later.
-// The app waited five seconds for one, frozen, on Cmd+Q and on removing an
-// episode while a search ran.
+// The app waited five seconds for one, frozen, on Cmd+Q.
 //
 // On the real disk: the stand-in llama-server is a program that is run, with its model as a file.
 func TestAServerThatWillNotStopIsKilledAtOnce(t *testing.T) {
@@ -274,38 +273,6 @@ func TestTheServerIsHeardSayingItIsReady(t *testing.T) {
 				t.Errorf("the log holds %q, want %q", log.String(), want)
 			}
 		})
-	}
-}
-
-// The name of a model is enough on the command line. A bare file name that
-// is not in the working folder is found in the models folder, and anything
-// else is left as it was given, to be refused with its own name.
-//
-// On the real disk: the models are on the disk, where llama-server reads them.
-func TestAModelIsFoundByItsName(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Chdir(t.TempDir())
-	if err := os.MkdirAll(ModelsDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	installed := filepath.Join(ModelsDir(), "gemma.gguf")
-	if err := os.WriteFile(installed, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := LocalModelPath("gemma.gguf"); got != installed {
-		t.Errorf("gemma.gguf is %s", got)
-	}
-	// One in the working folder is the one named.
-	if err := os.WriteFile("gemma.gguf", []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := LocalModelPath("gemma.gguf"); got != "gemma.gguf" {
-		t.Errorf("gemma.gguf beside us is %s", got)
-	}
-	for _, named := range []string{"", "missing.gguf", "sub/gemma.gguf"} {
-		if got := LocalModelPath(named); got != named {
-			t.Errorf("%q became %s", named, got)
-		}
 	}
 }
 

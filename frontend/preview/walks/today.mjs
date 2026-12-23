@@ -2262,10 +2262,12 @@ try {
   await until((t) => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours" && document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
   expect((await page.locator(".pane .card:not(.on) .blurb").textContent()) === otherWas, "Z did not bring back the draft's sentence");
 
-  say("With your own card picked, Draft's split button shows Polish first, as Tim chose on 20 December 2026: R polishes your card in its place, every other card stays as it was, what the polish changed is marked on the card, the button still shows Polish, as he asked on 21 December 2026, and Z brings your words back, then the story's place");
+  say("With your own card picked, Draft's split button shows Polish first, as Tim chose on 20 December 2026: R polishes your card in its place, its headline and every other card stay as they were, what the polish changed is marked on the card, the button still shows Polish, as he asked on 21 December 2026, and Z brings your words back, then the story's place");
   const cardsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => `${c.getAttribute("aria-label")}: ${c.querySelector(".blurb").textContent}`));
   // The words marked as changed by a polish, as the page paints them.
   const polishMarks = () => page.evaluate(() => [...(CSS.highlights.get("polished") ?? [])].map((r) => r.toString()));
+  const headlineNow = () => page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent);
+  const mineHeadline = await headlineNow();
   const mineBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   const mineCards = await cardsNow();
   expect(mineCards.length === 2, `before R there are ${mineCards.length} cards, want yours and one more to see stay`);
@@ -2281,13 +2283,14 @@ try {
   const polishesWas = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
   await press("r");
   await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishesWas);
-  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Polished: "));
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith("It reads as one."));
   await settled();
   const polishedNow = await cardsNow();
   expect(
     polishedNow[0] === `Yours: ${mineBlurb} It reads as one.` && polishedNow[1] === mineCards[1] && polishedNow.length === 2,
     `after R the cards are ${JSON.stringify(polishedNow)}, want the polish in place of your words and the rest as it was: ${JSON.stringify(mineCards)}`,
   );
+  expect((await headlineNow()) === mineHeadline, `the polish made your headline ${await headlineNow()}, want ${mineHeadline}`);
   expect((await drafts()) === "Polish" && (await draftIcon()) === asPolish, `with the polish on your card the button says ${await drafts()}, its icon ${await draftIcon()}`);
   const marksNow = await polishMarks();
   expect(marksNow.includes("It reads as one.") && !marksNow.some((m) => m.includes(mineBlurb.slice(0, 20))), `the polish marks ${JSON.stringify(marksNow)}, want the words it added and none it kept`);
@@ -2313,6 +2316,7 @@ try {
 
   say("Draft is a split button on every story, as Tim asked on 21 December 2026: with a draft of the model's picked it shows Draft, one click on its icon, left of the word, turns it over to Polish and the icon stays under the pointer, R then polishes that draft in its place, Yours with its switch to the Original, the marks stay as its words are read and go once it is typed into, the button stays on Polish, and Z brings the draft back, then the story's place");
   expect((await drafts()) === "Draft" && (await draftIcon()) === asDraft, `with a draft picked the button says ${await drafts()}, its icon ${await draftIcon()}`);
+  const draftHeadline = await headlineNow();
   const draftBlurb = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
   const draftsBefore = await cardsNow();
   const pickAim = async (aim) => {
@@ -2326,13 +2330,14 @@ try {
   const polishedBefore = await page.evaluate(() => window.__calls.filter((c) => c.name === "Polish").length);
   await press("r");
   await until((n) => window.__calls.filter((c) => c.name === "Polish").length > n, polishedBefore);
-  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Polished: "));
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith("It reads as one."));
   await settled();
   const draftPolished = await cardsNow();
   expect(
     draftPolished[0] === `Yours: ${draftBlurb} It reads as one.` && draftPolished[1] === draftsBefore[1] && draftPolished.length === 2,
     `after R the cards are ${JSON.stringify(draftPolished)}, want the polish in place of the draft and the rest as it was: ${JSON.stringify(draftsBefore)}`,
   );
+  expect((await headlineNow()) === draftHeadline, `the polish made the draft's headline ${await headlineNow()}, want ${draftHeadline}`);
   expect((await drafts()) === "Polish", `with the draft polished the button says ${await drafts()}`);
   // The Original has nothing of the polish to mark, and Yours has again.
   await page.locator(".pane .card.on .swap", { hasText: "Original" }).click();
@@ -2340,7 +2345,7 @@ try {
   await settled();
   expect((await polishMarks()).length === 0, "the Original is marked with what the polish changed");
   await press("z");
-  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Polished: "));
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.endsWith("It reads as one."));
   await settled();
   expect((await polishMarks()).includes("It reads as one."), "Yours shown again, what the polish changed is no longer marked");
   await openOnTop();
@@ -2355,7 +2360,7 @@ try {
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.endsWith("!"));
   await press("z");
-  await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Polished: ")));
+  await until(() => ![...document.querySelectorAll(".pane .card .blurb")].some((b) => b.textContent.endsWith("It reads as one.")));
   await press("z");
   await briefIs(first);
   // Back to Draft, which the steps after it press.

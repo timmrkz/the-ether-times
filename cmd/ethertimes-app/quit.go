@@ -12,7 +12,7 @@ const quitAgain = 3 * time.Second
 // leaving decides what Cmd+Q, Quit in the menu and closing the app's window
 // do, and it is where Wails asks, ShouldQuit.
 //
-// Stopping everything the app started takes a moment: a search has to let
+// Stopping everything the app started takes a moment: an ask has to let
 // go of the model and llama-server has to go. On macOS Wails runs its
 // shutdown hooks on the main thread, so doing it there froze the app with
 // the spinning wheel for as long as it took, and nothing said the key had

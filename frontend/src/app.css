@@ -17,8 +17,6 @@
      open on Today too, whose row on the card wears it, 13 December. */
   --rail-on: #dadad6;
   --line: #e3e3df;
-  /* The floor of a track, a step below the paper. */
-  --well: #efefec;
   --text: #111214;
   --muted: #46474c;
   --faint: #66676d;
@@ -51,11 +49,6 @@
   --float: 0 1px 2px var(--shade-near), 0 8px 24px var(--shade);
   --float-high: 0 2px 6px var(--shade-near), 0 18px 48px var(--shade);
   --ok: #087040;
-  /* The green of what is rendered, in the same two derivatives as the
-     app's colour, so a rendered clip under the hand or chosen is lit and
-     washed the way any clip is, only green. */
-  --ok-hi: #0a8a4f;
-  --ok-wash: rgba(8, 112, 64, 0.12);
   /* The colours of where a story came from, on Today, each with its wash
      under Done pressed, see [data-kind]: the green of news, the blue of a
      story told from a dashboard's numbers, and the magenta of one with a
@@ -109,7 +102,7 @@
   --toast-track: rgba(160, 0, 21, 0.25);
   --toast-time: #a00015;
   /* How bright something is drawn while it is not in play, like the
-     chosen clip while the playhead is on the video. */
+     sentence of a draft held in the hand, where it stands. */
   --dimmed: 0.45;
   /* How bright a button that cannot be pressed is drawn, flat and with
      its words in ink 3 under it, see button:disabled: lighter than
@@ -120,64 +113,24 @@
      it. It is a layer and not a colour on purpose. A control that names a
      grey can only be right on one background, and these sit on several: a
      row is --ink-1, the row under the pointer is --ink-2, the chosen row is
-     --ink-3. The trash can on a clip named --ink-2 and so was invisible on
+     --ink-3. The trash can on a row named --ink-2 and so was invisible on
      the row it appears on, and darker than the chosen row, which is a hover
      that sinks. A layer mixes with what is under it, so the step is the
      same wherever the control stands. */
   --lift: rgba(17, 18, 20, 0.05);
-  /* The dots of a part not transcribed yet, in a card and on the range
-     picker, a grid of them rising from the foot and thinning out upwards,
-     with none in the top third, where the minutes of the range picker
-     stand and a card has its time. Tim picked them from a sheet, after
-     dots over the whole height hid the minutes and their lines. They are
-     never brighter than the dashes round them, and under the hand they
-     go up a step with the grey of the card. They are that grey at a
-     share of its strength, because at full strength Tim found them too
-     strong. One dot is one tile of --dot-pitch, and the fade reaches the
-     foot, so the dots go on to the edge like a surface, the way Tim
-     liked them. A row and a column left clear round them looked cut off,
-     found by Tim.
-     A card's dashes run at the same pitch, a dash in the middle of each
-     tile, laid where its dots are, so every dash stands over a column or
-     beside a row of dots. Dashes the browser drew went their own way,
-     found by Tim. */
-  --dot-pitch: 6px;
-  --halftone-ink: color-mix(in srgb, var(--ink-3) 70%, transparent);
-  --halftone: radial-gradient(circle, var(--halftone-ink) 1.2px, transparent 1.7px);
-  --halftone-lit: radial-gradient(circle, color-mix(in srgb, var(--line) 70%, transparent) 1.2px, transparent 1.7px);
-  --halftone-fade: linear-gradient(transparent 30%);
-  --halftone-dash-x: repeating-linear-gradient(
-    90deg,
-    transparent 0 calc(var(--dot-pitch) / 4),
-    #000 0 calc(var(--dot-pitch) * 3 / 4),
-    transparent 0 var(--dot-pitch)
-  );
-  --halftone-dash-y: repeating-linear-gradient(
-    transparent 0 calc(var(--dot-pitch) / 4),
-    #000 0 calc(var(--dot-pitch) * 3 / 4),
-    transparent 0 var(--dot-pitch)
-  );
-  /* The same, for a control that takes something away. It says what the
+  /* A lift for a control that takes something away. It says what the
      control does as well as that the pointer is on it, which is what the
      warning outline does on a button in a box. */
   --lift-err: color-mix(in srgb, var(--err) 22%, transparent);
   /* What lies over the workspace behind a box or a note that holds it,
      so the box is what is read. */
   --backdrop: rgba(17, 18, 20, 0.35);
-  /* The bars of a waveform, on the clip timeline and wherever else the
-     sound of the episode is drawn. */
-  --wave: #90929a;
 
   --radius-s: 6px;
   --radius-m: 8px;
-  /* The line and the corners of a frame, the one look of what is chosen
-     on a picture or a track: the crop in the video preview, the window on
-     the range picker and the clip on the clip timeline. See .frame. */
-  --frame-line: 2px;
   /* How thick the line round a control or a card is, and the line between
      two rows of a card. */
   --line-w: 1px;
-  --frame-radius: 3px;
   --control-h: 28px;
   /* The room on either side of the words in a button or a field. */
   --control-pad: 10px;
@@ -196,56 +149,19 @@
      this either way, so it is a number both sides read rather than one
      each. */
   --bar-h: 44px;
-  /* The clip timeline at its smallest, with the range picker half of it,
-     to within a pixel. The range picker is the same episode seen from much further
-     away, so half the height is enough to read it, and the two together
-     read as one thing at two distances. */
-  --wave-min: 112px;
-  /* A card in the clip list: a clip, one on its way and one taken out,
-     so a card becomes its clip, and a clip its note, without a jump. */
+  /* A row that offers itself back, see Removed.svelte. */
   --card-h: 56px;
   /* The sidebar when it is closed, which is the column the workspace keeps
      clear for it. */
   --rail: 44px;
   /* The sidebar open, wide enough for Updates and the build beside it. */
   --sidebar-w: 232px;
-  /* The settings column at its smallest, where its names and its fields
-     still fit whole. */
-  --settings-w: 204px;
-  /* The two columns beside the picture, the settings and the clips, are
-     measured from the app's own edges, so the picture stands in the middle
-     of the app: the settings with the rail in front of them on the left,
-     the clips with a gap after them on the right, the same as the gap
-     after the rail. Each side is a fifth of the app's width, so both grow
-     as the app grows and give the picture the room as it shrinks, and
-     never so little that the settings are under their smallest. The open sidebar is the left side, the rail and
-     the settings column, so it covers that column and nothing else.
-
-     The two sides are rounded once, together, and then split, the left the
-     half rounded down and the right the rest, so they are equal or a
-     pixel apart. Each side rounded on its own lost a pixel every fifth
-     step of a drag and gave the middle column two, so the picture shrank
-     a pixel four times and grew two. And the columns were once what the
-     picture left: a shorter app, with a narrower picture, made them wider,
-     and split in two they stood on a half pixel every other step, so the
-     settings column went 212, 213, 212 as the app was dragged and every
-     field in it shook. Then they were the same width as each other, 280
-     at least, which made no room for the rail and squeezed the picture on
-     a small app. */
-  --spans: max(calc(2 * (var(--rail) + var(--gap) + var(--settings-w))), calc(100dvw * 2 / 5));
-  --span-l: calc(var(--spans) / 2);
-  --side-w: calc(var(--span-l) - var(--rail) - var(--gap));
-  --clips-w: calc(var(--spans) - var(--span-l) - var(--gap));
-  /* One space between two things, everywhere: the columns of the
-     workspace, the video preview and the range picker under it, a row and
-     the next. A different number needs a reason, and inside a control is
+  /* One space between two things, everywhere: the columns of a
+     page, a row and the next. A different number needs a reason, and inside a control is
      the usual one. */
   --gap: 12px;
   /* Between the edge of the app and what is in it, which is not a gap
-     between two things and so is its own number: on the pages beside the
-     workspace, and at the workspace's foot, where the reflection of the
-     video preview shows. The workspace's right side is a gap, the same
-     as the gap after the rail on its left. */
+     between two things and so is its own number. */
   --edge: 24px;
   /* The head of a page or a pane, its controls on its middle, with no
      line at its foot: Tim found the line one too many, 11 December 2026.
@@ -258,14 +174,6 @@
      edge of what is under it, --edge in: the cross is drawn 4 px either
      side of the middle of a control as wide as it is tall. */
   --close-in: calc(var(--edge) - var(--control-h) / 2 + 4px);
-  /* The reflection of the video preview at the foot of the workspace, as
-     Tim set it in the mockups: a band as tall as this along the
-     bottom edge of the app, four fifths of its width and under the middle
-     of it, where the picture is. How blurred and how strong it is are
-     drawn into the canvas, see BLUR and STRENGTH in
-     lib/frames/reflection.ts. */
-  --reflection-h: 100px;
-  --reflection-w: 80dvw;
 
   /* Inter for everything, and Libre Caslon Text, bold, for headlines, both
      carried in the app, see fonts.css. */
@@ -295,7 +203,6 @@
     --ink-3: #24252a;
     --rail-on: #24252a;
     --line: #26272b;
-    --well: #0a0b0c;
     --text: #f3f3f1;
     --muted: #b6b7bc;
     --faint: #90929a;
@@ -311,8 +218,6 @@
     --shade: rgba(0, 0, 0, 0.5);
     --shade-near: rgba(0, 0, 0, 0.4);
     --ok: #3dd68c;
-    --ok-hi: #6ee2aa;
-    --ok-wash: rgba(61, 214, 140, 0.16);
     --news: #3dd68c;
     --news-wash: rgba(61, 214, 140, 0.16);
     --data: #5ac8ff;
@@ -339,7 +244,6 @@
     --toast-time: rgba(255, 255, 255, 0.8);
     --lift: rgba(255, 255, 255, 0.07);
     --backdrop: rgba(0, 0, 0, 0.55);
-    --wave: #66676d;
     color-scheme: dark;
   }
 }
@@ -350,7 +254,6 @@
   --ink-3: #24252a;
   --rail-on: #24252a;
   --line: #26272b;
-  --well: #0a0b0c;
   --text: #f3f3f1;
   --muted: #b6b7bc;
   --faint: #90929a;
@@ -366,8 +269,6 @@
   --shade: rgba(0, 0, 0, 0.5);
   --shade-near: rgba(0, 0, 0, 0.4);
   --ok: #3dd68c;
-  --ok-hi: #6ee2aa;
-  --ok-wash: rgba(61, 214, 140, 0.16);
   --news: #3dd68c;
   --news-wash: rgba(61, 214, 140, 0.16);
   --data: #5ac8ff;
@@ -394,47 +295,7 @@
   --toast-time: rgba(255, 255, 255, 0.8);
   --lift: rgba(255, 255, 255, 0.07);
   --backdrop: rgba(0, 0, 0, 0.55);
-  --wave: #66676d;
   color-scheme: dark;
-}
-
-/* One pixel of the screen, the thinnest line that is still sharp: a
-   point of CSS on most screens, half of one on a Retina screen, and the
-   share of one that is a pixel at the scales Windows and Linux offer in
-   between, 125, 150 and 175 percent. */
-:root {
-  --hair: 1px;
-}
-@media (min-resolution: 1.25dppx) {
-  :root {
-    --hair: 0.8px;
-  }
-}
-@media (min-resolution: 1.5dppx) {
-  :root {
-    --hair: calc(1px / 1.5);
-  }
-}
-@media (min-resolution: 1.75dppx) {
-  :root {
-    --hair: calc(1px / 1.75);
-  }
-}
-@media (min-resolution: 2dppx) {
-  :root {
-    --hair: 0.5px;
-  }
-}
-
-/* The columns beside the picture on a whole pixel, see --spans. */
-@supports (width: round(down, 3px, 2px)) {
-  :root {
-    --spans: max(
-      calc(2 * (var(--rail) + var(--gap) + var(--settings-w))),
-      round(down, calc(100dvw * 2 / 5 + 0.01px), 1px)
-    );
-    --span-l: round(down, calc(var(--spans) / 2), 1px);
-  }
 }
 
 * {
@@ -711,9 +572,9 @@ button.bin {
   flex: none;
 }
 
-/* A mark that undoes something, and then does it again: the captions put
-   back in their column and the crop put back in its frame. One size for
-   both, the icon in the middle of a square of 24. */
+/* A mark that undoes something, and then does it again: a shortcut
+   put back to the key it came with. The icon in the middle of a square of
+   24. */
 button.undo-mark {
   display: flex;
   align-items: center;
@@ -755,147 +616,6 @@ input[type="number"] {
 input[type="text"],
 input[type="password"] {
   width: 100%;
-}
-
-/* A frame: the part of a picture or a track that is chosen. The crop in
-   the video preview, the window on the range picker and the clip on the
-   clip timeline are the same thing in three places, so they are drawn by
-   this one rule, in the app's colour, with the same line and the same
-   corners, and lit the same way while the hand is on them. The clip
-   chosen on the clip timeline is lit whether the hand is on it or not,
-   because a clip is lit one way however it was reached. Each place keeps
-   only where it sits and what it takes hold of. Three copies of
-   this were three frames that no longer matched: one with square corners,
-   one with a corner of 4 pixels, one of 3. */
-.frame {
-  box-sizing: border-box;
-  border: var(--frame-line) solid var(--accent);
-  border-radius: var(--frame-radius);
-}
-
-.frame.lit {
-  border-color: var(--accent-hi);
-}
-
-/* A clip as a mark on a track: a capsule from where it starts to where it
-   ends, in the app's colour, green once it is rendered, across the middle
-   of the track the way the captions run across the clip timeline. The
-   range picker and the clip timeline show the same clips at two distances,
-   so they draw them with this one mark, and it is the same share of each
-   track's height: the range picker is half as tall, and so is its mark.
-   Rounded to two pixels, so the middle of a mark lands on a whole pixel.
-   A soft shadow on all four sides, and no ring: the waveform's grey and
-   the app's colour are about as bright as each other, and two colours
-   that differ in hue but not in brightness make an edge the eye cannot
-   hold still, so the marks seemed framed and shimmered on the clip
-   timeline. The shadow puts a step in brightness where the colour ends.
-   A hard dark ring was tried first and looked wrong.
-
-   A mark names its colour once, --mark, with the lighter one and the
-   wash beside it, and every state draws from those three. A rendered
-   clip swaps all three for the green, so it stays green under the hand
-   and while it is chosen. The chosen mark drew from the app's colour
-   alone, so a rendered clip lost its green the moment it was chosen,
-   found by Tim.
-
-   The clip chosen is drawn the way the clip timeline draws it, a frame
-   round the wash, and stands out: nearly three times as tall as the rest,
-   and never too narrow to have wash inside its frame. It keeps the mark's
-   own colour, so it is green once rendered, while the frame on the clip
-   timeline stays the app's colour. On the clip timeline it has no mark,
-   because it is the frame already.
-
-   A mark is lit, .lit, while the hand is on the same clip somewhere else,
-   its card in the clip list or its mark on the other track, and looks
-   exactly as it does under the pointer. The clip chosen is lit as well,
-   however it was chosen: a clip is lit one way, by the hand or by the
-   keys. Chosen with the keys, its frame was a step darker than the hand
-   made it, found by Tim. */
-.clipmark {
-  --clipmark-h: round(16%, 2px);
-  position: absolute;
-  top: round(down, calc(50% - var(--clipmark-h) / 2), 1px);
-  height: var(--clipmark-h);
-  min-width: 4px;
-  padding: 0;
-  border: none;
-  border-radius: 2px;
-  --mark: var(--accent);
-  --mark-hi: var(--accent-hi);
-  --mark-wash: var(--accent-wash);
-  background: var(--mark);
-  box-shadow: 0 0 3px 0.5px rgba(0, 0, 0, 0.55);
-  z-index: 2;
-  cursor: pointer;
-}
-
-.clipmark:hover:not(:disabled),
-.clipmark.lit {
-  background: var(--mark-hi);
-}
-
-.clipmark.rendered {
-  --mark: var(--ok);
-  --mark-hi: var(--ok-hi);
-  --mark-wash: var(--ok-wash);
-}
-
-.clipmark.selected,
-.clipmark.selected:hover:not(:disabled) {
-  --clipmark-h: round(44%, 2px);
-  box-sizing: border-box;
-  min-width: 10px;
-  background: var(--mark-wash);
-  border: var(--frame-line) solid var(--mark-hi);
-  border-radius: var(--frame-radius);
-}
-
-/* The chosen clip while the playhead is on the video rather than on the
-   clip: the space bar plays the episode straight on and the clip's rules,
-   its cuts jumped and a stop at its end, are not in play. So the clip is
-   dimmed wherever it is drawn, as one thing, the way a control that is
-   not in play is dimmed: its mark on the range picker, and on the clip
-   timeline everything drawn for it, its frame, its pieces, its cuts and
-   their edges, its trim edges, its captions and their edges and its
-   thumbnails, which .chosen holds. The video preview shows the video
-   alone then, with no crop frame and no captions. One rule, so no
-   part of the clip can be left bright while the rest is dim. It is
-   brightness, the same share of every colour, so a caption keeps the
-   colours it was given. Lit as a whole while the hand is on the clip
-   somewhere else, and a mark under the pointer. See lib/playhead.ts.
-
-   .chosen lays nothing out, display: contents, so each part is placed
-   on the track and stacked on it as before. Each part takes the opacity
-   itself, because a box round them all would stack them as one. */
-.chosen {
-  display: contents;
-}
-
-.clipmark.selected.dim:not(.lit):not(:hover),
-.chosen.dim:not(.lit) > * {
-  opacity: var(--dimmed);
-}
-
-/* The edge of a card of the chosen clip, in the app's own colour, the
-   same in the clip list and in the transcript: a straight bar down the
-   card's left side, cut off by the card's rounded corners and never bent
-   round them. In the transcript it was a shadow on a rounded button, so
-   it curved round the corners, a pixel narrower than Tim wanted, and not
-   the clip list's, found by Tim. The card the class is on clips it. */
-.clip-edge {
-  position: relative;
-  overflow: hidden;
-}
-
-.clip-edge::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 4px;
-  background: var(--accent);
-  pointer-events: none;
 }
 
 /* Focus is a 2 px ring of ink with 2 px of the ground between it and
@@ -948,18 +668,8 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   background: var(--ok);
 }
 
-/* Fine, with nothing made yet: a video transcribed whole and ready to
-   search. The same green as clips made, as a ring, so the two are told
-   apart the way an empty box and a ticked one are. Two pixels, so the
-   ring stands on whole pixels. */
-.dot.ring {
-  background: transparent;
-  border: 2px solid var(--ok);
-}
-
-/* No mark, a lamp off: a video not transcribed whole and with nothing
-   else to say. It stays seen, since the rail shows a video by its dot
-   alone, in the grey of what sits in the background. The plain dot's
+/* No mark, a lamp off: a source paused, a model not chosen. It stays
+   seen, in the grey of what sits in the background. The plain dot's
    grey was the colour of a lit row and vanished on it. */
 .dot.off {
   background: var(--faint);
@@ -1053,9 +763,9 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   background: var(--err);
 }
 
-/* What lies over the app for a moment, a list to pick from, a video's menu,
-   the colour picker: one panel, in the colour, border, corners and shadow
-   the lists wear, so the three are one thing and none drifts the day
+/* What lies over the app for a moment, a list to pick from, a
+   bubble, a menu: one panel, in the colour, border, corners and shadow
+   the lists wear, so they are one thing and none drifts the day
    another changes. Each keeps only its size and what is in it. */
 .panel {
   /* The row under the hand in a panel, a list's in Pick.svelte and a
@@ -1070,9 +780,9 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
 }
 
 /* The box bits-ui places a panel in takes the panel's z-index only once it
-   has read it, a frame after the panel opens. For that frame the colour
-   picker lay under the video's menu it opened from, and a click on its
-   shade landed on Remove. So the box lies over the app from
+   has read it, a frame after the panel opens. For that frame a
+   panel opened from another lay under it, and a click on it landed on
+   what was under it. So the box lies over the app from
    its first frame, at the panel's own z-index, one rule for both, and a
    panel opened from another is over it at once. Since bits-ui 2.20.1 the
    box says z-index auto in its own style for that frame, and a style on
@@ -1080,30 +790,6 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
 .panel,
 [data-bits-floating-content-wrapper] {
   z-index: 60 !important;
-}
-
-/* A video's label: its words in a pill of its own colour, the way Finder
-   draws a tag. The colour is the accent colour picked for it, laid on the
-   dark as a wash with a line round it and the words in a light shade of
-   it, so a strong colour reads as a label and not as a warning. One rule
-   for the sidebar and the title bar, so the two are one pill. It is a
-   whole number of pixels high, and never wider than a glance takes in:
-   longer words end in an ellipsis and are all in the row's title. */
-.tag {
-  flex: none;
-  max-width: 110px;
-  height: 20px;
-  padding: 0 7px;
-  border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--tag) 24%, transparent);
-  color: color-mix(in srgb, var(--tag) 35%, white);
-  font-size: var(--size-s);
-  font-weight: 500;
-  line-height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .error {
@@ -1172,7 +858,7 @@ mark {
      pixel, so a mark standing anywhere between two pixels is painted in
      one place while it fades and another once it is there. Whole rows fix
      the up and down of it, but a mark that follows a word cannot have a
-     whole number across: "Transcribing" ends where it ends. Asking for the
+     whole number across: "Collecting" ends where it ends. Asking for the
      surface up front means there is never a moment where it is not there,
      and so never a moment where the mark moves. */
   will-change: opacity;

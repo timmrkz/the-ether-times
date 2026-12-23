@@ -28,9 +28,8 @@ import (
 	istore "ethertimes/internal/store"
 )
 
-// The app's own log: what the app did, the window's errors and every step
-// a picture and a play take, and what the episode's decoder says, so a
-// fault on a customer's Mac is found by reading what happened, not by
+// The app's own log: what the app did, the window's errors and what the
+// engine says, so a fault on a customer's Mac is found by reading what happened, not by
 // asking them to try again. It is in the place Mac apps keep theirs, which
 // the Console app shows: ~/Library/Logs/The Ether Times/app.log. Elsewhere it
 // is in the user's cache folder. The design is
@@ -451,8 +450,7 @@ func (s byLevel) toFile(p []byte) (int, error) {
 	return n, err
 }
 
-// The trace lines kept: at about two a second while a video plays, the
-// last hour or so, and a few MB of memory at most.
+// The trace lines kept: the last hour of work or so, and a few MB of memory at most.
 const recentMost = 8000
 
 // recentLines are the last trace lines, the oldest given way to the

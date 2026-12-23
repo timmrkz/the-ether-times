@@ -14,8 +14,8 @@ import (
 // either language checks that the two agree. TypeScript knows the shape of
 // api.ts and nothing about main.go, Go knows the methods and nothing about
 // who calls them, and the runtime finds out at the moment a hand reaches
-// for the control: main.EtherTimes.CutClip expects 7 arguments, got 6. That
-// was shift-drag on the clip timeline, dead, with the engine, the tests and
+// for the control. In the video app this one began as, a drag was dead
+// that way, a method that expects 7 arguments given 6, with the engine, the tests and
 // the fuzzing all green, because the one thing nobody looked at was whether
 // the call had as many arguments as the method.
 //
@@ -119,8 +119,8 @@ func isContext(e ast.Expr) bool {
 }
 
 // Every call in api.ts. They all go through one helper and they are all
-// flat, so finding the closing bracket is enough: call<Clip>("CutClip",
-// path, plan, clip, from, to).
+// flat, so finding the closing bracket is enough: call<Today>("Move",
+// id, by).
 //
 // On the real disk: what is read is the interface's own source.
 func apiCalls(t *testing.T) []aCall {

@@ -198,7 +198,7 @@ export interface Standing {
   detail?: string;
 }
 
-// One model that can find clips. A model runs from memory, so what decides
+// One model that can judge and draft. A model runs from memory, so what decides
 // whether a machine can have one is not the download but what it takes to
 // run.
 export interface LanguageModel {
@@ -219,10 +219,10 @@ export interface LanguageModel {
   // Whether this is the one to offer this machine, which is the largest it
   // can hold. It belongs to the machine and not to the model.
   recommended: boolean;
-  // Whether clips are found with it: the file named in the settings, or
+  // Whether stories are judged and drafted with it: the file named in the settings, or
   // with none named the only one there is.
   inUse: boolean;
-  // How it stands as the one clips are found with.
+  // How it stands as the one in use.
   standing: Standing;
 }
 
@@ -552,7 +552,7 @@ export function onChrome(window: ChromeWindow, fn: (c: Chrome) => void): () => v
 // Undo and Redo in the Edit menu. The menu has the keys, so this is how
 // they reach the app. The event goes to every window, and only the one
 // the person is in takes it: Cmd+Z typing in the report window must not
-// take back an edit of a clip in the app's window behind it.
+// take back an act on a story in the app's window behind it.
 export function onUndo(fn: (what: "undo" | "redo") => void): () => void {
   return Events.On("undo", (ev) => {
     if (document.hasFocus()) fn(ev.data as "undo" | "redo");

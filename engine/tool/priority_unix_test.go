@@ -9,9 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A program lowered runs at Background, below the work somebody waits on,
-// which is how the loudness is measured out of the clip timeline's view
-// beside the hearing.
+// A program lowered runs at Background, below the work somebody waits on.
 //
 // On the real disk: a program is run, the system's own cat, which waits on
 // its input until the test closes it.

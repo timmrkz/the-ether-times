@@ -5,8 +5,7 @@ package main
 // into every signature, so a library signed again is another file,
 // though its code is the same. An update downloads every file the app
 // does not have by its SHA-256, so without this every update would
-// download ffmpeg, the frames decoder, llama-server and the speech
-// libraries again, about 52 MB in place of about 7.
+// download llama-server and the speech libraries again.
 //
 // So signed-before, in a step that holds no secret and no token,
 // downloads the same libraries of main's build and of the channel's, read

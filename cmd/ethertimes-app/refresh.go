@@ -21,13 +21,10 @@ type refreshRaw struct {
 	most int
 }
 
-// freeRefresh lets the video preview change its picture as often as the
-// screen refreshes. WebKit on the Mac holds a page to about 60 updates a
+// freeRefresh lets the page move as often as the screen refreshes. WebKit on the Mac holds a page to about 60 updates a
 // second, to save power on websites, and a Mac's own screen refreshes 120
-// times a second. A video of 25 frames a second on 60 updates stands 2 and
-// 3 updates by turns, 33 and 50 ms, which Tim saw as playback not quite
-// even. At 120 they stand 4 and 5, 33 and 42 ms, as in
-// QuickTime on the same screen. The page asks for an update only while
+// times a second, so a drag and a rule that fills move in steps twice as
+// long as they could. The page asks for an update only while
 // something moves, so a still app costs nothing more.
 //
 // It is done once the page is up, and again whenever it is loaded anew.

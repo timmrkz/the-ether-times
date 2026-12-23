@@ -24,7 +24,6 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
-	"ethertimes/engine"
 	"ethertimes/engine/fileio"
 )
 
@@ -106,9 +105,6 @@ type reporting struct {
 	// files is where the draft is read and written, the real disk in the
 	// app. Read under mu, since a test hands in other files as it runs.
 	files afero.Fs
-	// machine is the app's, whose ffmpeg reads a recording handed to
-	// the report.
-	machine *engine.Machine
 	// Where the draft is kept: draft.json and the pictures beside it.
 	dir    string
 	draft  draftFile
@@ -145,8 +141,8 @@ type reporting struct {
 	decoding func()
 }
 
-func newReporting(machine *engine.Machine, dir string) *reporting {
-	return &reporting{files: machine.Files, machine: machine, dir: dir}
+func newReporting(files afero.Fs, dir string) *reporting {
+	return &reporting{files: files, dir: dir}
 }
 
 // OpenReport opens the report window, or brings it forward when it is open
@@ -562,7 +558,7 @@ func (r *reporting) attach(how string, all []handed) ReportDraft {
 	got := make([]read, len(all))
 	for i, g := range all {
 		got[i].name = tidyName(g.name)
-		got[i].pic, got[i].body, got[i].film, got[i].err = g.attachment(r.machine, r.decoding)
+		got[i].pic, got[i].body, got[i].film, got[i].err = g.attachment(r.decoding)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -615,7 +611,7 @@ func (r *reporting) attach(how string, all []handed) ReportDraft {
 // attachment reads what was handed to the report: a picture, see picture,
 // or a screen recording, see recording.go. It gives the picture, or the
 // still of the recording, as a PNG, and the recording.
-func (g handed) attachment(m *engine.Machine, decoding func()) (ReportPicture, []byte, []byte, error) {
+func (g handed) attachment(decoding func()) (ReportPicture, []byte, []byte, error) {
 	if decoding == nil {
 		decoding = func() {}
 	}
@@ -626,7 +622,7 @@ func (g handed) attachment(m *engine.Machine, decoding func()) (ReportPicture, [
 		return ReportPicture{}, nil, nil, errTooBig
 	}
 	if reader := sniffRecording(g.data); reader != "" {
-		return g.recording(m, reader, decoding)
+		return g.recording(reader, decoding)
 	}
 	pic, body, err := g.picture(decoding)
 	return pic, body, nil, err

@@ -530,7 +530,9 @@ interface:
 # and fails on anything .github/zizmor.yml or a comment on the line does
 # not let through with its reason. Offline, so it asks GitHub nothing.
 LINTPKGS := ethertimes/internal/workflows ethertimes/internal/naming
-GOLANGCI_LINT_VERSION := 2.16.0
+# golangci-lint is pinned once, by the CI image's FROM line, which
+# Dependabot raises.
+GOLANGCI_LINT_VERSION := $(shell sed -n 's/^FROM golangci\/golangci-lint:v\([0-9.]*\)-.*/\1/p' docker/ci/Dockerfile)
 # In the CI image the checkers are there already, see
 # docker/ci/Dockerfile and ETHERTIMES_CI_TOOLS there. CI fetches neither
 # of the two below and fails on a version the image lacks, or on a job
@@ -562,7 +564,7 @@ lint: toolchain modules golangci-lint zizmor frontend/node_modules/.package-lock
 # nothing on the machine. CI takes it from its image, see above.
 golangci-lint: $(GOLANGCI_LINT)
 $(GOLANGCI_LINT):
-	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "golangci-lint $(GOLANGCI_LINT_VERSION) is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; fi
+	@if [ -n '$(CITOOLS)$(CI)' ]; then echo "golangci-lint $(GOLANGCI_LINT_VERSION) is not in the CI image, which docker/ci/Dockerfile takes it into"; exit 1; fi
 	@echo "Fetching golangci-lint $(GOLANGCI_LINT_VERSION)"
 	@name=golangci-lint-$(GOLANGCI_LINT_VERSION)-$$(uname -s | tr A-Z a-z)-$$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/'); \
 		url=https://github.com/golangci/golangci-lint/releases/download/v$(GOLANGCI_LINT_VERSION); \

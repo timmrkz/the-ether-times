@@ -11,7 +11,7 @@
 // replaced the older. The same words again from the same place while
 // they show do not stack, they come in on top with their time started
 // again. Its time runs down from the moment it shows, the
-// way a removed clip's does, and stands still while the pointer is on it.
+// way a removed row's does, and stands still while the pointer is on it.
 // Its cross closes it at once.
 
 import { untrack } from "svelte";

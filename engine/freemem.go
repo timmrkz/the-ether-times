@@ -17,16 +17,15 @@ import (
 // Whether a model fits in the memory that is free now
 //
 // A model is offered by the memory the machine has, see FitsIn. What is
-// free when a search starts is another matter: a llama-server a run left
+// free when an ask starts is another matter: a llama-server a run left
 // behind, or any program holding memory, can leave too little. macOS then
-// kills the new llama-server while it loads, and all a search could say
+// kills the new llama-server while it loads, and all an ask could say
 // was that it stopped. On 3 October a comparison failed on every side that
 // way, with a server from an earlier run holding 16 GB of a 32 GB Mac.
 //
 // So before llama-server starts, what the model needs at the context it is
 // started with is held against the memory the system can give it now. One
-// that does not fit is not started, and the search says why in a line
-// that fits its row: the first sentence is short, the rest is for hover.
+// that does not fit is not started, and the ask says why, its first sentence short.
 // ---------------------------------------------------------------------------
 
 // freeMemory is how much memory the system can give a program now, in
@@ -177,24 +176,20 @@ func (m *Machine) machineMemory() int64 {
 // does not fit in memory, said where Settings picks one.
 const smallerModel = " Quit other programs, or choose a smaller language model in Settings, under Language model."
 
-// ErrNoRoom is a model that does not fit in the memory free now. A search
-// that ends on it says so as it is, without "planning failed" in front,
-// so its first sentence fits the row of the search.
+// ErrNoRoom is a model that does not fit in the memory free now. An ask
+// that ends on it says so as it is, with nothing in front.
 var ErrNoRoom = errors.New("not enough memory")
 
 // tooLittleMemory says that a model needing need bytes does not fit in
 // free, and what to do about it: stop the llama-servers that are running,
 // by their process numbers, or quit other programs. The first sentence is
-// the one the row of a search shows, so it is two words, and the rest is
-// read on hover.
+// ErrNoRoom's.
 func tooLittleMemory(need, free int64, servers []string) error {
 	said := fmt.Sprintf(". The model needs about %s and %s are free.", inGB(need), inGB(free))
-	way := twoWays(true, said+smallerModel,
-		said+" Quit other programs, or choose a smaller model.")
+	way := inTheApp(said + smallerModel)
 	if len(servers) > 0 {
-		held := said + " Another llama-server holds memory, process " + strings.Join(servers, ", ") +
-			". Quit the program that started it"
-		way = twoWays(true, held+".", held+", or stop it with kill "+strings.Join(servers, " ")+".")
+		way = inTheApp(said + " Another llama-server holds memory, process " + strings.Join(servers, ", ") +
+			". Quit the program that started it.")
 	}
 	return fmt.Errorf("%w%w", ErrNoRoom, way)
 }

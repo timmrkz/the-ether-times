@@ -38,5 +38,5 @@ func noSpeechModel(dir string, err error) error {
 	if !errors.Is(err, ErrNoSpeechModel) {
 		return err
 	}
-	return twoWays(true, NoSpeechModelSaid, err.Error())
+	return inTheApp(NoSpeechModelSaid)
 }

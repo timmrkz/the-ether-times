@@ -1,8 +1,7 @@
 // Package tool finds, checks and runs the programs the engine calls:
-// ffmpeg, ffprobe, the frames decoder, llama-server and the programs of
-// the system. It knows a path, its arguments, a context and how to stop,
-// and nothing of episodes, plans or clips, so it sits under every area of
-// the engine, as the video app this one began as decided.
+// llama-server and the programs of the system. It knows a path, its
+// arguments, a context and how to stop, and nothing of stories or models,
+// so it sits under every area of the engine.
 package tool
 
 import (
@@ -23,15 +22,14 @@ import (
 
 // The tools a program runs are its own, or none.
 //
-// A shipped app carries its own ffmpeg, built without libx264 so that the
-// build is LGPL, and its own llama-server. See docs/PACKAGING.md. They sit
-// beside the program, and that is the only place they are taken from: not
-// the search path, where Homebrew's ffmpeg is a different build with
-// different encoders and every program a person ever installed can put
+// A shipped app carries its own llama-server, see docs/PACKAGING.md. It
+// sits beside the program, and that is the only place it is taken from: not
+// the search path, where Homebrew's llama-server is another version and
+// every program a person ever installed can put
 // one of the same name, and not a path typed into the settings. A tool
 // that is missing is said to be missing. It was once looked for on the
 // search path instead, which made a broken install look like a working
-// one with somebody else's ffmpeg in it.
+// one with somebody else's llama-server in it.
 //
 // And a tool beside the program is run only once it has been checked to
 // be the file the program was built with. make takes the SHA-256 of each
@@ -135,7 +133,7 @@ func inFolder(goos, dir, name string) string {
 }
 
 // Named is the program or model an environment variable names in place
-// of the one the program carries, ETHERTIMES_FFMPEG and the like, which is
+// of the one the program carries, ETHERTIMES_LLAMA_SERVER and the like, which is
 // how the tests and the command line take their own. The app as it ships
 // takes none. On a Mac any program of the same user can set a variable the
 // next launch of the app reads, with launchctl setenv, and what it named
@@ -216,7 +214,7 @@ func (f *Finder) check(path, name string) error {
 // State is what can be said about a tool a program runs, for whoever
 // wants to see it: which file, which version, its SHA-256 and whether that
 // is the sum built into the program. The settings show it, because "there
-// is an ffmpeg" says nothing about which one.
+// is a llama-server" says nothing about which one.
 type State struct {
 	Path    string
 	Version string
@@ -254,7 +252,7 @@ func (f *Finder) Inspect(ctx context.Context, envVar, name string) State {
 		}
 		s.Checked = true
 	}
-	s.Version = version(ctx, s.Path, name)
+	s.Version = version(ctx, s.Path)
 	return s
 }
 
@@ -282,17 +280,13 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
-// version is the version a tool says it is, or empty. ffmpeg and
-// ffprobe say "ffmpeg version n8.1.3 Copyright ...", and llama-server says
-// "version: 0.4.1-dev (build 11105, commit 348f853)", which is build b11105.
-func version(ctx context.Context, path, name string) string {
+// version is the version a tool says it is, or empty.
+// llama-server says "version: 0.4.1-dev (build 11105, commit 348f853)",
+// which is build b11105.
+func version(ctx context.Context, path string) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	flag := "-version"
-	if strings.HasPrefix(name, "llama") {
-		flag = "--version"
-	}
-	out, _ := exec.CommandContext(ctx, path, flag).CombinedOutput()
+	out, _ := exec.CommandContext(ctx, path, "--version").CombinedOutput()
 	return parseVersion(string(out))
 }
 
@@ -300,16 +294,14 @@ func parseVersion(out string) string {
 	for _, line := range strings.Split(out, "\n") {
 		fields := strings.Fields(line)
 		for i, f := range fields {
-			switch {
-			case f == "version" && i > 0 && i+1 < len(fields):
-				return strings.TrimPrefix(fields[i+1], "n")
-			case f == "version:":
-				if m := llamaBuild.FindStringSubmatch(line); m != nil {
-					return "b" + m[1]
-				}
-				if i+1 < len(fields) {
-					return fields[i+1]
-				}
+			if f != "version:" {
+				continue
+			}
+			if m := llamaBuild.FindStringSubmatch(line); m != nil {
+				return "b" + m[1]
+			}
+			if i+1 < len(fields) {
+				return fields[i+1]
 			}
 		}
 	}

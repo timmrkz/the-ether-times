@@ -1,8 +1,8 @@
 <!--
   The field a person types a search into: a magnifier, what is typed, and
-  whatever the place adds after it. The font list has it over its rows,
-  the transcript has it in the head of the clip column, so a change to how
-  a search field looks is made here once and is true in both.
+  whatever the place adds after it. A long list has it over its rows and
+  a page has it in its head, so a change to how a search field looks is
+  made here once and is true in both.
 
   `framed` gives it an edge of its own all round, which shows the
   keyboard is in it as every text field does, for a field that stands in

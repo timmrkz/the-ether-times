@@ -71,14 +71,6 @@ type hostedModel struct {
 	ready chan struct{}
 	users int
 	idle  func() bool
-	// giveWay calls off the transcript being read ahead of a search, see
-	// holdIdle, nil when none is.
-	giveWay context.CancelCauseFunc
-	// saved runs while a search that let go of the model with a keep may
-	// still come back for it, with the question about the clips that did
-	// not fit. A read ahead does not take it then, because the read would
-	// put its own prompt where the search's was, see release.
-	saved *time.Timer
 }
 
 // One language model at a time, never two. The embedding model, about
@@ -158,7 +150,7 @@ func (host *modelHost) modelThere(model string) bool {
 	return h != nil && h.model == model && (!loaded(h) || h.err == nil)
 }
 
-// warmModel is holdModel for a warm-up. It never waits for another model
+// warmModel is hold for a warm-up. It never waits for another model
 // in use and never puts one aside: it gives up with errModelBusy.
 func (e *Engine) warmModel(ctx context.Context, m LocalModel, size int) (string, func(keep time.Duration), error) {
 	return e.hold(ctx, m, size, true)
@@ -166,28 +158,16 @@ func (e *Engine) warmModel(ctx context.Context, m LocalModel, size int) (string,
 
 func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 	warmUp bool) (string, func(keep time.Duration), error) {
-	release := (*hostedModel).releaseSearch
-	if warmUp {
-		release = (*hostedModel).release
-	}
 	host := &e.host
 	for {
 		host.mu.Lock()
 		h := host.model
-		if !warmUp && h != nil && h.giveWay != nil {
-			// A search wants the model the transcript is being read into,
-			// or its memory for another, and the read is called off. A
-			// search of the same size has it at once, any other waits
-			// only for the read to let go.
-			h.giveWay(errModelBusy)
-			h.giveWay = nil
-		}
 		switch {
 		case host.closed:
 			host.mu.Unlock()
 			return "", nil, ErrCancelled
 		case h == nil:
-			return e.load(ctx, m, size, release)
+			return e.load(ctx, m, size)
 		case h.model == m.Model && h.size >= size:
 			h.users++
 			host.news.WakeLocked()
@@ -211,7 +191,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 				}
 				continue
 			}
-			return h.url, func(keep time.Duration) { release(h, keep) }, nil
+			return h.url, h.release, nil
 		case loaded(h) && h.users == 0:
 			// Another model, or this one with too little room, and nobody
 			// is using it. It goes, and this one takes its place.
@@ -246,8 +226,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 
 // load starts the model with nobody else holding one. host.mu is held on
 // the way in and let go of here.
-func (e *Engine) load(ctx context.Context, m LocalModel, size int,
-	release func(*hostedModel, time.Duration)) (string, func(keep time.Duration), error) {
+func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func(keep time.Duration), error) {
 	host := &e.host
 	h := &hostedModel{host: host, model: m.Model, size: size, ready: make(chan struct{}), users: 1}
 	host.model = h
@@ -280,24 +259,12 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int,
 	if err != nil {
 		return "", nil, err
 	}
-	return url, func(keep time.Duration) { release(h, keep) }, nil
+	return url, h.release, nil
 }
 
 // release lets go of the model. The last one to let go decides how long it
 // stays.
 func (h *hostedModel) release(keep time.Duration) {
-	h.let(keep, false)
-}
-
-// releaseSearch is release for a search, which may come back for the
-// model within keep with a second question that starts with the same
-// prompt. No read ahead takes the model in that time, so the prompt is
-// still in the one slot when the search comes back.
-func (h *hostedModel) releaseSearch(keep time.Duration) {
-	h.let(keep, true)
-}
-
-func (h *hostedModel) let(keep time.Duration, search bool) {
 	host := h.host
 	host.mu.Lock()
 	defer host.mu.Unlock()
@@ -310,18 +277,6 @@ func (h *hostedModel) let(keep time.Duration, search bool) {
 	if host.model != h {
 		// It was replaced or stopped. Nothing of it is running.
 		return
-	}
-	h.unsaveLocked()
-	if search && keep > 0 {
-		var saved *time.Timer
-		saved = time.AfterFunc(keep, func() {
-			host.mu.Lock()
-			defer host.mu.Unlock()
-			if h.saved == saved {
-				h.saved = nil
-			}
-		})
-		h.saved = saved
 	}
 	if host.kept == h.model {
 		return
@@ -345,18 +300,8 @@ func (h *hostedModel) let(keep time.Duration, search bool) {
 	})
 }
 
-// unsaveLocked ends the time a search kept the model for itself, see
-// saved. host.mu is held.
-func (h *hostedModel) unsaveLocked() {
-	if h.saved != nil {
-		h.saved.Stop()
-		h.saved = nil
-	}
-}
-
 // shutLocked stops the server. host.mu is held.
 func (h *hostedModel) shutLocked() {
-	h.unsaveLocked()
 	if h.idle != nil {
 		h.idle()
 		h.idle = nil
@@ -390,12 +335,12 @@ func (host *modelHost) keepOnly(model string) {
 // KeepModel loads the local model opts ask for, if it is not loaded, and
 // keeps it loaded when nobody holds it, until it is called again for
 // another model or none, or the models are stopped. It says whether it
-// loaded the model now. The model is loaded for a window of an hour,
-// which only sizes its memory: a search that needs more loads it again
-// with more, and that is kept. With the API, or a server that runs
-// already, nothing is kept, and a model kept before goes. A model that
+// loaded the model now. The model is loaded with warmContext,
+// which only sizes its memory: an ask that needs more loads it again
+// with more, and that is kept. With a server that runs already,
+// nothing is kept, and a model kept before goes. A model that
 // does not fit in the memory free now is not loaded, the error says why,
-// and the first search loads it when it fits. The speech model is kept
+// and the first ask loads it when it fits. The speech model is kept
 // the same way, by KeepSpeech.
 func (e *Engine) KeepModel(ctx context.Context, opts Options) (bool, error) {
 	if opts.LLMURL != "" {
@@ -421,7 +366,7 @@ func (m *Machine) KeepNone() {
 // keep is KeepModel with the model found. A model loaded or loading
 // already is left as it is, at whatever size: it is kept by its name, and
 // loading it again at another size would cost the whole load, and what was
-// read into it, for nothing a search needs.
+// read into it, for nothing an ask needs.
 func (e *Engine) keep(ctx context.Context, local LocalModel, maxTokens int) (bool, error) {
 	e.host.keepOnly(local.Model)
 	if e.host.modelThere(local.Model) {
@@ -433,7 +378,7 @@ func (e *Engine) keep(ctx context.Context, local LocalModel, maxTokens int) (boo
 	}
 	_, release, err := e.warmModel(ctx, local, size)
 	if errors.Is(err, errModelBusy) {
-		// Another model in use, which the first search after it replaces.
+		// Another model in use, which the first ask after it replaces.
 		return false, nil
 	}
 	if err != nil {
@@ -496,7 +441,7 @@ func (m *Machine) StopModels() {
 	host.mu.Unlock()
 }
 
-// CloseModels is StopModels for good, on the way out of the app. A search
+// CloseModels is StopModels for good, on the way out of the app. An ask
 // that has not yet seen that it was stopped could otherwise ask for the
 // model again after StopModels and load a new llama-server with nobody
 // left to stop it, and so could a grouping or a research ask for the

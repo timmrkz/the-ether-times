@@ -118,14 +118,11 @@ func (s *Store) WritePoints(id string, p Points) error {
 	if err := s.newest(id); err != nil {
 		return err
 	}
-	x, ok := s.index[id]
-	if !ok {
-		if _, err := s.readBrief(id); err != nil {
-			return err
-		}
-		x = s.index[id]
+	x, err := s.indexOf(id)
+	if err != nil {
+		return err
 	}
-	if x.out {
+	if x.Out {
 		return ErrOut
 	}
 	return fileio.WriteUnflushed(s.files, path, body)
