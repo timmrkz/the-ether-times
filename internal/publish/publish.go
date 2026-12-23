@@ -158,7 +158,9 @@ func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brie
 	if b.Out() {
 		return b, ErrOut
 	}
-	if b.Step == store.StepCreating {
+	if b.Step == store.StepCreating || (b.Copied != nil && b.Post == "") {
+		// A brief whose copy was put back after a refusal no longer says
+		// that a draft was being made, so it is looked for too.
 		found, err := p.Service.Find(ctx, post.Marker)
 		if err != nil {
 			return b, err
@@ -283,7 +285,17 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		if want != "" && Version(post) != want {
 			return b, ErrChanged
 		}
+		if b.Step == store.StepEmailCopied {
+			if err := p.step(id, func(b *store.Brief) {
+				b.Copied = &store.Copied{At: b.SendAt, Email: b.Sent, Threads: b.Threads}
+			}); err != nil {
+				return b, err
+			}
+		}
 		if b, err = p.draft(ctx, id, post); err != nil {
+			if b.Copied != nil {
+				_, _ = p.reopened(id)
+			}
 			return b, err
 		}
 	}
@@ -345,9 +357,15 @@ func neverSent(state State) bool {
 }
 
 // reopened opens the brief id again after a send that never reached the
-// service, so Publish asks first again and sends it.
+// service, so Publish asks first again and sends it. One whose email was
+// copied for Substack before is where it was then, with that email: it
+// may be out there, so the look at the feed and Mark sent still find it.
 func (p *Publisher) reopened(id string) (store.Brief, error) {
 	if err := p.step(id, func(b *store.Brief) {
+		if c := b.Copied; c != nil {
+			b.Step, b.SendAt, b.Sent, b.Threads, b.Copied = store.StepEmailCopied, c.At, c.Email, c.Threads, nil
+			return
+		}
 		b.Step, b.SendAt, b.Sent, b.Threads = store.StepDraft, time.Time{}, nil, nil
 	}); err != nil {
 		return store.Brief{}, err
@@ -371,6 +389,8 @@ func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 		return store.Brief{}, ErrAborted
 	}
 	err := p.step(id, func(b *store.Brief) {
+		// The service took the send, so nothing puts the copy back.
+		b.Copied = nil
 		switch state.Status {
 		case StatusScheduled:
 			// A send for now is scheduled for now in the service until

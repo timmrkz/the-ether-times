@@ -72,11 +72,24 @@ func TestResearchOfAQueuedStoryIsGivenBackAfterItsBriefWentOut(t *testing.T) {
 	for _, next := range []bool{false, true} {
 		s, _, c := open(t)
 		b := queuedBrief(t, s, c.now())
-		if err := s.UpdateBrief(b.ID, func(b *Brief) error { b.Step = StepSent; return nil }); err != nil {
-			t.Fatal(err)
+		out := func() {
+			if err := s.UpdateBrief(b.ID, func(b *Brief) error { b.Step = StepSent; return nil }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The mark is made while Publish still sends it, or after.
+		if next {
+			if _, err := s.Hold(b.ID); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			out()
 		}
 		if err := s.MarkResume(b.ID, map[string]Resume{"told": {}, "waiting": {Taken: true}}); err != nil {
 			t.Fatal(err)
+		}
+		if next {
+			out()
 		}
 		if next {
 			var err error

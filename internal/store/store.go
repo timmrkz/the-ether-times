@@ -78,7 +78,10 @@
 //   - A story's state, its note, the draft picked, the user's own
 //     wording, a story of the user's own, and the brief's title, note
 //     and order: only internal/review. After the brief went out, only
-//     the state of a story it did not send, and Queued's hand order.
+//     of a story it did not send, and Queued's hand order: its state,
+//     and what the work running on it lands with, see UpdateWork, its
+//     drafts, the draft picked, its research and its place among those
+//     worked on.
 //     Marked sent on Substack, the brief takes the order of the email
 //     copied and the states that go with it from Brief.WentAsCopied,
 //     which internal/publish calls.
@@ -97,7 +100,8 @@
 //     quits into a new build and TakeResumes as it comes back.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
-//     link, when it goes out and the email as it went out, with the
+//     link, its page on Substack beside Kit's, when it goes out, the
+//     email copied and the email as it went out, with the
 //     reading time cap it went out under, and the threads, the brief
 //     posted on a social network: only internal/publish.
 package store

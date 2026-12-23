@@ -141,3 +141,7 @@ look before a Collect, `Publisher.Look`, now keeps the page found,
 a field beside `Brief.Link`, since a brief with a link is out. Once the
 brief's day is over the next one begins and Kit sends the old one no
 more, so it is marked sent then, by what went out on Substack.
+
+A send Kit refuses puts the brief back where it was, at the email copied,
+with that email and when it was copied, `Brief.Copied`. The send wrote
+over them before, and a brief already out on Substack was forgotten.

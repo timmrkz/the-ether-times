@@ -20,19 +20,28 @@ type Resume struct {
 
 // MarkResume marks the stories of brief whose research a Relaunch ends,
 // in one write. A story no longer in it is left out, and so is one the
-// brief sent, whose research has nowhere to land. One in Queued keeps its
-// mark after its brief went out, and takes it into the next one.
+// brief sent or is sending now, whose research has nowhere to land. One
+// in Queued keeps its mark, and takes it into the next brief.
 func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
 	if len(marks) == 0 {
 		return nil
 	}
-	return s.UpdateUnsent(brief, func(b *Brief) error {
-		for i := range b.Stories {
-			if m, ok := marks[b.Stories[i].ID]; ok && !b.sent(b.Stories[i].ID) {
-				b.Stories[i].Resume = &m
-			}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.updateBrief(brief, func(b *Brief) error {
+		if err := s.newest(brief); err != nil {
+			return err
 		}
-		return nil
+		goes := b.Out() || s.held[brief]
+		return s.keeping(b, func(b *Brief) error {
+			for i := range b.Stories {
+				id := b.Stories[i].ID
+				if m, ok := marks[id]; ok && !(goes && slices.Contains(b.Order, id)) {
+					b.Stories[i].Resume = &m
+				}
+			}
+			return nil
+		})
 	})
 }
 

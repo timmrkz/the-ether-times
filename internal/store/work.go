@@ -48,14 +48,20 @@ func (s *Store) UpdateWork(brief, story string, fn func(b *Brief) error) error {
 		if err := s.newest(on); err != nil {
 			return err
 		}
-		switch {
-		case b.Out():
-			return b.keepingSent(fn, ErrOut)
-		case s.held[on]:
-			return b.keepingSent(fn, ErrSending)
-		}
-		return fn(b)
+		return s.keeping(b, fn)
 	})
+}
+
+// keeping changes b by fn, and refuses a change to what goes out once b
+// went out, or while Publish sends it. Called with the lock held.
+func (s *Store) keeping(b *Brief, fn func(b *Brief) error) error {
+	switch {
+	case b.Out():
+		return b.keepingSent(fn, ErrOut)
+	case s.held[b.ID]:
+		return b.keepingSent(fn, ErrSending)
+	}
+	return fn(b)
 }
 
 // keepingSent changes b by fn, and refuses with refused a change to

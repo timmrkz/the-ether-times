@@ -592,6 +592,11 @@ type Brief struct {
 	// it with both switched on. The brief is not out by it, as it is by
 	// a Link: Kit still sends it, issue 496.
 	Substack string `json:"substack,omitempty"`
+	// Copied is the email copied for Substack, set aside while Kit sends
+	// the brief, whose own email Sent holds then. A send Kit refuses
+	// puts it back, since that email may be out already, issue 518. nil
+	// at any other time.
+	Copied *Copied `json:"copied,omitempty"`
 	// Sent is the email as it went out, written with StepSending, so a
 	// brief that went out shows the subject and the email its readers
 	// got, whatever Settings says since.
@@ -735,6 +740,14 @@ const (
 	// it went, see Publisher.MarkSent in internal/publish.
 	StepEmailCopied = "email copied"
 )
+
+// Copied is what a brief whose email was copied keeps of it: when it was
+// copied, the email and its threads, see StepEmailCopied.
+type Copied struct {
+	At      time.Time `json:"at"`
+	Email   *Email    `json:"email"`
+	Threads []Thread  `json:"threads,omitempty"`
+}
 
 // Check is one check before publishing and what it found, see the spec's
 // Checks before publishing.

@@ -691,8 +691,21 @@ func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
 				ended(t, s, idle)
 				now := mustToday(t, s)
 				id := now.LeftOut[1].ID
+				// Its item links to a page, which the research reads.
+				if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
+					for i := range b.Items {
+						b.Items[i].Links = []string{"https://github.com/example/rollup/pull/7"}
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				s.pages = func(context.Context, string) (istore.Linked, error) {
+					return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup."}, nil
+				}
 				var mu sync.Mutex
 				var heard []Researching
+				var drafted string
 				s.tell = emitterFunc(func(name string, data ...any) bool {
 					if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
 						mu.Lock()
@@ -714,6 +727,11 @@ func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
 							return "", context.Cause(ctx)
 						}
 						return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+					}
+					if strings.Contains(a.Schema, `"drafts"`) {
+						mu.Lock()
+						drafted = a.System + a.User
+						mu.Unlock()
 					}
 					return standInModel(ctx, a)
 				}
@@ -742,6 +760,14 @@ func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
 				if !s.redrafts.has(holds, id) {
 					t.Error("the brief that holds the story does not say its research runs")
 				}
+				// A note typed in the next brief is on the story the drafts
+				// are written from.
+				const note = "Say what the fee floor was before"
+				if c.next {
+					if err := s.Note(holds, id, note); err != nil {
+						t.Fatal(err)
+					}
+				}
 				close(moved)
 				if err := <-done; err != nil {
 					t.Errorf("Research answered %v", err)
@@ -750,10 +776,22 @@ func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
 
 				st, _, err := s.storyOf(holds, id)
 				if err != nil || st.Research == nil || len(st.Drafts) == 0 {
-					t.Errorf("the queued story has research %v and %d drafts, %v", st.Research != nil, len(st.Drafts), err)
+					t.Fatalf("the queued story has research %v and %d drafts, %v", st.Research != nil, len(st.Drafts), err)
+				}
+				if st.Landed == 0 || st.Began > st.Landed {
+					t.Errorf("the story still counts as worked on, begun at %d and landed at %d", st.Began, st.Landed)
+				}
+				if ran := st.Research.Ran; len(ran) == 0 || ran[len(ran)-1].Drafted.IsZero() {
+					t.Error("the run does not say when its drafts landed")
+				}
+				if pages, err := s.store.data.PagesBytes(holds); err != nil || len(pages) != 1 {
+					t.Errorf("the brief that holds the story keeps the pages of %d stories, want its own, %v", len(pages), err)
 				}
 				mu.Lock()
 				defer mu.Unlock()
+				if c.next && !strings.Contains(drafted, note) {
+					t.Error("the drafts were asked for without the note typed in the next brief")
+				}
 				for _, r := range heard {
 					if r.Error != "" {
 						t.Errorf("the window was told %q", r.Error)
@@ -811,6 +849,10 @@ func TestStopFindsTheResearchOfACarriedStory(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Errorf("Research stopped answered %v, want Today as it is", err)
+	}
+	st, _, err := s.storyOf(mustToday(t, s).Brief, id)
+	if err != nil || st.Began > st.Landed {
+		t.Errorf("stopped, the story still counts as worked on, begun at %d and landed at %d, %v", st.Began, st.Landed, err)
 	}
 }
 

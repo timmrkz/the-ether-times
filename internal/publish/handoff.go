@@ -189,6 +189,8 @@ func (p *Publisher) markSent(ctx context.Context, b store.Brief, f Finder, anywa
 	if err := p.step(id, func(b *store.Brief) {
 		b.WentAsCopied()
 		b.Step, b.SendAt, b.Link = store.StepSent, at, link
+		// The page there is the brief's own now, not one beside Kit's.
+		b.Substack = ""
 	}); err != nil {
 		return b, err
 	}
