@@ -391,7 +391,9 @@ a sum of the Dockerfile and the Playwright version, as `<sum>-walks`, so
 a new Playwright builds that one alone. When the
 registry has every tag,
 the job is done in seconds, and when it does not, which is only when the
-Dockerfile changed, it builds the images and pushes them. Every image
+Dockerfile changed, it builds the images and pushes them. Workflows one
+push starts at once take turns at it, so the first builds and the others
+find the image there. Every image
 the Dockerfile starts from is pinned to a digest, and Dependabot moves
 them once a week. A file the Dockerfile comes to read joins the sum and
 the job's sparse checkout, or a change to it would reuse the old image.

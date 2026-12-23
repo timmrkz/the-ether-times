@@ -35,6 +35,15 @@ permissions:
 jobs:
   image:
     name: find or build
+    # One at a time for a branch or pull request. ci.yml and security.yml
+    # start at once on one push, and when the Dockerfile changed both
+    # built and uploaded the same tag, and one upload failed with unknown
+    # blob. The second now waits, and finds the image there. queue: max
+    # keeps every caller that waits, where GitHub keeps one by default and
+    # cancels the others, with every job that needs the image.
+    concurrency:
+      group: ci-image-${{ github.ref }}
+      queue: max
     runs-on: ubuntu-24.04
     # Past five: building the three images takes up to the ten minutes its
     # step allows, though a run that finds them there takes seconds.
