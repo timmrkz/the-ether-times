@@ -188,18 +188,48 @@
   // A change goes once the hand rests, and a refusal is said at the field
   // that was typed wrong.
   function change(s: EditorSetting, raw: string) {
+    typedNow[s.key] = raw;
     clearTimeout(timers[s.key]);
     timers[s.key] = afterRest(() => save(s, raw), SAVE_AFTER);
   }
 
-  async function save(s: EditorSetting, raw: string) {
-    try {
-      await api.setEditorSetting(s.key, raw);
-      fieldError[s.key] = "";
-      await readEditor();
-    } catch (err) {
-      fieldError[s.key] = sentence(errorText(err));
-    }
+  // What is typed into the field of each setting and not saved yet, or
+  // refused.
+  let typedNow = $state<Record<string, string | undefined>>({});
+
+  // One save goes after the other, so neither what is kept nor what is
+  // read back is ever older than what was saved last.
+  let saving: Promise<void> = Promise.resolve();
+  function save(s: EditorSetting, raw: string) {
+    saving = saving.then(async () => {
+      try {
+        await api.setEditorSetting(s.key, raw);
+        fieldError[s.key] = "";
+        await readEditor();
+        if (typedNow[s.key] === raw) typedNow[s.key] = undefined;
+      } catch (err) {
+        fieldError[s.key] = sentence(errorText(err));
+      }
+    });
+    return saving;
+  }
+
+  // holds puts a setting in its field, but never over a hand: a field with
+  // the keyboard in it, or with words typed that are not saved yet, keeps
+  // them, and shows what Go made of them once it is left, issue 500.
+  type Field = HTMLInputElement | HTMLTextAreaElement;
+  function holds(el: Field, given: EditorSetting) {
+    let s = $state.raw(given);
+    const put = () => {
+      const [kept, unsaved] = [String(s.value ?? ""), typedNow[s.key] !== undefined];
+      if (!unsaved && document.activeElement !== el && el.value !== kept) el.value = kept;
+    };
+    $effect(put);
+    $effect(() => {
+      el.addEventListener("blur", put);
+      return () => el.removeEventListener("blur", put);
+    });
+    return { update: (next: EditorSetting) => void (s = next) };
   }
 
   // What the window says of each setting, by its key, in the words of
@@ -715,7 +745,7 @@
                 <input
                   type="number"
                   min={s.min ?? 0}
-                  value={s.value as number}
+                  use:holds={s}
                   aria-label="Monthly budget for {b.api === 'x' ? 'X' : 'Exa'}, in dollars"
                   oninput={(e) => change(s, e.currentTarget.value)}
                 />
@@ -753,7 +783,7 @@
                 <input
                   class="line"
                   type="text"
-                  value={f.value as string}
+                  use:holds={f}
                   aria-label={nameOf(f)}
                   placeholder={nameOf(f)}
                   oninput={(e) => change(f, e.currentTarget.value)}
@@ -792,14 +822,14 @@
                     <input
                       class="line"
                       type="text"
-                      value={s.value as string}
+                      use:holds={s}
                       aria-label={nameOf(s)}
                       oninput={(e) => change(s, e.currentTarget.value)}
                     />
                   {:else if long(s)}
                     <textarea
                       rows="5"
-                      value={s.value as string}
+                      use:holds={s}
                       aria-label={nameOf(s)}
                       oninput={(e) => change(s, e.currentTarget.value)}
                     ></textarea>
@@ -810,7 +840,7 @@
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}
                     min={s.min}
-                    value={s.value as string | number}
+                    use:holds={s}
                     aria-label={nameOf(s)}
                     oninput={(e) => change(s, e.currentTarget.value)}
                   />
