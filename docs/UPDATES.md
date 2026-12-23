@@ -256,7 +256,7 @@ How it would work:
 
 - **Every push to a pull request builds the app**, in CI, on a macOS
   runner, the same workflow a release will use. It builds
-  llama-server, kept in the Actions cache from the moment it is built. The
+  llama-server, kept in the Actions cache between runs. The
   repository is public, so the runner costs nothing. It is built on the
   push itself, which finds the branch's open pull request, and not on
   the pull request's own event: GitHub runs no workflow for a pull

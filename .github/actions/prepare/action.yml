@@ -18,9 +18,7 @@
 # The llama-server we ship is built once by the script a release uses and
 # kept until what that script does changes, a comment aside, see --recipe
 # in scripts/build-llama.sh. On a Mac its cache is keyed on the pins of the
-# tools that build it too, see scripts/build-tools.sh. It is kept the
-# moment it is built, not at the job's end, so a job the next push cancels
-# after that leaves it for the push after.
+# tools that build it too, see scripts/build-tools.sh.
 name: Prepare
 description: Go, Node, the build cache and the llama-server we ship, for one CI job
 
@@ -136,7 +134,7 @@ runs:
       run: echo "recipe=-$(sh scripts/build-tools.sh --recipe)" >> "$GITHUB_OUTPUT"
     - id: llama
       if: inputs.llama == 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .build/llama
         key: llama-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ steps.recipe.outputs.llama }}${{ steps.tools.outputs.recipe }}
@@ -173,8 +171,3 @@ runs:
       env:
         BUILD_ARCH: ${{ inputs.arch }}
       run: sh scripts/build-llama.sh .build/llama
-    - if: inputs.llama == 'true' && steps.llama.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .build/llama
-        key: ${{ steps.llama.outputs.cache-primary-key }}

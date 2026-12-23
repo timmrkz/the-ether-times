@@ -76,25 +76,20 @@ func TestAChangedCommentIsNoOtherLlamaServer(t *testing.T) {
 	}
 }
 
-// CI's cache of llama-server is keyed on that recipe, and kept the moment
-// it is built. Kept at the job's end, as actions/cache does, it is lost
-// with a build the next push cancels while the app is built. One
-// cancelled while llama-server still compiles keeps nothing either way.
-func TestLlamaServerIsKeptAsSoonAsItIsBuilt(t *testing.T) {
+// CI's cache of llama-server is keyed on that recipe, and on nothing that
+// a comment changes.
+func TestTheCacheOfLlamaServerIsKeyedOnItsRecipe(t *testing.T) {
 	t.Parallel()
 	steps := localAction(t)("./.github/actions/prepare")
-	built := slices.IndexFunc(steps, func(s cacheStep) bool { return strings.Contains(s.Run, "sh "+llamaScript+" .build/llama") })
-	if built < 0 || built+1 >= len(steps) {
-		t.Fatalf("no step of prepare builds llama-server and another follows, in %d steps", len(steps))
+	at := slices.IndexFunc(steps, func(s cacheStep) bool { return s.With["path"] == ".build/llama" })
+	if at < 0 {
+		t.Fatalf("no step of prepare keeps .build/llama, in %d steps", len(steps))
 	}
-	if after := steps[built+1]; !strings.HasPrefix(after.Uses, "actions/cache/save@") ||
-		after.With["path"] != ".build/llama" || after.With["key"] != "${{ steps.llama.outputs.cache-primary-key }}" {
-		t.Errorf("the step after llama-server is built is %+v, want it kept in the cache under the key it was looked for", after)
+	if key, _ := steps[at].With["key"].(string); !strings.Contains(key, "${{ steps.recipe.outputs.llama }}") || strings.Contains(key, "hashFiles") {
+		t.Errorf("llama-server is kept under %q, want the recipe of %s in it", key, llamaScript)
 	}
-	restored := slices.IndexFunc(steps, func(s cacheStep) bool { return s.With["path"] == ".build/llama" })
-	if key, _ := steps[restored].With["key"].(string); !strings.HasPrefix(steps[restored].Uses, "actions/cache/restore@") ||
-		!strings.Contains(key, "${{ steps.recipe.outputs.llama }}") || strings.Contains(key, "hashFiles") {
-		t.Errorf("llama-server is looked for by %+v, want by the recipe of %s", steps[restored], llamaScript)
+	if !slices.ContainsFunc(steps, func(s cacheStep) bool { return strings.Contains(s.Run, "sh "+llamaScript+" --recipe") }) {
+		t.Errorf("no step of prepare asks %s for its recipe", llamaScript)
 	}
 }
 
