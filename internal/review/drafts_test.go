@@ -469,6 +469,41 @@ func TestWordsTypedInTheEmailAsDraftsLandStayOnTheirCard(t *testing.T) {
 	}
 }
 
+// Words typed over the Original of a card he had edited, first kept once a
+// redraft landed that carried the card into its round, take that card and
+// make none beside it, from the card and from the email alike.
+func TestWordsTypedOverTheOriginalAsDraftsLandTakeItsCard(t *testing.T) {
+	t.Parallel()
+	for from, keep := range map[string]func(r *Review, brief string) error{
+		"the card": func(r *Review, brief string) error { return r.Edit(brief, "a", 1, "Two typed", "The second.") },
+		"the email": func(r *Review, brief string) error {
+			return r.EditEmail(brief, "a", 1, thebrief.Words{Headline: "Two", Blurb: "The second."}, thebrief.Words{Headline: "Two typed", Blurb: "The second."})
+		},
+	} {
+		s := picked("a", "protocol")
+		s.Drafts = []store.Draft{
+			{Headline: "One", Blurb: "The first."},
+			{Headline: "Two", Blurb: "The second."},
+			{Headline: "Three", Blurb: "A new one.", Round: 1},
+			{Headline: "Two", Blurb: "The second.", Round: 1, Kept: true},
+		}
+		r, brief := briefOf(t, s)
+		if err := errors.Join(
+			r.Edit(brief, "a", 1, "Mine", "As I typed it."),
+			r.EditDone(brief, "a"),
+			r.Pick(brief, "a", 1, 1),
+		); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(r.Redrafted(brief, "a", 1, ""), keep(r, brief), r.EditDone(brief, "a")); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := told(t, r, brief), "2:2:Three, -1:3:Two typed edited picked"; got != want {
+			t.Errorf("typed into %s, cards %s, want %s", from, got, want)
+		}
+	}
+}
+
 // A redraft while Tim's card shows the model's Original keeps that card
 // the one picked: the one he chose stays as it is.
 func TestARedraftKeepsTheOriginalPicked(t *testing.T) {

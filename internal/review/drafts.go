@@ -323,6 +323,8 @@ func (r *Review) edit(brief, id string, of int, wording func(was store.Draft, ok
 		}
 		if of < 0 || of >= len(s.Drafts) {
 			of = s.Picked
+		} else {
+			of = carried(s, of)
 		}
 		// Typed into a draft of the model's.
 		model := !s.Mine && of >= 0 && of < len(s.Drafts)
@@ -357,6 +359,24 @@ func (r *Review) edit(brief, id string, of int, wording func(was store.Draft, ok
 		s.Mine = true
 		return nil
 	})
+}
+
+// carried is where the draft of of s stands in the round shown: a round
+// that landed carried a draft he had edited into itself, see
+// stories.Redraft, and words typed over the one before go on it, as those
+// kept before the landing do, see shown. A draft carried nowhere is
+// itself.
+func carried(s *store.Story, of int) int {
+	was := s.Drafts[of]
+	if was.Round == s.Round {
+		return of
+	}
+	for _, i := range s.Shown() {
+		if d := s.Drafts[i]; d.Kept && d.Headline == was.Headline && d.Blurb == was.Blurb {
+			return i
+		}
+	}
+	return of
 }
 
 // EditEmail keeps what the user typed into a story where it stands in
