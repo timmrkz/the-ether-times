@@ -476,6 +476,13 @@ try {
   const firstHead = frame.locator('h3[data-field="headline"]').nth(0);
   await (await mail()).evaluate(() => void (window.__page = "the same"));
   const onFrom = await page.evaluate(() => window.__calls.length);
+  // Cmd+2 goes to Queued from the email typed into, and Cmd+1 back.
+  const onTab = (g) => until((g) => document.querySelector(`.today [data-tab="${g}"]`)?.getAttribute("aria-pressed") === "true", g);
+  await firstHead.click();
+  await page.keyboard.press("Meta+2");
+  await onTab("queued");
+  await page.keyboard.press("Meta+1");
+  await onTab("brief");
   await firstHead.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" one");
@@ -509,8 +516,8 @@ try {
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.locator(".today .rows .row", { hasText: secondWas }).click();
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, secondWas);
-  await page.keyboard.press("r");
-  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Drafting");
+  await page.keyboard.press("w");
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Writing");
   await page.keyboard.press("p");
   await mailShows(() => document.querySelectorAll("h3[data-field]").length === 5);
   await frame.locator('[data-field="headline"]', { hasText: secondWas }).click();
@@ -930,6 +937,11 @@ try {
     "the brief's page on Substack did not open",
   );
   await until(() => !document.querySelector(".panel.thread"));
+  // The bridge has no browser to open the page in, and the toast that says
+  // so comes after the call's answer, so it is waited for before it is
+  // closed: one that came later lay under the pointer, which stops its
+  // time.
+  await until(() => !window.__calls.findLast((c) => c.name === "OpenBriefLink").failed || document.querySelector(".toast"));
   await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
   await until(() => !document.querySelector(".toast"));
   await page.locator(".pane .status button").click();
@@ -959,16 +971,20 @@ try {
   await page.locator(".rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));
   expect(
-    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Draft|Done/.test(b.textContent ?? ""))),
+    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Write|Done/.test(b.textContent ?? ""))),
     "the pane of a sent story offers an act",
   );
   expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a sent story takes a note");
   const acts = await page.evaluate(() => window.__calls.length);
-  await press(" ");
+  await press("d");
   await press("x");
   await press("z");
   const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
   expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
+  await press("Meta+3");
+  await onTab("left out");
+  await press("Meta+1");
+  await onTab("brief");
 
   say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");
@@ -1111,10 +1127,10 @@ try {
   // another day, and ran off there for a second or two.
   const queuedHere = await page.evaluate(() => Number(document.querySelector('.today [data-tab="queued"]')?.textContent.match(/\d+/)?.[0]));
   // The model held, so the story is drafted for as long as the walk
-  // looks, and Draft's call stays out until it is let go.
+  // looks, and Write's call stays out until it is let go.
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await open("queued");
-  await page.keyboard.press("r");
+  await page.keyboard.press("w");
   await until(() => !!document.querySelector('.today .tabs [data-tab="queued"] .mark.working'));
   // Every frame from here on: whether an earlier brief is shown, by the
   // arrow to the brief after it, since two briefs may share a date, and
@@ -1158,7 +1174,7 @@ try {
       (n) =>
         window.__calls
           .slice(n)
-          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Queue", "UndoAct", "Note", "NoteDone", "PickDraft", "NextDraft", "Redraft"].includes(c.name))
+          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Queue", "UndoAct", "Note", "NoteDone", "PickDraft", "Redraft"].includes(c.name))
           .map((c) => c.name),
       n,
     );
@@ -1260,7 +1276,7 @@ try {
   }
   seen = await page.evaluate(() => window.__calls.length);
   await page.locator(".today .rows .row").first().click();
-  await press(" ");
+  await press("d");
   await press("x");
   keys = await acted(seen);
   expect(keys.length === 0, `keys acted on the brief that went out: ${keys.join(", ")}`);
@@ -1388,9 +1404,9 @@ try {
   await press("t");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   // The newest brief has no story of the collection's, so the note is
-  // on a story of Tim's own, which C adds with the keyboard in its note.
+  // on a story of Tim's own, which Cmd+N adds with the keyboard in its note.
   const notedFrom = await page.evaluate(() => window.__calls.length);
-  await press("c");
+  await press("Meta+n");
   await until(() => document.activeElement?.matches(".pane textarea") && !document.activeElement.readOnly);
   await page.keyboard.type("We reported on this yesterday already.");
   await press("Escape");

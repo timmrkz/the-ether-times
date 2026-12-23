@@ -37,11 +37,6 @@ func (s *EtherTimes) PickDraft(id string, n, at int) (review.Today, error) {
 	return s.acted(s.review.Pick(s.shown(), id, n, at))
 }
 
-// NextDraft puts the next draft of a story into the brief, as V does.
-func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
-	return s.acted(s.review.Next(s.shown(), id))
-}
-
 // EditDraft keeps Tim's own wording of a story as it is typed into the
 // card at, see review.Card.
 func (s *EtherTimes) EditDraft(id string, at int, headline, blurb string) error {
@@ -82,10 +77,10 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 // Polish asks the model to polish the card picked of a story, Tim's own
 // wording or a draft, into one blurb that reads as one piece, every fact
 // kept and none added, in place of the card's words, his act, which Z
-// takes back, see stories.Polish. Draft's split button offers it on every story, as
+// takes back, see stories.Polish. Write's split button offers it on every story, as
 // he asked on 21 December 2026, and shows it first while his own
-// wording is picked, as he chose on 20 December 2026. It runs as Draft
-// does, on Draft's button.
+// wording is picked, as he chose on 20 December 2026. It runs as Write
+// does, on Write's button.
 func (s *EtherTimes) Polish(id string) (review.Today, error) {
 	return s.draft(id, "", true)
 }
@@ -99,13 +94,13 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
-	// The story takes its place among those worked on the moment Draft
+	// The story takes its place among those worked on the moment Write
 	// is pressed, in the list it is in, see review.Work. The window is
 	// told at once, without afterAct, and the drafting after an act
-	// leaves the story to this Draft while it runs, see redrafts.
+	// leaves the story to this Write while it runs, see redrafts.
 	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
-	// The user waits on the Draft they pressed, so research's asks wait
+	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
 	if s.holdBehind != nil {
 		defer s.holdBehind()()
@@ -113,7 +108,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	if err := s.work(brief, id); err != nil {
 		return review.Today{}, err
 	}
-	// A Draft that ends with no drafts no longer counts as worked on
+	// A Write that ends with no drafts no longer counts as worked on
 	// now, see review.Halted.
 	drafted := false
 	defer func() {
@@ -121,7 +116,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 			s.placed(s.review.Halted(brief, id))
 		}
 	}()
-	// Draft's rule fills as the model answers, see draftShare.
+	// Write's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
 	if polish {
 		polished, took, err := e.Polish(ctx, brief, id)
@@ -158,7 +153,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the redraft failed")
 		if errors.Is(err, stories.ErrNoFit) {
-			return review.Today{}, errors.New("the language model's drafts did not keep to the rules, the words of a blurb among them. Try Draft again")
+			return review.Today{}, errors.New("the language model's drafts did not keep to the rules, the words of a blurb among them. Try Write again")
 		}
 		return review.Today{}, err
 	}
@@ -166,7 +161,7 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	return s.worked(s.review.Redrafted(brief, id, round, asked))
 }
 
-// Drafting is how far Draft has come on a story, from 0 to 1, what its
+// Drafting is how far Write has come on a story, from 0 to 1, what its
 // button's rule and its cards waiting show, see draftShare.
 type Drafting struct {
 	Brief    string  `json:"brief"`
@@ -206,11 +201,11 @@ func draftShare(asks int) float64 {
 	return float64(done) / float64(max(4, done+1))
 }
 
-// redrafts are the stories Tim's Draft or Research is writing now. A
-// story Draft took into the brief has no drafts until they land, so the
+// redrafts are the stories Tim's Write or Research is writing now. A
+// story Write took into the brief has no drafts until they land, so the
 // drafting after any act would write it a second time meanwhile, and
-// Tim's Draft would wait behind it at the model. The first drafts leave
-// such a story to the Draft, see stories.Editor.Drafting. Each piece of
+// Tim's Write would wait behind it at the model. The first drafts leave
+// such a story to the Write, see stories.Editor.Drafting. Each piece of
 // work holds a context Stop ends, see StopStory. Moving the story,
 // into the brief, to Queued or to Rejected, ends nothing, as Tim asked
 // on 18 December 2026, but for the research the app started by itself
@@ -228,7 +223,7 @@ type redrafts struct {
 	now map[string][]*work
 }
 
-// work is one Draft or Research on a story: the brief that holds the
+// work is one Write or Research on a story: the brief that holds the
 // story now, see store.Store.Home, the context it runs in, what ends it,
 // what it is, and ended, closed once it ended.
 type work struct {
@@ -239,7 +234,7 @@ type work struct {
 	ended chan struct{}
 }
 
-// workAs is what a piece of work on a story is: research or a Draft,
+// workAs is what a piece of work on a story is: research or a Write,
 // the research of a story taken in, which nobody pressed and Undo of
 // the taking in ends, the app's own after a Collect, which waits behind
 // Tim's, and research a Relaunch ended, started again, see relaunched.
@@ -280,7 +275,7 @@ func (s *EtherTimes) begin(brief, id string, as workAs) (context.Context, func()
 	return s.redrafts.begin(id, func() string { return s.store.data.Home(brief, id) }, as)
 }
 
-// begin says Draft or Research writes story id of the brief on gives,
+// begin says Write or Research works on story id of the brief on gives,
 // until the func it gives is called, and gives the context the work runs
 // in, which stop ends. as says what the work is.
 func (r *redrafts) begin(id string, on func() string, as workAs) (context.Context, func()) {
@@ -307,7 +302,7 @@ func (r *redrafts) begin(id string, on func() string, as workAs) (context.Contex
 // relaunch ends every research, running or waiting its turn, as the app
 // quits into a new build, and gives, by brief, the stories it ended and
 // what each was, to start again as the app comes back, see
-// store.Resume, and the channels closed as each has ended. A Draft runs
+// store.Resume, and the channels closed as each has ended. A Write runs
 // on to the quitting, as it did, and is not started again.
 func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan struct{}) {
 	r.mu.Lock()
@@ -331,7 +326,7 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 	return cut, ended
 }
 
-// has says whether Draft or Research writes story id of brief now. Work
+// has says whether Write or Research works on story id of brief now. Work
 // that was ended and is on its way out writes nothing more, so a story
 // taken in as it goes is researched again.
 func (r *redrafts) has(brief, id string) bool {
@@ -414,7 +409,7 @@ func stopped(ctx context.Context) bool {
 	return errors.Is(cause, errStopped) || errors.Is(cause, errUndone) || errors.Is(cause, errGone) || errors.Is(cause, errRejected) || errors.Is(cause, errRelaunch)
 }
 
-// StopStory stops the Research or the Draft running on story id, at
+// StopStory stops the Research or the Write running on story id, at
 // once, as Tim asked on 16 December 2026, by pressing the button again
 // and answering Stop. What the model was writing is thrown away, what
 // research found in its whole turns is kept, and the press that started
@@ -432,7 +427,7 @@ func (s *EtherTimes) StopStory(id string) error {
 	return nil
 }
 
-// stoppedToday is what Draft and Research answer when they were stopped
+// stoppedToday is what Write and Research answer when they were stopped
 // by hand: Today as it is now, told to the window too.
 func (s *EtherTimes) stoppedToday() (review.Today, error) {
 	t, err := s.Today()
@@ -451,7 +446,7 @@ func (s *EtherTimes) Retitle(title string) error {
 
 // afterAct researches what an act took into the brief and drafts it
 // from what it found, see takenIn: a story with no drafts, by the rule of
-// stories.ToDraft, read from Today as the act left it. A story Draft or
+// stories.ToDraft, read from Today as the act left it. A story Write or
 // Research works on now is left to it. The work shows on the story, not
 // on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {

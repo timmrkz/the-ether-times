@@ -70,7 +70,7 @@ describe("what a press is an act on", () => {
     expect(controlOf(el("div", card, { class: "note" }, "", { isContentEditable: true }))).toBe("div.note");
   });
 
-  // Queue, Reject and Draft in a story's pane were all "pressed button"
+  // Queue, Reject and Write in a story's pane were all "pressed button"
   // in the report of 22 December 2026.
   test("a button of a story's pane is named for the log, with its story", () => {
     const pane = el("section", card, { "data-private": "", "data-of": "story 3fa" });
@@ -80,6 +80,14 @@ describe("what a press is an act on", () => {
     // what it is part of.
     const row = el("tr", pane, { "data-of": "source 12" });
     expect(controlOf(el("button", row, { "data-log": "Newest post", "aria-label": "Open" }))).toBe('button "Newest post" of source 12');
+  });
+
+  // The mark on a story's row starts its research, and the row opens it.
+  test("a part of a control that does its own is named before the control", () => {
+    const row = el("button", card, { "data-private": "", "data-log": "Row", "data-of": "story 3fa" });
+    const mark = el("span", row, { "data-log": "Mark" });
+    expect(controlOf(el("svg", mark))).toBe('button "Mark" of story 3fa');
+    expect(controlOf(el("span", row, {}, "Devnet goes live"))).toBe('button "Row" of story 3fa');
   });
 
   test("a key says the act it asks for, where the screen gives it one", () => {

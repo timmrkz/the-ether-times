@@ -87,7 +87,7 @@ describe("the line under the language model", () => {
   });
 
   test("nothing chosen asks for a choice", () => {
-    expect(languageStanding({})).toMatchObject({ state: "warn", text: "Choose a model to judge and draft with." });
+    expect(languageStanding({})).toMatchObject({ state: "warn", text: "Choose a model to judge and write with." });
   });
 });
 

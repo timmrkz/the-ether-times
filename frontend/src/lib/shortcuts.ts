@@ -2,8 +2,15 @@
 // the key Tim chose for it in Settings, as Tim asked on 11 December 2026,
 // so every shortcut can be seen and changed in one place. The Go side
 // keeps only the keys chosen, act to key, see store.SetShortcuts, and
-// holds them to the shape written here: one character or space, with
-// cmd+ and then shift+ before it when they are held, and "" for none.
+// holds them to the shape written here: one character, with cmd+ and
+// then shift+ before it when they are held, and "" for none.
+//
+// The keys were designed as one set on 23 December 2026, as Tim asked: a
+// button's key is its first letter, W for Write, R for Research, D for
+// Done, Q for Queue, and X for Reject since R is Research's. The space bar
+// does nothing and dictation has no key, only its button, as he asked that
+// day. Collect and Publish have none on purpose, since neither can be
+// undone.
 //
 // A key the Mac keeps the same way in every app, Escape, Return, Tab, the
 // arrows, Cmd+Z, is listed beside them in Settings and never changes.
@@ -17,16 +24,17 @@ export type Act =
   | "search"
   | "preview"
   | "add"
+  | "tabBrief"
+  | "tabQueued"
+  | "tabRejected"
   | "done"
   | "takeIn"
   | "queue"
   | "reject"
   | "draft"
   | "research"
-  | "variant"
   | "edit"
   | "note"
-  | "dictate"
   | "link"
   | "up"
   | "down"
@@ -54,17 +62,19 @@ export const SHORTCUTS: Shortcut[] = [
   { act: "newest", area: "News list", name: "Today", key: "t" },
   { act: "search", area: "News list", name: "Search", key: "/", also: ["⌘ F"] },
   { act: "preview", area: "News list", name: "Preview the email", key: "p" },
-  { act: "add", area: "News list", name: "New story", key: "c", also: ["⌘ N"] },
-  { act: "done", area: "Details page", name: "Done", key: "space" },
-  { act: "takeIn", area: "Details page", name: "Into the brief", key: "a" },
+  { act: "add", area: "News list", name: "New story", key: "cmd+n" },
+  // Cmd and a number goes to the tab of that place, as in Safari.
+  { act: "tabBrief", area: "News list", name: "Brief", key: "cmd+1" },
+  { act: "tabQueued", area: "News list", name: "Queued", key: "cmd+2" },
+  { act: "tabRejected", area: "News list", name: "Rejected", key: "cmd+3" },
+  { act: "done", area: "Details page", name: "Done", key: "d" },
+  { act: "takeIn", area: "Details page", name: "Add to the brief", key: "a" },
   { act: "queue", area: "Details page", name: "Queue", key: "q" },
   { act: "reject", area: "Details page", name: "Reject", key: "x" },
-  { act: "draft", area: "Details page", name: "Draft", key: "r" },
-  { act: "research", area: "Details page", name: "Research", key: "s" },
-  { act: "variant", area: "Details page", name: "Next draft", key: "v" },
+  { act: "draft", area: "Details page", name: "Write", key: "w" },
+  { act: "research", area: "Details page", name: "Research", key: "r" },
   { act: "edit", area: "Details page", name: "Edit the draft", key: "e" },
   { act: "note", area: "Details page", name: "Note", key: "n" },
-  { act: "dictate", area: "Details page", name: "Dictate into the note", key: "m" },
   // Cmd+K edits a link in Mail, Notes and Pages, so it fixes the link of
   // the main source here, as Tim chose on 16 December 2026.
   { act: "link", area: "Details page", name: "Fix the main source's link", key: "cmd+k" },
@@ -120,27 +130,27 @@ const isLetter = (c: string) => c.toLowerCase() !== c.toUpperCase();
 // The key pressed, written the way a shortcut is, or null for a key
 // that is no shortcut: a modifier alone, or a key with Option or Control,
 // which turn a letter into another character on a Mac. Shift is part of
-// a letter's or the space bar's shortcut, and not of any other
-// character's, since the character already says it: a German keyboard
-// gives the slash with shift and 7.
+// a letter's shortcut, and not of any other character's, since the
+// character already says it: a German keyboard gives the slash with shift
+// and 7.
 export function written(e: Pressed): string | null {
   if (e.altKey || e.ctrlKey) return null;
   let key = e.key === " " ? "space" : e.key;
   if (ALONE.has(key)) return null;
   if (key.length > 1 && key !== "space") return key;
   key = key.toLowerCase();
-  const shift = e.shiftKey && (key === "space" || isLetter(key));
+  const shift = e.shiftKey && isLetter(key);
   return (e.metaKey ? "cmd+" : "") + (shift ? "shift+" : "") + key;
 }
 
-// How a key is shown, on its tile: ⌘ ⇧ K, Space bar.
+// How a key is shown, on its tile: ⌘ ⇧ K.
 export function label(key: string): string {
   if (!key) return "None";
   const parts: string[] = [];
   let rest = key;
   if (rest.startsWith("cmd+")) (parts.push("⌘"), (rest = rest.slice(4)));
   if (rest.startsWith("shift+")) (parts.push("⇧"), (rest = rest.slice(6)));
-  parts.push(rest === "space" ? "Space bar" : rest.toUpperCase());
+  parts.push(rest.toUpperCase());
   return parts.join(" ");
 }
 
@@ -160,7 +170,6 @@ const MAC_KEEPS: Record<string, string> = {
   "cmd+y": "redoes",
   "cmd+f": "searches",
   "cmd+,": "opens the settings",
-  "cmd+space": "opens Spotlight",
   "cmd+`": "goes to the next window",
   "cmd+tab": "goes to the next app",
 };
@@ -179,19 +188,25 @@ const MAC_NAMES: Record<string, string> = {
   PageDown: "Page Down",
 };
 
-// Why key cannot be a shortcut, or "" when it can.
+// Why key cannot be a shortcut, or "" when it can. The space bar is none,
+// since Tim wants it to do nothing, 23 December 2026.
 export function refused(key: string): string {
+  if (/(^|\+)space$/.test(key)) return "The space bar is no shortcut. Pick another";
   if (/^[1-9]$/.test(key)) return `${label(key)} picks a draft. Pick another`;
   if (MAC_KEEPS[key]) return `${label(key)} ${MAC_KEEPS[key]} on every Mac. Pick another`;
   const rest = key.replace(/^cmd\+/, "").replace(/^shift\+/, "");
-  if (rest.length > 1 && rest !== "space") return `${MAC_NAMES[rest] ?? rest} works the same on every Mac. Pick another`;
+  if (rest.length > 1) return `${MAC_NAMES[rest] ?? rest} works the same on every Mac. Pick another`;
   return "";
 }
 
-// The key every act has now: the one chosen, or the one it came with.
+// The key every act has now: the one chosen, or the one it came with
+// unless Tim gave that to another act, which leaves this one with none.
+// So a key goes to one act, and an act is without one only while another
+// holds its own, also after an update gave acts other keys.
 export function current(chosen: Record<string, string>): Record<Act, string> {
+  const taken = new Set(SHORTCUTS.map((s) => chosen[s.act]));
   const out = {} as Record<Act, string>;
-  for (const s of SHORTCUTS) out[s.act] = s.act in chosen ? chosen[s.act] : s.key;
+  for (const s of SHORTCUTS) out[s.act] = chosen[s.act] || (taken.has(s.key) ? "" : s.key);
   return out;
 }
 
@@ -207,12 +222,7 @@ function actsByKey(chosen: Record<string, string>): Map<string, Act> {
   let acts = byKey.get(chosen);
   if (!acts) {
     const now = current(chosen);
-    // A key chosen in Settings goes before the key a newer act came with,
-    // so an act added with a key Tim had already given away, as Cmd+K
-    // came to "link", does not take it from him.
-    const mine = (s: Shortcut) => (s.act in chosen ? 1 : 0);
-    const order = SHORTCUTS.filter((s) => now[s.act]).sort((a, b) => mine(a) - mine(b));
-    acts = new Map(order.map((s) => [now[s.act], s.act]));
+    acts = new Map(SHORTCUTS.filter((s) => now[s.act]).map((s) => [now[s.act], s.act]));
     byKey.set(chosen, acts);
   }
   return acts;
@@ -245,14 +255,6 @@ export function given(chosen: Record<string, string>, act: Act, key: string): { 
 
 export const shortcutOf = (act: Act): Shortcut => SHORTCUTS.find((s) => s.act === act)!;
 
-// The key as the event names it, without Shift or Cmd, which may be let
-// go of before it: what Today hears come up when a held key, Dictate's,
-// is let go of.
-export function heldKey(key: string): string {
-  const rest = key.replace(/^cmd\+/, "").replace(/^shift\+/, "");
-  return rest === "space" ? " " : rest;
-}
-
 // What a key pressed does to the tile waiting for its new key in
 // Settings. It waits on a modifier alone or a key held down. Escape, Tab
 // or a click elsewhere cancel, and the key it had stays. A key that
@@ -276,28 +278,18 @@ export function recorded(e: Pressed & { repeat?: boolean }, act: Act, chosen: Re
   if (!key) return { kind: "wait" };
   const no = refused(key);
   if (no) return { kind: "refused", says: `${no} for ${name}.` };
-  // A Mac sends no key up for a letter let go of while ⌘ is held, so a
-  // key held down, Dictate's, would go on listening.
-  if (act === "dictate" && key.startsWith("cmd+")) {
-    return { kind: "refused", says: `${name} is held down while you speak, and a Mac does not say when a key with ⌘ is let go. Pick one without ⌘.` };
-  }
   return { kind: "set", key, ...given(chosen, act, key) };
 }
 
-// What Settings says once act has key and took lost it.
-export function tookSays(act: Act, key: string, took: Act): string {
-  return `${shortcutOf(took).name} has no shortcut now. ${label(key)} went to ${shortcutOf(act).name}.`;
+// What Settings says once act has key and took lost it, which has now, the
+// key it came with once that is free again, or none.
+export function tookSays(act: Act, key: string, took: Act, now: string): string {
+  const left = now ? `is back on ${label(now)}` : "has no shortcut now";
+  return `${shortcutOf(took).name} ${left}. ${label(key)} went to ${shortcutOf(act).name}.`;
 }
 
 // What Settings says while act waits for its new key.
 export function waitSays(act: Act, now: string): string {
   const keeps = now ? `Esc keeps ${label(now)}` : "Esc leaves it with none";
   return `${shortcutOf(act).name} waits for its new key. ${keeps}.`;
-}
-
-// Whether e is the key act's key is on, for a key held down and let go:
-// Dictate's, on Today. Its letter in either case, since Shift may be let
-// go of first.
-export function isHeld(e: Pick<KeyboardEvent, "key">, key: string): boolean {
-  return !!key && e.key.toLowerCase() === heldKey(key);
 }

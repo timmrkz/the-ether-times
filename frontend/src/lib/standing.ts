@@ -91,7 +91,7 @@ export function languageStanding(f: LanguageFacts): Line {
   if (f.fetching) return downloading(f.fetching.download, f.progress);
   if (f.failed) return { text: f.failed, tone: "err", state: "err" };
   const rest = f.rest;
-  if (!rest) return { text: "Choose a model to judge and draft with.", tone: "warn", state: "warn" };
+  if (!rest) return { text: "Choose a model to judge and write with.", tone: "warn", state: "warn" };
   return { text: languageWords(rest, f.inUse), tone: toneOf(rest.state), state: rest.state };
 }
 

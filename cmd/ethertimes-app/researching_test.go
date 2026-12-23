@@ -179,12 +179,12 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		return b.Stories[i].Found()
 	}
 	// Undo takes back the drafts and sets what research found aside, so
-	// the next Draft writes from the items. Redo brings it back.
+	// the next Write drafts from the items. Redo brings it back.
 	if _, err = s.UndoAct(); err != nil {
 		t.Fatal(err)
 	}
 	if found() != nil {
-		t.Error("Undo after Research left what research found steering Draft")
+		t.Error("Undo after Research left what research found steering Write")
 	}
 	if _, err = s.RedoAct(); err != nil {
 		t.Fatal(err)
@@ -857,6 +857,45 @@ func TestStopFindsTheResearchOfACarriedStory(t *testing.T) {
 	}
 }
 
+// A story researched takes no Done, with its order as it was, and does
+// again once the research ended, as Tim asked on 23 December 2026.
+func TestAStoryWorkedOnIsNotMarkedDone(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	id := mustToday(t, s).LeftOut[1].ID
+	first := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, _ stories.Ask) (string, error) {
+		once.Do(func() { close(first) })
+		<-ctx.Done()
+		return "", context.Cause(ctx)
+	}
+	isDone := func(today review.Today, err error) bool {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(today.LeftOut, func(r review.Row) bool { return r.ID == id })
+		return i >= 0 && today.LeftOut[i].Accepted
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(id); done <- err }()
+	<-first
+	if isDone(s.Accept(id)) {
+		t.Error("the story was marked done while it is researched")
+	}
+	if err := s.StopStory(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !isDone(s.Accept(id)) {
+		t.Error("the story takes no Done once its research ended")
+	}
+}
+
 // Work on a story of Tim's own ends when he removes the story, since
 // there is nothing left to write it to, quietly, with no toast.
 func TestWorkOnAStoryRemovedEnds(t *testing.T) {
@@ -894,10 +933,10 @@ func TestWorkOnAStoryRemovedEnds(t *testing.T) {
 	}
 	close(removed)
 	if err := <-done; err != nil {
-		t.Errorf("Draft on a story removed failed with %v, want Today as it is", err)
+		t.Errorf("Write on a story removed failed with %v, want Today as it is", err)
 	}
 	if !ended.Load() {
-		t.Error("Draft went on writing a story that was removed")
+		t.Error("Write went on writing a story that was removed")
 	}
 }
 
@@ -1065,9 +1104,9 @@ func firstOf[T any](data []any) (T, bool) {
 	return v, ok
 }
 
-// Draft says how far it has come as the model answers, forward only and
+// Write says how far it has come as the model answers, forward only and
 // never full before its drafts land, as Tim asked on 15 December 2026,
-// when Draft only spun.
+// when Write only spun.
 func TestDraftSaysHowFarItHasCome(t *testing.T) {
 	for asks := 1; asks < 8; asks++ {
 		if a, b := draftShare(asks), draftShare(asks+1); a <= 0 || b <= a || b >= 1 {
@@ -1098,7 +1137,7 @@ func TestDraftSaysHowFarItHasCome(t *testing.T) {
 }
 
 // Research's asks of the language model give way, and the asks of a
-// Collect's judging and of a pressed Draft go while research is held
+// Collect's judging and of a pressed Write go while research is held
 // back, so the user never waits behind research, see
 // engine.Machine.HoldBehind.
 func TestOnlyResearchGivesWayToTheModel(t *testing.T) {
@@ -1112,7 +1151,7 @@ func TestOnlyResearchGivesWayToTheModel(t *testing.T) {
 	s.holdBehind = hold
 	s.collecting.ahead = hold
 	// phase is what the test runs: the Collect, the research of a story
-	// taken in, or a pressed Draft.
+	// taken in, or a pressed Write.
 	var phase atomic.Value
 	type asked struct {
 		phase        string
@@ -1190,7 +1229,7 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 	}
 }
 
-// Draft pressed again and answered Stop ends the drafting at once, as
+// Write pressed again and answered Stop ends the drafting at once, as
 // Tim asked on 16 December 2026: the model's answer is not waited for,
 // the press answers with Today and no error, so no toast says it failed,
 // the story keeps the drafts it had, and no act starts it again by
@@ -1221,10 +1260,10 @@ func TestStopEndsADraftAtOnce(t *testing.T) {
 	}
 	got := <-done
 	if got.err != nil {
-		t.Fatalf("Draft stopped by hand failed with %v, want Today as it is", got.err)
+		t.Fatalf("Write stopped by hand failed with %v, want Today as it is", got.err)
 	}
 	if got.t.Brief == "" {
-		t.Error("Draft stopped by hand answered no Today")
+		t.Error("Write stopped by hand answered no Today")
 	}
 	if s.redrafts.has(got.t.Brief, out) {
 		t.Error("the story stopped is still drafted")
@@ -1236,14 +1275,14 @@ func TestStopEndsADraftAtOnce(t *testing.T) {
 	if len(st.Cards) != 0 {
 		t.Errorf("the story stopped has %d drafts, want none", len(st.Cards))
 	}
-	// Draft took it into the brief, and the next act starts no research
+	// Write took it into the brief, and the next act starts no research
 	// of it by itself.
 	if s.researchAsked.first(got.t.Brief + "/" + out) {
 		t.Error("a story stopped by hand would be researched by the next act")
 	}
 }
 
-// Draft stopped while the model checks its drafts' facts keeps none of
+// Write stopped while the model checks its drafts' facts keeps none of
 // them either: the drafts written are thrown away, as the box says, not
 // kept unchecked, as the review of PR 152 found.
 func TestStopDuringTheFactCheckKeepsNoDrafts(t *testing.T) {
@@ -1267,14 +1306,14 @@ func TestStopDuringTheFactCheckKeepsNoDrafts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
-		t.Fatalf("Draft stopped in its fact check failed with %v", err)
+		t.Fatalf("Write stopped in its fact check failed with %v", err)
 	}
 	st, err := s.Story(out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(st.Cards) != 0 {
-		t.Errorf("Draft stopped in its fact check landed %d drafts, want none", len(st.Cards))
+		t.Errorf("Write stopped in its fact check landed %d drafts, want none", len(st.Cards))
 	}
 }
 

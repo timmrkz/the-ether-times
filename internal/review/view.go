@@ -378,7 +378,7 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 		row.Headline = Forgotten
 	}
 	if s.Own() {
-		// Its row is named by its note's first line until Draft words it,
+		// Its row is named by its note's first line until Write words it,
 		// and the search finds it by what its row shows.
 		find = append(find, firstLine(s.Note))
 		for _, link := range stories.NoteLinks(s.Note) {
@@ -402,7 +402,7 @@ func itemsAt(b *store.Brief) map[string]int {
 }
 
 // firstLine is what a story of Tim's own is called in the list before
-// Draft gives it a headline: the first line of his note, cut short, as
+// Write gives it a headline: the first line of his note, cut short, as
 // Notes names a note by its first line.
 func firstLine(note string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(note), "\n")
@@ -452,8 +452,8 @@ type Story struct {
 	Items []Item `json:"items"`
 	// Cards are its drafts as the pane shows them, see Cards.
 	Cards []Card `json:"cards"`
-	// Polishes says Tim's own wording is picked, so Draft's split button
-	// shows Polish first, and Draft behind its icon, see stories.Polishes.
+	// Polishes says Tim's own wording is picked, so Write's split button
+	// shows Polish first, and Write behind its icon, see stories.Polishes.
 	Polishes bool `json:"polishes"`
 	// Checks are the checks of a story in the brief that failed or have
 	// not run yet, shown in its pane, where the story is, rather than

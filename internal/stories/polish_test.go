@@ -87,7 +87,7 @@ func polished(blurb string) string { return fmt.Sprintf(`{"blurb":%q}`, blurb) }
 // kept keeps every number of mineTaken, in another order.
 var keptAll = polished("The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
 
-// Draft on Tim's own wording polishes it, and only it, as he asked on 20
+// Write on Tim's own wording polishes it, and only it, as he asked on 20
 // December 2026: one ask of his headline and blurb that thinks first,
 // then a check of the polish against his words alone. It is for his
 // card, by the draft it stands on and the words it had, and the story
@@ -245,9 +245,9 @@ func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	}
 }
 
-// Polish is behind Draft's icon on every story, as Tim asked on 21
+// Polish is behind Write's icon on every story, as Tim asked on 21
 // December 2026, so a draft of the model's picked is polished too, for
-// its own card. It shows Draft first, Polishes false. His words on that
+// its own card. It shows Write first, Polishes false. His words on that
 // card, there when the model's Original is picked, go with the polish.
 func TestADraftOfTheModelsPickedIsPolished(t *testing.T) {
 	t.Parallel()

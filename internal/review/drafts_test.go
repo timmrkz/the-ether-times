@@ -43,7 +43,7 @@ func chosen(t *testing.T, r *Review, brief, id string) string {
 }
 
 // Each act on the drafts puts its wording into the brief, is a line of
-// the log, and Z takes it back: picking a draft, V for the next, Tim's
+// the log, and Z takes it back: picking a draft, picking another, Tim's
 // own wording as typed, and showing a redraft's round.
 func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 	t.Parallel()
@@ -53,7 +53,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 		do              func() error
 	}{
 		{"pick", store.ActVariant, "Two", func() error { return r.Pick(brief, "a", 1, 1) }},
-		{"next", store.ActVariant, "One", func() error { return r.Next(brief, "a") }},
+		{"another", store.ActVariant, "One", func() error { return r.Pick(brief, "a", 0, 0) }},
 		{"own wording", store.ActHandEdit, "Mine", func() error {
 			if err := r.Edit(brief, "a", 0, "Mi", "As"); err != nil {
 				return err
@@ -722,7 +722,7 @@ var polish = store.Draft{Headline: "Polished", Blurb: "His own words, as one.", 
 
 // A polish takes the place of the words of the card it was made from, and
 // all four cards stay, as Tim asked on 21 December 2026, issue 417: two
-// of his four drafts went out of view, and Draft came back on the button.
+// of his four drafts went out of view, and Write came back on the button.
 // Z brings the words before back, and Redo the polish.
 func TestAPolishTakesThePlaceOfItsCardAlone(t *testing.T) {
 	t.Parallel()
@@ -760,7 +760,7 @@ func TestAPolishTakesThePlaceOfItsCardAlone(t *testing.T) {
 			}
 			// The button stays on Polish.
 			if st, _ := r.Story(brief, "a"); !st.Polishes {
-				t.Error("after the polish the button shows Draft first")
+				t.Error("after the polish the button shows Write first")
 			}
 			all := acts(t, r)
 			// An act of its own, with no note: the note field holds Tim's words.

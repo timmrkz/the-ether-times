@@ -39,7 +39,7 @@ type Research struct {
 	// At is when the last run ended.
 	At time.Time `json:"at"`
 	// Aside says Undo set it aside, as Tim asked on 15 December 2026:
-	// Draft writes from the items again, Find sources learns nothing from
+	// Write drafts from the items again, Find sources learns nothing from
 	// it, Research again starts afresh, and Redo brings it back.
 	Aside bool `json:"aside,omitempty"`
 }

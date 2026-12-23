@@ -15,7 +15,7 @@
 // never what anyone typed, a link, a key or the text of an item, a story,
 // a note or a draft. The line is of the act the call was made for,
 // however long it took. It says answered and not done, since Research,
-// Draft and Polish that were stopped answer too, and so does a box to
+// Write and Polish that were stopped answer too, and so does a box to
 // choose a file that was closed.
 //
 // kept(...) marks one that makes an act of the decision log, whose line
@@ -160,7 +160,6 @@ export const CALLS = {
   Note: "typing",
   NoteDone: kept((_brief: string, id: string) => story(id)),
   PickDraft: kept(story),
-  NextDraft: kept(story),
   EditDraft: "typing",
   EditEmail: "typing",
   EditDone: kept(story),

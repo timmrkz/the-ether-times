@@ -596,7 +596,7 @@ func TestWalks(t *testing.T) {
 			mux.Handle("POST /call", callHandler(s, o))
 			mux.Handle("GET /events", b)
 			// The model's drafting held and let go, so a walk sees what
-			// the app shows at the press of Draft, before its drafts land.
+			// the app shows at the press of Write, before its drafts land.
 			mux.HandleFunc("POST /model/{what}", func(w http.ResponseWriter, r *http.Request) {
 				switch r.PathValue("what") {
 				case "hold":

@@ -25,8 +25,8 @@ const areas: SearchArea[] = [
   {
     id: "language",
     head: "Language model",
-    note: "A language model on this Mac judges every story and drafts the brief. Nothing is sent to a paid model.",
-    rows: [{ id: "model", name: "Judge and draft with", choices: ["Gemma 4 26B A4B", "Gemma 4 12B", "Qwen3 14B"], chosen: "Gemma 4 26B A4B" }],
+    note: "A language model on this Mac judges every story and writes the brief. Nothing is sent to a paid model.",
+    rows: [{ id: "model", name: "Judge and write with", choices: ["Gemma 4 26B A4B", "Gemma 4 12B", "Qwen3 14B"], chosen: "Gemma 4 26B A4B" }],
   },
   {
     id: "appearance",

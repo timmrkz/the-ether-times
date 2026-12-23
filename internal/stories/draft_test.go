@@ -179,7 +179,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 }
 
 // The drafts research writes, with nothing asked, follow the story's
-// note as Draft's do, and the fact check reads the note's facts, though
+// note as Write's do, and the fact check reads the note's facts, though
 // the story has drafts already. Asked for other words, the drafts after
 // research never saw the note: on Sky's vault 12 of 13 never said why
 // the money left, which research had found, report of 17 December 2026.
@@ -245,7 +245,7 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 // Tim's note reaches a redraft whole, a page pasted in among it, and the
 // system turn says it comes first. Cut to 400 letters, a note of pasted
 // pages reached the model as its first lines, report of 12 December
-// 2026, 19:34. A Draft with no note says nothing of one.
+// 2026, 19:34. A Write with no note says nothing of one.
 func TestARedraftReadsTheWholeNote(t *testing.T) {
 	t.Parallel()
 	page := strings.Repeat("The page says the fork moves to March because a client found a bug. ", 40)
@@ -264,7 +264,7 @@ func TestARedraftReadsTheWholeNote(t *testing.T) {
 
 // A round has as many drafts as Settings asks: the drafts the rules left
 // out are asked for again, and a repeat of one the round has is not
-// taken. Draft once gave two cards of four, report of 11 December 2026.
+// taken. Write once gave two cards of four, report of 11 December 2026.
 func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
@@ -711,7 +711,7 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 // A note Tim wrote on a story before it came into the brief steers its
 // first drafts, and the drafting reads each item whole, as the
 // collection kept it, where the judge reads its first lines. A note
-// written outside the brief went unheard until he pressed Draft, and drafts
+// written outside the brief went unheard until he pressed Write, and drafts
 // of 600 letters of a post could not say what its thing is, report of
 // 13 December 2026.
 func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {

@@ -91,7 +91,7 @@
     // What a button that does one of two things does now, on its icon
     // half, see Split.svelte, Tim's picks of 22 December 2026: a shield
     // with a check for Send a test, since the email is made sure of first,
-    // the paper plane for Publish, a pencil for Draft and sparkles for
+    // the paper plane for Publish, a pencil for Write and sparkles for
     // Polish.
     test: ShieldCheck,
     publish: Send,

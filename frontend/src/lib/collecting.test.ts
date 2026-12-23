@@ -105,11 +105,11 @@ describe("Collect", () => {
     expect(collectView(run("judge", 3, 12))).toMatchObject({ button: "Judging", status: "Judging 3 of 12 stories, step 3 of 4", fraction: 0.5625 });
     expect(collectView({ ...run("judge", 3, 12), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.5625 });
     // Drafting ran for minutes with no words beside the button, only the rule.
-    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Drafting", status: "Drafting 0 of 6 stories, step 4 of 4", fraction: 0.75 });
+    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Writing", status: "Writing 0 of 6 stories, step 4 of 4", fraction: 0.75 });
     expect(collectView(run("draft", 6, 6))).toMatchObject({ fraction: 1 });
     // The work after an act on Today reads no source: three steps.
     const after = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), done: 0, total: 0 });
-    expect(collectView(after("draft", 0, 1)).status).toBe("Drafting 0 of 1 story, step 3 of 3");
+    expect(collectView(after("draft", 0, 1)).status).toBe("Writing 0 of 1 story, step 3 of 3");
     expect(collectView(after("draft", 0, 1)).fraction).toBeCloseTo(2 / 3);
     expect(collectView(after("judge", 1, 1)).status).toBe("Judging 1 of 1 story, step 2 of 3");
     // With the last run's times, each step takes its share of the time:
@@ -183,7 +183,7 @@ describe("Collect", () => {
 describe("the pulse in the sidebar", () => {
   // A collection is Today's work from the press to its end, reading the
   // sources too, and Sources never pulses for it, as Tim asked on 17
-  // December 2026. Draft and Research pressed on Today pulse Today too.
+  // December 2026. Write and Research pressed on Today pulse Today too.
   test("a collection pulses Today alone, from the press on", () => {
     const run = pressed(idle(null), "collect")!;
     expect(pulses(run, false, 0)).toEqual({ sources: false, today: true });
@@ -202,7 +202,7 @@ describe("the pulse in the sidebar", () => {
     expect(pulses(pressed(stopped, "collect"), false, 0)).toEqual({ sources: false, today: true });
   });
 
-  test("Find sources pulses Sources, Draft and Research pulse Today", () => {
+  test("Find sources pulses Sources, Write and Research pulse Today", () => {
     expect(pulses(idle(null), true, 0)).toEqual({ sources: true, today: false });
     expect(pulses(idle(null), false, 1)).toEqual({ sources: false, today: true });
     expect(pulses(pressed(idle(null), "collect"), true, 2)).toEqual({ sources: true, today: true });

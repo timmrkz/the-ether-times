@@ -24,7 +24,7 @@
   import Marked from "./Marked.svelte";
 
   let {
-    // What the choice is, Judge and draft with or Dictate with.
+    // What the choice is, Judge and write with or Dictate with.
     head,
     // The line under it, and how the choice stands, which the mark before
     // it and the frame round the list both show.

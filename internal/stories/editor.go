@@ -161,7 +161,7 @@ type Editor struct {
 	// when nothing is read: then the note goes to the model as he wrote
 	// it.
 	Pages Pages
-	// Drafting says whether Tim's Draft is writing the story of the
+	// Drafting says whether Tim's Write is writing the story of the
 	// brief now, nil when none is. The first drafts leave such a story
 	// to it, so it is not drafted twice, see draft.
 	Drafting func(brief, story string) bool

@@ -14,7 +14,7 @@ func TestShortcutsAreKeptInTheShapeTheWindowWrites(t *testing.T) {
 		ok   bool
 	}{
 		{"a letter", map[string]string{"next": "n"}, true},
-		{"the space bar", map[string]string{"done": "space"}, true},
+		{"the space bar, which is no shortcut", map[string]string{"done": "space"}, false},
 		{"shift and a letter", map[string]string{"redo": "shift+y"}, true},
 		{"cmd, shift and a letter", map[string]string{"search": "cmd+shift+f"}, true},
 		{"a slash", map[string]string{"search": "/"}, true},

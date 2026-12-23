@@ -64,7 +64,7 @@ func (c *wordChecks) begin(story string, words checkedWords) (context.Context, f
 // it landed, as they asked on 23 December 2026, and tells the window the
 // marks. Nothing waits on it and nothing says it runs: a sentence turns
 // red or it does not. Research's asks wait while it runs, as they do for
-// Draft, since the user looks at the words it reads. A check that did
+// Write, since the user looks at the words it reads. A check that did
 // not answer is made again the next time the field is left.
 func (s *EtherTimes) checkWords(brief, id string) {
 	b, err := s.store.data.Brief(s.store.data.Home(brief, id))

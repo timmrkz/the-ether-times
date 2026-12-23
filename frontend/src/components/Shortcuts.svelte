@@ -71,7 +71,7 @@
   async function keep(act: Act, next: Record<string, string>, took: Act | null, key: string) {
     try {
       await keymap.set(next);
-      say(took ? [{ area: shortcutOf(took).area, tone: "warn", text: tookSays(act, key, took), act: took }] : []);
+      say(took ? [{ area: shortcutOf(took).area, tone: keymap.now[took] ? "muted" : "warn", text: tookSays(act, key, took, keymap.now[took]), act: took }] : []);
     } catch (err) {
       say([{ area: shortcutOf(act).area, tone: "err", text: errorText(err), act }]);
     }
@@ -101,8 +101,8 @@
     void keep(act, r.chosen, r.took, r.key);
   }
 
-  // The space bar presses a button on its way up, so the space bar given
-  // to a tile would press the key the keyboard is on again.
+  // The space bar presses a button on its way up, so the space bar pressed
+  // for a tile, which refuses it, would press the key the keyboard is on.
   function letGo(e: KeyboardEvent) {
     if (!ate || e.key !== ate) return;
     ate = "";

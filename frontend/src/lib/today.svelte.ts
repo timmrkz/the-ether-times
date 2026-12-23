@@ -34,10 +34,10 @@ class TodayState {
   // Whether the pane shows the preview of the email in place of a story,
   // see Preview.svelte.
   previewing = $state(false);
-  // The stories a Redraft runs for, which their Redraft says while the
+  // The stories a Write runs for, which their Write says while the
   // model drafts, wherever the pane went meanwhile.
   redrafting = $state<string[]>([]);
-  // drafted is how far each Draft running has come, from 0 to 1, by
+  // drafted is how far each Write running has come, from 0 to 1, by
   // story, see draftDone.
   drafted = $state<Record<string, number>>({});
   // The polishes whose marks were put away, see seen.
@@ -50,12 +50,12 @@ class TodayState {
   // The stories researched now, pressed or taken in, which their
   // Research and their mark say.
   researching = $derived([...this.pressed, ...this.heardOf.started.filter((s) => !this.pressed.includes(s))]);
-  // The stories whose Research or Draft Tim stopped, until the work has
+  // The stories whose Research or Write Tim stopped, until the work has
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
   // room is how many researches run at once, as the Go side last said.
   room = 1;
-  // The story open that Done, Research or Draft moved up the list shown,
+  // The story open that Done, Research or Write moved up the list shown,
   // and that list as it stood, so J and K go on from its place while it
   // stays open, see stepTo.
   stood = $state<{ id: string; rows: string[] } | null>(null);
@@ -426,21 +426,21 @@ class TodayState {
   }
 
   // pick puts a draft of a story into the brief, -1 for Tim's own
-  // wording on the card at, and next the next draft, as V does. Every
-  // card keeps his words whichever is picked.
-  async pick(id: string, n: number | "next", at = typeof n === "number" ? n : -1) {
+  // wording on the card at. Every card keeps his words whichever is
+  // picked.
+  async pick(id: string, n: number, at = n) {
     if (this.readOnly) return;
     try {
       await this.notes;
-      this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n, at)));
+      this.take(await api.pickDraft(id, n, at));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }
   }
 
   // redraft asks the model for new drafts of a story, as asked, which
-  // takes the model's time. Its Redraft says so meanwhile. The story
-  // moves up its list among those worked on the moment Draft is pressed,
+  // takes the model's time. Its Write says so meanwhile. The story
+  // moves up its list among those worked on the moment Write is pressed,
   // told by the Go side before the drafts land, so the list as it stood
   // is kept from the press: J and K go on from its place, see stepTo.
   // With polish it polishes the card picked instead, on the same button
@@ -475,7 +475,7 @@ class TodayState {
     return c.was && !this.away.includes(polishOf(id, c)) ? c.was : null;
   }
 
-  // draftDone is how far the Draft of story has come, -1, the rule's
+  // draftDone is how far the Write of story has come, -1, the rule's
   // waiting strokes, until the model first answers.
   draftDone(story: string): number {
     return this.drafted[story] ?? -1;
@@ -512,6 +512,25 @@ class TodayState {
     }
   }
 
+  // asking is the work the box over the workspace asks about stopping,
+  // until it is answered or the work has ended, see StopWork.svelte.
+  asking = $state<{ id: string; work: "research" | "draft" } | null>(null);
+  askStop(id: string, work: "research" | "draft") {
+    if (!this.stopping.includes(id)) this.asking = { id, work };
+  }
+
+  // pressResearch is Research pressed on a story, on its pane, by its key
+  // or on its mark in a list: it starts the research, and pressed again
+  // stops it. Waiting its turn, nothing is done yet that a stop would
+  // lose, so it leaves the line at once, as Tim asked on 17 December
+  // 2026. Only research at work asks first.
+  pressResearch(id: string) {
+    if (this.redrafting.includes(id)) return;
+    if (!this.researching.includes(id)) void this.research(id);
+    else if (this.placeOf(id) > 0) void this.stop(id);
+    else this.askStop(id, "research");
+  }
+
   // heard keeps what the window heard of a research, and says why one
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
@@ -521,7 +540,7 @@ class TodayState {
     if (r.done && r.error) toasts.say("today", r.error, { report: true });
   }
 
-  // stop stops the Research or the Draft running on a story at once, as
+  // stop stops the Research or the Write running on a story at once, as
   // Tim asked on 16 December 2026, once he answered Stop. Its button says
   // Stopping from the click until the work has ended and the press that
   // started it answers, with Today as it is and no toast.
@@ -548,8 +567,15 @@ class TodayState {
     return this.heardOf.places?.[story] ?? 0;
   }
 
+  // leavesLine says the research of story was stopped before its turn
+  // came and is on its way out of the line. Nothing ran, so its mark goes
+  // back to rest with no ring running on the way.
+  leavesLine(story: string): boolean {
+    return this.stopping.includes(story) && this.researching.includes(story) && this.researchDone(story) < 0;
+  }
+
   // researchDrafts says the research of story ended and its drafts are
-  // written, so Research says Drafting over the same rule.
+  // written, so Research says Writing over the same rule.
   researchDrafts(story: string): boolean {
     return !!this.heardOf.drafting?.includes(story);
   }

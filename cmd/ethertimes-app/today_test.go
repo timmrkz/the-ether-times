@@ -306,27 +306,27 @@ func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
 	}
 }
 
-// Draft on a story in Rejected leaves it there, as Tim chose on 19
+// Write on a story in Rejected leaves it there, as Tim chose on 19
 // December 2026, and marks it worked on the moment it is pressed, not
 // once its drafts land: the model is asked with the story worked on
 // already, and the window was told so. The mark is an act of its own,
-// and a Draft that fails keeps it. Z takes the mark back. A story
+// and a Write that fails keeps it. Z takes the mark back. A story
 // Rejected holds has no drafts yet, and the first round of a story
 // changes no draft it showed, so its redraft is no act to log or take
 // back, as for a story of Tim's own, see #96. The drafting after an act,
-// run while the Draft writes, never drafts the story twice, and an act
+// run while the Write runs, never drafts the story twice, and an act
 // meanwhile asks nothing for it.
 func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		fails bool
-	}{{"the drafts land", false}, {"the Draft fails", true}} {
+	}{{"the drafts land", false}, {"the Write fails", true}} {
 		t.Run(c.name, func(t *testing.T) {
 			s, idle, told := todayWith(t)
 			collected(t, s, idle)
 			before, _ := s.Today()
 			if len(before.LeftOut) != 1 {
-				t.Fatalf("before the Draft, Rejected holds %+v", before.LeftOut)
+				t.Fatalf("before the Write, Rejected holds %+v", before.LeftOut)
 			}
 			out := before.LeftOut[0].ID
 			inRejected := func(t review.Today) bool {
@@ -390,7 +390,7 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 					meanwhile = true
 					mu.Unlock()
 					// The drafting an act starts, run to its end while
-					// this Draft writes.
+					// this Write drafts.
 					s.collecting.redo()
 					ended(t, s, idle)
 					mu.Lock()
@@ -414,23 +414,23 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 			pressed = true
 			mu.Unlock()
 			if _, err := s.Redraft(out, "shorter"); (err != nil) != c.fails {
-				t.Fatalf("the Draft answered %v", err)
+				t.Fatalf("the Write answered %v", err)
 			}
 			mu.Lock()
 			if !askedIn || !toldIn {
 				t.Errorf("the model was asked with the story worked on in Rejected %v, the window told so %v, want both", askedIn, toldIn)
 			}
 			if twice != 0 {
-				t.Errorf("the drafting after an act asked for the story's drafts %d times while the Draft wrote them", twice)
+				t.Errorf("the drafting after an act asked for the story's drafts %d times while the Write wrote them", twice)
 			}
 			if actAsked {
-				t.Error("an act while the Draft wrote asked for the story's drafts")
+				t.Error("an act while the Write wrote asked for the story's drafts")
 			}
 			mu.Unlock()
-			// A Draft that fails leaves the story worked on no more, see
+			// A Write that fails leaves the story worked on no more, see
 			// review.Halted, so the next press goes over it.
 			if now, _ := s.Today(); !inRejected(now) || worked() == c.fails {
-				t.Fatalf("after the Draft the story is not in Rejected, or worked on %v: %+v", worked(), now)
+				t.Fatalf("after the Write the story is not in Rejected, or worked on %v: %+v", worked(), now)
 			}
 			logged, err := s.store.data.Decisions().All()
 			if err != nil {
@@ -452,7 +452,7 @@ func TestDraftMarksAStoryWorkedOnAtThePress(t *testing.T) {
 				t.Errorf("logged %v, want %v", acts, want)
 			}
 			if st, err := s.Story(out); err != nil || (len(st.Cards) > 0) != !c.fails {
-				t.Errorf("after the Draft the story has %d cards, %v", len(st.Cards), err)
+				t.Errorf("after the Write the story has %d cards, %v", len(st.Cards), err)
 			}
 			if !c.fails {
 				if undone, err := s.UndoAct(); err != nil || !inRejected(undone) || !worked() {
@@ -856,7 +856,6 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Note":      func() error { return s.Note(first, story, "keep") },
 		"NoteDone":  func() error { return s.NoteDone(first, story) },
 		"PickDraft": func() error { _, err := s.PickDraft(story, 0, 0); return err },
-		"NextDraft": func() error { _, err := s.NextDraft(story); return err },
 		"EditDraft": func() error { return s.EditDraft(story, 0, "A headline", "A blurb") },
 		"EditEmail": func() error {
 			return s.EditEmail(other, 0, brief.Words{}, brief.Words{Headline: "A headline", Blurb: "A blurb"})

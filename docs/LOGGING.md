@@ -139,7 +139,9 @@ chosen in Settings:
 1. **The press.** Each act is a line at `info` with a short id of its
    own, named by the control it was on: `pressed button "Queue" of story
    3fa`. A control's name is its `data-log`, else its `aria-label`, else
-   its own words, and a row of a list has no words of its own. What it
+   its own words, and a row of a list has no words of its own. A part of
+   a control that does its own, the mark on a story's row, goes by its
+   own `data-log`, `Mark`, and the call after it says what it did. What it
    is part of is the nearest `data-of` round it, a story or a source by
    its id. A key says the act it asks for on Today, whichever key
    Settings gave it, and the story open.
@@ -149,7 +151,7 @@ chosen in Settings:
    `answered:` with the method and the names and ids it was about. It
    carries the act it was made for, whatever was pressed while it ran.
    One that failed says so, `calls: ... failed`. Answered is not always
-   done: Research, Draft and Polish that were stopped answer too, and the
+   done: Research, Write and Polish that were stopped answer too, and the
    Stop is a line of its own before, and so does a box to choose a file
    that was closed with nothing chosen. `frontend/src/lib/calls.ts` lists
    every call with what it says. A read and typing have no line.
@@ -161,7 +163,7 @@ chosen in Settings:
    the app does acts of its own after a Collect.
 4. **What is on screen.** The page, the brief, the tab, the story open,
    the preview, a box that asks, the calendar, the runs of research
-   opened, the column a table is sorted by, and what Publish and Draft
+   opened, the column a table is sorted by, and what Publish and Write
    are turned to are a line each time one changes, `shows:`, see
    `frontend/src/lib/shows.ts`.
 
@@ -284,8 +286,6 @@ jq -c 'select(.story == "<id>") | {seq, at, act, note, undoes}' decisions.jsonl
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.
-  One the app ended as it lost the keyboard with M held says so, from
-  the `window`.
   Every pass is a `trace` line, and a pass slower than the words should
   appear is a `warn`, once.
 - **Updates**, `updates`: a channel picked, the build a check found for
