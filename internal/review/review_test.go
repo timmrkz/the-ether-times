@@ -2525,7 +2525,8 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 // Before, only a press counted, and the first story researched in
 // Tim's 19 December 2026 report stayed at the foot of Brief. Work that
 // ends with no drafts stops counting as worked on, and outside Brief
-// the app moves nothing, since Z gives those lists back whole.
+// the app moves nothing, since Z gives those lists back whole. A story
+// the app took in keeps the place it gave it.
 func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 	t.Parallel()
 	var ss []store.Story
@@ -2568,6 +2569,10 @@ func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 	step("y stopped with no drafts stays", c, err, true, "d", "x", "z", "y", "w")
 	c, err = r.Halted(brief, "y")
 	step("and stopping again changes nothing", c, err, false, "d", "x", "z", "y", "w")
+	c, err = r.Began(brief, "y", true)
+	step("research of y as the app's own pick begins where it stands", c, err, true, "d", "x", "z", "y", "w")
+	c, err = r.Ended(brief, "y", true)
+	step("and its drafts land there", c, err, true, "d", "x", "z", "y", "w")
 	c, err = r.Work(brief, "w")
 	step("Draft on w goes under d", c, err, true, "d", "w", "x", "z", "y")
 	if got := len(acts(t, r)); got != logged+2 {

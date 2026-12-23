@@ -615,8 +615,7 @@ func (r *Review) Work(brief, id string) (bool, error) {
 
 // Began marks a story the app researches by itself, one taken into the
 // brief with no drafts, worked on once its research begins, and puts
-// it under the stories done, as Research
-// pressed would, see Work, since what Tim sees on the list is the same
+// it under the stories done, as Research pressed would, see Work, since what Tim sees on the list is the same
 // work. It is no act, as its drafts are none: Z goes on taking back
 // what he did, and the taking in. So it moves a story in the brief
 // alone, whose order keeps each act's own place, see apply: in Queued

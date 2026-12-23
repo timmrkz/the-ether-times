@@ -36,8 +36,6 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together on a short-lived network to find bugs in how they agree before any public testnet sees the change."}]}`, nil
-	case strings.Contains(a.Schema, `"order"`):
-		return `{"order":[1]}`, nil
 	}
 	if strings.Contains(a.User, "Rollup") {
 		return `{"chain":"","section":"protocol","score":3}`, nil
@@ -97,23 +95,29 @@ func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Toda
 	}
 }
 
-// dayOfNews gives three pieces of news of the hour before, which the
-// judge scores the same.
+// dayOfNews gives three pieces of news of the hour before, told once,
+// twice and three times. The judge scores them the same, so the more
+// often told is the better.
 type dayOfNews struct{}
 
 func (dayOfNews) Read(context.Context, sources.Request) (sources.Result, error) {
-	at := testNow.Add(-time.Hour)
-	return sources.Result{Items: []istore.Item{
-		{ID: "feed:1", Title: "Wallet adds a theme", URL: "https://example.org/wallet", At: at, Kind: "article"},
-		{ID: "feed:2", Title: "Lender opens in Spain", URL: "https://example.org/lender", At: at, Kind: "article"},
-		{ID: "feed:3", Title: "Mainnet doubles its gas limit", URL: "https://example.org/mainnet", At: at, Kind: "article"},
-	}}, nil
+	var out []istore.Item
+	for i, title := range []string{"Wallet adds a theme", "Lender opens in Spain", "Mainnet doubles its gas limit"} {
+		for told := range i + 1 {
+			it := istore.Item{ID: fmt.Sprintf("feed:%d-%d", i, told), Title: title, URL: fmt.Sprintf("https://example.org/%d/%d", i, told), At: testNow.Add(-time.Hour), Kind: "article"}
+			if told > 0 {
+				it.Links = []string{fmt.Sprintf("https://example.org/%d/%d", i, told-1)}
+			}
+			out = append(out, it)
+		}
+	}
+	return sources.Result{Items: out}, nil
 }
 
-// A Collect ends with the story of the day first in the brief: of the
-// stories judged the same, the model says which its readers need most.
-// The user could not tell which it was, 19 December 2026.
-func TestACollectPutsTheStoryOfTheDayFirst(t *testing.T) {
+// What a Collect takes into the brief starts with the best story, and
+// still does once the app has researched and drafted them all: each
+// landing on top of the one before put the best last.
+func TestTheBestOfACollectStaysFirstOnceItIsDrafted(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	s.collecting.collector.Kinds = collect.Kinds{istore.KindFeed: {Reader: dayOfNews{}}}
 	s.collecting.queue = s.afterCollect
@@ -122,19 +126,22 @@ func TestACollectPutsTheStoryOfTheDayFirst(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Both are researched at once, and the lender's waits for the other
+	// to land, so the best always lands first.
+	s.researchTurn.room = func() int { return 2 }
+	landed := make(chan struct{})
+	var once sync.Once
+	s.tell = emitterFunc(func(_ string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && r.Done {
+			once.Do(func() { close(landed) })
+		}
+		return true
+	})
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if !strings.Contains(a.Schema, `"order"`) {
-			return standInModel(ctx, a)
+		if !strings.Contains(a.Schema, `"score"`) && strings.Contains(a.User, "Lender") {
+			<-landed
 		}
-		var order []string
-		for _, best := range []string{"Mainnet", "Lender"} {
-			for line := range strings.Lines(a.User) {
-				if n, title, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(title, best) {
-					order = append(order, n)
-				}
-			}
-		}
-		return `{"order":[` + strings.Join(order, ",") + `]}`, nil
+		return standInModel(ctx, a)
 	}
 	s.Collect()
 	ended(t, s, idle)
@@ -146,22 +153,19 @@ func TestACollectPutsTheStoryOfTheDayFirst(t *testing.T) {
 	}
 	// Drafted, a row wears its draft's headline, so each is told by its
 	// story's own.
-	named := func(rows []review.Row) []string {
-		var out []string
-		for _, r := range rows {
-			for _, st := range b.Stories {
-				if st.ID == r.ID {
-					out = append(out, st.Headline)
-				}
+	var got []string
+	for _, r := range now.InBrief {
+		if !r.Drafted {
+			t.Errorf("a row of the brief is not drafted: %+v", r)
+		}
+		for _, st := range b.Stories {
+			if st.ID == r.ID {
+				got = append(got, st.Headline)
 			}
 		}
-		return out
 	}
-	if got, want := named(now.InBrief), []string{"Mainnet doubles its gas limit", "Lender opens in Spain"}; !slices.Equal(got, want) {
+	if want := []string{"Mainnet doubles its gas limit", "Lender opens in Spain"}; !slices.Equal(got, want) {
 		t.Errorf("the brief starts with %q, want %q", got, want)
-	}
-	if got, want := named(now.LeftOut), []string{"Wallet adds a theme"}; !slices.Equal(got, want) {
-		t.Errorf("Rejected holds %q, want %q", got, want)
 	}
 }
 

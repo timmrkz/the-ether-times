@@ -19,10 +19,8 @@
 // was found, or an update. The simulations and their votes were removed
 // on 15 December 2026, see
 // docs/decisions/2026-12-15-stories-grouped-by-ties.md, and after a
-// Collect the best news is taken into the brief up to Settings' least, see
-// ToTakeIn. Which is best the model says once every story is judged, by
-// thinking about those it proposed side by side, see
-// docs/decisions/2026-12-23-the-story-of-the-day.md. Then the
+// Collect the judge's best news is taken into the brief up to Settings'
+// least, see ToTakeIn. Then the
 // drafts of each story in the brief, added in rounds. A story of the
 // user's own is never judged, and is drafted only by Draft, from its note.
 // Last, each story judged worth a brief is marked with whether it could

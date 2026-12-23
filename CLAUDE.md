@@ -824,9 +824,7 @@ messages, pull request text, code comments and chat replies.
   done, and so does what the app puts there: the stories done stand on
   top of every list, and only a drag or Shift J and K put another over
   them, as the user asked on 21 December 2026. New story adds at the
-  end. Rejected holds under the stories moved there the rest, first the
-  stories of the day, which the model finds by thinking about all it
-  proposed side by side once a Collect, up to five, then in the
+  end. Rejected holds under the stories moved there the rest in the
   order of the judge's score, the best on top and the worst at the
   foot, and takes no drag. A hack the judge proposed, whose chain
   something names, stands before every other story there, since hacks are
@@ -855,8 +853,8 @@ messages, pull request text, code comments and chat replies.
   pays for no author the app knows, as the user asked the same day. An
   author with two posts bookmarked is suggested on Sources, as the user
   asked that day too, and is read only once the user adds it.
-  Once all is judged and the best compared the app takes the best news
-  into the brief under them, hacks before the rest and the best first, up to
+  Once all is judged the app takes the news the judge scored best into
+  the brief under them, hacks before the rest and the best first, up to
   the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. So the first row it adds that way is the best story of that Collect, and a

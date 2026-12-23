@@ -26,9 +26,8 @@ func InBrief(s store.Story) bool {
 }
 
 // Better orders two stories out of the brief, the better first: a hack
-// put forward, see forward, then the stories of the day as the language
-// model compared them, store.Brief.Best, then the judge's higher score,
-// then the one with more items. items is every item of b by its ID. It is the
+// put forward, see forward, then the judge's higher score, then the one
+// with more items. items is every item of the brief by its ID. It is the
 // order of Rejected on Today, and the best of a Collect's news is the
 // first of it.
 //
@@ -39,11 +38,12 @@ func InBrief(s store.Story) bool {
 // first story was one he kept in the brief on 1 day and is on 3 with
 // hacks first, and the first 8 held 14 of the 37 he kept and hold 19.
 // How many sources told a story, how new it is and what kind of source
-// it came from told his picks no better than chance. The model thinking
-// about them side by side does, see
-// docs/decisions/2026-12-23-the-story-of-the-day.md.
-func Better(b *store.Brief, items map[string]store.Item) func(a, b *store.Story) int {
-	return new(Hacks).Better(b, items)
+// it came from told his picks no better than chance. Neither did the
+// model, measured on 23 December 2026 with Gemma 4 26B: not how sure it
+// was of its score, and not when it thought about the stories of a day
+// side by side and named the best, which would have cost a Collect 25 s.
+func Better(items map[string]store.Item) func(a, b *store.Story) int {
+	return new(Hacks).Better(items)
 }
 
 // Hacks remembers which stories are hacks put forward, see forward, from
@@ -65,15 +65,7 @@ type hackSeen struct {
 }
 
 // Better is the order Better gives, asking h.
-func (h *Hacks) Better(b *store.Brief, items map[string]store.Item) func(a, b *store.Story) int {
-	// at is the place of s among the stories of the day, after them all
-	// for one that is none, or that the judge proposes no more.
-	at := func(s *store.Story) int {
-		if i := slices.Index(b.Best.Order, s.ID); i >= 0 && Proposed(*s) {
-			return i
-		}
-		return len(b.Best.Order)
-	}
+func (h *Hacks) Better(items map[string]store.Item) func(a, b *store.Story) int {
 	hacks := map[string]bool{}
 	hack := func(s *store.Story) int {
 		if !Proposed(*s) {
@@ -90,7 +82,7 @@ func (h *Hacks) Better(b *store.Brief, items map[string]store.Item) func(a, b *s
 		if first := cmp.Compare(hack(b), hack(a)); first != 0 {
 			return first
 		}
-		return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
+		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
 	}
 }
 
@@ -226,7 +218,7 @@ func Order(b *store.Brief) {
 		}
 	}
 	if len(fresh) > 1 {
-		slices.SortStableFunc(fresh, Better(b, itemsOf(b)))
+		slices.SortStableFunc(fresh, Better(itemsOf(b)))
 	}
 	b.Order = slices.Insert(kept, Under(b, kept, Done), idsOf(fresh)...)
 }
@@ -295,7 +287,7 @@ func ToTakeIn(b *store.Brief, acted, skip map[string]bool, least int) (in, queue
 		}
 		best = append(best, s)
 	}
-	slices.SortStableFunc(best, Better(b, items))
+	slices.SortStableFunc(best, Better(items))
 	room = min(len(best), max(0, room))
 	for _, s := range best[room:] {
 		if forward(*s, items) {
