@@ -153,6 +153,9 @@ type Finder struct {
 	fieldMu   sync.Mutex
 	field     []Actor
 	fieldRead time.Time
+	// month is the briefs as briefsFrom gives them, each kept until it is
+	// written again.
+	month store.PerBrief[store.Brief]
 }
 
 // model is the language model for a run, nil when there is none.
@@ -745,10 +748,22 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 // briefs are the briefs a run reads: those of the last Accepted, by
 // their day in Berlin.
 func (f *Finder) briefs(now time.Time) ([]store.Brief, error) {
-	return f.briefsFrom(now.Add(-Accepted))
+	out, err := f.briefsFrom(now.Add(-Accepted))
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(out))
+	for _, b := range out {
+		ids = append(ids, b.ID)
+	}
+	f.month.Keep(ids)
+	return out, nil
 }
 
-// briefsFrom is the briefs of the days from since on, read whole.
+// briefsFrom is the briefs of the days from since on, as searched keeps
+// them. A run after a Collect and the Searches page read whole only the
+// briefs written since the last of either, issue 479. They are shared,
+// so nothing here changes one.
 func (f *Finder) briefsFrom(since time.Time) ([]store.Brief, error) {
 	ids, err := f.Store.Briefs()
 	if err != nil {
@@ -760,13 +775,36 @@ func (f *Finder) briefsFrom(since time.Time) ([]store.Brief, error) {
 		if id[:10] < from {
 			continue
 		}
-		b, err := f.Store.Brief(id)
+		b, err := f.month.Of(f.Store, id, searched)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, b)
 	}
 	return out, nil
+}
+
+// searched is b without what finding sources never reads, which is most
+// of what a brief takes in memory: the email that went out, and the words
+// and numbers of every item but those of a story it may work from, see
+// keepable. Of the others it reads the links, titles and authors.
+func searched(b store.Brief) store.Brief {
+	stories := keepable(b)
+	read := map[string]bool{}
+	for _, st := range b.Stories {
+		if slices.Contains(stories, st.ID) {
+			for _, id := range st.Items {
+				read[id] = true
+			}
+		}
+	}
+	for i := range b.Items {
+		if it := &b.Items[i]; !read[it.ID] {
+			it.Text, it.Linked, it.Series = "", nil, nil
+		}
+	}
+	b.Sent, b.Copied, b.Threads = nil, nil, nil
+	return b
 }
 
 // ask asks a site what it is, through each kind that probes and that is

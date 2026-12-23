@@ -49,14 +49,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 			continue
 		}
 		sent := b.Out()
-		order := slices.Clone(b.Order)
-		if !sent {
-			for _, st := range b.Stories {
-				if !newer[st.ID] && !slices.Contains(order, st.ID) && (review.Group(st) == review.GroupQueued || closeCall(st)) {
-					order = append(order, st.ID)
-				}
-			}
-		}
+		order := slices.DeleteFunc(keepable(b), func(id string) bool { return newer[id] && !slices.Contains(b.Order, id) })
 		items := make(map[string]store.Item, len(b.Items))
 		for _, it := range b.Items {
 			items[it.ID] = it
@@ -91,6 +84,22 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 		}
 		for _, st := range b.Stories {
 			newer[st.ID] = true
+		}
+	}
+	return out
+}
+
+// keepable is the stories of b that kept may take, by ID: the brief's
+// in its order, and of one that did not go out those in Queued and those
+// the judge proposes after them.
+func keepable(b store.Brief) []string {
+	out := slices.Clone(b.Order)
+	if b.Out() {
+		return out
+	}
+	for _, st := range b.Stories {
+		if !slices.Contains(out, st.ID) && (review.Group(st) == review.GroupQueued || closeCall(st)) {
+			out = append(out, st.ID)
 		}
 	}
 	return out

@@ -1206,8 +1206,8 @@ func (s *Store) writeBrief(b Brief) error {
 }
 
 // Writes is how often the brief id was written since the app started,
-// so what is made from a brief and kept in memory, research's archive,
-// knows to make it again when it changed.
+// so what is made from a brief and kept in memory, see PerBrief, is made
+// again when it changed.
 func (s *Store) Writes(id string) uint64 {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
@@ -1292,7 +1292,10 @@ func (b *Brief) WentAsCopied() {
 // takes no collection once it is out, nor on a later day, see Over, so
 // its day stays, and a newer brief never has an earlier day. The day of
 // the email is another, see brief.SendDay.
-func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
+func (b *Brief) Day() time.Time { return dayOf(b.Window.To) }
+
+// dayOf is the day of a brief whose window ends at to, see Day.
+func dayOf(to time.Time) time.Time { return to.In(Berlin) }
 
 // FreshDays is how many days news stays news, as Tim asked on 21
 // December 2026: after that nothing is dragged along, whoever made it
@@ -1552,6 +1555,25 @@ func (s *Store) OutBefore(id string) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// BriefDay is one brief as the calendar shows it: its ID, its day, see
+// Brief.Day, and how far publishing got, Brief.Step.
+type BriefDay struct {
+	ID   string
+	Day  time.Time
+	Step string
+}
+
+// BriefDays is every brief there is, the oldest first, from their index,
+// see indexOf, so the calendar opens without reading one whole, issue
+// 479.
+func (s *Store) BriefDays() ([]BriefDay, error) {
+	var out []BriefDay
+	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
+		out = append(out, BriefDay{x.ID, dayOf(x.To), x.Step})
+	})
+	return out, err
 }
 
 // Sent is when each brief that went out ended its window, the oldest

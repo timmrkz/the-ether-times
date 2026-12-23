@@ -6,8 +6,13 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"path/filepath"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -319,9 +324,141 @@ func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	}
 }
 
+// wholes is a disk that counts the briefs read whole.
+type wholes struct {
+	afero.Fs
+	read atomic.Int64
+}
+
+func (w *wholes) Open(name string) (afero.File, error) {
+	if filepath.Base(name) == store.BriefFile {
+		w.read.Add(1)
+	}
+	return w.Fs.Open(name)
+}
+
+// since is the briefs read whole since it was asked last.
+func (w *wholes) since() int64 { return w.read.Swap(0) }
+
+// Issue 479: finding sources after a Collect and the Searches page read
+// each brief of the month whole every time. Each is now read once, and
+// again only when it was written since, and what they say of it is what
+// they said of it read again.
+func TestABriefIsReadOnceForFindingSources(t *testing.T) {
+	t.Parallel()
+	disk := &wholes{Fs: afero.NewMemMapFs()}
+	st, err := store.Open(disk, "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for day := range 4 {
+		at := now.Add(-time.Duration(3-day) * 24 * time.Hour)
+		b, err := st.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, b.ID)
+		err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
+			for i := range 6 {
+				id := fmt.Sprintf("%d-%d", day, i)
+				b.Items = append(b.Items, store.Item{ID: id, URL: "https://x.com/a/status/" + id, Title: "Post " + id, Text: "Words of " + id, At: at, Kind: "post",
+					Links: []string{fmt.Sprintf("https://blog%d.org/p", i)}})
+				b.Stories = append(b.Stories, store.Story{ID: "s" + id, Items: []string{id}, Headline: "Story " + id})
+			}
+			// The first story is in the brief, the second is Queued, the
+			// judge proposes the third, and nobody keeps the rest.
+			b.Order = []string{b.Stories[0].ID}
+			b.Stories[1].State = store.StateQueued
+			b.Stories[2].Score = 5
+			if day < 3 {
+				b.Step, b.Sent = store.StepSent, &store.Email{HTML: "<p>the email</p>"}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	step := func(when string, want int64) {
+		t.Helper()
+		disk.since()
+		got, err := f.Searches()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := disk.since(); n != want {
+			t.Errorf("%s, Searches read %d briefs whole, want %d", when, n, want)
+		}
+		again, err := (&Finder{Store: st, Kinds: f.Kinds}).Searches()
+		if err != nil || len(got.Rows) == 0 || !reflect.DeepEqual(got, again) {
+			t.Errorf("%s, Searches says\n%+v, want what a first look says\n%+v, %v", when, got, again, err)
+		}
+	}
+	step("the first time", 4)
+	step("opened again", 0)
+	if _, err := f.briefsFrom(now.Add(-24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	step("after a look at a few days", 0)
+	err = st.UpdateBrief(ids[3], func(b *store.Brief) error {
+		b.Stories[0].Headline = "Another headline"
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	step("with one written", 1)
+
+	// Searches open while a Collect writes the brief, twice at once.
+	var wg sync.WaitGroup
+	for i := range 3 {
+		wg.Go(func() {
+			if i == 0 {
+				if err := st.UpdateBrief(ids[3], func(b *store.Brief) error { b.Stories[0].Headline = "A third"; return nil }); err != nil {
+					t.Error(err)
+				}
+			}
+			if _, err := f.Searches(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	step("after all of it", 0)
+
+	// The words of the stories it may work from stay, for the model to
+	// write a search from, and memory holds nobody else's.
+	briefs, err := f.briefs(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for day, b := range briefs {
+		var said []string
+		for _, it := range b.Items {
+			if it.Title == "" || len(it.Links) == 0 {
+				t.Errorf("%s of %s lost its title or its links", it.ID, b.ID)
+			}
+			if it.Text != "" {
+				said = append(said, it.ID)
+			}
+		}
+		want := []string{fmt.Sprintf("%d-0", day)}
+		if day == 3 {
+			want = []string{"3-0", "3-1", "3-2"}
+		}
+		if !slices.Equal(said, want) || b.Sent != nil {
+			t.Errorf("of %s memory holds the words of %v and the email %v, want those of %v", b.ID, said, b.Sent, want)
+		}
+	}
+}
+
 // What Searches costs to open: it reads the briefs of the last month,
 // 30 of 20 stories each with 5 posts, traces them and plans the run.
-// The store is in memory, so the disk is not timed.
+// Each post has the 1,500 letters an article often has. MB-kept is what
+// the finder holds in memory between two of them. The store is in memory,
+// so the disk is not timed.
 func BenchmarkSearches(b *testing.B) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -346,7 +483,7 @@ func BenchmarkSearches(b *testing.B) {
 				id := fmt.Sprintf("%d-%d", day, s)
 				var ids []string
 				for p := range 5 {
-					it := store.Item{ID: fmt.Sprintf("%s-%d", id, p), Title: fmt.Sprintf("Post %s-%d", id, p), URL: fmt.Sprintf("https://x.com/a/status/%s%d", id, p), At: at, Kind: "post",
+					it := store.Item{ID: fmt.Sprintf("%s-%d", id, p), Title: fmt.Sprintf("Post %s-%d", id, p), URL: fmt.Sprintf("https://x.com/a/status/%s%d", id, p), At: at, Kind: "post", Text: strings.Repeat("a word of it ", 115),
 						Links: []string{fmt.Sprintf("https://blog%d.org/p/%s", s%90, id), fmt.Sprintf("https://github.com/o%d/r/pull/%d", p, s), "https://www.coindesk.com/a"}}
 					br.Items = append(br.Items, it)
 					ids = append(ids, it.ID)
@@ -362,12 +499,24 @@ func BenchmarkSearches(b *testing.B) {
 		}
 	}
 	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	held := func() float64 {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return float64(m.HeapAlloc)
+	}
+	before := held()
+	if _, err := f.Searches(); err != nil {
+		b.Fatal(err)
+	}
+	kept := held() - before
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := f.Searches(); err != nil {
 			b.Fatal(err)
 		}
 	}
+	b.ReportMetric(kept/1e6, "MB-kept")
 }
 
 // A search of the user's takes its turn again once 20 briefs went out
