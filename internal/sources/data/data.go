@@ -906,10 +906,14 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 	}
 	whole := s.series(points)
 	r := k.chartRules()
+	floor := s.floor()
+	if k.rules == nil {
+		// Rules of a kind's own say for themselves where a move starts.
+		r.start = floor
+	}
 	// The move of its last week, which the walk brings when nothing it
 	// visited stands out, see RuleWeek.
 	var mv *mover
-	floor := s.floor()
 	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && math.Abs(f.Change) >= st.bars[store.MeasureWeek] && k.bar == 0 && !r.rises && r.moves(f.Series.Values, f.At, f.Days) {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
