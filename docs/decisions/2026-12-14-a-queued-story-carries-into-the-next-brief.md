@@ -4,6 +4,10 @@ Replaced in part on 17 December 2026: a story the user moves into Rejected
 or Queued goes on top of it, not to its place by score, see the Today
 paragraph of [CLAUDE.md](../../CLAUDE.md).
 
+Added on 23 December 2026, issue 497: the store also writes on the story
+which briefs it waited in, `Story.Carried`. Review reads it for one
+thing, to find the note in the log, which had it once for each brief.
+
 14 December 2026, for the good stories that miss a brief and were lost.
 
 ## The problem

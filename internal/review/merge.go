@@ -108,7 +108,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 	// last line and Undo takes back the merge.
 	prop := proposalOf(&b, k)
 	for _, s := range []*store.Story{k, g} {
-		if err := r.noteDone(brief, s.ID, s.Note, proposalOf(&b, s)); err != nil {
+		if err := r.noteDone(brief, *s, proposalOf(&b, s)); err != nil {
 			return err
 		}
 		if err := r.typed(brief, s.ID, proposalOf(&b, s)); err != nil {
@@ -163,9 +163,7 @@ func merge(b *store.Brief, keep, gone string) error {
 			k.Items = append(k.Items, id)
 		}
 	}
-	if n := strings.TrimSpace(g.Note); n != "" && !strings.Contains(k.Note, n) {
-		k.Note = strings.TrimSpace(strings.TrimSpace(k.Note) + "\n\n" + n)
-	}
+	k.Note = bothNotes(k.Note, g.Note)
 	if k.Research == nil {
 		k.Research = g.Research
 	}
@@ -227,6 +225,15 @@ func merge(b *store.Brief, keep, gone string) error {
 		under(b, k)
 	}
 	return nil
+}
+
+// bothNotes is the note of a story that noted note and took in one that
+// noted more: both, or note alone when it says more already.
+func bothNotes(note, more string) string {
+	if more = strings.TrimSpace(more); more == "" || strings.Contains(note, more) {
+		return note
+	}
+	return strings.TrimSpace(strings.TrimSpace(note) + "\n\n" + more)
 }
 
 // unmerge takes the story of m back out of the story keep of b, as it
