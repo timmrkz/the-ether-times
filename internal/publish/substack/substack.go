@@ -43,14 +43,18 @@ func (f Feed) Find(ctx context.Context, subject string, since time.Time) (string
 		return "", time.Time{}, err
 	}
 	base, _ := url.Parse(address)
-	items, err := feed.Parse(ans.Body, base, since, time.Time{})
+	posts, err := feed.Parse(ans.Body, base)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	var link string
 	var at time.Time
-	for _, it := range items {
-		if publish.SameTitle(it.Title, subject) && it.At.After(at) {
+	for _, p := range posts {
+		// A post with no date is none that can be told as this brief's.
+		if p.At.Before(since) || !p.At.After(at) {
+			continue
+		}
+		if it, ok := p.Item(); ok && publish.SameTitle(it.Title, subject) {
 			link, at = it.URL, it.At
 		}
 	}
