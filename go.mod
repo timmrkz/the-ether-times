@@ -6,6 +6,7 @@ require (
 	github.com/gen2brain/malgo v0.11.28
 	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.4
 	github.com/klauspost/compress v1.21.0
+	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/afero v1.16.1
 	github.com/wailsapp/wails/v3 v3.1.0

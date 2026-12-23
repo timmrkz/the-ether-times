@@ -75,8 +75,8 @@ func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 }
 
 // What the reader asks of a server and what it makes of the answer: an
-// HTML page read, plain text kept, a page drawn by JavaScript, a PDF and
-// a page sent on to http not read, each saying why.
+// HTML page read, plain text kept, a page drawn by JavaScript, a picture
+// and a page sent on to http not read, each saying why.
 func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,8 +89,10 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 			_, _ = w.Write(fixture(t, "shell.html"))
 		case "/moved":
 			http.Redirect(w, r, "http://example.org/article", http.StatusFound)
-		case "/paper.pdf":
-			_, _ = w.Write([]byte("%PDF-1.7\n%âãÏÓ\n1 0 obj"))
+		case "/filing.pdf":
+			_, _ = w.Write(fixture(t, "filing.pdf"))
+		case "/chart":
+			_, _ = w.Write([]byte("\x89PNG\x0D\x0A\x1A\x0A"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -107,8 +109,11 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	if _, err := r.Follow(ctx, srv.URL+"/app", ""); !errors.Is(err, ErrNoText) {
 		t.Errorf("a page drawn by JavaScript gives %v, want ErrNoText", err)
 	}
-	if _, err := r.Follow(ctx, srv.URL+"/paper.pdf", ""); err == nil || !strings.Contains(err.Error(), "application/pdf, which the app does not read") {
-		t.Errorf("a PDF gives %v", err)
+	if l, err := r.Follow(ctx, srv.URL+"/filing.pdf", ""); err != nil || !strings.HasPrefix(l.Text, "December 6, 2026 Re: Amendments Regarding USDC as Margin") {
+		t.Errorf("a PDF: %+v, %v", l, err)
+	}
+	if _, err := r.Follow(ctx, srv.URL+"/chart", ""); err == nil || !strings.Contains(err.Error(), "image/png, which the app does not read") {
+		t.Errorf("a picture gives %v", err)
 	}
 	if _, err := r.Follow(ctx, srv.URL+"/moved", ""); err == nil || !strings.Contains(err.Error(), "it sends the app on to http, which is not https") {
 		t.Errorf("a page sent on to http gives %v", err)

@@ -1,0 +1,369 @@
+package page
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"math"
+	"net/url"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/ledongthuc/pdf"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// maxPDF is the most of a PDF that is read, in bytes. A filing is
+// mostly under 1 MiB, and a report with its charts often over the 4 MiB
+// a page may have, sources.MaxAnswer.
+const maxPDF = 16 << 20
+
+// maxPDFPages is the most pages of a PDF looked at. Reading stops far
+// sooner, once there is text enough, but for one of pictures.
+const maxPDFPages = 40
+
+// pdfTime is how long reading one PDF may take. A long report takes some
+// milliseconds. One made to unpack to far more than it is ends here: 2 MB
+// that unpack to 1 GiB fill about 1 GB of memory by then, and no more.
+const pdfTime = 2 * time.Second
+
+// The PDFs that give no text, each with why, as the user reads it.
+var (
+	errScan   = errors.New("the PDF has no text the app can read, it may be a scan")
+	errLocked = errors.New("the PDF is locked with a password")
+	errBroken = errors.New("the PDF is broken")
+	errSlow   = errors.New("the PDF takes too long to read")
+)
+
+// mostOf is the most of what link leads to that is read: more for a link
+// that names a PDF than for a page.
+func mostOf(link string) int64 {
+	if u, err := url.Parse(link); err == nil && strings.EqualFold(path.Ext(u.Path), ".pdf") {
+		return maxPDF
+	}
+	return sources.MaxAnswer
+}
+
+// parsePDF reads what a PDF says, from its first page on until it has
+// far more than MaxText runes, and the title it gives itself.
+//
+// A PDF comes from strangers and its parser is somebody else's code, so
+// the parser reads doc only through held, which ends it with ctx or
+// after pdfTime, and a panic of it is this file's failure alone.
+func parsePDF(ctx context.Context, doc []byte) (store.Linked, error) {
+	in, cancel := context.WithTimeout(ctx, pdfTime)
+	defer cancel()
+	l, err := readPDF(in, doc)
+	switch {
+	case ctx.Err() != nil:
+		return store.Linked{}, ctx.Err()
+	case err != nil && in.Err() != nil:
+		return store.Linked{}, errSlow
+	}
+	return l, err
+}
+
+func readPDF(ctx context.Context, doc []byte) (l store.Linked, err error) {
+	defer func() {
+		if recover() != nil {
+			l, err = store.Linked{}, errBroken
+		}
+	}()
+	r, err := pdf.NewReader(held{ctx, doc}, int64(len(doc)))
+	if errors.Is(err, pdf.ErrInvalidPassword) {
+		return store.Linked{}, errLocked
+	}
+	if err != nil {
+		return store.Linked{}, errBroken
+	}
+	var w writing
+	for n := 1; n <= min(r.NumPage(), maxPDFPages) && !w.full(); n++ {
+		w.page(ctx, r.Page(n))
+		if ctx.Err() != nil {
+			return store.Linked{}, ctx.Err()
+		}
+	}
+	l = store.Linked{
+		Title: sources.Plain(r.Trailer().Key("Info").Key("Title").Text(), sources.MaxTitle),
+		Text:  sources.Plain(w.text.String(), MaxText),
+	}
+	if l.Text == "" {
+		return store.Linked{}, errScan
+	}
+	return l, nil
+}
+
+// held is a file's bytes until ctx ends.
+type held struct {
+	ctx context.Context
+	doc []byte
+}
+
+func (h held) ReadAt(p []byte, at int64) (int, error) {
+	if err := h.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return bytes.NewReader(h.doc).ReadAt(p, at)
+}
+
+// writing puts the text a PDF draws together as it is drawn, which is
+// the order it was written in. A PDF holds no lines and often no spaces,
+// only pieces of text and where each stands, so whether two pieces are
+// one word is worked out from the room between them.
+type writing struct {
+	text strings.Builder
+	// end is where the last piece ended, on the page.
+	end point
+
+	state
+	saved []state
+	// line is where the current line starts, and at where the next piece
+	// does, both as a PDF places text.
+	line, at matrix
+}
+
+// state is what a page's q keeps and its Q brings back.
+type state struct {
+	page                                    matrix
+	font                                    *font
+	size, letter, word, leading, wide, rise float64
+}
+
+type point struct{ x, y float64 }
+
+// full says there is text enough: MaxText runes even where most of what
+// was drawn is space.
+func (w *writing) full() bool { return w.text.Len() >= MaxText*8 }
+
+// errEnough ends the reading of a page before its end.
+var errEnough = errors.New("enough")
+
+// page adds what p draws. A page broken halfway keeps what it drew
+// before, as a page of HTML does. What stands in a form, a drawing the
+// page calls by name like a figure or a stamp, is left out: forms may
+// call each other, and what a filing says stands on its pages.
+func (w *writing) page(ctx context.Context, p pdf.Page) {
+	defer func() { _ = recover() }()
+	w.text.WriteString("\n")
+	w.state, w.saved = state{page: one, wide: 1}, nil
+	fonts := map[string]*font{}
+	do := func(stk *pdf.Stack, op string) {
+		if w.full() || ctx.Err() != nil {
+			panic(errEnough)
+		}
+		args := make([]pdf.Value, stk.Len())
+		for i := len(args) - 1; i >= 0; i-- {
+			args[i] = stk.Pop()
+		}
+		w.do(op, args, func(name string) *font {
+			f, ok := fonts[name]
+			if !ok {
+				f = newFont(p.Font(name))
+				fonts[name] = f
+			}
+			return f
+		})
+	}
+	// Its parts are read one at a time, because the parser opens every
+	// part of a list at once, and a list may name one part a thousand
+	// times.
+	drawn := p.V.Key("Contents")
+	if drawn.Kind() != pdf.Array {
+		pdf.Interpret(drawn, do)
+		return
+	}
+	for i := range drawn.Len() {
+		pdf.Interpret(drawn.Index(i), do)
+	}
+}
+
+// do is one operator of a page with what stands before it, those of
+// PDF 32000-1, 9.3 and 9.4, that place and show text. One with too
+// little before it does nothing.
+func (w *writing) do(op string, args []pdf.Value, fonts func(string) *font) {
+	num := func(i int) float64 { return args[i].Float64() }
+	if len(args) < needs[op] {
+		return
+	}
+	switch op {
+	case "q":
+		if len(w.saved) < 1000 {
+			w.saved = append(w.saved, w.state)
+		}
+	case "Q":
+		if n := len(w.saved); n > 0 {
+			w.state, w.saved = w.saved[n-1], w.saved[:n-1]
+		}
+	case "cm":
+		w.state.page = matrix{num(0), num(1), num(2), num(3), num(4), num(5)}.on(w.state.page)
+	case "BT":
+		w.line, w.at = one, one
+	case "Tm":
+		w.line = matrix{num(0), num(1), num(2), num(3), num(4), num(5)}
+		w.at = w.line
+	case "Tf":
+		w.font, w.size = fonts(args[0].Name()), num(1)
+	case "Tc":
+		w.letter = num(0)
+	case "Tw":
+		w.word = num(0)
+	case "Tz":
+		w.wide = num(0) / 100
+	case "TL":
+		w.leading = num(0)
+	case "Ts":
+		w.rise = num(0)
+	case "TD":
+		w.leading = -num(1)
+		w.next(num(0), num(1))
+	case "Td":
+		w.next(num(0), num(1))
+	case "T*":
+		w.next(0, -w.leading)
+	case "Tj":
+		w.show(args[0].RawString())
+	case "'":
+		w.next(0, -w.leading)
+		w.show(args[0].RawString())
+	case "\"":
+		w.word, w.letter = num(0), num(1)
+		w.next(0, -w.leading)
+		w.show(args[2].RawString())
+	case "TJ":
+		for i := range args[0].Len() {
+			if v := args[0].Index(i); v.Kind() == pdf.String {
+				w.show(v.RawString())
+			} else {
+				w.at = matrix{1, 0, 0, 1, -v.Float64() / 1000 * w.size * w.wide, 0}.on(w.at)
+			}
+		}
+	}
+}
+
+// needs is how many values an operator needs before it.
+var needs = map[string]int{
+	"cm": 6, "Tm": 6, "Tf": 2, "Tc": 1, "Tw": 1, "Tz": 1, "TL": 1, "Ts": 1,
+	"TD": 2, "Td": 2, "Tj": 1, "'": 1, "\"": 3, "TJ": 1,
+}
+
+// next goes to the start of a line x and y from the start of this one.
+func (w *writing) next(x, y float64) {
+	w.line = matrix{1, 0, 0, 1, x, y}.on(w.line)
+	w.at = w.line
+}
+
+// The room between two pieces of text that parts them, as a share of the
+// text's size: a space is about 0.25 wide, letters set close or wide
+// move by less than 0.15, and a raised 2 or th by less than half a line.
+const (
+	apart = 0.15
+	lower = 0.5
+)
+
+// show adds a piece of text and goes to its end.
+func (w *writing) show(raw string) {
+	if w.font == nil || raw == "" {
+		return
+	}
+	on := matrix{w.size * w.wide, 0, 0, w.size, 0, w.rise}.on(w.at).on(w.state.page)
+	start := point{on[4], on[5]}
+	// The way the text runs and its size, on the page.
+	size, way := math.Hypot(on[2], on[3]), math.Hypot(on[0], on[1])
+	dx, dy := start.x-w.end.x, start.y-w.end.y
+	along, across := (dx*on[0]+dy*on[1])/way, (dx*on[1]-dy*on[0])/way
+	if !(math.Abs(across) < lower*size && along < apart*size && along > -size) {
+		w.text.WriteString(" ")
+	}
+	w.text.WriteString(w.font.enc.Decode(raw))
+
+	letters, width := w.font.measure(raw)
+	run := width*w.size + float64(letters)*w.letter
+	if !w.font.wide {
+		run += float64(strings.Count(raw, " ")) * w.word
+	}
+	w.at = matrix{1, 0, 0, 1, run * w.wide, 0}.on(w.at)
+	to := w.at.on(w.state.page)
+	w.end = point{to[4], to[5]}
+}
+
+// matrix is how a PDF places things: x and y become ax+cy+e and
+// bx+dy+f.
+type matrix [6]float64
+
+var one = matrix{1, 0, 0, 1, 0, 0}
+
+// on is m placed by n.
+func (m matrix) on(n matrix) matrix {
+	return matrix{
+		m[0]*n[0] + m[1]*n[2], m[0]*n[1] + m[1]*n[3],
+		m[2]*n[0] + m[3]*n[2], m[2]*n[1] + m[3]*n[3],
+		m[4]*n[0] + m[5]*n[2] + n[4], m[4]*n[1] + m[5]*n[3] + n[5],
+	}
+}
+
+// font is what reading needs of a font: its letters and how wide each
+// is, as a share of the text's size.
+type font struct {
+	enc pdf.TextEncoding
+	// wide says each letter is two bytes, as in a font of a whole script.
+	wide   bool
+	widths map[int]float64
+	other  float64
+}
+
+func newFont(p pdf.Font) *font {
+	f := &font{enc: p.Encoder(), widths: map[int]float64{}, other: 0.5}
+	if p.V.Key("Subtype").Name() != "Type0" {
+		first := p.FirstChar()
+		for i, w := range p.Widths() {
+			f.widths[first+i] = w / 1000
+		}
+		return f
+	}
+	f.wide, f.other = true, 1
+	of := p.V.Key("DescendantFonts").Index(0)
+	if w := of.Key("DW"); !w.IsNull() {
+		f.other = w.Float64() / 1000
+	}
+	// W is a letter and the widths from it on, or two letters and the one
+	// width of all between them.
+	ws := of.Key("W")
+	for i := 0; i+1 < ws.Len(); {
+		from, next := int(ws.Index(i).Int64()), ws.Index(i+1)
+		if next.Kind() == pdf.Array {
+			for j := range next.Len() {
+				f.widths[from+j] = next.Index(j).Float64() / 1000
+			}
+			i += 2
+			continue
+		}
+		for c := from; c <= min(int(next.Int64()), math.MaxUint16); c++ {
+			f.widths[c] = ws.Index(i+2).Float64() / 1000
+		}
+		i += 3
+	}
+	return f
+}
+
+// measure is how many letters raw is and how wide they are together.
+func (f *font) measure(raw string) (letters int, width float64) {
+	step := 1
+	if f.wide {
+		step = 2
+	}
+	for i := 0; i+step <= len(raw); i += step {
+		c := int(raw[i])
+		if f.wide {
+			c = c<<8 | int(raw[i+1])
+		}
+		w, ok := f.widths[c]
+		if !ok {
+			w = f.other
+		}
+		letters, width = letters+1, width+w
+	}
+	return letters, width
+}
