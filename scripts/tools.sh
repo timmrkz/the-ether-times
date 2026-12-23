@@ -75,12 +75,12 @@ fi
 # tool and said nothing. Which script built it is in built beside it, a
 # checksum of the file, which costs a read of one small file.
 #
-# A build that did not work is not tried again on every make. That would be
-# minutes of nothing before every build, for as long as it stays broken. It
-# is tried again the moment the script that does it changes, and make
-# llama always tries again whatever happened.
+# A build that did not work is tried again by the next make. It used to be
+# remembered instead, until this script changed or make llama was run. But
+# Build on this Mac on Updates runs only make, in a copy nobody opens, so
+# after one lost connection every later build there stopped here, untried.
 build_tool() {
-	name=$1 dir=$2 script=$3 target=$4
+	name=$1 dir=$2 script=$3
 	recipe=$(cksum "$script" | cut -d' ' -f1)
 	if [ -x "$dir/bin/$name" ] && [ "$(cat "$dir/built" 2>/dev/null)" = "$recipe" ]; then
 		return 0
@@ -89,21 +89,13 @@ build_tool() {
 		echo "$script has changed since the $name ethertimes ships was built."
 		rm -rf "$dir"
 	fi
-	if [ "$(cat "$dir/failed" 2>/dev/null)" = "$recipe" ]; then
-		echo "The $name ethertimes ships did not build last time, and no other is used."
-		echo "Try it again with: make $target"
-		exit 1
-	fi
 	echo "Building the $name ethertimes ships. This takes several minutes, once."
 	if sh scripts/build-tools.sh --then sh "$script" "$dir"; then
-		rm -f "$dir/failed"
 		echo "$recipe" >"$dir/built"
 		return 0
 	fi
-	mkdir -p "$dir"
-	echo "$recipe" >"$dir/failed"
 	echo
-	echo "The $name build did not work, and no other is used. Try it again with: make $target"
+	echo "The $name build did not work, and no other is used. The next build tries it again."
 	exit 1
 }
-build_tool llama-server "$LLAMA_DIR" scripts/build-llama.sh llama
+build_tool llama-server "$LLAMA_DIR" scripts/build-llama.sh

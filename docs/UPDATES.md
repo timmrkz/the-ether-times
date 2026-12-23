@@ -1035,7 +1035,8 @@ channel's newest commit by itself, holds it ready and offers
   builds only what changed. make fetches the packages of the commit,
   npm's for the interface and pip's for cmake, which the user chose on 17
   December 2026. The first build also builds llama-server in the copy,
-  through make's own install step. That step starts Homebrew only for
+  through make's own install step, and tries again at the next build when
+  that failed. That step starts Homebrew only for
   Go, Node or Python missing, and the pick is offered only where they
   are there, so it never does.
 - **A build that is stopped stops whole.** Picking another channel or
