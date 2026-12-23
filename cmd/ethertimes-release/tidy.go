@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -121,8 +122,8 @@ func entriesOf(gh gitHub, all []asset, strict bool, log io.Writer) ([]updates.Bu
 // removeUnreachable takes away every zip no entry points at, the packed
 // zip beside it, the parts of every build that is not a base, every
 // piece and patch no remaining parts name, and what an upload that failed
-// left under the name it went up with, see swapPrefix. builds are the builds of the
-// entries. The bases are the builds a new build is patched against, see
+// left, empty or under the name it went up with, see swapPrefix. builds
+// are the builds of the entries. The bases are the builds a new build is patched against, see
 // basesOf: the builds of the entries and the newest few that have none
 // any more, whose parts and pieces pack reads to make the patches. Only
 // the patches the entries' builds name stay, since no app is offered any
@@ -177,12 +178,17 @@ func removeUnreachable(gh gitHub, builds []updates.Build, now time.Time, log io.
 			}
 		}
 	}
-	for _, a := range all {
+	left, err := gh.leftovers()
+	if err != nil {
+		return err
+	}
+	for _, a := range slices.Concat(all, left) {
 		build := strings.HasPrefix(a.name, "app-") &&
 			(strings.HasSuffix(a.name, ".zip") || strings.HasSuffix(a.name, ".zip.zst") || strings.HasSuffix(a.name, ".parts.json"))
 		piece := known && (strings.HasPrefix(a.name, "piece-") && strings.HasSuffix(a.name, ".zst") ||
 			strings.HasPrefix(a.name, "patch-") && strings.HasSuffix(a.name, ".bsdiff"))
-		if !(build && !kept[a.name]) && !(piece && !named[a.name]) && !strings.HasPrefix(a.name, swapPrefix) {
+		empty := slices.Contains(left, a)
+		if !(build && !kept[a.name]) && !(piece && !named[a.name]) && !strings.HasPrefix(a.name, swapPrefix) && !empty {
 			continue
 		}
 		if now.Sub(a.created) > time.Hour {

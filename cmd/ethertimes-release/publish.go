@@ -160,6 +160,11 @@ func sizedAs(p *updates.Parts, there map[string]int64) bool {
 	return changed
 }
 
+// refusedMark starts what a commit whose build was refused says. The next
+// run reads it, see ready of restGitHub: any other failure is a publish
+// that broke, and is tried again.
+const refusedMark = "Not signed: "
+
 // notPublished marks a commit whose build was not published, whatever
 // failed: the check or the signer refused it, or a step on the way went
 // wrong. The pull request shows why on the commit, and the
@@ -168,7 +173,7 @@ func sizedAs(p *updates.Parts, there map[string]int64) bool {
 func notPublished(gh gitHub, commit string, refusal []byte, run string) error {
 	why := "Not published: a step of its publishing failed, see the run"
 	if text := strings.TrimSpace(string(refusal)); text != "" {
-		why = "Not signed: " + firstFinding(text)
+		why = refusedMark + firstFinding(text)
 	}
 	return gh.setReady(commit, "failure", why[:min(len(why), 140)], run)
 }

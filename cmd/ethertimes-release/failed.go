@@ -111,8 +111,10 @@ func onlyUnrun(jobs []job) bool { return len(jobs) > 0 && len(unrunOf(jobs)) == 
 
 // failed tells of a run of workflow that failed, for the job tell of the
 // run. A run on the schedule whose only trouble was jobs no runner took
-// is left to again, on every try of it, so that one of the two tells. A
-// run started by hand is told at once.
+// is left to again, on every try of it, so that one of the two tells. Of
+// a run started by hand, jobs no runner took are told only beside one that
+// failed: GitHub skips tell for them alone, and again leaves such a run to
+// whoever started it.
 func failed(gh gitHub, workflow, runURL, commit string, scheduled bool, now time.Time, log io.Writer) error {
 	run, err := runNumber(runURL)
 	if err != nil {

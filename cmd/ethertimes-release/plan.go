@@ -303,6 +303,12 @@ func publishPlan(gh gitHub, run, branch, commit string) (plan, error) {
 	return p, nil
 }
 
+// refusal is an error that says a build itself is not fit to publish.
+// Trying it again finds the same, so its commit says so and it is left
+// alone. Any other error is GitHub's, mostly, and says nothing of the
+// build.
+type refusal struct{ error }
+
 // held says whether a build of commit belongs to its channel: main's
 // history holds it, or the history of the pull request's newest commit,
 // head. GitHub reports a tag pushed with the name main, or with a pull
@@ -326,11 +332,11 @@ func held(gh gitHub, channel, commit, head string) error {
 		return nil
 	}
 	if channel == "main" {
-		return fmt.Errorf("%s is not in main's history, so it is not signed as main's build. A tag named main may have been pushed: look at the tags of the repository", commit)
+		return refusal{fmt.Errorf("%s is not in main's history, so it is not signed as main's build. A tag named main may have been pushed: look at the tags of the repository", commit)}
 	}
 	// A branch rewritten after the push, as Dependabot does when it
 	// rebases, is the usual reason. Its newer push builds by itself.
-	return fmt.Errorf("%s is not in the history of %s's newest commit, %s, so it is not published for it", commit, channel, head)
+	return refusal{fmt.Errorf("%s is not in the history of %s's newest commit, %s, so it is not published for it", commit, channel, head)}
 }
 
 // decodeBase64Lines reads base64 the way GitHub sends a file, broken

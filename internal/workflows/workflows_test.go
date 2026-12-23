@@ -804,9 +804,10 @@ func TestNoJobInASharedQueueMarksACommit(t *testing.T) {
 // The commands of ethertimes-release that mark a commit.
 var marks = regexp.MustCompile(`ethertimes-release (publish|not-published)(\s|$)`)
 
-// publishJobs are publish.yml's three jobs: plan, which names the
+// publishJobs are publish.yml's four jobs: plan, which names the
 // channels to publish, publish, which publishes each in a job of its own,
-// and tidy, which takes away what no entry reaches any more.
+// tidy, which takes away what no entry reaches any more, and again, which
+// starts one more run after a failure.
 //
 // On the real disk: what is read is the repository's own workflow.
 func publishJobs(t *testing.T) map[string]publishJob {
@@ -821,13 +822,13 @@ func publishJobs(t *testing.T) map[string]publishJob {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"plan", "publish", "tidy"} {
+	for _, name := range []string{"plan", "publish", "tidy", "again"} {
 		if _, ok := wf.Jobs[name]; !ok {
 			t.Fatalf("publish.yml has no job called %s, see docs/decisions/2026-12-14-how-a-build-reaches-the-app.md", name)
 		}
 	}
-	if len(wf.Jobs) != 3 {
-		t.Errorf("publish.yml has %d jobs, want plan, publish and tidy", len(wf.Jobs))
+	if len(wf.Jobs) != 4 {
+		t.Errorf("publish.yml has %d jobs, want plan, publish, tidy and again", len(wf.Jobs))
 	}
 	return wf.Jobs
 }
@@ -893,8 +894,7 @@ func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
 
 // A publish that fails says so on the commit that was built, whatever
 // failed, so the pull request shows why, the app stops saying a build is
-// coming, and the next run tries it only once nothing else
-// waits. The step that says so comes after every step that publishes,
+// coming, and the next run knows whether to try it again. The step that says so comes after every step that publishes,
 // so it hears each of them.
 //
 // On the real disk: what is read is the repository's own workflows.
@@ -915,6 +915,26 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 		if i := stepRunning(steps, command); i > marks {
 			t.Errorf("%s runs after the step that marks a failed publish, which so never hears of it", command)
 		}
+	}
+}
+
+// A run of publish.yml in which a job failed starts one more by itself, so
+// what it did not publish does not wait for the next build to end. Only a
+// run a build's end started does, or a failure that stays would start run
+// after run for good.
+//
+// On the real disk: what is read is the repository's own workflows.
+func TestAFailedPublishIsFollowedByOneMoreRun(t *testing.T) {
+	t.Parallel()
+	again := publishJobs(t)["again"]
+	if want := "failure() && github.event_name == 'workflow_run'"; strings.TrimSpace(again.If) != want {
+		t.Errorf("again runs on %q, want %q", again.If, want)
+	}
+	if got := fmt.Sprint(again.Needs); got != "[plan publish]" {
+		t.Errorf("again hears of %s, want both the job that names the channels and those that publish", got)
+	}
+	if stepRunning(again.Steps, "publish-again") < 0 || again.Permissions["actions"] != "write" {
+		t.Errorf("again starts no run: its steps are %v and its token may %v", again.Steps, again.Permissions)
 	}
 }
 

@@ -33,12 +33,12 @@ type waitingBuild struct {
 // own. It does not matter which build's end ran it, or how many runs
 // GitHub dropped before it, since each run looks at all of them. It
 // reads and writes nothing else, so the job it runs in holds no key and no
-// token that can write. A build whose publish failed, and said so on its
-// commit, is left out: a refusal fails the same way every time, and
-// trying it on every run would cost each run a minute and a red mark. It
-// is tried again when publish.yml is started by hand with retry, or by
-// the channel's next push. See
-// docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
+// token that can write. A build that was refused, and says so on its
+// commit, is left out: a refusal comes out the same every time, and
+// trying it on every run would cost each run a minute and a red mark. So
+// is one whose publish broke mostBroken times. Either is tried again when
+// publish.yml is started by hand with retry, or by the channel's next
+// push. See docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
 func publishWaiting(gh gitHub, retry bool, log io.Writer) (plan, error) {
 	var p plan
 	waiting, err := waitingBuilds(gh, retry, "", log)
@@ -81,6 +81,15 @@ func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, er
 	}
 	for _, w := range waiting {
 		next, err := publishPlan(gh, w.run.id, w.channel.branch, w.run.commit)
+		if err != nil && !isRefusal(err) {
+			// GitHub could not be read. Marked as broken, so the app does
+			// not wait on it for good, and the job fails, so the run is
+			// followed by another.
+			if merr := notPublished(gh, w.run.commit, nil, ""); merr != nil {
+				fmt.Fprintf(log, "saying so on %s failed: %v\n", w.run.commit, merr)
+			}
+			return p, fmt.Errorf("%s of %s is not published: %w", w.run.commit, w.channel.name, err)
+		}
 		if err != nil {
 			// Said on its commit, so it is left alone from now on.
 			fmt.Fprintf(log, "%s: %s is not published: %v\n", w.channel.name, w.run.commit, err)
@@ -115,15 +124,38 @@ func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, er
 	return p, nil
 }
 
+func isRefusal(err error) bool {
+	_, ok := errors.AsType[refusal](err)
+	return ok
+}
+
+// publishAgain starts a run of publish.yml after one that broke, so what
+// it did not publish is tried again now, and not only when the next build
+// of any channel ends. publish.yml runs it only for a run a build's end
+// started, never for the run this starts, so one failure is followed by
+// one more run.
+func publishAgain(gh gitHub, log io.Writer) error {
+	if err := gh.startPublish(); err != nil {
+		return fmt.Errorf("publish.yml could not be started again, so what is not up waits for the next end of a build: %w", err)
+	}
+	fmt.Fprintln(log, "::notice::A job of this run failed, so publish.yml is started once more.")
+	return nil
+}
+
 // runs says whether a plan says to publish.
 func (p plan) runs() bool {
 	return slices.Contains(p.outputs, [2]string{"run", "true"})
 }
 
+// mostBroken is how many times a build's publish may break before runs
+// leave it alone too: one that broke this often fails for a reason that
+// does not pass by itself, and each more try costs a minute and a red
+// mark.
+const mostBroken = 3
+
 // waitingBuilds are the channels' newest finished builds that are not up
 // yet, main first, then the pull requests by number, with retry those
-// whose publish failed before too. With only, it reads that
-// channel alone.
+// refused before too. With only, it reads that channel alone.
 func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waitingBuild, error) {
 	open, err := gh.pulls()
 	if err != nil {
@@ -148,7 +180,7 @@ func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waiting
 	if only != "" {
 		channels = slices.DeleteFunc(channels, func(c channelOf) bool { return c.name != only })
 	}
-	built, err := builtCommits(gh, only)
+	built, err := builtCommits(gh, channels)
 	if err != nil {
 		return nil, err
 	}
@@ -173,42 +205,43 @@ func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waiting
 				continue
 			}
 		}
-		state, err := gh.ready(r.commit)
+		m, err := gh.ready(r.commit)
 		if err != nil {
 			fmt.Fprintf(log, "%s: what became of the publish of %s cannot be read: %v\n", c.name, r.commit, err)
 		}
-		if state == "failure" && !retry {
-			fmt.Fprintf(log, "%s: the publish of %s failed before, see its Ready to update to. Start publish.yml by hand with retry to try it again\n", c.name, r.commit)
+		if !retry && m.state == "failure" && (m.refused || m.broke >= mostBroken) {
+			why := "was refused"
+			if !m.refused {
+				why = fmt.Sprintf("broke %d times", m.broke)
+			}
+			fmt.Fprintf(log, "%s: the publish of %s %s, see its Ready to update to. Start publish.yml by hand with retry to try it again\n", c.name, r.commit, why)
 			continue
 		}
 		fmt.Fprintf(log, "%s: the build of %s, run %s, is not up yet\n", c.name, r.commit, r.id)
-		waiting = append(waiting, waitingBuild{channel: c, run: r, again: state == "failure"})
+		waiting = append(waiting, waitingBuild{channel: c, run: r, again: m.state == "failure"})
 	}
 	return waiting, nil
 }
 
-// builtCommits are the commits each channel's build was made from, as
-// their entries in the release say, or only one channel's, which reads
-// one entry and not every one.
-func builtCommits(gh gitHub, only string) (map[string]string, error) {
+// builtCommits are the commits each of the channels' builds was made
+// from, as their entries in the release say. It reads no other entry: one
+// of a pull request that closed may be taken away while this runs.
+func builtCommits(gh gitHub, channels []channelOf) (map[string]string, error) {
 	all, err := gh.assets()
 	if err != nil {
 		return nil, err
 	}
 	built := map[string]string{}
 	for _, a := range all {
-		channel, ok := strings.CutPrefix(a.name, "channel-")
-		if !ok || !strings.HasSuffix(channel, ".json") {
-			continue
-		}
-		if only != "" && channel != only+".json" {
+		channel := entryChannel(a.name)
+		if !slices.ContainsFunc(channels, func(c channelOf) bool { return c.name == channel }) {
 			continue
 		}
 		commit, err := entryCommit(gh, a)
 		if err != nil {
 			return nil, err
 		}
-		built[strings.TrimSuffix(channel, ".json")] = commit
+		built[channel] = commit
 	}
 	return built, nil
 }

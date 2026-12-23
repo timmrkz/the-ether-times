@@ -434,11 +434,31 @@ reviewed yet, and `sign` runs only once it passed:
 
 A refused build says so on the commit that was built, as a failed
 Ready to update to with the first thing found, so the pull request shows
-why its build never reached the Updates page. A publish that fails for
-any other reason says so the same way. Such a build is tried again only
-when publish.yml is started by hand with retry, and its commit then says
-Being published again until the publish ends, well, badly or cancelled,
-so the Updates page says it is coming and not that it failed.
+why its build never reached the Updates page. It stays refused until the
+channel's next push, since a check that refused it once refuses it every
+time. When publish.yml is started by hand with retry, it is tried again.
+
+A publish that breaks for any other reason, mostly GitHub or Apple's
+time-stamp server not answering, says nothing about the build, so it is
+tried again without being asked:
+
+- **The request.** What reads from GitHub, or may reach it twice, is
+  asked again after 2, 10 and 30 seconds, see `steady` in
+  `cmd/ethertimes-release/github.go`.
+- **The run.** When a job of a run fails all the same, the run's last job
+  starts one more run, which looks at every channel again. It does so
+  only after a run that the end of a build started, so a failure that
+  stays starts no run after run.
+- **The next runs.** The commit says Not published, where a refused one
+  says Not signed, and that tells the two apart. Every run after it
+  tries the build again, until its publish broke three times. Then it is
+  left alone like a refused one.
+
+While a build is tried again its commit says Being published again, until
+the publish ends, well, badly or cancelled, so the Updates page says it is
+coming and not that it failed. An outage longer than all of that, like
+GitHub's request limit used up for an hour, leaves the build until the
+next build of any channel ends.
 
 The signer runs from main, so the lists are main's, and a branch that
 changes them changes nothing about how its own build is judged. Each

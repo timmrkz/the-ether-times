@@ -46,6 +46,8 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 	// What an upload that failed left, and one on its way beside this.
 	gh.put("next-channel-pr-9.json", []byte("{}"), old)
 	gh.put("next-channel-main.json", []byte("{}"), now.Add(-10*time.Minute))
+	empty := func(id int64, name string, at time.Time) asset { return asset{id: id, name: name, created: at} }
+	gh.left = []asset{empty(901, "app-main-2.zip", old), empty(902, "channel-pr-8.json", old), empty(903, "piece-x.zst", now.Add(-10*time.Minute))}
 	gh.put("channels.json", []byte("{}"), old)
 	gh.put("channels-a.json", []byte("{}"), old)
 
@@ -66,6 +68,14 @@ func TestTidyTakesAwayWhatNoEntryReaches(t *testing.T) {
 		if _, ok := gh.release[kept]; !ok {
 			t.Errorf("%s was taken away", kept)
 		}
+	}
+	for _, name := range []string{"app-main-2.zip", "channel-pr-8.json"} {
+		if !slices.Contains(gh.did, "remove "+name) {
+			t.Errorf("the empty %s, two hours old, was left: %q", name, gh.did)
+		}
+	}
+	if slices.Contains(gh.did, "remove piece-x.zst") {
+		t.Error("the empty piece-x.zst, which may still be on its way up, was taken away")
 	}
 	for _, did := range gh.did {
 		if strings.HasPrefix(did, "upload ") {

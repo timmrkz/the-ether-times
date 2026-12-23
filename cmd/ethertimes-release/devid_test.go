@@ -888,6 +888,42 @@ func TestAPartIsSignedAgainWhenOnlyItsTimeStampFailed(t *testing.T) {
 	}
 }
 
+// A build that Apple's time-stamp server kept from being signed is not
+// refused: nothing is wrong with it, so it leaves no refusal, and
+// publish.yml tries it again. A build that cannot be signed leaves one.
+//
+// On the real disk: the build's zip, the team's file and the refusal are files.
+func TestAMissedTimeStampIsNoRefusal(t *testing.T) {
+	chain := newTeamChain(t, "TEAM123456")
+	roots := x509.NewCertPool()
+	roots.AddCert(chain.root)
+	for _, c := range []struct {
+		name    string
+		m       fakeRcodesign
+		refused bool
+	}{
+		{"time stamp missed twice", fakeRcodesign{missOn: "libonnxruntime.dylib", misses: 2}, false},
+		{"another failure", fakeRcodesign{failOn: "libonnxruntime.dylib"}, true},
+	} {
+		dir := t.TempDir()
+		zipPath, team, refusal := filepath.Join(dir, "app.zip"), filepath.Join(dir, "team-id.txt"), filepath.Join(dir, "refused.txt")
+		for file, data := range map[string][]byte{zipPath: zippedApp(t, bundle(t)), team: []byte("TEAM123456\n")} {
+			if err := os.WriteFile(file, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m := c.m
+		m.flags, m.microphone, m.certs = flagRuntime, true, [][]byte{chain.leaf.Raw, chain.between.Raw}
+		t.Setenv("ETHERTIMES_DEVELOPER_ID", "c2VjcmV0")
+		if err := hardenWith(m.sign, roots, []string{"-zip", zipPath, "-team-file", team, "-refusal", refusal}); err == nil {
+			t.Errorf("%s: the build passed unsigned", c.name)
+		}
+		if _, err := os.Stat(refusal); (err == nil) != c.refused {
+			t.Errorf("%s: a refusal was left: %v, want %v", c.name, err == nil, c.refused)
+		}
+	}
+}
+
 // A signing without Apple's time stamp, the test on a Mac, has no time
 // stamp to miss, so a failure that reads like one is not tried again.
 //

@@ -35,9 +35,9 @@ type gitHub interface {
 	// did. A run of published, the commit the channel's entry names, is
 	// taken as it is, without asking what it left: its build is up.
 	finished(branch, published string) (buildRun, bool, error)
-	// ready is the state of the commit's Ready to update to, empty when
-	// it has none.
-	ready(commit string) (string, error)
+	// ready is what became of the commit's publish, as its Ready to update
+	// to says, empty when it has none.
+	ready(commit string) (mark, error)
 	// setReady sets the commit's Ready to update to.
 	setReady(commit, state, description, target string) error
 	// pulls are the open pull requests from this repository's own
@@ -52,7 +52,10 @@ type gitHub interface {
 	// assets are the files of the release dev, none when there is no
 	// such release yet.
 	assets() ([]asset, error)
-	// download is the content of a file of the release.
+	// leftovers are the empty files uploads that failed left there.
+	leftovers() ([]asset, error)
+	// download is the content of a file of the release, of the one that
+	// took its name when it is not there any more.
 	download(a asset) ([]byte, error)
 	// upload puts a file into the release dev, in place of one of the
 	// same name, which goes only once the new one is up, and makes the
@@ -67,6 +70,9 @@ type gitHub interface {
 	// time, marked late, and those GitHub never gave a runner, marked
 	// unrun.
 	failedJobs(run int64) ([]job, error)
+	// startPublish starts a run of publish.yml, which looks at every
+	// channel and does what is left to do.
+	startPublish() error
 	// rerunFailed runs a run's failed and cancelled jobs once more, in a
 	// second try of the same run, with the jobs that need them.
 	rerunFailed(run int64) error
@@ -127,6 +133,43 @@ type buildRun struct {
 	created time.Time
 }
 
+// mark is what a commit's Ready to update to says of its publish.
+type mark struct {
+	// state is the newest: pending, success or failure.
+	state string
+	// refused says the newest is a refusal: the build itself was found not
+	// fit to publish, which every try finds again.
+	refused bool
+	// broke counts the publishes of the commit that broke, a step that
+	// failed for another reason, mostly GitHub's.
+	broke int
+}
+
+// status is one status of a commit, as GitHub gives it.
+type status struct {
+	Context     string `json:"context"`
+	State       string `json:"state"`
+	Description string `json:"description"`
+}
+
+// markOf reads a commit's mark from its statuses, the newest first.
+func markOf(all []status) mark {
+	var m mark
+	for _, s := range all {
+		if s.Context != readyContext {
+			continue
+		}
+		refused := s.State == "failure" && strings.HasPrefix(s.Description, refusedMark)
+		if m.state == "" {
+			m.state, m.refused = s.State, refused
+		}
+		if s.State == "failure" && !refused {
+			m.broke++
+		}
+	}
+	return m
+}
+
 // restGitHub asks GitHub's REST API, as the token and the repository in
 // the workflow's environment allow. Its files are those of one release,
 // dev unless it says another.
@@ -134,8 +177,8 @@ type restGitHub struct {
 	api, repo, token string
 	client           *http.Client
 	release          releaseInfo
-	// wait is the pause before a failed upload is tried again, time.Sleep
-	// for nil.
+	// wait is the pause before what failed is tried again, time.Sleep for
+	// nil, see pauses.
 	wait func(time.Duration)
 
 	// mu holds read, the release as this program last read it and as its
@@ -245,17 +288,59 @@ var errNotFound = errors.New("not found")
 // a file of that name already.
 var errRefused = errors.New("refused")
 
+// errBroke is GitHub not answering, or answering that something of its
+// own went wrong, a 5xx. Both are mostly over soon: on 20 December 2026
+// GitHub answered 503 for minutes, and each publish run of those minutes
+// failed on its first request.
+var errBroke = errors.New("GitHub did not answer as it should")
+
+// pauses are the pauses before what failed at GitHub is tried again.
+// After the last one the command fails.
+var pauses = []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second}
+
+func (g *restGitHub) pause(d time.Duration, why error) {
+	fmt.Printf("::warning::Trying again in %v: %v\n", d, why)
+	if g.wait == nil {
+		time.Sleep(d)
+		return
+	}
+	g.wait(d)
+}
+
+// steady runs ask, and again while GitHub breaks. Only for what may reach
+// GitHub twice, since a request that broke may have been done all the
+// same.
+func (g *restGitHub) steady(ask func() error) error {
+	for _, d := range pauses {
+		err := ask()
+		if !errors.Is(err, errBroke) {
+			return err
+		}
+		g.pause(d, err)
+	}
+	return ask()
+}
+
 // call sends one request to the repository's part of the API, or to a
 // whole address when where starts with https, and reads the answer into
-// v when v is not nil.
-func (g *restGitHub) call(method, where string, body io.Reader, kind string, v any) error {
+// v when v is not nil. A request that reads, changes or deletes is steady.
+// A POST makes something, an issue twice when it is sent twice, so it is
+// sent once, and whoever may send it again says so.
+func (g *restGitHub) call(method, where string, body []byte, kind string, v any) error {
+	if method == http.MethodPost {
+		return g.once(method, where, body, kind, v)
+	}
+	return g.steady(func() error { return g.once(method, where, body, kind, v) })
+}
+
+func (g *restGitHub) once(method, where string, body []byte, kind string, v any) error {
 	if g.repo == "" {
 		return errors.New("GH_REPO is not set")
 	}
 	if !strings.HasPrefix(where, "https://") && !strings.HasPrefix(where, "http://") {
 		where = g.api + "/repos/" + g.repo + "/" + where
 	}
-	req, err := http.NewRequest(method, where, body)
+	req, err := http.NewRequest(method, where, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -269,7 +354,7 @@ func (g *restGitHub) call(method, where string, body io.Reader, kind string, v a
 	resp, err := g.client.Do(req)
 	g.note(resp)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w (%w)", err, errBroke)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
@@ -281,16 +366,23 @@ func (g *restGitHub) call(method, where string, body io.Reader, kind string, v a
 		if resp.StatusCode == http.StatusUnprocessableEntity {
 			err = fmt.Errorf("%w (%w)", err, errRefused)
 		}
+		if resp.StatusCode >= 500 {
+			err = fmt.Errorf("%w (%w)", err, errBroke)
+		}
 		return err
 	}
 	if v == nil {
 		return nil
 	}
-	if b, ok := v.(*[]byte); ok {
-		*b, err = io.ReadAll(resp.Body)
-		return err
+	said, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("the answer to %s %s was cut off: %w (%w)", method, where, err, errBroke)
 	}
-	return json.NewDecoder(resp.Body).Decode(v)
+	if b, ok := v.(*[]byte); ok {
+		*b = said
+		return nil
+	}
+	return json.Unmarshal(said, v)
 }
 
 func (g *restGitHub) get(where string, v any) error {
@@ -390,19 +482,13 @@ func (g *restGitHub) finished(branch, published string) (buildRun, bool, error) 
 	return buildRun{}, false, nil
 }
 
-func (g *restGitHub) ready(commit string) (string, error) {
-	var s struct {
-		Statuses []struct{ Context, State string }
+func (g *restGitHub) ready(commit string) (mark, error) {
+	// Every status the commit was given, newest first.
+	var all []status
+	if err := g.get("commits/"+url.PathEscape(commit)+"/statuses?per_page=100", &all); err != nil {
+		return mark{}, err
 	}
-	if err := g.get("commits/"+url.PathEscape(commit)+"/status", &s); err != nil {
-		return "", err
-	}
-	for _, st := range s.Statuses {
-		if st.Context == readyContext {
-			return st.State, nil
-		}
-	}
-	return "", nil
+	return markOf(all), nil
 }
 
 // readyContext is the name of the status a pull request reads to know
@@ -416,7 +502,11 @@ func (g *restGitHub) setReady(commit, state, description, target string) error {
 		fields["target_url"] = target
 	}
 	body, _ := json.Marshal(fields)
-	return g.call(http.MethodPost, "statuses/"+url.PathEscape(commit), bytes.NewReader(body), "application/json", nil)
+	// The newest mark is the one that counts, so the same one twice says
+	// the same. At worst one broken publish is counted as two.
+	return g.steady(func() error {
+		return g.once(http.MethodPost, "statuses/"+url.PathEscape(commit), body, "application/json", nil)
+	})
 }
 
 func (g *restGitHub) pulls() ([]pull, error) {
@@ -567,17 +657,66 @@ func (g *restGitHub) assets() ([]asset, error) {
 	if err != nil {
 		return nil, err
 	}
+	return r.files(true), nil
+}
+
+func (g *restGitHub) leftovers() ([]asset, error) {
+	r, err := g.cached()
+	if errors.Is(err, errNotFound) {
+		return nil, nil
+	}
+	return r.files(false), err
+}
+
+// files are the files of the release that are all there, or those that
+// are not, see whole.
+func (r devRelease) files(whole bool) []asset {
 	all := make([]asset, 0, len(r.Assets))
 	for _, a := range r.Assets {
-		if !a.whole() {
-			continue
+		if a.whole() == whole {
+			all = append(all, asset{id: a.ID, name: a.Name, size: a.Size, created: a.Created, updated: a.Updated})
 		}
-		all = append(all, asset{id: a.ID, name: a.Name, size: a.Size, created: a.Created, updated: a.Updated})
 	}
-	return all, nil
+	return all
 }
 
 func (g *restGitHub) download(a asset) ([]byte, error) {
+	data, err := g.fetch(a)
+	for _, d := range pauses {
+		if !errors.Is(err, errNotFound) {
+			break
+		}
+		// A publish beside this one took the file away and put a new one
+		// in its place, which GitHub's list of the release says up to half
+		// a minute late: on 23 December 2026 three publishes failed on
+		// such an entry. The new one is another file to GitHub, so it is
+		// looked for by its name.
+		g.pause(d, err)
+		r, lost := g.current()
+		if lost != nil {
+			return nil, lost
+		}
+		on := func(name string) int {
+			return slices.IndexFunc(r.Assets, func(b devAsset) bool { return b.Name == name && b.whole() })
+		}
+		if i := on(a.name); i >= 0 {
+			a.id = r.Assets[i].ID
+			data, err = g.fetch(a)
+		} else if on(swapPrefix+a.name) < 0 {
+			// Taken away for good, by tidy.
+			break
+		}
+	}
+	return data, err
+}
+
+// fetch reads the file a names, steady.
+func (g *restGitHub) fetch(a asset) (data []byte, err error) {
+	err = g.steady(func() (err error) { data, err = g.fetchOnce(a); return err })
+	return data, err
+}
+
+func (g *restGitHub) fetchOnce(a asset) ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, g.api+"/repos/"+g.repo+"/releases/assets/"+strconv.FormatInt(a.id, 10), nil)
 	if err != nil {
 		return nil, err
@@ -591,13 +730,24 @@ func (g *restGitHub) download(a asset) ([]byte, error) {
 	resp, err := g.client.Do(req)
 	g.note(resp)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (%w)", err, errBroke)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub answered %s to the download of %s", resp.Status, a.name)
+		err := fmt.Errorf("GitHub answered %s to the download of %s", resp.Status, a.name)
+		switch {
+		case resp.StatusCode == http.StatusNotFound:
+			err = fmt.Errorf("%w (%w)", err, errNotFound)
+		case resp.StatusCode >= 500:
+			err = fmt.Errorf("%w (%w)", err, errBroke)
+		}
+		return nil, err
 	}
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("the download of %s was cut off: %w (%w)", a.name, err, errBroke)
+	}
+	return data, nil
 }
 
 // upload puts a file in the release in place of the one of the same
@@ -614,49 +764,51 @@ func (g *restGitHub) upload(name string, data []byte) error { return g.send(name
 // and an app without the file downloads the build's packed zip instead.
 func (g *restGitHub) uploadNew(name string, data []byte) error { return g.send(name, data, false) }
 
-// uploadWaits are the pauses before an upload that failed is tried
-// again: a 502 or a lost connection is mostly over in seconds. After the
-// last one the publish fails and says so on the commit, see publish.yml.
-var uploadWaits = []time.Duration{2 * time.Second, 10 * time.Second}
-
-// send uploads a file, and again when that failed, see uploadWaits. Every
-// try after the first goes by the release read anew, so it sees what the
-// failed one left there and what another job did meanwhile. The release
-// cached may be behind another job's upload of the name, and GitHub then
-// refuses this one at once, so that needs no pause.
+// send uploads a file, and again after a pause when that failed. Every try
+// after the first goes by the release read anew, which shows what the
+// failed one left there and what another job did meanwhile.
 func (g *restGitHub) send(name string, data []byte, replace bool) error {
-	wait := g.wait
-	if wait == nil {
-		wait = time.Sleep
-	}
 	for try := 0; ; try++ {
 		err := g.put(name, data, replace)
-		if err == nil {
-			return nil
-		}
-		refused := errors.Is(err, errRefused)
-		r, rerr := g.current()
-		if !replace {
-			// A refused name may still be on its way up from the publish
-			// beside this one, so it need not be whole yet.
-			there := rerr == nil && slices.ContainsFunc(r.Assets, func(a devAsset) bool {
-				return a.Name == name && (refused || a.whole())
-			})
-			if there {
-				return nil
-			}
-			if refused {
-				return err
-			}
-		}
-		if try == len(uploadWaits) {
+		if err == nil || errors.Is(err, errScarce) {
 			return err
 		}
-		fmt.Printf("::warning::The upload of %s failed, so it is tried again: %v\n", name, err)
-		if !refused {
-			wait(uploadWaits[try])
+		// The name is taken by the publish beside this one, which may
+		// still be uploading it, so it need not be whole yet.
+		if !replace && errors.Is(err, errRefused) && g.holds(name, false) {
+			return nil
+		}
+		if try == len(pauses) {
+			return err
+		}
+		g.pause(pauses[try], err)
+		if g.holds(name, true) && !replace {
+			return nil
 		}
 	}
+}
+
+// holds says whether the release, read anew, has a file of the name, and
+// with whole one that is all there.
+func (g *restGitHub) holds(name string, whole bool) bool {
+	r, err := g.current()
+	return err == nil && slices.ContainsFunc(r.Assets, func(a devAsset) bool {
+		return a.Name == name && (a.whole() || !whole)
+	})
+}
+
+// errScarce is few requests left of GitHub's rate limit.
+var errScarce = errors.New("too few requests are left of GitHub's rate limit to replace a file")
+
+// scarce says whether GitHub's rate limit may end within the few requests
+// a file is replaced with, which would leave the release with neither the
+// old one nor the new, for as long as the limit lasts, up to an hour.
+// Other jobs count against the same limit, so it asks for a margin.
+func (g *restGitHub) scarce() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	left, err := strconv.Atoi(g.used.left)
+	return err == nil && left < 50
 }
 
 // swapPrefix starts the name a file goes up under while the one it
@@ -670,7 +822,8 @@ const swapPrefix = "next-"
 // that in one step, so it goes up under a name of its own first, and only
 // once it is there does the old one go and the new one take the name: a
 // failed upload leaves the old file as it was. put goes by the release
-// cached, so an upload is one request, three with a file to replace.
+// cached, so an upload is one request, three with a file to replace. Each
+// is sent once: send tries again from the top, by what is there then.
 func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	r, err := g.cached()
 	if errors.Is(err, errNotFound) {
@@ -678,7 +831,7 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 			"tag_name": g.release.tag, "target_commitish": "main", "name": g.release.title,
 			"prerelease": true, "make_latest": "false", "body": g.release.body,
 		})
-		if err := g.call(http.MethodPost, "releases", bytes.NewReader(body), "application/json", nil); err != nil {
+		if err := g.call(http.MethodPost, "releases", body, "application/json", nil); err != nil {
 			// Made by a run beside this one, which is as good.
 			if r, err = g.current(); err != nil {
 				return err
@@ -699,7 +852,7 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 			old = &asset{id: a.ID, name: a.Name}
 		case a.Name == name || a.Name == swapPrefix+name:
 			// What an upload that failed left.
-			if err := g.remove(asset{id: a.ID, name: a.Name}); err != nil {
+			if err := g.removeOnce(asset{id: a.ID, name: a.Name}); err != nil {
 				return err
 			}
 		}
@@ -708,6 +861,9 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 		_, err := g.post(r, name, data)
 		return err
 	}
+	if g.scarce() {
+		return errScarce
+	}
 	up, err := g.post(r, swapPrefix+name, data)
 	if err != nil {
 		return err
@@ -715,7 +871,7 @@ func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	if up.ID == 0 {
 		return fmt.Errorf("GitHub did not say which file it made of %s", swapPrefix+name)
 	}
-	if err := g.remove(*old); err != nil {
+	if err := g.removeOnce(*old); err != nil {
 		return err
 	}
 	return g.rename(up, name)
@@ -733,7 +889,7 @@ func (g *restGitHub) post(r devRelease, name string, data []byte) (devAsset, err
 		kind = "application/zip"
 	}
 	var said []byte
-	if err := g.call(http.MethodPost, at+"?name="+url.QueryEscape(name), bytes.NewReader(data), kind, &said); err != nil {
+	if err := g.call(http.MethodPost, at+"?name="+url.QueryEscape(name), data, kind, &said); err != nil {
 		return devAsset{}, err
 	}
 	var up devAsset
@@ -747,7 +903,7 @@ func (g *restGitHub) post(r devRelease, name string, data []byte) (devAsset, err
 // rename gives a file of the release another name.
 func (g *restGitHub) rename(a devAsset, name string) error {
 	body, _ := json.Marshal(map[string]string{"name": name})
-	if err := g.call(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.ID, 10), bytes.NewReader(body), "application/json", nil); err != nil {
+	if err := g.once(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.ID, 10), body, "application/json", nil); err != nil {
 		return err
 	}
 	g.track(a.Name, nil)
@@ -757,7 +913,11 @@ func (g *restGitHub) rename(a devAsset, name string) error {
 }
 
 func (g *restGitHub) remove(a asset) error {
-	err := g.call(http.MethodDelete, "releases/assets/"+strconv.FormatInt(a.id, 10), nil, "", nil)
+	return g.steady(func() error { return g.removeOnce(a) })
+}
+
+func (g *restGitHub) removeOnce(a asset) error {
+	err := g.once(http.MethodDelete, "releases/assets/"+strconv.FormatInt(a.id, 10), nil, "", nil)
 	if errors.Is(err, errNotFound) {
 		err = nil
 	}
@@ -799,6 +959,13 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 		}
 	}
 	return failed, nil
+}
+
+func (g *restGitHub) startPublish() error {
+	// A run too many finds nothing left to do.
+	return g.steady(func() error {
+		return g.once(http.MethodPost, "actions/workflows/publish.yml/dispatches", []byte(`{"ref":"main"}`), "application/json", nil)
+	})
 }
 
 func (g *restGitHub) rerunFailed(run int64) error {
@@ -856,13 +1023,13 @@ func (g *restGitHub) openIssue(title string) (int, error) {
 func (g *restGitHub) newIssue(title, body string, labels []string) (int, error) {
 	fields, _ := json.Marshal(map[string]any{"title": title, "body": body, "labels": labels})
 	var made struct{ Number int }
-	err := g.call(http.MethodPost, "issues", bytes.NewReader(fields), "application/json", &made)
+	err := g.call(http.MethodPost, "issues", fields, "application/json", &made)
 	return made.Number, err
 }
 
 func (g *restGitHub) comment(number int, body string) error {
 	fields, _ := json.Marshal(map[string]string{"body": body})
-	return g.call(http.MethodPost, "issues/"+strconv.Itoa(number)+"/comments", bytes.NewReader(fields), "application/json", nil)
+	return g.call(http.MethodPost, "issues/"+strconv.Itoa(number)+"/comments", fields, "application/json", nil)
 }
 
 func (g *restGitHub) comments(number int) (string, error) {
@@ -883,7 +1050,7 @@ func (g *restGitHub) comments(number int) (string, error) {
 
 func (g *restGitHub) editIssue(number int, body string) error {
 	fields, _ := json.Marshal(map[string]string{"body": body})
-	return g.call(http.MethodPatch, "issues/"+strconv.Itoa(number), bytes.NewReader(fields), "application/json", nil)
+	return g.call(http.MethodPatch, "issues/"+strconv.Itoa(number), fields, "application/json", nil)
 }
 
 func (g *restGitHub) closeIssue(number int, why string) error {
@@ -891,5 +1058,5 @@ func (g *restGitHub) closeIssue(number int, why string) error {
 		return err
 	}
 	fields, _ := json.Marshal(map[string]string{"state": "closed", "state_reason": "completed"})
-	return g.call(http.MethodPatch, "issues/"+strconv.Itoa(number), bytes.NewReader(fields), "application/json", nil)
+	return g.call(http.MethodPatch, "issues/"+strconv.Itoa(number), fields, "application/json", nil)
 }

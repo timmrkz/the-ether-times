@@ -4,7 +4,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,10 +74,10 @@ func TestEveryRunPublishesEveryBuildStillWaiting(t *testing.T) {
 	}
 }
 
-// A build whose publish failed, and said so on its commit, is left alone:
-// a refusal fails the same way every time, and trying it on every run
-// would cost each a minute and a red mark. Started by hand with retry, a
-// run tries it again.
+// A build that was refused, and says so on its commit, is left alone: a
+// refusal comes out the same every time, and trying it on every run would
+// cost each a minute and a red mark. Started by hand with retry, a run
+// tries it again.
 //
 // On the real disk: the release tool reads the public key from its file in the repository.
 func TestARefusedBuildIsTriedAgainOnlyWhenAsked(t *testing.T) {
@@ -105,6 +104,70 @@ func TestARefusedBuildIsTriedAgainOnlyWhenAsked(t *testing.T) {
 	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" {
 		t.Errorf("with retry, main's job planned %v, %v, want main", outputs(got), err)
 	}
+}
+
+// One brief failure at GitHub was final: a publish that broke was marked
+// like a refused build, and every run after it left the build alone until
+// somebody pushed or started a retry by hand. A build whose publish broke
+// is tried again by the next runs, without being asked, until it broke
+// three times. A build that was really refused is not.
+//
+// On the real disk: the release tool reads the public key from its file in the repository.
+func TestABuildWhosePublishBrokeIsTriedAgain(t *testing.T) {
+	release(t)
+	m := strings.Repeat("a", 40)
+	gh := &fakeGitHub{
+		main:     m,
+		done:     map[string]buildRun{"main": {id: "10", commit: m}},
+		zips:     map[string]int{"10": 1},
+		compares: map[string]string{m + "..." + m: "identical"},
+		files:    map[string]string{},
+	}
+	waits := func(want bool, when string) {
+		t.Helper()
+		got, err := publishWaiting(gh, false, io.Discard)
+		if (outputs(got)["channels"] == `["main"]`) != want || err != nil {
+			t.Fatalf("%s, named %v, %v, want main tried again: %v", when, outputs(got), err, want)
+		}
+	}
+	// GitHub cannot give the engine's version, which is no fault of the
+	// build: the job fails, so its run is followed by another.
+	if got, err := publishNext(gh, "main", false, io.Discard); err == nil || got.runs() {
+		t.Fatalf("a publish that could not read GitHub planned %v, %v, want it failed", outputs(got), err)
+	}
+	if gh.readies[m] != "failure" {
+		t.Errorf("the commit says %q, so the app waits for the build for good, want failure", gh.readies[m])
+	}
+	waits(true, "after the publish broke once")
+	// The next try gets further, and a step on the way fails.
+	gh.files["engine/doc.go@"+m] = doc
+	for _, broke := range []struct {
+		times string
+		again bool
+	}{{"twice", true}, {"three times", false}} {
+		got, err := publishNext(gh, "main", false, io.Discard)
+		if err != nil || !got.runs() || outputs(got)["again"] != "true" {
+			t.Fatalf("before it broke %s, planned %v, %v, want main, tried again", broke.times, outputs(got), err)
+		}
+		waits(true, "while it is published again")
+		if err := notPublished(gh, m, nil, "run"); err != nil {
+			t.Fatal(err)
+		}
+		waits(broke.again, "after the publish broke "+broke.times)
+	}
+	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || !got.runs() {
+		t.Errorf("by hand with retry, planned %v, %v, want main", outputs(got), err)
+	}
+
+	// A refusal stands from the first time on, whatever broke before.
+	gh.marks = nil
+	if err := notPublished(gh, m, nil, "run"); err != nil {
+		t.Fatal(err)
+	}
+	if err := notPublished(gh, m, []byte("it reads the screen"), "run"); err != nil {
+		t.Fatal(err)
+	}
+	waits(false, "once the build is refused")
 }
 
 // A build whose publish failed, tried again by hand, says on its commit
@@ -211,8 +274,8 @@ func TestOnlyANewerBuildOfTheChannelIsPublished(t *testing.T) {
 	if got, err := publishNext(gh, "pr-7", false, io.Discard); err != nil || outputs(got)["run"] != "false" {
 		t.Errorf("pr-7's job planned %v, %v, want nothing published", outputs(got), err)
 	}
-	if !slices.ContainsFunc(gh.did, func(d string) bool { return strings.HasPrefix(d, "mark "+tag+" failure") }) {
-		t.Errorf("the commit pull request 7 does not hold was not marked: %v", gh.did)
+	if m, _ := gh.ready(tag); !m.refused {
+		t.Errorf("the commit pull request 7 does not hold was not marked refused: %v", gh.did)
 	}
 }
 
