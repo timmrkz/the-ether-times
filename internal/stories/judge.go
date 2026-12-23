@@ -377,58 +377,62 @@ const Examples = 12
 const exampleMost = 160
 
 // Decisions is Tim's own decisions so far, as the model reads them with
-// the brief: up to Examples stories he accepted and as many he rejected,
-// those with his note first, then the newest. briefs are the newest
-// first. A story in more than one brief, one queued into the next or
-// left behind in a brief that never went out, counts once, as the newest
-// says it. Empty when he decided on nothing yet.
+// the brief: up to Examples stories he took into a brief, the newest
+// first, and as many he rejected, those with his reason first, then the
+// newest. briefs are the newest first, and a story in more than one of
+// them counts once. Empty when he decided on nothing yet.
+//
+// A story a brief ran is one he took, whatever a later brief says of it.
+// In the briefs of 18 and 19 December 2026 he rejected what the brief
+// before had run, since it was told, and the newest brief alone was
+// asked, so 6 of the 12 stories the judge read as rejected on 22 December
+// were ones he had published.
+//
+// His note is shown only with a story he rejected, where it says why,
+// "This is not Ethereum". On one he took it says how to draft it, which
+// tells the judge nothing. A data story is left out, since Go scores
+// those, see byNumbers, and the judge reads none.
 func Decisions(briefs []store.Brief) string {
-	type decided struct {
-		s     store.Story
-		order int
-	}
-	var accepted, rejected []decided
-	n := 0
-	seen := map[string]bool{}
+	ran := map[string]bool{}
 	for _, b := range briefs {
 		for _, s := range b.Stories {
-			n++
-			if seen[s.ID] {
+			if s.State == store.StateAccept {
+				ran[s.ID] = true
+			}
+		}
+	}
+	var accepted, rejected []store.Story
+	seen := map[string]bool{}
+	for _, b := range briefs {
+		items := itemsOf(&b)
+		for _, s := range b.Stories {
+			// A story of Tim's own is no verdict on what the app found,
+			// and its note is the story itself, not his reason.
+			if seen[s.ID] || s.Own() || DataStory(s, items) {
 				continue
 			}
 			seen[s.ID] = true
-			// A story of Tim's own is no verdict on what the app found,
-			// and its note is the story itself, not his reason.
-			if s.Own() {
-				continue
-			}
-			switch s.State {
-			case store.StateAccept:
-				accepted = append(accepted, decided{s, n})
-			case store.StateReject:
-				rejected = append(rejected, decided{s, n})
+			switch {
+			case ran[s.ID]:
+				accepted = append(accepted, s)
+			case s.State == store.StateReject:
+				rejected = append(rejected, s)
 			}
 		}
 	}
-	pick := func(ds []decided) []decided {
-		slices.SortStableFunc(ds, func(a, b decided) int {
-			return cmp.Or(cmp.Compare(boolInt(b.s.Note != ""), boolInt(a.s.Note != "")), cmp.Compare(a.order, b.order))
-		})
-		return ds[:min(len(ds), Examples)]
-	}
+	slices.SortStableFunc(rejected, func(a, b store.Story) int {
+		return cmp.Compare(boolInt(b.Note != ""), boolInt(a.Note != ""))
+	})
 	var b strings.Builder
-	line := func(verdict string, d decided) {
-		fmt.Fprintf(&b, "- %s: %s", verdict, cut(d.s.Headline, exampleMost))
-		if d.s.Note != "" {
-			fmt.Fprintf(&b, ". Tim: %s", cut(d.s.Note, exampleMost))
+	for _, s := range accepted[:min(len(accepted), Examples)] {
+		fmt.Fprintf(&b, "- accepted: %s\n", cut(s.Headline, exampleMost))
+	}
+	for _, s := range rejected[:min(len(rejected), Examples)] {
+		fmt.Fprintf(&b, "- rejected: %s", cut(s.Headline, exampleMost))
+		if s.Note != "" {
+			fmt.Fprintf(&b, ". Tim: %s", cut(s.Note, exampleMost))
 		}
 		b.WriteString("\n")
-	}
-	for _, d := range pick(accepted) {
-		line("accepted", d)
-	}
-	for _, d := range pick(rejected) {
-		line("rejected", d)
 	}
 	if b.Len() == 0 {
 		return ""
