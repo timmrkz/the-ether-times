@@ -299,7 +299,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},` +
 				// As GitHub left the job linux on 22 December 2026, ended by
 				// its limit of 10 minutes.
-				`{"name":"linux","conclusion":"cancelled","html_url":"s","runner_id":1000090812,"steps":[{"name":"Set up job"}]},` +
+				`{"name":"linux","conclusion":"cancelled","html_url":"s","runner_id":1000090812,"steps":[{"name":"Set up job","status":"completed"},{"name":"prepare","status":"in_progress"}]},` +
 				// Each with one sign of a runner, so each sign counts.
 				`{"name":"begun","conclusion":"cancelled","html_url":"b","runner_id":1000090813,"steps":[]},` +
 				`{"name":"stepped","conclusion":"cancelled","html_url":"t","runner_id":0,"steps":[{"name":"Set up job"}]},` +
@@ -376,7 +376,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	b, err := gh.download(as[0])
 	check("a file of the release, where it is stored", string(b), "an entry", err)
 	js, err := gh.failedJobs(6)
-	check("the jobs of a run that failed, ran out of time or found no runner", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o", late: true}, {name: "linux", url: "s", late: true},
+	check("the jobs of a run that failed, ran out of time, lost their machine or found no runner", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o", late: true}, {name: "linux", url: "s", late: true, lost: true},
 		{name: "begun", url: "b", late: true}, {name: "stepped", url: "t", late: true}, {name: "app", url: "a", unrun: true}}, err)
 	g, err := gh.lastGreen(6)
 	check("the commit the run's workflow last passed on", g, "g1", err)

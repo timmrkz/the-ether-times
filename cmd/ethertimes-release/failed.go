@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -206,17 +207,72 @@ func again(gh gitHub, workflow, runURL, commit string, attempt int, now time.Tim
 	return nil
 }
 
+// buildAgain runs a build to update to once more when the only trouble of
+// its run was a machine that went silent, see lost in github.go. GitHub's
+// Intel Macs did that to six builds from 19 to 23 December 2026, and each
+// stood for 25 minutes and left no log. Only after its first try, and only
+// while the commit is still the newest of main or of an open pull request:
+// a build run again stops the one of a newer push, since the two share
+// their place in builds.yml. A build that failed of itself, or that
+// somebody stopped, is left as it is.
+func buildAgain(gh gitHub, branch, runURL, commit string, attempt int, log io.Writer) error {
+	run, err := runNumber(runURL)
+	if err != nil {
+		return err
+	}
+	if attempt > 1 {
+		fmt.Fprintf(log, "This was try %d of the build, so it is not run again.\n", attempt)
+		return nil
+	}
+	jobs, err := gh.failedJobs(run)
+	if err != nil {
+		return err
+	}
+	if len(jobs) == 0 || slices.ContainsFunc(jobs, func(j job) bool { return !j.lost }) {
+		fmt.Fprintln(log, "No machine of the build went silent, or a job failed of itself, so nothing is run again.")
+		return nil
+	}
+	newest, err := isNewest(gh, branch, commit)
+	if err != nil {
+		return err
+	}
+	if !newest {
+		fmt.Fprintf(log, "%s is not the newest commit of main or of an open pull request any more, so nothing is run again.\n", shortCommit(commit))
+		return nil
+	}
+	if err := gh.rerunFailed(run); err != nil {
+		return fmt.Errorf("GitHub did not run %s again: %w", names(jobs), err)
+	}
+	fmt.Fprintf(log, "::notice::The machine of %s went silent, so the build runs once more.\n", names(jobs))
+	return nil
+}
+
+// isNewest says whether commit is the newest of branch, which is main or
+// the branch of an open pull request of this repository.
+func isNewest(gh gitHub, branch, commit string) (bool, error) {
+	if branch == "main" {
+		newest, err := gh.mainCommit()
+		return newest == commit, err
+	}
+	pulls, err := gh.pulls()
+	return slices.ContainsFunc(pulls, func(p pull) bool { return p.branch == branch && p.head == commit }), err
+}
+
 func againCommand(args []string, gh gitHub, now time.Time, log io.Writer) error {
 	fs := flag.NewFlagSet("again", flag.ContinueOnError)
 	workflow := fs.String("workflow", "", "the workflow's name, as GitHub shows it")
 	run := fs.String("run", "", "the address of the run that ended")
 	commit := fs.String("commit", "", "the commit it ran on")
 	attempt := fs.Int("attempt", 0, "which try of the run it was")
+	branch := fs.String("build-of", "", "the branch a build to update to was of, empty for a scheduled run")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *workflow == "" || *run == "" || *commit == "" || *attempt < 1 {
 		return errors.New("again needs -workflow, -run, -commit and -attempt")
+	}
+	if *branch != "" {
+		return buildAgain(gh, *branch, *run, *commit, *attempt, log)
 	}
 	return again(gh, *workflow, *run, *commit, *attempt, now, log)
 }

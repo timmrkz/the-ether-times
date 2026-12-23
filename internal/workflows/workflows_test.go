@@ -1425,13 +1425,14 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	}
 	// again.yml runs a scheduled run once more when no runner took a job
 	// of it, so it lists every workflow on a schedule by its name.
-	// It runs from main with a token that writes, so it acts only on a
-	// run on the schedule of this repository, and runs main's code.
+	// It does the same for a build to update to whose Mac went silent. It
+	// runs from main with a token that writes, so it acts only on a run on
+	// the schedule or of builds.yml, of this repository, and runs main's
+	// code.
 	var againYML struct {
 		On struct {
 			Run struct {
 				Workflows []string `yaml:"workflows"`
-				Branches  []string `yaml:"branches"`
 			} `yaml:"workflow_run"`
 		} `yaml:"on"`
 		Jobs map[string]struct {
@@ -1442,13 +1443,16 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 		} `yaml:"jobs"`
 	}
 	readYAML(t, filepath.Join(root, "again.yml"), &againYML)
-	if !slices.Equal(againYML.On.Run.Branches, []string{"main"}) {
-		t.Errorf("again.yml runs after runs on %q, want main alone", againYML.On.Run.Branches)
+	var buildsYML workflow
+	readYAML(t, filepath.Join(root, "builds.yml"), &buildsYML)
+	if !slices.Contains(againYML.On.Run.Workflows, buildsYML.Name) {
+		t.Errorf("again.yml does not name %q, so a build whose Mac went silent is never run again", buildsYML.Name)
 	}
 	for name, j := range againYML.Jobs {
 		for _, want := range []string{
-			"github.event.workflow_run.event == 'schedule'",
-			"github.event.workflow_run.head_repository.full_name == github.repository",
+			"github.event.workflow_run.head_repository.full_name == github.repository &&",
+			"(github.event.workflow_run.event == 'schedule' &&",
+			"(github.event.workflow_run.path == '.github/workflows/builds.yml' &&",
 		} {
 			if !strings.Contains(j.If, want) {
 				t.Errorf("again.yml: job %s runs if %q, which does not hold %q", name, j.If, want)

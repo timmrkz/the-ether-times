@@ -63,8 +63,8 @@ type gitHub interface {
 	// remove takes a file away from the release.
 	remove(a asset) error
 	// failedJobs are the jobs of a run that failed, those that ran out of
-	// time, marked late, and those GitHub never gave a runner, marked
-	// unrun.
+	// time, marked late, those whose machine went silent, marked lost, and
+	// those GitHub never gave a runner, marked unrun.
 	failedJobs(run int64) ([]job, error)
 	// rerunFailed runs a run's failed and cancelled jobs once more, in a
 	// second try of the same run, with the jobs that need them.
@@ -97,6 +97,10 @@ type job struct {
 	// timeout-minutes, or with its runner, which GitHub calls cancelled
 	// too, with the steps it ran.
 	late bool
+	// lost is a job whose machine went silent: the job has ended and a step
+	// of it is still in progress, since nobody told GitHub how the step
+	// went. A job stopped by its limit or by a newer push ends its steps.
+	lost bool
 }
 
 type pull struct {
@@ -696,7 +700,9 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 			Conclusion *string `json:"conclusion"`
 			URL        string  `json:"html_url"`
 			RunnerID   *int64  `json:"runner_id"`
-			Steps      []any   `json:"steps"`
+			Steps      []struct {
+				Status string `json:"status"`
+			} `json:"steps"`
 		} `json:"jobs"`
 	}
 	// latest leaves out the tries before a job was run again.
@@ -705,10 +711,14 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 	}
 	var failed []job
 	for _, j := range jobs.Jobs {
+		lost := false
+		for _, s := range j.Steps {
+			lost = lost || s.Status == "in_progress"
+		}
 		switch {
 		case j.Conclusion == nil:
 		case *j.Conclusion == "failure":
-			failed = append(failed, job{name: j.Name, url: j.URL})
+			failed = append(failed, job{name: j.Name, url: j.URL, lost: lost})
 		// No runner took it, so it has no runner and ran no step. GitHub
 		// gives up after about 15 minutes and calls it cancelled.
 		case *j.Conclusion == "cancelled" && (j.RunnerID == nil || *j.RunnerID == 0) && len(j.Steps) == 0:
@@ -717,7 +727,7 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 		// reaches neither failed nor again, see tell in the nightly
 		// workflows and again.yml.
 		case *j.Conclusion == "cancelled" || *j.Conclusion == "timed_out":
-			failed = append(failed, job{name: j.Name, url: j.URL, late: true})
+			failed = append(failed, job{name: j.Name, url: j.URL, late: true, lost: lost})
 		}
 	}
 	return failed, nil
