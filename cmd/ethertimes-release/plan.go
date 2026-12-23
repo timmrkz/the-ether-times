@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"ethertimes/internal/appbuild"
 	"ethertimes/updates"
@@ -355,16 +356,16 @@ func planCommand(name string, args []string, gh gitHub) error {
 	pushed := fs.Int64("pushed", 0, "for a push, when it happened, in seconds since 1970")
 	branch := fs.String("branch", "", "the branch pushed, or the pull request's")
 	commit := fs.String("commit", "", "the commit built")
-	retry := fs.Bool("retry", false, "for publish-waiting and publish-next, try again a build whose publish failed before")
+	retry := fs.Bool("retry", false, "for publish-waiting and publish-next, try again a build that was refused before too")
 	channel := fs.String("channel", "", "for publish-next, the channel to publish for, main or pr-N")
 	_ = fs.Parse(args)
 	var p plan
 	var err error
 	switch {
 	case name == "publish-waiting":
-		p, err = publishWaiting(gh, *retry, os.Stdout)
+		p, err = publishWaiting(gh, *retry, time.Now(), os.Stdout)
 	case name == "publish-next":
-		p, err = publishNext(gh, *channel, *retry, os.Stdout)
+		p, err = publishNext(gh, *channel, *retry, time.Now(), os.Stdout)
 	case *commit == "":
 		return errors.New("say which commit with -commit")
 	default:

@@ -59,8 +59,10 @@
 # published says so on its commit, and why. One that was refused is left
 # alone, until its channel's next push or a run started by hand with
 # retry. One whose publish broke, mostly because GitHub did not answer, is
-# tried again by the next runs, up to three times in all, and the first of
-# those starts at once, see the job again.
+# tried again: by one more run at once, see the job again, by the runs of
+# the builds that end after it, and by a run every hour, so no error that
+# passes leaves a build unpublished for good. See leftAlone in
+# cmd/ethertimes-release/next.go.
 name: Publish builds
 
 on:
@@ -69,9 +71,14 @@ on:
     workflows: ["Builds to update to"]
     # Every end of a build, of a build run again too.
     types: [completed]
+  # For what an outage longer than the tries of a run left behind, on an
+  # evening when no other build ends. A run that finds nothing left to do
+  # is the job plan alone, about 20 requests to GitHub.
+  schedule:
+    - cron: "47 * * * *"
   # Started by the job again of a run that failed, or by hand. With
   # retry, a run also tries again a build that was refused, or whose
-  # publish broke three times.
+  # publish broke three times in the last hour.
   workflow_dispatch:
     inputs:
       retry:
@@ -87,7 +94,7 @@ jobs:
   # holds no key and writes nothing, so it waits on no queue.
   plan:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -378,13 +385,18 @@ jobs:
   # A job that failed did not publish something, mostly because GitHub
   # did not answer for longer than the release tool waits. So the whole
   # is run once more at once, and a build does not wait for the next one
-  # to end, on a quiet evening the next day. Only after a run a build's
-  # end started, never after the one this starts or one started by hand,
+  # to end, or for the next hour. Only after a run a build's end started,
+  # never after the one this starts, one started by hand or an hourly one,
   # so one failure is never followed by more than one run of its own.
+  # GitHub calls a job its time limit ended cancelled. A cancelled publish
+  # is mostly one whose place in its channel's queue a newer one took,
+  # which does its work.
   again:
     name: Publish again what failed
     needs: [plan, publish]
-    if: failure() && github.event_name == 'workflow_run'
+    if: >-
+      !cancelled() && github.event_name == 'workflow_run' &&
+      (failure() || needs.plan.result == 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

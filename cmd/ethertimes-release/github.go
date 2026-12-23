@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,15 +142,18 @@ type mark struct {
 	// fit to publish, which every try finds again.
 	refused bool
 	// broke counts the publishes of the commit that broke, a step that
-	// failed for another reason, mostly GitHub's.
+	// failed for another reason, mostly GitHub's, and last is when the
+	// newest of them did.
 	broke int
+	last  time.Time
 }
 
 // status is one status of a commit, as GitHub gives it.
 type status struct {
-	Context     string `json:"context"`
-	State       string `json:"state"`
-	Description string `json:"description"`
+	Context     string    `json:"context"`
+	State       string    `json:"state"`
+	Description string    `json:"description"`
+	Created     time.Time `json:"created_at"`
 }
 
 // markOf reads a commit's mark from its statuses, the newest first.
@@ -165,6 +169,9 @@ func markOf(all []status) mark {
 		}
 		if s.State == "failure" && !refused {
 			m.broke++
+			if m.last.IsZero() {
+				m.last = s.Created
+			}
 		}
 	}
 	return m
@@ -298,6 +305,12 @@ var errBroke = errors.New("GitHub did not answer as it should")
 // After the last one the command fails.
 var pauses = []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second}
 
+// readsWithin is how long GitHub has to answer a request that only reads.
+// One it never answers is then tried again. The client's own limit is
+// long enough for a large upload, and as long as publish.yml's job plan
+// may take in all.
+const readsWithin = 30 * time.Second
+
 func (g *restGitHub) pause(d time.Duration, why error) {
 	fmt.Printf("::warning::Trying again in %v: %v\n", d, why)
 	if g.wait == nil {
@@ -340,7 +353,13 @@ func (g *restGitHub) once(method, where string, body []byte, kind string, v any)
 	if !strings.HasPrefix(where, "https://") && !strings.HasPrefix(where, "http://") {
 		where = g.api + "/repos/" + g.repo + "/" + where
 	}
-	req, err := http.NewRequest(method, where, bytes.NewReader(body))
+	ctx := context.Background()
+	if method == http.MethodGet {
+		var done context.CancelFunc
+		ctx, done = context.WithTimeout(ctx, readsWithin)
+		defer done()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, where, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -503,7 +522,8 @@ func (g *restGitHub) setReady(commit, state, description, target string) error {
 	}
 	body, _ := json.Marshal(fields)
 	// The newest mark is the one that counts, so the same one twice says
-	// the same. At worst one broken publish is counted as two.
+	// the same. One broken publish may then count as several, which costs
+	// the build an hour, see leftAlone.
 	return g.steady(func() error {
 		return g.once(http.MethodPost, "statuses/"+url.PathEscape(commit), body, "application/json", nil)
 	})
@@ -717,7 +737,9 @@ func (g *restGitHub) fetch(a asset) (data []byte, err error) {
 }
 
 func (g *restGitHub) fetchOnce(a asset) ([]byte, error) {
-	req, err := http.NewRequest(http.MethodGet, g.api+"/repos/"+g.repo+"/releases/assets/"+strconv.FormatInt(a.id, 10), nil)
+	ctx, done := context.WithTimeout(context.Background(), readsWithin)
+	defer done()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.api+"/repos/"+g.repo+"/releases/assets/"+strconv.FormatInt(a.id, 10), nil)
 	if err != nil {
 		return nil, err
 	}

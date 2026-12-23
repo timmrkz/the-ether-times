@@ -35,6 +35,7 @@ type fakeGitHub struct {
 	files    map[string]string
 	release  map[string]asset
 	data     map[string][]byte
+	at       time.Time       // when a mark is set, now for zero
 	left     []asset         // the empty files of uploads that failed
 	jobs     map[int64][]job // a run to its jobs that failed
 	green    string          // the commit the workflow last passed on
@@ -105,7 +106,11 @@ func (f *fakeGitHub) setReady(commit, state, description, target string) error {
 	if f.marks == nil {
 		f.marks = map[string][]status{}
 	}
-	f.marks[commit] = append([]status{{Context: readyContext, State: state, Description: description}}, f.marks[commit]...)
+	at := f.at
+	if at.IsZero() {
+		at = now
+	}
+	f.marks[commit] = append([]status{{Context: readyContext, State: state, Description: description, Created: at}}, f.marks[commit]...)
 	f.readies[commit] = state
 	f.did = append(f.did, fmt.Sprintf("mark %s %s: %s %s", commit, state, description, target))
 	return f.failing()
@@ -310,7 +315,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			// Refused now, after a publish that broke, both newest first.
 			"/repos/o/r/commits/c/statuses": `[{"context":"build","state":"success"},{"context":"Ready to update to","state":"failure","description":"Not signed: it reads the screen"},` +
 				`{"context":"Ready to update to","state":"pending","description":"Being published again"},` +
-				`{"context":"Ready to update to","state":"failure","description":"Not published: a step of its publishing failed, see the run"},{"context":"build","state":"failure"}]`,
+				`{"context":"Ready to update to","state":"failure","description":"Not published: a step of its publishing failed, see the run","created_at":"2026-11-14T12:00:00Z"},{"context":"build","state":"failure"}]`,
 			"/repos/o/r/actions/workflows/builds.yml/runs": `{"workflow_runs":[` +
 				`{"id":4,"event":"schedule","head_sha":"x","status":"completed","conclusion":"cancelled","head_repository":{"full_name":"o/r"}},` +
 				`{"id":9,"event":"push","head_sha":"y","status":"completed","conclusion":"success","head_repository":{"full_name":"fork/r"}},` +
@@ -373,7 +378,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	s, err := gh.compare("m1", "m2")
 	check("the compare", s, "ahead", err)
 	became, err := gh.ready("c")
-	check("Ready to update to", became, mark{state: "failure", refused: true, broke: 1}, err)
+	check("Ready to update to", became, mark{state: "failure", refused: true, broke: 1, last: now}, err)
 	// Only a run of a push or an opening, of this repository, that left
 	// a build. A run of a schedule, or of a fork, says nothing of a
 	// channel.
@@ -437,6 +442,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.editIssue(22, "Now"),
 		gh.closeIssue(22, "Done"),
 		gh.rerunFailed(6),
+		gh.startPublish(),
 	} {
 		if err != nil {
 			t.Error(err)
@@ -455,6 +461,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"state":"closed","state_reason":"completed"}`,
 		`POST /repos/o/r/actions/runs/6/rerun-failed-jobs`,
+		`POST /repos/o/r/actions/workflows/publish.yml/dispatches application/json {"ref":"main"}`,
 		`POST /repos/o/r/issues application/json {"body":"B","labels":["tests"],"title":"T"}`,
 	}
 	if n, err := gh.newIssue("T", "B", []string{"tests"}); err != nil || n != 23 {
@@ -864,7 +871,8 @@ func TestAnEntryIsNotReplacedWithFewRequestsLeft(t *testing.T) {
 		srv := httptest.NewServer(s)
 		t.Cleanup(srv.Close)
 		s.url = srv.URL
-		gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds, wait: noWait}
+		gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds,
+			wait: func(time.Duration) { t.Error("it paused, though the limit does not come back in seconds") }}
 		err := gh.upload("channel-main.json", []byte("new"))
 		s.mu.Lock()
 		want := map[bool]string{false: "old", true: "new"}[up]
@@ -885,13 +893,16 @@ func TestARequestThatBreaksIsTriedAgain(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		// answers are what GitHub answers first, 0 for a connection it
-		// drops, and then it answers well.
+		// drops, 200 for an answer cut off half way, and then it answers
+		// well.
 		answers []int
 		ask     func(*restGitHub) error
 		ok      bool
 		asked   int
 	}{
 		{"a read", []int{503, 0, 502}, func(g *restGitHub) error { _, err := g.mainCommit(); return err }, true, 4},
+		{"a read cut off half way", []int{200}, func(g *restGitHub) error { _, err := g.mainCommit(); return err }, true, 2},
+		{"a file cut off half way", []int{200}, func(g *restGitHub) error { _, err := g.download(asset{id: 3, name: "a"}); return err }, true, 2},
 		{"a read that breaks for good", []int{503, 503, 503, 503}, func(g *restGitHub) error { _, err := g.mainCommit(); return err }, false, 4},
 		{"a read of what is not there", []int{404}, func(g *restGitHub) error { _, err := g.mainCommit(); return err }, false, 1},
 		{"a read past the rate limit", []int{403}, func(g *restGitHub) error { _, err := g.mainCommit(); return err }, false, 1},
@@ -916,7 +927,13 @@ func TestARequestThatBreaksIsTriedAgain(t *testing.T) {
 					_, _ = w.Write([]byte(`{}`))
 					return
 				}
-				if status := c.answers[asked-1]; status != 0 {
+				switch status := c.answers[asked-1]; status {
+				case 0:
+				case http.StatusOK:
+					w.Header().Set("Content-Length", "100")
+					_, _ = w.Write([]byte(`{`))
+					w.(http.Flusher).Flush()
+				default:
 					w.WriteHeader(status)
 					return
 				}
@@ -941,6 +958,59 @@ func TestARequestThatBreaksIsTriedAgain(t *testing.T) {
 				t.Errorf("the tries said different things: %v", bodies)
 			}
 		})
+	}
+}
+
+// A request GitHub never answers held a job for five minutes, as long as
+// publish.yml's job plan may take in all. One that only reads has a limit
+// of its own. An upload does not, it may be large.
+func TestARequestThatReadsHasALimit(t *testing.T) {
+	t.Parallel()
+	limited := map[string]bool{}
+	gh := &restGitHub{api: "http://github.test", repo: "o/r", release: devBuilds, wait: noWait,
+		client: &http.Client{Transport: answering(func(r *http.Request) *http.Response {
+			_, limited[r.Method+" "+r.URL.Path] = r.Context().Deadline()
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"id":4,"name":"a.zip"}`))}
+		})}}
+	_, readErr := gh.assets()
+	_, fileErr := gh.download(asset{id: 3, name: "a"})
+	if err := errors.Join(readErr, fileErr, gh.upload("a.zip", []byte("z"))); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"GET /repos/o/r/releases/tags/dev": true, "GET /repos/o/r/releases/assets/3": true, "POST /repos/o/r/": false}
+	if !maps.Equal(limited, want) {
+		t.Errorf("the requests with a limit are %v, want %v", limited, want)
+	}
+}
+
+// answering stands in for the network.
+type answering func(*http.Request) *http.Response
+
+func (a answering) RoundTrip(r *http.Request) (*http.Response, error) { return a(r), nil }
+
+// The release is read after the pause and not before it, so a piece the
+// publish beside this one finished meanwhile is seen, and never taken away
+// as what our own failed upload left.
+func TestAPieceFinishedDuringThePauseStays(t *testing.T) {
+	t.Parallel()
+	s := &releaseServer{fails: func(m string, before int) bool { return m == "POST" && before == 0 }, heard: map[string]int{}, data: map[int64]string{}}
+	srv := httptest.NewServer(s)
+	t.Cleanup(srv.Close)
+	s.url = srv.URL
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds,
+		wait: func(time.Duration) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			// The empty file there was the other publish's, on its way.
+			s.files[0].State, s.data[s.files[0].ID] = "uploaded", "theirs"
+		}}
+	if err := gh.uploadNew("piece-a.zst", []byte("ours")); err != nil {
+		t.Error(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if held, want := s.held(), map[string]string{"piece-a.zst": "theirs"}; !maps.Equal(held, want) {
+		t.Errorf("the release holds %q, want %q", held, want)
 	}
 }
 

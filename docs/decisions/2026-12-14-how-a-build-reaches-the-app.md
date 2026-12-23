@@ -416,8 +416,9 @@ as a refusal.
 Now a commit's Ready to update to tells the two apart, by how it begins:
 Not signed for a refusal, Not published for a publish that broke. The
 first is left alone as before. The second is tried again by every run,
-until it broke three times. The statuses GitHub keeps of a commit are the
-count, so nothing new is stored.
+three times, and then once an hour: in a burst every run tries it, and
+three tries are over in minutes. The statuses GitHub keeps of a commit
+are the count and the time, so nothing new is stored.
 
 Something has to start that run. Four ways were weighed:
 
@@ -426,12 +427,19 @@ Something has to start that run. Four ways were weighed:
 2. **Run the failed jobs again, from `again.yml`.** It runs from outside
    the run it looks at, so it would start for each of the hundreds of
    publish runs a day, only to find nothing failed.
-3. **A schedule.** It runs all day for something that happens a few times
-   a week, and each run counts against GitHub's request limit.
+3. **A schedule.** A build waits up to an hour for it, but it comes
+   whatever happened. A run that finds nothing asks GitHub about 20
+   times, of 5000 an hour.
 4. **A last job in `publish.yml`, only when a job before it failed.** It
    starts the workflow once more, on main.
 
-The fourth was taken. It brings back `publish-again` and the right to
+The third and the fourth were taken together. The fourth is fast and ends
+after one more run, within minutes, and GitHub was out for longer than
+that on 18, 19 and 20 December. The third, every hour, finds what is left
+then. It is the one workflow on a schedule that does not tell of itself in
+an issue when it fails, since the next hour's run does what it left.
+
+The fourth brings back `publish-again` and the right to
 start workflows, for that one job alone, which holds no key and cannot
 write the release. A run it started does not start another, so a failure
 that stays ends after two runs.

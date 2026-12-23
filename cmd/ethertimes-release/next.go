@@ -22,8 +22,8 @@ type channelOf struct {
 type waitingBuild struct {
 	channel channelOf
 	run     buildRun
-	// again says its publish failed before and is tried again, with
-	// retry, so its commit still carries the failure.
+	// again says its publish failed before, or never said how it ended,
+	// and is tried again, so its commit still carries that mark.
 	again bool
 }
 
@@ -35,13 +35,13 @@ type waitingBuild struct {
 // reads and writes nothing else, so the job it runs in holds no key and no
 // token that can write. A build that was refused, and says so on its
 // commit, is left out: a refusal comes out the same every time, and
-// trying it on every run would cost each run a minute and a red mark. So
-// is one whose publish broke mostBroken times. Either is tried again when
-// publish.yml is started by hand with retry, or by the channel's next
-// push. See docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
-func publishWaiting(gh gitHub, retry bool, log io.Writer) (plan, error) {
+// trying it on every run would cost each run a minute and a red mark. It
+// is tried again when publish.yml is started by hand with retry, or by
+// the channel's next push. One whose publish broke is named again, see
+// leftAlone. See docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
+func publishWaiting(gh gitHub, retry bool, now time.Time, log io.Writer) (plan, error) {
 	var p plan
-	waiting, err := waitingBuilds(gh, retry, "", log)
+	waiting, err := waitingBuilds(gh, retry, "", now, log)
 	if err != nil {
 		return p, err
 	}
@@ -65,7 +65,7 @@ func publishWaiting(gh gitHub, retry bool, log io.Writer) (plan, error) {
 // have finished, and the job then publishes that one. One build is
 // published a job, so the steps that hold a key stay apart from the one
 // that reads the build.
-func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, error) {
+func publishNext(gh gitHub, channel string, retry bool, now time.Time, log io.Writer) (plan, error) {
 	var p plan
 	if !hasKey() {
 		p.notice = "No update key yet, so nothing is published. See docs/UPDATES.md, The keys."
@@ -75,7 +75,7 @@ func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, er
 	if channel == "" {
 		return p, errors.New("say which channel with -channel")
 	}
-	waiting, err := waitingBuilds(gh, retry, channel, log)
+	waiting, err := waitingBuilds(gh, retry, channel, now, log)
 	if err != nil {
 		return p, err
 	}
@@ -85,7 +85,8 @@ func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, er
 			// GitHub could not be read. Marked as broken, so the app does
 			// not wait on it for good, and the job fails, so the run is
 			// followed by another.
-			if merr := notPublished(gh, w.run.commit, nil, ""); merr != nil {
+			why := "Not published: " + err.Error()
+			if merr := gh.setReady(w.run.commit, "failure", why[:min(len(why), 140)], ""); merr != nil {
 				fmt.Fprintf(log, "saying so on %s failed: %v\n", w.run.commit, merr)
 			}
 			return p, fmt.Errorf("%s of %s is not published: %w", w.run.commit, w.channel.name, err)
@@ -131,12 +132,12 @@ func isRefusal(err error) bool {
 
 // publishAgain starts a run of publish.yml after one that broke, so what
 // it did not publish is tried again now, and not only when the next build
-// of any channel ends. publish.yml runs it only for a run a build's end
-// started, never for the run this starts, so one failure is followed by
-// one more run.
+// of any channel ends or the next hour's run. publish.yml runs it only
+// for a run a build's end started, never for the run this starts, so one
+// failure is followed by one more run.
 func publishAgain(gh gitHub, log io.Writer) error {
 	if err := gh.startPublish(); err != nil {
-		return fmt.Errorf("publish.yml could not be started again, so what is not up waits for the next end of a build: %w", err)
+		return fmt.Errorf("publish.yml could not be started again, so what is not up waits for the next end of a build, or the next hour: %w", err)
 	}
 	fmt.Fprintln(log, "::notice::A job of this run failed, so publish.yml is started once more.")
 	return nil
@@ -147,16 +148,33 @@ func (p plan) runs() bool {
 	return slices.Contains(p.outputs, [2]string{"run", "true"})
 }
 
-// mostBroken is how many times a build's publish may break before runs
-// leave it alone too: one that broke this often fails for a reason that
-// does not pass by itself, and each more try costs a minute and a red
-// mark.
-const mostBroken = 3
+// A build whose publish broke is tried again by every run, up to
+// mostBroken times. After that it is tried once in brokenRest: in a burst
+// of builds three tries are over in minutes, and an outage at GitHub or
+// Apple may last longer, while a build that breaks every time costs no
+// more than a minute and a red mark an hour.
+const (
+	mostBroken = 3
+	brokenRest = time.Hour
+)
+
+// leftAlone says why a run started at now does not publish a build whose
+// commit has the mark m, or nothing when it does.
+func leftAlone(m mark, now time.Time) string {
+	switch {
+	case m.state != "failure":
+	case m.refused:
+		return "was refused, so it waits for the channel's next push, or for publish.yml started by hand with retry"
+	case m.broke >= mostBroken && now.Sub(m.last) < brokenRest:
+		return fmt.Sprintf("broke %d times, so it is tried again after %s", m.broke, m.last.Add(brokenRest).UTC().Format("15:04 UTC"))
+	}
+	return ""
+}
 
 // waitingBuilds are the channels' newest finished builds that are not up
 // yet, main first, then the pull requests by number, with retry those
 // refused before too. With only, it reads that channel alone.
-func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waitingBuild, error) {
+func waitingBuilds(gh gitHub, retry bool, only string, now time.Time, log io.Writer) ([]waitingBuild, error) {
 	open, err := gh.pulls()
 	if err != nil {
 		return nil, err
@@ -209,16 +227,12 @@ func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waiting
 		if err != nil {
 			fmt.Fprintf(log, "%s: what became of the publish of %s cannot be read: %v\n", c.name, r.commit, err)
 		}
-		if !retry && m.state == "failure" && (m.refused || m.broke >= mostBroken) {
-			why := "was refused"
-			if !m.refused {
-				why = fmt.Sprintf("broke %d times", m.broke)
-			}
-			fmt.Fprintf(log, "%s: the publish of %s %s, see its Ready to update to. Start publish.yml by hand with retry to try it again\n", c.name, r.commit, why)
+		if why := leftAlone(m, now); why != "" && !retry {
+			fmt.Fprintf(log, "%s: the publish of %s %s. See its Ready to update to\n", c.name, r.commit, why)
 			continue
 		}
 		fmt.Fprintf(log, "%s: the build of %s, run %s, is not up yet\n", c.name, r.commit, r.id)
-		waiting = append(waiting, waitingBuild{channel: c, run: r, again: m.state == "failure"})
+		waiting = append(waiting, waitingBuild{channel: c, run: r, again: m.state == "failure" || m.state == "pending"})
 	}
 	return waiting, nil
 }

@@ -197,7 +197,8 @@ to the target's `testdata/fuzz/`. Keep it, it is the test case for the
 bug, and it becomes a seed for every later run.
 
 Nobody waits on a run at night, so one that fails on main tells of
-itself. Every workflow on a schedule ends with a job `tell`, which runs
+itself. Every workflow on a schedule, but for `publish.yml`, whose next
+hour does what the last one left, ends with a job `tell`, which runs
 only when another of its jobs failed on main and calls `tell.yml`, where
 `ethertimes-release failed` opens an issue labelled `tests` and
 `priority/critical`. While that issue is open, every night that fails
