@@ -127,15 +127,21 @@ var growthepie = site{
 	Address: "https://www.growthepie.com",
 	Name:    "growthepie",
 	Section: "layer2",
-	kinds:   joined(growthepieKinds, growthepieDAKinds),
+	kinds:   joined(growthepieKinds, growthepieDAKinds, map[string]kind{"da_consumers": growthepieRollups}),
 	index:   []index{{address: growthepieMaster, read: growthepieMap, with: growthepieQuarter, pair: growthepieCoreMap}},
 	core:    growthepieCore,
-	kept:    map[string]keep{growthepieQuarter: {most: growthepieMost, cut: growthepieTopCut}},
+	kept: map[string]keep{
+		growthepieQuarter:   {most: growthepieMost, cut: growthepieTopCut},
+		growthepieConsumers: {most: growthepieMost, cut: growthepieConsumersCut},
+	},
+	fixed:    []store.Place{{Kind: "da_consumers", Subject: blobscanLayer, Name: "Rollups by data posted to Ethereum in blobs"}},
+	followed: []string{"da_consumers/" + blobscanLayer},
 	// 1: the layers of data availability. 2: transaction costs and
 	// throughput. 3: Ethereum's blobs and their fees left to Blobscan,
 	// for a few hours of 21 December 2026. 4: both read again, as the
 	// user asked, so two sources confirm one number. 5: the core.
-	version: 5,
+	// 6: the rollups by data posted.
+	version: 6,
 }
 
 // joined is the kinds of every map in one.

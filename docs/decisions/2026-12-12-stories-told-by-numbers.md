@@ -916,9 +916,30 @@ fell and grew.
   addresses it posts from. A rollup whose days end before the newest
   is left off the board, since the board would tell its fall, and
   every finding says how Blobscan counts and the day its days end, since
-  Blobscan's own page counts today too. growthepie lists the top seven
-  rollups of each window, which could fill the gaps and confirm a
-  rollup's move, a change of its own.
+  Blobscan's own page counts today too.
+- growthepie's rollups by the data they posted are the same place on the
+  second site, `da_consumers` on `da_ethereum_blobs`, since 23 December
+  2026. It serves the seven that posted the most over each
+  window, by the day, for every layer in one answer of 2 MB. The board
+  reads the 90 days of Ethereum's blobs, visited on every walk, asked for
+  once a day and kept cut to about 45 KB. A blob is the same amount
+  of data on both, so the bar, the jump and the floor are Blobscan's, the
+  last two in GB as growthepie counts them, 2^30 bytes.
+- A finding joins the one of the other site by the rollup's name, so
+  Blobscan's Optimism, UniChain and World are named as growthepie names
+  them, OP Mainnet, Unichain and Worldchain.
+- Replayed over the 119 days to 22 December 2026, growthepie tells the
+  same two changes of the lead, Robinhood Chain's to 5 September and
+  Base's from 7 October, three days after Blobscan's, and OP Mainnet's
+  surges of September and November. One thing is growthepie's alone, a
+  day of Ink. Three are Blobscan's alone: X Layer's surge, which was under
+  growthepie's bar beside only six others, and Katana and Paradex, which
+  growthepie does not list.
+- It backs the large rollups and does not fill the gaps Blobscan has:
+  Soneium and Taiko are too small for the seven of 90 days. In October
+  both sites gave the same daily numbers for Soneium, so they may tie a
+  blob to a rollup by the same addresses. They confirm the count, and
+  not always whose blobs they are.
 
 ## Later: the base fee
 

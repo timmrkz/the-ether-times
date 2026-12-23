@@ -279,6 +279,18 @@ func TestBlobMeasuresJoinOnEverySiteThatReadsThem(t *testing.T) {
 	if grouped(t, growthepie, celestia) {
 		t.Error("Ethereum's and Celestia's blobs became one story")
 	}
+	// A rollup's row joins the one of the same rollup on the other site,
+	// whatever each counts, issue 388.
+	leads := finding("g", 7, "da_consumers/da_ethereum_blobs/Base", "https://blobscan.com/stats",
+		"Base passes Robinhood Chain to lead blobs posted to Ethereum")
+	backed := finding("h", 8, "da_consumers/da_ethereum_blobs/Base", "https://www.growthepie.com/data-availability/da-consumers",
+		"Base passes Robinhood Chain to lead data posted to Ethereum in blobs")
+	if !grouped(t, leads, backed) {
+		t.Error("the same rollup's move on two sites is two stories")
+	}
+	if grouped(t, leads, finding("i", 8, "da_consumers/da_ethereum_blobs/Ink", backed.URL, "Ink up 159 % in a week in data posted to Ethereum in blobs, far from the rest of the top 7")) {
+		t.Error("the moves of two rollups became one story")
+	}
 	other := finding("e", 9, "txcount/base", "https://example.com/base", "Weekly transactions on Base at a record 12 million")
 	if grouped(t, finding("f", 8, "txcount/base", "https://www.growthepie.com/fundamentals/transaction-count", other.Title), other) {
 		t.Error("a place of another kind joined across sites")

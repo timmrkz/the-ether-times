@@ -39,6 +39,10 @@ type board struct {
 	Week bool
 	// Note says what a row's number is, where the board's name does not.
 	Note string
+	// Floor is the smallest week a row of a flow over 30 days is compared
+	// at, for a board whose numbers are far under the floor of their unit,
+	// 0 for that floor, see board.least.
+	Floor float64
 	// Jump is the least week a row's jump is told at, see RuleJump, 0 on
 	// a board that tells none.
 	Jump float64
@@ -386,7 +390,7 @@ func (b board) least() (float64, float64) {
 		return week, week
 	}
 	if b.Flow {
-		week := least(b.Unit, Sum)
+		week := cmp.Or(b.Floor, least(b.Unit, Sum))
 		return 4 * week, week
 	}
 	return least(b.Unit, ""), least(b.Unit, "")

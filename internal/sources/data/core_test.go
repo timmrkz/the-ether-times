@@ -518,14 +518,15 @@ func TestTheCoreAndTheWalkTakeTurns(t *testing.T) {
 	}
 }
 
-// FuzzCore feeds the reader of the core and the cut of its top list
-// bytes no API would send. What it keeps is a series of numbers up to
-// today, and what the cut keeps the ranking reads.
+// FuzzCore feeds the reader of the core, the cut of its top list and the
+// cut of the rollups bytes no API would send. What it keeps is a series
+// of numbers up to today, and what a cut keeps reads as the whole does.
 func FuzzCore(f *testing.F) {
 	b := fixture(f, growthepieDays)
 	f.Add(b[:min(len(b), 4096)])
 	f.Add([]byte(`[{"metric_key":"tvl","origin_key":"base","date":"2026-12-12","value":1e308},{"metric_key":"tvl","origin_key":"base","date":"0001-01-01","value":1e308}]`))
 	f.Add([]byte(`[{"metric_key":"daa","origin_key":"base","date":"9999-12-31","value":null}]`))
+	f.Add([]byte(`{"data":{"da_layers":{"da_ethereum_blobs":{"90d":{"da_consumers":{"base":{"daily":{"types":["name","data_posted","unix"],"values":[["Base",9e9,1797897600000]]}}}}}}}}`))
 	places := []store.Place{{Kind: "daa", Subject: "base", Name: "Base"}, {Kind: "tvl", Subject: "base", Name: "Base"}}
 	f.Fuzz(func(t *testing.T, doc []byte) {
 		if all, err := growthepieCore.values(doc, places, coreAt); err == nil {
@@ -544,6 +545,13 @@ func FuzzCore(f *testing.F) {
 		if cut, err := growthepieTopCut(doc); err == nil {
 			if _, err := growthepieTop(cut, []string{"base"}); err != nil && err != errNoSeries {
 				t.Fatalf("the cut %q cannot be read: %v", cut, err)
+			}
+		}
+		if cut, err := growthepieConsumersCut(doc); err == nil {
+			whole, wholeErr := growthepieBoards(doc)
+			kept, keptErr := growthepieBoards(cut)
+			if (wholeErr == nil) != (keptErr == nil) || len(whole) != len(kept) {
+				t.Fatalf("the cut %q reads as %v, %v, the whole as %v, %v", cut, kept, keptErr, whole, wholeErr)
 			}
 		}
 	})

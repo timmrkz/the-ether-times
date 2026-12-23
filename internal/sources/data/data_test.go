@@ -51,10 +51,14 @@ var recorded = map[string]string{
 	// reads, and its list of projects, cut to those apps the same way.
 	growthepieApps:     "growthepie-apps.json",
 	growthepieProjects: "growthepie-projects.json",
+	// Recorded on 23 December 2026, at 18:25 UTC: the data each chain
+	// posted a day, cut to Ethereum's blobs over 7 and 90 days, 24
+	// September to 22 December, and to Celestia over 7.
+	growthepieConsumers:                             "growthepie-consumers.json",
 	"https://api.ethbeat.org/v1/tvs?range=max":      "ethbeat-tvs.json",
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
-	ethbeatProjects: "ethbeat-projects.json",
-	ethbeatAPI:      "ethbeat-openapi.json",
+	ethbeatProjects:                                 "ethbeat-projects.json",
+	ethbeatAPI:                                      "ethbeat-openapi.json",
 	// Recorded on 15 December 2026, at 21:37 UTC.
 	ethproofsWeek:      "ethproofs-week.json",
 	ethproofsFortnight: "ethproofs-fortnight.json",
@@ -937,7 +941,9 @@ func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 func BenchmarkWalkASite(b *testing.B) {
 	a := serve(b)
 	r := a.reader(1)
-	r.Now = func() time.Time { return lastRecorded }
+	// After the newest of the recorded answers, which a day past the
+	// clock would make broken ones.
+	r.Now = func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
 	maps := map[string]*store.Map{}
 	for _, st := range sites {
 		res, err := read(b, r, st.Address, nil, 0)

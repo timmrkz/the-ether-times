@@ -305,6 +305,8 @@ func FuzzLists(f *testing.F) {
 		// Blobscan's rollups are cut far before their end, so each list
 		// is also given a whole answer of them.
 		f.Add(i, []byte(`{"data":{"granularity":"day","timestamps":["2026-12-20T00:00:00Z","2026-12-19T00:00:00Z"],"series":[{"dimension":{"type":"rollup","name":"base"},"startTimestampIdx":0,"metrics":{"totalBlobs":[30000,"10"]}},{"dimension":{"type":"rollup","name":"ink"},"startTimestampIdx":0,"metrics":{"totalBlobs":[null,40000]}}]}}`))
+		// And so are growthepie's.
+		f.Add(i, []byte(`{"data":{"da_layers":{"da_ethereum_blobs":{"90d":{"da_consumers":{"base":{"daily":{"types":["name","data_posted","unix"],"values":[["Base",9e9,1797811200000],["Base",8e9,1797897600000]]}},"ink":{"daily":{"types":["name","data_posted","unix"],"values":[["Ink",4e9,1797897600000]]}}}}}}}}`))
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		l := lists[uint(which)%uint(len(lists))]
