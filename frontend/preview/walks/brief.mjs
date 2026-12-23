@@ -1178,6 +1178,23 @@ try {
     "an earlier brief that never went out still has an icon to turn Publish over",
   );
   await press("p");
+
+  say("An empty list of an earlier brief says only that it is empty, since no tab there takes a story, issue 503");
+  const emptyLists = await page.evaluate(async () => {
+    const said = {};
+    for (const tab of document.querySelectorAll(".today .tabs [data-tab]")) {
+      tab.click();
+      await window.__settled();
+      const empty = document.querySelector(".today .list .empty");
+      if (empty) said[tab.dataset.tab] = empty.innerText.trim();
+    }
+    return said;
+  });
+  expect(
+    JSON.stringify(emptyLists) === JSON.stringify({ brief: "No story in the brief", "left out": "Nothing rejected" }),
+    `the empty lists of an earlier brief say ${JSON.stringify(emptyLists)}`,
+  );
+
   let seen = await page.evaluate(() => window.__calls.length);
   // The collection found one story, which waits in Rejected: its tab is
   // the one with a story in it.

@@ -535,9 +535,12 @@
           line="The tabs say how many stories under each of them do."
         />
       {:else}
+        <!-- Brief comes here only on a brief that is read only, since New
+             story stands in an empty one that is not, and an earlier brief
+             takes no story on any tab, issue 503. -->
         <Empty
-          head={today.tab === "brief" ? "No story in the brief yet" : today.tab === "queued" ? "Nothing queued" : "Nothing rejected"}
-          line={today.tab === "brief" ? "Drag a story onto Brief, or press Done on it." : "Drag a story onto this tab to move it here."}
+          head={today.tab === "brief" ? "No story in the brief" : today.tab === "queued" ? "Nothing queued" : "Nothing rejected"}
+          line={today.tab === "brief" || t.earlier ? undefined : "Drag a story onto this tab to move it here."}
         />
       {/if}
     {:else}
