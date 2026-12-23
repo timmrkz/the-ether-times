@@ -70,6 +70,42 @@ func TestLinksOpenInTheProfileChosenAndOnlyOneThatIsThere(t *testing.T) {
 	}
 }
 
+// busyDisk does one thing the first time a file is opened.
+type busyDisk struct {
+	afero.Fs
+	first func()
+}
+
+func (d *busyDisk) Open(name string) (afero.File, error) {
+	if do := d.first; do != nil {
+		d.first = nil
+		do()
+	}
+	return d.Fs.Open(name)
+}
+
+// The new name of a renamed profile is not kept over another profile
+// picked while the browsers are read.
+func TestAProfilePickedDuringTheReadStays(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), browsers: chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}`)}
+	if _, err := s.SetLinksOpen("Google Chrome", "Profile 1"); err != nil {
+		t.Fatal(err)
+	}
+	renamed := chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Office"}`)
+	var picked istore.Where
+	renamed.fs = &busyDisk{Fs: renamed.fs, first: func() {
+		var err error
+		if picked, err = s.SetLinksOpen("Google Chrome", "Default"); err != nil {
+			t.Error(err)
+		}
+	}}
+	s.browsers = renamed
+	choicesOf(t, s)
+	if picked.Name != "Personal" || s.LinksOpen() != picked {
+		t.Fatalf("Personal was picked during the read, and links open in %+v", s.LinksOpen())
+	}
+}
+
 // refusingDisk is a disk that refuses what macOS 27 refuses every app: to
 // open a file of a browser's, or of the one whose folder only names. It
 // counts what it was asked for.

@@ -460,9 +460,14 @@
 
   async function readProfiles() {
     linksError = "";
+    // A profile picked while the browsers are read is newer than what the
+    // read says of the one before it.
+    const before = links;
     try {
-      linksRead = await api.linksChoices();
-      links = linksRead.where;
+      const read = await api.linksChoices();
+      if (links === before) links = read.where;
+      else read.gone = false;
+      linksRead = read;
     } catch (err) {
       linksError = sentence(errorText(err));
     }

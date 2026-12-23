@@ -451,8 +451,9 @@ export const api = {
   openProfile: (network: "x" | "farcaster", handle: string) => call<void>("OpenProfile", network, handle),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
-  // The browser profile every link opens in, see links.go. The profiles
-  // are read from the browsers each time, so one made since shows up.
+  // The browser profile every link opens in, see links.go. Only
+  // linksChoices and setLinksOpen read the browsers, linksChoices all of
+  // them each time, so a profile made since shows up.
   linksOpen: () => call<LinksWhere>("LinksOpen"),
   linksChoices: () => call<LinksChoices>("LinksChoices"),
   setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),

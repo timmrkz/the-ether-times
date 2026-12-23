@@ -80,8 +80,8 @@ func (s *EtherTimes) LinksChoices() (LinksChoices, error) {
 }
 
 // SetLinksOpen chooses the browser profile links open in, the folder of
-// a profile of app. Only a profile that is there now can be chosen, so
-// the choice never names a folder Chrome would quietly make anew.
+// a profile of app. Only a profile that is there now can be chosen. One
+// removed in its browser later is noticed as the list next opens.
 func (s *EtherTimes) SetLinksOpen(app, folder string) (istore.Where, error) {
 	gone := errors.New("there is no such profile in " + app)
 	if s.browsers == nil {

@@ -184,6 +184,25 @@ try {
   await links.click();
   await page.locator('[role="option"]', { hasText: "Work" }).click();
   await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Work");
+  // One picked while the browsers are still read again stays picked.
+  let answer;
+  const held = new Promise((go) => (answer = go));
+  await page.route("**/call", async (route) => {
+    const res = await route.fetch();
+    if (route.request().postData()?.includes("LinksChoices")) await held;
+    await route.fulfill({ response: res });
+  });
+  await links.click();
+  await page.locator('[role="option"]', { hasText: "Personal" }).click();
+  await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Personal");
+  answer();
+  await settled();
+  await page.unroute("**/call");
+  expect((await links.textContent()).trim() === "Personal", "the read of the browsers took the profile picked back");
+  await links.click();
+  await page.locator('[role="option"]', { hasText: "Work" }).click();
+  await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Work");
+  await settled();
   await page.evaluate(() => fetch("/browsers/refused", { method: "POST" }));
   await open();
   expect((await keySays("Links open in")) === "Google Chrome · Work" && (await looks()) === 0, `the row says ${await keySays("Links open in")} after ${await looks()} looks`);
