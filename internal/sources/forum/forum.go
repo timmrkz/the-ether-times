@@ -34,7 +34,7 @@ type Reader struct {
 
 // Read asks the forum for the topics started since its cursor. The list
 // is asked by when each topic started, newest first, and page after
-// page until a page reaches back to the cursor or the brief's window, so
+// page until a page reaches back to the cursor or to Request.Since, so
 // a busy forum loses none of its new topics over a weekend, issue 217.
 // Asked by activity, as Discourse lists by default, thirty replies to
 // old topics pushed a new one off the only page read.
@@ -80,10 +80,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	// topics past MaxTopics wait for the next collection, which must
 	// then read the list again rather than hear that it is unchanged.
 	more := cut || (req.Most > 0 && req.Most <= MaxTopics && len(topics) > req.Most)
+	left := !more && len(topics) > MaxTopics
 	switch {
 	case more:
 		topics = sources.Newest(topics, min(req.Most, MaxTopics))
-	case len(topics) > MaxTopics:
+	case left:
 		topics, validators = topics[:MaxTopics], sources.Validators{}
 	}
 	next := sources.Cursor{Validators: validators, After: cur.After}
@@ -106,7 +107,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items = append(items, t.Item)
 		next.Past(t.Item.At)
 	}
-	return sources.Result{Items: items, Cursor: next.String(), More: more}, nil
+	return sources.Result{Items: items, Cursor: next.String(), More: more, Left: left}, nil
 }
 
 // byCreation is the address of a page of the forum's list, list, with

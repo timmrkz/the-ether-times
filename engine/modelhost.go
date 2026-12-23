@@ -27,6 +27,9 @@ import (
 // after they were last used, so the system can take the memory back for
 // another program, and the model reads the weights from the disk again
 // when it is next asked.
+//
+// A server that ends by itself, or stops answering, is replaced by the
+// next ask, see buryLocked and stalled.
 // ---------------------------------------------------------------------------
 
 // idleFor starts the wait a model nobody holds is kept for, which runs
@@ -43,7 +46,7 @@ func (host *modelHost) idleFor(keep time.Duration, gone func()) (callOff func() 
 // launchFor starts llama-server, through the host's launch when a test
 // put a stand-in there, so what is held and let go of can be tested
 // without a model, and through Engine.startServer when it is empty.
-func (host *modelHost) launchFor(e *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error) {
+func (host *modelHost) launchFor(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
 	if host.launch != nil {
 		return host.launch(e, ctx, m, size)
 	}
@@ -57,6 +60,15 @@ func (host *modelHost) launchFor(e *Engine, ctx context.Context, m LocalModel, s
 // only a head start, so it gives up rather than wait or load a second one.
 var errModelBusy = errors.New("another model is in use")
 
+// llamaServer is a llama-server that is up: where it answers, what stops
+// it, and gone, closed once its process has ended, whoever ended it. gone
+// is nil for a stand-in that never ends by itself.
+type llamaServer struct {
+	url  string
+	stop func()
+	gone <-chan struct{}
+}
+
 type hostedModel struct {
 	// host is the one that loaded it.
 	host  *modelHost
@@ -64,9 +76,11 @@ type hostedModel struct {
 	// size is the context the server was started with. An ask that needs
 	// more starts it again.
 	size int
-	url  string
-	stop func()
-	err  error
+	llamaServer
+	err error
+	// stalled is set when it stopped answering in the middle of an ask,
+	// see modelHost.stalled.
+	stalled bool
 	// ready is closed when the server has loaded the model, or failed to.
 	ready chan struct{}
 	users int
@@ -114,7 +128,7 @@ type modelHost struct {
 	idled func()
 	// launch and idle are the host's seams, see launchFor and idleFor.
 	// A test puts its own on its own machine.
-	launch func(e *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error)
+	launch func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error)
 	idle   func(keep time.Duration, gone func()) (callOff func() bool)
 }
 
@@ -142,10 +156,40 @@ func loaded(h *hostedModel) bool {
 	}
 }
 
+// buryLocked lets go of a model whose server has ended by itself, a
+// crash or a kill, so the next ask loads it again. It stayed the host's
+// model, and every ask failed until the app was started again, issue 493.
+// Whoever still holds it lets go as ever. host.mu is held.
+func (host *modelHost) buryLocked() {
+	h := host.model
+	if h == nil || !loaded(h) {
+		return
+	}
+	select {
+	case <-h.gone:
+		h.shutLocked()
+		host.model = nil
+		host.changedLocked()
+	default:
+	}
+}
+
+// stalled marks the model whose server is at url as one that stopped
+// answering in the middle of an ask. No ask joins it any more, and the
+// last to let go of it stops it, kept or not, so the next loads it again.
+func (host *modelHost) stalled(url string) {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	if h := host.model; h != nil && loaded(h) && h.url == url {
+		h.stalled = true
+	}
+}
+
 // modelThere says whether this model is loaded or on its way, at any size.
 func (host *modelHost) modelThere(model string) bool {
 	host.mu.Lock()
 	defer host.mu.Unlock()
+	host.buryLocked()
 	h := host.model
 	return h != nil && h.model == model && (!loaded(h) || h.err == nil)
 }
@@ -161,6 +205,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 	host := &e.host
 	for {
 		host.mu.Lock()
+		host.buryLocked()
 		h := host.model
 		switch {
 		case host.closed:
@@ -168,7 +213,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, ErrCancelled
 		case h == nil:
 			return e.load(ctx, m, size)
-		case h.model == m.Model && h.size >= size:
+		case h.model == m.Model && h.size >= size && !h.stalled:
 			h.users++
 			host.news.WakeLocked()
 			if h.idle != nil {
@@ -236,17 +281,17 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 	// The load ends when the ask gives up or when the app stops the models.
 	loading, cancel := context.WithCancel(ctx)
 	unwatch := context.AfterFunc(down, cancel)
-	url, stop, err := host.launchFor(e, loading, m, size)
+	up, err := host.launchFor(e, loading, m, size)
 	unwatch()
 	cancel()
 
 	host.mu.Lock()
 	if err == nil && (host.model != h || down.Err() != nil) {
 		// Stopped while it loaded, because the app is closing.
-		stop()
-		stop, err = nil, ErrCancelled
+		up.stop()
+		up, err = llamaServer{}, ErrCancelled
 	}
-	h.url, h.stop, h.err = url, stop, err
+	h.llamaServer, h.err = up, err
 	if err != nil {
 		h.users--
 		if host.model == h {
@@ -259,7 +304,7 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 	if err != nil {
 		return "", nil, err
 	}
-	return url, h.release, nil
+	return up.url, h.release, nil
 }
 
 // release lets go of the model. The last one to let go decides how long it
@@ -278,10 +323,10 @@ func (h *hostedModel) release(keep time.Duration) {
 		// It was replaced or stopped. Nothing of it is running.
 		return
 	}
-	if host.kept == h.model {
+	if host.kept == h.model && !h.stalled {
 		return
 	}
-	if keep <= 0 {
+	if keep <= 0 || h.stalled {
 		h.shutLocked()
 		host.model = nil
 		return

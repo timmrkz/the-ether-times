@@ -128,13 +128,13 @@ func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding,
 
 // launchEmbedding starts the embedding model's server at m, once its
 // file is there and is the file its checksum says, see launchFor.
-func (e *Engine) launchEmbedding(ctx context.Context, m LocalModel, size int) (string, func(), error) {
+func (e *Engine) launchEmbedding(ctx context.Context, m LocalModel, size int) (llamaServer, error) {
 	model := EmbeddingModel()
 	if !model.Installed(EmbeddingDir()) {
-		return "", nil, ErrNoEmbeddingModel
+		return llamaServer{}, ErrNoEmbeddingModel
 	}
 	if err := e.checkModel(m.Model, EmbeddingDir(), model); err != nil {
-		return "", nil, err
+		return llamaServer{}, err
 	}
 	return e.startServer(ctx, m, size)
 }
@@ -172,7 +172,7 @@ func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (stri
 
 	loading, cancel := context.WithCancel(ctx)
 	unwatch := context.AfterFunc(down, cancel)
-	url, stop, err := host.launchFor(e, loading, m, embedContext)
+	up, err := host.launchFor(e, loading, m, embedContext)
 	unwatch()
 	cancel()
 
@@ -181,15 +181,15 @@ func (host *modelHost) embed(e *Engine, ctx context.Context, m LocalModel) (stri
 	defer close(s.loaded)
 	if err == nil && down.Err() != nil {
 		// Up only once the app stopped the models, as it quits.
-		stop()
-		stop, err = nil, ErrCancelled
+		up.stop()
+		err = ErrCancelled
 	}
 	if err != nil {
 		delete(host.embeds, s)
 		return "", nil, err
 	}
-	s.stop = sync.OnceFunc(stop)
-	return url, func() {
+	s.stop = sync.OnceFunc(up.stop)
+	return up.url, func() {
 		host.mu.Lock()
 		delete(host.embeds, s)
 		host.mu.Unlock()

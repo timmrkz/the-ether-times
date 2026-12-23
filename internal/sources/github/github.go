@@ -229,7 +229,8 @@ func (r Repo) page(api string, n int) string {
 // of a repository's own address, each from a cursor of its own. Its
 // advisories are read with no say in whether the read fails: GitHub
 // refusing them, as it may a token made before they were read, leaves
-// their cursor as it was and the releases are read all the same. Any
+// their cursor as it was, says so with Result.Left, and the releases
+// are read all the same. Any
 // other list that fails fails the read, so the next collection asks
 // every list again from where it was.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
@@ -290,10 +291,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	wg.Wait()
 	var items []store.Item
-	unchanged, more := true, false
+	unchanged, more, left := true, false, false
 	for i, what := range lists {
 		a := answers[i]
 		if what == Advisories && errors.Is(a.err, sources.ErrStatus) {
+			left = true
 			continue
 		}
 		if a.err != nil {
@@ -308,13 +310,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		items[i].Source = req.Source.ID
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged, More: more}, nil
+	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged, More: more, Left: left}, nil
 }
 
 // list asks for one list of repo, from its cursor, and gives what is new
 // in it, the cursor the next read carries on from, and whether the list
 // answered that nothing changed. It reads page after page until a page
-// reaches back to the cursor or the brief's window, so a busy repository
+// reaches back to the cursor or to Request.Since, so a busy repository
 // loses none of what is new, issue 217: one page of 50, newest first,
 // moved the cursor past the rest. Once it holds most, the source's
 // cut-off, it stops, keeps the newest most and says it cut, the rest

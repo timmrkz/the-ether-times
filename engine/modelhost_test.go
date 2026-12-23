@@ -35,6 +35,9 @@ type standIn struct {
 	// off.
 	holding atomic.Bool
 	hold    chan struct{}
+	// crash ends the server started last as a crash does, with nobody
+	// stopping it.
+	crash atomic.Pointer[func()]
 	// machine is the test's own, whose host loads the stand-in.
 	machine *Machine
 	// loading is how long a load takes on the clock of a test's bubble.
@@ -63,7 +66,7 @@ func (s *standIn) rise() {
 func useStandIn(t *testing.T) *standIn {
 	t.Helper()
 	s := &standIn{began: make(chan struct{}, 64), machine: NewMachine(afero.NewMemMapFs())}
-	s.machine.host.launch = func(_ *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error) {
+	s.machine.host.launch = func(_ *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
 		// A llama-server is in memory from the moment it starts loading.
 		s.rise()
 		select {
@@ -75,7 +78,7 @@ func useStandIn(t *testing.T) *standIn {
 			case <-s.hold:
 			case <-ctx.Done():
 				s.up.Add(-1)
-				return "", nil, ctx.Err()
+				return llamaServer{}, ctx.Err()
 			}
 		} else if s.loading > 0 {
 			time.Sleep(s.loading) //nolint:forbidigo // synctest bubble
@@ -85,18 +88,21 @@ func useStandIn(t *testing.T) *standIn {
 		}
 		if s.fail.Load() {
 			s.up.Add(-1)
-			return "", nil, errors.New("the model would not load")
+			return llamaServer{}, errors.New("the model would not load")
 		}
 		s.started.Add(1)
 		s.running.Add(1)
-		var once sync.Once
-		return "http://" + m.Model + "/" + itoa(size), func() {
-			once.Do(func() {
-				s.stopped.Add(1)
-				s.running.Add(-1)
-				s.up.Add(-1)
-			})
-		}, nil
+		gone := make(chan struct{})
+		ended := sync.OnceFunc(func() {
+			s.running.Add(-1)
+			s.up.Add(-1)
+			close(gone)
+		})
+		s.crash.Store(&ended)
+		return llamaServer{url: "http://" + m.Model + "/" + itoa(size), stop: sync.OnceFunc(func() {
+			s.stopped.Add(1)
+			ended()
+		}), gone: gone}, nil
 	}
 	t.Cleanup(s.machine.StopModels)
 	return s
@@ -648,5 +654,118 @@ func TestStopModelsGivesUpTheModelKept(t *testing.T) {
 	release(0)
 	if s.running.Load() != 0 {
 		t.Error("the model stayed loaded after the models were stopped and an ask was done with it")
+	}
+}
+
+// A server that ends by itself, as one that crashed or that the system
+// killed for its memory does, is started again by the next ask, and by
+// the app keeping its model. Judging, drafting and research all failed
+// until the app was started again, issue 493.
+func TestAServerThatEndedByItselfIsStartedAgain(t *testing.T) {
+	t.Parallel()
+	hold := func(s *standIn) (func(time.Duration), error) {
+		_, release, err := s.engine().holdModel(context.Background(), gemma, 4096)
+		return release, err
+	}
+	for _, c := range []struct {
+		name string
+		// during is an ask still holding the model as its server ends.
+		during bool
+		again  func(s *standIn) error
+	}{
+		{"by the next ask", false, func(s *standIn) error {
+			release, err := hold(s)
+			if err == nil {
+				release(0)
+			}
+			return err
+		}},
+		{"while an ask still holds it", true, func(s *standIn) error {
+			release, err := hold(s)
+			if err == nil {
+				release(0)
+			}
+			return err
+		}},
+		{"for an ask of another model", true, func(s *standIn) error {
+			_, release, err := s.engine().holdModel(context.Background(), LocalModel{Model: "qwen"}, 4096)
+			if err == nil {
+				release(warmKeep)
+			}
+			return err
+		}},
+		{"by keeping it", false, func(s *standIn) error {
+			loaded, err := s.engine().keep(context.Background(), gemma, 100)
+			if err == nil && !loaded {
+				return errors.New("it was taken for loaded")
+			}
+			return err
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := useStandIn(t)
+			idleInHand(s.machine)
+			memoryUnasked(s.machine)
+			s.machine.host.keepOnly(gemma.Model)
+			release, err := hold(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !c.during {
+				release(0)
+			}
+			(*s.crash.Load())()
+			if err := c.again(s); err != nil {
+				t.Fatal(err)
+			}
+			if c.during {
+				// The ask that failed lets go only now, of a model that is
+				// not there any more, and takes nothing from the new one.
+				release(0)
+			}
+			if s.started.Load() != 2 || s.running.Load() != 1 || s.peak.Load() != 1 {
+				t.Errorf("%d started, %d running, %d at once: want a second one, running alone", s.started.Load(), s.running.Load(), s.peak.Load())
+			}
+		})
+	}
+}
+
+// A server that stops answering in the middle of an ask is replaced once
+// nobody holds it: no ask joins it, though the app keeps its model.
+func TestAServerThatStoppedAnsweringIsReplaced(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	host := &s.machine.host
+	host.keepOnly(gemma.Model)
+	ctx := context.Background()
+	url, stuck, err := s.engine().holdModel(ctx, gemma, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, beside, err := s.engine().holdModel(ctx, gemma, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.stalled(url)
+	stuck(askKeep)
+	if s.running.Load() != 1 {
+		t.Fatal("the server was stopped under the ask beside")
+	}
+	next := make(chan error, 1)
+	go func() {
+		_, release, err := s.engine().holdModel(ctx, gemma, 4096)
+		if err == nil {
+			release(askKeep)
+		}
+		next <- err
+	}()
+	untilHost(host, func() bool { return host.waiting == 1 })
+	beside(askKeep)
+	if err := <-next; err != nil {
+		t.Fatal(err)
+	}
+	if s.started.Load() != 2 || s.stopped.Load() != 1 || s.running.Load() != 1 {
+		t.Errorf("%d started, %d stopped, %d running: want the stuck one stopped and one new", s.started.Load(), s.stopped.Load(), s.running.Load())
 	}
 }

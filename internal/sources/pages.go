@@ -21,7 +21,7 @@ type Paged struct {
 
 // Back reads a list that gives its newest entries first, page after
 // page from the first, 0, until a page reaches back to from, the cursor
-// or the brief's window, so a busy source loses none of what is new
+// or Request.Since, so a busy source loses none of what is new
 // since: one page of the newest moved the cursor past what the page had
 // no room for, issue 217. read asks for page n and keeps what it found.
 //

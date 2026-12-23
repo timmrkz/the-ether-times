@@ -242,9 +242,10 @@ func TestAskOfResearchWaitsWhileARunTimWaitsOnGoes(t *testing.T) {
 	defer srv.Close()
 	s := useStandIn(t)
 	launch := s.machine.host.launch
-	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error) {
-		_, stop, err := launch(e, ctx, m, size)
-		return srv.URL, stop, err
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
+		up, err := launch(e, ctx, m, size)
+		up.url = srv.URL
+		return up, err
 	}
 	s.machine.slotsOf.Store(gemma.Model, 2)
 	q := Question{Messages: []Message{{Role: "user", Content: "What is new?"}}, MaxTokens: 20}

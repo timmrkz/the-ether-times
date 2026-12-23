@@ -161,7 +161,7 @@ func TestQuittingStopsTheEmbeddingServers(t *testing.T) {
 	// The stand-in names each server by the server it was asked for. The
 	// one named loading is held in its load until the app stops the
 	// models, and is up just then.
-	m.host.launch = func(_ *Engine, ctx context.Context, lm LocalModel, size int) (string, func(), error) {
+	m.host.launch = func(_ *Engine, ctx context.Context, lm LocalModel, size int) (llamaServer, error) {
 		if !lm.Embeddings || size != embedContext {
 			t.Errorf("started %+v with a context of %d, not the embedding model", lm, size)
 		}
@@ -172,11 +172,11 @@ func TestQuittingStopsTheEmbeddingServers(t *testing.T) {
 			close(loading)
 			<-ctx.Done()
 		}
-		return "http://" + lm.Server, func() {
+		return llamaServer{url: "http://" + lm.Server, stop: func() {
 			mu.Lock()
 			stopped[lm.Server]++
 			mu.Unlock()
-		}, nil
+		}}, nil
 	}
 	ctx := context.Background()
 	collect, err := e.StartEmbedding(ctx, "collect")
@@ -241,18 +241,18 @@ func TestEmbeddingServersStartedWhileQuittingAreEachStoppedOnce(t *testing.T) {
 	e := NewEngine(runlog.New(io.Discard, false, false), m)
 	var mu sync.Mutex
 	stops := map[int]int{}
-	m.host.launch = func(_ *Engine, ctx context.Context, _ LocalModel, _ int) (string, func(), error) {
+	m.host.launch = func(_ *Engine, ctx context.Context, _ LocalModel, _ int) (llamaServer, error) {
 		// Others get their turn while this one loads.
 		runtime.Gosched()
 		mu.Lock()
 		id := len(stops)
 		stops[id] = 0
 		mu.Unlock()
-		return "http://127.0.0.1:1", func() {
+		return llamaServer{url: "http://127.0.0.1:1", stop: func() {
 			mu.Lock()
 			stops[id]++
 			mu.Unlock()
-		}, nil
+		}}, nil
 	}
 	var held []*Embedding
 	for range 16 {

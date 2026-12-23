@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,6 +20,8 @@ import (
 
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/feed"
+	"ethertimes/internal/sources/site"
 	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 )
@@ -292,6 +295,215 @@ func TestAReaderIsAskedFromTheWindow(t *testing.T) {
 	}
 	if !asked[old].Equal(start.Add(-store.FirstWindow)) || !asked[newer].Equal(start.Add(-store.FirstWindow)) {
 		t.Errorf("asked %v", asked)
+	}
+}
+
+// What a source published while a Collect could not read it comes with
+// the next that can, in the brief after too, though another source ended
+// that Collect's brief. It was lost for good, issue 492: every source was
+// asked from where the brief before ended. The source is asked from its
+// own last whole read, whatever kept it from being read, back as far as
+// news stays news. Nothing is wanted from the time it was paused.
+func TestWhatASourcePublishedWhileItWasNotReadComesLater(t *testing.T) {
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		name string
+		// missed keeps the source from being read in the Collects missed.
+		missed func(st *store.Store, id int64, k keyring)
+		err    error
+		// days is how many days it is missed on.
+		days int
+		// want is when the source is asked from once it can be read.
+		want time.Time
+	}{
+		{"it failed", nil, sources.ErrMissing, 1, start},
+		{"its key was gone", func(_ *store.Store, _ int64, k keyring) {
+			delete(k, keys.Exa)
+		}, nil, 1, start},
+		{"it failed for a week", nil, sources.ErrMissing, 7, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)},
+		{"it was paused", func(st *store.Store, id int64, _ keyring) {
+			_ = st.Update(func(d *store.Data) error { d.Source(id).State = store.Paused; return nil })
+		}, nil, 1, start.Add(day)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, clk := open(t)
+			id := add(t, st, store.KindExa, "search")[0]
+			add(t, st, store.KindFeed, "feed")
+			k := keyring{keys.Exa: "key"}
+			var fail error
+			var since time.Time
+			col := &Collector{Store: st, Keys: k, Kinds: map[store.SourceKind]Kind{
+				store.KindExa: {Key: keys.Exa, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+					since = req.Since
+					return sources.Result{Cursor: "v1"}, fail
+				})},
+				// It has news in every Collect, so each ends its brief's window.
+				store.KindFeed: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+					return sources.Result{Items: []store.Item{item(clk.now().String(), clk.now())}}, nil
+				})},
+			}}
+			collect := func() {
+				t.Helper()
+				if _, err := col.Collect(context.Background(), nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			collect()
+			if c.missed != nil {
+				c.missed(st, id, k)
+			}
+			fail = c.err
+			for range c.days {
+				clk.move(day)
+				collect()
+			}
+			fail, k[keys.Exa] = nil, "key"
+			_ = st.Update(func(d *store.Data) error { d.Source(id).State = store.Active; return nil })
+			clk.move(day)
+			since = time.Time{}
+			collect()
+			if !since.Equal(c.want) {
+				t.Errorf("asked from %v, want %v", since, c.want)
+			}
+		})
+	}
+}
+
+// A second Collect of a day asks for the whole of the brief's window
+// again, not only from the first: a source that dates its news before it
+// lists it is still heard.
+func TestASecondCollectOfTheDayAsksForTheWholeWindow(t *testing.T) {
+	st, clk := open(t)
+	add(t, st, store.KindForum, "forum")
+	var since []time.Time
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindForum: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		since = append(since, req.Since)
+		return sources.Result{Items: []store.Item{item(clk.now().String(), clk.now())}}, nil
+	})}}}
+	for range 2 {
+		if _, err := col.Collect(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		clk.move(2 * time.Hour)
+	}
+	if len(since) != 2 || !since[1].Equal(since[0]) || !since[0].Before(start) {
+		t.Errorf("asked from %v, want the start of the window both times", since)
+	}
+}
+
+// What a source left to its next read comes the next day, through the
+// site reader the app has: articles past the most one read takes, and
+// those of a site that stopped answering in the day's last Collect.
+func TestWhatAReadLeftComesTheNextDay(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		fresh      int
+		slow       bool
+		last, next int
+	}{
+		{"more than one read takes", site.MaxRead + 2, false, site.MaxRead, 2},
+		{"the site stopped answering", 1, true, 0, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, clk := open(t)
+			list := `<a href="/insights/old">An article the site had before</a>`
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/insights" {
+					_, _ = fmt.Fprint(w, list)
+					return
+				}
+				_, _ = fmt.Fprintf(w, `<html><head><title>%s</title><meta property="article:published_time" content="%s"></head><body><article><p>Words of it.</p></article></body></html>`,
+					r.URL.Path, start.Add(2*time.Hour).Format(time.RFC3339))
+			}))
+			defer srv.Close()
+			add(t, st, store.KindSite, srv.URL+"/insights")
+			add(t, st, store.KindFeed, "feed")
+			client := sources.Client()
+			slow := &slowArticles{RoundTripper: srv.Client().Transport}
+			client.Transport = slow
+			col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{
+				store.KindSite: {Reader: site.Reader{Client: client}},
+				// It has news in every Collect, so each ends its brief's window.
+				store.KindFeed: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+					return sources.Result{Items: []store.Item{item(clk.now().String(), clk.now())}}, nil
+				})},
+			}}
+			collect := func() (articles int) {
+				t.Helper()
+				if _, err := col.Collect(context.Background(), func(p Progress) {
+					if p.Last.Kind == store.KindSite {
+						articles = len(p.New)
+					}
+				}); err != nil {
+					t.Fatal(err)
+				}
+				return articles
+			}
+			collect()
+			clk.move(3 * time.Hour)
+			for i := range c.fresh {
+				list += fmt.Sprintf(`<a href="/insights/new-%d">New article number %d of the day</a>`, i, i)
+			}
+			slow.on.Store(c.slow)
+			last := collect()
+			slow.on.Store(false)
+			clk.move(24 * time.Hour)
+			if next := collect(); last != c.last || next != c.next {
+				t.Errorf("the day's last Collect gave %d articles and the next day's %d, want %d and %d", last, next, c.last, c.next)
+			}
+		})
+	}
+}
+
+// slowArticles is a way to a site whose list answers and whose articles
+// do not in time while on is set.
+type slowArticles struct {
+	http.RoundTripper
+	on atomic.Bool
+}
+
+func (s *slowArticles) RoundTrip(r *http.Request) (*http.Response, error) {
+	if s.on.Load() && r.URL.Path != "/insights" {
+		return nil, fmt.Errorf("asking %s: %w", r.URL.Path, context.DeadlineExceeded)
+	}
+	return s.RoundTripper.RoundTrip(r)
+}
+
+// The Ethereum Foundation's blog gave nothing in 36 reads, issue 491. A
+// post that says only its day, and comes after the day's last Collect,
+// is in the next day's brief, once, through the reader the app has.
+func TestAPostDatedByItsDayAloneComesTheNextDay(t *testing.T) {
+	st, clk := open(t)
+	posts := `<item><title>Morning</title><link>https://blog.example/morning</link><pubDate>Thu, 10 Dec 2026 07:00:00 +0000</pubDate></item>`
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `<rss version="2.0"><channel><title>Blog</title>%s</channel></rss>`, posts)
+	}))
+	defer srv.Close()
+	add(t, st, store.KindFeed, srv.URL+"/feed.xml")
+	client := sources.Client()
+	client.Transport = srv.Client().Transport
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: feed.Reader{Client: client}}}}
+	var got [][]string
+	collect := func() {
+		t.Helper()
+		var given []string
+		if _, err := col.Collect(context.Background(), func(p Progress) {
+			for _, it := range p.New {
+				given = append(given, it.Title)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, given)
+	}
+	collect()
+	posts += `<item><title>Evening</title><link>https://blog.example/evening</link><pubDate>Thu, 10 Dec 2026 00:00:00 +0000</pubDate></item>`
+	clk.move(24 * time.Hour)
+	collect()
+	clk.move(24 * time.Hour)
+	collect()
+	if want := [][]string{{"Morning"}, {"Evening"}, nil}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the Collects of three days gave %q, want %q", got, want)
 	}
 }
 

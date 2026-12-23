@@ -153,6 +153,9 @@ func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer
 	}
 	defer release(askKeep)
 	a, err := e.askAt(ctx, url, q)
+	if errors.Is(err, ErrStalled) {
+		e.host.stalled(url)
+	}
 	if err == nil && e.Log != nil && waited >= time.Second/10 {
 		e.Log.Info("the ask waited %ss for a slot of the language model", num.Fixed(waited.Seconds(), 1))
 	}

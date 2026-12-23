@@ -123,7 +123,7 @@ func lastRead(s store.Source) time.Time {
 // limit: the count it would go past less than once in Odds times due
 // reads, due the sources the Collect reads, if it gave what it usually
 // gives, in the hours since its last read, at most since from, the
-// start of the brief's window. Its usual is its own
+// moment it is asked from, see askedFrom. Its usual is its own
 // history leaning on its kind's, kind, as if it had read for one
 // window at the kind's rate, so a source with little history of its own
 // is held to what its kind gives. It is never below the most one of its
@@ -221,10 +221,10 @@ func quantile(mean, spread, tail float64) int {
 	}
 }
 
-// cutBelow is how far back the cut of s in the brief's window, which
-// began at from, reached: the time of the oldest item kept, zero for no
-// cut. A source that gives its whole window on every read, as a feed
-// does, gives back what was cut, and it stays left out.
+// cutBelow is how far back the cuts of s since from, the moment it is
+// asked from, reached: the time of the oldest item kept, zero for no
+// cut. A source that gives all it has since then on every read, as a
+// feed does, gives back what was cut, and it stays left out.
 func cutBelow(s store.Source, from time.Time) time.Time {
 	var below time.Time
 	for _, c := range s.Health {

@@ -410,10 +410,38 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			Failed: w.result.Failed, Stopped: w.result.Stopped, Queue: true}
 		w.err = c.Store.Update(func(d *store.Data) error {
 			d.Collected = end
+			// What a source publishes while no collection asks it, paused
+			// or removed, is not wanted later either.
+			for _, s := range d.Sources {
+				if !s.Due() {
+					s.ReadTo = time.Time{}
+				}
+			}
 			return nil
 		})
 	}
 	return w.result, w.err
+}
+
+// askedFrom is the moment a read of src at now asks from: the start of
+// the brief's window, window, or the source's own last whole read where
+// that is earlier. One that failed, was not reached, or was read only
+// in part in the last Collect of the brief before is asked for what it published since it
+// was last read, issue 492, as far back as news stays news, see
+// store.FreshDays. One added an hour ago brings the window's news too:
+// the brief covers its window.
+func askedFrom(src store.Source, window, now time.Time) time.Time {
+	from := src.ReadTo
+	if from.IsZero() {
+		return window
+	}
+	if fresh := store.FreshFrom(now); from.Before(fresh) {
+		from = fresh
+	}
+	if from.After(window) {
+		return window
+	}
+	return from
 }
 
 // Waits are how long a collection waits before it asks the sources that
@@ -431,6 +459,7 @@ const MostRetried = 10
 
 // pass is what every read of one collection shares.
 type pass struct {
+	// from is the start of the brief's window, see askedFrom.
 	from    time.Time
 	budgets *Budgets
 	briefs  int
@@ -465,18 +494,18 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 				}
 				// A kind that keeps its few strongest items, Most, has its
 				// cut-off in them, and the newest are not its strongest.
-				most := 0
+				most, from := 0, askedFrom(src, p.from, c.Store.Now())
 				if kind := c.Kinds[src.Kind]; kind.Most == 0 && !kind.Picked {
-					most = cutoff(src, p.usual[src.Kind], p.from, c.Store.Now(), kind.Fewest, p.w.total)
+					most = cutoff(src, p.usual[src.Kind], from, c.Store.Now(), kind.Fewest, p.w.total)
 				}
 				// The room counts from the round's start, so a source read
 				// late in it has what is left.
 				room := sources.NewRoom(max(0, rooms[src.ID]-c.Store.Now().Sub(start)), c.Store.Now)
-				r := c.read(ctx, src, p.from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
+				r := c.read(ctx, src, from, p.budgets, p.briefs, p.ran[src.ID], p.bars, p.w.isSeen, limits{most, callsCutoff(src, p.w.total), room})
 				l.done(src)
 				// What goes past the cut-off is left out before its links
 				// are followed, so a burst of spam costs nothing more.
-				r.cut, r.kept = trim(&r.res, most, cutBelow(src, p.from), p.w.isSeen)
+				r.cut, r.kept = trim(&r.res, most, cutBelow(src, from), p.w.isSeen)
 				if c.again(ctx, p, src, r, try) {
 					p.mu.Lock()
 					later = append(later, src)
@@ -703,17 +732,13 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		r.at = c.Store.Now()
 		r.took, r.filled = r.at.Sub(start), held.room.Filled()
 	}()
-	// Every source is asked from the start of the brief's window, one
-	// added an hour ago too: the brief covers its window, and an account
-	// added today brings today's news to it.
-	req := sources.Request{Source: src, Since: from, Most: held.most, Room: held.room}
+	req := sources.Request{Source: src, Since: from, Fresh: store.FreshFrom(start), Most: held.most, Room: held.room}
 	if kind.Walks {
 		m, err := c.Store.Map(src.ID)
 		if err != nil {
 			return read{err: err}
 		}
 		req.Map, req.Briefs, req.Ran, req.Bars, req.Seen, req.Calls = &m, briefs, ran, bars, seen, held.calls
-		req.Fresh = store.FreshFrom(start)
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
@@ -775,8 +800,8 @@ type writer struct {
 	picks []store.Item
 	// pending is the new items of the sources read since the last
 	// flush, moves the findings whose page moved, by ID, maps the maps
-	// of the sites walked and cursors where each source read is to carry
-	// on from, both by the source's ID, all written by flush.
+	// of the sites walked and reached how far each source was read, both
+	// by the source's ID, all written by flush.
 	// late is what the links left over before lead to, by their item.
 	pending []store.Item
 	moves   map[string]movedTo
@@ -784,7 +809,15 @@ type writer struct {
 	maps    map[int64]store.Map
 	// shares is Ethereum's shares a dashboard gave, see store.Share.
 	shares  []store.Share
-	cursors map[int64]string
+	reached map[int64]reach
+}
+
+// reach is how far a read of a source came: the cursor the next one
+// carries on from, and whether it was read whole, so its ReadTo moves.
+// The two are kept together or not at all.
+type reach struct {
+	cursor string
+	whole  bool
 }
 
 // movedTo is the page a source now gives for one of its findings.
@@ -845,7 +878,7 @@ func (w *writer) flush() {
 			// went out. What was read is not kept, cursors and maps
 			// neither, so the next collection reads it again into the
 			// next brief.
-			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.cursors = nil, nil, nil, nil, nil, nil, nil
+			w.pending, w.moves, w.late, w.picks, w.shares, w.maps, w.reached = nil, nil, nil, nil, nil, nil, nil
 			return
 		}
 		if err != nil {
@@ -856,23 +889,28 @@ func (w *writer) flush() {
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why. One that
-	// cannot be written keeps its source's cursor where it was.
+	// cannot be written keeps its source where it was.
 	for id, m := range w.maps {
 		if err := w.c.Store.WriteMap(id, m); err != nil {
 			w.failed(err)
-			delete(w.cursors, id)
+			delete(w.reached, id)
 		}
 	}
 	w.maps = nil
-	if len(w.cursors) == 0 {
+	if len(w.reached) == 0 {
 		return
 	}
-	cursors := w.cursors
-	w.cursors = nil
+	reached := w.reached
+	w.reached = nil
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			if cursor, ok := cursors[s.ID]; ok {
-				s.Cursor = cursor
+			to, ok := reached[s.ID]
+			if !ok {
+				continue
+			}
+			s.Cursor = to.cursor
+			if to.whole {
+				s.ReadTo = w.at
 			}
 		}
 		return nil
@@ -974,10 +1012,10 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	// see flush, so a Mac that stops in between reads it again rather
 	// than lose it.
 	if (r.err == nil && r.skipped == "") || r.res.Cursor != "" {
-		if w.cursors == nil {
-			w.cursors = map[int64]string{}
+		if w.reached == nil {
+			w.reached = map[int64]reach{}
 		}
-		w.cursors[src.ID] = r.res.Cursor
+		w.reached[src.ID] = reach{cursor: r.res.Cursor, whole: r.err == nil && r.skipped == "" && !r.res.Left}
 	}
 	err := w.c.Store.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {

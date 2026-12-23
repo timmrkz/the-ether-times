@@ -8,12 +8,14 @@ package feed
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,12 +32,52 @@ type Reader struct {
 	Client *http.Client
 }
 
-// Read asks the feed for what is new since its cursor.
+// cursor is what a read leaves for the next: what the feed said of
+// itself, so one that did not change costs nothing, and the posts it
+// listed that are still news, or say no date, by their marks. A post
+// listed later than it is dated, as one dated by its day alone is, is
+// told as new by that, whatever its date says.
+type cursor struct {
+	sources.Validators
+	Listed []string `json:"listed,omitempty"`
+}
+
+func readCursor(s string) cursor {
+	var c cursor
+	if s == "" || json.Unmarshal([]byte(s), &c) != nil {
+		return cursor{}
+	}
+	c.Validators = sources.ParseValidators(s)
+	return c
+}
+
+func (c cursor) String() string {
+	if len(c.Listed) == 0 {
+		return c.Validators.Cursor()
+	}
+	b, _ := json.Marshal(c)
+	return string(b)
+}
+
+// mark is a post's ID cut short, enough to tell a feed's few posts apart.
+func mark(id string) string {
+	id = strings.TrimPrefix(id, "feed:")
+	return id[:min(len(id), 8)]
+}
+
+// Read asks the feed for what is new since its last read: every post
+// dated from req.Since on, and every one it did not list at the last
+// read whose date is still news, req.Fresh, or that says none. A feed no
+// Collect has read yet, or not since it was paused, gives only what is
+// dated from req.Since on, since what it lists is as likely old as new.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{
-		Address:    req.Source.Address,
-		Validators: sources.ParseValidators(req.Source.Cursor),
-	})
+	first := req.Source.ReadTo.IsZero()
+	was := readCursor(req.Source.Cursor)
+	if first {
+		// Read whole, though it did not change, for what it lists.
+		was = cursor{}
+	}
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: req.Source.Address, Validators: was.Validators})
 	if err != nil {
 		return sources.Result{}, err
 	}
@@ -43,20 +85,40 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
 	}
 	base, _ := url.Parse(req.Source.Address)
-	// A post with no date is news only once the feed was read before:
-	// on a first read it is as likely to be a year old as new.
-	undated := req.Since
-	if req.Source.Checked.IsZero() {
-		undated = time.Time{}
-	}
-	items, err := Parse(ans.Body, base, req.Since, undated)
+	posts, err := Parse(ans.Body, base)
 	if err != nil {
 		return sources.Result{}, err
 	}
-	for i := range items {
-		items[i].Source = req.Source.ID
+	listed := make(map[string]bool, len(was.Listed))
+	for _, m := range was.Listed {
+		listed[m] = true
 	}
-	return sources.Result{Items: items, Cursor: ans.Validators.Cursor()}, nil
+	// A feed that lists none of the posts it listed moved them to other
+	// addresses, or went past them all, so one new to it is not known to
+	// be new.
+	same := len(listed) == 0 || slices.ContainsFunc(posts, func(p Post) bool { return listed[mark(p.ID)] })
+	next := cursor{Validators: ans.Validators}
+	var items []store.Item
+	for _, p := range posts {
+		dated, unlisted := !p.At.IsZero(), !first && !listed[mark(p.ID)]
+		fresh := !dated || !p.At.Before(req.Fresh)
+		if fresh {
+			next.Listed = append(next.Listed, mark(p.ID))
+		}
+		if !dated && !unlisted || dated && p.At.Before(req.Since) && !(unlisted && same && fresh) {
+			continue
+		}
+		it, ok := p.Item()
+		if !ok {
+			continue
+		}
+		if !dated {
+			it.At = req.Since.UTC()
+		}
+		it.Source = req.Source.ID
+		items = append(items, it)
+	}
+	return sources.Result{Items: items, Cursor: next.String()}, nil
 }
 
 // ErrNotAFeed is a document that is neither RSS nor Atom.
@@ -119,14 +181,19 @@ type entry struct {
 	id, title, link, date, text, author string
 }
 
-// Parse reads a feed, RSS or Atom, and gives its posts from since on as
-// items, each with its link made whole against base, the address of the
-// feed. A post with no link that leads to a page on the web is left out,
-// and so is one older than since, and one with neither a title nor a
-// text. A post with no date it can read is dated undated, or left out
-// when undated is zero. An article keeps the links of its text that lead off its site, at most
-// MaxLinks, see sources.LinksOut.
-func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, error) {
+// Post is one post a feed lists: its ID, its link, and when the feed
+// says it was published, zero for no date it can read.
+type Post struct {
+	ID, URL string
+	At      time.Time
+	entry   entry
+}
+
+// Parse reads a feed, RSS or Atom, and gives the posts it lists, at most
+// MaxEntries, each with its link made whole against base, the address of
+// the feed. A post with no link that leads to a page on the web is left
+// out.
+func Parse(doc []byte, base *url.URL) ([]Post, error) {
 	entries, err := entriesOf(doc)
 	if err != nil {
 		return nil, err
@@ -138,7 +205,7 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 	if base != nil {
 		host = base.Host
 	}
-	var items []store.Item
+	posts := make([]Post, 0, len(entries))
 	for _, e := range entries {
 		link, ok := sources.Page(base, e.link)
 		if !ok {
@@ -146,18 +213,7 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 		}
 		at, ok := date(e.date)
 		if !ok {
-			if undated.IsZero() {
-				continue
-			}
-			at = undated
-		}
-		if at.Before(since) {
-			continue
-		}
-		title := sources.PlainHTML(e.title, sources.MaxTitle)
-		text := sources.PlainHTML(e.text, sources.MaxText)
-		if title == "" && text == "" {
-			continue
+			at = time.Time{}
 		}
 		// A guid is often a short slug or a number, so it names a post
 		// only together with the feed's host. A post without one is
@@ -166,22 +222,34 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 		if guid := strings.TrimSpace(e.id); guid != "" {
 			id = sources.ItemID("feed", host, guid)
 		}
-		var page *url.URL
-		if u, err := url.Parse(link); err == nil {
-			page = u
-		}
-		items = append(items, store.Item{
-			ID:     id,
-			Author: sources.Author(e.author),
-			At:     at.UTC(),
-			URL:    link,
-			Title:  title,
-			Text:   text,
-			Links:  sources.LinksOut(e.text, page, MaxLinks),
-			Kind:   "article",
-		})
+		posts = append(posts, Post{ID: id, URL: link, At: at, entry: e})
 	}
-	return items, nil
+	return posts, nil
+}
+
+// Item is the post as an item, or none for one with neither a title nor
+// a text. It keeps the links of its text that lead off its site, at most
+// MaxLinks, see sources.LinksOut.
+func (p Post) Item() (store.Item, bool) {
+	title := sources.PlainHTML(p.entry.title, sources.MaxTitle)
+	text := sources.PlainHTML(p.entry.text, sources.MaxText)
+	if title == "" && text == "" {
+		return store.Item{}, false
+	}
+	var page *url.URL
+	if u, err := url.Parse(p.URL); err == nil {
+		page = u
+	}
+	return store.Item{
+		ID:     p.ID,
+		Author: sources.Author(p.entry.author),
+		At:     p.At.UTC(),
+		URL:    p.URL,
+		Title:  title,
+		Text:   text,
+		Links:  sources.LinksOut(p.entry.text, page, MaxLinks),
+		Kind:   "article",
+	}, true
 }
 
 // MaxLinks is the most links of an article a feed's item keeps, those

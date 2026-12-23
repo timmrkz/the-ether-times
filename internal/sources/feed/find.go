@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	xhtml "golang.org/x/net/html"
 
@@ -25,7 +24,7 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 	if err != nil {
 		return "", err
 	}
-	_, err = Parse(ans.Body, base, time.Time{}, time.Time{})
+	_, err = Parse(ans.Body, base)
 	if err == nil {
 		return link, nil
 	}
@@ -45,7 +44,7 @@ func Probe(ctx context.Context, client *http.Client, link string) (string, error
 	if err != nil {
 		return "", nil
 	}
-	if _, err := Parse(a.Body, base, time.Time{}, time.Time{}); err != nil {
+	if _, err := Parse(a.Body, base); err != nil {
 		if !errors.Is(err, ErrNotAFeed) {
 			return "", err
 		}
