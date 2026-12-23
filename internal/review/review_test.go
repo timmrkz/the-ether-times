@@ -469,7 +469,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 				case 5:
 					_ = r.Next(brief, id)
 				case 6:
-					_ = r.Edit(brief, id, "Mine", "As typed.")
+					_ = r.Edit(brief, id, 0, "Mine", "As typed.")
 					_ = r.EditDone(brief, id)
 				case 7:
 					_ = r.TakeIn(brief, id)
@@ -1507,7 +1507,7 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 		"TakeIn":  func() error { return r.TakeIn(brief, "b") },
 		"Pick":    func() error { return r.Pick(brief, "a", 1, 1) },
 		"Note":    func() error { return r.Note(brief, "a", "later") },
-		"Edit":    func() error { return r.Edit(brief, "a", "Mine", "My words.") },
+		"Edit":    func() error { return r.Edit(brief, "a", 0, "Mine", "My words.") },
 		"Retitle": func() error { return r.Retitle(brief, "Another") },
 	} {
 		if err := change(); !errors.Is(err, store.ErrOut) {

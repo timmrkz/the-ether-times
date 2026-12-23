@@ -2476,6 +2476,80 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
+  say("Drafts that land while a card is typed into leave the keyboard where it is, issue 498: every letter goes on into the card, none is a key of Today's, the words stand on a card of their own over the new drafts, and with only the caret in a card it stays there too");
+  const handIn = () => page.evaluate(() => [document.activeElement?.getAttribute("aria-label"), document.activeElement?.textContent]);
+  // Presses R with the model held, puts the keyboard in the card picked,
+  // types into it, and lets the drafts land.
+  const landOn = async (typed) => {
+    await fetch(new URL("/model/hold", url), { method: "POST" });
+    await page.keyboard.press("r");
+    await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Drafting");
+    await page.keyboard.press("e");
+    await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
+    await page.keyboard.type(typed);
+    await fetch(new URL("/model/release", url), { method: "POST" });
+  };
+  await press("2");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  const typedOver = await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent);
+  // The words are still on their way to Go as the drafts land, so it
+  // hears of them only once it has picked another draft.
+  await page.evaluate(() => window.__hold("EditDraft"));
+  const keptFrom = await page.evaluate(() => window.__calls.length);
+  await landOn(" now");
+  // The first of the new drafts is picked meanwhile.
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await page.keyboard.type(" qed");
+  expect((await handIn()).join() === `Headline,${typedOver} now qed`, `as the drafts landed the keyboard was in ${(await handIn()).join()}`);
+  await page.evaluate(() => window.__release("EditDraft"));
+  await until(() => document.querySelectorAll(".pane .card").length === 3 && document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await page.keyboard.type(" xyz");
+  expect((await handIn()).join() === `Headline,${typedOver} now qed xyz`, `once the words were kept the keyboard was in ${(await handIn()).join()}`);
+  await page.keyboard.press("Escape");
+  await settled();
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${typedOver} now qed xyz`);
+  expect((await cardNames()) === "Yours,Draft 1,Draft 2", `with the words kept the cards are ${await cardNames()}`);
+  const keptAs = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.name === "EditDraft").map((c) => c.args), keptFrom);
+  expect(keptAs.length > 0 && keptAs.every((a) => a[2].startsWith(typedOver) && a[3] !== ""), `the card was kept as ${JSON.stringify(keptAs)}`);
+  // The typing, the drafts, the place among the stories worked on, and
+  // the pick.
+  for (let i = 0; i < 4; i++) await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  // Left and typed into again before Go logged the leaving, the card keeps
+  // the new words too, and so it does when its pane goes under the hand.
+  await press("e");
+  await page.evaluate(() => window.__hold("EditDone"));
+  await page.keyboard.type(" and");
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.at(-1).name === "EditDone");
+  await page.keyboard.press("e");
+  await page.keyboard.type(" on");
+  await page.evaluate(() => window.__release("EditDone"));
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.endsWith(" and"));
+  expect((await handIn())[1].endsWith(" and on"), `left and typed into again, the card reads ${(await handIn())[1]}`);
+  await page.keyboard.type(" out");
+  await page.evaluate(() => document.querySelector(".today .rows .row:not(.open)").click());
+  await settled();
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.endsWith(" and on out")));
+  await page.locator(".today .rows .row", { hasText: " and on out" }).click();
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.endsWith(" and on out"));
+  await settled();
+  await press("z");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  await landOn("");
+  await until(() => document.activeElement?.textContent.startsWith("Shorter: "));
+  await page.keyboard.type(" q");
+  const [where, says] = await handIn();
+  expect(where === "Headline" && says.startsWith("Shorter: ") && says.endsWith(" q"), `with the caret alone in the card, the drafts landed and the keyboard is in ${where}, ${says}`);
+  await page.keyboard.press("Escape");
+  await settled();
+  for (let i = 0; i < 3; i++) await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
   say("A story in Rejected drafted with R stays in Rejected and goes on top of it the moment R is pressed, the first story there worked on, as Tim chose on 19 December 2026, not done, Today pulses in the sidebar while its drafts are written and Sources does not, until they land, its drafts fill in there, the pane stays on it, J goes on from where it stood, and Z takes its place back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();

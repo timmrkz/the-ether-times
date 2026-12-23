@@ -782,7 +782,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"NoteDone":  func() error { return s.NoteDone(first, story) },
 		"PickDraft": func() error { _, err := s.PickDraft(story, 0, 0); return err },
 		"NextDraft": func() error { _, err := s.NextDraft(story); return err },
-		"EditDraft": func() error { return s.EditDraft(story, "A headline", "A blurb") },
+		"EditDraft": func() error { return s.EditDraft(story, 0, "A headline", "A blurb") },
 		"EditEmail": func() error {
 			return s.EditEmail(other, brief.Words{}, brief.Words{Headline: "A headline", Blurb: "A blurb"})
 		},

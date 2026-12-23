@@ -32,10 +32,12 @@ export type FromFrame =
 
 // What the frame is told: the email of a brief to show, the stories to
 // type into, and how many cashtags a story may hold, 0 for as many as it
-// likes, and whether Cmd is held while the keyboard is the app's.
+// likes, whether Cmd is held while the keyboard is the app's, and Undo or
+// Redo of the Edit menu, chosen while a story is typed into.
 export type ToFrame =
   | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number }
-  | { kind: "ethertimes-cmd"; on: boolean };
+  | { kind: "ethertimes-cmd"; on: boolean }
+  | { kind: "ethertimes-undo"; what: "undo" | "redo" };
 
 // emailFrame is the script itself. It is written out as text, so it uses
 // nothing of this file or any other but types.
@@ -51,6 +53,12 @@ export function emailFrame() {
 
   // The story typed into, "" for none.
   let typing = "";
+  // What it read as it was gone into, whether it was typed into since and
+  // how many steps of that Undo took back.
+  let entry = "";
+  let typedSince = false;
+  let undone = 0;
+  let stepping = false;
   // What the app said last to show, and whether a hand changed the page
   // since, which then is not what the email reads any more.
   let shown = "";
@@ -151,12 +159,28 @@ export function emailFrame() {
     if (e.source !== parent) return;
     if (e.data.kind === "ethertimes-show") show(e.data);
     else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
+    else if (e.data.kind === "ethertimes-undo") step(e.data.what);
   });
+
+  // Undo and Redo go no further back than to where the story was gone
+  // into. The page keeps one line of steps for every field, so Undo went
+  // on into the story typed into before, whose words were kept already.
+  function step(what: "undo" | "redo") {
+    if (!typing || (what === "undo" ? !typedSince : undone === 0)) return;
+    stepping = true;
+    document.execCommand(what);
+    stepping = false;
+    undone += what === "undo" ? 1 : -1;
+    typedSince = JSON.stringify(words(typing)) !== entry;
+  }
 
   document.addEventListener("focusin", (e) => {
     const story = fieldOf(e.target)?.dataset.story ?? "";
     if (story === typing) return;
     typing = story;
+    entry = JSON.stringify(words(story));
+    typedSince = false;
+    undone = 0;
     say({ kind: "ethertimes-typing", story, words: words(story) });
   });
   document.addEventListener("focusout", (e) => {
@@ -169,6 +193,10 @@ export function emailFrame() {
     const story = fieldOf(e.target)?.dataset.story;
     if (!story) return;
     touched = true;
+    if (!stepping) {
+      typedSince = true;
+      undone = 0;
+    }
     say({ kind: "ethertimes-typed", story, words: words(story) });
   });
 

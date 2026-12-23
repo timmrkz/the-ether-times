@@ -43,9 +43,10 @@ func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
 	return s.acted(s.review.Next(s.shown(), id))
 }
 
-// EditDraft keeps Tim's own wording of a story as it is typed.
-func (s *EtherTimes) EditDraft(id, headline, blurb string) error {
-	return s.review.Edit(s.shown(), id, headline, blurb)
+// EditDraft keeps Tim's own wording of a story as it is typed into the
+// card at, see review.Card.
+func (s *EtherTimes) EditDraft(id string, at int, headline, blurb string) error {
+	return s.review.Edit(s.shown(), id, at, headline, blurb)
 }
 
 // EditEmail keeps what the user typed into a story in the email of

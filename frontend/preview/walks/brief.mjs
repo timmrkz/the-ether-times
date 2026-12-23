@@ -412,6 +412,49 @@ try {
   expect(into && heard.lines.find((l) => l.text === `answered: EditDone story ${typedInto}`).act === into.id, `typing in the email is in the log as ${JSON.stringify(heard)}`);
   expect(!JSON.stringify(heard).includes(secondWas) && !JSON.stringify(heard).includes("Typed here"), "the log holds words of the email");
 
+  say("Undo and Redo of the Edit menu, which is Cmd+Z on the Mac, take back the typing in the email while the caret is there and put it back, and never an act on Today, issue 499");
+  const menu = (what) => fetch(new URL(`/menu/${what}`, url), { method: "POST" });
+  const undoFrom = await page.evaluate(() => window.__calls.length);
+  await second.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" wrong");
+  await menu("undo");
+  await mailShows((h) => document.activeElement?.textContent === h, `${secondWas}, more`);
+  await menu("redo");
+  await mailShows((h) => document.activeElement?.textContent === h, `${secondWas}, more wrong`);
+  await menu("undo");
+  await mailShows((h) => document.activeElement?.textContent === h, `${secondWas}, more`);
+  // Undo ends where the story was gone into, and never goes on into the
+  // one typed into before.
+  await page.keyboard.type(" kept");
+  await frame.locator('h3[data-field="headline"]').nth(0).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" off");
+  await menu("undo");
+  await mailShows(() => !document.activeElement?.textContent.endsWith(" off"));
+  // The second Undo changes nothing, so Redo brings the same word back.
+  await menu("undo");
+  await menu("redo");
+  await mailShows(() => document.activeElement?.textContent.endsWith(" off"));
+  expect((await second.textContent()) === `${secondWas}, more kept`, `Undo in the next story left the one before at ${await second.textContent()}`);
+  await menu("undo");
+  await mailShows(() => !document.activeElement?.textContent.endsWith(" off"));
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await settled();
+  const actsUndone = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["UndoAct", "RedoAct"].includes(c.name)).map((c) => c.name), undoFrom);
+  expect(actsUndone.length === 0, `Undo in the email asked ${actsUndone.join(", ")}`);
+  // The first story typed into and taken back, then the second.
+  await press("z");
+  await press("z");
+  await mailShows((h) => document.querySelectorAll("h3")[1]?.textContent === h, `${secondWas}, more`);
+  await settled();
+
+  await second.click();
+  await page.keyboard.press("Escape");
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, more`);
+  await settled();
+
   say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
   await page.setViewportSize({ width: 1280, height: 420 });
   await (await mail()).evaluate(() => scrollTo(0, 60));

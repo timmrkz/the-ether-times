@@ -466,8 +466,8 @@ export const api = {
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number, at: number) => call<Today>("PickDraft", id, n, at),
   nextDraft: (id: string) => call<Today>("NextDraft", id),
-  editDraft: (id: string, headline: string, blurb: string) =>
-    call<void>("EditDraft", id, headline, blurb),
+  editDraft: (id: string, at: number, headline: string, blurb: string) =>
+    call<void>("EditDraft", id, at, headline, blurb),
   // What the email reads where a story was typed into in Preview, and
   // what it read there when that was last kept, or gone into.
   editEmail: (id: string, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, before, now),
@@ -1348,7 +1348,7 @@ export interface Marked {
 
 // A check that failed, or has not run on the brief as it is yet.
 export interface Finding {
-  kind: "drafts" | "links" | "length" | "credits" | "cashtags";
+  kind: "drafts" | "words" | "links" | "length" | "credits" | "cashtags";
   story?: string;
   headline?: string;
   says: string;

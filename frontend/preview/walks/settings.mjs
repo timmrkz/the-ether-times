@@ -91,6 +91,50 @@ try {
   await open();
   expect((await budget.inputValue()) === "25", `opened again, the budget for X is ${await budget.inputValue()}`);
 
+  say("A field typed into while what was typed before is saved keeps every letter and the caret where it is, issue 500, and shows the setting as it was kept once it is left");
+  const style = page.getByRole("textbox", { name: "Writing style", exact: true });
+  const styleWas = await style.inputValue();
+  await style.fill("First words. Last words.");
+  await saved("house_style", "First words. Last words.");
+  await settled();
+  await style.evaluate((el) => el.setSelectionRange(11, 11));
+  await page.evaluate(() => window.__hold("SetEditorSetting"));
+  await page.keyboard.type(" and");
+  await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args[1] === "First words and. Last words."));
+  await page.keyboard.type(" mo");
+  await page.evaluate(() => window.__release("SetEditorSetting"));
+  await saved("house_style", "First words and mo. Last words.");
+  await settled();
+  await page.keyboard.type("re");
+  expect((await style.inputValue()) === "First words and more. Last words.", `typed through a save, the field reads ${await style.inputValue()}`);
+  await settled();
+  const sendAt = page.getByRole("textbox", { name: "Send at", exact: true });
+  const sendWas = await sendAt.inputValue();
+  await sendAt.fill(" 9:05 ");
+  await settled();
+  expect((await sendAt.inputValue()) === " 9:05 ", `with the keyboard still in it, Send at reads ${await sendAt.inputValue()}`);
+  await sendAt.press("Escape");
+  await until(() => document.querySelector('[aria-label="Send at"]').value === "09:05");
+  // Left before it is saved, it shows what was typed until it is.
+  await sendAt.fill(" 9:06 ");
+  await sendAt.press("Escape");
+  expect((await sendAt.inputValue()) === " 9:06 ", `left and not saved yet, Send at reads ${await sendAt.inputValue()}`);
+  await settled();
+  await until(() => document.querySelector('[aria-label="Send at"]').value === "09:06");
+  // Refused, a search away and back it still shows what was typed, with why.
+  await sendAt.fill("25:99");
+  await settled();
+  await until(() => document.querySelector('[aria-label="Send at"]').closest(".item").querySelector(".error"));
+  const seek = page.getByRole("textbox", { name: "Search settings", exact: true });
+  await seek.fill("blurb");
+  await sendAt.waitFor({ state: "detached" });
+  await seek.press("Escape");
+  await sendAt.waitFor();
+  expect((await sendAt.inputValue()) === "25:99", `refused and searched away, Send at reads ${JSON.stringify(await sendAt.inputValue())}`);
+  await sendAt.fill(sendWas);
+  await style.fill(styleWas);
+  await settled();
+
   say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back");
   const search = page.getByRole("textbox", { name: "Search settings", exact: true });
   await search.fill("blurb");

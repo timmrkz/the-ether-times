@@ -304,17 +304,25 @@ func shown(s *store.Story, round int) (mark, mark, error) {
 // Edit keeps Tim's own wording of a story as he types it, at once, and
 // puts it into the brief. Typed into a draft of the model's, it takes
 // that draft's place, EditOf, so his card is the card he typed into and
-// the model's words stay one switch away, see Cards. It is logged once
-// he is done, see EditDone, not once a letter, with the wording the
-// story had before he started.
-func (r *Review) Edit(brief, id, headline, blurb string) error {
-	return r.edit(brief, id, func(*store.Story) (store.Draft, error) {
+// the model's words stay one switch away, see Cards. at is the card he
+// typed into, see Card's At, as he had it: drafts that landed before his
+// first words were kept picked another, and his words stay on his card
+// all the same, issue 498. It is logged once he is done, see EditDone,
+// not once a letter, with the wording the story had before he started.
+func (r *Review) Edit(brief, id string, at int, headline, blurb string) error {
+	return r.edit(brief, id, func(s *store.Story) int {
+		if of := ofCard(at); of >= 0 && of < len(s.Drafts) {
+			return of
+		}
+		return s.Picked
+	}, func(*store.Story) (store.Draft, error) {
 		return store.Draft{Headline: headline, Blurb: blurb}, nil
 	})
 }
 
-// edit is Edit with the wording worked out from the story as it is.
-func (r *Review) edit(brief, id string, wording func(*store.Story) (store.Draft, error)) error {
+// edit is Edit with the draft typed into and the wording worked out from
+// the story as it is.
+func (r *Review) edit(brief, id string, into func(*store.Story) int, wording func(*store.Story) (store.Draft, error)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
@@ -334,9 +342,9 @@ func (r *Review) edit(brief, id string, wording func(*store.Story) (store.Draft,
 			r.typing[key] = mark{Edit: editNow(s), Mine: ptr(s.Mine)}
 			// Typed into a draft of the model's, his words go on its
 			// card, and his words on every other card stay.
-			if !s.Mine && s.Picked >= 0 && s.Picked < len(s.Drafts) {
-				s.Hand(s.Picked)
-				s.EditOf = ptr(s.Picked)
+			if of := into(s); !s.Mine && of >= 0 && of < len(s.Drafts) {
+				s.Hand(of)
+				s.EditOf = ptr(of)
 			}
 		}
 		// What a polish of his words made up stays marked as he types on,
@@ -357,7 +365,8 @@ func (r *Review) edit(brief, id string, wording func(*store.Story) (store.Draft,
 // kept last, or gone into, see brief.Typed.
 func (r *Review) EditEmail(brief, id string, shown, typed thebrief.Words) error {
 	tags := thebrief.Tags(r.Store)
-	return r.edit(brief, id, func(s *store.Story) (store.Draft, error) {
+	picked := func(s *store.Story) int { return s.Picked }
+	return r.edit(brief, id, picked, func(s *store.Story) (store.Draft, error) {
 		draft, ok := s.Wording()
 		if !ok {
 			return draft, fmt.Errorf("the email has no words of the story %s to type into", id)
@@ -410,8 +419,14 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 		if prop == (proposed{}) {
 			prop = proposalOf(&b, s)
 		}
-		if s.Picked >= 0 && s.Picked < len(s.Drafts) {
-			prop.Draft = &s.Drafts[s.Picked]
+		// The draft his words took the place of, which drafts that landed
+		// meanwhile no longer have picked.
+		of := s.Picked
+		if s.EditOf != nil {
+			of = *s.EditOf
+		}
+		if of >= 0 && of < len(s.Drafts) {
+			prop.Draft = &s.Drafts[of]
 		}
 	}
 	return r.log(d, prop, before, after)
