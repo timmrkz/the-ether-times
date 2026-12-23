@@ -454,6 +454,9 @@ export const api = {
   nextDraft: (id: string) => call<Today>("NextDraft", id),
   editDraft: (id: string, headline: string, blurb: string) =>
     call<void>("EditDraft", id, headline, blurb),
+  // What the email reads where a story was typed into in Preview, and
+  // what it read there when that was last kept, or gone into.
+  editEmail: (id: string, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
@@ -956,6 +959,20 @@ export interface PreviewTag {
   handle: string;
 }
 
+// A story of the email whose words may be typed into where they stand:
+// its place among the email's stories, from 0, and its headline there.
+// What a story reads in the email.
+export interface EmailWords {
+  headline: string;
+  blurb: string;
+}
+
+export interface PreviewField {
+  story: string;
+  at: number;
+  headline: string;
+}
+
 // One tag as its row shows it. id is 0 for a suggestion, handle what
 // its token in a draft carries, link its profile, tagged when a brief
 // last tagged it, null before, free whether a draft may tag it now, and
@@ -1288,6 +1305,9 @@ export interface Preview {
   // Whom the email tags, each with the story whose blurb tags them,
   // empty once the brief went out, see review.PreviewTag.
   tags: PreviewTag[] | null;
+  // The stories that may be typed into in the email, see
+  // review.PreviewField.
+  fields: PreviewField[] | null;
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;

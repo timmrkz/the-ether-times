@@ -185,7 +185,18 @@ class TodayState {
       return;
     }
     this.leaving = this.previewing;
-    if (id === this.open) return;
+    if (id !== this.open) this.choose(id);
+  }
+
+  // stand makes a story the one open while the preview stays, the story
+  // typed into where it stands in the email: its row is the one marked,
+  // and P goes to its page and back.
+  stand(id: string) {
+    this.leaving = false;
+    if (id !== this.open) this.choose(id);
+  }
+
+  private choose(id: string) {
     this.leave();
     // Where the story open stood holds only while it stays open, see
     // stepTo.

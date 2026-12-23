@@ -106,6 +106,8 @@
       return;
     }
     reading = true;
+    // What was typed a moment ago is kept first.
+    await today.notes;
     const p = await preview.load();
     reading = false;
     if (p && !cashtagsHold(p)) asking = p;
