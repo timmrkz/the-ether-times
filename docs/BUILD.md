@@ -78,7 +78,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make lint` | everything that reads the code without running it: `gofmt`, `go vet`, golangci-lint, see [No test waits on the clock](#no-test-waits-on-the-clock) and [No code nothing calls](#no-code-nothing-calls), every script read by its shell, zizmor, see [Keeping up](#keeping-up), and the tests of the repository's own rules, `internal/workflows` and `internal/naming`. The comment over `lint` in the Makefile says the rest |
 | `make unit` | every Go test under the race detector, the fuzz seeds included, on a Mac without it, through [gotestsum](https://github.com/gotestyourself/gotestsum), which prints at the end every test that failed. `UNITSHARD`, `UNITFLAGS`, `UNITPKGS`, `UNITTIMEOUT` and `SLOWEST` are said in the comment over `unit` in the Makefile |
 | `make fuzz` | every fuzz target, `FUZZTIME` executions each, looking for new cases. `FUZZTARGETS` names some, `CORES` how many run at once |
-| `make interface` | a type check of the interface, its own tests, and ESLint. Needs only Node |
+| `make interface` | a type check of the interface, its own tests, and ESLint. Needs only Node, and fails without npm |
 | `make walks` | the walks: the interface built for the bridge, then every walk in `frontend/preview/walks` in Chromium against the real Go side, see [The walks](TESTING.md#the-walks). `WALKBROWSER=webkit` walks in WebKit, `WALKEXECUTABLE` names a browser of another Playwright build, and without it `make walks` installs Playwright's browser the first time, `WALKTIMEOUT` is how long the walks may take, 4m |
 | `make check` | what this machine has and what it still needs, with the command for each |
 | `make published` | this checkout's build check, the one `publish.yml` runs before it signs, on the build main published last, see [Updates](UPDATES.md) |
@@ -204,9 +204,10 @@ only when another of its jobs failed on main and calls `tell.yml`, where
 again adds a line to it. It is closed by the fix, never by a night that
 passes. A job no runner took, which GitHub calls cancelled when it has
 no arm64 Mac, is no failure of ours: when that is all that went wrong,
-`again.yml` runs the run's failed jobs once more as it ends, and only a
-second try that finds no runner either is told, with the commit the
-workflow last passed on. A job its time limit ended is told by its name
+`again.yml` runs the run's failed jobs once more as it ends, and when the
+second try finds no runner either, tells of it in the same issue, with
+the commit the workflow last passed on. GitHub skips `tell` for such a
+run, so `tell` cannot. A job its time limit ended is told by its name
 on the first try, since another would only run out of time again. An
 issue about a missing runner has no fix of ours and is closed
 by hand once a night passes on a Mac again. See
