@@ -323,3 +323,24 @@ keys, a yearly sum of hacks, which happened on no one chain. An everyday
 word that is also a chain, Base or Ink, counts only where it is written
 as a place, on Base, so a page may name a chain in words the app does
 not see. The question then stays open.
+
+## Later: the core is the story's own news
+
+The brief of 23 December 2026 said that Securitize moved the whole
+market's $16.6 billion of tokenized assets, and that 87 hacks on many
+chains were Ethereum's. Both stood in the core, the one sentence research
+keeps of a story, which every draft has to tell.
+
+- The model wrote the core from the facts alone. It was never shown the
+  story, and the facts come from every page read, the other news of a
+  company among them. The ask also called every story one about
+  Ethereum.
+- The sorting of the facts, `narrow`, now reads the story first,
+  `storyOf`: its headline and the start of its items, at most 1,500
+  letters. The core is what those say happened, a number stays with
+  whom the items give it to, and Ethereum is named only where they do.
+- A data story keeps its finding as its core, as before.
+- Dropped: taking the core from the items with no model, since a wire's
+  headline is no sentence a draft can stand on, and checking the core
+  after it is written, an ask more each turn for what the first can be
+  told.

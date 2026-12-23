@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -38,6 +39,10 @@ type state struct {
 	// core is a data story's finding, see stories.Finding, which stays
 	// its core whatever a sorting writes, empty for any other story.
 	core string
+	// story is what the story's own items tell, which the core is
+	// written from, see storyOf, empty for a data story, whose core is
+	// its finding.
+	story string
 	// given are the links of pages research was given whole, a data
 	// story's breakdown, see numbers, never read from the web.
 	given map[string]bool
@@ -128,6 +133,8 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	if stories.DataStory(s, byID) {
 		st.core = stories.Finding(s, byID).Title
 		res.Core = st.core
+	} else {
+		st.story = storyOf(s, items)
 	}
 	var text strings.Builder
 	for _, it := range items {
@@ -149,6 +156,38 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	}
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
+}
+
+// maxItemTold is how many letters of one item the sorting reads to know
+// what the story is, and maxStoryTold of all of them: the news stands in
+// an item's first lines, and the whole is about 400 tokens beside the
+// 1,500 to 2,000 of the facts.
+const (
+	maxItemTold  = 700
+	maxStoryTold = 1500
+)
+
+// storyOf is what the story s says happened, for the one who writes its
+// core: its headline, then the start of each of its items, the first
+// first. A story of Tim's own with no items is told by his note.
+func storyOf(s store.Story, items []store.Item) string {
+	var w strings.Builder
+	w.WriteString(oneLine(s.Headline, 300))
+	left := maxStoryTold
+	for _, it := range items {
+		text := oneLine(it.Title+" "+it.Text, min(maxItemTold, left))
+		if text == "" {
+			continue
+		}
+		w.WriteString("\n- " + text)
+		if left -= utf8.RuneCountInString(text); left <= 0 {
+			break
+		}
+	}
+	if note := oneLine(s.Note, maxItemTold); len(items) == 0 && note != "" {
+		w.WriteString("\n- " + note)
+	}
+	return w.String()
 }
 
 // earlier puts the earlier briefs' stories first on the frontier, read
