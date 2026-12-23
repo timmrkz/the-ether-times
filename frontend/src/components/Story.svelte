@@ -4,11 +4,10 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, inLine, rowOf, sourceNames, unsent, workOn } from "../lib/today";
+  import { busyIn, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
-  import Confirm from "./Confirm.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
@@ -92,9 +91,8 @@
   // Drafted now, asked for, after its research or by the work after a
   // collection, as the row's mark says it, so the cards waiting say
   // Drafting with it.
-  const working = $derived(
-    researchDrafts || (!!row && workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting"),
-  );
+  const doing = $derived(row ? workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now), today.researching) : "");
+  const working = $derived(researchDrafts || doing === "Drafting");
   // What Research says: its place while it waits its turn, then
   // Researching to the end of its turn, its drafts too, one rule, as Tim
   // asked on 17 December 2026: the line at the foot of the pane says the
@@ -257,38 +255,15 @@
   // on 16 December 2026.
   export function redraft() {
     if (!row || empty || researching) return;
-    if (redrafting) {
-      if (!stopping) asking = "draft";
-      return;
-    }
+    if (redrafting) return today.askStop(id, "draft");
     void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing);
   }
   // Research reads further than the story's items, the questions the
   // note asks first, then drafts the story from what it found, as S does.
-  // Pressed again while it runs, or waits its turn, it asks whether to
-  // stop, the same way.
+  // Pressed again it stops, see pressResearch, as a press on the story's
+  // mark in a list does.
   export function research() {
-    if (!row || empty || redrafting) return;
-    if (researching) {
-      // Waiting its turn, nothing is done yet that a stop would lose, so
-      // it leaves the line at once, as Tim asked on 17 December 2026.
-      // Only research at work asks first.
-      if (place > 0) void today.stop(id);
-      else if (!stopping) asking = "research";
-      return;
-    }
-    void today.research(id);
-  }
-  // The work the box over the workspace asks about stopping, until it is
-  // answered. Work that ended meanwhile has nothing left to stop, so the
-  // box goes with it.
-  let asking = $state<"research" | "draft" | null>(null);
-  $effect(() => {
-    if ((asking === "research" && !researching) || (asking === "draft" && !redrafting)) asking = null;
-  });
-  function stop() {
-    asking = null;
-    void today.stop(id);
+    if (row && !empty) today.pressResearch(id);
   }
   // edit puts the keyboard in the picked draft, as E does.
   export function edit() {
@@ -367,12 +342,16 @@
         ><span class="word">{draftWord}</span></button
       >
     </Split>
+    <!-- Done, which with its key is the one way to mark a story done,
+         waits while the story is researched or drafted, as Tim asked on
+         23 December 2026. -->
     <button
       class="done"
       data-log="Done"
       class:on={row.accepted}
       data-kind={row.kind}
       aria-pressed={row.accepted}
+      disabled={!takesDone(doing)}
       onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}
@@ -533,24 +512,6 @@
     />
   {/if}
 </div>
-
-{#if asking === "research"}
-  <Confirm title="Stop the research?" oncancel={() => (asking = null)}>
-    <p>It stops at once. What it found in the rounds of reading it finished is kept, and Research goes on from there.</p>
-    {#snippet actions()}
-      <button data-log="Keep researching" onclick={() => (asking = null)}>Keep researching</button>
-      <button class="danger" data-log="Stop the research" onclick={stop}>Stop</button>
-    {/snippet}
-  </Confirm>
-{:else if asking === "draft"}
-  <Confirm title="Stop the drafting?" oncancel={() => (asking = null)}>
-    <p>It stops at once. The drafts being written are thrown away, and the story keeps what it had.</p>
-    {#snippet actions()}
-      <button data-log="Keep drafting" onclick={() => (asking = null)}>Keep drafting</button>
-      <button class="danger" data-log="Stop the drafting" onclick={stop}>Stop</button>
-    {/snippet}
-  </Confirm>
-{/if}
 
 <style>
   /* Level with the bar over the list, --head-h with no line at its foot:

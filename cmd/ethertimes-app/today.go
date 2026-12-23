@@ -295,9 +295,17 @@ func (s *EtherTimes) worked(err error) (review.Today, error) {
 }
 
 // Accept marks a story done and puts it under the stories done in its
-// list, see review.Accept.
+// list, see review.Accept. While the story is researched, waits its turn
+// of it or is drafted, it is not done, as Tim asked on 23 December 2026:
+// Done shows that it waits, and a press that came before the window heard
+// of the work changes nothing.
 func (s *EtherTimes) Accept(id string) (review.Today, error) {
-	return s.acted(s.review.Accept(s.shown(), id))
+	brief := s.shown()
+	if s.redrafts.has(brief, id) {
+		theLog.line(zerolog.InfoLevel, "today").Msg("a story worked on was not marked done")
+		return s.Today()
+	}
+	return s.acted(s.review.Accept(brief, id))
 }
 
 // TakeIn takes a story into the brief, keeping its Done, as a drop on

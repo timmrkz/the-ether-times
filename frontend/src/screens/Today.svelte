@@ -26,6 +26,7 @@
   import Mark from "../components/Mark.svelte";
   import Kind from "../components/Kind.svelte";
   import SearchField from "../components/SearchField.svelte";
+  import StopWork from "../components/StopWork.svelte";
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
@@ -36,7 +37,7 @@
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
   import { Drag, type Hand } from "../lib/drag.svelte";
-  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
+  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, takesDone, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
@@ -166,7 +167,8 @@
     node.classList.toggle("cut", node.scrollWidth > node.clientWidth);
   }
 
-  // A click on a row opens its story, and on the icon at its end shows
+  // A click on a row opens its story, on its mark starts its research or
+  // stops the work on it, as Tim asked on 23 December 2026, and on the icon at its end shows
   // the stories of its kind alone, kind:data in the search, a second click
   // every kind again, as a kind does on Sources and as Tim asked on 22
   // December 2026.
@@ -176,7 +178,31 @@
       today.query = withKind(today.query, row.kind);
       return;
     }
+    if ((e.target as Element | null)?.closest?.(".mark")) {
+      // The first press sends the row up its list, so the second click of
+      // a double click lands on the mark of another story: it is none of
+      // its own, as with onePress.
+      if (e.detail > 1) return;
+      if (pressMark(row)) return;
+    }
     today.show(row.id);
+  }
+
+  // What a press on the mark of a story does now, see markAct in
+  // lib/today.ts, and the press, which says whether it did anything. The
+  // story open stays open, so research starts on several in a row from
+  // the list.
+  const markDoes = (row: StoryRow) =>
+    markAct(row, {
+      readOnly: today.readOnly,
+      running: today.researching.includes(row.id) || today.redrafting.includes(row.id),
+      stopping: today.stopping.includes(row.id),
+    });
+  function pressMark(row: StoryRow): boolean {
+    const does = markDoes(row);
+    if (does === "stop" && today.redrafting.includes(row.id)) today.askStop(row.id, "draft");
+    else if (does) today.pressResearch(row.id);
+    return !!does;
   }
 
   // The keys of Today, when the keyboard is the workspace's, see
@@ -280,6 +306,11 @@
         // A button with the keyboard on it would take the space bar too,
         // as a click as it comes up, and press itself after Done.
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        // A story worked on takes no Done, as its button takes none.
+        if (!takesDone(working(row))) {
+          said("Done does nothing while the story is researched or drafted", { level: "info" });
+          break;
+        }
         void today.act(row.accepted ? "undone" : "accept", id);
         break;
       }
@@ -592,10 +623,11 @@
                    before a dot, as Tim chose on 17 December 2026. -->
               <Mark
                 done={row.accepted}
-                busy={!!doing && !place}
+                busy={!!doing && !place && !today.leavesLine(row.id)}
                 {place}
                 fraction={turnOf(row.id, doing)}
                 before={!!row.research_runs}
+                does={markDoes(row)}
                 label={place ? inLine(place) : doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")}
               />
               <span class="words">
@@ -666,6 +698,8 @@
       ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
     >
   {/if}
+
+  <StopWork />
 
   {#if today.open || today.previewing}
     <!-- The whole pane of a story is where a row is let go of to merge
