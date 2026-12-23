@@ -1685,6 +1685,30 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
+  say("A sentence typed into a card that the story's sources say otherwise turns red once the field is left, a line of opinion beside it does not, and put right it is plain again, as the user asked on 23 December 2026");
+  const redWords = () => page.evaluate(() => [...(CSS.highlights.get("unstated") ?? [])].map((r) => r.toString()));
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" The teams met on a Sunday. I like it.");
+  await page.keyboard.press("Escape");
+  await until(() => [...(CSS.highlights.get("unstated") ?? [])].map((r) => r.toString()).join("|") === "The teams met on a Sunday.");
+  await press("e");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Control+End");
+  for (let i = 0; i < " a Sunday. I like it.".length; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type(" a Monday. I like it.");
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await settled();
+  expect((await redWords()).length === 0, `put right, ${JSON.stringify(await redWords())} is still red`);
+  await press("z");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
   say("Once the other stories of the brief tag two, as many as a brief sends, the @ list of a third offers no more names and says so, and a tag there shows in red, since it would go out as the name, as Tim asked on 21 December 2026");
   // The tag typed into the picked blurb of the story h, by its list:
   // a name it offers, or a profile link pasted.

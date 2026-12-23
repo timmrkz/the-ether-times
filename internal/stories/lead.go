@@ -57,7 +57,7 @@ const (
 // it is how it tells them apart. Nothing shows the headline: the story is
 // headed by an item, in its source's own words.
 const leadAsk = "These items were put together because they share words, and they often tell several events. " +
-	"An event is one thing that happened: one decision, one launch, one hack, one report. Items that tell it in other words, or add a detail or a reaction to it, belong to it. Answer first:\n\n" +
+	"An event is one thing that happened: one decision, one launch, one hack, one report. Items that tell it in other words, or add a detail or a reaction to it, belong to it. Two hacks, two launches or two votes are two events, also when they share a day or a topic, and a headline never adds them up. Answer first:\n\n" +
 	"lead: the one event the readers of the brief most need to know today. Not the oldest, and not the one with the most items. An event about another chain alone is never the lead when one about Ethereum is there. " +
 	"Give a headline of at most 12 words that names who and what, the numbers of its items, and as title the number of the one of them whose title says best what happened.\n" +
 	"others: at most 3 further events about Ethereum that would each deserve a story of their own today, told the same way, each with its score. Empty when the rest is only detail, reaction, talk or small news.\n\n" +
