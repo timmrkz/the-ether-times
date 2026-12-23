@@ -1,9 +1,11 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -59,6 +61,27 @@ func TestTheOnlyProfileIsUsedWithoutChoosing(t *testing.T) {
 	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
 	if w := s.LinksOpen(); w.Folder != "" || w.Known || len(w.Browsers) != 0 {
 		t.Fatalf("with no browser, links open in %+v", w)
+	}
+}
+
+// refusingDisk is a disk that refuses what macOS 27 refuses every app: to
+// open a file of a browser's.
+type refusingDisk struct{ afero.Fs }
+
+func (refusingDisk) Open(name string) (afero.File, error) {
+	return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
+}
+
+// With the Mac keeping the app from the browsers' profiles, the one chosen
+// before stays chosen, and Settings is told why it cannot be shown.
+func TestTheProfileChosenStaysWhenTheMacRefusesTheBrowsers(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), browsers: chromeWith(t, `"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}`)}
+	if _, err := s.SetLinksOpen("Google Chrome", "Profile 1"); err != nil {
+		t.Fatal(err)
+	}
+	s.browsers.fs = refusingDisk{s.browsers.fs}
+	if w := s.LinksOpen(); w.App != "Google Chrome" || w.Folder != "Profile 1" || w.Known || !w.Refused {
+		t.Fatalf("with the browsers refused, links open in %+v", w)
 	}
 }
 

@@ -3,7 +3,10 @@ package browser
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"reflect"
+	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -22,6 +25,44 @@ func support(t *testing.T, chrome string) afero.Fs {
 	return fsys
 }
 
+// refusing is a disk on which the Mac refuses the Local State of every
+// browser, as macOS 27 does, and answers as it does.
+type refusing struct{ afero.Fs }
+
+func (refusing) Open(name string) (afero.File, error) {
+	return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
+}
+
+// On 23 December 2026 the user's Mac went to macOS 27, which refuses every
+// app the browsers' folders, and no link of the app opened any more. The
+// profile was chosen before, so the link opens in it unchecked.
+func TestALinkOpensInTheProfileChosenWhenTheMacRefusesTheLook(t *testing.T) {
+	refused := refusing{support(t, localState)}
+	if _, err := Profiles(refused, "/support", "Google Chrome"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("got %v, want ErrRefused", err)
+	}
+	if found, no := Found(refused, "/support"); len(found) != 0 || !no {
+		t.Errorf("found %+v, refused %v, want none and refused", found, no)
+	}
+	for _, c := range []struct {
+		name, app, folder, link string
+		fs                      afero.Fs
+		want                    string
+	}{
+		{"refused", "Google Chrome", "Profile 1", "https://x.com/example", refused, ""},
+		{"there", "Google Chrome", "Profile 1", "https://x.com/example", support(t, localState), ""},
+		{"gone", "Google Chrome", "Profile 9", "https://x.com/example", support(t, localState), "no profile"},
+		{"refused, a path for a folder", "Google Chrome", "../Evil", "https://x.com/example", refused, "not a profile"},
+		{"refused, a browser it cannot name", "Safari", "Default", "https://x.com/example", refused, "not a browser"},
+		{"refused, an unsafe link", "Google Chrome", "Profile 1", "--remote-debugging-port=1", refused, "not one the app opens"},
+	} {
+		err := openable(c.fs, "/support", c.app, c.folder, c.link)
+		if (err == nil) != (c.want == "") || (err != nil && !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
 const localState = `{"profile":{"info_cache":{"Default":{"name":"Privat"},"Profile 1":{"name":"Arbeit"},"Profile 3":{}}}}`
 
 func TestProfilesReadsLocalState(t *testing.T) {
@@ -33,8 +74,8 @@ func TestProfilesReadsLocalState(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	found := Found(support(t, localState), "/support")
-	if len(found) != 1 || found[0].App != "Google Chrome" || !Has(found, "Google Chrome", "Profile 1") || Has(found, "Google Chrome", "Profile 9") {
+	found, refused := Found(support(t, localState), "/support")
+	if refused || len(found) != 1 || found[0].App != "Google Chrome" || !Has(found, "Google Chrome", "Profile 1") || Has(found, "Google Chrome", "Profile 9") {
 		t.Errorf("found %+v", found)
 	}
 }
