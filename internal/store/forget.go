@@ -26,8 +26,8 @@ import (
 // knows it, and its source, its time, its kind and its place, which the
 // counts of a source's life read, see SourceCounts. The newest brief is
 // left alone while it has not gone out, since it is the one Today works
-// on. A brief whose items have nothing left to forget is not read again,
-// see briefIndex.words, so a collection pays for this only once a brief
+// on. A brief whose items have nothing left to forget is not read, its
+// index says so, see briefIndex.Words, so a collection pays for this only once a brief
 // is old. It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
 	old, pages, err := s.toForget(before)
@@ -72,17 +72,14 @@ func (s *Store) toForget(before time.Time) (words, pages []string, err error) {
 		return nil, nil, err
 	}
 	for i, id := range ids {
-		x, ok := s.index[id]
-		if !ok {
-			if _, err := s.readBrief(id); err != nil {
-				return nil, nil, err
-			}
-			x = s.index[id]
+		x, err := s.indexOf(id)
+		if err != nil {
+			return nil, nil, err
 		}
-		if !x.to.Before(before) || (i == len(ids)-1 && !x.out) {
+		if !x.To.Before(before) || (i == len(ids)-1 && !x.Out) {
 			continue
 		}
-		if x.words {
+		if x.Words {
 			words = append(words, id)
 		}
 		if dir, err := s.pagesDir(id); err == nil {

@@ -254,8 +254,8 @@ if [ -n "$borrowed" ]; then
 fi
 
 # And on macOS it has to have Metal in it. Without it llama.cpp falls back
-# to the cores, which is the difference between a clip search taking a
-# minute and one taking twenty, and nothing else here would have said so.
+# to the cores, which are many times slower, and nothing else here would
+# have said so.
 #
 # Asked of the binary, by the name ggml's own log lines are compiled with.
 # Only when there is something to ask with: a check that cannot be made is

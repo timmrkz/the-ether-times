@@ -33,9 +33,11 @@
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
   import { findTags, tagOf, withoutTag } from "../lib/tags";
+  import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
   import { tags } from "../lib/tags.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
+  import { mailTyping } from "../lib/typing.svelte";
   import Icon from "./Icon.svelte";
   import Reword from "./Reword.svelte";
   import TagPop from "./TagPop.svelte";
@@ -97,7 +99,6 @@
   let title = $state<HTMLInputElement>();
   let typing = $state(false);
   let saving: number | null = null;
-  let saved: Promise<unknown> = Promise.resolve();
   $effect(() => {
     if (!p || typing) return;
     if (title && title.value !== p.title) title.value = p.title;
@@ -111,20 +112,18 @@
     if (saving) clearTimeout(saving);
     saving = null;
     const t = title?.value.trim() ?? "";
-    saved = saved
+    today.notes = today.notes
       .then(() => api.retitle(t))
       .then(() => preview.load())
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
-    today.notes = saved;
   }
   function left() {
     if (!typing) return;
     save();
-    saved = saved
+    today.notes = today.notes
       .then(() => api.editDone(""))
       .catch(() => {})
       .finally(() => (typing = false));
-    today.notes = saved;
   }
   function key(e: KeyboardEvent) {
     if (e.key === "Enter") {
@@ -162,39 +161,85 @@
   // it, for the copy button in its corner: the pointer on a frame was no
   // :hover of what holds it in Chromium, found by the walk on 18 December
   // 2026.
+  //
+  // The words of a story are typed into where they stand, as the user
+  // asked on 22 December 2026: a click on a headline or a blurb puts the
+  // caret there, and only the field typed into changes, by a line under
+  // it as the subject has. So the frame's page is told a new email
+  // rather than made again, which would lose the caret and the place
+  // scrolled to, and nothing while a story is typed into, see
+  // lib/typing.svelte.ts. A click on a headline with Cmd opens its
+  // source. See lib/emailframe.ts for the script and what it says.
   let frame = $state<HTMLIFrameElement>();
-  const OPEN = "ethertimes-open";
-  const CLICKED = "ethertimes-clicked";
-  const POINTER = "ethertimes-pointer";
-  const TAG = "ethertimes-tag";
   let onMail = $state(false);
+  // How often the frame's page was made, each time to be told the email.
+  let made = $state(0);
+  const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
+  $effect(() => {
+    if (!made || !p || mailTyping.holds) return;
+    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post });
+  });
   function heard(e: MessageEvent) {
     if (!frame || e.source !== frame.contentWindow) return;
-    const d = e.data as { kind?: unknown; link?: unknown; on?: unknown; handle?: unknown; x?: unknown; y?: unknown } | null;
-    if (d?.kind === TAG && typeof d.handle === "string" && typeof d.link === "string" && typeof d.x === "number" && typeof d.y === "number") {
-      tagAt(d.handle, d.link, d.x, d.y);
-      return;
+    const m = e.data as FromFrame;
+    switch (m.kind) {
+      case "ethertimes-ready":
+        // A page made again, as when the theme changes, has no caret.
+        mailTyping.left();
+        made++;
+        break;
+      case "ethertimes-typing":
+        tagMenu = null;
+        mailTyping.into(today.readOnly ? "" : m.story, m.words);
+        if (!m.story) letGo();
+        break;
+      case "ethertimes-typed":
+        mailTyping.typed(m.story, m.words);
+        break;
+      case "ethertimes-key":
+        // The words are kept and logged before what the key does.
+        mailTyping.left();
+        letGo();
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, metaKey: true, cancelable: true }));
+        break;
+      case "ethertimes-tag":
+        tagAt(m.handle, m.link, m.x, m.y);
+        break;
+      case "ethertimes-clicked":
+        tagMenu = null;
+        letGo();
+        break;
+      case "ethertimes-pointer":
+        onMail = m.on;
+        break;
+      case "ethertimes-scroll":
+        if (p) preview.place = { brief: p.brief, top: m.top };
+        break;
+      case "ethertimes-open":
+        api.openLink(m.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
     }
-    if (d?.kind === CLICKED) {
-      tagMenu = null;
-      // blur lets go of the frame by the standard. Should an engine keep
-      // the keyboard there all the same, the app's window takes it.
-      if (document.activeElement === frame) frame.blur();
-      if (document.activeElement === frame) window.focus();
-      return;
-    }
-    if (d?.kind === POINTER && typeof d.on === "boolean") {
-      onMail = d.on;
-      return;
-    }
-    if (d?.kind !== OPEN || typeof d.link !== "string") return;
-    api.openLink(d.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
   }
+  // letGo takes the keyboard back from the frame. blur lets go of it by
+  // the standard. Should an engine keep the keyboard there all the same,
+  // the app's window takes it.
+  function letGo() {
+    if (document.activeElement === frame) frame?.blur();
+    if (document.activeElement === frame) window.focus();
+  }
+  // Whether Cmd is held is said to the frame, which hears no key while
+  // the keyboard is the app's.
+  let cmd = false;
+  function held(on: boolean) {
+    if (on === cmd) return;
+    cmd = on;
+    tell({ kind: "ethertimes-cmd", on });
+  }
+  onDestroy(() => mailTyping.left());
   // getRandomValues, not randomUUID, which a page that is not a secure
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
-  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a&&a.dataset.tag){e.preventDefault();parent.postMessage({kind:"${TAG}",handle:a.dataset.tag,link:a.getAttribute("href"),x:e.clientX,y:e.clientY},"*");return}if(a){e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")}var s=getSelection();if(!s||s.isCollapsed)parent.postMessage({kind:"${CLICKED}"},"*")});["mouseenter","mouseleave"].forEach(function(k){document.documentElement.addEventListener(k,function(){parent.postMessage({kind:"${POINTER}",on:k==="mouseenter"},"*")})})<\/script>`;
+  const script = `<script nonce="${nonce}">(${emailFrame})()<\/script>`;
   // The email as a page of the pane, not a box in it, as Tim asked, 12
   // December 2026: no frame round it, the pane's own colour under it, no
   // room of its own round it, and its column the width of the pane, so
@@ -226,8 +271,13 @@
         `@font-face{font-family:Inter;font-weight:100 900;src:url(${inter.default}) format('woff2')}`;
     });
   });
+  // A field typed into lights the line under it as the subject's does,
+  // 2 px of the ink, and nothing round it moves. Its place is said in the
+  // frame's pixels, which the zoom makes 0.8 of the app's. The colours of
+  // a tag lie over its words, see dress in lib/emailframe.ts.
+  const fields = `[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}[data-field]:empty{min-height:1lh}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
   const fit = (paper: string, ink: string, faces: string, edge: string) =>
-    `<style>${faces}html,body{background:${paper}!important;color:${ink}}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
+    `<style>${faces}html,body{background:${paper}!important;color:${ink}}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}${fields}</style>`;
   // The email names no colour of its own, see internal/brief. A brief that
   // went out before 13 December 2026 still has the dark greys it went out
   // with, so in the dark theme its words, too, take the page's colour, as
@@ -238,7 +288,7 @@
   // that does not go out: they are why Publish waits, as Tim asked on 21
   // December 2026. Only the app's frame, the email itself has them blue.
   const over = (most: number, err: string) =>
-    most > 0 ? `<style>body [data-cashtag]${Array.from({ length: most }, (_, i) => `:not([data-cashtag="${i + 1}"])`).join("")}{color:${err}!important}</style>` : "";
+    most > 0 ? `<style>body [data-cashtag]${Array.from({ length: most }, (_, i) => `:not([data-cashtag="${i + 1}"])`).join("")}{color:${err}!important}::highlight(tag-out){color:${err}}</style>` : "";
 
   // A click on a tag in the email opens the menu a tag has in a draft,
   // narrower, by where the click was, as Tim chose on 20 December 2026:
@@ -267,6 +317,7 @@
   async function untagStory(story: string, handle: string) {
     tagMenu = null;
     try {
+      await today.notes;
       const s = await api.story(story);
       const at = live(s.cards, null);
       const c = s.cards.find((c) => c.at === at);
@@ -282,6 +333,12 @@
   // The menu closes on a press anywhere but on it, and on Escape.
   function away(e: PointerEvent) {
     if (tagMenu && !(e.target as Element | null)?.closest?.(".pop")) tagMenu = null;
+    // A press outside the email lets go of the story typed into it, at
+    // once: what the press does then finds its words kept.
+    if (mailTyping.story) {
+      mailTyping.left();
+      letGo();
+    }
   }
   function escape(e: KeyboardEvent) {
     if (tagMenu && e.key === "Escape") {
@@ -290,8 +347,18 @@
       tagMenu = null;
     }
   }
-  const page = (html: string, dark: boolean, paper: string, ink: string, faces: string, edge: string, over: string) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over}</head><body>${html}</body></html>`;
+  // It is made with the email as it is then, so it is never blank, and
+  // again only when what it wears changes: a new email is told to it.
+  // Only what it wears is read here, never the preview, which is another
+  // at every read: a page made again loses the caret and the words typed.
+  const most = $derived(p?.cashtags_a_post ?? 0);
+  const page = $derived.by(() => {
+    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}`;
+    return untrack(() => {
+      const { brief, top } = preview.place;
+      return `<!doctype html><html data-brief="${p?.brief ?? ""}" data-top="${brief === p?.brief ? top : 0}"><head><meta charset="utf-8">${policy}${script}${worn}</head><body>${p?.html ?? ""}</body></html>`;
+    });
+  });
 
   // How far publishing got, and once the brief went out, when, which
   // Publish no longer says on the button, see Publish.svelte.
@@ -379,7 +446,16 @@
   const email = $derived(!p || p.no_email ? "" : p.step === "sent" ? "The email went out to every subscriber." : "The email is on its way to every subscriber.");
 </script>
 
-<svelte:window onmessage={heard} onpointerdowncapture={away} onkeydowncapture={escape} />
+<svelte:window
+  onmessage={heard}
+  onpointerdowncapture={away}
+  onkeydowncapture={(e) => {
+    held(e.metaKey);
+    escape(e);
+  }}
+  onkeyupcapture={(e) => held(e.metaKey)}
+  onblur={() => held(false)}
+/>
 
 <div class="head">
   <!-- Publish first, where the pane's head starts, the only place it is,
@@ -512,7 +588,7 @@
   </div>
   {#if p && faces}
     <div class="mail" bind:this={mail}>
-      <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge, over(p.cashtags_a_post, err))}></iframe>
+      <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page}></iframe>
       {#if tagMenu}
         {@const m = tagMenu}
         <TagPop

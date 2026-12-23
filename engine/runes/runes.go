@@ -11,7 +11,7 @@ import (
 )
 
 // Len counts the characters of s. Go's len() counts bytes, which would
-// treat every umlaut as two characters and move caption breaks.
+// treat every umlaut as two characters.
 func Len(s string) int { return utf8.RuneCountInString(s) }
 
 // Prefix is the first n characters of s.
@@ -33,8 +33,7 @@ func Prefix(s string, n int) string {
 func Fields(s string) []string { return strings.FieldsFunc(s, IsSpace) }
 
 // IsSpace is Unicode's white space and the four separators \x1c to \x1f,
-// which Go's unicode.IsSpace leaves out. Every file written so far was
-// split and trimmed with them.
+// which Go's unicode.IsSpace leaves out.
 func IsSpace(r rune) bool {
 	switch r {
 	case '\x1c', '\x1d', '\x1e', '\x1f':
@@ -83,8 +82,8 @@ func removeControl(s string) string {
 
 // Scrub makes text from the network or the model safe to print and to store.
 //
-// Anything that arrives over the wire ends up in the terminal, in proof.txt
-// and in the log files. Control characters there can repaint the screen or
+// Anything that arrives over the wire can end up in the terminal and in
+// the log files. Control characters there can repaint the screen or
 // make a log read differently from what actually happened.
 func Scrub(text string, limit int) string {
 	cleaned := removeControl(strings.ToValidUTF8(text, "�"))
@@ -104,15 +103,6 @@ func Quote(s string) string {
 		s = strings.ReplaceAll(s, "'", "\\'")
 	}
 	return quote + s + quote
-}
-
-// QuoteList writes items in square brackets, each in single quotes.
-func QuoteList(items []string) string {
-	quoted := make([]string, len(items))
-	for i, item := range items {
-		quoted[i] = "'" + item + "'"
-	}
-	return "[" + strings.Join(quoted, ", ") + "]"
 }
 
 // Format only formats when there are arguments, so a message that happens

@@ -21,9 +21,8 @@
   // child snippets it offers for exactly this. A class handed to a
   // component is a string and not an attribute, so the stylesheet would
   // have had to reach it with :global, and a global name is a name the
-  // whole app has to keep clear: the clip list already has a pick of its
-  // own, and two rules under one name is how the title bar once ended up
-  // wearing the progress track's rounded corners.
+  // whole app has to keep clear: two rules under one name is how the title
+  // bar once ended up wearing the progress track's rounded corners.
   import { Command, Popover, Select } from "bits-ui";
   import Icon from "./Icon.svelte";
   import SearchField from "./SearchField.svelte";
@@ -90,9 +89,9 @@
     // it back: what the trigger says is what the caller says is true, and
     // that is the whole point. A list that shows what was clicked is a
     // list that lies for as long as the answer is no, and it was lying
-    // before this was written: refusing to save a caption face left the
-    // trigger naming a face the engine had never taken, and it would have
-    // gone on naming it until the face really changed.
+    // before this was written: a setting refused left the trigger
+    // naming a value the Go side had never taken, and it would have gone on
+    // naming it until the setting really changed.
     value?: string;
     // A row may say a word beside its name, what it would cost or that it
     // will not run here, and rows may stand in groups under a head, the way
@@ -151,7 +150,7 @@
   const picked = $derived(options.find((o) => o.value === value));
 
   // What the trigger says. A value that is not in the list yet, which is
-  // what the moment between opening an episode and its fonts arriving looks
+  // what the moment between opening a page and its list arriving looks
   // like, still reads as itself rather than as nothing.
   // With nothing picked it says the placeholder, in the colour of a unit,
   // the way an empty field shows its own.
@@ -241,8 +240,8 @@
   // this alone at first: a plain list never takes the keyboard
   // from its trigger, and a list to search gives it back to the trigger
   // as it closes. A trigger left holding it after a pick took the letters
-  // typed next as a pick of its own, so R changed the caption face, and
-  // the space bar opened the list instead of playing. A field
+  // typed next as a pick of its own, so R changed what was picked, and
+  // the space bar opened the list again. A field
   // lets go on Escape the same way, see escapeLetsGo.
   let button = $state<HTMLButtonElement>();
   function letGo() {
@@ -253,8 +252,8 @@
   // A press anywhere else closes the list at once and leaves the keyboard
   // to what was pressed, the way a menu or a popover on the Mac goes when
   // the hand goes elsewhere. The list's own close waits a moment after the
-  // press, and when the press moves the workspace, the transcript button
-  // opening its search for one, the list is laid out anew in that moment
+  // press, and when the press moves the page, a button
+  // opening a search for one, the list is laid out anew in that moment
   // and forgets the press: it stayed open with the keyboard in its field,
   // found by Tim. Nor does the keyboard go back to the trigger after it.
   let pressedAway = false;

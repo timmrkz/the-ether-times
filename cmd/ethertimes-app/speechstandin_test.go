@@ -19,9 +19,6 @@ type speech struct {
 	skip    int
 	gate    chan struct{}
 	samples atomic.Int64
-	// savesEach, set before the model is opened, saves the transcript
-	// after every piece, see savesEach.
-	savesEach atomic.Bool
 }
 
 // breaks makes the speech model fail to load, the way a missing or damaged
@@ -38,19 +35,8 @@ func (s *speech) open(string) (engine.Recognizer, error) {
 	if s.broken != nil {
 		return nil, s.broken
 	}
-	if s.savesEach.Load() {
-		return savesEach{s}, nil
-	}
 	return s, nil
 }
-
-// savesEach is the stand-in speech model saving what it transcribed
-// after every piece, in place of the clock, see engine/audio.go, so a test
-// reads how far a video is transcribed from the disk the moment a piece
-// is transcribed.
-type savesEach struct{ *speech }
-
-func (savesEach) SaveHeard() bool { return true }
 
 func (s *speech) Recognize(samples []float32, rate int) []engine.Token {
 	s.samples.Add(int64(len(samples)))

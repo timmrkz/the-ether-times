@@ -82,12 +82,6 @@ func SafeChildIn(fsys afero.Fs, base, name string) (string, error) {
 	return joined, nil
 }
 
-// Exists says whether there is anything at path in fsys.
-func Exists(fsys afero.Fs, path string) bool {
-	_, err := fsys.Stat(path)
-	return err == nil
-}
-
 // IsFile says whether there is a plain file at path in fsys, not a folder.
 func IsFile(fsys afero.Fs, path string) bool {
 	info, err := fsys.Stat(path)

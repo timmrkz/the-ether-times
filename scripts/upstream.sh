@@ -1,6 +1,6 @@
 #!/bin/sh
 # Says, for each program and library we build from source and ship, and
-# each checker CI fetches by a pin of its own, the version pinned here and
+# osv-scanner, which CI fetches by a pin of its own, the version pinned here and
 # the newest release upstream, and whether we are behind.
 #
 #   scripts/upstream.sh          the whole table
@@ -16,10 +16,11 @@
 # a release a week old, the week Dependabot waits, see
 # .github/dependabot.yml: a release hijacked is usually found and pulled
 # by then. Node is not here: Dependabot moves the CI image's Node, its
-# one pin. golangci-lint, which make lint runs, and osv-scanner, which
-# security.yml runs, are here: Dependabot moves neither. govulncheck is a tool of go.mod and zizmor a package of
-# requirements.txt, which Dependabot moves. The CI image carries
-# golangci-lint and osv-scanner at these versions. rcodesign,
+# one pin. Nor are the other checkers: govulncheck is a tool of go.mod,
+# zizmor a package of requirements.txt and golangci-lint an image the CI
+# image takes it from, which Dependabot moves. osv-scanner is here: its
+# image is on GitHub's registry alone, which does not tell Dependabot when
+# a release came out, so it would be taken the day it is. rcodesign,
 # which signs every published build with the Developer ID, is pinned in
 # cmd/ethertimes-release/rcodesign.go by its SHA-256, which nothing else
 # watches either.
@@ -40,8 +41,6 @@ newest() {
 
 llama=$(pinned LLAMA_VERSION scripts/build-llama.sh)
 sherpa=$(awk '/k2-fsa\/sherpa-onnx-go(\/v[0-9]+)? /{ print $2; exit }' go.mod | sed 's/^v//')
-made() { awk -v k="$1" '$1 == k && $2 == ":=" { print $3; exit }' Makefile; }
-golangci=$(made GOLANGCI_LINT_VERSION)
 osv=$(sed -n 's/.*osv-scanner-\([0-9.]*\)\/osv-scanner$/\1/p' .github/workflows/security.yml | head -1)
 rcodesign=$(sed -n 's/^const rcodesignVersion = "\([0-9.]*\)"$/\1/p' cmd/ethertimes-release/rcodesign.go)
 
@@ -68,7 +67,6 @@ check() {
 }
 
 check sherpa "$sherpa" "$(newest https://github.com/k2-fsa/sherpa-onnx '^v[0-9]+(\.[0-9]+)+$' '^v')"
-check golangci-lint "$golangci" "$(newest https://github.com/golangci/golangci-lint '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check osv-scanner "$osv" "$(newest https://github.com/google/osv-scanner '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check rcodesign "$rcodesign" "$(newest https://github.com/indygreg/apple-platform-rs '^apple-codesign/[0-9]+(\.[0-9]+)+$' '^apple-codesign.')"
 latest=$(newest https://github.com/ggml-org/llama.cpp '^b[0-9]+$' '^b')

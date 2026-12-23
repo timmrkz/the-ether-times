@@ -35,8 +35,8 @@ var errNoParts = errors.New("the build has no parts")
 
 // errPackedIsSmaller is a build whose pieces the app lacks weigh more than
 // the zip packed with zstd, which is downloaded instead and is no failure.
-// An app with few of the files, one made on the Mac or one after ffmpeg's
-// libraries changed, downloads less that way.
+// An app with few of the files, one made on the Mac or one after the
+// speech libraries changed, downloads less that way.
 var errPackedIsSmaller = errors.New("the packed zip is smaller than the pieces")
 
 func (s *Source) tell(p Pieced) {

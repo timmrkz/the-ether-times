@@ -1597,8 +1597,8 @@ func stagedFolder(name string) bool {
 }
 
 // Restart quits into the build that is ready. Never while work runs: the
-// helper that swaps the app waits for this one to end, and a search or a
-// render would be stopped half way. And no work starts once it has found
+// helper that swaps the app waits for this one to end, and a Collect or a
+// research would be stopped half way. And no work starts once it has found
 // none running, so none is stopped by the quit either. The Updates page
 // keeps Relaunch from being pressed while work runs, and this is what
 // holds when it is pressed all the same.

@@ -18,7 +18,7 @@
   // it stood when one comes and goes. See toast.svelte.ts.
   //
   // Its time runs down from the moment it comes, on the rule a removed
-  // clip's runs down in, and as long, the way a toast does everywhere
+  // row's runs down in, and as long, the way a toast does everywhere
   // else. It once had eight seconds of its own, and Tim asked why it was
   // not the ten everything else that runs out has. It stands
   // still while the pointer is on it, so a toast being read is not taken

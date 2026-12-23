@@ -302,6 +302,57 @@ func (ts Tags) Out(text string, keep func(Tag) bool) (string, *Tag) {
 	return b.String(), kept
 }
 
+// Swap is a token of a text, from Start to End in bytes, and the words
+// that stand in its place where the text is shown.
+type Swap struct {
+	Start, End int
+	Words      string
+}
+
+// Shown is every token of text with what it reads in shown, which is
+// text as it stood in a brief: a tag there is its handle or its name,
+// see Out, and a handle just typed is still as it was typed. False when
+// shown is no such reading of text, and then nothing is known of its
+// tokens.
+func (ts Tags) Shown(text, shown string) ([]Swap, bool) {
+	found := tokens(text)
+	out := make([]Swap, len(found))
+	// from reads the tokens from the place i on, with last where the one
+	// before ends in text and at where it ends in shown.
+	var from func(i, last, at int) bool
+	from = func(i, last, at int) bool {
+		if i == len(found) {
+			return shown[at:] == text[last:]
+		}
+		tok := found[i]
+		if !strings.HasPrefix(shown[at:], text[last:tok.Start]) {
+			return false
+		}
+		at += tok.Start - last
+		raw := text[tok.Start:tok.End]
+		reads := []string{raw}
+		if t, ok := ts.tagOf(raw[1:]); ok {
+			reads = append(reads, "@"+t.Handle(), t.Name)
+		} else {
+			reads = append(reads, raw[1:])
+		}
+		for j, words := range reads {
+			if slices.Contains(reads[:j], words) || !strings.HasPrefix(shown[at:], words) {
+				continue
+			}
+			out[i] = Swap{Start: tok.Start, End: tok.End, Words: words}
+			if from(i+1, tok.End, at+len(words)) {
+				return true
+			}
+		}
+		return false
+	}
+	if !from(0, 0, 0) {
+		return nil, false
+	}
+	return out, true
+}
+
 // Free says a tag may be tagged now: Tim keeps it and no brief tagged it
 // in the TagDays before now, by either of its handles, so a tag that
 // gained an X handle since still waits. tagged is when each handle was

@@ -576,9 +576,9 @@ func TestWhatEveryMacIsOffered(t *testing.T) {
 }
 
 // The property the old rule could not see. A model whose layers mostly
-// look back over a short window barely grows with the length of a search.
+// look back over a short window barely grows with the length of an ask.
 // One whose layers all look back over everything grows with every token.
-func TestACacheGrowsWithTheSearchOnlyWhereTheModelLooksBackOverAllOfIt(t *testing.T) {
+func TestACacheGrowsWithTheAskOnlyWhereTheModelLooksBackOverAllOfIt(t *testing.T) {
 	byTitle := map[string]LanguageModel{}
 	for _, m := range LanguageModels() {
 		byTitle[m.Title] = m
@@ -625,7 +625,7 @@ func TestTheCacheIsWorkedOutFromTheShape(t *testing.T) {
 			if got := m.Shape.cacheBytesFor(65536, 1); got != 1280<<20+state {
 				t.Errorf("Qwen3.6 at 64k: %d bytes of cache, want 1280 MiB and %d of state", got, state)
 			}
-			// The state is the same however long the search.
+			// The state is the same however long the ask.
 			if got := m.Shape.cacheBytesFor(0, 1); got != state {
 				t.Errorf("Qwen3.6 with no context: %d bytes, want the state alone, %d", got, state)
 			}
@@ -640,8 +640,8 @@ func TestTheCacheIsWorkedOutFromTheShape(t *testing.T) {
 	}
 }
 
-// What llama-server said it took, on an M2 Max with Gemma 4 26B A4B and a
-// search of the first half hour, at log level 4 in its log. The
+// What llama-server said it took, on an M2 Max with Gemma 4 26B A4B and an
+// ask of 65536 tokens, at log level 4 in its log. The
 // weights are the file, mapped: llama.cpp counts the part of it the
 // processor reads and the part the graphics side reads apart, but they are
 // the same pages of one file. What a model is judged to need has to cover

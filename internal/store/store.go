@@ -13,6 +13,9 @@
 //   - briefs/<id>/points.bin holds what the embedding model said of the
 //     open brief's texts, see points.go. Only internal/stories writes
 //     it, and the next brief takes it over.
+//   - briefs/<id>/index.json holds what the counts read of a brief, see
+//     index.go. Only the store writes it, when a count had to read the
+//     brief whole.
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
 //     ends and removed by Forget with the words of the brief's items.
@@ -279,7 +282,7 @@ type Store struct {
 	now       func() time.Time
 	// briefs keeps one writer at a time on the brief files, see briefs.go,
 	// and guards index, what the counts read of each brief, kept as each
-	// is read or written so a brief is parsed once while the app runs.
+	// is read or written, and in the brief's folder, see indexOf.
 	briefs sync.Mutex
 	index  map[string]*briefIndex
 	// writes counts the writes of each brief while the app runs, see

@@ -313,14 +313,12 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
-	// A polish keeps the blurb it is given but for its end, and says so in
-	// its headline, for the walk to see which card is the polish and what
-	// it changed.
+	// A polish keeps the blurb it is given but for its end, for the walk
+	// to see which card is the polish and what it changed.
 	case strings.Contains(a.Schema, `"blurb"`):
-		headline, _, _ := strings.Cut(strings.TrimPrefix(a.User, "Tim's headline: "), "\n")
 		_, blurb, _ := strings.Cut(a.User, "Tim's blurb:\n")
 		blurb, _, _ = strings.Cut(blurb, "\n")
-		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, "Polished: "+firstWords(headline, 3), blurb+walkPolish), nil
+		return fmt.Sprintf(`{"blurb":%q}`, blurb+walkPolish), nil
 	// Research finds nothing beyond the story's items, and stops.
 	case strings.Contains(a.Schema, `"quote"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil

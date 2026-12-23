@@ -176,8 +176,8 @@ const nodePin = "docker/ci/Dockerfile"
 var nodeLine = regexp.MustCompile(`(?m)^FROM node:(\d+)\.\d+\.\d+-`)
 
 // besideOrPath is a program beside the programs make builds, or on the
-// search path, in the order the programs look, and whose it is: which
-// one made a clip is a thing worth knowing.
+// search path, in the order the programs look, and whose it is, which
+// is a thing worth knowing.
 func besideOrPath(m machine, name string) (path, whose string) {
 	beside := m.env("ETHERTIMES_BIN")
 	if beside == "" {

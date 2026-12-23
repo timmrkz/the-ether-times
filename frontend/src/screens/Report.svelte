@@ -456,8 +456,7 @@
           shows it in Finder and closes this window. It holds what you wrote, the pictures and recordings without what
           else their files hold, like a place or a device, the app's log, which build this is, what Mac it runs on, your settings and every brief, with its
           stories, their items, your notes and every draft. It also holds everything you did on stories, sources, searches and tags, in order,
-          with notes and wordings you have since changed or taken back. Never a video, its
-          words or its captions, and your home folder is written as ~. You can look inside before you send it.
+          with notes and wordings you have since changed or taken back. Your home folder is written as ~. You can look inside before you send it.
         </Info>
       </span>
       <!-- Clear and then Report, the buttons of words on the right as the
@@ -479,7 +478,7 @@
   {#if tiles.length > 0}
     <!-- The pictures attached, in the order they came, each with a bin
          on hover. A removed one keeps its place for a moment, says so and
-         offers itself back, the way a removed clip's row does. -->
+         offers itself back, the way a removed row does. -->
     <div class="shots">
     <ul class="pictures" aria-label="Pictures">
       {#each tiles as t (t.p.id)}
@@ -690,9 +689,8 @@
      list, with no box of its own: on a solid grey square it looked pasted
      on, Tim found, next to how it looks under the hand. A shade falls
      from that corner instead, so it reads on any picture, and the tile's
-     edge lifts the way a row's does. It is the sidebar's bin, 24 px
-     square and 6 px in from the corner, see .tools in App.svelte, and
-     close to the clip list's. A space in, and as tall as a control, it
+     edge lifts the way a row's does. The bin is 24 px
+     square and 6 px in from the corner. A space in, and as tall as a control, it
      stood too far into the picture, Tim found. */
   .tile .bin {
     position: absolute;

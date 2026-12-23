@@ -148,7 +148,7 @@ var linked = map[string][]string{
 }
 
 // asks are the reasons Info.plist may give the person for what the app
-// asks to reach: the four folders a video is opened from, and the
+// asks to reach: the folders reports are put in and read from, and the
 // microphone, for Dictate on Report a Problem. A new one, the camera or
 // the screen, fails.
 var asks = []string{

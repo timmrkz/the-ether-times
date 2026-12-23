@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -950,5 +951,64 @@ func TestTodaySaysWhomEachStoryTags(t *testing.T) {
 	}
 	if td = today(t, r, brief); len(td.Tagging) != 0 {
 		t.Errorf("a brief that went out tags %v", td.Tagging)
+	}
+}
+
+// A story typed into where it stands in the email is typed into its
+// draft: its card holds the words as his own, the tag the email named is
+// a tag there still, and Z takes it back as one act.
+func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
+	t.Parallel()
+	s := drafted("a")
+	s.Drafts[0] = store.Draft{Headline: "One", Blurb: "@dwr ships it. @dwr is glad."}
+	bare := picked("b", "protocol")
+	r, brief := briefOf(t, bare, s)
+	if err := r.Store.Update(func(d *store.Data) error {
+		_, err := d.AddNamedTag("farcaster.xyz/dwr", "Dan Romero", false, r.Store.Now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"b", "a"} {
+		if err := r.TakeIn(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := r.Preview(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A story with no wording yet has no field, and the one that has
+	// says where its headline stands among the email's.
+	if len(p.Fields) != 1 || p.Fields[0].Story != "a" || p.Fields[0].Headline != "One" {
+		t.Fatalf("the fields are %+v", p.Fields)
+	}
+	if h3 := strings.Split(p.HTML, "<h3")[1:]; !strings.Contains(h3[p.Fields[0].At], "One") {
+		t.Errorf("the headline %d of the email is %q", p.Fields[0].At, h3[p.Fields[0].At])
+	}
+
+	shown := thebrief.Words{Headline: "One", Blurb: "@dwr ships it. Dan Romero is glad."}
+	for _, words := range []string{"@dwr sh it. Dan Romero is glad.", "@dwr shows it. Dan Romero is glad."} {
+		typed := thebrief.Words{Headline: "One more", Blurb: words}
+		if err := r.EditEmail(brief, "a", shown, typed); err != nil {
+			t.Fatal(err)
+		}
+		shown = typed
+	}
+	if err := r.EditDone(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	got := stored(t, r, brief, "a")
+	if d, _ := got.Chosen(); d.Headline != "One more" || d.Blurb != "@dwr shows it. @dwr is glad." || !got.Mine {
+		t.Errorf("the draft reads %+v, his own %v", d, got.Mine)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := new(stored(t, r, brief, "a")).Chosen(); d != s.Drafts[0] {
+		t.Errorf("after Z the draft reads %+v", d)
+	}
+	if err := r.EditEmail(brief, "b", thebrief.Words{}, thebrief.Words{Headline: "Typed"}); err == nil {
+		t.Error("a story with no wording was typed into")
 	}
 }

@@ -32,9 +32,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("HOME", home)
 	os.Setenv("USERPROFILE", home)
-	os.Unsetenv("ETHERTIMES_TRAINING")
-	// A test that hangs on the programs it started, the decoder, ffmpeg
-	// or ffprobe, leaves what each of them was doing in the log.
+	// A test that hangs on the programs it started leaves what each of them was doing in the log.
 	flag.Parse()
 	stop := hangdump.BeforeTimeout()
 	code := m.Run()
@@ -65,23 +63,18 @@ func stubbornServer() {
 	_ = http.Serve(listener, nil)
 }
 
-// toolsFromThePath names the ffmpeg, ffprobe and llama-server on the search
+// toolsFromThePath names the llama-server on the search
 // path in the environment, where the programs take a tool from by choice.
 // A program never falls back to the search path by itself, see
 // tool.Finder, and a test binary has nothing beside it. One already
 // named is left as it is.
 func toolsFromThePath() {
-	for env, name := range map[string]string{
-		"ETHERTIMES_FFMPEG":       "ffmpeg",
-		"ETHERTIMES_FFPROBE":      "ffprobe",
-		"ETHERTIMES_LLAMA_SERVER": "llama-server",
-	} {
-		if os.Getenv(env) != "" {
-			continue
-		}
-		if found, err := exec.LookPath(name); err == nil {
-			_ = os.Setenv(env, found)
-		}
+	const env = "ETHERTIMES_LLAMA_SERVER"
+	if os.Getenv(env) != "" {
+		return
+	}
+	if found, err := exec.LookPath("llama-server"); err == nil {
+		_ = os.Setenv(env, found)
 	}
 }
 

@@ -82,12 +82,10 @@ func (p *polisher) ask(ctx context.Context, a Ask) (string, error) {
 	return p.answers[min(len(p.polishes), len(p.answers))-1], nil
 }
 
-func polished(headline, blurb string) string {
-	return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, blurb)
-}
+func polished(blurb string) string { return fmt.Sprintf(`{"blurb":%q}`, blurb) }
 
 // kept keeps every number of mineTaken, in another order.
-var keptAll = polished("Rattle checks 570k signatures", "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
+var keptAll = polished("The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
 
 // Draft on Tim's own wording polishes it, and only it, as he asked on 20
 // December 2026: one ask of his headline and blurb that thinks first,
@@ -120,6 +118,9 @@ func TestDraftPolishesYourOwnWording(t *testing.T) {
 	if got.At != 2 || got.His == nil || *got.His != mineTaken || !strings.HasPrefix(got.Draft.Blurb, "The Ethereum Foundation supports") {
 		t.Errorf("the polish is %+v, want the model's words for his card on the third draft", got)
 	}
+	if strings.Contains(ask.Schema, "headline") || got.Draft.Headline != mineTaken.Headline {
+		t.Errorf("the headline is %q, asked for with %s, want his kept and none asked for", got.Draft.Headline, ask.Schema)
+	}
 	if got.Draft.From != (store.Words{Headline: mineTaken.Headline, Blurb: mineTaken.Blurb}) {
 		t.Errorf("the polish says it is from %+v, want his words before", got.Draft.From)
 	}
@@ -134,24 +135,24 @@ func TestDraftPolishesYourOwnWording(t *testing.T) {
 func TestAPolishThatLosesANumberIsKept(t *testing.T) {
 	t.Parallel()
 	e, _, id, story := polishing(t)
-	lost := polished("Rattle checks signatures", "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified many leanSPHINCS signatures and synced a devnet of 37,045 blocks.")
+	lost := polished("The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet.")
 	p := &polisher{answers: []string{lost, keptAll}}
 	e.Model = p.ask
 	got, took, err := e.Polish(context.Background(), id, story)
 	if err != nil || len(p.polishes) != 1 || took.Thin != 1 {
 		t.Fatalf("err %v, %d polishes asked, %+v, want one, counted thin", err, len(p.polishes), took)
 	}
-	if d := got.Draft; d.Blurb != "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified many leanSPHINCS signatures and synced a devnet of 37,045 blocks." {
+	if d := got.Draft; d.Blurb != "The Ethereum Foundation supports a mainnet release in Q1 2027. Its Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet." {
 		t.Errorf("the polish kept is %q", d.Blurb)
 	}
 }
 
-// A polish with hype his words do not have, or a long headline of its
-// own, is asked again once, without thinking, as every ask again is.
+// A polish with hype his words do not have is asked again once, without
+// thinking, as every ask again is.
 func TestAPolishWithHypeIsAskedAgain(t *testing.T) {
 	t.Parallel()
 	e, _, id, story := polishing(t)
-	hyped := polished("Rattle checks 570k signatures", "In a major step, the Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks, and a mainnet release in Q1 2027 has support.")
+	hyped := polished("In a major step, the Rattle tool has verified 570k leanSPHINCS signatures and synced a devnet of 37,045 blocks, and a mainnet release in Q1 2027 has support.")
 	p := &polisher{answers: []string{hyped, keptAll}}
 	e.Model = p.ask
 	if _, _, err := e.Polish(context.Background(), id, story); err != nil {
@@ -194,8 +195,8 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	made := polished("Rattle checks 570k signatures", "The Rattle tool has verified 570k leanSPHINCS signatures, up from 400k, and synced a devnet of 37,045 blocks. The Ethereum Foundation supports a mainnet release in Q1 2027.")
-	worse := polished("Rattle checks 570k signatures", "In a major step, the Rattle tool has verified 570k signatures, and 37,045 blocks of a devnet led to a release in Q1 2027.")
+	made := polished("The Rattle tool has verified 570k leanSPHINCS signatures, up from 400k, and synced a devnet of 37,045 blocks. The Ethereum Foundation supports a mainnet release in Q1 2027.")
+	worse := polished("In a major step, the Rattle tool has verified 570k signatures, and 37,045 blocks of a devnet led to a release in Q1 2027.")
 	p := &polisher{
 		answers: []string{made, worse},
 		checks:  []string{`{"unbacked":[{"draft":1,"says":["up from 400k"]}]}`, `{"unbacked":[{"draft":1,"says":["the devnet led to a release"]}]}`},
@@ -217,7 +218,7 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.Model = (&polisher{answers: []string{polished("Rattle checks 570k signatures", "Up from 400k, the Rattle tool has verified 570k leanSPHINCS signatures.")}}).ask
+	e.Model = (&polisher{answers: []string{polished("Up from 400k, the Rattle tool has verified 570k leanSPHINCS signatures.")}}).ask
 	if again, _, err := e.Polish(context.Background(), id, story); err != nil || again.Draft.Unstated != "400k\n570k" {
 		t.Errorf("polished again it marks %q, err %v, want 400k and 570k still", again.Draft.Unstated, err)
 	}
@@ -229,7 +230,7 @@ func TestAPolishWrongTwiceKeepsTheBetterOneMarked(t *testing.T) {
 func TestOfTwoAlikeThePolishKeepingHisNumbersWins(t *testing.T) {
 	t.Parallel()
 	e, _, id, story := polishing(t)
-	lost := polished("Rattle checks signatures", "The Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
+	lost := polished("The Rattle tool has verified many leanSPHINCS signatures and synced a devnet. The Ethereum Foundation supports it.")
 	p := &polisher{
 		answers: []string{lost, keptAll},
 		checks:  []string{`{"unbacked":[{"draft":1,"says":["the Foundation supports the tool"]}]}`, `{"unbacked":[{"draft":1,"says":["its tool"]}]}`},
@@ -294,7 +295,7 @@ func TestAPolishThatChangesNothingSaysSo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.Model = (&polisher{answers: []string{polished(mineTaken.Headline, mineTaken.Blurb)}}).ask
+	e.Model = (&polisher{answers: []string{polished(mineTaken.Blurb)}}).ask
 	if _, _, err := e.Polish(context.Background(), id, story); !errors.Is(err, ErrPolishedAlready) {
 		t.Errorf("err %v, want ErrPolishedAlready", err)
 	}
@@ -317,16 +318,31 @@ func TestAStoryWithNoDraftsHasNothingToPolish(t *testing.T) {
 	}
 }
 
-// A headline over the words a draft's may have is asked again only when
-// the polish wrote it: Tim's own headline kept as it is stands.
-func TestYourLongHeadlineKeptIsNoFault(t *testing.T) {
+// Polish leaves the headline alone, as Tim asked on 22 December 2026,
+// when it had changed his and he pasted his own back: his own words stay
+// as he typed them, however long, and so does the headline of a draft of
+// the model's.
+func TestAPolishKeepsTheHeadlineWordForWord(t *testing.T) {
 	t.Parallel()
-	mine := store.Draft{Headline: "Devnet for the next fork live, as its client teams tell it", Blurb: "The devnet runs."}
-	if wrong, n := polishWrong(mine, mine); wrong != "" || n != 0 {
-		t.Errorf("his own headline kept is wrong: %s", wrong)
-	}
-	if wrong, n := polishWrong(mine, store.Draft{Headline: "The devnet for the next fork is live today, client teams say", Blurb: "The devnet runs."}); !strings.Contains(wrong, "Your headline has 12 words") || n != 1 {
-		t.Errorf("a long headline of the polish is not wrong: %q", wrong)
+	const his = "Devnet for the next fork live,  as its client teams tell it, in a major step"
+	for _, mine := range []bool{true, false} {
+		e, st, id, story := polishing(t)
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			s := &b.Stories[0]
+			s.Mine, s.HandEdit.Headline, s.Drafts[2].Headline = mine, his, his
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		p := &polisher{answers: []string{keptAll}}
+		e.Model = p.ask
+		got, _, err := e.Polish(context.Background(), id, story)
+		if err != nil || len(p.polishes) != 1 {
+			t.Fatalf("his own %v: err %v, asked %d times, want once", mine, err, len(p.polishes))
+		}
+		if got.Draft.Headline != his || !strings.HasPrefix(got.Draft.Blurb, "The Ethereum Foundation supports") {
+			t.Errorf("his own %v: the polish is %q over %q, want the headline as it was over the new blurb", mine, got.Draft.Headline, got.Draft.Blurb)
+		}
 	}
 }
 
@@ -350,18 +366,16 @@ func TestLostFigures(t *testing.T) {
 
 func FuzzParsePolish(f *testing.F) {
 	f.Add(keptAll)
-	f.Add(`{"headline":"","blurb":"x"}`)
-	f.Add(`{"headline":"A\nB","blurb":"The blurb,\n on two lines."} more`)
+	f.Add(`{"blurb":" "}`)
+	f.Add(`{"headline":"A headline","blurb":"A blurb."}`)
+	f.Add(`{"blurb":"The blurb,\n on two lines."} more`)
 	f.Fuzz(func(t *testing.T, answer string) {
-		d, err := ParsePolish(answer)
+		blurb, err := ParsePolish(answer)
 		if err != nil {
 			return
 		}
-		if d.Headline == "" || d.Blurb == "" || d.Headline != oneLine(d.Headline) || d.Blurb != oneLine(d.Blurb) {
-			t.Errorf("read %+v", d)
-		}
-		if len([]rune(d.Headline)) > headlineMost || len([]rune(d.Blurb)) > polishMost {
-			t.Errorf("read a headline of %d or a blurb of %d letters", len([]rune(d.Headline)), len([]rune(d.Blurb)))
+		if blurb == "" || blurb != oneLine(blurb) || len([]rune(blurb)) > polishMost {
+			t.Errorf("read %q", blurb)
 		}
 	})
 }

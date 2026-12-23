@@ -154,7 +154,7 @@ class TodayState {
   // stays, as it does in follow.
   private gone(before: Today | null, id: string) {
     const next = before ? after(before, this.now!, id) : id;
-    if (next !== id) this.goTo(next);
+    if (next !== id) this.choose(next);
     else {
       const previewing = this.previewing;
       this.close();
@@ -190,10 +190,18 @@ class TodayState {
       return;
     }
     this.leaving = this.previewing;
-    if (id !== this.open) this.goTo(id);
+    if (id !== this.open) this.choose(id);
   }
 
-  private goTo(id: string) {
+  // stand makes a story the one open while the preview stays, the story
+  // typed into where it stands in the email: its row is the one marked,
+  // and P goes to its page and back.
+  stand(id: string) {
+    this.leaving = false;
+    if (id !== this.open) this.choose(id);
+  }
+
+  private choose(id: string) {
     this.leave();
     // Where the story open stood holds only while it stays open, see
     // stepTo.

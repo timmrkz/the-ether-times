@@ -185,7 +185,7 @@ export interface Standing {
   detail?: string;
 }
 
-// One model that can find clips. A model runs from memory, so what decides
+// One model that can judge and draft. A model runs from memory, so what decides
 // whether a machine can have one is not the download but what it takes to
 // run.
 export interface LanguageModel {
@@ -206,10 +206,10 @@ export interface LanguageModel {
   // Whether this is the one to offer this machine, which is the largest it
   // can hold. It belongs to the machine and not to the model.
   recommended: boolean;
-  // Whether clips are found with it: the file named in the settings, or
+  // Whether stories are judged and drafted with it: the file named in the settings, or
   // with none named the only one there is.
   inUse: boolean;
-  // How it stands as the one clips are found with.
+  // How it stands as the one in use.
   standing: Standing;
 }
 
@@ -455,6 +455,9 @@ export const api = {
   nextDraft: (id: string) => call<Today>("NextDraft", id),
   editDraft: (id: string, headline: string, blurb: string) =>
     call<void>("EditDraft", id, headline, blurb),
+  // What the email reads where a story was typed into in Preview, and
+  // what it read there when that was last kept, or gone into.
+  editEmail: (id: string, before: EmailWords, now: EmailWords) => call<void>("EditEmail", id, before, now),
   // Logs what was typed into a story, or into the brief's subject for "",
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
@@ -540,7 +543,7 @@ export function onChrome(window: ChromeWindow, fn: (c: Chrome) => void): () => v
 // Undo and Redo in the Edit menu. The menu has the keys, so this is how
 // they reach the app. The event goes to every window, and only the one
 // the person is in takes it: Cmd+Z typing in the report window must not
-// take back an edit of a clip in the app's window behind it.
+// take back an act on a story in the app's window behind it.
 export function onUndo(fn: (what: "undo" | "redo") => void): () => void {
   return Events.On("undo", (ev) => {
     if (document.hasFocus()) fn(ev.data as "undo" | "redo");
@@ -957,6 +960,20 @@ export interface PreviewTag {
   handle: string;
 }
 
+// A story of the email whose words may be typed into where they stand:
+// its place among the email's stories, from 0, and its headline there.
+// What a story reads in the email.
+export interface EmailWords {
+  headline: string;
+  blurb: string;
+}
+
+export interface PreviewField {
+  story: string;
+  at: number;
+  headline: string;
+}
+
 // One tag as its row shows it. id is 0 for a suggestion, handle what
 // its token in a draft carries, link its profile, tagged when a brief
 // last tagged it, null before, free whether a draft may tag it now, and
@@ -1289,6 +1306,9 @@ export interface Preview {
   // Whom the email tags, each with the story whose blurb tags them,
   // empty once the brief went out, see review.PreviewTag.
   tags: PreviewTag[] | null;
+  // The stories that may be typed into in the email, see
+  // review.PreviewField.
+  fields: PreviewField[] | null;
   // made counts the previews the Go side made for Preview to read or be
   // told, so the newest is kept, 0 for one another act answered with.
   made: number;

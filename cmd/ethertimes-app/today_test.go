@@ -776,14 +776,17 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"PickDraft": func() error { _, err := s.PickDraft(story, 0, 0); return err },
 		"NextDraft": func() error { _, err := s.NextDraft(story); return err },
 		"EditDraft": func() error { return s.EditDraft(story, "A headline", "A blurb") },
-		"EditDone":  func() error { return s.EditDone(story) },
-		"Retitle":   func() error { return s.Retitle("A title") },
-		"UndoAct":   func() error { _, err := s.UndoAct(); return err },
-		"RedoAct":   func() error { _, err := s.RedoAct(); return err },
-		"Redraft":   func() error { _, err := s.Redraft(story, ""); return err },
-		"Polish":    func() error { _, err := s.Polish(story); return err },
-		"Research":  func() error { _, err := s.Research(story); return err },
-		"Publish":   func() error { _, err := s.Publish("", "v"); return err },
+		"EditEmail": func() error {
+			return s.EditEmail(other, brief.Words{}, brief.Words{Headline: "A headline", Blurb: "A blurb"})
+		},
+		"EditDone": func() error { return s.EditDone(story) },
+		"Retitle":  func() error { return s.Retitle("A title") },
+		"UndoAct":  func() error { _, err := s.UndoAct(); return err },
+		"RedoAct":  func() error { _, err := s.RedoAct(); return err },
+		"Redraft":  func() error { _, err := s.Redraft(story, ""); return err },
+		"Polish":   func() error { _, err := s.Polish(story); return err },
+		"Research": func() error { _, err := s.Research(story); return err },
+		"Publish":  func() error { _, err := s.Publish("", "v"); return err },
 	} {
 		if err := act(); !errors.Is(err, istore.ErrEarlier) {
 			t.Errorf("%s on an earlier brief answered %v", name, err)
