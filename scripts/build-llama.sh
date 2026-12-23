@@ -3,6 +3,13 @@
 # runs on.
 #
 #   scripts/build-llama.sh [OUTDIR]
+#   scripts/build-llama.sh --recipe
+#
+# --recipe prints a checksum of what this script does, its lines without
+# the comments and the empty ones, and builds nothing. CI's cache is keyed
+# on it, and make builds again when it changes. Both took the whole file
+# before, and a comment changed on 23 December 2026 had every build of the
+# app compile llama.cpp anew.
 #
 # Why we ship one at all. A local model is half of the local way: the .gguf
 # is what answers and llama.cpp's server is what runs it. A customer has no
@@ -19,6 +26,12 @@
 # is no binary, and the workflow that makes a release takes the archive it
 # leaves behind.
 set -e
+
+recipe() { grep -vE '^[[:space:]]*(#|$)' "$0" | cksum | cut -d' ' -f1; }
+if [ "${1:-}" = --recipe ]; then
+	recipe
+	exit 0
+fi
 
 # Absolute once, here. Everything below runs from a folder it cd'd into,
 # and a relative path would point somewhere different in each. This is the
@@ -278,7 +291,7 @@ INFO="$OUT/bin/BUILD-llama.txt"
 	echo "llama-server, built for ethertimes"
 	echo
 	echo "built    $(date -u '+%Y-%m-%d %H:%M UTC') on $SYSTEM $HOST${CROSS:+, for $CROSS}"
-	echo "recipe   scripts/build-llama.sh, cksum $(cksum <"$0" | cut -d' ' -f1)"
+	echo "recipe   scripts/build-llama.sh, --recipe $(recipe)"
 	echo "source   $LLAMA_REPO at $LLAMA_VERSION"
 	echo "licence  MIT, the notice is in LICENSE-llama.cpp beside this file"
 	echo

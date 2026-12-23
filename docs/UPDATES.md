@@ -537,11 +537,24 @@ Apple silicon, is what starts one in CI. It says in `--version` that it
 was built for Darwin x86_64, since cmake names the Mac it runs on, while
 its code is for Apple silicon. With no cache, llama.cpp takes about
 505 s to build on the Intel Mac, against about 212 s on Apple silicon,
-which happens again whenever `scripts/build-llama.sh` or the cmake pins
-change. CI's Mac tests and the nightly `app` of
+which happens again whenever what `scripts/build-llama.sh` does or the
+cmake pins change, and never for a changed comment. CI's Mac tests and the nightly `app` of
 `mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.
+
+Until then it stays where it is: from 15 to 23 December 2026 GitHub had
+no Mac at all for 30 of 80 jobs on `macos-latest`, and more Macs were
+planned for January. It moves once, when the jobs there get their Mac at
+once again, and not to another Intel image on the way.
+
+An Intel Mac goes silent now and then: 6 of 619 builds from 18 to 23
+December 2026 stood still while they were set up, until GitHub ended them
+after 25 minutes with no log. GitHub's record of such a job shows it: the
+job has ended and a step of it is still in progress. When that is all
+that went wrong and the commit is still the newest of main or of an open
+pull request, `again.yml` runs the build once more. A second silent Mac
+leaves the build red.
 
 The signer puts Apple's time stamp into every signature, so a library
 signed again is a new file even when its code did not change, and an
@@ -1035,7 +1048,8 @@ channel's newest commit by itself, holds it ready and offers
   builds only what changed. make fetches the packages of the commit,
   npm's for the interface and pip's for cmake, which the user chose on 17
   December 2026. The first build also builds llama-server in the copy,
-  through make's own install step. That step starts Homebrew only for
+  through make's own install step, and tries again at the next build when
+  that failed. That step starts Homebrew only for
   Go, Node or Python missing, and the pick is offered only where they
   are there, so it never does.
 - **A build that is stopped stops whole.** Picking another channel or
@@ -1050,9 +1064,14 @@ channel's newest commit by itself, holds it ready and offers
   on any it finds. So each build clears the locks in the copy's `.git`
   before it fetches. When git still fails in the copy, and the build
   was not called off, the copy's `.git` is made again and the commit
-  fetched once more, while what was checked out and built stays. So
-  nothing a git left there, after a stop, a crash or a power cut, stops
-  every build after it.
+  fetched once more, while what make built stays. After every checkout
+  `git clean` removes each file that is neither the commit's nor named
+  in `.gitignore`, since a `.git` made again knows nothing of the files
+  an earlier commit left, and Go would compile them. Git works in the
+  copy alone, `GIT_CEILING_DIRECTORIES`, never in a repository the home
+  folder is kept in. So nothing left
+  there, after a stop, a crash, a lost connection or a power cut, stops
+  every build after it or gets into one.
 - **It goes in the way a download does.** The bundle is staged beside the
   app in a folder `ethertimes-build-*`, which the step that puts a build
   in place takes as it takes Wails' `wails-update-*`, with the same trial.

@@ -58,9 +58,10 @@
 //	ethertimes-release failed -workflow W -run URL -commit X -attempt N -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
-//	ethertimes-release again -workflow W -run URL -commit X -attempt N
+//	ethertimes-release again -workflow W -run URL -commit X -attempt N [-build-of B]
 //	    for again.yml: run once more the jobs of a scheduled run on main
-//	    that no runner took, after its first try, see failed.go
+//	    that no runner took, or a build of branch B whose machine went
+//	    silent, after its first try, see failed.go
 //	ethertimes-release walks
 //	    for ci.yml: whether a pull request's merge commit changes what
 //	    the walks build, the app's programs and the app's own tests, see

@@ -16,8 +16,9 @@
 # them itself.
 #
 # The llama-server we ship is built once by the script a release uses and
-# kept until that script changes. On a Mac its cache is keyed on the pins
-# of the tools that build it too, see scripts/build-tools.sh.
+# kept until what that script does changes, a comment aside, see --recipe
+# in scripts/build-llama.sh. On a Mac its cache is keyed on the pins of the
+# tools that build it too, see scripts/build-tools.sh.
 name: Prepare
 description: Go, Node, the build cache and the llama-server we ship, for one CI job
 
@@ -123,6 +124,10 @@ runs:
         find "$cache" -mindepth 2 -maxdepth 2 ! -path "$cache/fuzz/*" -exec touch -t 200001010000 {} +
         date +%s > "$cache/trim.txt"
 
+    - id: recipe
+      if: inputs.llama == 'true'
+      shell: bash
+      run: echo "llama=$(sh scripts/build-llama.sh --recipe)" >> "$GITHUB_OUTPUT"
     - id: tools
       if: inputs.llama == 'true' && runner.os == 'macOS'
       shell: bash
@@ -132,7 +137,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .build/llama
-        key: llama-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ hashFiles('scripts/build-llama.sh') }}${{ steps.tools.outputs.recipe }}
+        key: llama-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ steps.recipe.outputs.llama }}${{ steps.tools.outputs.recipe }}
     # The archive of the speech library a build carries beside the
     # programs, see carry.go in internal/appbuild. The CI image keeps it on
     # Linux. A Mac has no image, and .build/ starts empty on every run, so

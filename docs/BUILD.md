@@ -18,8 +18,11 @@ beside it. That works on a fresh copy of the repository, too.
    `requirements.txt` pins as each build starts. Elsewhere it says what
    to install, because those need administrator rights.
 2. Builds llama-server, the one program the app ships beside itself, if
-   it is not there yet or its build script has changed since, which is
-   what raising a pin is. Several minutes, once for each version. Every
+   it is not there yet or what its build script does has changed since,
+   which is what raising a pin is. A changed comment is no change, see
+   `--recipe` in `scripts/build-llama.sh`. Several minutes, once for each
+   version. One that did not build stops make, and the next make tries it
+   again. Every
    build after this one copies it beside the app, so the app runs a local
    model through the exact llama-server a customer gets. It is the only
    one the app runs: nothing comes from the search path. Every source it
@@ -72,7 +75,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make update-key` | makes the key the builds to update to are signed with, once, on the user's Mac: the public half into `cmd/ethertimes-app/update-key.txt`, the private half to the clipboard. See [UPDATES.md](UPDATES.md#the-keys) |
 | `make motion` | opens every way the app shows work in hand on one page in the browser. Preview material, never in the app |
 | `make icon` | builds the `.icns` from `build/icon.png`. `make app` does it for you |
-| `make llama` | builds the llama-server the app ships again, from scratch. `make` builds it by itself when it is missing or `scripts/build-llama.sh` changed, so this is for when the last one went wrong |
+| `make llama` | builds the llama-server the app ships again, from scratch. `make` builds it by itself when it is missing or `scripts/build-llama.sh` builds something else, so this is for when the one there is wrong |
 | `make notices` | writes the licence notices in `notices/` again, for what is pinned by hand: Go, the source tree llama-server is built from, the speech runtime and the models. The Go modules and the interface's packages need nothing: every build writes theirs. See [THIRD_PARTY.md](THIRD_PARTY.md) |
 | `make test` | everything below: `lint`, `interface`, `unit`, `fuzz` and `walks`, which is what CI runs, see [One way to test](#one-way-to-test) |
 | `make lint` | everything that reads the code without running it: `gofmt`, `go vet`, golangci-lint, see [No test waits on the clock](#no-test-waits-on-the-clock) and [No code nothing calls](#no-code-nothing-calls), every script read by its shell, zizmor, see [Keeping up](#keeping-up), and the tests of the repository's own rules, `internal/workflows` and `internal/naming`. The comment over `lint` in the Makefile says the rest |

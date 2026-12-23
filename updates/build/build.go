@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -192,8 +193,8 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 // called off, the copy's .git is made again and the commit fetched once
 // more. Whatever git left there that stops it, a lock clearLocks did not
 // know of or a file a power cut cut short, then never stops every build
-// after, as a lock did on Tim's Mac on 19 December 2026. What was checked
-// out and what make built from it stay, so it costs one shallow fetch.
+// after, as a lock did on Tim's Mac on 19 December 2026. What make built
+// stays, so it costs one shallow fetch.
 func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 	gitDir := filepath.Join(b.Dir, ".git")
 	made, _ := afero.DirExists(b.Fs, gitDir)
@@ -210,8 +211,12 @@ func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 // fetchInto is one try of fetch, in the copy made before when made says
 // so, or in one it makes.
 func (b *Builder) fetchInto(ctx context.Context, ref string, made bool) (string, error) {
+	// Git works in the copy's own .git and nowhere else. When that one is
+	// broken, git looks for one in the folders above, and a home folder
+	// kept in git would be checked out over and cleaned in its place.
+	env := append(slices.Clone(b.Env), "GIT_CEILING_DIRECTORIES="+filepath.Dir(b.Dir))
 	git := func(args ...string) ([]byte, error) {
-		return b.Run.Run(ctx, b.Dir, b.Env, b.program("git"), args...)
+		return b.Run.Run(ctx, b.Dir, env, b.program("git"), args...)
 	}
 	if made {
 		if err := b.clearLocks(); err != nil {
@@ -235,6 +240,17 @@ func (b *Builder) fetchInto(ctx context.Context, ref string, made bool) (string,
 	}
 	if out, err := git("checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"); err != nil {
 		return "", fmt.Errorf("git could not check out the commit: %w: %s", err, Last(out))
+	}
+	// Checking out removes only files git knows of, and a .git made again
+	// knows of none. A file of an earlier commit that this one does not
+	// have then stayed for good, and Go compiled it: after one lost
+	// connection every build stopped, or was not of the commit it said.
+	// So every file that is not the commit's goes, on every build, which
+	// mends a copy that holds such files already too. What make built
+	// stays, since .gitignore names it: -x is what would take it, and the
+	// second f is for a folder with a .git of its own.
+	if out, err := git("clean", "-ffd", "--quiet"); err != nil {
+		return "", fmt.Errorf("git could not clear the files of an earlier commit: %w: %s", err, Last(out))
 	}
 	out, err := git("rev-parse", "HEAD")
 	got := string(bytes.TrimSpace(out))
