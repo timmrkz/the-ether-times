@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ethertimes/engine/num"
@@ -207,12 +208,12 @@ func (m *Machine) authorize(request *http.Request, url string) {
 const stopGrace = 500 * time.Millisecond
 
 // startServer runs llama-server and waits until the model is loaded.
-func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int) (string, func(), error) {
+func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int) (llamaServer, error) {
 	if _, err := os.Stat(m.Model); err != nil {
-		return "", nil, renderErr("the language model %s cannot be read: %s", m.Model, err)
+		return llamaServer{}, renderErr("the language model %s cannot be read: %s", m.Model, err)
 	}
 	if err := e.CheckModelFile(m.Model, ""); err != nil {
-		return "", nil, err
+		return llamaServer{}, err
 	}
 	// A model that does not fit in the memory free now is not started:
 	// macOS would kill it while it loads, see freemem.go. One that fits
@@ -225,7 +226,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		}
 	}
 	if err := e.roomWith(m.Model, contextSize, slots); err != nil {
-		return "", nil, err
+		return llamaServer{}, err
 	}
 	if !m.Embeddings {
 		e.slotsOf.Store(m.Model, slots)
@@ -233,11 +234,11 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	keep := e.promptCacheWith(m.Model, contextSize, slots)
 	server, err := e.serverToRun(m.Server)
 	if err != nil {
-		return "", nil, err
+		return llamaServer{}, err
 	}
 	port, err := freePort()
 	if err != nil {
-		return "", nil, err
+		return llamaServer{}, err
 	}
 	args := []string{"-m", m.Model, "--host", "127.0.0.1", "--port", itoa(port),
 		// A context of contextSize for each slot, in one cache they
@@ -302,7 +303,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	e.Log.Detail("%s %s", server, strings.Join(args, " "))
 	key, err := newServerKey()
 	if err != nil {
-		return "", nil, renderErr("no key could be made for %s: %s", server, err)
+		return llamaServer{}, renderErr("no key could be made for %s: %s", server, err)
 	}
 	url := fmt.Sprintf("http://127.0.0.1:%d", port)
 	cmd := exec.Command(server, args...)
@@ -321,7 +322,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
-		return "", nil, renderErr("cannot start %s: %s", server, err)
+		return llamaServer{}, renderErr("cannot start %s: %s", server, err)
 	}
 	out.begin(cmd.Process.Pid)
 	// Written down while it runs, so a server an app that crashed left
@@ -333,12 +334,19 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	// reads the process's state while that goroutine writes it.
 	exited := make(chan struct{})
 	var exitErr error
+	// A server that ends once it is up, though nobody stopped it, says so
+	// in the log: the ask it failed says only that it did not answer.
+	var up, stopping atomic.Bool
 	go func() {
 		exitErr = cmd.Wait()
+		if up.Load() && !stopping.Load() {
+			e.Said.say("llama-server", cmd.Process.Pid, slog.LevelWarn, fmt.Sprintf("ended by itself, %v, so the next ask starts it again", cmd.ProcessState))
+		}
 		close(exited)
 	}()
 	var forget sync.Once
 	stop := func() {
+		stopping.Store(true)
 		select {
 		case <-exited:
 		default:
@@ -381,13 +389,13 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		select {
 		case <-ctx.Done():
 			stop()
-			return "", nil, ctx.Err()
+			return llamaServer{}, ctx.Err()
 		case <-exited:
 			stop()
 			// What it said before it stopped is all said by now: the wait
 			// for it ends after its output is read.
 			out.settle(true)
-			return "", nil, stoppedLoading(server, exitErr, out.lastLines())
+			return llamaServer{}, stoppedLoading(server, exitErr, out.lastLines())
 		case <-ready:
 		case <-e.lookAgain(500 * time.Millisecond):
 		}
@@ -405,12 +413,13 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 			} else {
 				e.Log.Info("model loaded in %ss", num.Fixed(took, 1))
 			}
-			return url, stop, nil
+			up.Store(true)
+			return llamaServer{url: url, stop: stop, gone: exited}, nil
 		}
 		if time.Since(started) > 10*time.Minute {
 			stop()
 			out.settle(true)
-			return "", nil, renderErr("%s", runes.Format("the language model did not finish loading within 10 minutes.%s",
+			return llamaServer{}, renderErr("%s", runes.Format("the language model did not finish loading within 10 minutes.%s",
 				saidLast(out.lastLines())))
 		}
 	}

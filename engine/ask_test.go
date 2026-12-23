@@ -120,6 +120,8 @@ func (c *heldClock) last() func() {
 	return c.waits[len(c.waits)-1]
 }
 
+// An ask gives up on a server that says nothing, and the server goes,
+// though the app keeps its model, so the next ask gets one that answers.
 func TestAskGivesUpOnAServerThatSaysNothing(t *testing.T) {
 	t.Parallel()
 	arrived := make(chan struct{})
@@ -131,18 +133,29 @@ func TestAskGivesUpOnAServerThatSaysNothing(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer server.Close()
-	e := askEngine()
+	s := useStandIn(t)
+	launch := s.machine.host.launch
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
+		up, err := launch(e, ctx, m, size)
+		up.url = server.URL
+		return up, err
+	}
+	s.machine.host.keepOnly(gemma.Model)
+	e := s.engine()
 	clock := &heldClock{armed: make(chan struct{}, 1)}
 	e.Clock = clock
 	done := make(chan error, 1)
 	go func() {
-		_, err := e.Ask(context.Background(), Options{LLMURL: server.URL}, Question{MaxTokens: 10})
+		_, err := e.askLocal(context.Background(), gemma, Question{MaxTokens: 10})
 		done <- err
 	}()
 	<-arrived
 	clock.last()()
 	if err := <-done; !errors.Is(err, ErrStalled) {
 		t.Errorf("err %v, want a stalled server", err)
+	}
+	if s.started.Load() != 1 || s.running.Load() != 0 {
+		t.Errorf("%d started, %d running: want the one that says nothing stopped", s.started.Load(), s.running.Load())
 	}
 }
 
@@ -215,9 +228,10 @@ func TestAModelAskedStaysForTheNextQuestion(t *testing.T) {
 	defer srv.Close()
 	s := useStandIn(t)
 	launch := s.machine.host.launch
-	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error) {
-		_, stop, err := launch(e, ctx, m, size)
-		return srv.URL, stop, err
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
+		up, err := launch(e, ctx, m, size)
+		up.url = srv.URL
+		return up, err
 	}
 	idle := idleInHand(s.machine)
 	q := Question{Messages: []Message{{Role: "user", Content: "Same news?"}}, MaxTokens: 20}

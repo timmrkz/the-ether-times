@@ -90,7 +90,7 @@ func TestWhatTheServerSaysIsInTheLog(t *testing.T) {
 	}
 	m, said := heardSaying()
 	e := NewEngine(runlog.New(io.Discard, false, false), m)
-	_, _, err := e.startServer(context.Background(), LocalModel{Server: server, Model: model}, 16384)
+	_, err := e.startServer(context.Background(), LocalModel{Server: server, Model: model}, 16384)
 	if err == nil {
 		t.Fatal("a server that ended while it loaded was taken for loaded")
 	}
@@ -190,14 +190,71 @@ func TestAServerThatWillNotStopIsKilledAtOnce(t *testing.T) {
 	}
 	e := NewEngine(runlog.New(io.Discard, false, false), machine)
 	e.Runner.Leave = func(time.Duration) <-chan time.Time { return up }
-	_, stop, err := e.startServer(context.Background(), LocalModel{Server: os.Args[0], Model: model}, 4096)
+	server, err := e.startServer(context.Background(), LocalModel{Server: os.Args[0], Model: model}, 4096)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A server that is never killed hangs here until go test's -timeout.
 	// It is killed once stopGrace is up, at once here, rather than after
 	// half a second of the clock.
-	stop()
+	server.stop()
+}
+
+// A server that ends once it is up, though nobody stopped it, says so in
+// the log and to the model host, which starts another, see buryLocked.
+// One the app stops does not.
+//
+// On the real disk: the stand-in llama-server is a program that is run, with its model as a file.
+func TestAServerThatEndsByItselfIsHeard(t *testing.T) {
+	// Not parallel: t.Setenv rules it out.
+	t.Setenv("ETHERTIMES_STUBBORN_SERVER", "1")
+	model := filepath.Join(t.TempDir(), "model.gguf")
+	if err := os.WriteFile(model, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, killed := range []bool{true, false} {
+		machine, _ := noteIn(t)
+		machine.llama.lookAgain = func(time.Duration) <-chan time.Time { return nil }
+		var mu sync.Mutex
+		var pid int
+		said := ""
+		machine.Said = func(_ string, from int, level slog.Level, line string) {
+			mu.Lock()
+			defer mu.Unlock()
+			pid = from
+			if level == slog.LevelWarn {
+				said += line
+			}
+		}
+		e := NewEngine(runlog.New(io.Discard, false, false), machine)
+		up := make(chan time.Time)
+		close(up)
+		e.Runner.Leave = func(time.Duration) <-chan time.Time { return up }
+		server, err := e.startServer(context.Background(), LocalModel{Server: os.Args[0], Model: model}, 4096)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if killed {
+			mu.Lock()
+			process, err := os.FindProcess(pid)
+			mu.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := process.Kill(); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			server.stop()
+		}
+		<-server.gone
+		mu.Lock()
+		if strings.Contains(said, "ended by itself, signal: killed") != killed {
+			t.Errorf("killed from outside %v: the log says %q", killed, said)
+		}
+		mu.Unlock()
+		server.stop()
+	}
 }
 
 // A load that fails quotes what the server said last that says why: its
@@ -366,7 +423,7 @@ func launchStandInWith(t *testing.T, dir, name string, embeddings bool, set func
 		set(m)
 	}
 	e := NewEngine(runlog.New(io.Discard, false, false), m)
-	_, _, _ = e.startServer(context.Background(), LocalModel{Server: server, Model: model, Embeddings: embeddings}, 16384)
+	_, _ = e.startServer(context.Background(), LocalModel{Server: server, Model: model, Embeddings: embeddings}, 16384)
 	return strings.Join(said(), "\n")
 }
 
