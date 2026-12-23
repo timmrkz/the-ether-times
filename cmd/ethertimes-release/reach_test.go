@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"maps"
 	"os/exec"
 	"path"
@@ -49,60 +48,53 @@ var shaped = goSource(map[string]string{
 // A change reaches the app by what the app's programs import, the way Go
 // itself builds them, whatever the folders are called. Only Go is judged:
 // every other file reaches the app, since what reads it cannot be known.
-// The walks run the app's own tests too, and the build never ships a test.
+// The build never ships a test.
 func TestAChangeReachesTheAppByWhatItsProgramsImport(t *testing.T) {
 	t.Parallel()
-	build, err := appFrom(shaped, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	walks, err := appFrom(shaped, true)
+	build, err := appFrom(shaped)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {
-		file         string
-		build, walks bool
+		file  string
+		build bool
 	}{
-		{"cmd/ethertimes-app/main.go", true, true},
-		{"cmd/ethertimes-app/mac_darwin.go", true, true},
-		{"asr/asr.go", true, true},
-		{"engine/run.go", true, true},
-		{"engine/num/num.go", true, true},
-		{"updates/updates.go", true, true},
-		{"internal/appbuild/bundle.go", true, true},
-		{"engine/fileio/unpack.go", true, true},
-		{"internal/appbuild/bundle_test.go", false, false},
-		{"internal/machotest/machotest.go", false, false},
-		{"cmd/ethertimes-app/main_test.go", false, true},
-		{"internal/standin/standin.go", false, true},
-		{"engine/run_test.go", false, false},
-		{"internal/fixtures/fixtures.go", false, false},
-		{"cmd/ethertimes-release/main.go", false, false},
-		{"cmd/ethertimes-release/main_test.go", false, false},
-		{"cmd/ethertimes-dispenser/main.go", false, false},
-		{"licence/dispenser/dispenser.go", false, false},
-		{"scripts/models/main.go", false, false},
-		{"a/package/that/is/gone.go", false, false},
-		{"engine/testdata/stub.go", true, true},
-		{"cmd/ethertimes-release/testdata/answer.json", true, true},
-		{"engine/ink.c", true, true},
-		{"scripts/build-ffmpeg.sh", true, true},
-		{"Makefile", true, true},
-		{"go.mod", true, true},
-		{path.Join("frontend", "src", "App.svelte"), true, true},
-		{".github/workflows/ci.yml", true, true},
-		{path.Join("docs", "BUILD.md"), false, false},
-		{"cmd/ethertimes-app/README.md", false, false},
-		{".claude/skills/testing/SKILL.md", false, false},
-		{".claude/settings.json", false, false},
+		{"cmd/ethertimes-app/main.go", true},
+		{"cmd/ethertimes-app/mac_darwin.go", true},
+		{"asr/asr.go", true},
+		{"engine/run.go", true},
+		{"engine/num/num.go", true},
+		{"updates/updates.go", true},
+		{"internal/appbuild/bundle.go", true},
+		{"engine/fileio/unpack.go", true},
+		{"internal/appbuild/bundle_test.go", false},
+		{"internal/machotest/machotest.go", false},
+		{"cmd/ethertimes-app/main_test.go", false},
+		{"internal/standin/standin.go", false},
+		{"engine/run_test.go", false},
+		{"internal/fixtures/fixtures.go", false},
+		{"cmd/ethertimes-release/main.go", false},
+		{"cmd/ethertimes-release/main_test.go", false},
+		{"cmd/ethertimes-dispenser/main.go", false},
+		{"licence/dispenser/dispenser.go", false},
+		{"scripts/models/main.go", false},
+		{"a/package/that/is/gone.go", false},
+		{"engine/testdata/stub.go", true},
+		{"cmd/ethertimes-release/testdata/answer.json", true},
+		{"engine/ink.c", true},
+		{"scripts/build-ffmpeg.sh", true},
+		{"Makefile", true},
+		{"go.mod", true},
+		{path.Join("frontend", "src", "App.svelte"), true},
+		{".github/workflows/ci.yml", true},
+		{path.Join("docs", "BUILD.md"), false},
+		{"cmd/ethertimes-app/README.md", false},
+		{".claude/skills/testing/SKILL.md", false},
+		{".claude/settings.json", false},
 	}
 	for _, c := range cases {
 		if got := build.reaches(c.file); got != c.build {
 			t.Errorf("a change to %s reaches the build: %v, want %v", c.file, got, c.build)
-		}
-		if got := walks.reaches(c.file); got != c.walks {
-			t.Errorf("a change to %s reaches the walks: %v, want %v", c.file, got, c.walks)
 		}
 	}
 }
@@ -117,7 +109,7 @@ func TestTheAppsProgramsAreFoundByTheirNames(t *testing.T) {
 		"core/core.go":                        "package core\n",
 		"cmd/ethertimes-release/main.go":      "package main\n",
 	})
-	app, err := appFrom(moved, false)
+	app, err := appFrom(moved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,12 +122,12 @@ func TestTheAppsProgramsAreFoundByTheirNames(t *testing.T) {
 		"a library named like one": goSource(map[string]string{"ethertimes-app/app.go": "package app\n"}),
 		"one Go never builds":      goSource(map[string]string{"testdata/ethertimes-app/main.go": "package main\n"}),
 	} {
-		if _, err := appFrom(s, false); err == nil {
+		if _, err := appFrom(s); err == nil {
 			t.Errorf("%s: the app was found", name)
 		}
 	}
 	broken := goSource(map[string]string{"cmd/ethertimes-app/main.go": "package main\nimport (\n"})
-	if _, err := appFrom(broken, false); err == nil {
+	if _, err := appFrom(broken); err == nil {
 		t.Error("a program whose imports cannot be read was taken as built from nothing")
 	}
 }
@@ -155,19 +147,17 @@ func TestWhatTheAppsBuildRunsIsTheApp(t *testing.T) {
 		"tools/table/main.go":            "package main\n",
 		"cmd/ethertimes-release/main.go": "package main\n",
 	})
-	for _, tests := range []bool{false, true} {
-		b, err := appFrom(s, tests)
-		if err != nil {
-			t.Fatal(err)
+	b, err := appFrom(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"notices/gen/main.go", "notices/licence/licence.go", "tools/table/main.go"} {
+		if !b.reaches(f) {
+			t.Errorf("the app's build runs what %s is part of, and a change to it would not reach the app", f)
 		}
-		for _, f := range []string{"notices/gen/main.go", "notices/licence/licence.go", "tools/table/main.go"} {
-			if !b.reaches(f) {
-				t.Errorf("tests %v: the app's build runs what %s is part of, and a change to it would not reach the app", tests, f)
-			}
-		}
-		if b.reaches("cmd/ethertimes-release/main.go") {
-			t.Errorf("tests %v: the release tool was taken as part of the app", tests)
-		}
+	}
+	if b.reaches("cmd/ethertimes-release/main.go") {
+		t.Error("the release tool was taken as part of the app")
 	}
 	for _, directive := range []string{
 		"stringer -type=Kind",
@@ -177,38 +167,8 @@ func TestWhatTheAppsBuildRunsIsTheApp(t *testing.T) {
 		"go",
 	} {
 		s := goSource(map[string]string{"cmd/ethertimes-app/main.go": "package main\n\n//go:generate " + directive + "\n"})
-		if _, err := appFrom(s, false); err == nil {
+		if _, err := appFrom(s); err == nil {
 			t.Errorf("go generate runs %q, which cannot be judged, and the app was taken as built without it", directive)
-		}
-	}
-}
-
-// What the walks would build is said for every doubt as something to
-// walk: a change that cannot be read, Go that cannot be read, an app that
-// cannot be found.
-func TestEveryDoubtIsWalked(t *testing.T) {
-	t.Parallel()
-	gone := errors.New("gone")
-	cases := []struct {
-		name  string
-		trees memTrees
-		walks string
-	}{
-		{"the release tool alone", memTrees{files: []string{"cmd/ethertimes-release/main.go"}, src: shaped}, "false"},
-		{"a test of the engine and the docs", memTrees{files: []string{"engine/run_test.go", path.Join("docs", "BUILD.md")}, src: shaped}, "false"},
-		{"the engine", memTrees{files: []string{"cmd/ethertimes-release/main.go", "engine/run.go"}, src: shaped}, "true"},
-		{"a script", memTrees{files: []string{"scripts/make-icon.sh"}, src: shaped}, "true"},
-		{"a change that cannot be read", memTrees{changedErr: gone, src: shaped}, "true"},
-		{"Go that cannot be read", memTrees{files: []string{"cmd/ethertimes-release/main.go"}, srcErr: gone}, "true"},
-		{"no app", memTrees{files: []string{"cmd/ethertimes-release/main.go"}, src: goSource(map[string]string{"cmd/ethertimes-release/main.go": "package main\n"})}, "true"},
-	}
-	for _, c := range cases {
-		p := walksPlan(c.trees, "HEAD^1", "HEAD")
-		if got := outputs(p)["walks"]; got != c.walks {
-			t.Errorf("%s: walks %q, %s, want %q", c.name, got, p.notice, c.walks)
-		}
-		if p.notice == "" {
-			t.Errorf("%s: the run would not say why", c.name)
 		}
 	}
 }
@@ -226,8 +186,7 @@ func (m memTrees) source(string) (source, error)            { return m.src, m.sr
 
 // What the app is built from, worked out from this repository's own
 // code, covers every package of ours that Go itself builds into the app's
-// programs, for the Mac and for Linux, and into the app's tests, which the
-// walks run.
+// programs, for the Mac and for Linux.
 //
 // On the real disk: git reads this repository's own commit, and go list
 // its own packages, with no network.
@@ -237,36 +196,26 @@ func TestTheAppIsBuiltFromWhatGoSaysItIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mains []string
-	for _, tests := range []bool{false, true} {
-		app, err := appFrom(s, tests)
-		if err != nil {
-			t.Fatal(err)
+	app, err := appFrom(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mains := slices.Sorted(maps.Keys(app.mains))
+	for _, goos := range []string{"darwin", "linux"} {
+		args := []string{"list", "-e", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}
+		for _, m := range mains {
+			args = append(args, "ethertimes/"+m)
 		}
-		mains = slices.Sorted(maps.Keys(app.mains))
-		for _, goos := range []string{"darwin", "linux"} {
-			args := []string{"list", "-e", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}"}
-			if tests {
-				args = append(args, "-test")
-			}
-			for _, m := range mains {
-				args = append(args, "ethertimes/"+m)
-			}
-			cmd := exec.Command("go", args...)
-			cmd.Env = append(cmd.Environ(), "GOOS="+goos, "GOPROXY=off", "GOFLAGS=-mod=mod")
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("go %v: %v", args, err)
-			}
-			for line := range strings.Lines(string(out)) {
-				pkg, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-				own, ok := strings.CutPrefix(pkg, "ethertimes/")
-				if !ok || strings.HasSuffix(own, ".test") {
-					continue
-				}
-				if !app.dirs[own] {
-					t.Errorf("Go builds %s into the app on %s, tests %v, and the release tool would not see a change to it", own, goos, tests)
-				}
+		cmd := exec.Command("go", args...)
+		cmd.Env = append(cmd.Environ(), "GOOS="+goos, "GOPROXY=off", "GOFLAGS=-mod=mod")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go %v: %v", args, err)
+		}
+		for line := range strings.Lines(string(out)) {
+			own, ok := strings.CutPrefix(strings.TrimSpace(line), "ethertimes/")
+			if ok && !app.dirs[own] {
+				t.Errorf("Go builds %s into the app on %s, and the release tool would not see a change to it", own, goos)
 			}
 		}
 	}

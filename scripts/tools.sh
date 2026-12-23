@@ -37,7 +37,7 @@ want npm node
 # What building our own llama-server needs, cmake, comes from
 # requirements.txt at the version it pins, put in .build/tools by
 # scripts/build-tools.sh as each build starts, and not from Homebrew,
-# which has only its newest. Its environment needs a Python of 3.10 or
+# which has only its newest. Its environment needs a Python of 3.11 or
 # newer, and the one macOS brings is 3.9, so Homebrew brings one. llama.cpp itself is not installed from
 # Homebrew any more: a customer has no Homebrew, so the llama-server that
 # has to work is the one we build and ship, and the way to find out

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -90,40 +91,132 @@ func TestTheDrawingsNameWhatIsThere(t *testing.T) {
 	}
 }
 
-// The details of a package are in its own comment, and the decision
-// record it names is where a session goes to learn why. A record named in
-// a comment of the Go code has to be in docs/decisions/, or the reader
-// is sent to look for a file that was never there.
+// built are folders a build or an install makes, which the docs name and
+// the repository does not hold, see .gitignore.
+var built = []string{"cmd/ethertimes-app/dist", "frontend/node_modules", "frontend/preview/dist"}
+
+// namesPaths is the paths of the repository a line names: a word that
+// starts with one of its folders at the top, tops, and a slash. One in a
+// longer path, an address or another program's folder, is none, nor is a
+// pattern, *_test.go. A name in a package, engine/num.InK, names its
+// folder.
+func namesPaths(line string, tops map[string]bool) []string {
+	var out []string
+	for _, m := range pathWord.FindAllStringIndex(line, -1) {
+		word := line[m[0]:m[1]]
+		if m[0] > 0 && strings.ContainsRune("*{}<$@:\\", rune(line[m[0]-1])) || m[1] < len(line) && strings.ContainsRune("*{<$", rune(line[m[1]])) {
+			continue
+		}
+		top, _, ok := strings.Cut(word, "/")
+		if !ok || !tops[top] {
+			continue
+		}
+		word = strings.TrimRight(word, "./-")
+		if at := nameIn.FindStringIndex(word); at != nil {
+			word = word[:at[0]]
+		}
+		out = append(out, word)
+	}
+	return out
+}
+
+var (
+	pathWord = regexp.MustCompile(`[\w./~-]+`)
+	nameIn   = regexp.MustCompile(`\.[A-Z]\w*$`)
+	comment  = regexp.MustCompile(`(?:^|\s)(?://|#)(.*)`)
+	opens    = regexp.MustCompile(`(?:^|[\s{(])(/\*|<!--)`)
+)
+
+// comments is what each line of src says in a comment, "" for one with
+// none. A comment that opens with /* or <!-- goes on to where it closes.
+func comments(src string) []string {
+	var out []string
+	closes := ""
+	for line := range strings.Lines(src) {
+		said := ""
+		if closes == "" {
+			if m := opens.FindStringSubmatchIndex(line); m != nil {
+				closes = map[string]string{"/*": "*/", "<!--": "-->"}[line[m[2]:m[3]]]
+				line = line[m[3]:]
+			} else if m := comment.FindStringSubmatch(line); m != nil {
+				said = m[1]
+			}
+		}
+		if closes != "" {
+			var closed bool
+			if said, _, closed = strings.Cut(line, closes); closed {
+				closes = ""
+			}
+		}
+		out = append(out, said)
+	}
+	return out
+}
+
+// A path a doc or a comment names is where a session goes next, and one
+// that moved or was removed sends it to look for a file that is not
+// there: a lock taken out, a test gone, a decision record never written.
+// Every path of the repository named in the docs and in the comments of
+// the code has to exist. A decision record tells what was there on its
+// day, so the paths in one are not read, and what a comment says was
+// there once it names without its folder.
 //
 // On the real disk: what is read is the repository's own source.
-func TestTheCodeNamesRecordsThatAreThere(t *testing.T) {
+func TestTheDocsAndTheCodeNameWhatIsThere(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..")
-	record := regexp.MustCompile(`docs/decisions/[a-z0-9-]+\.md`)
-	named := 0
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	tops := map[string]bool{}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() && !skipped[e.Name()] {
+			tops[e.Name()] = true
+		}
+	}
+	inDocs, inCode := 0, 0
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			switch d.Name() {
-			case ".git", ".build", "node_modules", "testdata", "bin":
+			if skipped[d.Name()] || strings.HasPrefix(d.Name(), "dist") || rel == "docs/decisions" {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
+		doc := strings.HasSuffix(rel, ".md")
+		switch filepath.Ext(rel) {
+		case ".md", ".go", ".ts", ".svelte", ".css", ".js", ".mjs", ".html", ".sh", ".yml", ".py":
+		default:
+			if d.Name() != "Makefile" && d.Name() != "Dockerfile" {
+				return nil
+			}
 		}
 		src, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		for _, m := range record.FindAllString(string(src), -1) {
-			named++
-			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(m))); err != nil {
-				rel, _ := filepath.Rel(root, path)
-				t.Errorf("%s names %s, which is not in the repository", filepath.ToSlash(rel), m)
+		lines := strings.Split(string(src), "\n")
+		if !doc {
+			lines = comments(string(src))
+		}
+		for n, line := range lines {
+			for _, named := range namesPaths(line, tops) {
+				if doc {
+					inDocs++
+				} else {
+					inCode++
+				}
+				if slices.ContainsFunc(built, func(b string) bool { return strings.HasPrefix(named, b) }) {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(named))); err != nil {
+					t.Errorf("%s:%d names %s, which is not in the repository", rel, n+1, named)
+				}
 			}
 		}
 		return nil
@@ -131,7 +224,49 @@ func TestTheCodeNamesRecordsThatAreThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if named == 0 {
-		t.Fatal("no Go file names a decision record, so this test reads it wrong")
+	if inDocs == 0 || inCode == 0 {
+		t.Fatalf("the docs name %d paths and the code %d, so this test reads them wrong", inDocs, inCode)
+	}
+}
+
+// skipped are folders of what is not the repository's own source.
+var skipped = map[string]bool{".git": true, ".build": true, "node_modules": true, "testdata": true, "bin": true}
+
+// Only a path of the repository is taken for one.
+func TestAPathIsToldFromWhatLooksLikeOne(t *testing.T) {
+	t.Parallel()
+	tops := map[string]bool{"engine": true, "docs": true, ".github": true}
+	for line, want := range map[string][]string{
+		"see engine/clock.go, and docs/BUILD.md.":                 {"engine/clock.go", "docs/BUILD.md"},
+		"`engine/` and [the build](docs/BUILD.md#one-way)":        {"engine", "docs/BUILD.md"},
+		"writes it through engine/num.InK.":                       {"engine/num"},
+		"the template .github/pull_request_template.md":           {".github/pull_request_template.md"},
+		"https://example.org/docs/a.md and ~/engine/b, ../docs/c": nil,
+		"engine/*_test.go, docs/<day>.md, $DIR/engine/x":          nil,
+		"either/or, and/or, the engine":                           nil,
+	} {
+		if got := namesPaths(line, tops); !slices.Equal(got, want) {
+			t.Errorf("%q names %q, want %q", line, got, want)
+		}
+	}
+}
+
+// A comment is read to where it closes, whatever its lines begin with.
+func TestAnInnerLineOfACommentIsRead(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string][]string{
+		"a := 1 // one\n# two\nplain":              {" one", " two", ""},
+		"/* one\n   two */ .a { }\n.b { } /* c */": {" one", "   two ", " c "},
+		"<p><!-- not at a word\n<!-- one\ntwo -->": {"", " one", "two "},
+		"<div>\n  <!-- one -->\n</div>":            {"", " one ", ""},
+		"{/* one */}\nls dir/*\nafter":             {" one ", "", ""},
+	} {
+		got := comments(src)
+		for i := range got {
+			got[i] = strings.TrimSuffix(got[i], "\n")
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q says %q, want %q", src, got, want)
+		}
 	}
 }

@@ -54,7 +54,10 @@ var recorded = map[string]string{
 	// Recorded on 23 December 2026, at 18:25 UTC: the data each chain
 	// posted a day, cut to Ethereum's blobs over 7 and 90 days, 24
 	// September to 22 December, and to Celestia over 7.
-	growthepieConsumers:                             "growthepie-consumers.json",
+	growthepieConsumers: "growthepie-consumers.json",
+	// The 12 newest rounds of Chainlink's price of stETH, asked of the node
+	// on 23 December 2026 at block 26,695,419.
+	"https://eth.drpc.org":                          "node-rounds.json",
 	"https://api.ethbeat.org/v1/tvs?range=max":      "ethbeat-tvs.json",
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
 	ethbeatProjects:                                 "ethbeat-projects.json",
@@ -940,6 +943,7 @@ func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 // local server: the parsing and the rules, not the network.
 func BenchmarkWalkASite(b *testing.B) {
 	a := serve(b)
+	a.instead = newNode(b, recordedAt).instead()
 	r := a.reader(1)
 	// After the newest of the recorded answers, which a day past the
 	// clock would make broken ones.

@@ -49,7 +49,9 @@ type Map struct {
 	// closes of the last year, where the exchange gives them. The gaps
 	// between exchanges keep by "hours:", the product and the exchange's
 	// address each exchange's hourly closes of 30 days. See the decision
-	// record 2026-12-18-prices-read-from-exchanges.md. A dashboard keeps
+	// record 2026-12-18-prices-read-from-exchanges.md. Chainlink's site
+	// keeps of each token of staked ETH, by its key, what one ETH staked
+	// traded at on each day of the last 380. A dashboard keeps
 	// the values a day of each place of its core, see Place.Core, where
 	// one answer holds the last days of all of them.
 	Series map[string]Series `json:"series,omitempty"`

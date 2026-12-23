@@ -2,8 +2,8 @@
 // growthepie, ETHBEAT, Ethproofs, validatorqueue.com, Blobscan and
 // ultrasound.money, Derive's
 // options through DefiLlama, the prices of Ethereum's assets on Coinbase,
-// Kraken and Binance, and the gaps between them, each through what it serves
-// anyone with no key, and gives
+// Kraken and Binance, and the gaps between them, and Chainlink's prices of
+// staked ETH, each through what it serves anyone with no key, and gives
 // what stands out in them as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
 // one of its pages. The reader keeps a map of a site's places, read from
@@ -85,6 +85,9 @@ const (
 	// the hundredth of a cent, $1.0078, so a close a fraction of a cent
 	// off never reads $1.01 or $1.00.
 	PricePeg = "price-peg"
+	// PegETH is what one ETH staked as a token trades at, in ETH, said
+	// to the thousandth, 0.986 ETH, so 0.4 % off never reads 1 ETH.
+	PegETH = "peg-eth"
 	// ETH is an amount of ether, said to three figures, 0.43 ETH, since
 	// a week of blob fees can be a fraction of one.
 	ETH = "eth"
@@ -212,6 +215,10 @@ type site struct {
 	// compares is the exchanges whose prices of the same asset a site of
 	// gaps compares, see venues.go. nil for every other site.
 	compares []*site
+	// stakes is the tokens that stand for staked ETH a site reads from
+	// Ethereum itself, by the subject of their place, see staked.go. nil
+	// for every other site.
+	stakes map[string]stake
 	// bars is how far a share or a week must have moved to be told, from
 	// the request the site is read for, see sources.Request.Bars.
 	bars store.Bars
@@ -236,7 +243,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, derive, coinbase, kraken, binance, venues}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, blobscan, ultrasound, derive, coinbase, kraken, binance, venues, staked}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -387,6 +394,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	if st.compares != nil {
 		return r.readGaps(ctx, req, st, m)
+	}
+	if st.stakes != nil {
+		return r.readStaked(ctx, req, st, m)
 	}
 	m.Kept, m.Series = maps.Clone(m.Kept), maps.Clone(m.Series)
 	now := r.now()
@@ -891,14 +901,8 @@ func (st site) series(p store.Place) series {
 // place p, as visit does.
 func (st site) chart(p store.Place, points []point, from, now time.Time) ([]found, *mover, error) {
 	k, s := st.kinds[p.Kind], st.series(p)
-	// One value dated in the future would stretch the series to its day,
-	// copies of the last value up to it, and nothing would ever stand
-	// out again. The place says so instead.
-	latest := now.Add(ahead)
-	for _, pt := range points {
-		if pt.At.After(latest) {
-			return nil, nil, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, pt.At.Format("2 January 2006"))
-		}
+	if err := notAhead(points, now); err != nil {
+		return nil, nil, fmt.Errorf("%s answered with %w", s.Name, err)
 	}
 	whole := s.series(points)
 	r := k.chartRules()
@@ -916,6 +920,18 @@ func (st site) chart(p store.Place, points []point, from, now time.Time) ([]foun
 		return nil, mv, nil
 	}
 	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil
+}
+
+// notAhead refuses points with one dated after today. One would stretch
+// the series to its day, copies of the last value up to it, and nothing
+// would ever stand out again. The place says so instead.
+func notAhead(points []point, now time.Time) error {
+	for _, p := range points {
+		if p.At.After(now.Add(ahead)) {
+			return fmt.Errorf("a value dated %s, after today", p.At.Format("2 January 2006"))
+		}
+	}
+	return nil
 }
 
 // A mover is the largest move of a place's last week, a share, and how

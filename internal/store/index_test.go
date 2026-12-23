@@ -75,12 +75,13 @@ func counted(t *testing.T, s *Store, since time.Time, except string) []any {
 	where, err9 := s.RanPlaces("", 9)
 	out, err10 := s.OutBefore("9999-12-31")
 	words, _, err11 := s.toForget(since.Add(1000 * time.Hour))
-	for _, err := range []error{err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11} {
+	days, err12 := s.BriefDays()
+	for _, err := range []error{err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12} {
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	return []any{sent, bars, places, ids, ran, tagged, sources, judged, where, out, words}
+	return []any{sent, bars, places, ids, ran, tagged, sources, judged, where, out, words, days}
 }
 
 // Once the app has read a brief whole for its counts, the app opened

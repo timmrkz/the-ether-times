@@ -54,17 +54,19 @@ type indexFile struct {
 	Index   *briefIndex `json:"index"`
 }
 
-// briefIndex is what the counts read of a brief: who gave each item and
-// when, and the items of each story it sent. It is a few bytes an item,
+// briefIndex is what the counts and the calendar read of a brief: who gave
+// each item and when, the items of each story it sent, and how far
+// publishing got. It is a few bytes an item,
 // where the brief holds every text, and it holds none of the words
 // Forget takes out.
 type briefIndex struct {
 	// ID is the brief's own, so a brief leaves itself out, see Tagged. The
 	// file does not say it, its folder does.
 	ID string `json:"-"`
-	// Out says the brief went out, see Brief.Out, and To is the end of
-	// its window.
+	// Out says the brief went out, see Brief.Out, Step is how far
+	// publishing got, Brief.Step, and To the end of its window.
 	Out   bool      `json:"out,omitempty"`
+	Step  string    `json:"step,omitempty"`
 	To    time.Time `json:"to"`
 	Items []itemRef `json:"items,omitempty"`
 	// Tagged are the handles it tagged as it went out, by Key, and
@@ -112,7 +114,7 @@ type itemRef struct {
 
 // indexed works out what the counts read of b.
 func indexed(b *Brief) *briefIndex {
-	x := &briefIndex{ID: b.ID, Out: b.Out(), To: b.Window.To, Items: make([]itemRef, 0, len(b.Items)), Words: b.unforgotten()}
+	x := &briefIndex{ID: b.ID, Out: b.Out(), Step: b.Step, To: b.Window.To, Items: make([]itemRef, 0, len(b.Items)), Words: b.unforgotten()}
 	if b.Out() && b.Sent != nil {
 		x.Tagged, x.SendAt = slices.Clone(b.Sent.Tags), b.SendAt
 	}

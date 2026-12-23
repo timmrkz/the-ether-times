@@ -12,7 +12,7 @@ beside it. That works on a fresh copy of the repository, too.
 ## What make does
 
 1. Installs what this machine is missing. On macOS that is Homebrew doing
-   Go, Node.js and a Python of 3.10 or newer, and
+   Go, Node.js and a Python of 3.11 or newer, and
    `scripts/build-tools.sh` putting the tool that builds llama.cpp,
    cmake, in `.build/tools` at the versions
    `requirements.txt` pins as each build starts. Elsewhere it says what
@@ -239,9 +239,9 @@ test to the part about the clock:
   check on how long something took, `time.Since` and `time.Until`, by
   type, so `time` under another name is caught too. The few lines that
   keep the real clock on purpose say why on the line, with
-  `//nolint:forbidigo // why`. The version is the one the Makefile pins,
-  which make fetches into `.build/` and checks against the release's
-  checksums.
+  `//nolint:forbidigo // why`. The version is the one `docker/ci/Dockerfile`
+  pins, which make fetches into `.build/` and checks against the
+  release's checksums.
 - ESLint, in `make interface`, see `frontend/eslint.config.js`:
   `setTimeout`, `setInterval`, `Date.now`, `performance.now` and a
   `timeout` or `polling` handed to a wait, and `vi.waitFor` and

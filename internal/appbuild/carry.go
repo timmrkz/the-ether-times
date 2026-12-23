@@ -2,8 +2,8 @@ package appbuild
 
 // carry-libs carries the speech library next to a program and points the
 // program at it. make runs it right after it builds each program that
-// links the speech library. It was scripts/carry-libs.sh and
-// scripts/speech-libs.sh, and moved here so what makes a build run on
+// links the speech library. It was two scripts, carry-libs.sh
+// and speech-libs.sh, and moved here so what makes a build run on
 // another machine is Go with a test, the way Speaker Trail moved its copy.
 //
 // sherpa-onnx ships shared libraries rather than an archive, and its cgo

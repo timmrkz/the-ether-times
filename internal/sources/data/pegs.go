@@ -238,11 +238,7 @@ func (o offPeg) step() int {
 // one day off the peg is one item however often it is read, by its days
 // or its hours, until it is twice as far off.
 func (o offPeg) id(ser series, step int) string {
-	way := "over"
-	if o.off() < 0 {
-		way = "under"
-	}
-	sum := sha256.Sum256([]byte(ser.Address + "\npeg\n" + way + "\n" + day(o.at).Format(time.DateOnly) + "\n" + strconv.Itoa(step)))
+	sum := sha256.Sum256([]byte(ser.Address + "\npeg\n" + o.way() + "\n" + day(o.at).Format(time.DateOnly) + "\n" + strconv.Itoa(step)))
 	return "data:" + hex.EncodeToString(sum[:12])
 }
 
@@ -261,35 +257,48 @@ func (o offPeg) toldAt(ser series, seen func(id string) bool) bool {
 // close a fraction of a cent off never reads $1.00.
 func pricePeg(x float64) string { return fmt.Sprintf("$%.4f", x) }
 
+// way is the side of its peg the close is on.
+func (o offPeg) way() string {
+	if o.off() < 0 {
+		return "under"
+	}
+	return "over"
+}
+
 // item is the close as a finding of the coin of the series ser on the
 // exchange named venue, keeping the daily closes, daily, up to the day
 // before it, said to the hundredth of a cent, see id for its ID.
 func (o offPeg) item(ser series, venue string, daily store.Series) store.Item {
-	way := "over"
-	if o.off() < 0 {
-		way = "under"
-	}
-	end := len(daily.Values)
-	for end > 0 && !daily.Day(end-1).Before(day(o.at)) {
-		end--
-	}
-	from := max(end-Kept, 0)
-	kept := store.Series{Unit: PricePeg, First: daily.Day(from), Values: slices.Clone(daily.Values[from:end])}
+	daily.Unit = PricePeg
 	when := "on " + o.at.Format("2 January 2006")
 	if o.hourly {
 		when = "in the hour to " + o.at.Format("15:04") + " UTC on " + o.at.Format("2 January 2006")
 	}
 	share := fmt.Sprintf("%.2f %%", 100*math.Abs(o.off()))
-	text := fmt.Sprintf("%s closed at %s on %s %s, %s %s the dollar it is held at.", ser.Name, pricePeg(o.close), venue, when, share, way)
+	return o.finding(ser, daily,
+		fmt.Sprintf("%s at %s, %s %s its dollar peg", ser.Name, pricePeg(o.close), share, o.way()),
+		fmt.Sprintf("%s closed at %s on %s %s, %s %s the dollar it is held at.", ser.Name, pricePeg(o.close), venue, when, share, o.way()))
+}
+
+// finding is the close as a finding of ser that says title and text, and
+// after it how rare it is, keeping the days of daily up to the day before
+// it.
+func (o offPeg) finding(ser series, daily store.Series, title, text string) store.Item {
+	end := len(daily.Values)
+	for end > 0 && !daily.Day(end-1).Before(day(o.at)) {
+		end--
+	}
+	from := max(end-Kept, 0)
+	kept := store.Series{Unit: daily.Unit, First: daily.Day(from), Values: slices.Clone(daily.Values[from:end])}
 	if o.of >= historyLeast {
-		text += fmt.Sprintf(" A close this far %s came on %s of the %d days before.", way, daysName(o.days), o.of)
+		text += fmt.Sprintf(" A close this far %s came on %s of the %d days before.", o.way(), daysName(o.days), o.of)
 	}
 	it := store.Item{
 		ID:     o.id(ser, o.step()),
 		Author: ser.Name,
 		At:     o.at,
 		URL:    ser.Page,
-		Title:  fmt.Sprintf("%s at %s, %s %s its dollar peg", ser.Name, pricePeg(o.close), share, way),
+		Title:  title,
 		Text:   text,
 		Kind:   "finding",
 		Stands: o.stands(),

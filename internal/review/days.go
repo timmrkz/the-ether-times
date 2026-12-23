@@ -16,17 +16,13 @@ type Day struct {
 
 // Days is every brief there is, the oldest first.
 func (r *Review) Days() ([]Day, error) {
-	ids, err := r.Store.Briefs()
+	briefs, err := r.Store.BriefDays()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Day, 0, len(ids))
-	for _, id := range ids {
-		b, err := r.Store.Brief(id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, Day{ID: id, Date: b.Day().Format("2006-01-02"), Step: b.Step})
+	out := make([]Day, 0, len(briefs))
+	for _, b := range briefs {
+		out = append(out, Day{ID: b.ID, Date: b.Day.Format("2006-01-02"), Step: b.Step})
 	}
 	return out, nil
 }

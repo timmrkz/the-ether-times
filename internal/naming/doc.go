@@ -1,7 +1,7 @@
 // Package naming holds no code, only the tests that read the repository's
-// docs and source: that docs/ARCHITECTURE.md and the drawings in docs/diagrams/ name only
-// paths that are there, and the Go code only decision records that are
-// there, see architecture_test.go, and that the skills,
+// docs and source: that the docs, the drawings in docs/diagrams/ and the
+// comments of the code name only paths that are there, see
+// architecture_test.go, and that the skills,
 // the docs and CLAUDE.md name no person and no issue, and the skills,
 // all written for any project, no product either, see skills_test.go,
 // and that no line of the docs grows past what a merge can take apart,

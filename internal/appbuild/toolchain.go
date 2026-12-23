@@ -4,7 +4,7 @@ package appbuild
 // ethertimes, and how to get what is missing. It changes nothing. make
 // runs it before every build for what building needs, after make deps
 // installed what it could, and after the build for what running needs.
-// make check runs it with -all. It was scripts/check.sh, and moved here so
+// make check runs it with -all. It was a script, check.sh, and moved here so
 // the rule of what a build needs is Go with a test.
 //
 // Go is said, not checked: the Go that runs this is the Go make builds
