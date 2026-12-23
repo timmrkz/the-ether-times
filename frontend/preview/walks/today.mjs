@@ -185,7 +185,7 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Today, double-clicked, starts the run and the second click does not stop it, issue 227. It says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Today, double-clicked, starts the run and the second click does not stop it, issue 227. It says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, those it proposes in the order the model gave them once it compared them, and none in the brief");
   // The model held, so the run waits in the work on the stories, where
   // Today still pulses alone.
   await fetch(new URL("/model/hold-all", url), { method: "POST" });
@@ -209,7 +209,7 @@ try {
   await tab("left out");
   const judged = await shownRows();
   expect(
-    judged.length === 6 && judged.slice(3, 5).every((h) => h.startsWith("Close call")) && judged[5].startsWith("Validator"),
+    judged.length === 6 && ["Rollup", "Devnet", "Execution", "Close call: wallet", "Close call: DAO", "Validator"].every((h, i) => judged[i].startsWith(h)),
     `Rejected reads ${judged}`,
   );
 

@@ -35,6 +35,8 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together on a short-lived network to find bugs in how they agree before any public testnet sees the change."}]}`, nil
+	case strings.Contains(a.Schema, `"order"`):
+		return `{"order":[1]}`, nil
 	}
 	if strings.Contains(a.User, "Rollup") {
 		return `{"chain":"","section":"protocol","score":3}`, nil

@@ -554,6 +554,15 @@ type Window struct {
 	To   time.Time `json:"to"`
 }
 
+// Best is what the language model said when it compared the news the
+// judge proposed, see internal/stories's CompareAsk: Order is the stories
+// of the day, by ID, the best first, and Of what it compared, the Judged
+// of each story, so the same stories are never compared again.
+type Best struct {
+	Order []string `json:"order,omitempty"`
+	Of    []string `json:"of,omitempty"`
+}
+
 // Brief is one issue of the newsletter, and the file it lives in holds
 // everything it is made of. Each step writes its result before the next
 // starts, so a quit or a crash loses nothing.
@@ -581,6 +590,9 @@ type Brief struct {
 	// as the brief's latest collection read it, by which the judge reads
 	// news of the whole industry. Empty where no dashboard was read.
 	Shares []Share `json:"shares,omitempty"`
+	// Best is the stories of the day, as the language model compared them
+	// after the latest Collect.
+	Best Best `json:"best,omitzero"`
 	// Post is the ID of the brief's broadcast in the newsletter service,
 	// and Step how far publishing got, one of the Step constants,
 	// written before each call so a retry never sends twice, with

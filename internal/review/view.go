@@ -303,7 +303,7 @@ func leftOut(b *store.Brief, hacks *stories.Hacks) []*store.Story {
 	for i, s := range out {
 		order[i] = placed{s, cmp.Or(moved[s.ID], len(moved)+1), boolInt(stories.Code(*s, items))}
 	}
-	better := hacks.Better(items)
+	better := hacks.Better(b, items)
 	slices.SortStableFunc(order, func(a, b placed) int {
 		if c := cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(a.code, b.code), cmp.Compare(boolInt(a.Again != nil), boolInt(b.Again != nil))); c != 0 {
 			return c

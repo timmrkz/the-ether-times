@@ -23,7 +23,7 @@ func aHackAndANews() ([]*store.Story, map[string]store.Item) {
 
 // first is the ID of the best of ss, by h.
 func first(h *Hacks, ss []*store.Story, items map[string]store.Item) string {
-	return slices.SortedStableFunc(slices.Values(ss), h.Better(items))[0].ID
+	return slices.SortedStableFunc(slices.Values(ss), h.Better(&store.Brief{}, items))[0].ID
 }
 
 // Today remembers from one drawing to the next which stories are hacks

@@ -52,6 +52,9 @@ type Result struct {
 	// Judged is how many judgements were made, and Unfit how many answers
 	// did not fit, twice.
 	Judged int `json:"judged"`
+	// Compared is how many stories the model compared for the stories of
+	// the day, 0 when there was nothing new to compare, see best.
+	Compared int `json:"compared"`
 	// Drafted is how many stories got their first drafts, and Drafts
 	// how many drafts those got in all, which the log says, so a round
 	// with more drafts than Settings asks shows there.
@@ -310,7 +313,11 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		r.NoModel = true
 		return r, nil
 	}
-	if err := e.judge(ctx, id, set, &r, tell); err != nil {
+	judged, err := e.judge(ctx, id, set, &r, tell)
+	if err != nil {
+		return e.ended(ctx, r, err)
+	}
+	if err := e.best(ctx, id, judged, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	if err := e.draft(ctx, id, set, &r, tell); err != nil {
@@ -471,11 +478,13 @@ func shape(b *store.Brief) string {
 	return w.String()
 }
 
-// judge judges every story whose judgement is not of what it is now.
-func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
+// judge judges every story whose judgement is not of what it is now, and
+// gives how many it asked the model about. The comparing that follows, see
+// best, is part of the same step to who waits for it.
+func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) (int, error) {
 	b, err := e.Store.Brief(id)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
@@ -491,14 +500,14 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		}
 	}
 	if len(todo) == 0 {
-		return nil
+		return 0, nil
 	}
 	if todo, err = e.byNumbers(id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
-		return err
+		return 0, err
 	}
 	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	decisions := Decisions(append([]store.Brief{b}, recent...))
 	names := e.sourceNames()
@@ -509,10 +518,10 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		}
 	})
 	today := e.Store.Now()
-	tell(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
+	tell(Progress{Stage: StageJudge, Total: len(todo) + compareUnits, Stories: ids(todo)})
 	for i, s := range todo {
 		if err := ctx.Err(); err != nil {
-			return err
+			return i, err
 		}
 		ask := JudgeAsk(s, set.brief, decisions, b.Shares, today, items, names)
 		j, err := askFor(ctx, e.Model, ask, ParseJudgement, tries)
@@ -520,7 +529,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		case errors.Is(err, ErrNoFit):
 			r.Unfit++
 		case err != nil:
-			return err
+			return i, err
 		default:
 			out := Elsewhere(j.Chain, j.Subject, s, items)
 			unlisted := out && Unlisted(j.Chain, s, items, wires)
@@ -551,16 +560,16 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 				return nil
 			})
 			if err != nil {
-				return err
+				return i, err
 			}
 			if out {
 				r.Elsewhere++
 			}
 			r.Judged++
 		}
-		tell(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo), Stories: ids(todo[i+1:])})
+		tell(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo) + compareUnits, Stories: ids(todo[i+1:])})
 	}
-	return nil
+	return len(todo), nil
 }
 
 // sourceNames is every source's name, as the model reads where an item

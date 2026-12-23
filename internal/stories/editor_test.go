@@ -52,7 +52,10 @@ type model struct {
 	// backed answers the check of a round against its sources, every
 	// draft backed when nil.
 	backed func(a Ask) string
-	asked  map[string]int
+	// best answers the comparing for the stories of the day, the first
+	// it reads when nil.
+	best  func(a Ask) string
+	asked map[string]int
 }
 
 func (m *model) ask(ctx context.Context, a Ask) (string, error) {
@@ -77,6 +80,12 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 			return m.drafts(a), nil
 		}
 		return draftsOf(4, "Clients ship", aBlurb), nil
+	case strings.Contains(a.Schema, `"order"`):
+		m.asked["best"]++
+		if m.best != nil {
+			return m.best(a), nil
+		}
+		return `{"order":[1]}`, nil
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked["opening"]++
 		return `{}`, nil
