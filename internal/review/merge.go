@@ -19,10 +19,10 @@ type mergeMark struct {
 	Gone string `json:"gone"`
 	In   bool   `json:"in,omitempty"`
 	// Story is the story that went as it was, at its index in the
-	// brief's stories, Index. Its headline is left out when its items
-	// gave it, see stories.Head, and what research found always, since
-	// that quotes pages, so the log keeps no words of a post, see issue
-	// 111. Undo gives the headline back from those items. What research found
+	// brief's stories, Index. Its headline is left out, since an item
+	// gave it, see stories.Head, and what research found, since that
+	// quotes pages, so the log keeps no words of a post, see issues 111
+	// and 467. Undo heads the story by its items again. What research found
 	// goes to the story that kept the items when it had none, Took, and
 	// back with Undo. Otherwise it is lost, and Research finds it again.
 	Story *store.Story `json:"story,omitempty"`
@@ -127,10 +127,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		was := b.Stories[i]
 		was.Items = slices.Clone(was.Items)
-		if len(was.Items) > 0 && was.Headline == headOf(b, was) {
-			was.Headline = ""
-		}
-		was.Research = nil
+		was.Headline, was.Research = "", nil
 		var gave []string
 		for _, id := range was.Items {
 			if !slices.Contains(k.Items, id) {
