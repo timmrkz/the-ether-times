@@ -154,7 +154,7 @@ func FuzzKeys(f *testing.F) {
 	f.Add("https://ethresear.ch/t/x/1/2", "", "")
 	f.Add("::", "", "")
 	f.Fuzz(func(t *testing.T, url, title, text string) {
-		for _, k := range keys(store.Item{URL: url, Title: title, Text: text, Links: []string{url}}) {
+		for _, k := range keys(store.Item{URL: url, Title: title, Text: text, Links: []string{url}}, nil) {
 			if k == "" {
 				t.Error("an empty key")
 			}

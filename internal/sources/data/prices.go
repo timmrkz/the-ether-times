@@ -920,14 +920,16 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	}
 	got := make([]read, len(m.Places))
 	// each does work for every place in its turn, pricesAtOnce at a time.
-	each := func(work func(i int, p store.Place)) {
+	// spent says the read's cut-off was, as the turn was given, see begun.
+	each := func(work func(i int, p store.Place, spent bool)) {
 		var wg sync.WaitGroup
 		at := make(chan struct{}, pricesAtOnce)
 		for _, i := range turns(m.Places) {
 			at <- struct{}{}
+			spent := asked.spent()
 			wg.Go(func() {
 				defer func() { <-at }()
-				work(i, m.Places[i])
+				work(i, m.Places[i], spent)
 			})
 		}
 		wg.Wait()
@@ -939,9 +941,9 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// asset that lacks many days asks many calls, after weeks without a
 	// Collect, so once the read's cut-off is spent the rest are left as
 	// they are for the next collection, see calls.
-	each(func(i int, p store.Place) {
+	each(func(i int, p store.Place, spent bool) {
 		k := st.kinds[p.Kind]
-		fetch := asked.begun(fetch)
+		fetch := begun(spent, fetch)
 		known := map[time.Time]float64{}
 		if o := ticks[p.Subject].open; o > 0 {
 			known[today.AddDate(0, 0, -1)] = o
@@ -986,7 +988,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// ask reads what plan has for each asset, back or on from what was
 	// read of it, through get.
 	ask := func(plan map[string]fill, get func(address string) ([]byte, error)) {
-		each(func(i int, p store.Place) {
+		each(func(i int, p store.Place, _ bool) {
 			k := st.kinds[p.Kind]
 			f := plan[p.Key()]
 			done := func(key string, before, after store.Series, err error) {
@@ -1062,7 +1064,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 	// and quietly ETH's own when it stands out less than priceBar.
 	var held atomic.Int64
 	quietly := make([][]found, len(m.Places))
-	each(func(i int, p store.Place) {
+	each(func(i int, p store.Place, _ bool) {
 		s, h := got[i].series, got[i].hours
 		if got[i].err != nil || len(s.Values) == 0 {
 			return

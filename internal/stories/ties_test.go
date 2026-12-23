@@ -248,6 +248,54 @@ func TestARoundupTiesByNoneOfItsLinks(t *testing.T) {
 	}
 }
 
+// The entries of a list are apart: a tracker's feed gives each update as
+// a place on its one page of updates, and tied by that page the choice
+// of Izar's headliner stood hidden in a story on slashing on 22 December
+// 2026. An entry joins what links that very entry, and what links the
+// whole list is about none of them. One article read from two sources,
+// whatever place on it each links, stays one story, and so do the replies
+// of a forum's topic, which are places on its page.
+func TestTheEntriesOfAListAreApart(t *testing.T) {
+	t.Parallel()
+	from := func(source int64, it store.Item) store.Item {
+		it.Source = source
+		return it
+	}
+	const list, article = "https://tracker.example/updates/", "https://blog.example/fees"
+	slashing := from(1, item("slashing", list+"#pr-12919", "", "Slashing blocks are invalid"))
+	headliner := from(1, item("headliner", list+"#call-194", "", "The headliner is chosen"))
+	for _, c := range []struct {
+		name  string
+		items []store.Item
+		want  string
+	}{
+		{"two entries", []store.Item{slashing, headliner}, "[[slashing] [headliner]]"},
+		{"a post on one entry", []store.Item{slashing, headliner,
+			from(2, item("post", "https://x.example/1", "", "Big day", list+"#call-194"))}, "[[slashing] [headliner post]]"},
+		{"a post on the list", []store.Item{slashing, headliner,
+			from(2, item("post", "https://x.example/1", "", "Follow this", list))}, "[[slashing] [headliner] [post]]"},
+		{"an article from two sources", []store.Item{
+			from(1, item("own", article+"#more", "", "Fees fall")),
+			from(2, item("copy", article+"#comments", "", "Read this"))}, "[[own copy]]"},
+		{"two replies of a topic", []store.Item{
+			from(1, item("reply", "https://forum.example/t/grant/12#post_17", "", "I agree")),
+			from(1, item("answer", "https://forum.example/t/grant/12#post_18", "", "So do we"))}, "[[reply answer]]"},
+	} {
+		for i := range c.items {
+			c.items[i].At = day.Add(time.Duration(i) * time.Minute)
+		}
+		br := &store.Brief{Items: c.items}
+		planned(br, nil)
+		var got [][]string
+		for _, s := range br.Stories {
+			got = append(got, s.Items)
+		}
+		if fmt.Sprint(got) != c.want {
+			t.Errorf("%s: stories %v, want %s", c.name, got, c.want)
+		}
+	}
+}
+
 // A theme ties a story to the items near its first item, and goes no
 // further: Circle's deadline, then a Solana vote near the deadline's
 // second report, then Bitcoin news near that vote, were one story of 147
