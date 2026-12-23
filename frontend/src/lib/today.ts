@@ -2,7 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import { actOf, NONE_CHOSEN, numbered, NUMBERED, shortcutOf, type Act } from "./shortcuts";
+import { actOf, NONE_CHOSEN, numbered, NUMBERED, SHORTCUTS, shortcutOf, type Act } from "./shortcuts";
 import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
 import { asked } from "./kindsearch";
 import { matches } from "./match";
@@ -155,6 +155,14 @@ export type TodayKey = Act | "close" | "pickDraft";
 export const TAB_OF = { tabBrief: "brief", tabQueued: "queued", tabRejected: "left out" } as const satisfies Partial<Record<Act, Group>>;
 export const tabOf = (k: TodayKey | null): Group | undefined => (k ? (TAB_OF as Partial<Record<TodayKey, Group>>)[k] : undefined);
 
+// The acts whose key, once it has Cmd, works while a field is typed in
+// too, since Cmd types nothing, and the keys of theirs with Cmd as they
+// are now, without it, for the email's frame to pass on, see
+// lib/emailframe.ts.
+export const typedOver = (k: TodayKey | null) => k === "add" || !!tabOf(k);
+export const cmdKeys = (now: Record<Act, string>): string[] =>
+  SHORTCUTS.filter((s) => typedOver(s.act) && now[s.act].startsWith("cmd+")).map((s) => now[s.act].slice("cmd+".length));
+
 export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, chosen: Record<string, string> = NONE_CHOSEN): TodayKey | null {
   if (e.key === "Escape") return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? null : "close";
   if (numbered(e)) return "pickDraft";
@@ -264,6 +272,35 @@ export function workOn(t: Today | null, r: StoryRow, asked: string[], c: Collect
 // The stories the work after a collection names now, see workOn.
 export function busyIn(c: Collecting | null): Set<string> {
   return new Set(c?.running ? (c.working ?? []) : []);
+}
+
+// Whether a story takes Done now: not while it is researched, waits its
+// turn of research or is drafted, since its words are still to come, as
+// Tim asked on 23 December 2026. Judging only ranks it, so a Collect
+// never holds his Done up.
+export function takesDone(work: Work): boolean {
+  return work !== "Researching" && work !== "Writing";
+}
+
+// What a press on the mark of a story in a list does now, as Tim asked
+// on 23 December 2026: it starts the story's research, and stops the
+// research or the Write that runs on it, or waits its turn, or it does
+// nothing of its own, and the press opens the story as anywhere on its
+// row. running is Research or Write on the story. stopping is Tim's stop
+// of it on its way, when a press does nothing at all.
+//
+// A story done has its tick there, which only Done puts on and takes
+// off. Work the app does after a collection, judging, is no one's to
+// stop, so the mark starts research over it as the pane's Research does.
+// A story of Tim's own that says nothing yet has nothing to research.
+export type MarkAct = "" | "start" | "stop" | "stopping";
+
+export function markAct(r: StoryRow, how: { readOnly: boolean; running: boolean; stopping: boolean }): MarkAct {
+  if (how.readOnly) return "";
+  if (how.stopping) return "stopping";
+  if (how.running) return "stop";
+  if (r.accepted || (r.own && !r.headline)) return "";
+  return "start";
 }
 
 // Whether the language model works on a story of each tab, so the tab

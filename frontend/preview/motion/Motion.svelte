@@ -115,6 +115,9 @@
           <span class="mark-done"><Mark done={ticked} busy={false} /></span>
           <span class="mark-drafting"><Mark done={false} busy={drafting} /></span>
           <span class="mark-redrafting"><Mark done={true} busy={drafting} /></span>
+          <span class="mark-starts"><Mark done={false} busy={false} before label="" presses does="start" /></span>
+          <span class="mark-waits"><Mark done={false} busy={false} place={2} label="" presses does="stop" /></span>
+          <span class="mark-stops"><Mark done={false} busy={drafting} fraction={0.4} label="" presses does="stop" /></span>
         </div>
       </div>
     </section>

@@ -26,7 +26,7 @@ type Words struct {
 // read otherwise: what was typed a moment ago in this story, or in one
 // before it, may have made a name of a tag, or a tag of a name.
 //
-// When the draft is no longer the one shown, as when new drafts landed
+// When the draft no longer reads as shown, as when a polish of it landed
 // under the caret, the user gets both fields as they see them.
 func Typed(draft store.Draft, tags store.Tags, shown, typed Words) store.Draft {
 	head, blurb := oneLine(draft.Headline), Lines(draft.Blurb)

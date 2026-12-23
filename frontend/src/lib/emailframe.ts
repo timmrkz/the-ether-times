@@ -16,12 +16,13 @@ import type { EmailWords, PreviewField } from "./api";
 export type FromFrame =
   // The page is there, and shows what it is told from now on.
   | { kind: "ethertimes-ready" }
-  // The story gone into and what it reads, "" once it is left.
-  | { kind: "ethertimes-typing"; story: string; words: EmailWords }
+  // The story gone into, the draft it shows and what it reads, "" once it
+  // is left.
+  | { kind: "ethertimes-typing"; story: string; draft: number; words: EmailWords }
   // What the email reads there now.
   | { kind: "ethertimes-typed"; story: string; words: EmailWords }
   // Cmd and a key that is Today's, pressed in a field.
-  | { kind: "ethertimes-key"; key: string }
+  | { kind: "ethertimes-key"; key: string; shift: boolean }
   // A click on a tag, on a link, and on nothing that takes it.
   | { kind: "ethertimes-tag"; handle: string; link: string; x: number; y: number }
   | { kind: "ethertimes-open"; link: string }
@@ -31,11 +32,12 @@ export type FromFrame =
   | { kind: "ethertimes-scroll"; top: number };
 
 // What the frame is told: the email of a brief to show, the stories to
-// type into, and how many cashtags a story may hold, 0 for as many as it
-// likes, whether Cmd is held while the keyboard is the app's, and Undo or
+// type into, how many cashtags a story may hold, 0 for as many as it
+// likes, and the keys that with Cmd are Today's from a field too, see
+// cmdKeys, whether Cmd is held while the keyboard is the app's, and Undo or
 // Redo of the Edit menu, chosen while a story is typed into.
 export type ToFrame =
-  | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number }
+  | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; keys: string[] }
   | { kind: "ethertimes-cmd"; on: boolean }
   | { kind: "ethertimes-undo"; what: "undo" | "redo" };
 
@@ -64,6 +66,8 @@ export function emailFrame() {
   let shown = "";
   let brief = root.dataset.brief ?? "";
   let touched = false;
+  // The keys that with Cmd are Today's from a field too, as told.
+  let keys: string[] = [];
   // An email told while the caret was already on its way into a field,
   // shown once the field is left, unless what is typed there makes it old.
   let later: Extract<ToFrame, { kind: "ethertimes-show" }> | null = null;
@@ -106,7 +110,7 @@ export function emailFrame() {
         head.dataset.link = link.getAttribute("href") ?? "";
         link.replaceWith(...link.childNodes);
       }
-      field(head, f.story, "headline", "Headline");
+      field(head, f, "headline", "Headline");
       if (paragraphs.length > 0) {
         const blurb = document.createElement("div");
         // The words' own type, for those typed once the paragraphs that
@@ -122,7 +126,7 @@ export function emailFrame() {
           a.removeAttribute("href");
           mark(tags, a.firstChild);
         }
-        field(blurb, f.story, "blurb", "Blurb");
+        field(blurb, f, "blurb", "Blurb");
       }
       // The colour of a tag and a cashtag lies over the words, as on a
       // draft's card, so what is typed after one is not of its colour.
@@ -145,9 +149,10 @@ export function emailFrame() {
     range.setEnd(words, words.length);
     all.push(range);
   }
-  function field(el: HTMLElement, story: string, name: "headline" | "blurb", label: string) {
+  function field(el: HTMLElement, f: PreviewField, name: "headline" | "blurb", label: string) {
     el.dataset.field = name;
-    el.dataset.story = story;
+    el.dataset.story = f.story;
+    el.dataset.draft = String(f.draft);
     el.setAttribute("contenteditable", "plaintext-only");
     el.setAttribute("role", "textbox");
     el.setAttribute("aria-label", label);
@@ -157,8 +162,10 @@ export function emailFrame() {
 
   addEventListener("message", (e: MessageEvent<ToFrame>) => {
     if (e.source !== parent) return;
-    if (e.data.kind === "ethertimes-show") show(e.data);
-    else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
+    if (e.data.kind === "ethertimes-show") {
+      keys = e.data.keys;
+      show(e.data);
+    } else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
     else if (e.data.kind === "ethertimes-undo") step(e.data.what);
   });
 
@@ -175,18 +182,18 @@ export function emailFrame() {
   }
 
   document.addEventListener("focusin", (e) => {
-    const story = fieldOf(e.target)?.dataset.story ?? "";
+    const { story = "", draft } = fieldOf(e.target)?.dataset ?? {};
     if (story === typing) return;
     typing = story;
     entry = JSON.stringify(words(story));
     typedSince = false;
     undone = 0;
-    say({ kind: "ethertimes-typing", story, words: words(story) });
+    say({ kind: "ethertimes-typing", story, draft: Number(draft ?? -1), words: words(story) });
   });
   document.addEventListener("focusout", (e) => {
     if (!typing || fieldOf(e.relatedTarget)) return;
     typing = "";
-    say({ kind: "ethertimes-typing", story: "", words: words("") });
+    say({ kind: "ethertimes-typing", story: "", draft: -1, words: words("") });
     if (later && !touched) show(later);
   });
   document.addEventListener("input", (e) => {
@@ -213,12 +220,18 @@ export function emailFrame() {
       const blurb = headline && e.key === "Enter" ? byStory(at.dataset.story ?? "", "blurb") : null;
       if (blurb) caretAtEnd(blurb);
       else at.blur();
-    } else if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && ["f", "n", "1", "2", "3"].includes(e.key)) {
+    } else if (e.metaKey && !e.altKey && !e.ctrlKey && keys.includes(cmdKey(e))) {
       // Today's own, which work in every field of the app.
       e.preventDefault();
-      say({ kind: "ethertimes-key", key: e.key });
+      say({ kind: "ethertimes-key", key: e.key, shift: e.shiftKey });
     }
   });
+  // The key as the app writes it, see written in lib/shortcuts.ts: Shift
+  // counts with a letter alone.
+  function cmdKey(e: KeyboardEvent) {
+    const key = e.key.toLowerCase();
+    return (e.shiftKey && key !== e.key.toUpperCase() ? "shift+" : "") + key;
+  }
   function caretAtEnd(el: HTMLElement) {
     el.focus();
     const sel = getSelection();

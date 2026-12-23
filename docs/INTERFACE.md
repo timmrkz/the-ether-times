@@ -232,8 +232,8 @@ in front, so what the pointer was on when the app went to the back keeps
 `lib/hand.ts`, and goes on any leave and when the window loses the
 focus, as the sidebar and New story do, never on `:hover` alone. A
 click that moves the thing out from under a still pointer is a leave
-too, which a browser need not tell: New story, C and Cmd+N put the slot away, since
-the row it adds takes its place.
+too, which a browser need not tell: New story and Cmd+N put the slot away, since the
+row it adds takes its place.
 
 ### What a hand feels
 
@@ -268,7 +268,8 @@ the row it adds takes its place.
   stops it again the second stopped what the first had started: Collect
   did it, and Dictate started and stopped 10 ms apart on the user's
   Mac. Every such button, Collect, Find sources, Dictate, Research,
-  Write and Connect, and Cancel where it takes the place of Download,
+  Write and Connect, the mark of a story's row, and Cancel where it takes
+  the place of Download,
   takes its clicks through `onePress` in `frontend/src/lib/press.ts`,
   which lets only the first click of one press, and `press.test.ts`
   holds them to it.
@@ -283,8 +284,10 @@ the row it adds takes its place.
   empty story. Settings wrote each saved setting back over the
   letters typed since. What lands meanwhile goes round the
   field, which keeps its element and its words, see `stays` in
-  `Drafts.svelte` and `holds` in `Settings.svelte`. Cmd+Z there takes back
-  the typing, in the email's frame too.
+  `Drafts.svelte` and `holds` in `Settings.svelte`. What is typed says
+  which draft it was typed over, from a card and from the email alike, or
+  it takes the place of the draft that landed. Cmd+Z there takes back the
+  typing, in the email's frame too.
 - What a held key does ends as the app loses the keyboard. A Mac tells
   the key coming up to the app in front, so M let go of after Cmd+Tab left
   the microphone on, and the next M ended that dictation rather than start

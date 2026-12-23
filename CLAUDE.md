@@ -608,6 +608,9 @@ messages, pull request text, code comments and chat replies.
   eight still dashes, and its Research says 2nd in line, with no rule,
   and a story researched before
   keeps a small dot in its mark, as the user chose on 17 December 2026.
+  Under the hand a mark that takes a press shows what it does, the flask
+  of Research or the square that stops, on the faint round the icon at
+  the row's end has.
   Collect says the step at work in a word, Collecting, Grouping,
   Judging or Writing, with no count, its rule sharing the run by the
   units of work of each step. A tab of Today holding a
@@ -740,7 +743,10 @@ messages, pull request text, code comments and chat replies.
   and Publish cannot be pressed while one is, as the user asked on 21
   December 2026. D marks the story open done, and pressed again
   takes the mark off and leaves the story in its list, under the lowest
-  story still done. Done is the
+  story still done. Its button and its key are the one way to mark a
+  story done, and neither does while the story is researched, waits its
+  turn or is drafted, as the user asked on 23 December 2026. A Done put
+  on before is still taken off then, and judging holds up no Done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not
@@ -796,7 +802,11 @@ messages, pull request text, code comments and chat replies.
   it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found
-  in its finished rounds, as the user asked on 16 December 2026. A story
+  in its finished rounds, as the user asked on 16 December 2026.
+  A click on the empty mark of a row does the same in every list, as the
+  user asked on 23 December 2026: it starts the story's research, and
+  stops the research or the Write on it, opening no story. The tick of a
+  story done takes no click of its own. A story
   moved to Brief, Queued or Rejected keeps its research and drafting
   going, waiting or running, as the user asked on 18 December 2026, and
   what it finds lands on a queued story also once its brief went out or

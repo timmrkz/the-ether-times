@@ -145,7 +145,7 @@ try {
   await budget.waitFor();
   expect((await search.inputValue()) === "" && (await page.locator(".settings mark").count()) === 0, "Escape did not empty the search and its marks");
 
-  say("A shortcut takes the key it is given, the act that had it is left with none and says so, and the arrows give both back the keys they came with");
+  say("A shortcut takes the key it is given, the act that had it is left with none and says so, and its arrow gives both back the keys they came with");
   const cap = (name) => page.getByRole("button", { name: new RegExp(`^${name}: `) });
   await cap("Queue").click();
   await until(() => document.querySelector('.tile .cap[aria-pressed="true"]')?.textContent === "Press the new key");
@@ -153,10 +153,10 @@ try {
   await page.getByRole("button", { name: "Queue: X", exact: true }).waitFor();
   await page.getByRole("button", { name: "Reject: None", exact: true }).waitFor();
   await page.getByText("Reject has no shortcut now. X went to Queue.", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Queue back to Q", exact: true }).click();
-  await page.getByRole("button", { name: "Queue: Q", exact: true }).waitFor();
   await page.getByRole("button", { name: "Reject back to X", exact: true }).click();
   await page.getByRole("button", { name: "Reject: X", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Queue: Q", exact: true }).waitFor();
+  await page.getByText("Queue is back on Q. X went to Reject.", { exact: true }).waitFor();
   await cap("Queue").click();
   await until(() => document.querySelector('.tile .cap[aria-pressed="true"]')?.textContent === "Press the new key");
   await page.keyboard.press("Space");

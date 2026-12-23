@@ -245,7 +245,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// share, so one ask may still take the whole of it.
 		"-c", itoa(contextSize * slots), "-ngl", "999",
 		// As many asks at once as the machine has room for, see
-		// Machine.slots, two on Tim's Mac, so a second research or a Draft
+		// Machine.slots, two on Tim's Mac, so a second research or a Write
 		// is answered beside a research rather than after each of its
 		// asks. Each slot keeps what its ask read for the next, so a
 		// search that follows a warm-up finds the start of its prompt

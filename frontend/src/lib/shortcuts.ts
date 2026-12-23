@@ -199,10 +199,14 @@ export function refused(key: string): string {
   return "";
 }
 
-// The key every act has now: the one chosen, or the one it came with.
+// The key every act has now: the one chosen, or the one it came with
+// unless Tim gave that to another act, which leaves this one with none.
+// So a key goes to one act, and an act is without one only while another
+// holds its own, also after an update gave acts other keys.
 export function current(chosen: Record<string, string>): Record<Act, string> {
+  const taken = new Set(SHORTCUTS.map((s) => chosen[s.act]));
   const out = {} as Record<Act, string>;
-  for (const s of SHORTCUTS) out[s.act] = s.act in chosen ? chosen[s.act] : s.key;
+  for (const s of SHORTCUTS) out[s.act] = chosen[s.act] || (taken.has(s.key) ? "" : s.key);
   return out;
 }
 
@@ -218,12 +222,7 @@ function actsByKey(chosen: Record<string, string>): Map<string, Act> {
   let acts = byKey.get(chosen);
   if (!acts) {
     const now = current(chosen);
-    // A key chosen in Settings goes before the key a newer act came with,
-    // so an act added with a key Tim had already given away, as Cmd+K
-    // came to "link", does not take it from him.
-    const mine = (s: Shortcut) => (s.act in chosen ? 1 : 0);
-    const order = SHORTCUTS.filter((s) => now[s.act]).sort((a, b) => mine(a) - mine(b));
-    acts = new Map(order.map((s) => [now[s.act], s.act]));
+    acts = new Map(SHORTCUTS.filter((s) => now[s.act]).map((s) => [now[s.act], s.act]));
     byKey.set(chosen, acts);
   }
   return acts;
@@ -282,9 +281,11 @@ export function recorded(e: Pressed & { repeat?: boolean }, act: Act, chosen: Re
   return { kind: "set", key, ...given(chosen, act, key) };
 }
 
-// What Settings says once act has key and took lost it.
-export function tookSays(act: Act, key: string, took: Act): string {
-  return `${shortcutOf(took).name} has no shortcut now. ${label(key)} went to ${shortcutOf(act).name}.`;
+// What Settings says once act has key and took lost it, which has now, the
+// key it came with once that is free again, or none.
+export function tookSays(act: Act, key: string, took: Act, now: string): string {
+  const left = now ? `is back on ${label(now)}` : "has no shortcut now";
+  return `${shortcutOf(took).name} ${left}. ${label(key)} went to ${shortcutOf(act).name}.`;
 }
 
 // What Settings says while act waits for its new key.

@@ -82,6 +82,14 @@ describe("what a press is an act on", () => {
     expect(controlOf(el("button", row, { "data-log": "Newest post", "aria-label": "Open" }))).toBe('button "Newest post" of source 12');
   });
 
+  // The mark on a story's row starts its research, and the row opens it.
+  test("a part of a control that does its own is named before the control", () => {
+    const row = el("button", card, { "data-private": "", "data-log": "Row", "data-of": "story 3fa" });
+    const mark = el("span", row, { "data-log": "Mark" });
+    expect(controlOf(el("svg", mark))).toBe('button "Mark" of story 3fa');
+    expect(controlOf(el("span", row, {}, "Devnet goes live"))).toBe('button "Row" of story 3fa');
+  });
+
   test("a key says the act it asks for, where the screen gives it one", () => {
     const q = { key: "q", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
     expect(keyed(q, null)).toBe("q on nothing");

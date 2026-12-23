@@ -857,6 +857,45 @@ func TestStopFindsTheResearchOfACarriedStory(t *testing.T) {
 	}
 }
 
+// A story researched takes no Done, with its order as it was, and does
+// again once the research ended, as Tim asked on 23 December 2026.
+func TestAStoryWorkedOnIsNotMarkedDone(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	id := mustToday(t, s).LeftOut[1].ID
+	first := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, _ stories.Ask) (string, error) {
+		once.Do(func() { close(first) })
+		<-ctx.Done()
+		return "", context.Cause(ctx)
+	}
+	isDone := func(today review.Today, err error) bool {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(today.LeftOut, func(r review.Row) bool { return r.ID == id })
+		return i >= 0 && today.LeftOut[i].Accepted
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(id); done <- err }()
+	<-first
+	if isDone(s.Accept(id)) {
+		t.Error("the story was marked done while it is researched")
+	}
+	if err := s.StopStory(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !isDone(s.Accept(id)) {
+		t.Error("the story takes no Done once its research ended")
+	}
+}
+
 // Work on a story of Tim's own ends when he removes the story, since
 // there is nothing left to write it to, quietly, with no toast.
 func TestWorkOnAStoryRemovedEnds(t *testing.T) {

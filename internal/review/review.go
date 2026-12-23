@@ -447,7 +447,7 @@ func (r *Review) actIn(update func(string, func(*store.Brief) error) error, brie
 func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
 	var before, after mark
 	var prop proposed
-	var note string
+	var noted store.Story
 	changed := false
 	err := update(brief, func(b *store.Brief) error {
 		// The brief that holds the story, which work may find carried
@@ -458,7 +458,7 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 			return err
 		}
 		prop = proposalOf(b, s)
-		note = s.Note
+		noted = *s
 		was, _ := json.Marshal(b)
 		hands := cloneHands(b.Hand)
 		from := Group(*s)
@@ -486,7 +486,7 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 	// A note or a wording kept and not logged yet goes into the log
 	// before the act, so the act is the last line and Undo takes back the
 	// act, not the note.
-	if err := r.noteDone(brief, id, note, prop); err != nil {
+	if err := r.noteDone(brief, noted, prop); err != nil {
 		return err
 	}
 	if err := r.typed(brief, id, prop); err != nil {
@@ -881,7 +881,8 @@ func (r *Review) Leave(brief, id string) (bool, error) {
 func (r *Review) Split(brief, id, item string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var fresh, note string
+	var fresh string
+	var noted store.Story
 	var prop proposed
 	var before, after mark
 	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
@@ -899,7 +900,7 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		if at < 0 {
 			return fmt.Errorf("the brief has no item %s", item)
 		}
-		prop, note = proposalOf(b, s), s.Note
+		prop, noted = proposalOf(b, s), *s
 		fresh = stories.FreeID(b, b.Items[at])
 		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at]), Again: s.Again}
 		before = mark{Split: &m}
@@ -909,7 +910,7 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := r.noteDone(brief, id, note, prop); err != nil {
+	if err := r.noteDone(brief, noted, prop); err != nil {
 		return "", err
 	}
 	if err := r.typed(brief, id, prop); err != nil {
@@ -1143,39 +1144,63 @@ func (r *Review) NoteDone(brief, id string) error {
 	if err != nil {
 		return err
 	}
-	return r.noteDone(brief, id, s.Note, proposalOf(&b, s))
+	return r.noteDone(brief, *s, proposalOf(&b, s))
 }
 
-// noteDone logs note as the note on the story id, unless the log has it
+// noteDone logs the note of s, a story of brief, unless the log has it
 // already. Called with r.mu held.
-func (r *Review) noteDone(brief, id, note string, prop proposed) error {
+func (r *Review) noteDone(brief string, s store.Story, prop proposed) error {
 	// An earlier brief takes no act, see store.UpdateOpen, and a note done
 	// is one though it changes nothing in the brief.
 	if err := r.Store.Newest(brief); err != nil {
 		return err
 	}
-	bk, err := r.bookOf(brief)
-	if err != nil {
+	logged, err := r.logged(brief, s)
+	if err != nil || s.Note == logged {
 		return err
 	}
-	logged := noteLogged(bk.done, id)
-	if note == logged {
-		return nil
-	}
-	d := store.Decision{Act: store.ActNote, Brief: brief, Story: id, Note: note}
-	return r.log(d, prop, mark{Note: ptr(logged)}, mark{Note: ptr(note)})
+	d := store.Decision{Act: store.ActNote, Brief: brief, Story: s.ID, Note: s.Note}
+	return r.log(d, prop, mark{Note: ptr(logged)}, mark{Note: ptr(s.Note)})
 }
 
-// noteLogged is the note the acts done have for a story now, "" when
-// they have none.
-func noteLogged(done []store.Decision, id string) string {
-	note := ""
-	for _, d := range done {
-		if d.Act == store.ActNote && d.Story == id {
-			note = d.Note
+// logged is the note the log has for s, a story of brief, now, "" when
+// it has none. A story that waited in Queued came with the note it had,
+// so where brief has no line of it, the briefs it waited in say it, the
+// last one first: a note is logged once, however many briefs its story
+// waits in, issue 497. Called with r.mu held.
+func (r *Review) logged(brief string, s store.Story) (string, error) {
+	for _, b := range slices.Backward(append(slices.Clone(s.WaitedIn), brief)) {
+		bk, err := r.bookOf(b)
+		if err != nil {
+			return "", err
+		}
+		if note, ok := noteLogged(bk.done, s.ID); ok {
+			return note, nil
 		}
 	}
-	return note
+	return "", nil
+}
+
+// noteLogged is the note the acts done have for a story now, and whether
+// one of them says it. A merge into the story says it too: its line has
+// both notes, which the story keeps together, see bothNotes.
+func noteLogged(done []store.Decision, id string) (string, bool) {
+	for _, d := range slices.Backward(done) {
+		if d.Story != id {
+			continue
+		}
+		if d.Act == store.ActNote {
+			return d.Note, true
+		}
+		if d.Act != store.ActMerge {
+			continue
+		}
+		var before mark
+		if json.Unmarshal(d.Before, &before) == nil && before.Merge != nil && before.Merge.Story != nil {
+			return bothNotes(before.Merge.Note, before.Merge.Story.Note), true
+		}
+	}
+	return "", false
 }
 
 // isAct says the line is an act of the review, which Undo takes back.

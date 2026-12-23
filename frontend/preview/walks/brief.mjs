@@ -476,6 +476,13 @@ try {
   const firstHead = frame.locator('h3[data-field="headline"]').nth(0);
   await (await mail()).evaluate(() => void (window.__page = "the same"));
   const onFrom = await page.evaluate(() => window.__calls.length);
+  // Cmd+2 goes to Queued from the email typed into, and Cmd+1 back.
+  const onTab = (g) => until((g) => document.querySelector(`.today [data-tab="${g}"]`)?.getAttribute("aria-pressed") === "true", g);
+  await firstHead.click();
+  await page.keyboard.press("Meta+2");
+  await onTab("queued");
+  await page.keyboard.press("Meta+1");
+  await onTab("brief");
   await firstHead.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" one");
@@ -504,6 +511,32 @@ try {
   await mailShows((h) => document.querySelectorAll("h3[data-field]")[1]?.textContent === h, secondWas);
   await settled();
   expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z three times the email does not read as before");
+
+  say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Z takes back the words, the drafts and the press");
+  await fetch(new URL("/model/hold", url), { method: "POST" });
+  await page.locator(".today .rows .row", { hasText: secondWas }).click();
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, secondWas);
+  await page.keyboard.press("w");
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Writing");
+  await page.keyboard.press("p");
+  await mailShows(() => document.querySelectorAll("h3[data-field]").length === 5);
+  await frame.locator('[data-field="headline"]', { hasText: secondWas }).click();
+  await page.keyboard.press("End");
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await until((h) => ![...document.querySelectorAll(".today .rows .row .headline")].some((el) => el.textContent === h), secondWas);
+  await page.keyboard.type(", by hand");
+  await page.keyboard.press("Escape");
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, by hand`);
+  await settled();
+  await press("p");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${secondWas}, by hand`);
+  const overNew = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
+  expect(overNew === "Yours,Draft 1,Draft 2", `typed in the email as drafts landed, the cards are ${overNew}`);
+  await press("p");
+  for (let i = 0; i < 3; i++) await press("z");
+  await mailShows((h) => document.querySelectorAll("h3[data-field]")[1]?.textContent === h, secondWas);
+  await settled();
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z the email does not read as before the drafts landed");
 
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
@@ -943,6 +976,10 @@ try {
   await press("z");
   const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
   expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
+  await press("Meta+3");
+  await onTab("left out");
+  await press("Meta+1");
+  await onTab("brief");
 
   say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");

@@ -245,6 +245,19 @@ func (s *Story) Hand(at int) {
 	}
 }
 
+// StandsOn is the draft of Drafts the wording in the brief stands on: the
+// one picked, or the one Tim typed his own into, and -1 for wording of
+// his that stands on its own.
+func (s *Story) StandsOn() int {
+	switch {
+	case !s.Mine || s.HandEdit == nil:
+		return s.Picked
+	case s.EditOf != nil:
+		return *s.EditOf
+	}
+	return -1
+}
+
 // Edited is every draft of Drafts Tim's wording stands on: the one in
 // hand and every other he edited, each once.
 func (s *Story) Edited() []int {
@@ -436,6 +449,11 @@ type Story struct {
 	// story that waited FreshDays in Queued back to Rejected, see
 	// review.AutoQueue.
 	QueuedOn string `json:"queued_on,omitempty"`
+	// WaitedIn is the briefs the story waited in Queued before this one,
+	// the first one first, see carryQueued, so its note, logged in one of
+	// them, is not logged again as an act of this brief, issue 497, see
+	// review's logged.
+	WaitedIn []string `json:"waited_in,omitempty"`
 	// Resume says a Relaunch ended the story's research, running or
 	// waiting its turn, nil when none did, see Resume.
 	Resume *Resume `json:"resume,omitempty"`
@@ -1392,7 +1410,8 @@ func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) 
 // more, and the next Collect takes it back to Rejected, see
 // review.AutoQueue. Only the store writes it,
 // as it starts next: nothing above it knows a story came from the brief
-// before, as Tim asked on 14 December 2026, see
+// before, as Tim asked on 14 December 2026, but for its note, which
+// review finds in the log by Story.WaitedIn, see
 // docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
 func carryQueued(last, next *Brief) {
 	var queued []Story
@@ -1406,6 +1425,7 @@ func carryQueued(last, next *Brief) {
 		st.Items = slices.Clone(st.Items)
 		st.Drafts = slices.Clone(st.Drafts)
 		st.Apart = slices.Clone(st.Apart)
+		st.WaitedIn = append(slices.Clone(st.WaitedIn), last.ID)
 		queued = append(queued, st)
 		for _, id := range st.Items {
 			need[id] = true

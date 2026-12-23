@@ -72,10 +72,21 @@ describe("current", () => {
     for (const s of SHORTCUTS) expect(now[s.act]).toBe(s.key);
   });
   test("a key chosen, and none, take the place of the one it came with", () => {
-    const now = current({ next: "n", reject: "" });
-    expect(now.next).toBe("n");
+    const now = current({ next: "x", reject: "" });
+    expect(now.next).toBe("x");
     expect(now.reject).toBe("");
     expect(now.previous).toBe("k");
+  });
+  // The keys Tim chose before 23 December 2026, when the acts got other
+  // keys: Write had R and Research S.
+  test.each<[string, Record<string, string>, Partial<Record<string, string>>]>([
+    ["an act whose key another took, on its new key once that is free", { research: "r", draft: "" }, { research: "r", draft: "w" }],
+    ["Done, whose space bar went to an act that lost it since", { done: "" }, { done: "d" }],
+    ["a key chosen that is another act's own now, on one act alone", { queue: "w" }, { queue: "w", draft: "" }],
+    ["an act whose own key another holds, with none", { reject: "j", next: "" }, { reject: "j", next: "" }],
+  ])("keys kept from before an update: %s", (_, chosen, want) => {
+    expect(current(chosen)).toMatchObject(want);
+    for (const [act, key] of Object.entries(want)) if (key) expect(actOf(press(key), chosen)).toBe(act);
   });
   test("no two acts come with the same key", () => {
     const keys = SHORTCUTS.map((s) => s.key);
@@ -167,7 +178,8 @@ describe("recorded", () => {
 
 describe("what Settings says", () => {
   test("where a key went", () => {
-    expect(tookSays("reject", "j", "next")).toBe("Next story has no shortcut now. J went to Reject.");
+    expect(tookSays("reject", "j", "next", "")).toBe("Next story has no shortcut now. J went to Reject.");
+    expect(tookSays("next", "j", "reject", "x")).toBe("Reject is back on X. J went to Next story.");
   });
 
   test("while a tile waits for its key", () => {

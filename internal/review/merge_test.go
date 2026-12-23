@@ -567,3 +567,31 @@ func TestSplitAndMergeHeadAStoryByItsNewestFinding(t *testing.T) {
 	}
 	headline("merge undone", "g", "Goliath AMM climbs to 3rd")
 }
+
+// A merge keeps no headline in the log, also one no item of the story
+// says now, as 28 stories of the brief of 18 December 2026 had after a
+// repair split a brief of two days, issue 467. Undo heads the story by
+// its first item.
+func TestAMergeKeepsNoHeadlineItsItemsDoNotSay(t *testing.T) {
+	t.Parallel()
+	r, brief := mergeBrief(t,
+		[]store.Item{{ID: "a", Title: "Hegota devnet launches", At: now}, {ID: "b", Title: "Market close, 17 December", At: now}},
+		[]store.Story{
+			{ID: "open", Items: []string{"a"}, Headline: "Hegota devnet launches"},
+			{ID: "gone", Items: []string{"b"}, Headline: "Market close, 16 December"},
+		}, nil)
+	if err := r.Merge(brief, "open", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	all := acts(t, r)
+	if len(all) != 1 || strings.Contains(string(all[0].Before), "Market close") {
+		t.Fatalf("the log holds %+v, want one merge with no headline of a post", all)
+	}
+	if st, err := r.Undo(brief); !st.Did() || err != nil {
+		t.Fatalf("undo the merge: %v %v", st, err)
+	}
+	got, _ := r.Store.Brief(brief)
+	if s, err := story(&got, "gone"); err != nil || s.Headline != "Market close, 17 December" {
+		t.Errorf("Undo headed the story %q, %v, want its item's title", s.Headline, err)
+	}
+}

@@ -28,8 +28,8 @@
   // wording, kept as typed and never overwritten by a redraft, see
   // internal/review's Edit. It stays on the card it was typed into, as
   // Yours, and the card's switch puts the model's Original back and his
-  // words again, see review.Cards. V picks the next card, a number key
-  // the card of that number, E puts the keyboard in the picked one, see
+  // words again, see review.Cards. A number key picks the card of
+  // that number, E puts the keyboard in the picked one, see
   // Today.
   //
   // A story with no drafts yet shows the cards they will stand in,

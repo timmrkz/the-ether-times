@@ -38,6 +38,8 @@
   import { tags } from "../lib/tags.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
+  import { keymap } from "../lib/keymap.svelte";
+  import { cmdKeys } from "../lib/today";
   import { mailTyping } from "../lib/typing.svelte";
   import Icon from "./Icon.svelte";
   import Reword from "./Reword.svelte";
@@ -178,7 +180,7 @@
   const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
   $effect(() => {
     if (!made || !p || mailTyping.holds) return;
-    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post });
+    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)] });
   });
   // A press in the frame reaches no listener of the window, so it is said
   // to the log here, before what it does, or that would be read as done by
@@ -196,7 +198,7 @@
       case "ethertimes-typing":
         tagMenu = null;
         if (m.story && !today.readOnly) hand("the words", m.story);
-        mailTyping.into(today.readOnly ? "" : m.story, m.words);
+        mailTyping.into(today.readOnly ? "" : m.story, m.draft, m.words);
         if (!m.story) letGo();
         break;
       case "ethertimes-typed":
@@ -206,7 +208,7 @@
         // The words are kept and logged before what the key does.
         mailTyping.left();
         letGo();
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, metaKey: true, cancelable: true }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, shiftKey: m.shift, metaKey: true, cancelable: true }));
         break;
       case "ethertimes-tag":
         hand("a tag");

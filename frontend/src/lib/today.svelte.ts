@@ -512,6 +512,25 @@ class TodayState {
     }
   }
 
+  // asking is the work the box over the workspace asks about stopping,
+  // until it is answered or the work has ended, see StopWork.svelte.
+  asking = $state<{ id: string; work: "research" | "draft" } | null>(null);
+  askStop(id: string, work: "research" | "draft") {
+    if (!this.stopping.includes(id)) this.asking = { id, work };
+  }
+
+  // pressResearch is Research pressed on a story, on its pane, by its key
+  // or on its mark in a list: it starts the research, and pressed again
+  // stops it. Waiting its turn, nothing is done yet that a stop would
+  // lose, so it leaves the line at once, as Tim asked on 17 December
+  // 2026. Only research at work asks first.
+  pressResearch(id: string) {
+    if (this.redrafting.includes(id)) return;
+    if (!this.researching.includes(id)) void this.research(id);
+    else if (this.placeOf(id) > 0) void this.stop(id);
+    else this.askStop(id, "research");
+  }
+
   // heard keeps what the window heard of a research, and says why one
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
@@ -546,6 +565,13 @@ class TodayState {
   // next, 0 when it does not wait.
   placeOf(story: string): number {
     return this.heardOf.places?.[story] ?? 0;
+  }
+
+  // leavesLine says the research of story was stopped before its turn
+  // came and is on its way out of the line. Nothing ran, so its mark goes
+  // back to rest with no ring running on the way.
+  leavesLine(story: string): boolean {
+    return this.stopping.includes(story) && this.researching.includes(story) && this.researchDone(story) < 0;
   }
 
   // researchDrafts says the research of story ended and its drafts are

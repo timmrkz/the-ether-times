@@ -19,10 +19,10 @@ type mergeMark struct {
 	Gone string `json:"gone"`
 	In   bool   `json:"in,omitempty"`
 	// Story is the story that went as it was, at its index in the
-	// brief's stories, Index. Its headline is left out when its items
-	// gave it, see stories.Head, and what research found always, since
-	// that quotes pages, so the log keeps no words of a post, see issue
-	// 111. Undo gives the headline back from those items. What research found
+	// brief's stories, Index. Its headline is left out, since an item
+	// gave it, see stories.Head, and what research found, since that
+	// quotes pages, so the log keeps no words of a post, see issues 111
+	// and 467. Undo heads the story by its items again. What research found
 	// goes to the story that kept the items when it had none, Took, and
 	// back with Undo. Otherwise it is lost, and Research finds it again.
 	Story *store.Story `json:"story,omitempty"`
@@ -108,7 +108,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 	// last line and Undo takes back the merge.
 	prop := proposalOf(&b, k)
 	for _, s := range []*store.Story{k, g} {
-		if err := r.noteDone(brief, s.ID, s.Note, proposalOf(&b, s)); err != nil {
+		if err := r.noteDone(brief, *s, proposalOf(&b, s)); err != nil {
 			return err
 		}
 		if err := r.typed(brief, s.ID, proposalOf(&b, s)); err != nil {
@@ -127,10 +127,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		was := b.Stories[i]
 		was.Items = slices.Clone(was.Items)
-		if len(was.Items) > 0 && was.Headline == headOf(b, was) {
-			was.Headline = ""
-		}
-		was.Research = nil
+		was.Headline, was.Research = "", nil
 		var gave []string
 		for _, id := range was.Items {
 			if !slices.Contains(k.Items, id) {
@@ -166,9 +163,7 @@ func merge(b *store.Brief, keep, gone string) error {
 			k.Items = append(k.Items, id)
 		}
 	}
-	if n := strings.TrimSpace(g.Note); n != "" && !strings.Contains(k.Note, n) {
-		k.Note = strings.TrimSpace(strings.TrimSpace(k.Note) + "\n\n" + n)
-	}
+	k.Note = bothNotes(k.Note, g.Note)
 	if k.Research == nil {
 		k.Research = g.Research
 	}
@@ -230,6 +225,15 @@ func merge(b *store.Brief, keep, gone string) error {
 		under(b, k)
 	}
 	return nil
+}
+
+// bothNotes is the note of a story that noted note and took in one that
+// noted more: both, or note alone when it says more already.
+func bothNotes(note, more string) string {
+	if more = strings.TrimSpace(more); more == "" || strings.Contains(note, more) {
+		return note
+	}
+	return strings.TrimSpace(strings.TrimSpace(note) + "\n\n" + more)
 }
 
 // unmerge takes the story of m back out of the story keep of b, as it
