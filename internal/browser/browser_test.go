@@ -33,10 +33,7 @@ func (refusing) Open(name string) (afero.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.EPERM}
 }
 
-// On 23 December 2026 the user's Mac went to macOS 27, which refuses every
-// app the browsers' folders, and no link of the app opened any more. The
-// profile was chosen before, so the link opens in it unchecked.
-func TestALinkOpensInTheProfileChosenWhenTheMacRefusesTheLook(t *testing.T) {
+func TestARefusedBrowserIsNoMissingOne(t *testing.T) {
 	refused := refusing{support(t, localState)}
 	if _, err := Profiles(refused, "/support", "Google Chrome"); !errors.Is(err, ErrRefused) {
 		t.Fatalf("got %v, want ErrRefused", err)
@@ -44,19 +41,19 @@ func TestALinkOpensInTheProfileChosenWhenTheMacRefusesTheLook(t *testing.T) {
 	if found, no := Found(refused, "/support"); len(found) != 0 || len(no) != len(Apps) {
 		t.Errorf("found %+v, refused %v, want none and every browser refused", found, no)
 	}
-	for _, c := range []struct {
-		name, app, folder, link string
-		fs                      afero.Fs
-		want                    string
-	}{
-		{"refused", "Google Chrome", "Profile 1", "https://x.com/example", refused, ""},
-		{"there", "Google Chrome", "Profile 1", "https://x.com/example", support(t, localState), ""},
-		{"gone", "Google Chrome", "Profile 9", "https://x.com/example", support(t, localState), "no profile"},
-		{"refused, a path for a folder", "Google Chrome", "../Evil", "https://x.com/example", refused, "not a profile"},
-		{"refused, a browser it cannot name", "Safari", "Default", "https://x.com/example", refused, "not a browser"},
-		{"refused, an unsafe link", "Google Chrome", "Profile 1", "--remote-debugging-port=1", refused, "not one the app opens"},
+}
+
+// The profile was read from the browser when it was chosen, so a link
+// opens in it with no second look, and only what could reach the browser
+// as something else than a profile and a link is stopped.
+func TestWhatALinkOpensIn(t *testing.T) {
+	for _, c := range []struct{ name, app, folder, link, want string }{
+		{"a profile", "Google Chrome", "Profile 1", "https://x.com/example", ""},
+		{"a path for a folder", "Google Chrome", "../Evil", "https://x.com/example", "not a profile"},
+		{"a browser it cannot name", "Safari", "Default", "https://x.com/example", "not a browser"},
+		{"an unsafe link", "Google Chrome", "Profile 1", "--remote-debugging-port=1", "not one the app opens"},
 	} {
-		err := openable(c.fs, "/support", c.app, c.folder, c.link)
+		err := openable(c.app, c.folder, c.link)
 		if (err == nil) != (c.want == "") || (err != nil && !strings.Contains(err.Error(), c.want)) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
@@ -75,8 +72,14 @@ func TestProfilesReadsLocalState(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	found, refused := Found(support(t, localState), "/support")
-	if len(refused) != 0 || len(found) != 1 || found[0].App != "Google Chrome" || !Has(found, "Google Chrome", "Profile 1") || Has(found, "Google Chrome", "Profile 9") {
+	if len(refused) != 0 || len(found) != 1 || found[0].App != "Google Chrome" {
 		t.Errorf("found %+v", found)
+	}
+	if p, there := Named(found, "Google Chrome", "Profile 1"); !there || p.Name != "Arbeit" {
+		t.Errorf("Profile 1 is %+v, there %v", p, there)
+	}
+	if p, there := Named(found, "Google Chrome", "Profile 9"); there {
+		t.Errorf("a profile that is not there is %+v", p)
 	}
 }
 
@@ -137,7 +140,7 @@ func TestCommand(t *testing.T) {
 }
 
 func TestOpenRefusesBeforeStartingAnything(t *testing.T) {
-	if err := Open(context.Background(), support(t, localState), "/support", "Google Chrome", "Profile 1", "--remote-debugging-port=1"); err == nil {
+	if err := Open(context.Background(), "Google Chrome", "Profile 1", "--remote-debugging-port=1"); err == nil {
 		t.Fatal("an unsafe link, want an error")
 	}
 }
@@ -169,26 +172,4 @@ func FuzzLocalState(f *testing.F) {
 			}
 		}
 	})
-}
-
-// Links open in the profile chosen, and with none chosen in the only
-// profile of the only browser there is, and otherwise where the Mac
-// opens links.
-func TestWhereLinksOpen(t *testing.T) {
-	one := []Browser{{App: "Google Chrome", Profiles: []Profile{{Folder: "Default"}}}}
-	two := []Browser{{App: "Google Chrome", Profiles: []Profile{{Folder: "Default"}, {Folder: "Profile 1"}}}}
-	for _, c := range []struct {
-		name, app, folder string
-		found             []Browser
-		wantApp, want     string
-	}{
-		{"chosen", "Google Chrome", "Profile 1", two, "Google Chrome", "Profile 1"},
-		{"the only one", "", "", one, "Google Chrome", "Default"},
-		{"none chosen of two", "", "", two, "", ""},
-		{"no browser", "", "", nil, "", ""},
-	} {
-		if app, folder := Where(c.app, c.folder, c.found); app != c.wantApp || folder != c.want {
-			t.Errorf("%s: %q %q, want %q %q", c.name, app, folder, c.wantApp, c.want)
-		}
-	}
 }

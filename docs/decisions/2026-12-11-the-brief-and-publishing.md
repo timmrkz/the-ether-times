@@ -287,7 +287,8 @@ tests stay off the disk, and starting the browser in a file only a Mac
 builds. The profile chosen is `ethertimes.json`'s `links_open`, chosen
 in Settings, and every binding that opens a link goes through one
 `openWeb` in `cmd/ethertimes-app/links.go`. With one browser of one
-profile it is used without asking. An https link opens in the profile,
+profile it was used without asking, until 23 December 2026, see below.
+An https link opens in the profile,
 anything else, or no profile chosen, opens where the Mac opens links,
 as before. It is the one read outside the app's folder, and it reads
 only the names of the profiles.
@@ -296,12 +297,19 @@ From macOS 27 on the Mac refuses every app the browsers' folders until
 the user allows it under Files & Folders in System Settings, and it
 does not ask. The user's Mac was updated on 23 December 2026, and from
 then on no link of the app opened. The profile was read when it was
-chosen, and naming it to the browser needs no read, so a refused read,
-`browser.ErrRefused`, no longer stops a link: it opens in the profile
-chosen, unchecked, `openable` in `internal/browser`. What that gives up
-is one case, a profile removed in Chrome since, which Chrome then makes
-anew. Settings says that macOS refused, never that the profile or the
-browser is gone, and behind its info mark where to allow it.
+chosen, and naming it to the browser needs no read, so the browsers are
+read only while the choice is being changed, as the user asked that day:
+as the list in Settings opens, and as a profile is picked. Opening a
+link or Settings reads nothing of theirs. `links_open` keeps the
+profile's name beside its folder, so Settings can say it, and takes the
+new name the next time the list opens.
+
+What that gives up is two cases. A profile removed in Chrome since is
+made anew by Chrome, empty, on the next link, and is said to be gone
+once the list opens. And with no profile chosen a link opens where the
+Mac opens links, also with only one profile there. A list macOS refuses
+says so under its rows, `browser.ErrRefused`, never that the profile or
+the browser is gone, and the info mark of Links says where to allow it.
 
 ## Later: one recording for one field
 

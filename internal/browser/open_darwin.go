@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
-
-	"github.com/spf13/afero"
 )
 
 // Open opens link in the profile folder of app, once openable has
-// checked both.
-func Open(ctx context.Context, fsys afero.Fs, support, app, folder, link string) error {
-	if err := openable(fsys, support, app, folder, link); err != nil {
+// checked them.
+func Open(ctx context.Context, app, folder, link string) error {
+	if err := openable(app, folder, link); err != nil {
 		return err
 	}
 	// Never through a shell, and open by its full path, not whatever

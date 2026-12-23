@@ -28,109 +28,105 @@ type browserFiles struct {
 	support string
 }
 
-// LinksWhere is where links open, whether that profile is still there,
-// and every browser on this Mac with its profiles to choose from. With
-// Refused the Mac kept the app from reading the profiles of the browser
-// chosen, or with none chosen of any, see browser.ErrRefused, so one not
-// Known may still be there.
-type LinksWhere struct {
-	App      string            `json:"app"`
-	Folder   string            `json:"folder"`
-	Known    bool              `json:"known"`
-	Refused  bool              `json:"refused"`
+// LinksChoices is what the list in Settings offers when it opens: every
+// browser on this Mac with its profiles. Refused are the browsers whose
+// profiles the Mac kept the app from reading, see browser.ErrRefused.
+// Where is the profile links open in, by the name it has now, and Gone
+// says that its browser was read and holds it no more.
+type LinksChoices struct {
+	Where    istore.Where      `json:"where"`
+	Gone     bool              `json:"gone"`
+	Refused  []string          `json:"refused"`
 	Browsers []browser.Browser `json:"browsers"`
 }
 
-func (s *EtherTimes) found() (found []browser.Browser, refused []string) {
-	if s.browsers == nil {
-		return []browser.Browser{}, nil
-	}
-	return browser.Found(s.browsers.fs, s.browsers.support)
-}
-
-// opensIn is where links open, see browser.Where. With a browser's
-// profiles refused, the only profile found may not be the only one there
-// is, so none is taken unchosen.
-func opensIn(chosen istore.Where, found []browser.Browser, refused []string) istore.Where {
-	if len(refused) > 0 {
-		return chosen
-	}
-	app, folder := browser.Where(chosen.App, chosen.Folder, found)
-	return istore.Where{App: app, Folder: folder}
-}
-
-// isRefused says whether the Mac refused the profiles of the browser
-// links open in, at, or with none chosen those of any.
-func isRefused(at istore.Where, refused []string) bool {
-	if at.App == "" {
-		return len(refused) > 0
-	}
-	return slices.Contains(refused, at.App)
-}
-
-func (s *EtherTimes) chosenWhere() istore.Where {
+// LinksOpen is the profile links open in, as it was chosen. It reads
+// nothing of the browsers', and neither does opening a link: their files
+// are another app's, so they are read only as the choice is changed.
+func (s *EtherTimes) LinksOpen() istore.Where {
 	var w istore.Where
 	s.store.data.Read(func(d *istore.Data) { w = d.LinksOpen })
 	return w
 }
 
-// LinksOpen says where links open, and the profiles there are, read
-// anew each time Settings asks.
-func (s *EtherTimes) LinksOpen() LinksWhere {
-	found, refused := s.found()
-	at := opensIn(s.chosenWhere(), found, refused)
-	return LinksWhere{App: at.App, Folder: at.Folder, Known: browser.Has(found, at.App, at.Folder), Refused: isRefused(at, refused), Browsers: found}
+// LinksChoices reads the profiles to choose from, asked for as the list
+// in Settings opens. A profile renamed in its browser since it was chosen
+// is kept by its new name.
+func (s *EtherTimes) LinksChoices() (LinksChoices, error) {
+	c := LinksChoices{Where: s.LinksOpen(), Refused: []string{}, Browsers: []browser.Browser{}}
+	if s.browsers == nil {
+		return c, nil
+	}
+	c.Browsers, c.Refused = browser.Found(s.browsers.fs, s.browsers.support)
+	if len(c.Refused) > 0 {
+		theLog.line(zerolog.WarnLevel, "links").Strs("refused", c.Refused).Msg("macOS kept the app from reading the profiles of a browser")
+	}
+	if c.Where.Folder == "" {
+		return c, nil
+	}
+	p, there := browser.Named(c.Browsers, c.Where.App, c.Where.Folder)
+	c.Gone = !there && !slices.Contains(c.Refused, c.Where.App)
+	if !there || p.Name == c.Where.Name {
+		return c, nil
+	}
+	was := c.Where
+	c.Where.Name = p.Name
+	return c, s.store.data.Update(func(d *istore.Data) error {
+		if d.LinksOpen == was {
+			d.LinksOpen = c.Where
+		}
+		return nil
+	})
 }
 
 // SetLinksOpen chooses the browser profile links open in, the folder of
 // a profile of app. Only a profile that is there now can be chosen, so
 // the choice never names a folder Chrome would quietly make anew.
-func (s *EtherTimes) SetLinksOpen(app, folder string) (LinksWhere, error) {
-	found, _ := s.found()
-	if !slices.ContainsFunc(found, func(b browser.Browser) bool { return b.App == app }) || !browser.Has(found, app, folder) {
-		return LinksWhere{}, errors.New("there is no such profile in " + app)
+func (s *EtherTimes) SetLinksOpen(app, folder string) (istore.Where, error) {
+	gone := errors.New("there is no such profile in " + app)
+	if s.browsers == nil {
+		return istore.Where{}, gone
 	}
+	profiles, err := browser.Profiles(s.browsers.fs, s.browsers.support, app)
+	if err != nil {
+		return istore.Where{}, err
+	}
+	p, there := browser.Named([]browser.Browser{{App: app, Profiles: profiles}}, app, folder)
+	if !there {
+		return istore.Where{}, gone
+	}
+	w := istore.Where{App: app, Folder: p.Folder, Name: p.Name}
 	if err := s.store.data.Update(func(d *istore.Data) error {
-		d.LinksOpen = istore.Where{App: app, Folder: folder}
+		d.LinksOpen = w
 		return nil
 	}); err != nil {
-		return LinksWhere{}, err
+		return istore.Where{}, err
 	}
-	return s.LinksOpen(), nil
+	return w, nil
 }
 
 // openWeb opens link on the web, always over https, and nothing else:
-// in the profile links open in, when there is one, and where the Mac
-// opens links otherwise. The app's log says which way each link went, and why, by
-// its site alone, so a link that missed the profile can be told apart.
+// in the profile chosen in Settings, and with none chosen where the Mac
+// opens links. The app's log says which way each link went by its site
+// alone, so a link that missed the profile can be told apart.
 func (s *EtherTimes) openWeb(link string) error {
 	link = secure(link)
 	if err := browser.CheckLink(link); err != nil {
 		theLog.line(zerolog.WarnLevel, "links").Str("site", siteOfLink(link)).Msg("a link that is not https was not opened")
 		return err
 	}
-	why := "no browser with profiles on this Mac"
-	if s.browsers != nil {
-		found, refused := s.found()
-		at := opensIn(s.chosenWhere(), found, refused)
-		switch {
-		case at.Folder == "" && len(refused) > 0:
-			why = "no profile chosen in Settings, and macOS refused the browsers' profiles"
-		case at.Folder == "":
-			why = "no profile chosen in Settings"
-		default:
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			err := browser.Open(ctx, s.browsers.fs, s.browsers.support, at.App, at.Folder, link)
-			level, said := zerolog.InfoLevel, "a link opened in the profile chosen"
-			if err != nil {
-				level, said = zerolog.WarnLevel, "a link did not open in the profile chosen"
-			}
-			theLog.line(level, "links").Str("site", siteOfLink(link)).Str("app", at.App).Str("profile", at.Folder).Bool("refused", isRefused(at, refused)).Err(err).Msg(said)
-			return err
+	if at := s.LinksOpen(); at.Folder != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := browser.Open(ctx, at.App, at.Folder, link)
+		level, said := zerolog.InfoLevel, "a link opened in the profile chosen"
+		if err != nil {
+			level, said = zerolog.WarnLevel, "a link did not open in the profile chosen"
 		}
+		theLog.line(level, "links").Str("site", siteOfLink(link)).Str("app", at.App).Str("profile", at.Folder).Err(err).Msg(said)
+		return err
 	}
-	theLog.line(zerolog.InfoLevel, "links").Str("site", siteOfLink(link)).Str("why", why).Msg("a link opened where the Mac opens links")
+	theLog.line(zerolog.InfoLevel, "links").Str("site", siteOfLink(link)).Str("why", "no profile chosen in Settings").Msg("a link opened where the Mac opens links")
 	if s.app == nil {
 		return errors.New("there is no app to open it from")
 	}

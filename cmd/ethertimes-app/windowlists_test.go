@@ -109,11 +109,15 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatalf("the preview of a brief that went out shows %d threads, not its one", len(threaded.Threads))
 	}
 	sent = append(sent, threaded)
-	// Where links open, with no browser and with one.
-	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
-	sent = append(sent, s.LinksOpen())
-	s.browsers = chromeWith(t, `"Default":{"name":"Personal"}`)
-	sent = append(sent, s.LinksOpen())
+	// The profiles links can open in, with no browser and with one.
+	for _, b := range []*browserFiles{nil, {fs: afero.NewMemMapFs(), support: "/support"}, chromeWith(t, `"Default":{"name":"Personal"}`)} {
+		s.browsers = b
+		choices, err := s.LinksChoices()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent = append(sent, choices)
+	}
 	// The calendar beside the date lists every brief.
 	days, err := s.Days()
 	if err != nil {

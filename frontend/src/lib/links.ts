@@ -1,8 +1,8 @@
-import type { LinksWhere } from "./api";
+import type { LinksChoices, LinksWhere } from "./api";
 
-// Where links open, as Settings shows it: every browser profile on this
-// Mac to pick from, under the browser it belongs to, and how the choice
-// stands. Ported from Speaker Trail's LinkedinRow.
+// Where links open, as Settings shows it: the profile chosen, w, and once
+// the list was opened every browser profile on this Mac to pick from, c,
+// under the browser it belongs to. Ported from Speaker Trail's LinkedinRow.
 
 // The value of a profile in the list: its browser and its folder, the
 // folder being what the browser knows it by, whatever its name.
@@ -17,39 +17,32 @@ export function whereOf(value: string): [string, string] | null {
   }
 }
 
-export function linksOptions(w: LinksWhere | null) {
-  return (w?.browsers ?? []).flatMap((b) =>
+// The rows of the list. The profile chosen is one of them before the
+// browsers are read, and while macOS keeps its browser from the app, so
+// the control says it without a look at the browser.
+export function linksOptions(w: LinksWhere | null, c: LinksChoices | null) {
+  const rows = (c?.browsers ?? []).flatMap((b) =>
     b.profiles.map((p) => ({ value: whereValue(b.app, p.folder), label: p.name, group: b.app })),
   );
+  const chosen = linksChosen(w, c);
+  if (!w || !chosen || rows.some((r) => r.value === chosen)) return rows;
+  return [{ value: chosen, label: w.name || "Chosen before", group: w.app }, ...rows];
 }
 
-// The value picked, only while that profile is there.
-export const linksChosen = (w: LinksWhere | null) => (w?.known ? whereValue(w.app, w.folder) : "");
-
-export const profileCount = (w: LinksWhere | null) => w?.browsers.reduce((n, b) => n + b.profiles.length, 0) ?? 0;
+// The value picked, none once the profile is known to be gone.
+export const linksChosen = (w: LinksWhere | null, c: LinksChoices | null) => (w?.folder && !c?.gone ? whereValue(w.app, w.folder) : "");
 
 // What the row says under its name.
-export function linksSay(w: LinksWhere | null): string {
+export function linksSay(w: LinksWhere | null, c: LinksChoices | null): string {
   if (!w) return "";
-  if (w.known) {
-    const p = w.browsers.find((b) => b.app === w.app)?.profiles.find((x) => x.folder === w.folder);
-    return p ? `${w.app} · ${p.name}` : "";
-  }
-  // macOS 27 keeps every app from the browsers' folders, so the app
-  // cannot tell whether the profile is still there, and opens links in it.
-  if (w.folder && w.refused) return `${w.app}, in the profile chosen before`;
-  if (w.folder) return "The profile chosen is gone. Choose another";
-  if (profileCount(w)) return "Not chosen yet. Links open where the Mac opens them";
-  if (w.refused) return "Links open where the Mac opens them";
-  return "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac";
+  if (c?.gone) return "The profile chosen is gone. Choose another";
+  if (!w.folder) return "Not chosen yet. Links open where the Mac opens them";
+  return w.name ? `${w.app} · ${w.name}` : w.app;
 }
 
-// What the list says with no profile picked in it.
-export function linksNone(w: LinksWhere | null): string {
-  if (w?.refused && w.folder) return "Chosen before";
-  if (profileCount(w)) return "Choose a profile";
-  return w?.refused ? "Not allowed by macOS" : "No browser profiles";
+// The line under the rows, when there is something to say of the list.
+export function linksFoot(c: LinksChoices | null): string | undefined {
+  if (!c) return "Looking for profiles";
+  if (c.refused.length) return `macOS does not let the app read ${c.refused.length === 1 ? c.refused[0] : `${c.refused.length} browsers`}`;
+  return c.browsers.length ? undefined : "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac";
 }
-
-// Whether the profile chosen is gone, which the list warns of.
-export const linksGone = (w: LinksWhere | null) => !!w && !w.known && !w.refused && !!w.folder;

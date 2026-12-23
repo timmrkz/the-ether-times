@@ -187,11 +187,15 @@ type Data struct {
 	Tags Tags `json:"tags,omitempty"`
 }
 
-// Where is one profile of one browser: the browser's app, and the folder
-// it keeps the profile in, which a rename never changes.
+// Where is one profile of one browser: the browser's app, the folder it
+// keeps the profile in, which a rename never changes, and the name the
+// profile had when its browser was last read, so Settings can say it
+// without reading the browser. The name is empty in a choice kept by a
+// build before it.
 type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
+	Name   string `json:"name"`
 }
 
 // CollectionEnd is how one collection of every source ended.

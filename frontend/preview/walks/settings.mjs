@@ -4,7 +4,8 @@
 // typed and is there when Settings opens again, a search shows only what
 // it found with the letters it found marked, a shortcut takes the key it
 // is given, leaving the act that had it with none until the arrow gives
-// both theirs back, the theme picked is worn at once, and an X account
+// both theirs back, the theme picked is worn at once, the profiles links
+// open in are read only as their list opens, and an X account
 // connected before the app read bookmarks asks for Connect, there and in
 // a toast on Today as Collect runs. Publish to is walked in substack.mjs.
 // See The walks in docs/TESTING.md.
@@ -173,6 +174,25 @@ try {
   await theme.click();
   await page.locator('[role="option"]', { hasText: "As the system" }).click();
   await until(() => document.documentElement.dataset.theme === undefined);
+
+  say("The profiles links open in are read only as their list opens, and one picked is said after macOS refuses them, as on Tim's Mac on 23 December 2026");
+  const looks = () => page.evaluate(() => window.__calls.filter((c) => c.name === "LinksChoices").length);
+  await page.evaluate(() => fetch("/browsers/there", { method: "POST" }));
+  await open();
+  expect((await looks()) === 0, "the browsers were read as Settings opened");
+  const links = page.locator('button.pick[aria-label="Links open in"]');
+  await links.click();
+  await page.locator('[role="option"]', { hasText: "Work" }).click();
+  await until(() => document.querySelector('button.pick[aria-label="Links open in"]')?.textContent.trim() === "Work");
+  await page.evaluate(() => fetch("/browsers/refused", { method: "POST" }));
+  await open();
+  expect((await keySays("Links open in")) === "Google Chrome · Work" && (await looks()) === 0, `the row says ${await keySays("Links open in")} after ${await looks()} looks`);
+  await links.click();
+  await page.getByText("macOS does not let the app read 5 browsers", { exact: true }).waitFor();
+  expect((await page.locator('[role="option"]').allTextContents()).map((t) => t.trim()).join() === "Work", "the list refused does not keep the profile chosen");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Why the profiles cannot be shown", exact: true }).waitFor({ state: "attached" });
+  await settled();
 
   say("An X account connected before the app read its bookmarks still posts, and asks for Connect once more with no Client ID to paste");
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "0" }));

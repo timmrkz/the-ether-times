@@ -25,6 +25,7 @@
     type EditorSetting,
     type KeyState,
     type LogStatus,
+    type LinksChoices,
     type LinksWhere,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
@@ -37,7 +38,7 @@
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
-  import { linksChosen, linksGone, linksNone, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
+  import { linksChosen, linksFoot, linksOptions, linksSay, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
@@ -440,16 +441,28 @@
   }
 
   // The browser profile every link opens in, a source, an item, a link
-  // in the email, ported from Speaker Trail's LinkedinRow. The profiles
-  // are read from the browsers each time Settings opens, so one made
-  // since shows up. A pick saves at once, and picking again changes it.
+  // in the email, ported from Speaker Trail's LinkedinRow. The browsers
+  // are read only as the list opens, since their files are not the app's,
+  // so a profile made since shows up. A pick saves at once.
   let links = $state<LinksWhere | null>(null);
   let linksError = $state("");
-  const profiles = $derived(profileCount(links));
+  let linksRead = $state<LinksChoices | null>(null);
+  const profiles = $derived(linksOptions(links, linksRead));
+  const profile = $derived(linksChosen(links, linksRead));
 
   async function readLinks() {
     try {
       links = await api.linksOpen();
+    } catch (err) {
+      linksError = sentence(errorText(err));
+    }
+  }
+
+  async function readProfiles() {
+    linksError = "";
+    try {
+      linksRead = await api.linksChoices();
+      links = linksRead.where;
     } catch (err) {
       linksError = sentence(errorText(err));
     }
@@ -462,6 +475,7 @@
     linksError = "";
     try {
       links = await api.setLinksOpen(app, folder);
+      if (linksRead) linksRead.gone = false;
     } catch (err) {
       linksError = sentence(errorText(err));
     }
@@ -520,13 +534,13 @@
       text: "Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had leaves that one with none. The arrow beside a key gives back the one it came with. A key in grey is the same on every Mac and does not change.",
     },
   ];
-  // Only while macOS keeps the app from the browsers' profiles, which it
-  // does without asking.
+  // Only once macOS kept the app from a browser's profiles as the list
+  // opened, which it does without asking.
   const linksNote = $derived<Part[] | undefined>(
-    links?.refused
+    linksRead?.refused.length
       ? [
           {
-            text: `macOS does not let the app read the names of your browser's profiles. ${links.folder ? "Links still open in the profile chosen before. To choose another" : "To choose one"}, open System Settings, Privacy & Security, Files & Folders, turn on your browser under The Ether Times, and open this page again.`,
+            text: `macOS does not let the app read the names of your browser's profiles. ${links?.folder ? "Links still open in the profile chosen before. To choose another" : "To choose one"}, open System Settings, Privacy & Security, Files & Folders, turn on your browser under The Ether Times, and open the list again.`,
           },
         ]
       : undefined,
@@ -608,8 +622,8 @@
         {
           id: "open",
           name: "Links open in",
-          choices: linksOptions(links).map((o) => o.label),
-          chosen: labelOf(linksOptions(links), linksChosen(links)),
+          choices: profiles.map((o) => o.label),
+          chosen: labelOf(profiles, profile),
         },
       ],
     },
@@ -1006,24 +1020,25 @@
         <div class="item">
           <div class="words">
             <span class="head"><Marked text="Links open in" /></span>
-            <Choices choices={linksOptions(links).map((o) => o.label)} chosen={labelOf(linksOptions(links), linksChosen(links))} />
+            <Choices choices={profiles.map((o) => o.label)} chosen={labelOf(profiles, profile)} />
             {#if linksError}
               <span class="small error">{linksError}</span>
             {:else if links}
-              <span class="small muted">{linksSay(links)}</span>
+              <span class="small muted">{linksSay(links, linksRead)}</span>
             {/if}
           </div>
           <Pick
-           
             id="links-open"
-            value={linksChosen(links)}
-            options={linksOptions(links)}
+            value={profile}
+            options={profiles}
             label="Links open in"
-            placeholder={linksNone(links)}
-            disabled={!profiles}
-            tone={linksGone(links) ? "warn" : undefined}
+            placeholder="Choose a profile"
+            disabled={!links}
+            foot={linksError ? undefined : linksFoot(linksRead)}
+            tone={linksRead?.gone ? "warn" : undefined}
             align="right"
             fit
+            onopenchange={(open) => open && readProfiles()}
             onpick={(v) => chooseLinks(v)}
           />
         </div>

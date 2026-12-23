@@ -454,6 +454,7 @@ export const api = {
   // The browser profile every link opens in, see links.go. The profiles
   // are read from the browsers each time, so one made since shows up.
   linksOpen: () => call<LinksWhere>("LinksOpen"),
+  linksChoices: () => call<LinksChoices>("LinksChoices"),
   setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
   // The keys chosen in Settings in place of the ones Today's acts came
   // with, act to key, see lib/shortcuts.ts and shortcuts.go. All of them
@@ -1034,15 +1035,22 @@ export interface SourcesPage {
   probation: number;
 }
 
-// Where links open: a profile of a browser on this Mac, whether it is
-// still there, and every browser with its profiles to choose from. With
-// refused, macOS kept the app from reading the profiles of the browser
-// chosen, or with none chosen of any, so one not known may still be there.
+// Where links open: a profile of a browser on this Mac, by the name it
+// had when the browser was last read, empty in a choice made before names
+// were kept. All are empty with none chosen.
 export interface LinksWhere {
   app: string;
   folder: string;
-  known: boolean;
-  refused: boolean;
+  name: string;
+}
+
+// What the list of profiles offers, read as it opens: every browser with
+// its profiles, those macOS kept the app from reading, the profile chosen
+// by the name it has now, and whether it is gone.
+export interface LinksChoices {
+  where: LinksWhere;
+  gone: boolean;
+  refused: string[];
   browsers: { app: string; profiles: { folder: string; name: string }[] }[];
 }
 

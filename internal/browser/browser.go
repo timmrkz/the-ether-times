@@ -145,7 +145,7 @@ type Browser struct {
 // Mac kept the app from reading, see ErrRefused, which it allows one by
 // one: each may be there with profiles all the same.
 func Found(fsys afero.Fs, support string) (found []Browser, refused []string) {
-	found = []Browser{}
+	found, refused = []Browser{}, []string{}
 	for _, b := range Apps {
 		ps, err := Profiles(fsys, support, b.App)
 		if errors.Is(err, ErrRefused) {
@@ -159,27 +159,16 @@ func Found(fsys afero.Fs, support string) (found []Browser, refused []string) {
 	return found, refused
 }
 
-// Where is where links open: the profile folder of app chosen, or else,
-// with none chosen, the only profile of the only browser found. Both are
-// empty when it is neither, and a link then opens where the Mac opens
-// links.
-func Where(app, folder string, found []Browser) (string, string) {
-	if folder == "" && len(found) == 1 && len(found[0].Profiles) == 1 {
-		return found[0].App, found[0].Profiles[0].Folder
-	}
-	return app, folder
-}
-
-// Has says whether found holds the profile folder of app.
-func Has(found []Browser, app, folder string) bool {
+// Named is the profile folder of app in found, and whether it is there.
+func Named(found []Browser, app, folder string) (Profile, bool) {
 	for _, b := range found {
 		for _, p := range b.Profiles {
 			if b.App == app && p.Folder == folder {
-				return true
+				return p, true
 			}
 		}
 	}
-	return false
+	return Profile{}, false
 }
 
 // CheckLink passes only an https link without spaces. A link is
@@ -197,31 +186,21 @@ func CheckLink(link string) error {
 }
 
 // openable says why link cannot open in the profile folder of app, nil
-// when it can. The folder has to be one of the browser's profiles still,
-// because Chrome makes a new, logged out profile for a folder it does not
-// know. Where the Mac refuses that look, see ErrRefused, the link opens
-// all the same: the folder was read from the browser when it was chosen,
-// and naming it to the browser reads nothing of the browser's.
-func openable(fsys afero.Fs, support, app, folder, link string) error {
+// when it can. It reads nothing of the browser's: the folder was read
+// from it when it was chosen, and the Mac may refuse a second look, see
+// ErrRefused. So a profile removed in the browser since is not noticed
+// here, and Chrome then makes it anew, empty.
+func openable(app, folder, link string) error {
 	if err := CheckLink(link); err != nil {
 		return err
+	}
+	if _, ok := folderOf(app); !ok {
+		return fmt.Errorf("%s is not a browser the app can open links in", app)
 	}
 	if !plainFolder(folder) {
 		return fmt.Errorf("%q is not a profile of %s", folder, app)
 	}
-	profiles, err := Profiles(fsys, support, app)
-	if errors.Is(err, ErrRefused) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, p := range profiles {
-		if p.Folder == folder {
-			return nil
-		}
-	}
-	return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
+	return nil
 }
 
 // Command is what open is run with: a second copy of the browser, -n,

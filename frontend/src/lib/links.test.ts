@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linksGone, linksNone, linksSay } from "./links";
+import { linksChosen, linksFoot, linksOptions, linksSay } from "./links";
 
 // Every link the app opens goes through the Go side, OpenSource, OpenItem
 // or OpenLink, which opens it in the Chrome profile chosen in Settings.
@@ -21,19 +21,31 @@ describe("links", () => {
   });
 });
 
-// Since macOS 27 the app may be refused the browsers' profiles. The row in
-// Settings then never says that the profile, or the browser, is gone.
+// Settings says where links open from what it keeps, and reads the browsers
+// only once the list is opened, c, which macOS 27 may refuse it. It then
+// never says that the profile, or the browser, is gone.
 describe("where links open", () => {
-  const chrome = [{ app: "Google Chrome", profiles: [{ folder: "Profile 1", name: "Work" }] }];
-  const at = { app: "Google Chrome", folder: "Profile 1" };
-  const none = { app: "", folder: "" };
+  const chrome = "Google Chrome";
+  const work = { app: chrome, folder: "Profile 1", name: "Work" };
+  const none = { app: "", folder: "", name: "" };
+  const profiles = [
+    { folder: "Default", name: "Personal" },
+    { folder: "Profile 1", name: "Work" },
+  ];
+  const read = { gone: false, refused: [], browsers: [{ app: chrome, profiles }] };
   it.each([
-    ["the profile chosen", { ...at, known: true, refused: false, browsers: chrome }, "Google Chrome · Work", "Choose a profile", false],
-    ["the profile gone", { ...at, folder: "Profile 9", known: false, refused: false, browsers: chrome }, "The profile chosen is gone. Choose another", "Choose a profile", true],
-    ["chosen, then refused", { ...at, known: false, refused: true, browsers: [] }, "Google Chrome, in the profile chosen before", "Chosen before", false],
-    ["none chosen, refused", { ...none, known: false, refused: true, browsers: [] }, "Links open where the Mac opens them", "Not allowed by macOS", false],
-    ["no browser", { ...none, known: false, refused: false, browsers: [] }, "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac", "No browser profiles", false],
-  ])("%s", (_, w, says, holds, gone) => {
-    expect([linksSay(w), linksNone(w), linksGone(w)]).toEqual([says, holds, gone]);
+    ["chosen, not read", work, null, "Google Chrome · Work", ["Work"], "Work", "Looking for profiles"],
+    ["chosen before names were kept", { ...work, name: "" }, null, "Google Chrome", ["Chosen before"], "Chosen before", "Looking for profiles"],
+    ["chosen, read", work, { ...read, where: work }, "Google Chrome · Work", ["Personal", "Work"], "Work", undefined],
+    ["chosen, refused", work, { ...read, where: work, refused: [chrome], browsers: [] }, "Google Chrome · Work", ["Work"], "Work", "macOS does not let the app read Google Chrome"],
+    ["gone", { ...work, folder: "Profile 9" }, { ...read, where: work, gone: true }, "The profile chosen is gone. Choose another", ["Personal", "Work"], undefined, undefined],
+    ["none chosen, refused", none, { ...read, where: none, refused: [chrome, "Vivaldi"], browsers: [] }, "Not chosen yet. Links open where the Mac opens them", [], undefined, "macOS does not let the app read 2 browsers"],
+    ["no browser", none, { ...read, where: none, browsers: [] }, "Not chosen yet. Links open where the Mac opens them", [], undefined, "No Chrome, Brave, Edge, Vivaldi or Chromium on this Mac"],
+  ])("%s", (_, w, c, says, rows, picked, foot) => {
+    const options = linksOptions(w, c);
+    expect(linksSay(w, c)).toBe(says);
+    expect(options.map((o) => o.label)).toEqual(rows);
+    expect(options.find((o) => o.value === linksChosen(w, c))?.label).toBe(picked);
+    expect(linksFoot(c)).toBe(foot);
   });
 });

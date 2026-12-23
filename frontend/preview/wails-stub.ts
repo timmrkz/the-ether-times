@@ -293,22 +293,14 @@ const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days
   newest: { title: newest, at: new Date(Date.now() - days * 24 * 3600 * 1000).toISOString(), url: `${r.page}/latest` },
 });
 // Where links open: two Chrome profiles, none chosen yet, the way a Mac
-// with more than one profile starts.
-let linksWhere = {
-  app: "",
-  folder: "",
-  known: false,
-  refused: false,
-  browsers: [
-    {
-      app: "Google Chrome",
-      profiles: [
-        { folder: "Default", name: "Personal" },
-        { folder: "Profile 1", name: "Work" },
-      ],
-    },
-  ],
-};
+// with more than one profile starts. ?refused is macOS 27 keeping the app
+// from Chrome, with a profile chosen before.
+const linksRefused = location.search.includes("refused");
+let linksWhere = linksRefused ? { app: "Google Chrome", folder: "Profile 1", name: "" } : { app: "", folder: "", name: "" };
+const linksProfiles = [
+  { folder: "Default", name: "Personal" },
+  { folder: "Profile 1", name: "Work" },
+];
 
 const srcRows = location.search.includes("nosources")
   ? []
@@ -1449,13 +1441,18 @@ const Answers = {
         return { ...stubShortcuts };
       }
       case "LinksOpen":
-        // ?refused is macOS 27 keeping the app from the browsers.
-        if (location.search.includes("refused")) return { app: "Google Chrome", folder: "Profile 1", known: false, refused: true, browsers: [] };
         return { ...linksWhere };
+      case "LinksChoices":
+        return {
+          where: { ...linksWhere },
+          gone: false,
+          refused: linksRefused ? ["Google Chrome"] : [],
+          browsers: linksRefused ? [] : [{ app: "Google Chrome", profiles: linksProfiles }],
+        };
       case "SetLinksOpen": {
-        const b = linksWhere.browsers.find((x) => x.app === args[0]);
-        if (!b?.profiles.some((p) => p.folder === args[1])) throw new Error(`there is no such profile in ${args[0]}`);
-        linksWhere = { ...linksWhere, app: String(args[0]), folder: String(args[1]), known: true };
+        const p = linksProfiles.find((x) => x.folder === args[1]);
+        if (args[0] !== "Google Chrome" || !p) throw new Error(`there is no such profile in ${args[0]}`);
+        linksWhere = { app: "Google Chrome", ...p };
         return { ...linksWhere };
       }
       case "Sources":
