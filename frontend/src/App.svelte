@@ -19,6 +19,7 @@
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
   import { typing } from "./lib/keys";
+  import { mailTyping } from "./lib/typing.svelte";
   import { hand } from "./lib/hand";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
@@ -239,9 +240,12 @@
     // Undo and Redo in the Edit menu. A field being typed in answers them
     // itself, or Cmd+Z in it would do nothing. Otherwise on Today they take
     // back the last act on a story and do it again, as Z and Shift Z do,
-    // see the spec's decision log.
+    // see the spec's decision log. While a story is typed into in the
+    // email, whose frame is all this page sees, the frame answers them,
+    // see BriefPreview.svelte.
     const noUndo = onUndo((what) => {
       if (typing()) document.execCommand(what);
+      else if (mailTyping.story) return;
       else if (nav.view.name === "today" && !shell.asking) void today.step(what);
     });
     // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.

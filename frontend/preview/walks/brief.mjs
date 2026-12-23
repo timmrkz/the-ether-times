@@ -401,6 +401,24 @@ try {
   expect(askedFor.includes("EditEmail") && askedFor.filter((n) => n === "EditDone").length === 1 && askedFor.at(-1) === "EditDone", `the story typed into asked ${askedFor.join(", ")}, want it logged once, last`);
   expect((await email()).includes(`${secondWas}, more`), "the email lost what was typed into it");
 
+  say("Undo and Redo of the Edit menu, which is Cmd+Z on the Mac, take back the typing in the email while the caret is there and put it back, and never an act on Today, issue 499");
+  const menu = (what) => fetch(new URL(`/menu/${what}`, url), { method: "POST" });
+  const undoFrom = await page.evaluate(() => window.__calls.length);
+  await second.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" wrong");
+  await menu("undo");
+  await mailShows((h) => document.activeElement?.textContent === h, `${secondWas}, more`);
+  await menu("redo");
+  await mailShows((h) => document.activeElement?.textContent === h, `${secondWas}, more wrong`);
+  await menu("undo");
+  await mailShows((h) => document.activeElement?.textContent === h, `${secondWas}, more`);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.tagName !== "IFRAME");
+  await settled();
+  const actsUndone = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["UndoAct", "RedoAct"].includes(c.name)).map((c) => c.name), undoFrom);
+  expect(actsUndone.length === 0, `Undo in the email asked ${actsUndone.join(", ")}`);
+
   say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
   await page.setViewportSize({ width: 1280, height: 420 });
   await (await mail()).evaluate(() => scrollTo(0, 60));

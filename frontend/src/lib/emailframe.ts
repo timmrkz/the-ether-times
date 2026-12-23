@@ -32,10 +32,12 @@ export type FromFrame =
 
 // What the frame is told: the email of a brief to show, the stories to
 // type into, and how many cashtags a story may hold, 0 for as many as it
-// likes, and whether Cmd is held while the keyboard is the app's.
+// likes, whether Cmd is held while the keyboard is the app's, and Undo or
+// Redo of the Edit menu, chosen while a story is typed into.
 export type ToFrame =
   | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number }
-  | { kind: "ethertimes-cmd"; on: boolean };
+  | { kind: "ethertimes-cmd"; on: boolean }
+  | { kind: "ethertimes-undo"; what: "undo" | "redo" };
 
 // emailFrame is the script itself. It is written out as text, so it uses
 // nothing of this file or any other but types.
@@ -151,6 +153,7 @@ export function emailFrame() {
     if (e.source !== parent) return;
     if (e.data.kind === "ethertimes-show") show(e.data);
     else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
+    else if (e.data.kind === "ethertimes-undo" && fieldOf(document.activeElement)) document.execCommand(e.data.what);
   });
 
   document.addEventListener("focusin", (e) => {

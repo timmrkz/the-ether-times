@@ -27,7 +27,7 @@
   // Everything here is what the brief says, so the pane is data-private.
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
-  import { api, errorText, type TagRow } from "../lib/api";
+  import { api, errorText, onUndo, type TagRow } from "../lib/api";
   import { live, out, places, stepWords, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
@@ -234,6 +234,10 @@
     cmd = on;
     tell({ kind: "ethertimes-cmd", on });
   }
+  // Undo and Redo of the Edit menu, which takes Cmd+Z before any page
+  // hears it, are the frame's while a story is typed into there, issue
+  // 499: they take back the typing, as in every field of the app.
+  onMount(() => onUndo((what) => mailTyping.story && tell({ kind: "ethertimes-undo", what })));
   onDestroy(() => mailTyping.left());
   // getRandomValues, not randomUUID, which a page that is not a secure
   // context lacks.
