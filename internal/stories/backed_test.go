@@ -433,6 +433,19 @@ func TestANumberAtAnotherScaleDiffers(t *testing.T) {
 			t.Errorf("ruled to differ from %q: %s, want %s", says, got, want)
 		}
 	}
+	// A right sum of what the sources say apart is no other number, a
+	// wrong one is, and so is one beside a number they do not have.
+	says := ruling{says: "Social engineering was $1M, fake support was $779K.", verdict: verdictDiffers}
+	for text, want := range map[string]string{
+		"The two cost $1.78 million.":                verdictAgrees,
+		"The two cost $2.4 million.":                 verdictDiffers,
+		"The two cost $1.78 million of $50,000,000.": verdictDiffers,
+		"Social engineering cost $779K.":             verdictDiffers,
+	} {
+		if got := settled(text, says, nil); got != want {
+			t.Errorf("%q: %s, want %s", text, got, want)
+		}
+	}
 	e := &Editor{Store: openStore(t, day), Model: func(context.Context, Ask) (string, error) {
 		return `{"checks":[{"n":1,"says":"the cap is £40 billion","verdict":"agrees"}]}`, nil
 	}}

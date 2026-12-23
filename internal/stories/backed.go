@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -220,15 +221,44 @@ func checkAsk(system, sources, context string, all []sentence, yields []yield) A
 // whose amounts are pool, differs, see offScale, and what differs names
 // something the sources say otherwise. The model once gave a true headline
 // as what the sources say against it, word for word, on the Gala bridge
-// of 19 December 2026, which names nothing, so it is only missing.
+// of 19 December 2026, which names nothing, so it is only missing. It
+// also calls a right sum of the sources' numbers another number, see
+// addsUp.
 func settled(text string, r ruling, pool []amount) string {
 	switch {
 	case r.verdict == verdictAgrees && offScale(text, pool):
 		return verdictDiffers
 	case r.verdict == verdictDiffers && lettersOf(r.says) == lettersOf(text) && !offScale(text, pool):
 		return verdictMissing
+	case r.verdict == verdictDiffers && addsUp(text, r.says):
+		return verdictAgrees
 	}
 	return r.verdict
+}
+
+// addsUp says a number of text is the sum of all those of says, two or
+// more, and says has every other one of text: $1.78 million where the
+// sources say $1M and $779K, in the brief of 23 December 2026. Per cents
+// are never added up.
+func addsUp(text, says string) bool {
+	parts := amounts(says)
+	if len(parts) < 2 || slices.ContainsFunc(parts, func(p amount) bool { return p.percent }) {
+		return false
+	}
+	sum := 0.0
+	for _, p := range parts {
+		sum += p.value
+	}
+	added := false
+	for _, a := range amounts(text) {
+		switch {
+		case !a.percent && math.Abs(a.value-sum) <= sum/100:
+			added = true
+		case !holds(parts, a):
+			return false
+		}
+	}
+	return added
 }
 
 // lettersOf is the letters and digits of text, in lower case.
