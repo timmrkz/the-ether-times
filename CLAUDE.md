@@ -941,6 +941,14 @@ messages, pull request text, code comments and chat replies.
   one step, all through `internal/store/`. The log is only appended to.
 - **Keys are files of mode 0600**, read and written by `internal/keys/`
   alone, and never logged, shown again or sent anywhere but to their API.
+- **The app's log tells what happened.** What it does not hold cannot be
+  found or made better from a report, as the user said on 22 December
+  2026. So a feature brings its lines: every control has a name, its
+  `aria-label` or a `data-log`, every call to Go says what it is to the
+  log in `frontend/src/lib/calls.ts`, and what changes on screen says so
+  with `shows`. Ids and the app's own words only, never the text of an
+  item, a story, a note or a draft. Tests fail on a control or a call
+  left out, see Acts in [docs/LOGGING.md](docs/LOGGING.md#acts).
 - **Untrusted input.** Model answers, API answers, feeds, forum pages and
   every text of an item are untrusted. They are read by code made for
   them, held to a schema, and fuzzed.

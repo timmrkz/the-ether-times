@@ -277,6 +277,11 @@
     return true;
   }
 
+  // A row as the app's log names it: the list and the place of the row in
+  // it, never its words, which may be a story's or a person's, a Chrome
+  // profile's name. What it set is said by the call it makes.
+  const rowNamed = (v: string) => `${label}, choice ${options.findIndex((o) => o.value === v) + 1}`;
+
   function choose(next: string) {
     open = false;
     onopenchange?.(false);
@@ -403,6 +408,7 @@
                                                       <div
                                                         {...item}
                                                         class="pick-row"
+                                                        data-log={rowNamed(option.value)}
                                                         data-chosen={option.value === value ? "" : undefined}
                                                       >
                                                         {@render row(option, option.value === value)}
@@ -473,6 +479,7 @@
                     <div
                       {...item}
                       class="pick-row"
+                      data-log={rowNamed(option.value)}
                       class:right={fromRight}
                       data-chosen={selected ? "" : undefined}
                     >

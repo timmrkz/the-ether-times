@@ -1,24 +1,32 @@
 // Typed calls into the Go side. The names match the methods of the EtherTimes
 // service in main.go.
 import { Call, Events } from "@wailsio/runtime";
+import { answered, type Method } from "./calls";
 
-// Every call into the Go side. One that fails, or takes longer than a
-// person waits without noticing, goes to the app's log, and so do the
-// calls of a second with more of them than the app makes on its own, which
-// is what a loop gone wrong looks like. See lib/said.ts.
-const call = <T>(method: string, ...args: unknown[]): Promise<T> => {
+// Every call into the Go side. One that did something says so in the
+// app's log once it went well, see lib/calls.ts, which has every method.
+// One that fails, or takes longer than a person waits without noticing,
+// goes to the log too, and so do the calls of a second with more of them
+// than the app makes on its own, which is what a loop gone wrong looks
+// like. Each line carries the act the call was made for, whatever the
+// person did while it ran. See lib/said.ts.
+const call = <T>(method: Method, ...args: unknown[]): Promise<T> => {
   const p = Call.ByName(`main.EtherTimes.${method}`, ...args) as Promise<T>;
   if (method === "Said" || method === "Acted") return p;
   const from = performance.now();
+  const act = log.acting();
   counted(method);
   return p.then(
     (v) => {
       const ms = performance.now() - from;
-      if (ms > SLOW) tell(`calls: ${method} took ${Math.round(ms)} ms`);
+      const line = answered(method, args);
+      if (line) log.said(line, { level: "info", act });
+      if (ms > SLOW) log.said(`calls: ${method} took ${Math.round(ms)} ms`, { level: "warn", act });
       return v;
     },
     (e: unknown) => {
-      tell(`calls: ${method} failed after ${Math.round(performance.now() - from)} ms: ${e instanceof Error ? e.message : String(e)}`);
+      const why = e instanceof Error ? e.message : String(e);
+      log.said(`calls: ${method} failed after ${Math.round(performance.now() - from)} ms: ${why}`, { level: "warn", act });
       throw e;
     },
   );
@@ -26,10 +34,15 @@ const call = <T>(method: string, ...args: unknown[]): Promise<T> => {
 
 // What the log is told through, set by lib/said.ts, which needs this file
 // and so cannot be imported here.
-let tell: (line: string) => void = () => {};
+type CallLog = {
+  said: (line: string, how: { level: "info" | "warn"; act?: string }) => void;
+  // The act now, as a call begins.
+  acting: () => string;
+};
+let log: CallLog = { said: () => {}, acting: () => "" };
 
-export function tellTo(fn: (line: string) => void) {
-  tell = fn;
+export function tellTo(to: CallLog) {
+  log = to;
 }
 
 // A call slower than this is said, in ms. Low enough to catch what a
@@ -49,7 +62,7 @@ function counted(method: string) {
     const n = [...calls.values()].reduce((a, b) => a + b, 0);
     if (n > MANY) {
       const most = [...calls].sort((a, b) => b[1] - a[1]).slice(0, 5);
-      tell(`calls: ${n} in one second, ${most.map(([m, k]) => `${m} ${k}`).join(", ")}`);
+      log.said(`calls: ${n} in one second, ${most.map(([m, k]) => `${m} ${k}`).join(", ")}`, { level: "warn" });
     }
     second = now;
     calls = new Map();
@@ -379,6 +392,7 @@ export const api = {
   // taken back by forgetTag.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
+  addTagAs: (name: string, x: string, farcaster: string) => call<TagRow>("AddTagAs", name, x, farcaster),
   addTags: (text: string) => call<AddedTags>("AddTags", text),
   editTag: (id: number, name: string, x: string, farcaster: string) => call<TagRow>("EditTag", id, name, x, farcaster),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),

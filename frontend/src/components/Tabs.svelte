@@ -48,6 +48,7 @@
       class:over={over === t.value}
       aria-pressed={value === t.value}
       data-tab={t.value}
+      data-log={t.label}
       onclick={() => onpick(t.value)}
       ><span class="words"
         >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/key}{/if}{t.label}

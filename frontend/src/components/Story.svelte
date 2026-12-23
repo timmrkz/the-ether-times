@@ -16,6 +16,7 @@
   import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
   import Split from "./Split.svelte";
+  import { shows } from "../lib/shows";
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
@@ -75,6 +76,7 @@
   let aims = $state<Record<string, string>>({});
   const aim = $derived(aims[`${id}:${polishes}`] ?? (polishes ? "polish" : "draft"));
   const polishing = $derived(aim === "polish");
+  $effect(() => shows("Draft", `turned to ${polishing ? "Polish" : "Draft"}`));
   const draftAims = [
     { value: "draft", label: "Draft", icon: "draft" },
     { value: "polish", label: "Polish", icon: "polish" },
@@ -98,6 +100,7 @@
   // asked on 17 December 2026: the line at the foot of the pane says the
   // step at work, Drafting among them.
   const researchWord = $derived(!researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : "Researching");
+  const draftWord = $derived(redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft");
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
@@ -323,16 +326,18 @@
   {#if row && (!readOnly || unsent(row))}
     <button
       class:on={row.queued}
+      data-log="Queue"
       aria-pressed={row.queued}
       onclick={() => today.act(row.queued ? "reopen" : "queue", id)}><Icon name="queue" /><span class="word">Queue</span></button
     >
     {#if own}
       <!-- A story of Tim's own is removed, not rejected: it is no verdict
            on what the app found, as he asked on 13 December 2026. -->
-      <button onclick={() => today.act("remove", id)}><Icon name="trash" /><span class="word">Remove</span></button>
+      <button data-log="Remove" onclick={() => today.act("remove", id)}><Icon name="trash" /><span class="word">Remove</span></button>
     {:else}
       <button
         class:on={row.rejected}
+        data-log="Reject"
         aria-pressed={row.rejected}
         onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}><Icon name="reject" /><span class="word">Reject</span></button
       >
@@ -345,7 +350,7 @@
          lib/press.ts. -->
     <!-- In a pane too narrow for words, Research in line shows its
          place in place of its icon, as Tim asked on 17 December 2026. -->
-    <button disabled={redrafting || stopping || empty} onclick={onePress(research)}
+    <button data-log={researchWord} disabled={redrafting || stopping || empty} onclick={onePress(research)}
       >{#if place}<span class="place num" class:two={place > 9} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
@@ -358,12 +363,13 @@
       on={redrafting}
       fraction={today.draftDone(id)}
     >
-      <button disabled={researching || stopping || empty} onclick={onePress(redraft)}
-        ><span class="word">{redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft"}</span></button
+      <button data-log={draftWord} disabled={researching || stopping || empty} onclick={onePress(redraft)}
+        ><span class="word">{draftWord}</span></button
       >
     </Split>
     <button
       class="done"
+      data-log="Done"
       class:on={row.accepted}
       data-kind={row.kind}
       aria-pressed={row.accepted}
@@ -406,6 +412,7 @@
         <span class="lead asks">
           <button
             class="pill main"
+            data-log="Source 1"
             data-item={story?.items[0]?.id}
             class:giving={held?.moved && held.front}
             bind:this={first}
@@ -434,6 +441,7 @@
             {#each items.slice(1) as it (it.n)}
               <button
                 class="pill"
+                data-log="Source {it.n + 1}"
                 data-item={story?.items[it.n]?.id}
                 class:held={held?.moved && held.n === it.n}
                 onpointerdown={(e) => pillDrag.start(e, { n: it.n, front: false, out: false })}
@@ -459,7 +467,7 @@
   {/if}
   {#if readOnly && went}
     <h2 class="headline">
-      <button class="link" onclick={() => openItem(0)}>{went.headline}</button>
+      <button class="link" data-log="Headline, open the source" onclick={() => openItem(0)}>{went.headline}</button>
     </h2>
     <p class="blurb">{went.blurb}</p>
   {:else if story && cards.length > 0 && !readOnly}
@@ -469,7 +477,7 @@
          note says what it is. -->
     {#if own}{:else if items.length > 0}
       <h2 class="headline">
-        <button class="link" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
+        <button class="link" data-log="Headline, open the source" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
       </h2>
     {:else}
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
@@ -530,16 +538,16 @@
   <Confirm title="Stop the research?" oncancel={() => (asking = null)}>
     <p>It stops at once. What it found in the rounds of reading it finished is kept, and Research goes on from there.</p>
     {#snippet actions()}
-      <button onclick={() => (asking = null)}>Keep researching</button>
-      <button class="danger" onclick={stop}>Stop</button>
+      <button data-log="Keep researching" onclick={() => (asking = null)}>Keep researching</button>
+      <button class="danger" data-log="Stop the research" onclick={stop}>Stop</button>
     {/snippet}
   </Confirm>
 {:else if asking === "draft"}
   <Confirm title="Stop the drafting?" oncancel={() => (asking = null)}>
     <p>It stops at once. The drafts being written are thrown away, and the story keeps what it had.</p>
     {#snippet actions()}
-      <button onclick={() => (asking = null)}>Keep drafting</button>
-      <button class="danger" onclick={stop}>Stop</button>
+      <button data-log="Keep drafting" onclick={() => (asking = null)}>Keep drafting</button>
+      <button class="danger" data-log="Stop the drafting" onclick={stop}>Stop</button>
     {/snippet}
   </Confirm>
 {/if}

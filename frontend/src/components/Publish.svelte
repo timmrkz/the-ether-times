@@ -42,6 +42,7 @@
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
+  import { shows } from "../lib/shows";
   import type { Preview } from "../lib/api";
 
   let asking = $state<Preview | null>(null);
@@ -141,6 +142,7 @@
   // behind Send a test, and Posting stands where Post the rest was pressed.
   const sides = $derived(!places.kit || missed || thread ? [] : aims);
   const checks = $derived(failing(asking));
+  $effect(() => shows("Publish", `turned to ${testing ? "Send a test" : "Publish"}`));
 </script>
 
 <Split
@@ -152,23 +154,23 @@
   fraction={thread?.posting ? thread.posted / thread.total : -1}
 >
   {#if missed}
-    <button disabled>Not sent</button>
+    <button data-log="Not sent" disabled>Not sent</button>
   {:else if thread}
     <!-- What is left of the brief's thread on X, posted where it
          stopped, or the thread of a brief scheduled, never posted by
          itself. -->
-    <button disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post the rest"}</button>
+    <button data-log="Post the rest" disabled={thread.posting} onclick={postAgain}>{thread.posting ? "Posting" : "Post the rest"}</button>
   {:else if testing}
-    <button disabled={preview.testing || !t?.brief} onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button>
+    <button data-log="Send a test" disabled={preview.testing || !t?.brief} onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button>
   {:else if gone && t?.brief}
     <!-- Sent, the brief stays on Today, read only, and Publish gives way
          to how it went out, as Tim picked on 11 December 2026, see
          review.Today's Went. Its time is in the head of the preview, as
          Tim asked on 12 December 2026: on the button it squeezed the
          search. -->
-    <button disabled>{publishWords(step, link, false)}</button>
+    <button data-log="Published" disabled>{publishWords(step, link, false)}</button>
   {:else}
-    <button disabled={busy || noPlace || held || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
+    <button data-log="Publish" disabled={busy || noPlace || held || !t?.brief || (!earlierCopied && (t?.in_brief.length ?? 0) === 0)} onclick={ask}
       >{markOnly ? (preview.marking ? "Marking" : "Publish") : publishWords(step, link, busy)}</button
     >
   {/if}
@@ -179,9 +181,10 @@
   <Confirm title={words.title} oncancel={() => (askingPost = false)}>
     <p>{words.text}</p>
     {#snippet actions()}
-      <button onclick={() => (askingPost = false)}>Cancel</button>
+      <button data-log="Cancel" onclick={() => (askingPost = false)}>Cancel</button>
       <button
         class="danger"
+        data-log="Post"
         onclick={() => {
           askingPost = false;
           void preview.postAgain();
@@ -230,14 +233,14 @@
       <p class="twice">Kit and Substack both email. A reader on both lists gets the brief twice.</p>
     {/if}
     {#snippet actions()}
-      <button onclick={() => (asking = null)}>Cancel</button>
+      <button data-log="Cancel" onclick={() => (asking = null)}>Cancel</button>
       {#if markOnly}
-        <button class="danger" onclick={mark}>Mark sent</button>
+        <button class="danger" data-log="Mark sent" onclick={mark}>Mark sent</button>
       {:else}
         {#if scheduled}
-          <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
+          <button class="danger" data-log="Send at the set time" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
         {/if}
-        <button class="danger" onclick={() => send("")}>{socialOnly ? "Post now" : "Send now"}</button>
+        <button class="danger" data-log={socialOnly ? "Post now" : "Send now"} onclick={() => send("")}>{socialOnly ? "Post now" : "Send now"}</button>
       {/if}
     {/snippet}
   </Confirm>

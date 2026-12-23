@@ -31,6 +31,7 @@
     columns,
     rows,
     keyOf,
+    of,
     sorting,
     start,
     left,
@@ -48,6 +49,9 @@
     columns: Column<R>[];
     rows: R[];
     keyOf: (r: R) => string | number;
+    // What a row is to the app's log, like source 12, for a press on it,
+    // where its buttons do not say it. See controlOf in lib/said.ts.
+    of?: (r: R) => string;
     // The page's sort, and the column this table falls to when it has
     // none of the one chosen, its first when none is named.
     sorting: Sorting;
@@ -116,7 +120,7 @@
               </td>
             </tr>
           {:else}
-            <tr class:asks={asks?.(r)}>
+            <tr class:asks={asks?.(r)} data-of={of?.(r)}>
               {@render cells(r)}
               <td class="act"><div class="acts">{@render acts(r)}</div></td>
             </tr>

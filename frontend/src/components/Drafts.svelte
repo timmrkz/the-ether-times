@@ -883,6 +883,7 @@
           {#if c.edited}
             <button
               class="swap"
+              data-log="{names[i]}, show {c.n === -1 ? 'Original' : 'Yours'}"
               onclick={(e) => swap(e, c)}>{c.n === -1 ? "Original" : "Yours"}</button
             >
           {/if}

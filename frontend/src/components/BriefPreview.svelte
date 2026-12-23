@@ -32,6 +32,7 @@
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
+  import { act } from "../lib/said";
   import { findTags, tagOf, withoutTag } from "../lib/tags";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
   import { tags } from "../lib/tags.svelte";
@@ -179,6 +180,10 @@
     if (!made || !p || mailTyping.holds) return;
     tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post });
   });
+  // A press in the frame reaches no listener of the window, so it is said
+  // to the log here, before what it does, or that would be read as done by
+  // the press before it.
+  const hand = (on: string, story = "") => act(`pressed ${on} in the email${story ? ` of story ${story}` : ""}`);
   function heard(e: MessageEvent) {
     if (!frame || e.source !== frame.contentWindow) return;
     const m = e.data as FromFrame;
@@ -190,6 +195,7 @@
         break;
       case "ethertimes-typing":
         tagMenu = null;
+        if (m.story && !today.readOnly) hand("the words", m.story);
         mailTyping.into(today.readOnly ? "" : m.story, m.words);
         if (!m.story) letGo();
         break;
@@ -203,6 +209,7 @@
         window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, metaKey: true, cancelable: true }));
         break;
       case "ethertimes-tag":
+        hand("a tag");
         tagAt(m.handle, m.link, m.x, m.y);
         break;
       case "ethertimes-clicked":
@@ -216,6 +223,7 @@
         if (p) preview.place = { brief: p.brief, top: m.top };
         break;
       case "ethertimes-open":
+        hand("a link");
         api.openLink(m.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
     }
   }
@@ -473,7 +481,7 @@
       <Popover.Root bind:open={() => open, (on) => (open = on || dictated)}>
         <Popover.Trigger>
           {#snippet child({ props })}
-            <button {...props} class="quiet told"
+            <button {...props} class="quiet told" data-log="Where the brief went out"
               ><span class="words"
                 >{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
               ><Icon
@@ -502,7 +510,7 @@
                       <ul class="pages" class:over={groups.length > 0}>
                         {#each pages as place (place.network)}
                           <li>
-                            <button class="quiet page" onclick={() => visit(place)}
+                            <button class="quiet page" data-log="Open the brief on {place.network}" onclick={() => visit(place)}
                               ><span class="sign done"><Icon name="check" size={14} /></span><span class="line">{place.words}</span><span class="site"
                                 >{place.site}</span
                               ></button
@@ -540,6 +548,7 @@
                         <!-- Report a Problem with these words, as a toast's Report opens it. -->
                         <div class="foot">
                           <button
+                            data-log="Report"
                             disabled={reporting.open}
                             onclick={() => {
                               api.reportAbout(`${g.e.words}. ${g.why}`).catch(() => {});

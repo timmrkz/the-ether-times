@@ -14,7 +14,7 @@ vi.mock("./api", () => ({
 }));
 
 import type { SearchRow } from "./api";
-import { controlOf, pressed, type LogElement } from "./said";
+import { controlOf, keyed, keysMean, pressed, type LogElement } from "./said";
 import { actLabel } from "./searches";
 
 // An element as the page has it, inside the one given, and inside the
@@ -68,6 +68,28 @@ describe("what a press is an act on", () => {
   test("a field is an act on the field", () => {
     expect(controlOf(el("input", card, { "aria-label": "Theme", class: "num" }))).toBe('input.num "Theme"');
     expect(controlOf(el("div", card, { class: "note" }, "", { isContentEditable: true }))).toBe("div.note");
+  });
+
+  // Queue, Reject and Draft in a story's pane were all "pressed button"
+  // in the report of 22 December 2026.
+  test("a button of a story's pane is named for the log, with its story", () => {
+    const pane = el("section", card, { "data-private": "", "data-of": "story 3fa" });
+    const queue = el("button", pane, { "data-log": "Queue" }, "Queue Devnet goes live");
+    expect(pressed(el("span", queue, { class: "word" }, "Queue"))).toBe('pressed button "Queue" of story 3fa');
+    // Its name for the log goes before its label, and what is nearest is
+    // what it is part of.
+    const row = el("tr", pane, { "data-of": "source 12" });
+    expect(controlOf(el("button", row, { "data-log": "Newest post", "aria-label": "Open" }))).toBe('button "Newest post" of source 12');
+  });
+
+  test("a key says the act it asks for, where the screen gives it one", () => {
+    const q = { key: "q", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
+    expect(keyed(q, null)).toBe("q on nothing");
+    const leave = keysMean((e) => (e.key === "q" ? "Queue of story 3fa" : null));
+    expect(keyed(q, null)).toBe("q, Queue of story 3fa, on nothing");
+    expect(keyed({ ...q, key: "w" } as KeyboardEvent, el("button", card, {}, "Save"))).toBe('w on button "Save"');
+    leave();
+    expect(keyed(q, null)).toBe("q on nothing");
   });
 
   test("a row of a list is named by its label, never by its words", () => {

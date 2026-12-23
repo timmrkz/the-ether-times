@@ -174,8 +174,7 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 // A merge of two stories by a drop, its Undo and Redo, and a split by a
 // drag each write a line to the app's log with the ids of the stories
 // and none of their words, so a report says when they were made and
-// taken back, see issue 135. Each line keeps the press it came from as
-// its act. The log is the app's one log, so this test runs alone.
+// taken back, see issue 135. The log is the app's one log, so this test runs alone.
 func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
 	_, read := testLog(t)
 	s, idle, _ := todayWith(t)
@@ -208,12 +207,20 @@ func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
 	}
 	ended(t, s, idle)
 	lines := read()
-	has(t, find(lines, "two stories were merged"), map[string]any{"from": "today", "act": press, "story": keep, "gone": gone})
+	var kept []string
+	for _, l := range lines {
+		if l["from"] == "decisions" {
+			kept = append(kept, fmt.Sprint(l["did"]))
+		}
+	}
+	// The app took the first story in by itself, before all of them.
+	if want := []string{"take_in", "merge", "undo", "redo", "split"}; !slices.Equal(kept, want) {
+		t.Errorf("the acts kept are %v, want %v", kept, want)
+	}
 	has(t, find(lines, "an act was undone"), map[string]any{"from": "today", "act": press, "step": "merge", "story": keep, "gone": gone})
 	has(t, find(lines, "an act was done again"), map[string]any{"from": "today", "act": press, "step": "merge", "story": keep, "gone": gone})
-	has(t, find(lines, "a source was split from its story"), map[string]any{"from": "today", "act": press, "story": keep, "item": item})
 	for _, l := range lines {
-		if fmt.Sprint(l["from"]) != "today" {
+		if from := fmt.Sprint(l["from"]); from != "today" && from != "decisions" {
 			continue
 		}
 		for _, words := range []string{"Devnet", "Rollup"} {

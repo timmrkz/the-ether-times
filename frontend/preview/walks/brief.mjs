@@ -400,6 +400,17 @@ try {
   const askedFor = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone"].includes(c.name)).map((c) => c.name), editedFrom);
   expect(askedFor.includes("EditEmail") && askedFor.filter((n) => n === "EditDone").length === 1 && askedFor.at(-1) === "EditDone", `the story typed into asked ${askedFor.join(", ")}, want it logged once, last`);
   expect((await email()).includes(`${secondWas}, more`), "the email lost what was typed into it");
+  // The press is an act of its own in the log, of the story by its id,
+  // with none of its words, and what was typed is answered under it.
+  const typedInto = await page.evaluate(() => document.querySelector(".today .rows .row.open").dataset.id);
+  await until((id) => window.__calls.some((c) => c.name === "Said" && c.args[0].some((l) => l.text === `answered: EditDone story ${id}`)), typedInto);
+  const heard = await page.evaluate((n) => {
+    const calls = window.__calls.slice(n);
+    return { acts: calls.filter((c) => c.name === "Acted").map((c) => c.args[0]), lines: calls.filter((c) => c.name === "Said").flatMap((c) => c.args[0]) };
+  }, editedFrom);
+  const into = heard.acts.find((a) => a.what === `pressed the words in the email of story ${typedInto}`);
+  expect(into && heard.lines.find((l) => l.text === `answered: EditDone story ${typedInto}`).act === into.id, `typing in the email is in the log as ${JSON.stringify(heard)}`);
+  expect(!JSON.stringify(heard).includes(secondWas) && !JSON.stringify(heard).includes("Typed here"), "the log holds words of the email");
 
   say("Undo and Redo of the Edit menu, which is Cmd+Z on the Mac, take back the typing in the email while the caret is there and put it back, and never an act on Today, issue 499");
   const menu = (what) => fetch(new URL(`/menu/${what}`, url), { method: "POST" });

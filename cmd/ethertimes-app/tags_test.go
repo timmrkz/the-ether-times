@@ -198,3 +198,45 @@ func TestAPasteOfProfilesSaysWhyNothingWasAdded(t *testing.T) {
 		t.Errorf("an account tagged already gave %v", err)
 	}
 }
+
+// A suggestion is added as typed over it with its pencil, with one line
+// in the log, or not at all: a handle or a name a tag may not have adds
+// nothing. The window added it with the words it was suggested with and
+// dropped what was typed, issue 475.
+func TestASuggestionIsAddedAsTypedOrNotAtAll(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+	if _, err := s.AddTags("https://x.com/lido"); err != nil {
+		t.Fatal(err)
+	}
+	for name, typed := range map[string][3]string{
+		"no handle X allows": {"Austin", "not a handle", ""},
+		"another tag's":      {"Austin", "lido", ""},
+		"no name":            {" ", "austingriffith", ""},
+	} {
+		if _, err := s.AddTagAs(typed[0], typed[1], typed[2]); err == nil {
+			t.Errorf("%s was added", name)
+		}
+	}
+	got, err := s.AddTagAs("Austin Griffith", "austingriffith", "austin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.Tags()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	for _, tag := range page.Tags {
+		kept = append(kept, fmt.Sprintf("%s %s %s", tag.Name, tag.X, tag.Farcaster))
+	}
+	if want := []string{"lido lido ", "Austin Griffith austingriffith austin"}; !slices.Equal(kept, want) || got.ID != page.Tags[1].ID {
+		t.Errorf("the tags are %q, want %q, and %+v came back", kept, want, got)
+	}
+	all, err := s.store.data.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 2 || !strings.Contains(string(all[1].After), "Austin Griffith") {
+		t.Errorf("the log holds %+v, want one line for each tag added", all)
+	}
+}
