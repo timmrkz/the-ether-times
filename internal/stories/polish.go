@@ -175,13 +175,10 @@ type Polished struct {
 // Draft is a split button on every story, as he asked on 21 December
 // 2026.
 func polishedOf(s store.Story) (Polished, bool) {
-	p := Polished{At: s.Picked}
+	p := Polished{At: s.StandsOn()}
 	switch {
 	case Polishes(s):
-		p.Draft, p.At = *s.HandEdit, -1
-		if s.EditOf != nil {
-			p.At = *s.EditOf
-		}
+		p.Draft = *s.HandEdit
 	case s.Picked >= 0 && s.Picked < len(s.Drafts):
 		p.Draft = s.Drafts[s.Picked]
 	default:

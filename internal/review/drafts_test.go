@@ -405,6 +405,105 @@ func TestWordsTypedAsDraftsLandStayOnTheirCard(t *testing.T) {
 	}
 }
 
+// Words typed into the email as new drafts landed under the caret stand on
+// a card of their own too, issue 510, first typed before the landing or
+// after it. A tag nobody typed into stays a tag of the draft they were
+// typed over, which the log names, and Z brings back the drafts as they
+// landed.
+func TestWordsTypedInTheEmailAsDraftsLandStayOnTheirCard(t *testing.T) {
+	t.Parallel()
+	for _, before := range []bool{false, true} {
+		s := drafted("a")
+		s.Drafts[0].Blurb = "@dwr ships it. @dwr is glad."
+		r, brief := briefOf(t, s)
+		if err := r.Store.Update(func(d *store.Data) error {
+			_, err := d.AddNamedTag("farcaster.xyz/dwr", "Dan Romero", false, r.Store.Now())
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.TakeIn(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+		p, err := r.Preview(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Fields) != 1 || p.Fields[0].Draft != 0 {
+			t.Fatalf("the fields are %+v, want one on draft 0", p.Fields)
+		}
+		shown := thebrief.Words{Headline: "One", Blurb: "@dwr ships it. Dan Romero is glad."}
+		keep := func(headline string) error {
+			was := shown
+			shown.Headline = headline
+			return r.EditEmail(brief, "a", p.Fields[0].Draft, was, shown)
+		}
+		if before {
+			err = keep("One m")
+		}
+		if err := errors.Join(err, r.Redrafted(brief, "a", 1, ""), keep("One mi"), keep("One mine"), r.EditDone(brief, "a")); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := told(t, r, brief), "-1:-2:One mine picked, 2:2:Three, 3:3:Four"; got != want {
+			t.Errorf("typed before the landing %v, cards %s, want %s", before, got, want)
+		}
+		if d, _ := new(stored(t, r, brief, "a")).Chosen(); d.Blurb != s.Drafts[0].Blurb {
+			t.Errorf("typed before the landing %v, the blurb reads %q, want %q", before, d.Blurb, s.Drafts[0].Blurb)
+		}
+		all := acts(t, r)
+		if d := all[len(all)-1]; d.Act != store.ActHandEdit || !strings.Contains(string(d.Proposed), `"draft":{"headline":"One"`) {
+			t.Errorf("typed before the landing %v, logged %s over %s, want a hand edit over One", before, d.Act, d.Proposed)
+		}
+		if p, err = r.Preview(brief); err != nil || len(p.Fields) != 1 || p.Fields[0].Draft != 0 || p.Fields[0].Headline != "One mine" {
+			t.Errorf("read again, the fields are %+v, %v, want his words on draft 0", p.Fields, err)
+		}
+		if before {
+			continue
+		}
+		if _, err := r.Undo(brief); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := told(t, r, brief), "2:2:Three picked, 3:3:Four"; got != want {
+			t.Errorf("after Z, cards %s, want %s", got, want)
+		}
+	}
+}
+
+// Words typed over the Original of a card he had edited, first kept once a
+// redraft landed that carried the card into its round, take that card and
+// make none beside it, from the card and from the email alike.
+func TestWordsTypedOverTheOriginalAsDraftsLandTakeItsCard(t *testing.T) {
+	t.Parallel()
+	for from, keep := range map[string]func(r *Review, brief string) error{
+		"the card": func(r *Review, brief string) error { return r.Edit(brief, "a", 1, "Two typed", "The second.") },
+		"the email": func(r *Review, brief string) error {
+			return r.EditEmail(brief, "a", 1, thebrief.Words{Headline: "Two", Blurb: "The second."}, thebrief.Words{Headline: "Two typed", Blurb: "The second."})
+		},
+	} {
+		s := picked("a", "protocol")
+		s.Drafts = []store.Draft{
+			{Headline: "One", Blurb: "The first."},
+			{Headline: "Two", Blurb: "The second."},
+			{Headline: "Three", Blurb: "A new one.", Round: 1},
+			{Headline: "Two", Blurb: "The second.", Round: 1, Kept: true},
+		}
+		r, brief := briefOf(t, s)
+		if err := errors.Join(
+			r.Edit(brief, "a", 1, "Mine", "As I typed it."),
+			r.EditDone(brief, "a"),
+			r.Pick(brief, "a", 1, 1),
+		); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(r.Redrafted(brief, "a", 1, ""), keep(r, brief), r.EditDone(brief, "a")); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := told(t, r, brief), "2:2:Three, -1:3:Two typed edited picked"; got != want {
+			t.Errorf("typed into %s, cards %s, want %s", from, got, want)
+		}
+	}
+}
+
 // A redraft while Tim's card shows the model's Original keeps that card
 // the one picked: the one he chose stays as it is.
 func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
@@ -1013,7 +1112,7 @@ func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
 	shown := thebrief.Words{Headline: "One", Blurb: "@dwr ships it. Dan Romero is glad."}
 	for _, words := range []string{"@dwr sh it. Dan Romero is glad.", "@dwr shows it. Dan Romero is glad."} {
 		typed := thebrief.Words{Headline: "One more", Blurb: words}
-		if err := r.EditEmail(brief, "a", shown, typed); err != nil {
+		if err := r.EditEmail(brief, "a", 0, shown, typed); err != nil {
 			t.Fatal(err)
 		}
 		shown = typed
@@ -1031,7 +1130,7 @@ func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
 	if d, _ := new(stored(t, r, brief, "a")).Chosen(); d != s.Drafts[0] {
 		t.Errorf("after Z the draft reads %+v", d)
 	}
-	if err := r.EditEmail(brief, "b", thebrief.Words{}, thebrief.Words{Headline: "Typed"}); err == nil {
+	if err := r.EditEmail(brief, "b", 0, thebrief.Words{}, thebrief.Words{Headline: "Typed"}); err == nil {
 		t.Error("a story with no wording was typed into")
 	}
 }

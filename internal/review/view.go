@@ -724,23 +724,27 @@ func previewTags(b *thebrief.Brief) []PreviewTag {
 // PreviewField is a story of the email whose words may be typed into: At
 // is its place among the email's stories, from 0, and Headline what its
 // headline reads there, so the preview puts a field only on the story it
-// is of. A story with no wording yet has none: its drafts are still to
+// is of. Draft is the draft its words stand on, see store.Story.StandsOn,
+// which EditEmail is told, since drafts may land while the email is typed
+// into. A story with no wording yet has none: its drafts are still to
 // come.
 type PreviewField struct {
 	Story    string `json:"story"`
 	At       int    `json:"at"`
 	Headline string `json:"headline"`
+	Draft    int    `json:"draft"`
 }
 
-// previewFields is the stories of the brief b that may be typed into.
-func previewFields(b *thebrief.Brief) []PreviewField {
-	out := []PreviewField{}
-	for i, e := range b.Stories() {
-		if e.Drafted {
-			out = append(out, PreviewField{Story: e.Story, At: i, Headline: oneLine(e.Headline)})
+// previewFields is the stories of the email of b, out, that may be typed
+// into.
+func previewFields(b *store.Brief, out *thebrief.Brief) []PreviewField {
+	fields := []PreviewField{}
+	for i, e := range out.Stories() {
+		if s, err := story(b, e.Story); err == nil && e.Drafted {
+			fields = append(fields, PreviewField{Story: e.Story, At: i, Headline: oneLine(e.Headline), Draft: s.StandsOn()})
 		}
 	}
-	return out
+	return fields
 }
 
 // PreviewThread is how the brief's thread on one network stands: each
@@ -881,7 +885,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
-		Tags: previewTags(&out), Fields: previewFields(&out), CashtagsAPost: r.cashtags()}, nil
+		Tags: previewTags(&out), Fields: previewFields(&b, &out), CashtagsAPost: r.cashtags()}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

@@ -196,7 +196,7 @@
       case "ethertimes-typing":
         tagMenu = null;
         if (m.story && !today.readOnly) hand("the words", m.story);
-        mailTyping.into(today.readOnly ? "" : m.story, m.words);
+        mailTyping.into(today.readOnly ? "" : m.story, m.draft, m.words);
         if (!m.story) letGo();
         break;
       case "ethertimes-typed":

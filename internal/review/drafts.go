@@ -135,13 +135,7 @@ func (r *Review) Polished(brief, id string, p stories.Polished) error {
 		}
 		before := mark{Mine: ptr(s.Mine), Edit: editNow(s)}
 		// The card in the brief, which stays the one in hand.
-		in := s.Picked
-		if s.Mine {
-			in = -1
-			if s.EditOf != nil {
-				in = *s.EditOf
-			}
-		}
+		in := s.StandsOn()
 		s.Hand(at)
 		s.HandEdit = &p.Draft
 		if at >= 0 {
@@ -311,19 +305,15 @@ func shown(s *store.Story, round int) (mark, mark, error) {
 // all the same, issue 498. It is logged once he is done, see EditDone,
 // not once a letter, with the wording the story had before he started.
 func (r *Review) Edit(brief, id string, at int, headline, blurb string) error {
-	return r.edit(brief, id, func(s *store.Story) int {
-		if of := ofCard(at); of >= 0 && of < len(s.Drafts) {
-			return of
-		}
-		return s.Picked
-	}, func(*store.Story) (store.Draft, error) {
+	return r.edit(brief, id, ofCard(at), func(store.Draft, bool) (store.Draft, error) {
 		return store.Draft{Headline: headline, Blurb: blurb}, nil
 	})
 }
 
-// edit is Edit with the draft typed into and the wording worked out from
-// the story as it is.
-func (r *Review) edit(brief, id string, into func(*store.Story) int, wording func(*store.Story) (store.Draft, error)) error {
+// edit is Edit with the draft typed into, of, the one picked for none of
+// the story's, and the wording worked out from the one there was, false
+// when there was none.
+func (r *Review) edit(brief, id string, of int, wording func(was store.Draft, ok bool) (store.Draft, error)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
@@ -331,7 +321,18 @@ func (r *Review) edit(brief, id string, into func(*store.Story) int, wording fun
 		if err != nil {
 			return err
 		}
-		d, err := wording(s)
+		if of < 0 || of >= len(s.Drafts) {
+			of = s.Picked
+		} else {
+			of = carried(s, of)
+		}
+		// Typed into a draft of the model's.
+		model := !s.Mine && of >= 0 && of < len(s.Drafts)
+		was, ok := s.Wording()
+		if model {
+			was = s.Drafts[of]
+		}
+		d, err := wording(was, ok || model)
 		if err != nil {
 			return err
 		}
@@ -341,9 +342,9 @@ func (r *Review) edit(brief, id string, into func(*store.Story) int, wording fun
 				r.typing = map[string]mark{}
 			}
 			r.typing[key] = mark{Edit: editNow(s), Mine: ptr(s.Mine)}
-			// Typed into a draft of the model's, his words go on its
-			// card, and his words on every other card stay.
-			if of := into(s); !s.Mine && of >= 0 && of < len(s.Drafts) {
+			// His words go on the card of the draft he typed into, and
+			// his words on every other card stay.
+			if model {
 				s.Hand(of)
 				s.EditOf = ptr(of)
 			}
@@ -360,19 +361,38 @@ func (r *Review) edit(brief, id string, into func(*store.Story) int, wording fun
 	})
 }
 
+// carried is where the draft of of s stands in the round shown: a round
+// that landed carried a draft he had edited into itself, see
+// stories.Redraft, and words typed over the one before go on it, as those
+// kept before the landing do, see shown. A draft carried nowhere is
+// itself.
+func carried(s *store.Story, of int) int {
+	was := s.Drafts[of]
+	if was.Round == s.Round {
+		return of
+	}
+	for _, i := range s.Shown() {
+		if d := s.Drafts[i]; d.Kept && d.Headline == was.Headline && d.Blurb == was.Blurb {
+			return i
+		}
+	}
+	return of
+}
+
 // EditEmail keeps what the user typed into a story where it stands in
 // the email, as Edit keeps what is typed into its card: typed is what
 // the email reads there now and shown what it read when the story was
-// kept last, or gone into, see brief.Typed.
-func (r *Review) EditEmail(brief, id string, shown, typed thebrief.Words) error {
+// kept last, or gone into, see brief.Typed. draft is the one the email
+// showed there, see PreviewField: drafts that landed under the caret
+// picked another, and the words stay on a card of the one typed over,
+// issue 510.
+func (r *Review) EditEmail(brief, id string, draft int, shown, typed thebrief.Words) error {
 	tags := thebrief.Tags(r.Store)
-	picked := func(s *store.Story) int { return s.Picked }
-	return r.edit(brief, id, picked, func(s *store.Story) (store.Draft, error) {
-		draft, ok := s.Wording()
+	return r.edit(brief, id, draft, func(was store.Draft, ok bool) (store.Draft, error) {
 		if !ok {
-			return draft, fmt.Errorf("the email has no words of the story %s to type into", id)
+			return was, fmt.Errorf("the email has no words of the story %s to type into", id)
 		}
-		return thebrief.Typed(draft, tags, shown, typed), nil
+		return thebrief.Typed(was, tags, shown, typed), nil
 	})
 }
 

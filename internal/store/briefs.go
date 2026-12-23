@@ -245,6 +245,19 @@ func (s *Story) Hand(at int) {
 	}
 }
 
+// StandsOn is the draft of Drafts the wording in the brief stands on: the
+// one picked, or the one Tim typed his own into, and -1 for wording of
+// his that stands on its own.
+func (s *Story) StandsOn() int {
+	switch {
+	case !s.Mine || s.HandEdit == nil:
+		return s.Picked
+	case s.EditOf != nil:
+		return *s.EditOf
+	}
+	return -1
+}
+
 // Edited is every draft of Drafts Tim's wording stands on: the one in
 // hand and every other he edited, each once.
 func (s *Story) Edited() []int {
