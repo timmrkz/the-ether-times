@@ -241,7 +241,9 @@ var notChains = []string{
 // industry, subject, is out only when a title names the chain, or its
 // texts keep coming back to it and hardly speak of Ethereum: the judge
 // put tokenized stocks on BNB Chain on 17 December 2026, where one of
-// its articles said most of them trade, issue 451.
+// its articles said most of them trade, issue 451. Nor is a story out
+// whose titles say Ethereum: a hack one of them puts on Ethereum, or
+// other news no title names the chain of, see saysEthereum.
 func Elsewhere(chain, subject string, s store.Story, items map[string]store.Item) bool {
 	word := otherChain(chain)
 	if word == nil {
@@ -250,6 +252,9 @@ func Elsewhere(chain, subject string, s store.Story, items map[string]store.Item
 	if subject != "" {
 		ours, theirs, headed := spokenOf(word, s, items)
 		return headed || theirs >= 3 && 2*ours < theirs
+	}
+	if saysEthereum(word, s, items) {
+		return false
 	}
 	for _, id := range s.Told() {
 		it, ok := items[id]
@@ -266,6 +271,27 @@ func Elsewhere(chain, subject string, s store.Story, items map[string]store.Item
 		}
 	}
 	return false
+}
+
+// saysEthereum says the titles of s say it is Ethereum's news, whatever
+// other chain, word, the judge named: one puts a hack on Ethereum, or one
+// names Ethereum and none names that chain. A hack's money moves on, so
+// its items name the chains it went to: the judge put the Gala bridge,
+// drained on Ethereum on 19 December 2026, on Solana, where its tokens
+// were sent, and forged DOGE minted on Ethereum and BNB on 20 December on
+// another chain too, and nobody saw it.
+func saysEthereum(word *regexp.Regexp, s store.Story, items map[string]store.Item) bool {
+	hack := Hack(s, items)
+	named, headed := false, false
+	for _, id := range s.Told() {
+		title := items[id].Title
+		if hack && (slices.Contains(ChainsNamed(title), "Ethereum") || slices.Contains(listedChains(items[id]), "Ethereum")) {
+			return true
+		}
+		named = named || strings.Contains(title, "Ethereum")
+		headed = headed || word.MatchString(title)
+	}
+	return named && !headed
 }
 
 // ethereumWords are the names of Ethereum, its test networks and its

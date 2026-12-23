@@ -159,6 +159,11 @@ his words   stories.Words, CheckWords               once a field is left, a
   lists. That is the price of never changing a story under the user's hand.
 - An event names 12 items at most. What an event of more has no room to
   name is told too when its words or its points tell the same news.
+- A story whose titles say Ethereum is never another chain's, whatever
+  chain the judge names: a hack one of them puts on Ethereum, or news in
+  which none names that chain. The judge filed a hack on Ethereum under the
+  chain its money went to. Of the 435 stories of the report it had put
+  under other chains, this brings back two, both that hack.
 - A dashboard's number has no reach, since the judge is not asked of it.
   It stands under every event of the day's best stories, and the app
   queues the best number by itself.

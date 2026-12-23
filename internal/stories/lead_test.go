@@ -291,6 +291,24 @@ func TestAnEventOfManyItemsTellsAllOfThem(t *testing.T) {
 	}
 }
 
+// A story of posts and articles is headed by an article's title, also
+// when the judge chose the start of a post, unless the event has none.
+func TestATitleHeadsAStoryBeforeTheStartOfAPost(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{
+		"post":  item("post", "https://a.example/1", "", "The Ether, December 21. Tom Lee says it is done"),
+		"title": item("title", "https://a.example/2", "Bitmine halts its purchases", ""),
+	}
+	s := store.Story{Items: []string{"post", "title"}}
+	tell(&s, Lead{Items: []int{0, 1}, Title: 0}, s.Items, items, nil)
+	if s.Headline != "Bitmine halts its purchases" {
+		t.Errorf("headed %q, want the title", s.Headline)
+	}
+	if tell(&s, Lead{Items: []int{0}, Title: 0}, s.Items, items, nil); !strings.HasPrefix(s.Headline, "The Ether") {
+		t.Errorf("headed %q, want the post's own words when the event has no title", s.Headline)
+	}
+}
+
 // A story Tim acted on keeps the event he took it up for: a new item
 // has it judged again, never asked for another lead or headed anew.
 func TestAStoryTimActedOnKeepsItsEvent(t *testing.T) {

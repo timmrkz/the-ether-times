@@ -162,6 +162,13 @@ func listedOn(it store.Item) (what string, on []string, ok bool) {
 	return strings.Fields(it.Title)[0], strings.Split(it.Title[i+len(" on "):], " and "), true
 }
 
+// listedChains is the chains of a hack DefiLlama lists, nil for any
+// other item.
+func listedChains(it store.Item) []string {
+	_, on, _ := listedOn(it)
+	return on
+}
+
 // FoundOn is the chains research found the hack happened on, in the facts
 // that answer HackQuestion once it is answered.
 func FoundOn(res *store.Research) []string {

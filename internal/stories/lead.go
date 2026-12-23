@@ -263,6 +263,15 @@ func tell(s *store.Story, l Lead, read []string, items map[string]store.Item, po
 	if l.Title >= 0 {
 		head = read[l.Title]
 	}
+	// A title is written to say what happened. The start of a post or a
+	// newsletter, cut short, heads the story only when no item of the
+	// event has one: the model chose The Ether, December 21 Tom Lee says
+	// over three titles of it.
+	if items[head].Title == "" {
+		if at := slices.IndexFunc(told, func(id string) bool { return items[id].Title != "" }); at >= 0 {
+			head = told[at]
+		}
+	}
 	if h := Headline(items[head]); h != "" {
 		s.Headline = h
 	}

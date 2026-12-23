@@ -866,7 +866,8 @@ messages, pull request text, code comments and chat replies.
   last those set aside as not about crypto. A story about another chain
   that only wires told, whose headline names that chain and which hardly
   speaks of Ethereum, is not on Today at all, as the user asked on 21
-  December 2026.
+  December 2026. A hack that a title puts on Ethereum is never one,
+  wherever its money went.
   News of a whole part of the industry, like stablecoins or tokenized
   stocks, counts as Ethereum's own where most of that part runs on
   Ethereum, though it never names it, and its drafts say where Ethereum
