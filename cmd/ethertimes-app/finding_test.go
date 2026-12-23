@@ -20,14 +20,24 @@ func findingWith(t *testing.T, f interface {
 	t.Helper()
 	s := &EtherTimes{store: memoryStore()}
 	s.finding.finder = f
-	// Large enough that telling never waits on the test.
 	idle := make(chan SourceFinding, 256)
 	s.finding.told = func(st SourceFinding) {
 		if !st.Running {
-			idle <- st
+			sayTo(idle, st)
 		}
 	}
 	return s, idle
+}
+
+// sayTo tells the test v without ever waiting on it: a channel that is
+// full is one the test does not read. A finder that waited to say its
+// 17th run began hung the tests that press Find sources from many
+// goroutines, for good.
+func sayTo[T any](to chan T, v T) {
+	select {
+	case to <- v:
+	default:
+	}
 }
 
 // over is the run heard ending.
@@ -49,6 +59,7 @@ func over(t *testing.T, s *EtherTimes, idle chan SourceFinding) SourceFinding {
 
 // waiting is a finder that tells a step, says it began, and finds two
 // sources once let goes, or stops when its run is stopped, and says so.
+// Any number of its runs may begin with nobody reading, see sayTo.
 type waiting struct {
 	began chan struct{}
 	let   chan struct{}
@@ -64,12 +75,12 @@ func (w waiting) Find(ctx context.Context, told func(discover.Progress)) (discov
 	// it begin reads the step: the other order raced, and failed on CI
 	// on 13 December 2026 with the step not yet told.
 	told(discover.Progress{Step: discover.StepSites, Done: 0, Total: 2})
-	w.began <- struct{}{}
+	sayTo(w.began, struct{}{})
 	select {
 	case <-w.let:
 		return discover.Result{Suggested: []istore.Source{{ID: 1}, {ID: 2}}, Asked: 2, Spent: 14_000}, nil
 	case <-ctx.Done():
-		w.cut <- ctx.Err()
+		sayTo(w.cut, ctx.Err())
 		return discover.Result{Suggested: []istore.Source{{ID: 1}}, Asked: 1}, nil
 	}
 }
