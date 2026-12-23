@@ -75,13 +75,14 @@
     place = 0,
     fraction = -1,
     before = false,
-    does = "",
-  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean; does?: MarkAct } = $props();
+    does,
+  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean; does?: () => MarkAct } = $props();
 
-  // Whether the hand has been on the mark. What it shows there is made
-  // once it has, so a list of hundreds opens at once, and shows while the
-  // hand is on it, which the stylesheet says.
+  // Whether the hand has been on the mark. What a press does is asked and
+  // drawn only once it has, so a list of hundreds opens at once, and it
+  // shows while the hand is on it, which the stylesheet says.
   let met = $state(false);
+  const act = $derived(met && does ? does() : "");
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -193,10 +194,11 @@
   class:bare
   class:waits
   class:filled={fill >= 0}
-  class:starts={does === "start"}
-  class:stops={does === "stop"}
-  data-log={does === "start" ? "Research" : does === "stop" ? "Stop" : undefined}
-  onpointerenter={() => (met = true)}
+  class:takes={!!does}
+  class:starts={act === "start"}
+  class:stops={act === "stop"}
+  data-log={act === "start" ? "Research" : act === "stop" ? "Stop" : undefined}
+  onpointerover={() => (met = true)}
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
@@ -223,17 +225,23 @@
         {/if}
       </g>
     {/if}
-    {#if waits}
-      <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
-    {:else if dot}
-      <circle cx="9" cy="9" r="1.9" class="dot" />
+    <!-- One look at all three, so a mark at rest that no hand was on
+         costs a long list no more than it did. -->
+    {#if waits || dot || act}
+      {#if waits}
+        <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
+      {:else if dot}
+        <circle cx="9" cy="9" r="1.9" class="dot" />
+      {/if}
+      {#if act === "start"}
+        <g class="does" transform="translate(3 3)"><Icon name="research" size={12} /></g>
+      {:else if act === "stop"}
+        <rect x="6" y="6" width="6" height="6" rx="1" class="does" />
+      {/if}
     {/if}
     <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
     <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
   </svg>
-  {#if met && does}
-    <span class="does">{#if does === "start"}<Icon name="research" size={12} />{/if}</span>
-  {/if}
 </span>
 
 <style>
@@ -379,9 +387,7 @@
   /* A mark that takes a press is a round of 30 px, which takes no more of
      the row than its 24 px, and has the faint round under the hand that
      the icon at the row's end has, see Kind.svelte. */
-  .mark.starts,
-  .mark.stops {
-    position: relative;
+  .mark.takes {
     box-sizing: border-box;
     width: 30px;
     height: 30px;
@@ -395,16 +401,13 @@
   }
 
   .does {
-    position: absolute;
-    inset: 0;
     display: none;
-    align-items: center;
-    justify-content: center;
     color: var(--ink-1);
+    fill: var(--mark);
   }
 
   .mark:hover .does {
-    display: flex;
+    display: inline;
   }
 
   /* The flask is cut out of the disc in its full colour, as the tick is. */
@@ -415,14 +418,6 @@
   .starts:hover .dot,
   .stops:hover .place {
     opacity: 0;
-  }
-
-  .stops .does::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 1px;
-    background: var(--mark);
   }
 
   /* The drafts are in: the ring fills once from the top, then the whole

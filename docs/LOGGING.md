@@ -139,7 +139,9 @@ chosen in Settings:
 1. **The press.** Each act is a line at `info` with a short id of its
    own, named by the control it was on: `pressed button "Queue" of story
    3fa`. A control's name is its `data-log`, else its `aria-label`, else
-   its own words, and a row of a list has no words of its own. What it
+   its own words, and a row of a list has no words of its own. A part of
+   a control that does its own, the mark on a story's row, goes by its
+   own `data-log`, `Research` or `Stop`. What it
    is part of is the nearest `data-of` round it, a story or a source by
    its id. A key says the act it asks for on Today, whichever key
    Settings gave it, and the story open.
