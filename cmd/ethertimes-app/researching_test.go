@@ -521,7 +521,9 @@ func TestAStoryTakenOutAndInAgainAtOnceIsResearched(t *testing.T) {
 // The research of a story taken in runs on to its drafts when the story
 // moves on, to Queued or to Rejected, while it runs, as Tim asked on 18
 // December 2026: a research nearly done had ended as he queued its story
-// for the next day. Taken out and in again, it is researched once.
+// for the next day. Taken out and in again, it is researched once. Z of
+// an act that did not start the research leaves it running too, issue
+// 495: any Z at all had ended it once its story was out of the brief.
 func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
 	moves := map[string]func(s *EtherTimes, id string) (review.Today, error){
 		"queue":  (*EtherTimes).Queue,
@@ -531,6 +533,36 @@ func TestResearchRunsOnWhenItsStoryMoves(t *testing.T) {
 				return review.Today{}, err
 			}
 			return s.TakeIn(id)
+		},
+		"queue, and another story queued and taken back": func(s *EtherTimes, id string) (review.Today, error) {
+			t, err := s.Queue(id)
+			if err != nil {
+				return t, err
+			}
+			i := slices.IndexFunc(t.LeftOut, func(r review.Row) bool { return r.ID != id })
+			if i < 0 {
+				return t, errors.New("there is no other story to queue")
+			}
+			if t, err = s.Queue(t.LeftOut[i].ID); err != nil || len(t.Queued) != 2 {
+				return t, fmt.Errorf("Queued holds %d stories, want 2, %v", len(t.Queued), err)
+			}
+			if t, err = s.UndoAct(); err == nil && len(t.Queued) != 1 {
+				err = fmt.Errorf("Z left %d stories in Queued, want 1", len(t.Queued))
+			}
+			return t, err
+		},
+		"out and in again, and that taken back": func(s *EtherTimes, id string) (review.Today, error) {
+			if _, err := s.Queue(id); err != nil {
+				return review.Today{}, err
+			}
+			if _, err := s.TakeIn(id); err != nil {
+				return review.Today{}, err
+			}
+			t, err := s.UndoAct()
+			if err == nil && len(t.Queued) != 1 {
+				err = fmt.Errorf("Z left %d stories in Queued, want 1", len(t.Queued))
+			}
+			return t, err
 		},
 	}
 	for name, move := range moves {

@@ -1207,11 +1207,16 @@ func stacks(all []store.Decision, brief string) (done, undone []store.Decision) 
 // Step is the act Undo took back or Redo did again: what it was, the
 // store.Act names, the story it names, and for a merge the story that
 // went into it, so the app's log can say which act it was without its
-// words, see issue 135. The zero Step is no act: there was none to take.
+// words, see issue 135. Seq is the act's line in the log, and TookOut
+// says Undo took the story out of the brief, as it takes back a taking
+// in or a merge that brought it there. The zero Step is no act: there
+// was none to take.
 type Step struct {
-	Act   string
-	Story string
-	Gone  string
+	Act     string
+	Story   string
+	Gone    string
+	Seq     int64
+	TookOut bool
 }
 
 // Did says whether the step took an act.
@@ -1219,7 +1224,7 @@ func (s Step) Did() bool { return s.Act != "" }
 
 // stepOf is the Step of the act on line d of the log.
 func stepOf(d store.Decision, m mark) Step {
-	st := Step{Act: d.Act, Story: d.Story}
+	st := Step{Act: d.Act, Story: d.Story, Seq: d.Seq}
 	if m.Merge != nil {
 		st.Gone = m.Merge.Gone
 	}
@@ -1280,7 +1285,15 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	if err := json.Unmarshal(d.Before, &m); err != nil {
 		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, ownPlace(b, d, m)) }); err != nil {
+	st := stepOf(d, m)
+	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error {
+		was := inBrief(b, d.Story)
+		if err := apply(b, d.Story, ownPlace(b, d, m)); err != nil {
+			return err
+		}
+		st.TookOut = was && !inBrief(b, d.Story)
+		return nil
+	}); err != nil {
 		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
@@ -1289,7 +1302,13 @@ func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	}
 	bk.done = slices.Delete(bk.done, i, i+1)
 	bk.undone = append(bk.undone, d)
-	return stepOf(d, m), nil
+	return st, nil
+}
+
+// inBrief says the story id of b is in the brief.
+func inBrief(b *store.Brief, id string) bool {
+	s, err := story(b, id)
+	return err == nil && stories.InBrief(*s)
 }
 
 // ownPlace is m, a mark of the line d, as it is put on b. The add of a

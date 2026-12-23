@@ -432,11 +432,13 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 	if e.Model == nil {
 		return
 	}
+	after := s.lastAct()
 	for _, id := range ids {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
 		w := as(id)
+		w.after = after
 		if w.byApp {
 			s.appPicks.first(brief + "/" + id)
 		}
@@ -461,6 +463,16 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 			}
 		})
 	}
+}
+
+// lastAct is the number of the last line of the decision log, 0 while
+// it has none or cannot be read, which the act itself said already.
+func (s *EtherTimes) lastAct() int64 {
+	all, err := s.store.data.Decisions().All()
+	if err != nil || len(all) == 0 {
+		return 0
+	}
+	return all[len(all)-1].Seq
 }
 
 // researchAtStart counts the stories in the newest brief with no drafts

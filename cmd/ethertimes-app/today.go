@@ -450,24 +450,23 @@ func (s *EtherTimes) UndoAct() (review.Today, error) {
 	st, err := s.review.Undo(s.shown())
 	if err == nil {
 		stepped("an act was undone", st)
-		s.undid()
+		s.undid(st)
 	}
 	return s.acted(err)
 }
 
-// undid ends the research of a story taken in that Undo took out of the
-// brief again, see redrafts.left, and lets taking it in once more
-// research it then.
-func (s *EtherTimes) undid() {
-	t, err := s.review.Today(s.shown())
-	if err != nil {
+// undid ends the research that the act st, which Undo took back, started
+// by taking its story into the brief, see redrafts.left, and lets taking
+// it in once more research it then. An act on another story, or one that
+// left this one where it was, ends nothing, issue 495: every story taken
+// in and moved to Queued since lost its research to any Z.
+func (s *EtherTimes) undid(st review.Step) {
+	if !st.TookOut {
 		return
 	}
-	in := func(id string) bool {
-		return slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == id })
-	}
-	for _, id := range s.redrafts.left(t.Brief, in) {
-		s.researchAsked.forget(t.Brief + "/" + id)
+	brief := s.shown()
+	if s.redrafts.left(brief, st.Story, st.Seq) {
+		s.researchAsked.forget(brief + "/" + st.Story)
 		theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story taken in ended, as Undo took back its taking in")
 	}
 }

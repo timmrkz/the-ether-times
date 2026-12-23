@@ -235,6 +235,10 @@ type workAs struct {
 	taken    bool
 	byApp    bool
 	resumed  bool
+	// after is the last line of the decision log as research of a story
+	// taken in began, so Undo knows whether the act it takes back
+	// started it, see redrafts.left.
+	after int64
 }
 
 // errStopped is why work Tim stopped by hand ended.
@@ -339,12 +343,14 @@ func (r *redrafts) gone(brief string, on func(id string) bool) []string {
 	return r.end(brief, on, errGone, func(*work) bool { return true })
 }
 
-// left ends the research of every story taken into brief that Undo took
-// out of it again, waiting its turn or running, and gives their IDs. Z
-// after A takes back the taking in, and the minutes of research it
-// started with it. What Tim pressed himself runs on until he stops it.
-func (r *redrafts) left(brief string, in func(id string) bool) []string {
-	return r.end(brief, in, errUndone, func(w *work) bool { return w.taken })
+// left ends the research the act on line seq of the log started as it
+// took story id into brief, waiting its turn or running, and says
+// whether there was any: Undo took that act back, and the minutes of
+// research go with it. Research that ran before the act, of a story
+// taken in, queued and taken in again, is an earlier act's and runs on,
+// and what Tim pressed himself runs on until he stops it.
+func (r *redrafts) left(brief, id string, seq int64) bool {
+	return len(r.end(brief, func(o string) bool { return o != id }, errUndone, func(w *work) bool { return w.taken && w.after >= seq })) > 0
 }
 
 // rejected ends the research the app started by itself on every story
