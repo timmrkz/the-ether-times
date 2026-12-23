@@ -300,7 +300,12 @@ func (t *turn) takeBehind(ctx context.Context, place func(int)) (func(), error) 
 	return t.takeAs(ctx, place, true)
 }
 
+// takeAs is take and takeBehind. Work that was stopped never gets the
+// turn, also when the turn is free or comes at the same moment.
 func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func(), error) {
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
 	t.mu.Lock()
 	if t.held < t.roomNow() && len(t.line) == 0 {
 		t.held++
@@ -328,8 +333,12 @@ func (t *turn) takeAs(ctx context.Context, place func(int), behind bool) (func()
 	}
 	select {
 	case <-w.ready:
-		return t.give, nil
 	case <-ctx.Done():
+	}
+	// With the turn and the stop both there, select picks either, so the
+	// stop is asked for by itself.
+	if ctx.Err() == nil {
+		return t.give, nil
 	}
 	t.mu.Lock()
 	select {

@@ -1212,6 +1212,39 @@ func TestTurnTellsEachWaiterItsPlace(t *testing.T) {
 	}
 }
 
+// Work stopped before its turn came never gets it, though the turn is
+// there by the time it looks: a story rejected while its research waited
+// asked the model all the same, about every second time. The turn goes on
+// to the next. Work stopped before it asks gets no free turn either.
+func TestStoppedWorkNeverTakesTheTurn(t *testing.T) {
+	why := errors.New("rejected")
+	none := func(int) {}
+	// Often, since with the stop and the turn both there Go picks either.
+	for range 50 {
+		var tr turn
+		give, err := tr.take(context.Background(), none)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancelCause(context.Background())
+		// In the line and not looking yet: stopped, and then handed the turn.
+		tr.waits = func() {
+			stop(why)
+			give()
+		}
+		if _, err := tr.take(ctx, none); !errors.Is(err, why) {
+			t.Fatalf("stopped while it waited, it got the turn, %v, want why it was stopped", err)
+		}
+		tr.waits = func() { t.Fatal("the turn was not handed on") }
+		if _, err := tr.take(ctx, none); !errors.Is(err, why) {
+			t.Fatalf("stopped before it asked, it got the free turn, %v, want why it was stopped", err)
+		}
+		if _, err := tr.take(context.Background(), none); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Many take, stop and give the turn at once: no more hold it at once
 // than its room, every place told is within the line, and the turn is
 // free at the end. Run under the race detector, with room for one and
