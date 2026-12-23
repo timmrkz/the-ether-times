@@ -256,7 +256,7 @@ How it would work:
 
 - **Every push to a pull request builds the app**, in CI, on a macOS
   runner, the same workflow a release will use. It builds
-  llama-server, kept in the Actions cache between runs. The
+  llama-server, kept in the Actions cache from the moment it is built. The
   repository is public, so the runner costs nothing. It is built on the
   push itself, which finds the branch's open pull request, and not on
   the pull request's own event: GitHub runs no workflow for a pull
@@ -537,8 +537,8 @@ Apple silicon, is what starts one in CI. It says in `--version` that it
 was built for Darwin x86_64, since cmake names the Mac it runs on, while
 its code is for Apple silicon. With no cache, llama.cpp takes about
 505 s to build on the Intel Mac, against about 212 s on Apple silicon,
-which happens again whenever `scripts/build-llama.sh` or the cmake pins
-change. CI's Mac tests and the nightly `app` of
+which happens again whenever what `scripts/build-llama.sh` does or the
+cmake pins change, and never for a changed comment. CI's Mac tests and the nightly `app` of
 `mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.

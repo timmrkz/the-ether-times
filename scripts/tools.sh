@@ -72,8 +72,8 @@ fi
 # A tool is built again when the script that builds it is not the one it
 # was built with, which is what raising a pin is. It used to be built only
 # when it was missing, so a Mac that pulled a new pin went on with the old
-# tool and said nothing. Which script built it is in built beside it, a
-# checksum of the file, which costs a read of one small file.
+# tool and said nothing. Which script built it is in built beside it, the
+# checksum --recipe prints, which leaves the script's comments out.
 #
 # A build that did not work is tried again by the next make. It used to be
 # remembered instead, until this script changed or make llama was run. But
@@ -81,7 +81,7 @@ fi
 # after one lost connection every later build there stopped here, untried.
 build_tool() {
 	name=$1 dir=$2 script=$3
-	recipe=$(cksum "$script" | cut -d' ' -f1)
+	recipe=$(sh "$script" --recipe)
 	if [ -x "$dir/bin/$name" ] && [ "$(cat "$dir/built" 2>/dev/null)" = "$recipe" ]; then
 		return 0
 	fi
