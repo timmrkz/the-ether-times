@@ -571,3 +571,138 @@ func TestTheAppPicksNoPastNews(t *testing.T) {
 		t.Errorf("took in %v and queued %v, %v, want hack and plan alone", q.Brief, q.Waits, err)
 	}
 }
+
+// notes is every note the log holds, in its order.
+func notes(t *testing.T, r *Review) []string {
+	t.Helper()
+	var out []string
+	for _, d := range acts(t, r) {
+		if d.Act == store.ActNote {
+			out = append(out, d.Note)
+		}
+	}
+	return out
+}
+
+// A story keeps its note in every brief it waits in, and the log has the
+// note once: an act there writes no second line of it, and Z after Z
+// never empties it, issue 497.
+func TestTheNoteOfAQueuedStoryIsLoggedOnce(t *testing.T) {
+	t.Parallel()
+	const typed = "Ask about the audit."
+	noteOf := func(t *testing.T, r *Review, brief string) string {
+		t.Helper()
+		b, err := r.Store.Brief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := story(&b, "q")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Note
+	}
+	// waited is a review whose story q, with its note, waited in Queued
+	// for two briefs. done says Tim left the field of the note, so it is
+	// in the log.
+	waited := func(t *testing.T, done bool) (*Review, string) {
+		t.Helper()
+		r, first := briefOf(t, store.Story{ID: "q"})
+		if err := r.Queue(first, "q"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Note(first, "q", typed); err != nil {
+			t.Fatal(err)
+		}
+		if done {
+			if err := r.NoteDone(first, "q"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		second, day := nextDay(t, r, first, now)
+		third, _ := nextDay(t, r, second, day)
+		return r, third
+	}
+
+	t.Run("an act logs no second note, and Z leaves it", func(t *testing.T) {
+		t.Parallel()
+		r, brief := waited(t, true)
+		// As after a restart, when the log is read again.
+		r = &Review{Store: r.Store}
+		if err := r.TakeIn(brief, "q"); err != nil {
+			t.Fatal(err)
+		}
+		if got := notes(t, r); !slices.Equal(got, []string{typed}) {
+			t.Errorf("the log has the notes %q, want the one Tim typed", got)
+		}
+		if st, err := r.Undo(brief); err != nil || st.Act != store.ActTakeIn {
+			t.Fatalf("Z took back %q, %v, want the taking in", st.Act, err)
+		}
+		if st, err := r.Undo(brief); err != nil || st.Did() {
+			t.Errorf("the second Z took back %q, %v, want nothing", st.Act, err)
+		}
+		if got := noteOf(t, r, brief); got != typed {
+			t.Errorf("the note is %q after Z, want it as it was", got)
+		}
+	})
+
+	t.Run("a note changed or emptied is logged, and Z brings the old one back", func(t *testing.T) {
+		t.Parallel()
+		for _, changed := range []string{"Ask about the audit and the date.", ""} {
+			r, brief := waited(t, true)
+			if err := r.Note(brief, "q", changed); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.NoteDone(brief, "q"); err != nil {
+				t.Fatal(err)
+			}
+			if got := notes(t, r); !slices.Equal(got, []string{typed, changed}) {
+				t.Errorf("the log has the notes %q, want both", got)
+			}
+			if _, err := r.Undo(brief); err != nil {
+				t.Fatal(err)
+			}
+			if got := noteOf(t, r, brief); got != typed {
+				t.Errorf("Z made the note %q, want the one before", got)
+			}
+		}
+	})
+
+	t.Run("a note the app quit under is logged by the next act", func(t *testing.T) {
+		t.Parallel()
+		r, brief := waited(t, false)
+		for range 2 {
+			if err := r.TakeIn(brief, "q"); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Queue(brief, "q"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := notes(t, r); !slices.Equal(got, []string{typed}) {
+			t.Errorf("the log has the notes %q, want the one typed, once", got)
+		}
+	})
+}
+
+// A merge puts two notes together, each in the log already, so the next
+// act on the story writes no line of the two, and Z after Z takes back
+// the act and then the merge, issue 497.
+func TestTheNotesAMergePutTogetherAreNotLoggedAgain(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "keep", Note: "First."}, store.Story{ID: "gone", Note: "Second."})
+	if err := r.Merge(brief, "keep", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.TakeIn(brief, "keep"); err != nil {
+		t.Fatal(err)
+	}
+	if got := notes(t, r); !slices.Equal(got, []string{"First.", "Second."}) {
+		t.Errorf("the log has the notes %q, want each once", got)
+	}
+	for _, want := range []string{store.ActPullIn, store.ActMerge} {
+		if st, err := r.Undo(brief); err != nil || st.Act != want {
+			t.Errorf("Z took back %q, %v, want %q", st.Act, err, want)
+		}
+	}
+}
