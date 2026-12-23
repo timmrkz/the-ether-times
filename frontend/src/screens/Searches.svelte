@@ -218,7 +218,7 @@
                     {@const busy = doing?.kind === o.kind}
                     <tr class="offer" class:on>
                       <td colspan={columns.length + 1}>
-                        <button class="offer-act item" disabled={!!doing} onclick={() => take(o)}>
+                        <button class="offer-act item" data-log={o.kind === "add" ? "Add as a search" : "Leave out in every search"} disabled={!!doing} onclick={() => take(o)}>
                           {#if o.kind === "add"}
                             <Icon name="plus" size={14} />
                             <span class="offer-words">{busy ? "Adding" : "Add"} <b>“{o.words}”</b> as a search</span>
@@ -253,9 +253,9 @@
               {#snippet acts(r)}
                 <!-- Pause and Resume, the marks of a player, as on
                      Sources. -->
-                <button class="quiet bin shown" aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
+                <button class="quiet bin shown" data-log={r.paused ? "Resume" : "Pause"} aria-label={actLabel(r.paused ? "Resume" : "Pause", r)} onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button>
                 {#if r.way === "yours" || r.way === "built"}
-                  <button class="quiet danger bin" aria-label={actLabel("Remove", r)} onclick={() => remove(r)}><Icon name="trash" /></button>
+                  <button class="quiet danger bin" data-log="Remove" aria-label={actLabel("Remove", r)} onclick={() => remove(r)}><Icon name="trash" /></button>
                 {:else}
                   <!-- The room of a trash can, so every Pause stands in
                        one column. -->

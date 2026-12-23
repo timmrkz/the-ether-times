@@ -148,6 +148,7 @@
     {:else}
       <button
         class="row"
+        data-log={r.kind}
         class:on={i === active}
         class:remove={r.kind === "remove"}
         role={tag ? "menuitem" : "option"}

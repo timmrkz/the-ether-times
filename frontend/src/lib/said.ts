@@ -17,9 +17,10 @@ import { api, tellTo } from "./api";
 // between. trace: what comes with every frame, written only while the log
 // is detailed.
 export type Level = "error" | "warn" | "info" | "debug" | "trace";
-export type Said = { level?: Level; toast?: boolean };
+// act is the act a line belongs to, the last one unless it says another.
+export type Said = { level?: Level; toast?: boolean; act?: string };
 
-type Line = { at: number; text: string; act?: string } & Said;
+type Line = { at: number; text: string } & Said;
 
 // The person's last act: a click or a key on a control. Every line said
 // after it carries its id, and so does every line the Go side writes for
@@ -53,7 +54,8 @@ const MOST = 400;
 // counted, not written again.
 export function said(text: string, how: Said = {}) {
   const at = Date.now();
-  const key = `${acting} ${how.level ?? ""} ${how.toast ?? ""} ${text}`;
+  const act = how.act ?? acting;
+  const key = `${act} ${how.level ?? ""} ${how.toast ?? ""} ${text}`;
   if (key === last) {
     repeats++;
     repeatedAt = at;
@@ -62,7 +64,7 @@ export function said(text: string, how: Said = {}) {
   if (repeats) waiting.push({ at: repeatedAt, text: `(said ${repeats} more times)` });
   last = key;
   repeats = 0;
-  waiting.push({ at, text, act: acting || undefined, ...how });
+  waiting.push({ at, text, ...how, act: act || undefined });
   if (waiting.length > MOST) waiting.splice(0, waiting.length - MOST);
   timer ??= setTimeout(write, 250);
 }
@@ -137,7 +139,8 @@ const usableRoles = new Set(["button", "link", "menuitem", "menuitemradio", "men
 const ownWords = new Set(["button", "a", "label"]);
 const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 
-// The control an act was on, by what the interface calls it, or null for
+// The control an act was on, by what the interface calls it, and the
+// story or the source it is part of, by its id, or null for
 // a press on nothing a person can use: the background, a line of text, the
 // space between two cards. Tim found every such click in the log, 9
 // December 2026, and a click that does nothing is not an act.
@@ -145,9 +148,14 @@ const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 // Never by what a story, an item or a note says, since the log never
 // holds those, only a report's briefs do. Whatever shows their
 // words is marked data-private, on itself or round it, and a control in
-// it is named by its aria-label alone, which the app writes. The label is
-// written inside data-private too, so a label never holds those words,
-// issue 226.
+// it is named by its data-log, or its aria-label, alone, which the app
+// writes. Both are written inside data-private too, so neither holds
+// those words, issue 226. data-log is the name of a control for the log
+// where nothing else needs a label, a button whose words say what it
+// does, and components/named.test.ts fails on a control with no name.
+//
+// data-of round a control says what it is part of, story and its id, or
+// source and its id, and the line ends with it.
 export function controlOf(target: LogElement | null): string | null {
   let el = target;
   for (; el && el.tagName.toLowerCase() !== "body"; el = el.parentElement) {
@@ -158,13 +166,15 @@ export function controlOf(target: LogElement | null): string | null {
   const tag = el.tagName.toLowerCase();
   const role = el.getAttribute("role") ?? "";
   let open = true;
+  let of = "";
   for (let up: LogElement | null = target; up; up = up.parentElement) {
     if (up.hasAttribute("data-private")) open = false;
+    of ||= up.getAttribute("data-of") ?? "";
   }
   const words = open && (ownWords.has(tag) || ownWordRoles.has(role)) ? (el.textContent ?? "").trim().slice(0, 30) : "";
-  const name = el.getAttribute("aria-label") || words;
+  const name = el.getAttribute("data-log") || el.getAttribute("aria-label") || words;
   const kind = typeof el.className === "string" ? el.className.split(" ").find((c) => c && !c.startsWith("svelte-")) : "";
-  return `${tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}`;
+  return `${tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}${of ? ` of ${of}` : ""}`;
 }
 
 // A press, which is an act when it is on a control, see controlOf. Gives
@@ -192,6 +202,26 @@ function keyName(e: KeyboardEvent): string {
   return `${e.metaKey ? "⌘" : ""}${e.ctrlKey ? "⌃" : ""}${e.altKey ? "⌥" : ""}${e.shiftKey && key.length > 1 ? "⇧" : ""}${key}`;
 }
 
+// What a key asks for where the person is, "Queue of story 3fa", or null
+// for a key that asks for nothing, set by the screen whose keys they are,
+// see Today. So a key's line says the act and not only the key, which
+// Settings may have given to another act.
+let asks: (e: KeyboardEvent) => string | null = () => null;
+
+// Has keys mean what fn says until the function it gives is called.
+export function keysMean(fn: (e: KeyboardEvent) => string | null): () => void {
+  asks = fn;
+  return () => {
+    if (asks === fn) asks = () => null;
+  };
+}
+
+// A key on a control or on nothing, as the log says it.
+export function keyed(e: KeyboardEvent, on: LogElement | null): string {
+  const act = asks(e);
+  return `${keyName(e)}${act ? `, ${act},` : ""} on ${controlOf(on) ?? "nothing"}`;
+}
+
 // The console's warnings and errors, and whatever is thrown and not
 // caught, go to the log as well as where they went. Every press on a
 // control and every key that is not typing is an act. The window going
@@ -209,13 +239,13 @@ export function listen() {
     "keydown",
     (e) => {
       if (e.repeat || ["Shift", "Meta", "Control", "Alt", "CapsLock"].includes(e.key) || typing(e)) return;
-      const what = `${keyName(e)} on ${controlOf(document.activeElement) ?? "nothing"}`;
+      const what = keyed(e, document.activeElement);
       act(what);
       shown(what, e);
     },
     true,
   );
-  tellTo((line) => said(line, { level: "warn" }));
+  tellTo({ said, acting: () => acting });
   const warn = console.warn.bind(console);
   const error = console.error.bind(console);
   console.warn = (...args: unknown[]) => {
@@ -226,7 +256,11 @@ export function listen() {
     error(...args);
     said(text(args), { level: "error" });
   };
-  window.addEventListener("error", (e) => said(`uncaught: ${text([e.error ?? e.message])}`, { level: "error" }));
+  window.addEventListener("error", (e) => {
+    // One with no error of its own says where it came from itself.
+    const where = e.error || !e.filename ? "" : `\n${e.filename}:${e.lineno}:${e.colno}`;
+    said(`uncaught: ${text([e.error ?? e.message])}${where}`, { level: "error" });
+  });
   window.addEventListener("unhandledrejection", (e) => said(`unhandled: ${text([e.reason])}`, { level: "error" }));
   said(`window: started, ${navigator.userAgent}, ${window.devicePixelRatio}x, ${innerWidth}x${innerHeight}, WebGPU ${"gpu" in navigator ? "there" : "not there"}`, { level: "info" });
 }

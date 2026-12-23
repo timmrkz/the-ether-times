@@ -78,6 +78,7 @@ func openStoreIn(files afero.Fs, dir string, now func() time.Time) (*store, erro
 	}
 	machine := engine.NewMachine(files)
 	machine.Said = theLog.said
+	data.Decisions().Tell(theLog.kept)
 	return &store{dir: dir, files: files, data: data, machine: machine,
 		keys: keys.New(files, dir, theLog.slog("keys", zerolog.InfoLevel))}, nil
 }

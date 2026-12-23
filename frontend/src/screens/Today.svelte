@@ -36,8 +36,11 @@
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
   import { Drag, type Hand } from "../lib/drag.svelte";
-  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
+  import { keysMean } from "../lib/said";
+  import { shows } from "../lib/shows";
+  import { onMount } from "svelte";
   import type { StoryRow } from "../lib/api";
 
   let page = $state<HTMLElement>();
@@ -58,6 +61,11 @@
     () => page?.querySelector<HTMLElement>(".rows"),
     () => `${t?.brief}/${today.tab}`,
   );
+  // What Today shows, for the app's log, see lib/shows.ts.
+  $effect(() => shows("brief", t?.brief || "none"));
+  $effect(() => shows("tab", today.tab));
+  $effect(() => shows("story", today.open ?? "none"));
+  $effect(() => shows("preview", today.previewing ? "open" : "closed"));
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
@@ -179,6 +187,35 @@
   // The key held down to dictate, the way the event names it as it comes
   // up, when Shift or Cmd may be let go of first.
   const isHeldKey = (e: KeyboardEvent) => isHeld(e, keymap.now.dictate);
+
+  // The act a key asks for here, or null for a key that is not Today's
+  // now. The app's log asks it too, so its line says the act and the
+  // story open, see keysMean in lib/said.ts.
+  function meant(e: KeyboardEvent): TodayKey | null {
+    // A key in a field is the field's, Escape too, which lets go of it
+    // and does not put the story away, see escapeLetsGo.
+    const on = e.target as HTMLElement | null;
+    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return null;
+    // A key held down repeating does nothing more, and a key with Cmd is
+    // Today's only when Settings gave it to an act.
+    if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return null;
+    const k = todayKey(e, keymap.chosen);
+    // A brief that went out, or an earlier one, is only read: moving
+    // through it and to the briefs either side, its search, preview and
+    // closing are all its keys do, but for Q and X on a story the newest
+    // did not send, see unsent, and Z and its redo where the Go side says
+    // there is an act after Publish to take back.
+    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close", "undo", "redo"];
+    if (k && today.readOnly && !reads.includes(k) && !(["queue", "reject"].includes(k) && unsent(rowOf(t, today.open)))) return null;
+    return k;
+  }
+  onMount(() =>
+    keysMean((e) => {
+      const k = meant(e);
+      return k && `${keyActName(k)}${today.open ? ` of story ${today.open}` : ""}`;
+    }),
+  );
+
   function key(e: KeyboardEvent) {
     if (talking && isHeldKey(e)) {
       e.preventDefault();
@@ -199,22 +236,8 @@
       add();
       return;
     }
-    // A key in a field is the field's, Escape too, which lets go of it
-    // and does not put the story away, see escapeLetsGo.
-    const on = e.target as HTMLElement | null;
-    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return;
-    // A key held down repeating does nothing more, and a key with Cmd is
-    // Today's only when Settings gave it to an act.
-    if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return;
-    const k = todayKey(e, keymap.chosen);
+    const k = meant(e);
     if (!k) return;
-    // A brief that went out, or an earlier one, is only read: moving
-    // through it and to the briefs either side, its search, preview and
-    // closing are all its keys do, but for Q and X on a story the newest
-    // did not send, see unsent, and Z and its redo where the Go side says
-    // there is an act after Publish to take back.
-    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close", "undo", "redo"].includes(k);
-    if (today.readOnly && !reads && !(["queue", "reject"].includes(k) && unsent(rowOf(t, today.open)))) return;
     const id = today.open;
     // The keys that reach into the pane wait for it to show the story
     // open: for the moment its read takes it still shows the one before.
@@ -529,6 +552,8 @@
               class:open={(today.open ?? today.last) === row.id}
               class:held={drag?.moved && drag.id === row.id}
               data-id={row.id}
+              data-log="Row"
+              data-of="story {row.id}"
               data-kind={row.kind}
               data-drafted={row.drafted}
               onclick={(e) => choose(e, row)}
@@ -594,6 +619,7 @@
                  it, as Tim asked on 13 December 2026. -->
             <button
               class="quiet slot"
+              data-log="New story"
               class:alone={shown.length === 0}
               class:on={onSlot}
               disabled={adding}
@@ -627,6 +653,7 @@
       class:taking={!!drag?.into}
       aria-label={today.previewing ? "Preview" : "Story"}
       data-private
+      data-of={today.previewing ? `brief ${t?.brief}` : `story ${today.shown ?? today.open}`}
       data-merge={!today.previewing && today.shown && merges(t, rowOf(t, today.shown)) ? today.shown : undefined}
     >
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

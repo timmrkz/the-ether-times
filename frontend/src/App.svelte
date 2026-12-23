@@ -3,6 +3,7 @@
   import { keymap } from "./lib/keymap.svelte";
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onKeys } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
+  import { shows } from "./lib/shows";
   import { buildName, updatesDot, updates } from "./lib/updates.svelte";
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
@@ -32,6 +33,9 @@
   // it is pinned. Open, it lies over the workspace rather than pushing it,
   // so the page never changes size while you reach for another.
   let near = $state(false);
+  // Which page shows, for the app's log, see lib/shows.ts.
+  $effect(() => shows("page", nav.view.name));
+  $effect(() => shows("sidebar", shell.pinned ? "kept open" : "a rail"));
   // What the sidebar opens over the app lies outside the
   // sidebar, so moving onto one is leaving the sidebar as far as the
   // pointer can tell, and so is the keyboard going into it. The sidebar

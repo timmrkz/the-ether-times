@@ -22,6 +22,7 @@
   import Icon from "../components/Icon.svelte";
   import KindPill from "../components/KindPill.svelte";
   import Table from "../components/Table.svelte";
+  import { shows } from "../lib/shows";
   import Tabs from "../components/Tabs.svelte";
   import { api, errorText, type AddedTags, type TagRow } from "../lib/api";
   import { keepScroll } from "../lib/keepscroll.svelte";
@@ -174,6 +175,7 @@
   }
   const focus = (el: HTMLInputElement) => el.focus();
 
+  $effect(() => shows("tags tab", tab));
   const names: [TagsTab, string][] = [
     ["tags", "Tags"],
     ["suggested", "Suggested"],

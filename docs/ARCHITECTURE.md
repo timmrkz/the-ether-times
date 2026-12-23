@@ -49,7 +49,7 @@ rest.
 | --- | --- | --- | --- |
 | 1 the interface | `frontend/src/App.svelte`, started by `frontend/src/main.ts` | the rail and which screen shows: Today, Sources, Searches and Tags at the top, Settings, Bugs and Updates at the foot | a screen's own layout |
 | 1 | `frontend/src/screens/`, `frontend/src/components/` | layout and wiring | logic worth a test, which goes in `frontend/src/lib/` |
-| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, and `frontend/src/lib/api.ts`, the one door to Go | a rule about a story, a source or a brief |
+| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, `frontend/src/lib/api.ts`, the one door to Go, and `frontend/src/lib/calls.ts`, what each call through it is to the app's log | a rule about a story, a source or a brief |
 | 2 the app's Go side | `cmd/ethertimes-app/` | the bindings on `*EtherTimes`, the window and its title bar, settings and keys, updates, Report a Problem, dictation, the app's log | a rule of the store or the engine. A binding asks and passes the answer on |
 | 3 publishing | `internal/publish/` | sending a brief through the newsletter service, `Service`, so nothing is sent twice, or handing it to Substack, and then posting it as a thread on a social network, `Network`. The one writer of a brief's post, step, link, send time and threads, and on Mark sent of the stories it held. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md) | a call of one service's own, which is its file under it, or a rule about what the brief says |
 | 3 | `internal/publish/kit/` | Kit's API v4 behind `Service`: broadcasts made, changed, read and sent, public on Kit's page of past briefs, the test sent to a tag of its own, and Kit's answers read as untrusted | a step of publishing, which is `internal/publish/`'s |
@@ -139,6 +139,12 @@ carrying the sign-in's own state and closes.
   `frontend/src/App.svelte`, and the bindings it needs on `*EtherTimes`,
   named in `frontend/src/lib/api.ts` and answered in
   `frontend/preview/wails-stub.ts` for the harness.
+- A new call to Go: its line in `frontend/src/lib/calls.ts` too, which
+  says what the app's log hears of it. `api.ts` takes no method that has
+  none there.
+- A new button, field or row: named for the app's log by its label, or
+  by `data-log` where nothing else needs one, see Acts in
+  [LOGGING.md](LOGGING.md#acts).
 - A new setting: a `Default` in `internal/store/settings.go`, in the
   group of Settings it belongs to. Settings shows it by itself.
 - A new shortcut: an act in `SHORTCUTS` in `frontend/src/lib/shortcuts.ts`,
@@ -220,6 +226,14 @@ which reads this file.
     its link when the app opens. Held by `TestWhatIsTypedToAddASource`
     and `TestAnAccountKeptAsAnHandleBecomesItsLink` in `internal/collect`,
     see [2026-12-17-a-source-is-its-link.md](decisions/2026-12-17-a-source-is-its-link.md).
+12. The app's log tells what the user did and what came of it, and never
+    the text of an item, a story, a note or a draft. Every control has a
+    name in it, held by `frontend/src/components/named.test.ts`, every
+    call to Go says what it is to it, held by the type of `call` in
+    `api.ts`, and a call marked as one the decision log takes does leave
+    its line, held by
+    `TestEveryCallMarkedKeptLeavesTheLineOfItsDecision`, see
+    [2026-12-22-the-log-hears-an-act-where-every-act-passes.md](decisions/2026-12-22-the-log-hears-an-act-where-every-act-passes.md).
 
 ## Boundaries
 

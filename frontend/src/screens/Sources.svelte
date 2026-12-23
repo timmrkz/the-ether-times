@@ -51,6 +51,7 @@
   import { pageKey } from "../lib/pagekey";
   import { actSaid, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, placesSaid, counts, dollars, lastCollected, lifeAct, agoSaid, foundSaid, inView, readsWhen, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
+  import { shows } from "../lib/shows";
   import { Sorting } from "../lib/sorting.svelte";
   import { withGone, type Gone } from "../lib/table";
   import Table from "../components/Table.svelte";
@@ -101,6 +102,7 @@
   // the other tabs how each source is read, see columnsOf.
   const columns = $derived(columnsOf(sourcesShow.tab));
   const suggesting = $derived(sourcesShow.tab === "suggested");
+  $effect(() => shows("sources tab", sourcesShow.tab));
 
   const keyOf = (r: SourceRow) => r.id;
   const placeOf = (r: SourceRow) => page?.sources.findIndex((s) => s.id === r.id) ?? 0;
@@ -281,7 +283,7 @@
           </div>
         {/each}
       </div>
-      <Table {columns} rows={visible} {keyOf} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more}>
+      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more}>
         {#snippet room()}
           {#if offers.places}<button class="word" tabindex="-1">Places</button>{/if}
           {#if offers.word}<button class="word" tabindex="-1">{offers.word}</button>{:else if offers.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
@@ -304,7 +306,7 @@
             <td class="newest" data-private>
               {#if r.newest}
                 <span class="line"
-                  >{#if r.newest.url}<button class="link" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
+                  >{#if r.newest.url}<button class="link" data-log="Newest post" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
                     >{:else}{r.newest.title || "Untitled"}{/if}</span
                 >
                 <span class="line muted num">{agoSaid(r.newest.at, now)}</span>

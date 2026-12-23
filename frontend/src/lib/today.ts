@@ -2,7 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import { actOf, NONE_CHOSEN, numbered, type Act } from "./shortcuts";
+import { actOf, NONE_CHOSEN, numbered, NUMBERED, shortcutOf, type Act } from "./shortcuts";
 import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
 import { asked } from "./kindsearch";
 import { matches } from "./match";
@@ -156,6 +156,12 @@ export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" |
   if (e.key === "Escape") return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? null : "close";
   if (numbered(e)) return "pickDraft";
   return actOf(e, chosen);
+}
+
+// What the app calls the act of a key, as Settings lists it, for the
+// app's log.
+export function keyActName(k: TodayKey): string {
+  return k === "close" ? "Close" : k === "pickDraft" ? NUMBERED.name : shortcutOf(k).name;
 }
 
 const groups = (t: Today): [Group, StoryRow[]][] => [
