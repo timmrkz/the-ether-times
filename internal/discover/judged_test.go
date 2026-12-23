@@ -333,47 +333,6 @@ func TestAModelThatFailsIsNamedOnceAndNothingIsSuggestedUnread(t *testing.T) {
 	}
 }
 
-// With the model the wider search asks with the opening of a page
-// another maker like a source would publish, written from the titles
-// that source gave, not with a description of sources, which finds
-// lists of them.
-func TestTheWiderSearchAsksWithAnOpeningWrittenFromASourcesTitles(t *testing.T) {
-	t.Parallel()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	m := &modelStandIn{openings: map[string]string{"- Sharding blobs, a proposal\n": "We propose a new way to shard blobs."}, verdicts: map[string]stories.Verdict{}}
-	f, st, _ := judging(t, e, m)
-	briefs, err := st.Briefs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.UpdateBrief(briefs[0], func(b *store.Brief) error {
-		for i := range b.Items {
-			if b.Items[i].ID == "f1" {
-				b.Items[i].Title = "Sharding blobs, a proposal"
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Update(func(d *store.Data) error {
-		for k := range d.Looked {
-			if strings.HasPrefix(k, originKey("like ")) {
-				delete(d.Looked, k)
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(e.asked, "We propose a new way to shard blobs.") {
-		t.Errorf("Exa was asked %q, want the forum's wider search in the opening the model wrote", e.asked)
-	}
-}
-
 // A run stopped while the model answers ends as stopped, and does not
 // say the model failed.
 func TestARunStoppedWhileTheModelAnswersDoesNotBlameTheModel(t *testing.T) {

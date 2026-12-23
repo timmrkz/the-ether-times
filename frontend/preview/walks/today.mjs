@@ -3261,12 +3261,22 @@ try {
   await onRow("Pause").waitFor();
   await settled();
 
-  say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
+  say("A story marked done on Today writes a search of its own: Searches lists it in Next, in the story's words over More like and its headline, issue 318, and a source that gave no story writes none");
+  await page.locator('nav.pages button[aria-label="Today"]').click();
+  await tab("brief");
+  const taught = "Rollup cuts fees after blob change";
+  await page.locator(".today .row", { hasText: taught }).click();
+  await openIs(taught);
+  await page.locator(".pane .head button", { hasText: "Done" }).click();
+  await until((h) => [...document.querySelectorAll(".today .rows .row:has(.mark.done) .headline")].some((e) => e.textContent === h), taught);
+  await settled();
   await page.locator('nav.pages button[aria-label="Searches"]').click();
+  await until((h) => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .line.muted')].some((e) => e.textContent.trim() === `More like “${h}”`), taught);
+
+  say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
   const S = '[aria-label="Searches"]';
   const summaryIs = (n) => until((n) => document.querySelector('[aria-label="Searches"] .summary')?.textContent.trim().split(",")[0] === `${n} ${n === 1 ? "search" : "searches"}`, n);
-  // The walk's app reads one free source, so the next run would ask for
-  // sites like it, and that search is there before any is typed.
+  // The search the story wrote is there before any is typed.
   await summaryIs(1);
   // Return in the empty field adds nothing and says nothing, as Tim found
   // on 13 December 2026: an empty field offers nothing.

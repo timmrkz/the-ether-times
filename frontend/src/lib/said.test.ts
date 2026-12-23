@@ -97,13 +97,13 @@ describe("what a press is an act on", () => {
   // buttons through actLabel is held in searches.test.ts.
   test("a press on a search made from a story never writes its words", () => {
     const words = "Lido's dual governance went live";
-    for (const way of ["story", "like", "yours", "built", "home"] as const) {
+    for (const way of ["story", "gap", "like", "yours", "built", "home"] as const) {
       const r = { way, words } as SearchRow;
       const row = el("tr", card);
       for (const act of ["Pause", "Resume", "Remove"]) {
         const what = pressed(el("svg", el("button", row, { class: "quiet bin", "aria-label": actLabel(act, r) })));
         expect(what?.startsWith(`pressed button.quiet "${act} `), `${act} on a search made ${way}`).toBe(true);
-        expect(what?.includes(words), `${act} on a search made ${way} wrote ${what}`).toBe(way !== "story");
+        expect(what?.includes(words), `${act} on a search made ${way} wrote ${what}`).toBe(!["story", "gap", "like"].includes(way));
       }
     }
   });

@@ -434,8 +434,7 @@ func TestAStartingSourceAnOlderBuildRemovedComesBack(t *testing.T) {
 // app opens, every state of them, with what was read of them kept, so
 // Sources shows and finds each by its link, and adding the link again
 // finds the one there. A search's words and a link stay as they were.
-// The wider search for sites like a source keeps its pause and when it
-// was asked, so it is not asked again and paid for before its time. An
+// An
 // account an older build added a second time, as @name beside its link,
 // is read once, by the one added first.
 func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
@@ -450,11 +449,8 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 			&store.Source{ID: d.NewID(), Kind: store.KindFarcaster, Address: "@vitalik.eth", State: store.Suggested},
 			&store.Source{ID: d.NewID(), Kind: store.KindExa, Address: "tweets: blob fees", State: store.Active},
 			&store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues", State: store.Active},
-			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://found.example.org/feed.xml", State: store.Suggested,
-				Search: "like farcaster\x00/ethereum"},
+			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://found.example.org/feed.xml", State: store.Suggested},
 			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@etheconomiczone", State: store.Suggested})
-		d.Searches = append(d.Searches, &store.Search{Key: "like farcaster\x00/ethereum", Way: store.SearchLike, Paused: true})
-		d.Looked = map[string]time.Time{"origin like farcaster\x00/ethereum": at.Add(-time.Hour)}
 		return nil
 	})
 	if err != nil {
@@ -463,7 +459,6 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 	if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
 		t.Fatal(err)
 	}
-	channel := "like farcaster\x00https://farcaster.xyz/~/channel/ethereum"
 	want := []string{
 		"https://x.com/EthEconomicZone",
 		"https://x.com/gone",
@@ -489,15 +484,6 @@ func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
 		}
 		if s := d.Sources[7]; s.Address != "https://x.com/etheconomiczone" || s.State != store.Removed || s.Was != store.Suggested {
 			t.Errorf("the account added again is %+v, want it removed, as the one added first is read", s)
-		}
-		if len(d.Searches) != 1 || d.Searches[0].Key != channel || !d.Searches[0].Paused {
-			t.Errorf("the search for sites like the channel is %+v, want it under the channel's link, paused", d.Searches)
-		}
-		if asked, ok := d.Looked["origin "+channel]; !ok || !asked.Equal(at.Add(-time.Hour)) || len(d.Looked) != 1 {
-			t.Errorf("when it was asked is %v", d.Looked)
-		}
-		if d.Sources[6].Search != channel {
-			t.Errorf("the site it found names %q as its search", d.Sources[6].Search)
 		}
 	})
 	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/etheconomiczone", store.Active, at); !errors.Is(err, ErrThere) {

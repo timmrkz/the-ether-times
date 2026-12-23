@@ -96,20 +96,13 @@ func OpeningAsk(s store.Story, items map[string]store.Item) Ask {
 	return Ask{System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil, judged), Schema: openingSchema, MaxTokens: 200}
 }
 
-// LikeAsk is the question that writes the opening of a page a source
-// like the one named would publish, from its newest titles, for the
-// wider search of sites like it.
-func LikeAsk(name string, titles []string) Ask {
-	var user strings.Builder
-	user.WriteString("A source of first-hand Ethereum news, " + cut(name, 80) + ", published these, newest first:\n\n")
-	for i, t := range titles {
-		if i == fitTitles {
-			break
-		}
-		user.WriteString("- " + cut(t, 200) + "\n")
-	}
-	user.WriteString("\nThink of another maker of news like it, not this one, and the page they would publish next.")
-	return Ask{System: openingSystem, User: user.String(), Schema: openingSchema, MaxTokens: 200}
+// LikeAsk is the question that writes the opening of a page another maker
+// of the same kind of news as s would publish, from its items, for the
+// wider search.
+func LikeAsk(s store.Story, items map[string]store.Item) Ask {
+	ask := OpeningAsk(s, items)
+	ask.User += "\nThink of another maker of news of the same kind, not one named here, and the page they would publish next."
+	return ask
 }
 
 // ParseOpening reads the model's answer to OpeningAsk, LikeAsk or

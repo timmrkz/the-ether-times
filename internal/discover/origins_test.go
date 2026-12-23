@@ -123,18 +123,18 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 	exa.Origins = e.origins
 	table[store.KindExa] = exa
 	f := &Finder{Model: fitting(), Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.Exa: "exa-secret"}, Budgets: &collect.Budgets{Store: st}}
-	// The sites like those read were asked this month, so these tests
-	// see the stories alone. The wider search has a test of its own.
+	// The wider searches of the stories he took in were asked this month,
+	// so these tests see the stories alone. They have tests of their own.
+	all, err := f.briefs(now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = st.Update(func(d *store.Data) error {
-		var have []store.Source
-		for _, s := range d.Sources {
-			have = append(have, *s)
-		}
 		if d.Looked == nil {
 			d.Looked = map[string]time.Time{}
 		}
-		for _, a := range f.likeAsk(have, nil, nil, nil, nil, now, len(have)) {
-			d.Looked[originKey(a.story)] = now
+		for _, k := range kept(all, now) {
+			d.Looked[originKey(store.LikeKey(k.story.ID))] = now
 		}
 		// The fixture's first story, one post with one link, was asked
 		// before, so these tests see the two added.
@@ -145,62 +145,6 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		t.Fatal(err)
 	}
 	return f, st, srv.URL
-}
-
-// A run that has room left after the stories asks Exa for sites like
-// the free sources the app reads, one search each, and suggests up to
-// MaxLike sites of each answer that the app does not read, said as like
-// the source. A source asked takes its turn again 20 briefs later, and an
-// X account, a paid kind, is never asked about.
-func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
-	t.Parallel()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	f, st, blog := started(t, e, "40")
-	// The stories are asked first, and answer nothing.
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	// The sites like those read are due again.
-	if err := st.Update(func(d *store.Data) error {
-		for k := range d.Looked {
-			if strings.HasPrefix(k, originKey("like ")) {
-				delete(d.Looked, k)
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	like := "Ethereum sources that publish first-hand news, like https://ethresear.ch"
-	e.answers[like] = []sources.Origin{
-		{Link: blog + "/posts/one", At: now.Add(-2 * 24 * time.Hour)},
-		{Link: blog + "/posts/two", At: now.Add(-24 * time.Hour)},
-		{Link: "https://github.com/like/repo/releases/tag/v1", At: now.Add(-24 * time.Hour)},
-	}
-	e.asked = nil
-	res, err := f.Find(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(e.asked, like) || slices.ContainsFunc(e.asked, func(w string) bool { return strings.Contains(w, "x.com") }) {
-		t.Errorf("asked %q, want the forum's like and no X account's", e.asked)
-	}
-	got := suggested(st)
-	s, ok := got["github https://github.com/like/repo"]
-	if !ok || s.Why != "Like ethresear.ch, which you read" || s.By != ByExa {
-		t.Errorf("suggested %v, want the repository like the forum", keys(got))
-	}
-	if res.End == nil || res.End.Nothing {
-		t.Errorf("the run ended %+v, want it had something to ask", res.End)
-	}
-	// Asked once in 20 briefs: the next run asks nothing again.
-	e.asked = nil
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if len(e.asked) != 0 {
-		t.Errorf("the next run asked %q again", e.asked)
-	}
 }
 
 // Each story of a brief that went out is asked where it started, from
@@ -718,28 +662,6 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	}
 	if why := startedAt(today.ID, "Blob streaming", false); why != "“Blob streaming” started here, in the stories of 11 December" {
 		t.Errorf("why %q", why)
-	}
-}
-
-// Only a free source that proved itself, an active one, is asked for
-// sites like it: sites like a source on probation were more news wires,
-// as the user's report of 15 December 2026 showed, and so are sites like
-// an X account, which is paid.
-func TestOnlyAnActiveFreeSourceIsAskedForSitesLikeIt(t *testing.T) {
-	t.Parallel()
-	f := &Finder{Kinds: collect.Readers(nil)}
-	have := []store.Source{
-		{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active},
-		{ID: 2, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation},
-		{ID: 3, Kind: store.KindX, Address: "someone", State: store.Active},
-		{ID: 4, Kind: store.KindFeed, Address: "https://gone.example.org/feed.xml", State: store.Retired},
-	}
-	var got []string
-	for _, a := range f.likeAsk(have, nil, nil, nil, nil, now, len(have)) {
-		got = append(got, a.story)
-	}
-	if want := []string{"like " + keyOf(store.KindForum, "https://ethresear.ch")}; !slices.Equal(got, want) {
-		t.Errorf("asked for sites like %q, want %q", got, want)
 	}
 }
 

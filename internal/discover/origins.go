@@ -27,7 +27,8 @@ const (
 
 // asking is a search a run asks Exa: its key, store.Search.Key, the
 // words it asks with and the window it looks in. For a story it is where
-// the story started, for a wider search sites like a source, see likeAsk,
+// the story started, for a wider search other makers of such news, see
+// likeAsk,
 // and for one of the user's what they typed, see yoursAsk.
 type asking struct {
 	story, brief string
@@ -52,6 +53,10 @@ func (a asking) search() store.Search {
 	s := store.Search{Key: a.story, Words: a.words, Way: a.way, From: a.made}
 	if a.way == store.SearchHome {
 		s.Maker = a.made
+	}
+	// A wider search asked again is asked in the opening it has.
+	if a.way == store.SearchLike && a.opening == nil {
+		s.Opening = a.words
 	}
 	return s
 }

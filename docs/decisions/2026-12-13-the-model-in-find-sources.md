@@ -3,6 +3,10 @@
 13 December 2026, the third step of
 [the engine that finds where news starts](2026-12-12-an-engine-for-primary-sources.md).
 
+How the wider search is written, scored and dropped is decided anew in
+[searches that learn from the brief](2026-12-23-searches-that-learn-from-the-brief.md)
+on 23 December 2026.
+
 ## The problem
 
 The user, 13 December 2026, after the Searches page was merged: "Go

@@ -2,6 +2,10 @@
 
 12 December 2026, after the run of Find sources was merged.
 
+How the wider search is written, scored and dropped is decided anew in
+[searches that learn from the brief](2026-12-23-searches-that-learn-from-the-brief.md)
+on 23 December 2026.
+
 ## The problem
 
 The user, 12 December 2026, on how Find sources searches: "I doubt that

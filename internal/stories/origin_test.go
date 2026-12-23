@@ -74,9 +74,11 @@ func TestAnOpeningThatDoesNotFitIsAskedOnceMore(t *testing.T) {
 	}
 }
 
-func TestTheWiderSearchIsWrittenFromASourcesTitlesForAnotherMaker(t *testing.T) {
-	ask := LikeAsk("Lighthouse releases", []string{"Lighthouse v8.0.0", "Lighthouse v7.1.0"})
-	if !strings.Contains(ask.User, "- Lighthouse v8.0.0\n") || !strings.Contains(ask.User, "not this one") || ask.Schema != openingSchema {
+func TestTheWiderSearchIsWrittenFromAStoryForAnotherMaker(t *testing.T) {
+	s := store.Story{ID: "s1", Items: []string{"a"}}
+	items := map[string]store.Item{"a": {ID: "a", Title: "Lighthouse v8.0.0", Kind: "release", URL: "https://github.com/sigp/lighthouse/releases/tag/v8.0.0"}}
+	ask := LikeAsk(s, items)
+	if !strings.Contains(ask.User, "Lighthouse v8.0.0") || !strings.Contains(ask.User, "not one named here") || ask.Schema != openingSchema {
 		t.Errorf("the wider question: %q", ask.User)
 	}
 }

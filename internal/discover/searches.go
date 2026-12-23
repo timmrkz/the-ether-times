@@ -1,7 +1,9 @@
 package discover
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -55,6 +57,7 @@ func (f *Finder) Searches() (Listed, error) {
 	in := f.read(sent)
 	_, ask := f.plan(briefs, in, now, MaxOrigins)
 	said := gapsSaid(stories)
+	maps.Copy(said, likesSaid(stories))
 	for _, k := range stories {
 		if k.first.ID != "" {
 			said[k.story.ID] = store.Search{Words: wordsOf(k.story, k.first), From: headlineOf(k.story, k.first)}
@@ -64,7 +67,7 @@ func (f *Finder) Searches() (Listed, error) {
 	f.Store.Read(func(d *store.Data) {
 		yields := d.SearchYields()
 		row := func(s store.Search, next bool) Row {
-			if (s.Way == store.SearchStory || s.Way == store.SearchGap) && s.Words == "" {
+			if (s.Way == store.SearchStory || s.Way == store.SearchGap || s.Way == store.SearchLike) && s.Words == "" {
 				s.Words, s.From = said[s.Key].Words, said[s.Key].From
 			}
 			if b, ok := f.builtIn(s.Key); ok {
@@ -130,11 +133,19 @@ func (f *Finder) Searches() (Listed, error) {
 	return out, nil
 }
 
-// gone says whether the wider search of key, "like " and a source's kind
-// and address, looks for sites like a source the app no longer has, or
-// has removed, so its search and when it was asked can go.
-func gone(sources []*store.Source, key string) bool {
-	return !slices.ContainsFunc(sources, func(s *store.Source) bool {
-		return s.State != store.Removed && store.LikeKey(s.Kind, s.Address) == key
-	})
+// weak says the wider search of key had its time and brought the user no
+// story: asked, and store.ProbationBriefs briefs went out since, as long
+// as a source it found is on probation. One a build before 23 December
+// 2026 wrote for a source is weak as well, see bySource: not one of them
+// had brought him a story.
+func weak(key string, looked map[string]time.Time, sent []time.Time, score map[string]int) bool {
+	_, asked := looked[originKey(key)]
+	return bySource(key) || (asked && score[key] == 0 && again(looked, sent, key))
+}
+
+// bySource says key is a wider search's for sites like a source, "like ",
+// the source's kind, a zero byte and its address, where one written from
+// a story has the story's id.
+func bySource(key string) bool {
+	return strings.HasPrefix(key, "like ") && strings.Contains(key, "\x00")
 }

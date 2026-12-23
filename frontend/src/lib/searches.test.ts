@@ -29,7 +29,9 @@ const now = new Date(2026, 11, 12, 15, 0);
 describe("Searches", () => {
   test("a search says what made it", () => {
     expect(madeSaid(row({}))).toBe("Where “Blob streaming” started");
-    expect(madeSaid(row({ way: "like", from: "ethresear.ch" }))).toBe("Sites like ethresear.ch");
+    expect(madeSaid(row({ way: "like", from: "Blob fees fall" }))).toBe("More like “Blob fees fall”");
+    // A search that still brings stories outlives the one it came from.
+    expect(madeSaid(row({ way: "like", from: "" }))).toBe("More like a story you took in");
     expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Added by you");
     expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
     // The own site of a maker of several stories, as the model named it.
@@ -157,7 +159,8 @@ describe("Searches", () => {
     expect(actLabel("Remove", row({ way: "yours", words: "blob fees" }))).toBe("Remove blob fees");
     expect(ownedByStory(row({}))).toBe(true);
     expect(ownedByStory(row({ way: "gap" }))).toBe(true);
-    expect(["like", "yours", "built", "home"].some((way) => ownedByStory(row({ way: way as SearchRow["way"] })))).toBe(false);
+    expect(ownedByStory(row({ way: "like" }))).toBe(true);
+    expect(["yours", "built", "home"].some((way) => ownedByStory(row({ way: way as SearchRow["way"] })))).toBe(false);
     const labels = [...screen.matchAll(/aria-label=("[^"]*"|\{[^}]*\})/g)].map((m) => m[1]);
     expect(labels.filter((l) => l.includes("r.words"))).toEqual([]);
     expect(labels.filter((l) => l.includes("actLabel("))).toHaveLength(2);

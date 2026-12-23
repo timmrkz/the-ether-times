@@ -17,7 +17,9 @@ type SearchWay string
 const (
 	// SearchStory asks where a story started, with the story's words.
 	SearchStory SearchWay = "story"
-	// SearchLike asks for sites like a free source the app reads.
+	// SearchLike asks for pages of makers of the same kind of news as a
+	// story the user took in, see
+	// docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md.
 	SearchLike SearchWay = "like"
 	// SearchYours is a search the user added on Searches.
 	SearchYours SearchWay = "yours"
@@ -44,15 +46,14 @@ const MaxSearchWords = 500
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md. When it was
 // last asked is Data.Looked's, under LookedKey, its one home.
 type Search struct {
-	// Key names it: a story's id, "like " and the kind and address of the
-	// source it looks for sites like, "yours " and an id, or "gap ", a
-	// story's id and a fingerprint of the question.
+	// Key names it: a story's id, "like " and the id of the story it was
+	// written from, "yours " and an id, or "gap ", a story's id and a
+	// fingerprint of the question.
 	Key string `json:"key"`
 	// Words are what the search is made of, and From what it was made
-	// from, the name of the source a wider search looks for sites like.
-	// A story's search keeps neither: they are the story's words, which
-	// its brief keeps, for as long as it keeps them, so Searches reads
-	// them there. With the language model there, Exa is asked Opening in
+	// from. A story's search and a wider one keep neither: they are the
+	// story's words, which its brief keeps, for as long as it keeps them,
+	// so Searches reads them there. With the language model there, Exa is asked Opening in
 	// place of Words. A gap's search keeps neither either: the question
 	// and the headline are the story's research's, see SearchGap.
 	Words string `json:"words,omitempty"`
@@ -84,47 +85,24 @@ type Search struct {
 // asked, the one spelling of it.
 func LookedKey(key string) string { return "origin " + key }
 
-// LikeKey is the key of the wider search for sites like the source of
-// kind at address, see Search.Key, the one spelling of it.
-func LikeKey(kind SourceKind, address string) string {
-	return "like " + string(kind) + "\x00" + strings.ToLower(address)
-}
+// LikeKey is the key of the wider search written from story, see
+// Search.Key, the one spelling of it.
+func LikeKey(story string) string { return "like " + story }
 
-// Readdress gives s the kind and the address it is at now, and every
-// key made from the ones it had, its wider search, when that was last
-// asked and the sources that search found, so the search keeps its
-// pause and is not asked again before its time, see collect.AddStarting.
-// A source of another kind is read from its start, since what was read
-// of it, its cursor, was its old kind's.
-func (d *Data) Readdress(s *Source, kind SourceKind, address string) {
-	was, now := LikeKey(s.Kind, s.Address), LikeKey(kind, address)
+// Readdress gives s the kind and the address it is at now, see
+// collect.AddStarting. A source of another kind is read from its start,
+// since what was read of it, its cursor, was its old kind's.
+func (s *Source) Readdress(kind SourceKind, address string) {
 	if kind != s.Kind {
 		s.Cursor = ""
 	}
 	s.Kind, s.Address = kind, address
-	if was == now {
-		return
-	}
-	for _, search := range d.Searches {
-		if search.Key == was {
-			search.Key = now
-		}
-	}
-	if at, ok := d.Looked[LookedKey(was)]; ok {
-		delete(d.Looked, LookedKey(was))
-		d.Looked[LookedKey(now)] = at
-	}
-	for _, other := range d.Sources {
-		if other.Search == was {
-			other.Search = now
-		}
-	}
 }
 
-// kept is s as the store keeps it: a story's search, or a gap's, without
+// kept is s as the store keeps it: a search made from a story, without
 // the story's words, see Search.
 func (s Search) kept() Search {
-	if s.Way == SearchStory || s.Way == SearchGap {
+	if s.Way == SearchStory || s.Way == SearchGap || s.Way == SearchLike {
 		s.Words, s.From = "", ""
 	}
 	return s
@@ -231,23 +209,21 @@ func (d *Data) PutBackSearch(key string) (Search, error) {
 // count: those not paused whose asking Looked no longer holds, so the
 // list is a month of searches, as Looked is. One that failed stays, to
 // say why until it is asked again, and a story's paused, while its story
-// is still read, but neither past before. gone says a wider search's
-// source is gone, so its search goes too, paused or not. The user's and
-// the built-in ones stay, and a maker's, which waits in briefs like
-// theirs, see internal/discover's homeAsk.
-func (d *Data) ForgetSearches(before time.Time, gone func(Search) bool) {
+// is still read, but neither past before. A wider search goes once weak
+// says it had its time and brought nothing. The user's and the built-in
+// ones stay, and a maker's, which is asked once, see
+// internal/discover's homeAsk.
+func (d *Data) ForgetSearches(before time.Time, weak func(Search) bool) {
 	d.Searches = slices.DeleteFunc(d.Searches, func(s *Search) bool {
 		if s.Way == SearchYours || s.Way == SearchBuilt || s.Way == SearchHome {
 			return false
 		}
-		if s.Way == SearchLike && gone(*s) {
+		if s.Way == SearchLike && weak(*s) {
 			return true
 		}
 		_, asked := d.Looked[LookedKey(s.Key)]
 		switch {
 		case asked:
-			return false
-		case s.Paused && s.Way == SearchLike:
 			return false
 		case s.Paused || s.Failed != "":
 			return s.Added.Before(before)
