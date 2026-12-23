@@ -57,8 +57,10 @@
 //
 // Who writes what in a brief, through Store.UpdateBrief and
 // Store.UpdateOpen, with Store.Newest for an act logged without a
-// change, and Store.UpdateUnsent for Queue, Reject and their take back
-// on a story the newest brief did not send once it went out:
+// change, Store.UpdateUnsent for Queue, Reject and their take back on a
+// story the newest brief did not send once it went out, and
+// Store.UpdateWork for what research and drafting write, which run for
+// minutes and follow their story, see work.go:
 //
 //   - Its items: the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
@@ -292,6 +294,9 @@ type Store struct {
 	// Hold. It is kept only in memory: a send cut off by a quit is no
 	// send in hand when the app starts again.
 	held map[string]bool
+	// carried is where the queued stories of each brief went as the
+	// next one started, see Home, under briefs.
+	carried map[string]carried
 	// log is the decision log, see decisions.go.
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.

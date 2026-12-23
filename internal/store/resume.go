@@ -19,14 +19,16 @@ type Resume struct {
 }
 
 // MarkResume marks the stories of brief whose research a Relaunch ends,
-// in one write. A story no longer in it is left out.
+// in one write. A story no longer in it is left out, and so is one the
+// brief sent, whose research has nowhere to land. One in Queued keeps its
+// mark after its brief went out, and takes it into the next one.
 func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
 	if len(marks) == 0 {
 		return nil
 	}
-	return s.UpdateOpen(brief, func(b *Brief) error {
+	return s.UpdateUnsent(brief, func(b *Brief) error {
 		for i := range b.Stories {
-			if m, ok := marks[b.Stories[i].ID]; ok {
+			if m, ok := marks[b.Stories[i].ID]; ok && !b.sent(b.Stories[i].ID) {
 				b.Stories[i].Resume = &m
 			}
 		}
@@ -37,21 +39,20 @@ func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
 // TakeResumes gives the stories of brief whose research a Relaunch
 // ended, in the brief's order, and takes their marks off, in one write,
 // so they are started again once. A brief with none is not written:
-// every start of the app asks, after Publish too, when the newest brief
-// went out and takes no write.
+// every start of the app asks.
 func (s *Store) TakeResumes(brief string) ([]string, []Resume, error) {
 	b, err := s.Brief(brief)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !slices.ContainsFunc(b.Stories, func(st Story) bool { return st.Resume != nil }) {
+	if !slices.ContainsFunc(b.Stories, func(st Story) bool { return st.Resume != nil && !b.sent(st.ID) }) {
 		return nil, nil, nil
 	}
 	var ids []string
 	var marks []Resume
-	err = s.UpdateOpen(brief, func(b *Brief) error {
+	err = s.UpdateUnsent(brief, func(b *Brief) error {
 		for i := range b.Stories {
-			if m := b.Stories[i].Resume; m != nil {
+			if m := b.Stories[i].Resume; m != nil && !b.sent(b.Stories[i].ID) {
 				ids, marks = append(ids, b.Stories[i].ID), append(marks, *m)
 				b.Stories[i].Resume = nil
 			}
@@ -66,6 +67,9 @@ func (s *Store) TakeResumes(brief string) ([]string, []Resume, error) {
 	}
 	return ids, marks, err
 }
+
+// sent says b went out with story id in it.
+func (b *Brief) sent(id string) bool { return b.Out() && slices.Contains(b.Order, id) }
 
 // errNoResume is a brief with no research to start again, left as it is.
 var errNoResume = errors.New("no research to start again")

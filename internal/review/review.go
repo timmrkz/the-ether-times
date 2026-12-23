@@ -405,6 +405,14 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 	return r.actIn(r.Store.UpdateOpen, brief, id, act, change, asked...)
 }
 
+// landing is act for what work on a story writes, its drafts as they
+// land, which reach the story where it is by then, in the brief that went
+// out without it or in the next one, see store.UpdateWork. The line is
+// logged on the brief that holds it.
+func (r *Review) landing(brief, id, act string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
+	return r.actIn(func(brief string, fn func(*store.Brief) error) error { return r.Store.UpdateWork(brief, id, fn) }, brief, id, &act, change, asked...)
+}
+
 // actUnsent is act for Queue, Reject and their take back, which also
 // reach a story a brief that went out did not send, see Unsent and
 // store.UpdateUnsent.
@@ -442,6 +450,9 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 	var note string
 	changed := false
 	err := update(brief, func(b *store.Brief) error {
+		// The brief that holds the story, which work may find carried
+		// into the next one, see landing.
+		brief = b.ID
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -671,12 +682,13 @@ func (r *Review) Halted(brief, id string) (bool, error) {
 }
 
 // placed changes the place of story id of brief by change, which says
-// whether it did, with no line in the log.
+// whether it did, with no line in the log, wherever the story is by
+// then, see store.UpdateWork.
 func (r *Review) placed(brief, id string, change func(b *store.Brief, s *store.Story) bool) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	changed := false
-	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+	err := r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err

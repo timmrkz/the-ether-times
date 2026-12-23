@@ -514,7 +514,7 @@ func (s *EtherTimes) storiesChanged() {
 // which the story keeps only once the run ends.
 func (s *EtherTimes) OpenReadPage(id, link string) error {
 	brief := s.shown()
-	if s.reads.read(brief, id, link) {
+	if s.reads.read(s.store.data.Home, brief, id, link) {
 		u, err := review.WebLink(link)
 		if err != nil {
 			return err

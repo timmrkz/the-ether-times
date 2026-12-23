@@ -63,3 +63,30 @@ func TestABriefThatWentOutGivesNoResearchBack(t *testing.T) {
 		t.Errorf("a brief that went out gave %v, %v, want nothing", ids, err)
 	}
 }
+
+// Research a Relaunch ends on a story in Queued starts again after its
+// brief went out too, issue 494, also from the next brief, which takes
+// the story on with its mark. The story sent is left out.
+func TestResearchOfAQueuedStoryIsGivenBackAfterItsBriefWentOut(t *testing.T) {
+	t.Parallel()
+	for _, next := range []bool{false, true} {
+		s, _, c := open(t)
+		b := queuedBrief(t, s, c.now())
+		if err := s.UpdateBrief(b.ID, func(b *Brief) error { b.Step = StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.MarkResume(b.ID, map[string]Resume{"told": {}, "waiting": {Taken: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if next {
+			var err error
+			if b, err = s.OpenBrief(c.now().AddDate(0, 0, 1)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ids, got, err := s.TakeResumes(b.ID)
+		if err != nil || !slices.Equal(ids, []string{"waiting"}) || !slices.Equal(got, []Resume{{Taken: true}}) {
+			t.Errorf("next brief %v: given %v %+v, %v, want the queued story", next, ids, got, err)
+		}
+	}
+}

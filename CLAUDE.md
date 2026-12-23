@@ -795,7 +795,9 @@ messages, pull request text, code comments and chat replies.
   the box, and Stop ends the work at once, keeping what research found
   in its finished rounds, as the user asked on 16 December 2026. A story
   moved to Brief, Queued or Rejected keeps its research and drafting
-  going, waiting or running, as the user asked on 18 December 2026.
+  going, waiting or running, as the user asked on 18 December 2026, and
+  what it finds lands on a queued story also once its brief went out or
+  the next one began.
   Besides Stop, only Remove, a merge, Z taking back the taking in
   that started a research, or Reject of a story the app took in by
   itself ends that work, as the user asked on 21 December 2026. The
