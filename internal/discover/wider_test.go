@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,19 +32,21 @@ func searchesOf(ask []asking) []string {
 
 // The wider searches are written from the stories the user took in, each
 // once, those of a source a search found first, so a search that worked
-// leads to the next, then the newest brief's. A story they rejected, one
+// leads to the next, then the newest brief's. A wire a search found is no
+// such source, since it retells what others made. A story they rejected, one
 // the app put in today's brief by itself, one told from a dashboard's
 // numbers and one whose search they paused write none, and a source that
 // gave them no story writes none, as each of 43 did on 22 December 2026.
 func TestTheWiderSearchesAreWrittenFromTheStoriesTakenIn(t *testing.T) {
-	const forum, found, silent, dashboard = 1, 2, 3, 4
+	const forum, found, silent, dashboard, wire = 1, 2, 3, 4, 5
 	have := []store.Source{
 		{ID: forum, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active},
 		{ID: found, Kind: store.KindFeed, Address: "https://found.example.org/feed.xml", State: store.Active, Search: store.LikeKey("older")},
 		{ID: silent, Kind: store.KindForum, Address: "https://silent.example.org", State: store.Active},
 		{ID: dashboard, Kind: store.KindData, Address: "https://defillama.com", State: store.Active},
+		{ID: wire, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Wire, Search: "found-it"},
 	}
-	of := map[string]int64{"old": forum, "from-find": found, "new": forum, "asked": forum, "paused": forum, "numbers": dashboard}
+	of := map[string]int64{"old": wire, "from-find": found, "new": forum, "asked": forum, "paused": forum, "numbers": dashboard}
 	earlier := taken("2026-12-08", now.Add(-48*time.Hour), of, "old", "from-find")
 	yesterday := taken("2026-12-09", now.Add(-24*time.Hour), of, "new", "asked", "paused", "numbers")
 	yesterday.Items[3].Kind = "finding"
@@ -54,67 +57,118 @@ func TestTheWiderSearchesAreWrittenFromTheStoriesTakenIn(t *testing.T) {
 	ks := kept([]store.Brief{earlier, yesterday, today}, now)
 	looked := map[string]time.Time{originKey(store.LikeKey("asked")): now}
 	paused := map[string]bool{store.LikeKey("paused"): true}
-	got := searchesOf(likeAsk(ks, have, looked, paused, now, MaxOrigins))
+	got := searchesOf(likeAsk(ks, have, nil, looked, paused, now, MaxOrigins))
 	want := []string{"like from-find", "like done", "like new", "like old"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the wider searches are %q, want %q", got, want)
 	}
-	if got := searchesOf(likeAsk(ks, have, looked, paused, now, 1)); !slices.Equal(got, want[:1]) {
+	if got := searchesOf(likeAsk(ks, have, nil, looked, paused, now, 1)); !slices.Equal(got, want[:1]) {
 		t.Errorf("with room for one it asks %q, want %q", got, want[:1])
 	}
 }
 
-// A search of the app's is worth the stories the user took in from the
-// sources it found, not how many it found: after 20 briefs one that
-// brought them stories is asked again, the best first, and one that
-// brought none, its source added or not, is dropped, a built-in one too.
+// A wider search is worth the stories the user took in from the sources
+// it found, not how many it found: after 20 briefs one that brought them
+// stories is asked again, the best first, and one that brought none is
+// dropped, though they added its source. A story a wire retells counts
+// for nothing. A search whose source is still suggested or on probation
+// stays: that trial began after the search was asked. So does one written
+// for a source, as builds before 23 December 2026 did, where the others
+// of those go at once.
 func TestASearchIsWorthTheStoriesItsSourcesGave(t *testing.T) {
 	asked := now.Add(-25 * 24 * time.Hour)
+	const oldTrial, oldNothing, oldWire = "like feed\x00https://a.example.org", "like feed\x00https://b.example.org", "like feed\x00https://c.example.org"
 	have := []store.Source{
 		{ID: 1, State: store.Active, Search: "like good"},
-		{ID: 2, State: store.Wire, Search: "like best"},
+		{ID: 2, State: store.Probation, Search: "like best"},
 		{ID: 3, State: store.Active, Search: "like added"},
-		{ID: 4, State: store.Removed, Was: store.Suggested, Search: "built weak"},
-		{ID: 5, State: store.Active, Search: "built strong"},
+		{ID: 4, State: store.Wire, Search: "like wire"},
+		{ID: 5, State: store.Probation, Search: "like probation"},
+		{ID: 6, State: store.Suggested, Search: "like suggested"},
+		{ID: 7, State: store.Removed, Was: store.Suggested, Search: "like removed"},
+		{ID: 8, State: store.Probation, Search: oldTrial},
+		{ID: 9, State: store.Wire, Search: oldWire},
+		{ID: 10, State: store.Active},
 	}
-	brief := taken("2026-12-09", now.Add(-24*time.Hour), map[string]int64{"a": 1, "b": 2, "c": 2, "d": 5}, "a", "b", "c", "d")
-	score := scores(have, yieldOf(kept([]store.Brief{brief}, now)))
+	brief := taken("2026-12-09", now.Add(-24*time.Hour), map[string]int64{"a": 1, "b": 2, "c": 2, "d": 4, "e": 4, "f": 4, "g": 9, "h": 10}, "a", "b", "c", "d", "e", "f", "g", "h")
+	score := worths(have, yieldOf(kept([]store.Brief{brief}, now)))
 	var searches []store.Search
 	looked := map[string]time.Time{}
-	for _, key := range []string{"like good", "like best", "like added", "like nothing"} {
+	for _, key := range []string{"like good", "like best", "like added", "like wire", "like probation", "like suggested", "like removed", "like nothing", oldTrial, oldNothing, oldWire} {
 		searches = append(searches, store.Search{Key: key, Way: store.SearchLike, Opening: "Opening of " + key})
 		looked[originKey(key)] = asked
 	}
-	builtIn := []store.Search{{Key: "built weak", Way: store.SearchBuilt}, {Key: "built strong", Way: store.SearchBuilt}, {Key: "built new", Way: store.SearchBuilt}}
-	looked[originKey("built weak")], looked[originKey("built strong")] = asked, asked
 	var sent []time.Time
 	for i := range store.ProbationBriefs {
 		sent = append(sent, asked.Add(time.Duration(i+1)*24*time.Hour))
 	}
-	at := func(sent []time.Time) (strong, built, gone []string) {
+	at := func(sent []time.Time) (strong, gone []string) {
 		for _, s := range searches {
 			if weak(s.Key, looked, sent, score) {
 				gone = append(gone, s.Key)
 			}
 		}
-		return searchesOf(strongAsk(searches, nil, looked, sent, score, now, MaxOrigins)), searchesOf(builtAsk(builtIn, nil, looked, sent, score, now, MaxOrigins)), gone
+		return searchesOf(strongAsk(searches, nil, looked, sent, score, now, MaxOrigins)), gone
 	}
-	strong, built, gone := at(sent[1:])
-	if len(strong)+len(gone) != 0 || !slices.Equal(built, []string{"built new"}) {
-		t.Errorf("after 19 briefs it asks %q and %q and drops %q, want each search to have its 20 briefs", strong, built, gone)
+	strong, gone := at(sent[1:])
+	if len(strong) != 0 || !slices.Equal(gone, []string{oldNothing, oldWire}) {
+		t.Errorf("after 19 briefs it asks %q and drops %q, want each search written from a story to have its 20 briefs", strong, gone)
 	}
-	strong, built, gone = at(sent)
+	strong, gone = at(sent)
 	if !slices.Equal(strong, []string{"like best", "like good"}) {
 		t.Errorf("after 20 briefs it asks %q again, want the two that brought stories, the best first", strong)
 	}
-	if !slices.Equal(built, []string{"built strong", "built new"}) {
-		t.Errorf("of the built-in searches it asks %q, want the one that brought a story and the one never asked", built)
-	}
-	if !slices.Equal(gone, []string{"like added", "like nothing"}) {
-		t.Errorf("it drops %q, want the two that brought no story", gone)
+	if want := []string{"like added", "like wire", "like removed", "like nothing", oldNothing, oldWire}; !slices.Equal(gone, want) {
+		t.Errorf("it drops %q, want %q", gone, want)
 	}
 	if got := strongAsk(searches, nil, looked, sent, score, now, 1); len(got) != 1 || got[0].words != "Opening of like best" || got[0].opening != nil {
 		t.Errorf("the strong search asks %+v, want the words Exa was asked, with nothing to write", got)
+	}
+}
+
+// A story whose own search the model wrote an opening for is asked with
+// that, so the model writes it once.
+func TestAStorysWiderSearchTakesTheOpeningItHas(t *testing.T) {
+	brief := taken("2026-12-09", now.Add(-24*time.Hour), map[string]int64{"a": 1, "b": 1}, "a", "b")
+	searches := []store.Search{{Key: "a", Way: store.SearchStory, Opening: "We found a flaw."}}
+	got := likeAsk(kept([]store.Brief{brief}, now), nil, searches, nil, nil, now, MaxOrigins)
+	if len(got) != 2 {
+		t.Fatalf("it asks %q, want both stories", searchesOf(got))
+	}
+	for _, a := range got {
+		if has := a.story == store.LikeKey("a"); has != (a.opening == nil) || has != (a.search().Opening == "We found a flaw.") {
+			t.Errorf("%s asks %q with %v to write, want the opening the story has", a.story, a.words, a.opening)
+		}
+	}
+}
+
+// A search for sites like others spends none of its three places on a
+// source the app has: the sites Exa gives after those take them.
+func TestASourceTheAppHasTakesNoPlaceOfAWiderSearch(t *testing.T) {
+	t.Parallel()
+	const words = "Release notes of Ethereum consensus clients"
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := judging(t, e, &modelStandIn{openings: map[string]string{}, firstHand: true, origin: true})
+	at := now.Add(-2 * 24 * time.Hour)
+	if err := st.Update(func(d *store.Data) error {
+		for _, k := range []string{"s1", "sy0", "sy1", "like s1"} {
+			d.Looked[originKey(k)] = now
+		}
+		for _, a := range []string{"https://a.example.org/feed.xml", "https://b.example.org/feed.xml"} {
+			d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: a, State: store.Active})
+		}
+		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: "https://github.com/a/b", State: store.Active})
+		_, err := d.AddSearch(words, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.answers[words] = []sources.Origin{{Link: "https://a.example.org/1", At: at}, {Link: "https://b.example.org/1", At: at}, {Link: "https://github.com/a/b/releases/tag/v1", At: at}, {Link: "https://github.com/maker/client/releases/tag/v1", At: at}}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := suggested(st)["github https://github.com/maker/client"]; !strings.HasPrefix(got.Search, "yours ") {
+		t.Errorf("suggested %+v, want the repository after the three the app has", suggested(st))
 	}
 }
 

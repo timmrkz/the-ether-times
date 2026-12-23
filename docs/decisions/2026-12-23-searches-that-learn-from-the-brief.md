@@ -21,12 +21,18 @@ was counted for the Searches page and read by nothing else.
 What was measured, on the user's report of 22 December 19:32, twelve days
 of briefs:
 
-| Way of a search | searches kept | sources it found | stories they took in from those |
-| --- | --- | --- | --- |
-| like a source the app reads | 43 | 6 | 0 |
-| the own site of a maker | 17 | 1 | 0 |
-| built in | 1 | 0 | 0 |
-| where a story started | 22 | 3 | 21 |
+| Way of a search | searches kept | sources it found | of those, the user added | stories they took in with an item of a wire it found | stories they took in with an item of a first-hand source it found |
+| --- | --- | --- | --- | --- | --- |
+| like a source the app reads | 43 | 6 | 4 | 0 | 0 |
+| the own site of a maker | 17 | 1 | 1 | 0 | 0 |
+| built in | 1 | 0 | 0 | 0 | 0 |
+| where a story started | 22 | 3 | 2 | 21 | 0 |
+
+So no search has brought them a story first hand yet. The 21 are of two
+sites that are now read as wires, which retell what others made. The four
+sources added from the wider searches, a forum, a team's blog and two
+security researchers, were 6 to 8 days old and on probation, so nobody
+can say yet what those four searches were worth.
 
 Among the 43 were GitHub repositories, three exchanges' price pages and
 dashboards. The one for a trading protocol's forum asked Exa for the page
@@ -82,33 +88,48 @@ learns.
 
 ```
 briefs        the stories they took in          kept, tookIn
-  score       of a search: the stories the
-              sources it found gave them        yieldOf, scores
-  strong      asked again after 20 briefs, in
-              the same words, the best first    strongAsk
+  worth       of a search: the stories the
+              first-hand sources it found gave
+              them, and whether one of those is
+              still on trial                    yieldOf, worths, firstHand
+  strong      brought a story: asked again
+              after 20 briefs, in the same
+              words, the best first             strongAsk
   new         one from each story they took in,
               once, those of a found source
               first                             likeAsk, stories.OpeningAsk
-  weak        20 briefs and no story: dropped   weak, earns
+  weak        20 briefs, no story and no source
+              on trial: dropped                 weak
 ```
 
 - A story they took in is one a brief that went out ran, or one they marked
   done in a brief that did not. What the app put in the brief of today by
   itself says nothing of them.
-- The same score holds for the built-in searches. The search for a maker's
-  own site is asked once, since one that found the site is done. The
-  user's own searches are asked every 20 briefs whatever they brought, since
-  they are theirs to pause or remove.
+- A wire a search found counts for nothing, since the story would have been
+  in the brief without it. Counted, wires would have been the best finds of
+  all.
+- A source is on trial while it is suggested or on probation. Its 20 briefs
+  start when the user adds it, which may be long after the search was asked,
+  so its search waits with it.
+- The search for a maker's own site is asked once, since one that found the
+  site is done. The user's own searches and the built-in ones are asked
+  every 20 briefs whatever they brought, since they are on subjects the
+  user chose and theirs to pause or remove.
+- A wider search takes three sites the app does not read yet. Those it
+  reads take no place.
 - The search asks with the opening of the page whoever made that news
   would write, as a story's own search does. Told to think of another
   maker, the app's model named a news site and wrote what could be
   anybody's advert for five stories of five, where it wrote the maker's
   own page with its names and numbers for seven of eight. Exa matches
   pages by meaning, so the maker's page finds its site and those that
-  publish alike, three sites at most.
+  publish alike.
+- A story whose own search has its opening is asked with that one, so the
+  model writes it once.
 - A story told from a dashboard's numbers writes none, since it names
   nobody who made news.
-- The 43 searches written for sources go with the first run.
+- Of the 43 searches written for sources, 39 go with the first run. The
+  four with a source on probation stay until its trial is over.
 - Nothing new is kept. The store holds the opening Exa was asked, and
   never the story's words, as for a story's own search.
 
@@ -122,6 +143,8 @@ briefs        the stories they took in          kept, tookIn
   since only their key asks Exa. On Searches a search that worked shows
   sources under Added and is asked again, and the rest leave the list
   after 20 briefs.
+- After each Collect the background work is longer by those searches, about
+  5 to 10 s each. Nobody waits on it.
 - It would be wrong if, after 40 briefs, no search of this kind had
   brought them a story. Then Exa is not where their news is, and the wider
   search should go.

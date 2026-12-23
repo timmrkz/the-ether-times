@@ -49,11 +49,11 @@
 // left goes to the makers of such news as those stories, one search
 // written from each, asked of the kinds that can tell,
 // collect.Kinds.Origins, Exa today, with the app's one collect.Budgets.
-// A search that brought them stories is asked again and one that brought
-// none is dropped, see wider.go and
-// docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md. The other repositories of a team the app reads are
-// not asked: they were test suites and libraries, not news, as Tim
-// chose on 16 December 2026.
+// One that brought them stories first hand is asked again and one that
+// brought none is dropped once its finds had their trial, see wider.go
+// and docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md.
+// The other repositories of a team the app reads are not asked: they
+// were test suites and libraries, not news, as the user chose on 16 December 2026.
 //
 // The sites among them are asked through sources.PublicClient once a
 // month, Data.Looked. How the run ended is Data.Found.
@@ -490,7 +490,7 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 			}
 		}
 	}
-	score := scores(have, yieldOf(kept(briefs, now)))
+	gave := yieldOf(kept(briefs, now))
 	keep, read := f.readFound(ctx, &m, found.Sources, readPosts(briefs, have), probed, room.read, &res, told)
 	res.Read = read
 	stopped := ctx.Err() != nil
@@ -517,18 +517,19 @@ func (f *Finder) find(ctx context.Context, after bool, tell func(Progress)) (Res
 		for _, s := range res.searches {
 			d.Asked(s, now)
 		}
+		var all []store.Source
+		for _, s := range d.Sources {
+			all = append(all, *s)
+		}
 		// A wider search that had its briefs and brought no story goes. When
 		// it was asked stays while its story is read, so it is not written
 		// again, and goes with the last trace of it.
+		score := worths(all, gave)
 		d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return weak(s.Key, d.Looked, sent, score) })
 		for k, at := range d.Looked {
 			if key, ok := strings.CutPrefix(k, "origin "); ok && strings.HasPrefix(key, "like ") && d.Search(key) == nil && (bySource(key) || now.Sub(at) > Accepted) {
 				delete(d.Looked, k)
 			}
-		}
-		var all []store.Source
-		for _, s := range d.Sources {
-			all = append(all, *s)
 		}
 		known := kinds{f.Kinds}.known(all)
 		for _, src := range keep {
@@ -591,8 +592,8 @@ func (f *Finder) read(sent []time.Time) held {
 // left of the run's MaxOrigins to the wider searches, those that brought
 // the user stories first, see strongAsk, then new ones written from the
 // stories they took in, see likeAsk. A search paused on Searches is left
-// out, and one of the app's that brought no story is not asked again, see
-// earns. It gives the trace with the searches. It asks the makers' homes too, one before the
+// out, and a wider one that brought no story is not asked again, see
+// weak. It gives the trace with the searches. It asks the makers' homes too, one before the
 // stories, so a month of many stories still asks one, and the rest
 // after them, see homeAsk.
 //
@@ -607,14 +608,14 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (T
 		}
 	}
 	stories := kept(briefs, now)
-	score := scores(in.have, yieldOf(stories))
+	score := worths(in.have, yieldOf(stories))
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
 	// The questions research could not answer come first: each is a
 	// source the app is known to lack, see gapAsk. The user's own
 	// searches come next.
 	ask := gapAsk(stories, in.looked, paused, now, min(MaxGaps, room))
 	ask = append(ask, yoursAsk(in.searches, in.looked, in.sent, now, room-len(ask))...)
-	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, score, now, room-len(ask))...)
+	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, room-len(ask))...)
 	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, paused, room-len(ask))
 	if len(homes) > 0 && len(ask) < room {
 		ask, homes = append(ask, homes[0]), homes[1:]
@@ -622,7 +623,7 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (T
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, room-len(ask))...)
 	ask = append(ask, homes[:min(len(homes), max(room-len(ask), 0))]...)
 	ask = append(ask, strongAsk(in.searches, likesSaid(stories), in.looked, in.sent, score, now, room-len(ask))...)
-	ask = append(ask, likeAsk(stories, in.have, in.looked, paused, now, room-len(ask))...)
+	ask = append(ask, likeAsk(stories, in.have, in.searches, in.looked, paused, now, room-len(ask))...)
 	return traced, ask
 }
 

@@ -53,7 +53,8 @@ func (a asking) search() store.Search {
 	if a.way == store.SearchHome {
 		s.Maker = a.made
 	}
-	// A wider search asked again is asked in the opening it has.
+	// A wider search asked again, or one of a story whose own search has
+	// its opening, is asked in that.
 	if a.way == store.SearchLike && a.opening == nil {
 		s.Opening = a.words
 	}
@@ -146,7 +147,7 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		return out
 	}
 	k := kinds{f.Kinds}
-	followed := k.followed(have)
+	followed, known := k.followed(have), k.known(have)
 	enough := k.enough()
 	// search asks Exa with words in a's window, and says whether the run
 	// goes on: a missing key or a month spent stops it.
@@ -168,6 +169,15 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 	// point takes the pages of got a's search keeps, and what each points
 	// at.
 	point := func(a asking, got []sources.Origin, why string) {
+		// A search for sites like others spends none of its places on a
+		// source the app has. One for where a story started does: it
+		// started there.
+		if a.many > 1 {
+			got = slices.DeleteFunc(slices.Clone(got), func(o sources.Origin) bool {
+				kind, address, _ := k.candidate(o.Link)
+				return followed[siteOf(o.Link)] || (kind != "" && known[keyOf(kind, address)])
+			})
+		}
 		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
 			// Exa was paid for the page, so what it points at is asked
 			// at once, at the weight the pickiest kind needs.

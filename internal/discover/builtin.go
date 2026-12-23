@@ -37,11 +37,11 @@ func init() {
 }
 
 // builtAsk is the built-in searches, in their order, but those the user
-// paused or removed, each due, see earns, at most room. Each asks for
+// paused or removed, each due, see again, at most room. Each asks for
 // the pages of the last Pushed. Eleven of them leave a first run room
-// for one story, and one whose finds gave the user a story is asked again
-// store.ProbationBriefs briefs later.
-func builtAsk(builtIn, searches []store.Search, looked map[string]time.Time, sent []time.Time, score map[string]int, now time.Time, room int) []asking {
+// for one story, and one is asked again store.ProbationBriefs briefs
+// later, as one of the user's own is: it is theirs to pause.
+func builtAsk(builtIn, searches []store.Search, looked map[string]time.Time, sent []time.Time, now time.Time, room int) []asking {
 	var out []asking
 	for _, b := range builtIn {
 		if len(out) >= room {
@@ -50,7 +50,7 @@ func builtAsk(builtIn, searches []store.Search, looked map[string]time.Time, sen
 		if i := slices.IndexFunc(searches, func(s store.Search) bool { return s.Key == b.Key }); i >= 0 && (searches[i].Paused || searches[i].Removed) {
 			continue
 		}
-		if !earns(looked, sent, b.Key, score[b.Key]) {
+		if !again(looked, sent, b.Key) {
 			continue
 		}
 		out = append(out, asking{story: b.Key, words: b.Words, made: b.From, way: store.SearchBuilt,

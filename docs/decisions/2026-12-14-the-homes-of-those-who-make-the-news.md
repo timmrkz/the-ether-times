@@ -4,6 +4,10 @@
 [the engine that finds where news starts](2026-12-12-an-engine-for-primary-sources.md),
 after [the local model in Find sources](2026-12-13-the-model-in-find-sources.md).
 
+Since 23 December 2026 a maker's own site is searched for once, not every
+20 briefs, see
+[searches that learn from the brief](2026-12-23-searches-that-learn-from-the-brief.md).
+
 ## The problem
 
 The engine's record names the fourth step "actors' homes, and runs

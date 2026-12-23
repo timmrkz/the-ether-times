@@ -43,8 +43,8 @@ func makerKey(name string) string {
 // more of the stories searched, as searches keeps them, the maker of
 // the most stories first, then by name, at most room. One is asked once,
 // unless the user paused it: once it found a source, suggested, added or
-// removed, the maker's home is known, and one that found none is as weak
-// as a search can be, see earns. Each asks for pages of any time, since a
+// removed, the maker's home is known, and one that found none would most
+// likely find none again. Each asks for pages of any time, since a
 // maker's home page has no date, in Exa's order, and takes the one
 // page the model reads as the maker's own, see Finder.home.
 func homeAsk(searches []store.Search, have []store.Source, looked map[string]time.Time, paused map[string]bool, room int) []asking {

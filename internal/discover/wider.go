@@ -2,6 +2,7 @@ package discover
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/store"
@@ -45,43 +46,71 @@ func tookIn(k keptStory) bool {
 	return k.chosen && (k.out || k.story.State == store.StateAccept)
 }
 
-// scores is what each search was worth, by its key: the stories the user
-// took in from the sources it found, store.Source.Search. A search is as
-// good as what it brought them, not as what it found or they added, as they
-// asked on 19 December 2026: their searches should improve by themselves.
-func scores(have []store.Source, y yield) map[string]int {
-	out := map[string]int{}
+// worth is what a search was worth by the sources it found: how many
+// stories the user took in from them, and whether one is still on trial.
+type worth struct {
+	stories int
+	trial   bool
+}
+
+// worths is what each search was worth, by its key, see firstHand. A
+// search is as good as the stories it brought the user, not as what it
+// found or they added, as they asked on 19 December 2026: their searches
+// should improve by themselves.
+func worths(have []store.Source, y yield) map[string]worth {
+	out := map[string]worth{}
 	for _, s := range have {
-		if s.Search != "" && y[s.ID] > 0 {
-			out[s.Search] += y[s.ID]
+		if !firstHand(s) {
+			continue
 		}
+		w := out[s.Search]
+		w.stories += y[s.ID]
+		w.trial = w.trial || s.State == store.Suggested || s.State == store.Probation
+		out[s.Search] = w
 	}
 	return out
 }
 
-// earns says whether a search the app asks more than once by itself, a
-// built-in one, a maker's home or a wider one, is due: never asked, or
-// asked before the last store.ProbationBriefs briefs went out, the time a
-// source it found had to give a story, and score says one did. One that
-// brought nothing is not asked again. One of the user's own is, see
-// yoursAsk: it is theirs to pause.
-func earns(looked map[string]time.Time, sent []time.Time, key string, score int) bool {
+// firstHand says a search found s and it tells news of its own. A wire
+// retells what others made, so it is in many a story that would have been
+// in the brief without it: of the 21 stories the sources found by
+// searches had an item of on 22 December 2026, two wires gave all.
+func firstHand(s store.Source) bool {
+	return s.Search != "" && s.State != store.Wire
+}
+
+// weak says the wider search of key had its time and brought the user no
+// story: asked before the last store.ProbationBriefs briefs went out, and
+// no source it found is still on trial, suggested or on probation, which
+// may start long after the search was asked. One a build before 23
+// December 2026 wrote for a source, see bySource, had its time already.
+func weak(key string, looked map[string]time.Time, sent []time.Time, score map[string]worth) bool {
+	if w := score[key]; w.trial || w.stories > 0 {
+		return false
+	}
 	_, asked := looked[originKey(key)]
-	return !asked || (score > 0 && again(looked, sent, key))
+	return bySource(key) || (asked && again(looked, sent, key))
+}
+
+// bySource says key is a wider search's for sites like a source, "like ",
+// the source's kind, a zero byte and its address, where one written from
+// a story has the story's id.
+func bySource(key string) bool {
+	return strings.HasPrefix(key, "like ") && strings.Contains(key, "\x00")
 }
 
 // strongAsk is the wider searches that brought the user stories, asked
-// again in the words Exa was asked, the best first, those due, see earns,
+// again in the words Exa was asked, the best first, those due, see again,
 // and not paused, at most room. Each asks for the pages of the last
 // Pushed, so it finds what was not there the last time.
-func strongAsk(searches []store.Search, said map[string]store.Search, looked map[string]time.Time, sent []time.Time, score map[string]int, now time.Time, room int) []asking {
+func strongAsk(searches []store.Search, said map[string]store.Search, looked map[string]time.Time, sent []time.Time, score map[string]worth, now time.Time, room int) []asking {
 	var strong []store.Search
 	for _, s := range searches {
-		if s.Way == store.SearchLike && !s.Paused && s.Opening != "" && score[s.Key] > 0 && earns(looked, sent, s.Key, score[s.Key]) {
+		if s.Way == store.SearchLike && !s.Paused && s.Opening != "" && score[s.Key].stories > 0 && again(looked, sent, s.Key) {
 			strong = append(strong, s)
 		}
 	}
-	slices.SortStableFunc(strong, func(a, b store.Search) int { return score[b.Key] - score[a.Key] })
+	slices.SortStableFunc(strong, func(a, b store.Search) int { return score[b.Key].stories - score[a.Key].stories })
 	var out []asking
 	for _, s := range strong[:min(len(strong), max(room, 0))] {
 		made := said[s.Key].From
@@ -103,19 +132,20 @@ func strongAsk(searches []store.Search, said map[string]store.Search, looked map
 // what could be anybody's advert, where the maker's own page came out with
 // its names and numbers.
 //
-// A story a found source gave comes first, so a search that worked leads
+// A story a found source gave first hand comes first, so a search that worked leads
 // to the next one, then the newest brief's. Before 23 December 2026 there
 // was one search for each source the app reads, in the order they were
 // added, whether it ever gave them a story or not: 43 of them had brought
-// them none, see
+// them no story yet, see
 // docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md.
 //
 // A story told from a dashboard's numbers names nobody who made news, so
-// it has no search.
-func likeAsk(ks []keptStory, have []store.Source, looked map[string]time.Time, paused map[string]bool, now time.Time, room int) []asking {
+// it has no search. One whose own search has its opening, in searches, is
+// asked with that, so the model writes it once.
+func likeAsk(ks []keptStory, have []store.Source, searches []store.Search, looked map[string]time.Time, paused map[string]bool, now time.Time, room int) []asking {
 	found := map[int64]bool{}
 	for _, s := range have {
-		found[s.ID] = s.Search != ""
+		found[s.ID] = firstHand(s)
 	}
 	var from, rest []*keptStory
 	for i := range ks {
@@ -133,11 +163,20 @@ func likeAsk(ks []keptStory, have []store.Source, looked map[string]time.Time, p
 	// Only those there is room for are written out: a month holds a
 	// hundred stories.
 	due := append(from, rest...)
+	written := map[string]string{}
+	for _, s := range searches {
+		written[s.Key] = s.Opening
+	}
 	var out []asking
 	for _, k := range due[:min(len(due), max(room, 0))] {
-		headline, opening := headlineOf(k.story, k.first), stories.OpeningAsk(*k.story, k.items)
-		out = append(out, asking{story: store.LikeKey(k.story.ID), brief: k.brief, words: wordsOf(k.story, k.first), made: headline, way: store.SearchLike,
-			from: now.Add(-Pushed), to: now, out: k.out, why: likeWhy(headline), many: MaxLike, opening: &opening})
+		headline := headlineOf(k.story, k.first)
+		a := asking{story: store.LikeKey(k.story.ID), brief: k.brief, words: written[k.story.ID], made: headline, way: store.SearchLike,
+			from: now.Add(-Pushed), to: now, out: k.out, why: likeWhy(headline), many: MaxLike}
+		if a.words == "" {
+			opening := stories.OpeningAsk(*k.story, k.items)
+			a.words, a.opening = wordsOf(k.story, k.first), &opening
+		}
+		out = append(out, a)
 	}
 	return out
 }

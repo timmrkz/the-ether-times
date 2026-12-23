@@ -3,7 +3,6 @@ package discover
 import (
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -131,21 +130,4 @@ func (f *Finder) Searches() (Listed, error) {
 		}
 	})
 	return out, nil
-}
-
-// weak says the wider search of key had its time and brought the user no
-// story: asked, and store.ProbationBriefs briefs went out since, as long
-// as a source it found is on probation. One a build before 23 December
-// 2026 wrote for a source is weak as well, see bySource: not one of them
-// had brought them a story.
-func weak(key string, looked map[string]time.Time, sent []time.Time, score map[string]int) bool {
-	_, asked := looked[originKey(key)]
-	return bySource(key) || (asked && score[key] == 0 && again(looked, sent, key))
-}
-
-// bySource says key is a wider search's for sites like a source, "like ",
-// the source's kind, a zero byte and its address, where one written from
-// a story has the story's id.
-func bySource(key string) bool {
-	return strings.HasPrefix(key, "like ") && strings.Contains(key, "\x00")
 }
