@@ -121,6 +121,16 @@ try {
   expect((await sendAt.inputValue()) === " 9:06 ", `left and not saved yet, Send at reads ${await sendAt.inputValue()}`);
   await settled();
   await until(() => document.querySelector('[aria-label="Send at"]').value === "09:06");
+  // Refused, a search away and back it still shows what was typed, with why.
+  await sendAt.fill("25:99");
+  await settled();
+  await until(() => document.querySelector('[aria-label="Send at"]').closest(".item").querySelector(".error"));
+  const seek = page.getByRole("textbox", { name: "Search settings", exact: true });
+  await seek.fill("blurb");
+  await sendAt.waitFor({ state: "detached" });
+  await seek.press("Escape");
+  await sendAt.waitFor();
+  expect((await sendAt.inputValue()) === "25:99", `refused and searched away, Send at reads ${JSON.stringify(await sendAt.inputValue())}`);
   await sendAt.fill(sendWas);
   await style.fill(styleWas);
   await settled();

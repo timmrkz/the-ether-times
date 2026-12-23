@@ -2516,6 +2516,29 @@ try {
   for (let i = 0; i < 4; i++) await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
+  // Left and typed into again before Go logged the leaving, the card keeps
+  // the new words too, and so it does when its pane goes under the hand.
+  await press("e");
+  await page.evaluate(() => window.__hold("EditDone"));
+  await page.keyboard.type(" and");
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.at(-1).name === "EditDone");
+  await page.keyboard.press("e");
+  await page.keyboard.type(" on");
+  await page.evaluate(() => window.__release("EditDone"));
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.endsWith(" and"));
+  expect((await handIn())[1].endsWith(" and on"), `left and typed into again, the card reads ${(await handIn())[1]}`);
+  await page.keyboard.type(" out");
+  await page.evaluate(() => document.querySelector(".today .rows .row:not(.open)").click());
+  await settled();
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.endsWith(" and on out")));
+  await page.locator(".today .rows .row", { hasText: " and on out" }).click();
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.endsWith(" and on out"));
+  await settled();
+  await press("z");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
   await landOn("");
   await until(() => document.activeElement?.textContent.startsWith("Shorter: "));
   await page.keyboard.type(" q");

@@ -216,10 +216,12 @@
 
   // holds puts a setting in its field, but never over a hand: a field with
   // the keyboard in it, or with words typed that are not saved yet, keeps
-  // them, and shows what Go made of them once it is left, issue 500.
+  // them, and shows what Go made of them once it is left, issue 500. A
+  // field a search took away comes back with them too.
   type Field = HTMLInputElement | HTMLTextAreaElement;
   function holds(el: Field, given: EditorSetting) {
     let s = $state.raw(given);
+    el.value = typedNow[given.key] ?? String(given.value ?? "");
     const put = () => {
       const [kept, unsaved] = [String(s.value ?? ""), typedNow[s.key] !== undefined];
       if (!unsaved && document.activeElement !== el && el.value !== kept) el.value = kept;

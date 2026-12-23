@@ -53,6 +53,12 @@ export function emailFrame() {
 
   // The story typed into, "" for none.
   let typing = "";
+  // What it read as it was gone into, whether it was typed into since and
+  // how many steps of that Undo took back.
+  let entry = "";
+  let typedSince = false;
+  let undone = 0;
+  let stepping = false;
   // What the app said last to show, and whether a hand changed the page
   // since, which then is not what the email reads any more.
   let shown = "";
@@ -153,13 +159,28 @@ export function emailFrame() {
     if (e.source !== parent) return;
     if (e.data.kind === "ethertimes-show") show(e.data);
     else if (e.data.kind === "ethertimes-cmd") root.classList.toggle("cmd", e.data.on);
-    else if (e.data.kind === "ethertimes-undo" && fieldOf(document.activeElement)) document.execCommand(e.data.what);
+    else if (e.data.kind === "ethertimes-undo") step(e.data.what);
   });
+
+  // Undo and Redo go no further back than to where the story was gone
+  // into. The page keeps one line of steps for every field, so Undo went
+  // on into the story typed into before, whose words were kept already.
+  function step(what: "undo" | "redo") {
+    if (!typing || (what === "undo" ? !typedSince : undone === 0)) return;
+    stepping = true;
+    document.execCommand(what);
+    stepping = false;
+    undone += what === "undo" ? 1 : -1;
+    typedSince = JSON.stringify(words(typing)) !== entry;
+  }
 
   document.addEventListener("focusin", (e) => {
     const story = fieldOf(e.target)?.dataset.story ?? "";
     if (story === typing) return;
     typing = story;
+    entry = JSON.stringify(words(story));
+    typedSince = false;
+    undone = 0;
     say({ kind: "ethertimes-typing", story, words: words(story) });
   });
   document.addEventListener("focusout", (e) => {
@@ -172,6 +193,10 @@ export function emailFrame() {
     const story = fieldOf(e.target)?.dataset.story;
     if (!story) return;
     touched = true;
+    if (!stepping) {
+      typedSince = true;
+      undone = 0;
+    }
     say({ kind: "ethertimes-typed", story, words: words(story) });
   });
 

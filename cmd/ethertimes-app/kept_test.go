@@ -96,7 +96,7 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 			return s.NoteDone(b.ID, "s2")
 		}},
 		{"EditDone", func() error {
-			if err := s.EditDraft("s2", "my SECRET words", "Mine."); err != nil {
+			if err := s.EditDraft("s2", 0, "my SECRET words", "Mine."); err != nil {
 				return err
 			}
 			return s.EditDone("s2")
