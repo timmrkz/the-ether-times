@@ -31,10 +31,10 @@ func searchesOf(ask []asking) []string {
 
 // The wider searches are written from the stories the user took in, each
 // once, those of a source a search found first, so a search that worked
-// leads to the next, then the newest brief's. A story he rejected, one
+// leads to the next, then the newest brief's. A story they rejected, one
 // the app put in today's brief by itself, one told from a dashboard's
-// numbers and one whose search he paused write none, and a source that
-// gave him no story writes none, as each of 43 did on 22 December 2026.
+// numbers and one whose search they paused write none, and a source that
+// gave them no story writes none, as each of 43 did on 22 December 2026.
 func TestTheWiderSearchesAreWrittenFromTheStoriesTakenIn(t *testing.T) {
 	const forum, found, silent, dashboard = 1, 2, 3, 4
 	have := []store.Source{
@@ -66,7 +66,7 @@ func TestTheWiderSearchesAreWrittenFromTheStoriesTakenIn(t *testing.T) {
 
 // A search of the app's is worth the stories the user took in from the
 // sources it found, not how many it found: after 20 briefs one that
-// brought him stories is asked again, the best first, and one that
+// brought them stories is asked again, the best first, and one that
 // brought none, its source added or not, is dropped, a built-in one too.
 func TestASearchIsWorthTheStoriesItsSourcesGave(t *testing.T) {
 	asked := now.Add(-25 * 24 * time.Hour)
@@ -118,7 +118,7 @@ func TestASearchIsWorthTheStoriesItsSourcesGave(t *testing.T) {
 	}
 }
 
-// A run writes a search from a story he took in, which Searches lists
+// A run writes a search from a story they took in, which Searches lists
 // with the story and what Exa was asked, keeps no word of the story in
 // the settings, and suggests what it found as like that story. The
 // searches a build before 23 December 2026 wrote for each source go, with

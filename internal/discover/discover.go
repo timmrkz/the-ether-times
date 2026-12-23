@@ -49,7 +49,7 @@
 // left goes to the makers of such news as those stories, one search
 // written from each, asked of the kinds that can tell,
 // collect.Kinds.Origins, Exa today, with the app's one collect.Budgets.
-// A search that brought him stories is asked again and one that brought
+// A search that brought them stories is asked again and one that brought
 // none is dropped, see wider.go and
 // docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md. The other repositories of a team the app reads are
 // not asked: they were test suites and libraries, not news, as Tim
@@ -590,7 +590,7 @@ func (f *Finder) read(sent []time.Time) held {
 // free, then by Exa for those whose links do not tell it, and the room
 // left of the run's MaxOrigins to the wider searches, those that brought
 // the user stories first, see strongAsk, then new ones written from the
-// stories he took in, see likeAsk. A search paused on Searches is left
+// stories they took in, see likeAsk. A search paused on Searches is left
 // out, and one of the app's that brought no story is not asked again, see
 // earns. It gives the trace with the searches. It asks the makers' homes too, one before the
 // stories, so a month of many stories still asks one, and the rest

@@ -137,7 +137,7 @@ func (f *Finder) Searches() (Listed, error) {
 // story: asked, and store.ProbationBriefs briefs went out since, as long
 // as a source it found is on probation. One a build before 23 December
 // 2026 wrote for a source is weak as well, see bySource: not one of them
-// had brought him a story.
+// had brought them a story.
 func weak(key string, looked map[string]time.Time, sent []time.Time, score map[string]int) bool {
 	_, asked := looked[originKey(key)]
 	return bySource(key) || (asked && score[key] == 0 && again(looked, sent, key))

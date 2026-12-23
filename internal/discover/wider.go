@@ -38,17 +38,17 @@ func yieldOf(ks []keptStory) yield {
 }
 
 // tookIn says the user took the story in: a brief that went out ran it,
-// or he marked it done in one that did not. A story only in the brief of
+// or they marked it done in one that did not. A story only in the brief of
 // today may be there because the app put it there after a Collect, which
-// says nothing of him.
+// says nothing of them.
 func tookIn(k keptStory) bool {
 	return k.chosen && (k.out || k.story.State == store.StateAccept)
 }
 
 // scores is what each search was worth, by its key: the stories the user
 // took in from the sources it found, store.Source.Search. A search is as
-// good as what it brought him, not as what it found or he added, as he
-// asked on 19 December 2026: his searches should improve by themselves.
+// good as what it brought them, not as what it found or they added, as they
+// asked on 19 December 2026: their searches should improve by themselves.
 func scores(have []store.Source, y yield) map[string]int {
 	out := map[string]int{}
 	for _, s := range have {
@@ -64,7 +64,7 @@ func scores(have []store.Source, y yield) map[string]int {
 // asked before the last store.ProbationBriefs briefs went out, the time a
 // source it found had to give a story, and score says one did. One that
 // brought nothing is not asked again. One of the user's own is, see
-// yoursAsk: it is his to pause.
+// yoursAsk: it is theirs to pause.
 func earns(looked map[string]time.Time, sent []time.Time, key string, score int) bool {
 	_, asked := looked[originKey(key)]
 	return !asked || (score > 0 && again(looked, sent, key))
@@ -96,7 +96,7 @@ func strongAsk(searches []store.Search, said map[string]store.Search, looked map
 // in, one search a story, once. It asks with the opening of the page
 // whoever made that news would write, see stories.OpeningAsk, so Exa gives
 // the maker's own site and those of others who publish alike, and the
-// searches follow what he picks by themselves.
+// searches follow what they pick by themselves.
 //
 // The model was asked to think of another maker, too. Of five stories the
 // user took in Gemma 4 26B then named the likes of a news site and wrote
@@ -106,8 +106,8 @@ func strongAsk(searches []store.Search, said map[string]store.Search, looked map
 // A story a found source gave comes first, so a search that worked leads
 // to the next one, then the newest brief's. Before 23 December 2026 there
 // was one search for each source the app reads, in the order they were
-// added, whether it ever gave him a story or not: 43 of them had brought
-// him none, see
+// added, whether it ever gave them a story or not: 43 of them had brought
+// them none, see
 // docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md.
 //
 // A story told from a dashboard's numbers names nobody who made news, so
@@ -117,10 +117,11 @@ func likeAsk(ks []keptStory, have []store.Source, looked map[string]time.Time, p
 	for _, s := range have {
 		found[s.ID] = s.Search != ""
 	}
-	var from, rest []keptStory
-	for _, k := range ks {
+	var from, rest []*keptStory
+	for i := range ks {
+		k := &ks[i]
 		key := store.LikeKey(k.story.ID)
-		if _, asked := looked[originKey(key)]; asked || paused[key] || !tookIn(k) || k.first.ID == "" || stories.DataStory(*k.story, k.items) {
+		if _, asked := looked[originKey(key)]; asked || paused[key] || !tookIn(*k) || k.first.ID == "" || stories.DataStory(*k.story, k.items) {
 			continue
 		}
 		if slices.ContainsFunc(k.story.Items, func(id string) bool { return found[k.items[id].Source] }) {
@@ -155,9 +156,8 @@ func likesSaid(ks []keptStory) map[string]store.Search {
 }
 
 // again says whether a search that is asked more than once is due: never
-// asked, or asked before the
-// last store.ProbationBriefs briefs went out. Every wait in the app counts
-// in briefs, as the user asked on 12 December 2026, never in days.
+// asked, or asked before the last store.ProbationBriefs briefs went out.
+// Every wait in the app counts in briefs, as the user asked on 12 December 2026, never in days.
 func again(looked map[string]time.Time, sent []time.Time, key string) bool {
 	return waited(looked, sent, originKey(key))
 }

@@ -123,7 +123,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 	exa.Origins = e.origins
 	table[store.KindExa] = exa
 	f := &Finder{Model: fitting(), Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.Exa: "exa-secret"}, Budgets: &collect.Budgets{Store: st}}
-	// The wider searches of the stories he took in were asked this month,
+	// The wider searches of the stories they took in were asked this month,
 	// so these tests see the stories alone. They have tests of their own.
 	all, err := f.briefs(now)
 	if err != nil {
