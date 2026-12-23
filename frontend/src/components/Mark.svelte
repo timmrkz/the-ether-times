@@ -8,8 +8,10 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
+  import Icon from "./Icon.svelte";
   import { onFrame } from "../lib/frames";
   import { inView } from "../lib/inview";
+  import type { MarkAct } from "../lib/today";
   import { dashes, leave, left, next, reachOf, ring, turn, within, type Phase, type Ring } from "../lib/ring";
 
   // How a story stands, first on its row on Today, as Reminders puts its
@@ -54,6 +56,15 @@
   //   before     a small dot in the middle of a mark at rest: research
   //              ran on the story, and what it found is in use
   //
+  // Pressed, the mark of a row starts the story's research or stops the
+  // work on it, as Tim asked on 23 December 2026, so presses gives it more
+  // room under the hand. An empty round is what a list of things to do marks
+  // done with, so under the hand it shows what it does, does, which Today
+  // gives only the mark the hand is on, see markAct in lib/today.ts: the flask of the
+  // pane's Research, or in its ring the square an app coming from the App
+  // Store is stopped with. A press on it is the row's, see Today: it is
+  // no button of its own, as the icon at the row's end is none.
+  //
   // The tick and the dot wear the ground of the card's rows, --ink-1, as
   // if cut out of the disc, light in light and dark in dark, as Tim asked
   // on 22 December 2026.
@@ -65,7 +76,9 @@
     place = 0,
     fraction = -1,
     before = false,
-  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean } = $props();
+    presses = false,
+    does = "",
+  }: { done: boolean; busy: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean; presses?: boolean; does?: MarkAct } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -177,6 +190,10 @@
   class:bare
   class:waits
   class:filled={fill >= 0}
+  class:presses
+  class:starts={does === "start"}
+  class:stops={does === "stop"}
+  data-log={presses ? "Mark" : undefined}
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
@@ -203,7 +220,11 @@
         {/if}
       </g>
     {/if}
-    {#if waits}
+    {#if does === "start"}
+      <g class="flask" transform="translate(3 3)"><Icon name="research" size={12} /></g>
+    {:else if does === "stop"}
+      <rect x="6" y="6" width="6" height="6" rx="1" class="square" />
+    {:else if waits}
       <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
     {:else if dot}
       <circle cx="9" cy="9" r="1.9" class="dot" />
@@ -351,6 +372,35 @@
 
   .wash.off {
     opacity: 0;
+  }
+
+  /* A mark that takes a press is a round of 30 px, which takes no more of
+     the row than its 24 px, and has the faint round under the hand that
+     the icon at the row's end has, see Kind.svelte. */
+  .mark.presses {
+    box-sizing: border-box;
+    width: 30px;
+    height: 30px;
+    margin: -6px -3px;
+    border-radius: 50%;
+  }
+
+  .mark.starts,
+  .mark.stops {
+    background: var(--lift);
+  }
+
+  /* The flask is cut out of the disc in its full colour, as the tick is. */
+  .starts .wash {
+    fill: var(--mark);
+  }
+
+  .flask {
+    color: var(--ink-1);
+  }
+
+  .square {
+    fill: var(--mark);
   }
 
   /* The drafts are in: the ring fills once from the top, then the whole

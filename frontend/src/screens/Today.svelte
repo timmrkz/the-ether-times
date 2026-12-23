@@ -26,6 +26,7 @@
   import Mark from "../components/Mark.svelte";
   import Kind from "../components/Kind.svelte";
   import SearchField from "../components/SearchField.svelte";
+  import StopWork from "../components/StopWork.svelte";
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
@@ -36,8 +37,9 @@
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
   import { Drag, type Hand } from "../lib/drag.svelte";
-  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
+  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, takesDone, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
+  import { onePress } from "../lib/press";
   import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
@@ -129,6 +131,9 @@
   // So it is the hand's last move that says, see lib/hand.ts, and the app
   // going to the back, or a leave of any kind, puts it away.
   let onSlot = $state(false);
+  // The story whose mark the hand is on, which shows what a press on it
+  // does, by the hand's last move too.
+  let onMark = $state<string | null>(null);
   const handMoved = hand();
   // add adds a story of Tim's own under the tab shown, from the slot, C
   // or Cmd+N. Its row takes the slot's place under a pointer that may
@@ -138,7 +143,10 @@
     void today.add(today.tab);
   }
   function pointerMoved(e: PointerEvent) {
-    if (handMoved(e)) onSlot = !!(e.target as Element | null)?.closest?.(".slot");
+    if (!handMoved(e)) return;
+    const on = e.target as Element | null;
+    onSlot = !!on?.closest?.(".slot");
+    onMark = on?.closest?.(".mark")?.closest<HTMLElement>(".rows .row")?.dataset.id ?? null;
   }
 
   // What the language model does with a story now, whose row's mark
@@ -166,7 +174,8 @@
     node.classList.toggle("cut", node.scrollWidth > node.clientWidth);
   }
 
-  // A click on a row opens its story, and on the icon at its end shows
+  // A click on a row opens its story, on its mark starts its research or
+  // stops the work on it, as Tim asked on 23 December 2026, and on the icon at its end shows
   // the stories of its kind alone, kind:data in the search, a second click
   // every kind again, as a kind does on Sources and as Tim asked on 22
   // December 2026.
@@ -176,7 +185,31 @@
       today.query = withKind(today.query, row.kind);
       return;
     }
+    if ((e.target as Element | null)?.closest?.(".mark") && markDoes(row)) {
+      // The press sends its row up the list from under a still pointer,
+      // so no move would say the hand left the mark: the press does.
+      onMark = null;
+      // The second click of a double click may land on the mark of the
+      // story that took its place, and is none of its own either.
+      onePress(() => pressMark(row))(e);
+      return;
+    }
     today.show(row.id);
+  }
+
+  // What a press on the mark of a story does now, see markAct in
+  // lib/today.ts, and the press. The story open stays open, so research
+  // starts on several in a row from the list.
+  const markDoes = (row: StoryRow) =>
+    markAct(row, {
+      readOnly: today.readOnly,
+      running: today.researching.includes(row.id) || today.redrafting.includes(row.id),
+      stopping: today.stopping.includes(row.id),
+    });
+  function pressMark(row: StoryRow) {
+    if (markDoes(row) === "stopping") return;
+    if (today.redrafting.includes(row.id)) today.askStop(row.id, "draft");
+    else today.pressResearch(row.id);
   }
 
   // The keys of Today, when the keyboard is the workspace's, see
@@ -280,6 +313,12 @@
         // A button with the keyboard on it would take the space bar too,
         // as a click as it comes up, and press itself after Done.
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        // A story worked on takes no Done, as its button takes none.
+        // One put on before is still taken off.
+        if (!row.accepted && !takesDone(working(row))) {
+          said("Done does nothing while the story is researched or drafted", { level: "info" });
+          break;
+        }
         void today.act(row.accepted ? "undone" : "accept", id);
         break;
       }
@@ -378,6 +417,7 @@
   // started with the button goes on.
   function toTheBack() {
     onSlot = false;
+    onMark = null;
     if (!talking) return;
     talking = false;
     lost = true;
@@ -498,6 +538,7 @@
 </script>
 
 <svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={toTheBack} />
+<svelte:body onpointerleave={() => (onMark = null)} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <!-- The icons the rows point at, see Kind.svelte. -->
@@ -566,7 +607,10 @@
         />
       {/if}
     {:else}
-      <div class="rows" class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
+      <div class="rows" class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => {
+        under = e.currentTarget.scrollTop > 0;
+        onMark = null;
+      }}>
         <div class="lane">
           {#snippet story(row: StoryRow)}
             {@const doing = working(row)}
@@ -592,11 +636,13 @@
                    before a dot, as Tim chose on 17 December 2026. -->
               <Mark
                 done={row.accepted}
-                busy={!!doing && !place}
+                busy={!!doing && !place && !today.leavesLine(row.id)}
                 {place}
                 fraction={turnOf(row.id, doing)}
                 before={!!row.research_runs}
-                label={place ? inLine(place) : doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")}
+                presses
+                does={onMark === row.id ? markDoes(row) : ""}
+                label={place ? inLine(place) : (doing && today.stopping.includes(row.id) ? "Stopping" : doing) || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")}
               />
               <span class="words">
                 {#if row.headline}
@@ -666,6 +712,8 @@
       ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
     >
   {/if}
+
+  <StopWork />
 
   {#if today.open || today.previewing}
     <!-- The whole pane of a story is where a row is let go of to merge

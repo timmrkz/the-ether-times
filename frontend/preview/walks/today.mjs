@@ -3119,6 +3119,103 @@ try {
   await page.locator('.pane [aria-label="Research"] .history .page').first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));
 
+  say("A press on the empty mark of a row starts the story's research with no pane opened or changed, as Tim asked on 23 December 2026, a second story waits its turn, pressed again it leaves the line at once, and research at work asks in the box, which names the story. Under the hand the mark shows what it does. Done, by its button and the space bar, does nothing meanwhile, a double click is one press, and a tick is no control");
+  // The two rows pressed: neither done, the first not the one open.
+  const markOf = (id) => page.locator(`.today .rows .row[data-id="${id}"] .mark`);
+  const openNow = () => page.evaluate(() => document.querySelector(".today .rows .row.open")?.dataset.id);
+  const [byMark, inLineByMark] = await page.evaluate(() =>
+    [...document.querySelectorAll(".today .rows .row:not(.open)")].filter((r) => !r.querySelector(".mark.done")).map((r) => r.dataset.id),
+  );
+  const openBefore = await openNow();
+  const researchedBefore = await callsOf("Research");
+  // Under the hand, at rest, it shows the flask, and nothing before.
+  expect((await markOf(byMark).locator(".flask").count()) === 0, "a mark no hand was on shows what it does");
+  await markOf(byMark).hover();
+  expect(await markOf(byMark).locator(".flask svg").isVisible(), "the mark under the hand shows no flask");
+  await fetch(new URL("/model/hold", url), { method: "POST" });
+  // A double click, whose first press sends the row up its list, so the
+  // second may land on another's mark.
+  await markOf(byMark).dblclick();
+  await until((id) => !!document.querySelector(`.today .rows .row[data-id="${id}"] .mark.working`), byMark);
+  // The hand has not moved since, so no mark shows what a press does,
+  // though a row stands under the still pointer.
+  expect((await page.locator(".today .rows .mark .flask, .today .rows .mark .square").count()) === 0, "a mark pressed goes on showing what a press does, with the hand still");
+  await markOf(inLineByMark).click();
+  await until((id) => document.querySelector(`.today .rows .row[data-id="${id}"] .mark .place`)?.textContent === "1", inLineByMark);
+  expect((await callsOf("Research")) === researchedBefore + 2, `two marks pressed asked for ${(await callsOf("Research")) - researchedBefore} researches`);
+  expect((await openNow()) === openBefore, "a press on a mark opened its story");
+  // In line, a press takes it out with no box, and its ring never runs on
+  // the way, since nothing ran.
+  await page.evaluate((id) => {
+    const mark = document.querySelector(`.today .rows .row[data-id="${id}"] .mark`);
+    window.__ran = false;
+    new MutationObserver(() => (window.__ran ||= mark.classList.contains("working"))).observe(mark, { attributes: true, attributeFilter: ["class"] });
+  }, inLineByMark);
+  await markOf(inLineByMark).click();
+  await until((id) => !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.waits`), inLineByMark);
+  expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "a story taken out of the line asked in the box");
+  await until((id) => document.querySelector(`.today .rows .row[data-id="${id}"] .mark`)?.getAttribute("aria-label") !== "Researching" && !document.querySelector(`.today .rows .row[data-id="${id}"] .mark[aria-label="Stopping"]`), inLineByMark);
+  expect(!(await page.evaluate(() => window.__ran)), "the mark of a story taken out of the line ran as if it was worked on");
+  // Done waits while the story is researched, by the button and the key.
+  await page.locator(`.today .rows .row[data-id="${byMark}"] .headline`).click();
+  await until((id) => document.querySelector(".pane")?.dataset.of === `story ${id}`, byMark);
+  expect(await page.locator('.pane .head button[data-log="Done"]').isDisabled(), "Done takes a press while the story is researched");
+  const acceptedBefore = await callsOf("Accept");
+  await page.keyboard.press(" ");
+  // At work, a press asks, and the box names the story of the mark.
+  const itsHeadline = await page.locator(`.today .rows .row[data-id="${byMark}"] .headline`).textContent();
+  await markOf(byMark).click();
+  await until(() => !!document.querySelector("dialog[open]"));
+  const markBox = await page.evaluate(() => ({ title: document.querySelector("dialog[open] h2")?.textContent, story: document.querySelector("dialog[open] .story")?.textContent }));
+  expect(markBox.title === "Stop the research?" && markBox.story === itsHeadline, `the mark pressed at work asked ${JSON.stringify(markBox)}`);
+  // Until the stop is through, a press on the mark does nothing: it opens
+  // no story and asks nothing.
+  await page.evaluate(() => window.__hold("StopStory"));
+  await page.locator("dialog[open] button", { hasText: "Stop" }).last().click();
+  await until((id) => document.querySelector(`.today .rows .row[data-id="${id}"] .mark`)?.getAttribute("aria-label") === "Stopping", byMark);
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".pane"));
+  await markOf(byMark).click();
+  const whileStopping = await page.evaluate(() => ({ pane: !!document.querySelector(".pane"), box: !!document.querySelector("dialog[open]"), open: !!document.querySelector(".today.open") }));
+  expect(!whileStopping.pane && !whileStopping.box && !whileStopping.open, `the mark pressed while its research stops showed ${JSON.stringify(whileStopping)}`);
+  await page.evaluate(() => window.__release("StopStory"));
+  await until((id) => !document.querySelector("dialog[open]") && !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.working`), byMark);
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await settled();
+  expect((await callsOf("Accept")) === acceptedBefore, "the space bar marked a story done while it was researched");
+  // Its work over, the space bar marks it done, and its tick is no
+  // control: a press there is the row's.
+  await page.locator(`.today .rows .row[data-id="${byMark}"] .headline`).click();
+  await until((id) => document.querySelector(".pane")?.dataset.of === `story ${id}`, byMark);
+  await press(" ");
+  await until((id) => !!document.querySelector(`.today .rows .row[data-id="${id}"] .mark.done`), byMark);
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".pane"));
+  const settledResearches = await callsOf("Research");
+  await markOf(byMark).click();
+  await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, byMark);
+  expect((await callsOf("Research")) === settledResearches, "a press on a tick started research");
+  // Researched again, a story done has its Done taken off, and then takes
+  // none until the work has ended. S reaches into the pane, so it waits
+  // for the story read into it, which the row opened alone does not say.
+  await settled();
+  await fetch(new URL("/model/hold", url), { method: "POST" });
+  await page.keyboard.press("s");
+  await until((id) => !!document.querySelector(`.today .rows .row[data-id="${id}"] .mark.working`), byMark);
+  await page.keyboard.press(" ");
+  await until(() => {
+    const b = document.querySelector('.pane .head button[data-log="Done"]');
+    return b?.getAttribute("aria-pressed") === "false" && b.disabled;
+  });
+  await page.keyboard.press("s");
+  await until(() => !!document.querySelector("dialog[open]"));
+  await page.locator("dialog[open] button", { hasText: "Stop" }).last().click();
+  await until((id) => !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.working`), byMark);
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await settled();
+  expect(!(await markOf(byMark).evaluate((m) => m.classList.contains("done"))), "Done taken off while researched came back");
+  await page.mouse.move(700, 300);
+
   say("Every row says where its story came from, as Tim chose on 22 December 2026: an icon at its end in the colour of its mark, which stays when the story is done, green for news, blue for a dashboard's numbers, magenta for a post he bookmarked, Done on the pane in the same colour, and the headline ends before the icon");
   await tab("left out");
   const kindRows = () =>

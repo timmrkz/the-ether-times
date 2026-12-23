@@ -154,6 +154,9 @@ const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 // where nothing else needs a label, a button whose words say what it
 // does, and components/named.test.ts fails on a control with no name.
 //
+// A part of a control that does something of its own when pressed, the
+// mark on a story's row, says so by a data-log too, which goes first.
+//
 // data-of round a control says what it is part of, story and its id, or
 // source and its id, and the line ends with it.
 export function controlOf(target: LogElement | null): string | null {
@@ -167,12 +170,15 @@ export function controlOf(target: LogElement | null): string | null {
   const role = el.getAttribute("role") ?? "";
   let open = true;
   let of = "";
-  for (let up: LogElement | null = target; up; up = up.parentElement) {
+  let part = "";
+  for (let up: LogElement | null = target, inside = true; up; up = up.parentElement) {
+    if (up === el) inside = false;
+    if (inside) part ||= up.getAttribute("data-log") ?? "";
     if (up.hasAttribute("data-private")) open = false;
     of ||= up.getAttribute("data-of") ?? "";
   }
   const words = open && (ownWords.has(tag) || ownWordRoles.has(role)) ? (el.textContent ?? "").trim().slice(0, 30) : "";
-  const name = el.getAttribute("data-log") || el.getAttribute("aria-label") || words;
+  const name = part || el.getAttribute("data-log") || el.getAttribute("aria-label") || words;
   const kind = typeof el.className === "string" ? el.className.split(" ").find((c) => c && !c.startsWith("svelte-")) : "";
   return `${tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}${of ? ` of ${of}` : ""}`;
 }

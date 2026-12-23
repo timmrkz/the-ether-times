@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, tally, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, dragged, dropAct, dropBefore, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -362,6 +362,32 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
+});
+
+// The mark of a row starts research and stops what runs, and Done waits
+// for it, as Tim asked on 23 December 2026.
+describe("a press on the mark of a story", () => {
+  const rest = { readOnly: false, running: false, stopping: false };
+  const list: StoryRow["group"][] = ["brief", "queued", "left out"];
+  test("starts research in every list, and stops the work that runs or waits, on a story done too", () => {
+    for (const group of list) {
+      expect(markAct(row("s", group), rest)).toBe("start");
+      expect(markAct(row("s", group), { ...rest, running: true })).toBe("stop");
+      expect(markAct({ ...row("s", group), accepted: true }, { ...rest, running: true })).toBe("stop");
+    }
+  });
+  test("is the row's where it has nothing to do", () => {
+    expect(markAct({ ...row("s", "brief"), accepted: true }, rest)).toBe("");
+    expect(markAct(row("s", "brief"), { ...rest, readOnly: true })).toBe("");
+    expect(markAct({ ...row("s", "queued"), own: true, headline: "" }, rest)).toBe("");
+    expect(markAct({ ...row("s", "queued"), own: true }, rest)).toBe("start");
+  });
+  test("does nothing while the work is stopping", () => {
+    expect(markAct(row("s", "brief"), { ...rest, running: true, stopping: true })).toBe("stopping");
+  });
+  test("Done waits for research and drafting, and not for judging", () => {
+    expect([takesDone(""), takesDone("Judging"), takesDone("Researching"), takesDone("Drafting")]).toEqual([true, true, false, false]);
+  });
 });
 
 describe("sourceNames", () => {
