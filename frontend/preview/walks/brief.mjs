@@ -937,6 +937,11 @@ try {
     "the brief's page on Substack did not open",
   );
   await until(() => !document.querySelector(".panel.thread"));
+  // The bridge has no browser to open the page in, and the toast that says
+  // so comes after the call's answer, so it is waited for before it is
+  // closed: one that came later lay under the pointer, which stops its
+  // time.
+  await until(() => !window.__calls.findLast((c) => c.name === "OpenBriefLink").failed || document.querySelector(".toast"));
   await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
   await until(() => !document.querySelector(".toast"));
   await page.locator(".pane .status button").click();
