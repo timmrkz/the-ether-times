@@ -445,15 +445,6 @@ $(error UNITSHARD is 1/1, 1/3, 2/3 or 3/3, not $(UNITSHARD))
 endif
 UNITFLAGS ?=
 UNITPKGS ?= ./...
-# COVERAGE names a folder, and make unit and make interface
-# then count the lines their tests run and write them there, for the
-# nightly snapshot in Codecov, see Coverage in docs/TESTING.md. Every Go
-# package is counted for every test, -coverpkg. Empty, nothing is counted, which is
-# every run but the nightly one. A share of the tests writes its own file,
-# named by its share.
-COVERAGE ?=
-COVERDIR = $(abspath $(COVERAGE))
-COVERPKG = -coverpkg=ethertimes/...
 UNITTIMEOUT ?= 10m
 SLOWEST ?= 5s
 UNITJSON ?= $(STAMPS)/unit-tests.json
@@ -462,12 +453,10 @@ unit: toolchain modules
 	@pkgs=$$($(GO) list $(UNITPKGS)) || exit 1; \
 	$(if $(UNITSKIP),pkgs=$$(printf '%s\n' "$$pkgs" | grep -vxF $(foreach p,$(UNITSKIP),-e $(p)));) \
 	[ -n "$$pkgs" ] || { echo "no Go package to test"; exit 0; }; \
-	$(if $(COVERAGE),mkdir -p '$(COVERDIR)' || exit $$?;) \
 	mkdir -p $(dir $(UNITJSON)) && status=0 && \
 	PATH="$(TOOLS_FIRST)" \
 		$(GO) run $(GOTESTSUM) --format standard-quiet --hide-summary skipped --jsonfile $(UNITJSON) --raw-command -- \
 		$(GO) test -json $(RACE) $(UNITCOUNT) -timeout $(UNITTIMEOUT) $(if $(UNITFLAGS),'$(UNITFLAGS)') \
-		$(if $(COVERAGE),$(COVERPKG) -coverprofile='$(COVERDIR)/go-unit$(if $(UNITSHARD),-$(subst /,-of-,$(UNITSHARD))).txt') \
 		-ldflags '$(LDFLAGS)' $$pkgs || status=$$?; \
 	slow=$$($(GO) run $(GOTESTSUM) tool slowest --jsonfile $(UNITJSON) --threshold $(SLOWEST)); \
 	[ -z "$$slow" ] || printf 'The tests that took over $(SLOWEST), slowest first:\n%s\n' "$$slow"; \
@@ -512,7 +501,7 @@ interface:
 	@$(MAKE) -s --no-print-directory frontend/node_modules/.package-lock.json
 	@out=$$(cd frontend && $(NPM) run --silent check 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tinterface types\n'
-	@out=$$(cd frontend && $(NPM) run --silent test $(if $(COVERAGE),-- --coverage.enabled --coverage.reportsDirectory='$(COVERDIR)/interface-unit') 2>&1) || { echo "$$out"; exit 1; }
+	@out=$$(cd frontend && $(NPM) run --silent test 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tinterface rules\n'
 	@out=$$(cd frontend && $(NPM) run --silent lint 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tinterface waits on no clock\n'

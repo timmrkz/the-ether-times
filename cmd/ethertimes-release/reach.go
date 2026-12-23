@@ -97,12 +97,10 @@ func modulePath(gomod []byte) string {
 }
 
 // programs is what a set of programs is built from: the folders of the
-// packages they import, and the programs' own folders, whose tests go
-// in too when tests is set, since the walks run the app's own tests.
+// packages they import, and the programs' own folders.
 type programs struct {
 	dirs  map[string]bool
 	mains map[string]bool
-	tests bool
 }
 
 // ignored is a folder go build passes over: one whose name starts with a
@@ -117,8 +115,8 @@ func ignored(dir string) bool {
 }
 
 // appFrom works out what the app's programs are built from in s.
-func appFrom(s source, tests bool) (programs, error) {
-	b := programs{dirs: map[string]bool{}, mains: map[string]bool{}, tests: tests}
+func appFrom(s source) (programs, error) {
+	b := programs{dirs: map[string]bool{}, mains: map[string]bool{}}
 	pkgs := packages(s)
 	for dir, files := range pkgs {
 		if _, ships := linked[path.Base(dir)]; !ships {
@@ -169,7 +167,6 @@ func packages(s source) map[string][]string {
 // of every package of ours they import or have go generate run, and those
 // in turn.
 func closure(s source, b programs, pkgs map[string][]string, roots ...string) (programs, error) {
-	tests := b.tests
 	queue := append(slices.Sorted(maps.Keys(b.mains)), roots...)
 	for len(queue) > 0 {
 		dir := queue[0]
@@ -179,7 +176,7 @@ func closure(s source, b programs, pkgs map[string][]string, roots ...string) (p
 		}
 		b.dirs[dir] = true
 		for _, f := range pkgs[dir] {
-			if strings.HasSuffix(f, "_test.go") && !(tests && b.mains[dir]) {
+			if strings.HasSuffix(f, "_test.go") {
 				continue
 			}
 			file, err := parser.ParseFile(token.NewFileSet(), f, s.files[f], parser.ImportsOnly)
@@ -277,10 +274,7 @@ func (b programs) reaches(file string) bool {
 		// something may read.
 		return true
 	}
-	if strings.HasSuffix(file, "_test.go") {
-		return b.tests && b.mains[dir]
-	}
-	return b.dirs[dir]
+	return b.dirs[dir] && !strings.HasSuffix(file, "_test.go")
 }
 
 // reaching is the files of changed that reach the programs.
@@ -292,35 +286,4 @@ func (b programs) reaching(changed []string) []string {
 		}
 	}
 	return r
-}
-
-// walksPlan says, for ci.yml, whether a pull request's change reaches
-// what the walks run: the app's programs, with the app's own tests, which
-// is where the walks are. It compares the commit to with from, the pull
-// request's merge commit with main's commit under it. Every doubt walks.
-func walksPlan(t trees, from, to string) plan {
-	var p plan
-	walk := func(why string) plan {
-		p.set("walks", "true")
-		p.notice = why
-		return p
-	}
-	files, err := t.changed(from, to)
-	if err != nil {
-		return walk("What the pull request changed cannot be read, so it is walked: " + err.Error())
-	}
-	src, err := t.source(to)
-	if err != nil {
-		return walk("The pull request's Go cannot be read, so it is walked: " + err.Error())
-	}
-	app, err := appFrom(src, true)
-	if err != nil {
-		return walk("What the app is built from cannot be worked out, so it is walked: " + err.Error())
-	}
-	if r := app.reaching(files); len(r) > 0 {
-		return walk("The pull request changes what the walks build, " + sample(r) + ".")
-	}
-	p.set("walks", "false")
-	p.notice = "The pull request changes nothing the walks build, only the docs, tests or code the app does not ship."
-	return p
 }

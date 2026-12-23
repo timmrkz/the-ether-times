@@ -66,10 +66,6 @@
 //	    that no runner took, or a build of branch B whose machine went
 //	    silent, after its first try, and tell of the first kind after its
 //	    second, see failed.go
-//	ethertimes-release walks
-//	    for ci.yml: whether a pull request's merge commit changes what
-//	    the walks build, the app's programs and the app's own tests, see
-//	    reach.go
 //	ethertimes-release fits
 //	    for .github/actions/release-tool: whether this build of the tool,
 //	    main's signed one, is built from the checkout's code, and if so
@@ -100,7 +96,7 @@
 //	    speech library of BINDIR into OUTDIR/The Ether Times.app, see
 //	    internal/appbuild
 //
-// Every command but key, check, signed-before, get-rcodesign, harden, sign, walks, fits, self, toolchain, carry-libs and bundle asks GitHub,
+// Every command but key, check, signed-before, get-rcodesign, harden, sign, fits, self, toolchain, carry-libs and bundle asks GitHub,
 // with GH_TOKEN and GH_REPO, through the interface in github.go.
 package main
 
@@ -186,8 +182,6 @@ func main() {
 		err = againCommand(args, github(), time.Now(), os.Stdout)
 	case "behind":
 		err = behindCommand(args, github(), time.Now(), os.Stdout)
-	case "walks":
-		err = walksPlan(gitTrees{github()}, "HEAD^1", "HEAD").write(os.Stdout, os.Getenv("GITHUB_OUTPUT"))
 	case "fits":
 		err = fitsCommand(os.Stdout)
 	case "self":
@@ -215,7 +209,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | failed | again | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | tidy | failed | again | behind | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 

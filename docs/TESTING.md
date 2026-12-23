@@ -76,7 +76,6 @@ What the code takes from outside, so a test can drive it:
 | a key from the environment | the environment of the test | `internal/keys/keys.go`, see its tests |
 | a program we run | its path | the stand-ins `internal/standin` writes |
 | asking another program to stop | a function | `interrupt` on the machine's notes of its servers, `engine/leftover.go` |
-| a lock that has to wait | `waits(path)`, called as the lock of a file starts to wait | `engine/fileio/lock.go`, waited on in `engine/fileio/lock_test.go` |
 | the end of work | a callback, a channel closed at every change, or a channel closed when the work ends | `changed` on the updates in `cmd/ethertimes-app/updates.go`, `Arrived` in `updates/fetch.go`, `news` on the model host in `engine/modelhost.go`, waited on by `untilHost` |
 
 The fake clocks: `testing/synctest` in Go, whose `time.Sleep` line says

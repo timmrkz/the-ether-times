@@ -6,12 +6,10 @@ import (
 
 // Clock is the time kept for work that waits on its own: the time of
 // day, and a call once a while has gone by, which can be stopped. The
-// programs keep the system's, SystemClock. The walks' bridge hands in
-// the clock a walk runs on, held and run on with the page's, so a walk
-// that holds its time holds this too and a busy machine spends none of
-// it, see walkTime in cmd/ethertimes-app/walktime_test.go. A test of the
-// engine runs in a synctest bubble, whose clock is the system's to the
-// engine and moves only as the bubble lets it.
+// programs keep the system's, SystemClock. A test of the engine hands in
+// one it holds, see heldClock in ask_test.go, or runs in a synctest
+// bubble, whose clock is the system's to the engine and moves only as
+// the bubble lets it.
 type Clock interface {
 	Now() time.Time
 	AfterFunc(d time.Duration, f func()) (stop func() bool)

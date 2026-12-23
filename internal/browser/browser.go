@@ -5,7 +5,7 @@
 // the browser picks one of its windows or opens one.
 //
 // Ported from Speaker Trail's internal/browser, where it opens LinkedIn
-// profiles, see its docs/open-in-profile.md for why and how it was
+// profiles, see open-in-profile.md in its docs for why and how it was
 // tested. What differs: the browsers' Local State is read through an
 // afero.Fs, so a test stays off the disk, and starting the browser is in
 // open_darwin.go, the one file only a Mac builds.
