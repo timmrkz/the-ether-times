@@ -277,6 +277,14 @@ the row it adds takes its place.
   each took 1.4 seconds. What a screen reads again at every step of a run
   goes through `asking` in `frontend/src/lib/asking.ts`: one ask at a
   time, and nothing read before an act was saved is drawn over it.
+- A field with the keyboard in it is the hand's until it is left. A card
+  typed into was made again as drafts landed, so the next letters pressed
+  Today's keys, and WebKit, which tells no field it was removed, saved an
+  empty story, issue 498. Settings wrote each saved setting back over the
+  letters typed since, issue 500. What lands meanwhile goes round the
+  field, which keeps its element and its words, see `stays` in
+  `Drafts.svelte` and `holds` in `Settings.svelte`. Cmd+Z there takes back
+  the typing, in the email's frame too, issue 499.
 
 ### Layout and pixels
 

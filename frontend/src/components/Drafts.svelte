@@ -141,9 +141,9 @@
     if (editing === null) editing = typed;
     turn++;
     // The blurb keeps the lines typed into it, issue 322, which Go tidies,
-    // see brief.Lines. innerText, since a line break the webview puts in
-    // as a <br> has no text of its own.
-    if (editing !== null && headline && blurb) unkept = { at: unkept?.at ?? editing, headline: oneLine(headline.textContent ?? ""), blurb: blurb.innerText };
+    // see brief.Lines. Read by words, since a line break the webview puts
+    // in as a <br> has no text of its own, and innerText lays the page out.
+    if (editing !== null && headline && blurb) unkept = { at: unkept?.at ?? editing, headline: oneLine(headline.textContent ?? ""), blurb: words(blurb).text };
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
   }
