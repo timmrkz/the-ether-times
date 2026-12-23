@@ -283,6 +283,56 @@ func TestACopyGitFailsInIsMadeAgain(t *testing.T) {
 	}
 }
 
+// realGit runs git itself for a builder, and stands in for make.
+type realGit struct {
+	make func()
+	// lost makes the next fetch end as one without a connection does.
+	lost bool
+}
+
+func (r *realGit) Run(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	if filepath.Base(name) == "make" {
+		r.make()
+		return nil, nil
+	}
+	if r.lost && slices.Contains(args, "fetch") {
+		r.lost = false
+		return []byte("fatal: Could not resolve host: github.com\n"), errors.New("exit status 128")
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir, cmd.Env = dir, env
+	return cmd.CombinedOutput()
+}
+
+// gitEnv is the environment of a git that reads nobody's settings.
+func gitEnv() []string {
+	return append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+}
+
+// inGit runs one git command in dir, which has to work.
+func inGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	if out, err := (&realGit{}).Run(t.Context(), dir, gitEnv(), "git", args...); err != nil {
+		t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
+	}
+}
+
+// put writes text to each of the files under root.
+//
+// On the real disk: git reads and writes them.
+func put(t *testing.T, root, text string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		path := filepath.Join(root, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+const engineDoc = "const Version = \"0.4.0\"\n"
+
 // One lost connection is enough for the copy's .git to be made again.
 // Git then knew nothing of what an earlier commit had left there, so files
 // the new commit does not have stayed for good and Go compiled them. Every
@@ -293,76 +343,88 @@ func TestACopyGitFailsInIsMadeAgain(t *testing.T) {
 func TestALostConnectionLeavesNoFileOfAnOlderCommit(t *testing.T) {
 	t.Parallel()
 	from, root := t.TempDir(), t.TempDir()
-	env := append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-	git := func(dir string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(t.Context(), "git", args...)
-		cmd.Dir, cmd.Env = dir, env
-		return cmd.CombinedOutput()
-	}
-	must := func(args ...string) {
-		t.Helper()
-		if out, err := git(from, args...); err != nil {
-			t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
-		}
-	}
-	write := func(root string, names ...string) {
-		t.Helper()
-		for _, name := range names {
-			path := filepath.Join(root, name)
-			if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("const Version = \"0.4.0\"\n"), 0o600)); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
 	// main, and a pull request that adds a file, a package and a folder
 	// where main has a file.
-	must("init", "--quiet", "--initial-branch=main")
-	write(from, "engine/doc.go", "main.go", "tags")
-	if err := os.WriteFile(filepath.Join(from, ".gitignore"), []byte("/bin/\n/.build/\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	must("add", ".")
-	must("commit", "--quiet", "--message=main")
-	must("checkout", "--quiet", "-b", "pull")
-	must("rm", "--quiet", "tags")
-	write(from, "show.go", "added/added.go", "tags/tags.go")
-	must("add", ".")
-	must("commit", "--quiet", "--message=pull")
-	must("update-ref", "refs/pull/1/head", "HEAD")
+	inGit(t, from, "init", "--quiet", "--initial-branch=main")
+	put(t, from, engineDoc, "engine/doc.go", "main.go", "tags")
+	put(t, from, "/bin/\n/.build/\n", ".gitignore")
+	inGit(t, from, "add", ".")
+	inGit(t, from, "commit", "--quiet", "--message=main")
+	inGit(t, from, "checkout", "--quiet", "-b", "pull")
+	inGit(t, from, "rm", "--quiet", "tags")
+	put(t, from, "", "show.go", "added/added.go", "tags/tags.go")
+	inGit(t, from, "add", ".")
+	inGit(t, from, "commit", "--quiet", "--message=pull")
+	inGit(t, from, "update-ref", "refs/pull/1/head", "HEAD")
 
-	lost := false
-	b := &Builder{Repo: from, Dir: filepath.Join(root, "source"), Beside: root, Fs: afero.NewOsFs()}
-	b.Run = runFunc(func(name string, args ...string) ([]byte, error) {
-		if name == "make" {
-			// What make builds, llama-server's own clone among it.
-			write(b.Dir, "bin/The Ether Times.app/app", ".build/llama/work/llama.cpp/.git/config")
-			return nil, nil
+	// What make built once and does not build again, llama-server's own
+	// clone among it.
+	kept := ".build/llama/work/llama.cpp/.git/config"
+	source := filepath.Join(root, "source")
+	run := &realGit{}
+	first := true
+	run.make = func() {
+		put(t, source, "", "bin/The Ether Times.app/app")
+		if first {
+			put(t, source, "", kept)
 		}
-		if lost && slices.Contains(args, "fetch") {
-			lost = false
-			return []byte("fatal: Could not resolve host: github.com\n"), errors.New("exit status 128")
-		}
-		return git(b.Dir, args...)
-	})
+		first = false
+	}
+	b := &Builder{Repo: from, Dir: source, Beside: root, Env: gitEnv(), Run: run, Fs: afero.NewOsFs()}
 	if _, err := b.Build(t.Context(), "pr-1", commit); err != nil {
 		t.Fatal(err)
 	}
-	lost = true
+	run.lost = true
 	if _, err := b.Build(t.Context(), "main", commit); err != nil {
 		t.Fatalf("the build after a lost connection: %v", err)
 	}
-	if lost {
+	if run.lost {
 		t.Fatal("no connection was lost, so this test proves nothing")
 	}
 	for name, want := range map[string]bool{
-		"main.go": true, "engine/doc.go": true, "tags": true,
-		".build/llama/work/llama.cpp/.git/config": true,
+		"main.go": true, "engine/doc.go": true, "tags": true, kept: true,
 		"show.go": false, "added": false, "tags/tags.go": false,
 	} {
-		if there, _ := afero.Exists(b.Fs, filepath.Join(b.Dir, name)); there != want {
+		if there, _ := afero.Exists(b.Fs, filepath.Join(source, name)); there != want {
 			t.Errorf("%s is in the copy: %v, want %v", name, there, want)
 		}
+	}
+}
+
+// A home folder can be kept in git, for its settings. When the copy's own
+// .git was broken, git went on in that one above it, and checked the
+// app's code out over the person's own.
+//
+// On the real disk: git itself looks for the repository it works in.
+func TestABrokenCopyNeverTouchesARepositoryAboveIt(t *testing.T) {
+	t.Parallel()
+	from, home := t.TempDir(), t.TempDir()
+	inGit(t, from, "init", "--quiet", "--initial-branch=main")
+	put(t, from, engineDoc, "engine/doc.go")
+	inGit(t, from, "add", ".")
+	inGit(t, from, "commit", "--quiet", "--message=main")
+	inGit(t, home, "init", "--quiet", "--initial-branch=main")
+	put(t, home, "mine", "settings")
+	inGit(t, home, "add", ".")
+	inGit(t, home, "commit", "--quiet", "--message=mine")
+
+	source := filepath.Join(home, "caches", "source")
+	run := &realGit{make: func() { put(t, source, "", "bin/The Ether Times.app/app") }}
+	b := &Builder{Repo: from, Dir: source, Beside: t.TempDir(), Env: gitEnv(), Run: run, Fs: afero.NewOsFs()}
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Fs.Remove(filepath.Join(source, ".git", "HEAD")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Build(t.Context(), "main", commit); err != nil {
+		t.Fatalf("the build in a copy whose .git is broken: %v", err)
+	}
+	if mine, err := afero.ReadFile(b.Fs, filepath.Join(home, "settings")); err != nil || string(mine) != "mine" {
+		t.Errorf("the person's own file above the copy is %q, %v", mine, err)
+	}
+	if ok, _ := afero.Exists(b.Fs, filepath.Join(home, "engine")); ok {
+		t.Error("the app's code was checked out over the repository above the copy")
 	}
 }
 

@@ -77,9 +77,9 @@ func TestAChangedCommentIsNoOtherLlamaServer(t *testing.T) {
 }
 
 // CI's cache of llama-server is keyed on that recipe, and kept the moment
-// it is built. Kept at the job's end, as actions/cache does, it was lost
-// with every build the next push cancelled, and the next one compiled it
-// from nothing.
+// it is built. Kept at the job's end, as actions/cache does, it is lost
+// with a build the next push cancels while the app is built. One
+// cancelled while llama-server still compiles keeps nothing either way.
 func TestLlamaServerIsKeptAsSoonAsItIsBuilt(t *testing.T) {
 	t.Parallel()
 	steps := localAction(t)("./.github/actions/prepare")
@@ -152,5 +152,17 @@ func TestALlamaServerThatDidNotBuildIsTriedAgain(t *testing.T) {
 	}
 	if ok, tried, said := makes(); !ok || tried != 2 {
 		t.Errorf("once built: went on %v after %d tries, want no third: %s", ok, tried, said)
+	}
+	// The script in other words is the same recipe, 1 as before.
+	script := filepath.Join(dir, "scripts", "build-llama.sh")
+	text, err := os.ReadFile(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := standin.Write(script, append(text, "# A comment more.\n"...), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if ok, tried, said := makes(); !ok || tried != 2 {
+		t.Errorf("after a changed comment: went on %v after %d tries, want no third: %s", ok, tried, said)
 	}
 }

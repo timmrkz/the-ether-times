@@ -235,10 +235,12 @@ jobs:
           retention-days: 3
 
       # Saved after the upload, so no upload sits between a push and its
-      # build on the Updates page: on main, where every build starts from
-      # it, and on a branch only when none was found. Keyed by the Mac's
-      # processor, since Go's cache holds what this Mac's own compiler
-      # made, which a compiler for the other processor cannot take.
+      # build on the Updates page. The one exception is llama-server on the
+      # rare push that had to build it, which prepare keeps at once. Saved
+      # on main, where every build starts from it, and on a branch only
+      # when none was found. Keyed by the Mac's processor, since Go's cache
+      # holds what this Mac's own compiler made, which a compiler for the
+      # other processor cannot take.
       - uses: ./.github/actions/save
         with:
           key: go-v2-app-${{ runner.os }}-${{ runner.arch }}-${{ needs.which.outputs.sha }}

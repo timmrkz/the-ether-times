@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -210,8 +211,12 @@ func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 // fetchInto is one try of fetch, in the copy made before when made says
 // so, or in one it makes.
 func (b *Builder) fetchInto(ctx context.Context, ref string, made bool) (string, error) {
+	// Git works in the copy's own .git and nowhere else. When that one is
+	// broken, git looks for one in the folders above, and a home folder
+	// kept in git would be checked out over and cleaned in its place.
+	env := append(slices.Clone(b.Env), "GIT_CEILING_DIRECTORIES="+filepath.Dir(b.Dir))
 	git := func(args ...string) ([]byte, error) {
-		return b.Run.Run(ctx, b.Dir, b.Env, b.program("git"), args...)
+		return b.Run.Run(ctx, b.Dir, env, b.program("git"), args...)
 	}
 	if made {
 		if err := b.clearLocks(); err != nil {

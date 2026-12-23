@@ -1054,7 +1054,9 @@ channel's newest commit by itself, holds it ready and offers
   fetched once more, while what make built stays. After every checkout
   `git clean` removes each file that is neither the commit's nor named
   in `.gitignore`, since a `.git` made again knows nothing of the files
-  an earlier commit left, and Go would compile them. So nothing left
+  an earlier commit left, and Go would compile them. Git works in the
+  copy alone, `GIT_CEILING_DIRECTORIES`, never in a repository the home
+  folder is kept in. So nothing left
   there, after a stop, a crash, a lost connection or a power cut, stops
   every build after it or gets into one.
 - **It goes in the way a download does.** The bundle is staged beside the
