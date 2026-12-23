@@ -9,7 +9,7 @@ import (
 )
 
 // A story Tim adds under Brief lands at the end of the brief, named by
-// the first line of his note until Draft words it, and its sources are
+// the first line of his note until Write words it, and its sources are
 // the links of the note. Z takes it back and Shift+Z brings it back
 // where it was, with its note.
 func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
@@ -26,7 +26,7 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	if row := td.InBrief[2]; !row.Own || row.Headline != "" {
 		t.Errorf("new row %+v, want your own with no headline yet", row)
 	}
-	// The drafting after an act leaves it to Draft, so adding it starts
+	// The drafting after an act leaves it to Write, so adding it starts
 	// no run, while a picked story with no drafts is drafted.
 	if td.InBrief[2].ToDraft || !td.InBrief[0].ToDraft {
 		t.Errorf("to draft: yours %v, a picked one %v, want false and true", td.InBrief[2].ToDraft, td.InBrief[0].ToDraft)

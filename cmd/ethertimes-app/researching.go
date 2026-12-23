@@ -24,7 +24,7 @@ import (
 
 // Research researches a story, as Tim asked on its pane, and then drafts
 // it from what research found, his act, which Z takes back like a
-// redraft. Like Draft, it puts the story among those he worked on, in
+// redraft. Like Write, it puts the story among those he worked on, in
 // the list it is in, the moment it is pressed, and its button says it works
 // meanwhile, minutes on his Mac. What it found stays on the story, so
 // Research again goes on from there. His note is read before every turn,
@@ -64,7 +64,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// tells is of the brief that holds the story then, issue 494.
 	home := func() string { return s.store.data.Home(brief, id) }
 	// Research's asks of the language model, its drafts' too, wait while
-	// a Collect's judging or a Draft Tim pressed runs, issue 393.
+	// a Collect's judging or a Write Tim pressed runs, issue 393.
 	ctx = engine.Behind(ctx)
 	// A story of Tim's own with an empty note is said at once, before
 	// it is taken in or waits its turn: it failed only after both, once
@@ -437,7 +437,7 @@ func (t *turn) moved() {
 // a drag, A or a pull in, or by the app after a Collect, byApp, whose
 // research waits behind Tim's, see takeBehind. Each runs on its own
 // goroutine, behind a recover, and waits its turn, see research. One that fails says why in
-// a toast, and Research or Draft on its pane, or the next collection,
+// a toast, and Research or Write on its pane, or the next collection,
 // drafts it.
 func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 	as := workAs{research: true, taken: true, byApp: byApp}
@@ -497,7 +497,7 @@ func (s *EtherTimes) lastAct() int64 {
 // researchAtStart counts the stories in the newest brief with no drafts
 // as researched already, as the app starts, so the first act after a
 // restart starts no research of stories Tim did not take in this time,
-// which would run for minutes he never asked for. Research or Draft on
+// which would run for minutes he never asked for. Research or Write on
 // a story's pane drafts it. Only the research a Relaunch ended starts
 // again, as it was, Tim's ahead of the app's own, as he asked on 21
 // December 2026, issue 392, see relaunched.
@@ -809,7 +809,7 @@ func (s *EtherTimes) placed(changed bool, err error) {
 	}
 }
 
-// work is Research or Draft pressed on the story id of brief, which puts
+// work is Research or Write pressed on the story id of brief, which puts
 // it among the stories Tim worked on, in the list it is in, see
 // review.Work, and tells the window at once when it changed.
 func (s *EtherTimes) work(brief, id string) error {

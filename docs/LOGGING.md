@@ -149,7 +149,7 @@ chosen in Settings:
    `answered:` with the method and the names and ids it was about. It
    carries the act it was made for, whatever was pressed while it ran.
    One that failed says so, `calls: ... failed`. Answered is not always
-   done: Research, Draft and Polish that were stopped answer too, and the
+   done: Research, Write and Polish that were stopped answer too, and the
    Stop is a line of its own before, and so does a box to choose a file
    that was closed with nothing chosen. `frontend/src/lib/calls.ts` lists
    every call with what it says. A read and typing have no line.
@@ -161,7 +161,7 @@ chosen in Settings:
    the app does acts of its own after a Collect.
 4. **What is on screen.** The page, the brief, the tab, the story open,
    the preview, a box that asks, the calendar, the runs of research
-   opened, the column a table is sorted by, and what Publish and Draft
+   opened, the column a table is sorted by, and what Publish and Write
    are turned to are a line each time one changes, `shows:`, see
    `frontend/src/lib/shows.ts`.
 

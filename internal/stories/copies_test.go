@@ -30,7 +30,7 @@ func TestACopyIsTheSameSentencesReworded(t *testing.T) {
 	}
 }
 
-// Draft never gives back a story's drafts as new ones: a draft in the
+// Write never gives back a story's drafts as new ones: a draft in the
 // words of one the story has, or of one the round has, is left out, the
 // model is asked again and told why, and the run counts the copies.
 // Asked for new drafts, the model gave back three cards of four word for

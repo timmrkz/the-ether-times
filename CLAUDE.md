@@ -38,7 +38,7 @@ What the product has to be:
   people. Item texts are kept 60 days, then only what a brief used.
   The app's log never holds the text of an item, a note or a draft.
   Report a Problem holds every brief, whole, so a report can
-  show what Draft was given and wrote, as the user chose on 14 December
+  show what Write was given and wrote, as the user chose on 14 December
   2026, and the decision log, as they chose on 22 December 2026. It is a
   file on the Mac until the user sends it.
 - **Learning from the user.** Every decision is logged with its note in
@@ -398,7 +398,8 @@ messages, pull request text, code comments and chat replies.
   **story** is the items about one thing, grouped. A **source** is where
   items are read from. A **brief** is the day's email, the stories in it
   in order, and a **draft** is one wording of a story's headline and
-  blurb. Taking something away is
+  blurb. The button that has drafts written is **Write**, and it says
+  Writing while they are. Taking something away is
   **remove**, everywhere, in every button and every message. Whatever a
   thing is called in the interface, it is called that in the docs and in
   the code comments too. Where the app's own window is meant, it is the
@@ -598,7 +599,7 @@ messages, pull request text, code comments and chat replies.
   story, the rule's own strokes run round its ring,
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
   several stories shows where it still runs. Once the turn on it says
-  how far it came, Research or Draft pressed, the ring fills that far in
+  how far it came, Research or Write pressed, the ring fills that far in
   a lighter tone of its colour and the strokes run only inside the fill, as they run
   inside the rule. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
@@ -608,7 +609,7 @@ messages, pull request text, code comments and chat replies.
   and a story researched before
   keeps a small dot in its mark, as the user chose on 17 December 2026.
   Collect says the step at work in a word, Collecting, Grouping,
-  Judging or Drafting, with no count, its rule sharing the run by the
+  Judging or Writing, with no count, its rule sharing the run by the
   units of work of each step. A tab of Today holding a
   story worked on shows the same ring beside its name, with no disc, as
   the user chose over the rule along the tab's foot. The third is the
@@ -624,12 +625,12 @@ messages, pull request text, code comments and chat replies.
 - **A button that does one of two things is `Split.svelte`.** Its word
   half does what it shows, and its icon half wears the icon of that and
   turns it over to the other at one click, with no list, as the user
-  asked on 21 December 2026: Publish and Send a test, Draft and Polish,
+  asked on 21 December 2026: Publish and Send a test, Write and Polish,
   and the way a newer build comes on Updates. With one thing to do it
   has no icon half. The icon stands at the end of the button that stays
   put, so it never moves as the words change length, as the user asked
   on 22 December 2026: on the left where the button grows to the right,
-  as on Publish and Draft, and on the right where it grows to the left,
+  as on Publish and Write, and on the right where it grows to the left,
   as on Updates. The row says which, `--room-before` in `app.css`, never
   the button.
 - **One list to pick from.** Every list a person picks from in the app is
@@ -737,15 +738,15 @@ messages, pull request text, code comments and chat replies.
   `$ETH`, are coloured as its tag is, on its cards and in the preview,
   and X takes one in a post, so with X on those past the first are red
   and Publish cannot be pressed while one is, as the user asked on 21
-  December 2026. The space bar marks the story open done, and pressed again
+  December 2026. D marks the story open done, and pressed again
   takes the mark off and leaves the story in its list, under the lowest
   story still done. Done is the
   user's own mark and goes with the story to Queued, to Rejected and
   back into the brief, as the user asked on 16 December 2026. A story
   dropped on Brief's tab, or taken in with A, is in the brief and not
-  done unless it was done already. Done, Research and Draft never move
+  done unless it was done already. Done, Research and Write never move
   a story to another list, and in every list Done puts it under the
-  lowest story done, or on top, and so do Research, Draft and Polish,
+  lowest story done, or on top, and so do Research, Write and Polish,
   and again when their drafts land, whatever else is worked on there, so
   the latest stands first under the stories done, as the user asked on 21
   December 2026. Every
@@ -756,14 +757,14 @@ messages, pull request text, code comments and chat replies.
   turn begins and when its drafts land, with no act, as the user asked
   on 19 December 2026. A story the app took in by itself keeps the place
   it gave it, so the best of them stays first. Research on the
-  pane, or S, reads further than the story's items, the questions the
+  pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
   the story and drafts it from that.
   A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
-  the user's Mac, as they chose on 19 December 2026, and Draft words it again
+  the user's Mac, as they chose on 19 December 2026, and Write words it again
   from what research found. Every sentence of a draft is washed under
   the pointer and dragged with Shift held, the one way, as the user
   chose on 21 December 2026, on every card alike, whichever is picked:
@@ -772,13 +773,13 @@ messages, pull request text, code comments and chat replies.
   they change them, and picking another never puts one back. What
   the card picked says already is grey on the others, and words selected
   on any card are marked on every other in the yellow of a search, as
-  the user chose on 22 December 2026. Draft is a split button on every story, its icon
-  turning it over between Draft and Polish, which makes the card picked alone read as one
+  the user chose on 22 December 2026. Write is a split button on every story, its icon
+  turning it over between Write and Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. The polish takes the place of the card's words, washed where it
   changed them until the card is changed or the story left, and every
   other card stays, as the user asked the same day. The headline stays
-  word for word, as they asked on 22 December 2026. The button shows Polish first with the user's own wording picked, and R
+  word for word, as they asked on 22 December 2026. The button shows Polish first with the user's own wording picked, and W
   presses what it shows, as the user chose on 20 December 2026. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back. The
   press itself is an act too, so the next Undo takes back the story's
@@ -790,10 +791,10 @@ messages, pull request text, code comments and chat replies.
   pages it read and when, each opening in the browser, and the run
   going as it goes, its step at work on top with the time it began,
   Reading a page, Sorting the facts, Planning the next pages or
-  Drafting, which the closed line says too, as the user chose on 17
+  Writing, which the closed line says too, as the user chose on 17
   December 2026. Research pressed while
   it waits its turn leaves the line at once.
-  Research or Draft pressed again while it runs, or S and R, asks in
+  Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found
   in its finished rounds, as the user asked on 16 December 2026. A story
   moved to Brief, Queued or Rejected keeps its research and drafting
@@ -865,10 +866,15 @@ messages, pull request text, code comments and chat replies.
   on 20 December 2026. Their research waits behind the user's own.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
-  of Brief and of Queued, or C, adds a story of the user's own: its
-  note is what Draft writes it from, its links are its sources, and
-  Remove on its pane, or X, takes it away rather than rejecting it. M held dictates into its note, and
-  the slash puts the keyboard in the search, on Sources and Settings too. Those are
+  of Brief and of Queued, or Cmd+N, adds a story of the user's own: its
+  note is what Write drafts it from, its links are its sources, and
+  Remove on its pane, or X, takes it away rather than rejecting it. The
+  slash puts the keyboard in the search, on Sources and Settings too,
+  and Cmd+1, 2 and 3 go to Brief, Queued and Rejected. The keys are one
+  set, as the user chose on 23 December 2026: a button's key is its
+  first letter where that is free. The space bar does nothing on Today
+  and is no shortcut, dictation has no key, only its button, and Collect
+  and Publish have none, since neither can be undone. Those are
   the keys they came with: Settings lists every shortcut on a tile of
   its own, and each one there takes the key the user gives it. Every row
   wears the colour of where its story came from, on its mark and on an

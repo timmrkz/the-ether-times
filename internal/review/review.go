@@ -10,7 +10,7 @@
 // shows what Go sends and decides nothing of its own.
 //
 // The acts are adding and removing a story of the user's own, accept,
-// reject, move, place and note a story, Research or Draft pressed, Work, pick a draft, word it by hand,
+// reject, move, place and note a story, Research or Write pressed, Work, pick a draft, word it by hand,
 // ask for a redraft and retitle the brief, each logged with what the
 // model proposed, and the app's own acts after a Collect, a data story
 // and a story that can wait queued and one taken out of Queued a week
@@ -22,7 +22,7 @@
 // of its note, and it is taken back when it is left empty, Leave. The
 // rule of the order is stories.Order, only adding under the stories done
 // and taking out, and a story moved into Queued or Rejected goes under
-// those done there, arrived. Done, Research, Draft and the drafts landing put a story under
+// those done there, arrived. Done, Research, Write and the drafts landing put a story under
 // those done in its list too, under. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
@@ -597,7 +597,7 @@ func missed(s store.Story) bool {
 	return s.State == store.StateReject || s.State == "" && !stories.Proposed(s)
 }
 
-// Work is Research or Draft pressed on a story, and says whether it
+// Work is Research or Write pressed on a story, and says whether it
 // changed anything. It marks the story worked on and leaves it in its
 // list, Brief, Queued or Rejected, as Tim chose on 19 December 2026,
 // when a press there stopped taking a story into the brief. It puts the
@@ -790,7 +790,7 @@ func (r *Review) settle(brief, id, act, state string) error {
 
 // Add makes a story of Tim's own at the end of the group of Today's
 // list he added it under, the brief or Queued, and gives its ID. It
-// has no items and nothing but its note says what it is: Draft drafts
+// has no items and nothing but its note says what it is: Write drafts
 // it from the note and the pages its links lead to, as Tim asked on 13
 // December 2026, see store.Story.Own. Undo takes it back, a story
 // removed, and Redo brings it back as it was.
@@ -1490,7 +1490,7 @@ func landed(b *store.Brief, s *store.Story, before, after *mark) {
 }
 
 // under puts the story s under the lowest story done in its list, or on
-// top of the list when none is, as Done, Research, Draft and drafts
+// top of the list when none is, as Done, Research, Write and drafts
 // landing put a story, in every list alike, as Tim asked on 21 December
 // 2026: the stories done stand first, always, and what he did or what
 // finished last right under them. Only the press moves a

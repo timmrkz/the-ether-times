@@ -331,12 +331,12 @@ type Story struct {
 	// not.
 	State string `json:"state,omitempty"`
 	// Done is Tim's own mark that his work on the story is done, Done on
-	// its pane or the space bar. It stays with the story wherever it goes,
+	// its pane or D. It stays with the story wherever it goes,
 	// Queued and Rejected too, and comes back into the brief with it, as
 	// he asked on 16 December 2026. In the brief a done story is
 	// StateAccept, the word every build reads as done, see keepDone.
 	Done bool `json:"done,omitempty"`
-	// Began is the step at which Research or Draft was last pressed on
+	// Began is the step at which Research or Write was last pressed on
 	// the story, or the app last began to research it by itself, and
 	// Landed the step at which the drafts of that work landed, steps
 	// counted up within the brief, see review.Work. A story that began
@@ -466,7 +466,7 @@ type Wait struct {
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, a story split or merged, Research or Draft
+// list ordered by hand, a story split or merged, Research or Write
 // pressed, research asked for,
 // or a story Tim added. Every act
 // is also a line of the decision log, see Log.Named, which says the same
@@ -494,7 +494,7 @@ const OwnPrefix = "own-"
 // Own says the story is one Tim added himself on Today, with no items:
 // what it is about is his note and the pages its links lead to, see
 // review.Add. Nothing judges it, counts it or drafts it but
-// his Draft, and its links are its sources, see stories.NoteLinks. The
+// his Write, and its links are its sources, see stories.NoteLinks. The
 // mark is its ID, which every build keeps, so a brief written whole by
 // an older build after Updates went back keeps it too.
 func (s *Story) Own() bool { return strings.HasPrefix(s.ID, OwnPrefix) }

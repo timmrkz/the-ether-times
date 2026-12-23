@@ -346,7 +346,7 @@ func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced,
 }
 
 // noted points at the links of the user's note on a story, as the
-// user's own word that it is where to read such news: what Draft reads
+// user's own word that it is where to read such news: what Write reads
 // for a story of their own, and a link put to any other. Each weighs
 // enough, the pickiest kind's Suggest, so it is suggested, or its site
 // asked, on the user's word alone. A link to a site of leave is no

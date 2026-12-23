@@ -268,7 +268,7 @@ the row it adds takes its place.
   stops it again the second stopped what the first had started: Collect
   did it, and Dictate started and stopped 10 ms apart on the user's
   Mac. Every such button, Collect, Find sources, Dictate, Research,
-  Draft and Connect, and Cancel where it takes the place of Download,
+  Write and Connect, and Cancel where it takes the place of Download,
   takes its clicks through `onePress` in `frontend/src/lib/press.ts`,
   which lets only the first click of one press, and `press.test.ts`
   holds them to it.

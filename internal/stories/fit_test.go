@@ -32,7 +32,7 @@ func distinctWords(mark string, n int) string {
 	return strings.Join(w, " ")
 }
 
-// The largest Draft there is: eight long items that each link to a
+// The largest Write there is: eight long items that each link to a
 // long page, or research at its caps in their place, Tim's twenty
 // blurbs at their longest, eight drafts before and his own, a long
 // editorial brief and house style, a note of noteMost letters, and four

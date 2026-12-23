@@ -922,7 +922,7 @@ func TestAQuestionNoLongerAskedIsSetAside(t *testing.T) {
 }
 
 // Research set aside by Undo steers nothing: Research again starts
-// afresh, and the file drafts read is empty, so Draft writes from the
+// afresh, and the file drafts read is empty, so Write drafts from the
 // items.
 func TestResearchSetAsideStartsAfresh(t *testing.T) {
 	t.Parallel()

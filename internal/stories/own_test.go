@@ -10,7 +10,7 @@ import (
 )
 
 // A story Tim added himself is no editor's to judge or draft: a run
-// leaves it as he left it, and only his Draft drafts it, from his note
+// leaves it as he left it, and only his Write drafts it, from his note
 // and the pages it links to, with no other story's items.
 func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 	t.Parallel()
@@ -62,7 +62,7 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, _, err := e.Redraft(context.Background(), id, "own-2", "  "); err != ErrNothingYet {
-		t.Errorf("Draft with an empty note: %v, want %v", err, ErrNothingYet)
+		t.Errorf("Write with an empty note: %v, want %v", err, ErrNothingYet)
 	}
 	e.Pages = func(_ context.Context, link string) (store.Linked, error) {
 		return store.Linked{URL: link, Title: "The post", Text: "Compounding pays."}, nil

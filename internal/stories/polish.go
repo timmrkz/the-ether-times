@@ -11,7 +11,7 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Polish, on Draft's split button, polishes the card picked, and only
+// Polish, on Write's split button, polishes the card picked, and only
 // that, as Tim asked on 20 December 2026: he picks the draft that reads
 // best, drags into it the sentences he wants from the others, see
 // Drafts.svelte, and Polish makes of them one blurb that reads as one
@@ -172,7 +172,7 @@ type Polished struct {
 
 // polishedOf is the card Polish rewrites, with its words in Draft: Tim's
 // own wording when it is picked, else the model's draft he picked, since
-// Draft is a split button on every story, as he asked on 21 December
+// Write is a split button on every story, as he asked on 21 December
 // 2026.
 func polishedOf(s store.Story) (Polished, bool) {
 	p := Polished{At: s.Picked}
@@ -310,8 +310,8 @@ func lines(text string) []string {
 	return strings.Split(text, "\n")
 }
 
-// Polishes says Tim's own wording is the card picked, so Draft's split
+// Polishes says Tim's own wording is the card picked, so Write's split
 // button shows Polish first, as he chose on 20 December 2026: dragged
-// sentences or typed words alike. On any other card it shows Draft
+// sentences or typed words alike. On any other card it shows Write
 // first, and Polish is behind its icon.
 func Polishes(s store.Story) bool { return s.Mine && s.HandEdit != nil }
