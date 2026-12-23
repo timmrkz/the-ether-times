@@ -145,11 +145,8 @@ const polishCheckSystem = "You check a blurb polished from Tim's blurb, sentence
 // what Tim's own wording mine does not. The headline is his, so only the
 // blurb is checked.
 func PolishCheckAsk(mine, d store.Draft) Ask {
-	var user strings.Builder
-	fmt.Fprintf(&user, "Tim's blurb: %s: %s\n\nThe sentences to check:\n", cut(oneLine(mine.Headline), headlineMost), cut(oneLine(mine.Blurb), polishMost))
-	all := sentencesOfDrafts([]store.Draft{{Blurb: d.Blurb}})
-	writeSentences(&user, all)
-	return Ask{System: polishCheckSystem, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all))}
+	his := "Tim's blurb: " + cut(oneLine(mine.Headline), headlineMost) + ": " + cut(oneLine(mine.Blurb), polishMost) + "\n"
+	return checkAsk(polishCheckSystem, his, "", sentencesOfDrafts([]store.Draft{{Blurb: d.Blurb}}), nil)
 }
 
 // ErrNothingToPolish is Polish on a story with no card picked yet: it

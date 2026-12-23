@@ -403,3 +403,38 @@ func TestYourOwnWordsAreCheckedAgainstTheSources(t *testing.T) {
 		t.Errorf("err %v, there is a check to make of sentences of the model's drafts", err)
 	}
 }
+
+// A number that lost its billion is another number, and the model reads
+// over it: Tim typed £40 for a cap of £40 billion, and it said the two
+// agree. A number the sources state, one rounded and one no source has at
+// any scale stay as the model ruled.
+func TestANumberAtAnotherScaleDiffers(t *testing.T) {
+	t.Parallel()
+	pool := amounts("The Bank caps issuance at £40 billion per issuer. 3,500,000,000 tokens were minted, 22 % of supply, for $9.9M.")
+	for text, want := range map[string]bool{
+		"UK caps stablecoin issuance at £40":           true,
+		"UK caps stablecoin issuance at £40bn":         false,
+		"Attackers minted 3.5 million tokens":          true,
+		"Attackers minted 3.5 billion tokens":          false,
+		"It drained nearly $10 million":                false,
+		"It drained $9.9 billion":                      true,
+		"The price fell 22 percent":                    false,
+		"The bridge had run for $77 a day":             false,
+		"I would not bet £5 on it, and I like to bet.": false,
+	} {
+		if got := offScale(text, pool); got != want {
+			t.Errorf("%q is off by a scale: %v, want %v", text, got, want)
+		}
+	}
+	e := &Editor{Store: openStore(t, day), Model: func(context.Context, Ask) (string, error) {
+		return `{"checks":[{"n":1,"says":"the cap is £40 billion","verdict":"agrees"}]}`, nil
+	}}
+	mine := store.Draft{Headline: "UK cap set", Blurb: "The Bank caps issuance at £40 billion."}
+	for blurb, want := range map[string]int{"The Bank caps issuance at £40.": 1, "The Bank caps issuance at £40 billion.": 0} {
+		d := store.Draft{Blurb: blurb}
+		got, ok := e.factCheck(context.Background(), &Result{}, func([]store.Draft) Ask { return PolishCheckAsk(mine, d) }, []store.Draft{d})
+		if !ok || differing(got[0]...) != want {
+			t.Errorf("%q: %+v, want %d sentences that differ", blurb, got, want)
+		}
+	}
+}

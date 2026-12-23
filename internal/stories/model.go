@@ -43,6 +43,9 @@ type Ask struct {
 	// ask.
 	core     func(core []string) string
 	unstated func(d store.Draft) string
+	// offScale is, in a fact check, whether the sentence of that place has
+	// a number the sources have at another scale, see offScale.
+	offScale func(i int) bool
 	// told says the drafts tell a data story, which all say first what
 	// the thing is, see numbersRule and echoed.
 	told bool

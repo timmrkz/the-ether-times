@@ -53,7 +53,7 @@ const claimsMost = 3
 // background, the check let through drafts of Sky of 17 December 2026
 // that called its savings vault a reserve backing USDS, which no source
 // said, issue 204.
-const checkRules = "Take the sentences one by one, each by its number. First says: what the words of the sources closest to it say, in at most 15 words, who did what to whom, which way round, how much, when. Write none when no source speaks of it. Then verdict:\n" +
+const checkRules = "Take the sentences one by one, each by its number. First says: what the words of the sources closest to it say, in at most 15 words, who did what to whom, which way round, how much, when. Write none only when no source speaks of what it is about at all. Then verdict:\n" +
 	"- agrees when the sources say the same, in whatever words, or when it is general background a curious reader is told, like what a validator or a rollup is.\n" +
 	"- differs only when the sources and the sentence cannot both be true: the other way round, another number, date, name or party, or done where the sources say planned. A number rounded or a part left out does not differ.\n" +
 	"- missing when it claims something that could be looked up, a name, a number, a date, an event, a cause, a comparison, or what someone did or said, and no source states it. " + namedThingsRule +
@@ -200,10 +200,36 @@ func writeSentences(user *strings.Builder, all []sentence) {
 func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) Ask {
 	var user strings.Builder
 	yields := checkSources(&user, s, items, names, note, pages)
-	all := sentencesOfDrafts(drafts)
-	user.WriteString("\nThe sentences to check:\n")
+	return checkAsk(backedSystem, user.String(), "", sentencesOfDrafts(drafts), yields)
+}
+
+// checkAsk is a fact check of the sentences all against sources, with
+// what stands between the two in the ask, context.
+func checkAsk(system, sources, context string, all []sentence, yields []yield) Ask {
+	var user strings.Builder
+	user.WriteString(sources + context + "\nThe sentences to check:\n")
 	writeSentences(&user, all)
-	return Ask{System: backedSystem, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all)), yields: yields}
+	pool := amounts(sources)
+	return Ask{System: system, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all)), yields: yields,
+		offScale: func(i int) bool { return offScale(all[i].text, pool) }}
+}
+
+// offScale says text states an amount the sources, whose amounts are
+// pool, state only a thousand, a million, a billion or a trillion times as
+// big or as small: £40 for a cap of £40 billion, which Tim typed on 16
+// December 2026. The model reads over it and says the two agree.
+func offScale(text string, pool []amount) bool {
+	return slices.ContainsFunc(amounts(text), func(a amount) bool {
+		if a.percent || holds(pool, a) {
+			return false
+		}
+		for _, times := range []float64{1e3, 1e6, 1e9, 1e12} {
+			if holds(pool, amount{value: a.value * times}) || holds(pool, amount{value: a.value / times}) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // ruling is the fact check's word on one sentence: what the sources say
@@ -431,8 +457,9 @@ func (e *Editor) factCheck(ctx context.Context, r *Result, check func(drafts []s
 }
 
 // rule asks a, the fact check of n sentences, fitted here, the one door
-// a fact check goes through, and counts and times it in r. An ask of no
-// sentence is none.
+// a fact check goes through, and counts and times it in r. A sentence the
+// model says agrees with sources whose number it has a million times too
+// small differs, see offScale. An ask of no sentence is none.
 func (e *Editor) rule(ctx context.Context, r *Result, a Ask, n int) ([]ruling, bool) {
 	if n == 0 {
 		return nil, true
@@ -450,6 +477,11 @@ func (e *Editor) rule(ctx context.Context, r *Result, a Ask, n int) ([]ruling, b
 	if err != nil {
 		r.FactCheckFails++
 		return nil, false
+	}
+	for i := range rulings {
+		if rulings[i].verdict == verdictAgrees && a.offScale(i) {
+			rulings[i].verdict = verdictDiffers
+		}
 	}
 	return rulings, true
 }
@@ -555,7 +587,5 @@ func typedSentences(s store.Story) []sentence {
 func WordsAsk(s store.Story, mine []sentence, blurb string, items map[string]store.Item, names map[int64]Source, pages []store.Linked) Ask {
 	var user strings.Builder
 	yields := checkSources(&user, s, items, names, s.Note, pages)
-	user.WriteString("\nThe blurb the sentences are from, whole:\n" + cut(oneLine(blurb), polishMost) + "\n\nThe sentences to check:\n")
-	writeSentences(&user, mine)
-	return Ask{System: backedSystem, User: user.String(), Schema: backedSchema(mine), MaxTokens: backedTokens(len(mine)), yields: yields}
+	return checkAsk(backedSystem, user.String(), "\nThe blurb the sentences are from, whole:\n"+cut(oneLine(blurb), polishMost)+"\n", mine, yields)
 }
