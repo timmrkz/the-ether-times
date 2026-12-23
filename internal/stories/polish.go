@@ -149,7 +149,7 @@ func PolishCheckAsk(mine, d store.Draft) Ask {
 	fmt.Fprintf(&user, "Tim's blurb: %s: %s\n\nThe sentences to check:\n", cut(oneLine(mine.Headline), headlineMost), cut(oneLine(mine.Blurb), polishMost))
 	all := sentencesOfDrafts([]store.Draft{{Blurb: d.Blurb}})
 	writeSentences(&user, all)
-	return Ask{System: polishCheckSystem, User: user.String(), Schema: backedSchema(len(all)), MaxTokens: backedTokens(len(all))}
+	return Ask{System: polishCheckSystem, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all))}
 }
 
 // ErrNothingToPolish is Polish on a story with no card picked yet: it
