@@ -22,6 +22,7 @@ import (
 // it checked, so only what changed since is checked again.
 const (
 	CheckDrafts  = "drafts"
+	CheckWords   = "words"
 	CheckLinks   = "links"
 	CheckLength  = "length"
 	CheckCredits = "credits"
@@ -74,11 +75,19 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 	}
 	for _, e := range all {
 		s := byID[e.Story]
+		// A story with an empty headline is named by the one it had
+		// before its drafts.
+		name := e.Headline
+		if name == "" && s != nil {
+			name = s.Headline
+		}
 		say := func(kind, says string) {
-			found = append(found, Finding{Kind: kind, Story: e.Story, Headline: e.Headline, Says: says})
+			found = append(found, Finding{Kind: kind, Story: e.Story, Headline: name, Says: says})
 		}
 		if !e.Drafted {
 			say(CheckDrafts, "")
+		} else if says := empty(e); says != "" {
+			say(CheckWords, says)
 		}
 		if n := len(store.Cashtags(e.Headline)) + len(store.Cashtags(e.Blurb)); tooMany(n, bounds) {
 			say(CheckCashtags, fmt.Sprintf("%d, X takes %d a post", n, bounds.Cashtags))
@@ -97,13 +106,26 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 			c, ok := kept[CheckLinks+"/"+e.Story+"/"+of(CheckLinks, e)]
 			switch {
 			case !ok:
-				found = append(found, Finding{Kind: CheckLinks, Story: e.Story, Headline: e.Headline, Says: "Not checked yet", Waiting: true})
+				found = append(found, Finding{Kind: CheckLinks, Story: e.Story, Headline: name, Says: "Not checked yet", Waiting: true})
 			case c.Says != "":
 				say(CheckLinks, c.Says)
 			}
 		}
 	}
 	return found
+}
+
+// empty is what of a story's wording has no words, which the email would
+// show as a gap, "" for a wording with both.
+func empty(e Entry) string {
+	var none []string
+	if strings.TrimSpace(e.Headline) == "" {
+		none = append(none, "no headline")
+	}
+	if strings.TrimSpace(e.Blurb) == "" {
+		none = append(none, "no blurb")
+	}
+	return strings.Join(none, ", ")
 }
 
 // tooMany says n cashtags are more than one post may hold.

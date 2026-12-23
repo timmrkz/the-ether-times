@@ -223,6 +223,9 @@ func TestEachCheckFailsOnAFixtureMadeToFailIt(t *testing.T) {
 		break_ func(b *store.Brief, is *Issue)
 	}{
 		{CheckDrafts, func(b *store.Brief, _ *Issue) { b.Stories[0].Drafts = nil }},
+		// A story whose words were emptied, issue 498, is named by the
+		// headline it had before.
+		{CheckWords, func(b *store.Brief, _ *Issue) { b.Stories[0].HandEdit, b.Stories[0].Mine = &store.Draft{}, true }},
 		{CheckLength, func(b *store.Brief, is *Issue) { is.Cap = 5 }},
 		{CheckCredits, func(b *store.Brief, _ *Issue) { b.Stories[1].Items = nil }},
 	} {
@@ -239,6 +242,9 @@ func TestEachCheckFailsOnAFixtureMadeToFailIt(t *testing.T) {
 		for _, f := range Findings(&b, Of(&b, is), Bounds{Least: 1, Most: 12}) {
 			if f.Kind == c.kind && !f.Waiting {
 				failed = true
+			}
+			if f.Story != "" && f.Headline == "" {
+				t.Errorf("%s names no story: %+v", c.kind, f)
 			}
 		}
 		if !failed {

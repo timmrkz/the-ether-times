@@ -55,10 +55,10 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 		{"pick", store.ActVariant, "Two", func() error { return r.Pick(brief, "a", 1, 1) }},
 		{"next", store.ActVariant, "One", func() error { return r.Next(brief, "a") }},
 		{"own wording", store.ActHandEdit, "Mine", func() error {
-			if err := r.Edit(brief, "a", "Mi", "As"); err != nil {
+			if err := r.Edit(brief, "a", 0, "Mi", "As"); err != nil {
 				return err
 			}
-			if err := r.Edit(brief, "a", " Mine\n", " As  I\r\n\n\n typed it.\n"); err != nil {
+			if err := r.Edit(brief, "a", 0, " Mine\n", " As  I\r\n\n\n typed it.\n"); err != nil {
 				return err
 			}
 			return r.EditDone(brief, "a")
@@ -157,7 +157,7 @@ func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
 	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Edit(brief, "a", "Mine", "As I typed it."); err != nil {
+	if err := r.Edit(brief, "a", 1, "Mine", "As I typed it."); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.EditDone(brief, "a"); err != nil {
@@ -238,9 +238,9 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 		}
 		return strings.Join(out, ", ")
 	}
-	edit := func(words string) {
+	edit := func(at int, words string) {
 		t.Helper()
-		if err := r.Edit(brief, "a", words, "As I typed it."); err != nil {
+		if err := r.Edit(brief, "a", at, words, "As I typed it."); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.EditDone(brief, "a"); err != nil {
@@ -250,7 +250,7 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	edit("Mine")
+	edit(1, "Mine")
 	if err := r.Redrafted(brief, "a", 1, "simpler"); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 	if got, want := cards(), "3:3:Four, -1:4:Mine edited, 5:5:Five picked"; got != want {
 		t.Errorf("picked another card, cards %s, want %s", got, want)
 	}
-	edit("Again")
+	edit(5, "Again")
 	if got, want := cards(), "3:3:Four, -1:4:Mine edited, -1:5:Again edited picked"; got != want {
 		t.Errorf("typed into a new card, cards %s, want %s", got, want)
 	}
@@ -335,7 +335,7 @@ func TestEveryCardKeepsHisWords(t *testing.T) {
 		if err := r.Pick(brief, "a", n, n); err != nil {
 			t.Fatal(err)
 		}
-		if err := r.Edit(brief, "a", words, "As I typed it."); err != nil {
+		if err := r.Edit(brief, "a", n, words, "As I typed it."); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.EditDone(brief, "a"); err != nil {
@@ -382,6 +382,29 @@ func TestEveryCardKeepsHisWords(t *testing.T) {
 	}
 }
 
+// Words kept only once the drafts of a redraft landed, typed as they
+// did, stand on a card of their own as those kept before do, and take no
+// draft's place, issue 498. The log keeps the draft they were typed over.
+func TestWordsTypedAsDraftsLandStayOnTheirCard(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, drafted("a"))
+	if err := errors.Join(
+		r.Redrafted(brief, "a", 1, ""),
+		r.Edit(brief, "a", 0, "Mine", "As I typed it."),
+		r.Edit(brief, "a", 0, "Mine all", "As I typed it."),
+		r.EditDone(brief, "a"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := told(t, r, brief), "-1:-2:Mine all picked, 2:2:Three, 3:3:Four"; got != want {
+		t.Errorf("cards %s, want %s", got, want)
+	}
+	all := acts(t, r)
+	if d := all[len(all)-1]; d.Act != store.ActHandEdit || !strings.Contains(string(d.Proposed), `"draft":{"headline":"One"`) {
+		t.Errorf("logged %s over %s, want a hand edit over One", d.Act, d.Proposed)
+	}
+}
+
 // A redraft while Tim's card shows the model's Original keeps that card
 // the one picked: the one he chose stays as it is.
 func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
@@ -397,7 +420,7 @@ func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
 	if err := r.Pick(brief, "a", 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Edit(brief, "a", "Mine", "As I typed it."); err != nil {
+	if err := r.Edit(brief, "a", 1, "Mine", "As I typed it."); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.EditDone(brief, "a"); err != nil {
@@ -572,7 +595,7 @@ func fourDrafts(t *testing.T) (*Review, string) {
 		if err := r.Pick(brief, "a", w.n, w.n); err != nil {
 			t.Fatal(err)
 		}
-		if err := r.Edit(brief, "a", w.mine, "Words of his own."); err != nil {
+		if err := r.Edit(brief, "a", w.n, w.mine, "Words of his own."); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.EditDone(brief, "a"); err != nil {
@@ -701,7 +724,7 @@ func TestAPolishNeverTakesWordsTypedMeanwhile(t *testing.T) {
 			}
 		}
 		p := stories.Polished{At: at, His: his(t, r, brief, at), Draft: polish}
-		if err := r.Edit(brief, "a", "Newer", "Typed while it ran."); err != nil {
+		if err := r.Edit(brief, "a", at, "Newer", "Typed while it ran."); err != nil {
 			t.Fatal(err)
 		}
 		if err := r.Polished(brief, "a", p); !errors.Is(err, ErrCardChanged) {
@@ -762,7 +785,7 @@ func TestOnlyAPolishSaysWhatItsCardReadBefore(t *testing.T) {
 	step("another card polished", "0:0:One, -1:1:Polished edited from Before picked, -1:2:Polished edited from Before, 3:3:Four",
 		r.Polished(brief, "a", stories.Polished{At: 2, His: his(t, r, brief, 2), Draft: polish}))
 	step("typed into", "0:0:One, -1:1:Typed edited picked, -1:2:Polished edited from Before, 3:3:Four",
-		errors.Join(r.Edit(brief, "a", "Typed", "His."), r.EditDone(brief, "a")))
+		errors.Join(r.Edit(brief, "a", 1, "Typed", "His."), r.EditDone(brief, "a")))
 	step("undone once", "0:0:One, -1:1:Polished edited from Before picked, -1:2:Polished edited from Before, 3:3:Four", back())
 	step("undone twice", "0:0:One, -1:1:Polished edited from Before picked, -1:2:My third edited, 3:3:Four", back())
 	step("undone to his words", "0:0:One, -1:1:My second edited picked, -1:2:My third edited, 3:3:Four", back())
@@ -824,7 +847,7 @@ func TestANumberAPolishMadeUpStaysMarkedAsYouType(t *testing.T) {
 		blurb string
 		want  []string
 	}{{"Up from 400k.", []string{"400k"}}, {"It is up from 400k.", []string{"400k"}}, {"It is up.", []string{}}} {
-		if err := r.Edit(brief, "a", "Polished", c.blurb); err != nil {
+		if err := r.Edit(brief, "a", 1, "Polished", c.blurb); err != nil {
 			t.Fatal(err)
 		}
 		if got := marks(); !slices.Equal(got, c.want) {

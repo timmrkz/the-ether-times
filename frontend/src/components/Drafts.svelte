@@ -73,21 +73,64 @@
   let blurb = $state<HTMLElement>();
 
   // The words of the live card are put in its fields while nobody types
-  // there: once as it is made, and when Undo or a pick changed them.
+  // there: once as it is made, and when Undo, a pick or drafts that land
+  // changed them. A caret in the field then stands at their end.
   function text(el: HTMLElement, words: string) {
     el.textContent = words;
     return {
       update(next: string) {
-        if (editing === null && el.textContent !== next) el.textContent = next;
+        if (editing !== null || el.textContent === next) return;
+        el.textContent = next;
+        if (document.activeElement === el) caretAtEnd(el);
       },
     };
   }
+
+  // The card with the keyboard in it stays the element it is as drafts
+  // land, and so its field, the caret and what is typed stay with it: a
+  // field made again lost the keyboard to Today's keys and, in WebKit,
+  // which says nothing of it, the words, issue 498. Drafts that land
+  // move the card typed into to another draft, at, so it keeps the key
+  // it had, and editing goes with it. Words not kept yet as they land
+  // stand on the draft picked for the moment it takes to keep them, at
+  // once, and then on a card of their own, see review.Edit.
+  let stays = $state.raw<{ at: number; key: number } | null>(null);
+  const keyOf = (c: DraftCard) => (c.at === stays?.at ? stays.key : c.at);
+  let before: number | null = null;
+  $effect.pre(() => {
+    const picked = cards.find((c) => c.picked);
+    const next = picked?.at ?? null;
+    untrack(() => {
+      if (stays && cards.some((c) => c.at === stays!.key)) stays = null;
+      const was = before;
+      before = next;
+      if (was === null || next === null || next === was || !headline?.closest(".card")?.contains(document.activeElement)) return;
+      const kept = stays?.at === was && next === -2 - stays.key;
+      if (!kept && cards.some((c) => c.at === was)) return;
+      stays = { at: next, key: stays?.at === was ? stays.key : was };
+      if (editing === null) {
+        pop = null;
+        return;
+      }
+      editing = next;
+      if (picked!.n === -1) return;
+      save();
+      void saved.then(() => today.load());
+    });
+  });
 
   // What is typed is kept a moment after the last key, one save after
   // the other, and logged once the card is left. Every act waits for it,
   // see today.notes.
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
+  // The words typed and not kept yet, as the fields held them at the last
+  // key, and the card they were typed into: by the time they are kept the
+  // fields may be gone and other drafts may have landed.
+  let unkept: { at: number; headline: string; blurb: string } | null = null;
+  // Counts each time the keyboard is typed with or leaves, so a card left
+  // and typed into again at once is not taken for one left.
+  let turn = 0;
   function changed() {
     grip = null;
     inField = blurb?.textContent ?? null;
@@ -96,30 +139,38 @@
     if (pop?.tag) pop = null;
     listAtCaret();
     if (editing === null) editing = typed;
+    turn++;
+    // The blurb keeps the lines typed into it, issue 322, which Go tidies,
+    // see brief.Lines. innerText, since a line break the webview puts in
+    // as a <br> has no text of its own.
+    if (editing !== null && headline && blurb) unkept = { at: unkept?.at ?? editing, headline: oneLine(headline.textContent ?? ""), blurb: blurb.innerText };
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
   }
   function save() {
     if (saving) clearTimeout(saving);
     saving = null;
-    if (editing === null) return;
-    const h = oneLine(headline?.textContent ?? "");
-    // The blurb keeps the lines typed into it, issue 322, which Go tidies,
-    // see brief.Lines. innerText, since a line break the webview puts in
-    // as a <br> has no text of its own.
-    const b = blurb?.innerText ?? "";
-    saved = saved.then(() => api.editDraft(id, h, b)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    if (!unkept) return;
+    const w = unkept;
+    unkept = null;
+    saved = saved.then(() => api.editDraft(id, w.at, w.headline, w.blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
   }
   function left(e: FocusEvent) {
     const to = e.relatedTarget as Node | null;
     if (to && (e.currentTarget as HTMLElement).contains(to)) return;
+    done();
+  }
+  // done keeps the last words and logs the card typed into, once it is
+  // left or the pane goes, which WebKit tells no field of.
+  function done() {
     if (editing === null) return;
     save();
+    const n = ++turn;
     saved = saved
       .then(() => api.editDone(id))
       .catch((err) => toasts.say("today", errorText(err), { report: true }))
-      .finally(() => (editing = null));
+      .finally(() => n === turn && (editing = null));
     today.notes = saved;
   }
   const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -478,6 +529,8 @@
     if (cards.length > 0) last = cards;
   });
   onDestroy(() => {
+    done();
+    editing = null;
     for (const c of last) today.seen(id, c);
   });
 
@@ -651,10 +704,11 @@
     today.seen(id, c);
     if (saving) clearTimeout(saving);
     saving = null;
+    unkept = null;
     editing = null;
     await today.pick(id, c.n, c.at);
     saved = saved
-      .then(() => api.editDraft(id, c.headline, b))
+      .then(() => api.editDraft(id, c.at, c.headline, b))
       .then(() => api.editDone(id))
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
@@ -722,6 +776,7 @@
     const typing = document.activeElement === blurb;
     if (saving) clearTimeout(saving);
     saving = null;
+    unkept = null;
     editing = null;
     const h = headline ? oneLine(headline.textContent ?? "") : c.headline;
     if (blurb) {
@@ -729,7 +784,7 @@
       colour();
     }
     saved = saved
-      .then(() => api.editDraft(id, h, b))
+      .then(() => api.editDraft(id, c.at, h, b))
       .then(() => api.editDone(id))
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
@@ -805,7 +860,7 @@
   onpointerdown={(e) => (pressed = { x: e.clientX, y: e.clientY })}
   ondragstart={(e) => !fieldOf(e.target as Node)?.isContentEditable && e.preventDefault()}
 >
-  {#each cards as c, i (c.at)}
+  {#each cards as c, i (keyOf(c))}
     {@const on = c.at === typed}
     {@const was = today.before(id, c)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->

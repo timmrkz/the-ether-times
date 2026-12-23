@@ -318,6 +318,7 @@ export function later(at: string, now: Date): boolean {
 // the check read as a mystery in red, Tim said on 11 December 2026.
 const kinds: Record<Finding["kind"], string> = {
   drafts: "No wording yet",
+  words: "Words missing",
   links: "A link does not work",
   length: "Length",
   credits: "No source to link",

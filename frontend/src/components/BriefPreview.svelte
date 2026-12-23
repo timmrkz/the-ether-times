@@ -323,7 +323,7 @@
       const c = s.cards.find((c) => c.at === at);
       const span = c && findTags(c.blurb, tags.kept).find((t) => handleKey(t.tag.handle) === handleKey(handle));
       if (!c || !span) return;
-      await api.editDraft(story, c.headline, withoutTag(c.blurb, span));
+      await api.editDraft(story, c.at, c.headline, withoutTag(c.blurb, span));
       await api.editDone(story);
       today.load();
     } catch (e) {
