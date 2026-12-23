@@ -746,6 +746,52 @@ func holdsASecret(env map[string]string) bool {
 	return false
 }
 
+// The workflows one push starts at once, ci.yml and security.yml, take
+// turns to look for the CI image and build it: both building it uploaded
+// one tag twice at the same moment, and one failed, with every job that
+// runs in the image. The group names what the callers share, the branch
+// or pull request, and nothing of one caller's own, or each would have a
+// queue to itself. And no caller that waits is cancelled, which GitHub
+// does to all but one unless the queue is max.
+//
+// On the real disk: what is read is the repository's own workflow.
+func TestTheCIImageIsBuiltByOneWorkflowAtATime(t *testing.T) {
+	t.Parallel()
+	var wf struct {
+		Jobs map[string]struct {
+			Concurrency struct {
+				Group  string `yaml:"group"`
+				Queue  string `yaml:"queue"`
+				Cancel any    `yaml:"cancel-in-progress"`
+			} `yaml:"concurrency"`
+			Steps []struct {
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join("..", "..", ".github", "workflows", "ci-image.yml"), &wf)
+	pushes := 0
+	for name, j := range wf.Jobs {
+		for _, s := range j.Steps {
+			if !strings.Contains(s.Run, "--push") {
+				continue
+			}
+			pushes++
+			c := j.Concurrency
+			names := regexp.MustCompile(`\$\{\{\s*([^}]*?)\s*\}\}`).FindAllStringSubmatch(c.Group, -1)
+			if len(names) != 1 || names[0][1] != "github.ref" {
+				t.Errorf("the job %s uploads the CI image in the queue %q, want one the workflows of a branch share, by github.ref alone", name, c.Group)
+			}
+			if c.Queue != "max" || c.Cancel != nil {
+				t.Errorf("the job %s uploads the CI image with queue %q and cancel-in-progress %v, so a workflow that waits for the image can be cancelled", name, c.Queue, c.Cancel)
+			}
+		}
+	}
+	if pushes != 1 {
+		t.Errorf("%d steps of ci-image.yml upload the CI image, want 1", pushes)
+	}
+}
+
 // A job that shares its concurrency group with another job can be
 // cancelled by GitHub before it starts: a group keeps one job waiting and
 // cancels the one before. So such a job only does what the next one in
