@@ -607,10 +607,11 @@ func TestAMergeKeepsWhatToldOtherNewsBeside(t *testing.T) {
 			{ID: "b", Title: "A client ships a fix", URL: "https://a.example/2", At: now},
 			{ID: "c", Title: "The date, in detail", URL: "https://a.example/3", At: now},
 			{ID: "d", Title: "A meetup in Berlin", URL: "https://a.example/4", At: now},
+			{ID: "e", Title: "Notes on the date", URL: "https://a.example/5", At: now},
 		},
 		[]store.Story{
-			{ID: "keep", Items: []string{"b", "a"}, Beside: []string{"b"}, Headline: "The fork has a date", Score: 5, Reach: 4, Judged: "j"},
-			{ID: "gone", Items: []string{"d", "c"}, Beside: []string{"d"}, Headline: "The date, in detail", Score: 4, NoEvent: true, Judged: "j"},
+			{ID: "keep", Items: []string{"b", "a"}, Beside: []string{"b"}, Headline: "The fork has a date", Score: 5, Reach: 4, Judged: "j", Parted: []string{"far"}},
+			{ID: "gone", Items: []string{"d", "e", "c"}, Beside: []string{"d"}, Headline: "The date, in detail", Parted: []string{"near"}, Score: 4, NoEvent: true, Judged: "j"},
 		}, nil)
 	if err := r.Merge(brief, "keep", "gone"); err != nil {
 		t.Fatal(err)
@@ -619,8 +620,8 @@ func TestAMergeKeepsWhatToldOtherNewsBeside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := story(&got, "keep"); !slices.Equal(k.Told(), []string{"a", "c"}) {
-		t.Errorf("the merged story is told from %v, want both about the date", k.Told())
+	if k, _ := story(&got, "keep"); !slices.Equal(k.Told(), []string{"a", "e", "c"}) {
+		t.Errorf("the merged story is told from %v, want what is about the date", k.Told())
 	}
 	st, err := r.Story(brief, "keep")
 	if err != nil {
@@ -630,7 +631,7 @@ func TestAMergeKeepsWhatToldOtherNewsBeside(t *testing.T) {
 	for _, i := range st.Items {
 		links = append(links, i.ID)
 	}
-	if want := []string{"a", "c", "b", "d"}; !slices.Equal(links, want) {
+	if want := []string{"a", "e", "c", "b", "d"}; !slices.Equal(links, want) {
 		t.Errorf("the pane lists %v, want %v, the other news last", links, want)
 	}
 	if _, err := r.Undo(brief); err != nil {
@@ -641,8 +642,9 @@ func TestAMergeKeepsWhatToldOtherNewsBeside(t *testing.T) {
 	}
 	k, _ := story(&got, "keep")
 	g, _ := story(&got, "gone")
-	if !slices.Equal(k.Told(), []string{"a"}) || k.Reach != 4 || k.NoEvent || !slices.Equal(g.Told(), []string{"c"}) || !g.NoEvent {
-		t.Errorf("undone, %+v and %+v, want them told and ranked as before", k, g)
+	if !slices.Equal(k.Told(), []string{"a"}) || k.Reach != 4 || k.NoEvent || !slices.Equal(g.Told(), []string{"e", "c"}) || !g.NoEvent ||
+		!slices.Equal(k.Beside, []string{"b"}) || !slices.Equal(k.Parted, []string{"far"}) || g.Headline != "The date, in detail" {
+		t.Errorf("undone, %+v and %+v, want them told, headed, parted and ranked as before", k, g)
 	}
 }
 

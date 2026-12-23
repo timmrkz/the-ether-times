@@ -805,7 +805,7 @@ func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
 		b.Items = []Item{{ID: "a", Title: "Fork date set", At: at}, {ID: "b", Title: "Fork date set, the call", At: at}, {ID: "c", At: at}, {ID: "d", At: at}}
 		b.Stories = []Story{
-			{ID: "q1", Items: []string{"a", "b"}, Headline: "Fork date set", State: StateQueued, Note: "Wait for the client's advisory", Score: 4,
+			{ID: "q1", Items: []string{"a", "b"}, Beside: []string{"b"}, Parted: []string{"far"}, Headline: "Fork date set", State: StateQueued, Note: "Wait for the client's advisory", Score: 4,
 				Drafts: []Draft{{Headline: "The fork has a date"}}, Picked: 1},
 			{ID: "q2", Items: []string{"c"}, State: StateQueued},
 			{ID: "ran", Items: []string{"d"}, State: StateAccept},
@@ -843,7 +843,7 @@ func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 			t.Fatalf("the next brief has stories %v, items %v, order %v: want the queued ones alone, with their items", ids, items, b.Order)
 		}
 		q := b.Stories[0]
-		if q.State != StateQueued || q.Note != "Wait for the client's advisory" || len(q.Drafts) != 1 || q.Picked != 1 || q.Score != 4 || q.Headline != "Fork date set" {
+		if q.State != StateQueued || q.Note != "Wait for the client's advisory" || len(q.Drafts) != 1 || q.Picked != 1 || q.Score != 4 || q.Headline != "Fork date set" || !slices.Equal(q.Told(), []string{"a"}) || !slices.Equal(q.Parted, []string{"far"}) {
 			t.Errorf("the queued story came as %+v, want it whole and still queued", q)
 		}
 		if !slices.Equal(b.Hand[StateQueued], []string{"q2", "q1"}) {

@@ -850,10 +850,11 @@ messages, pull request text, code comments and chat replies.
   other story, since hacks are among the most important news, as the user
   said on 19 December 2026. Then comes what happened, then what only
   talks, each by how many people it touches and then by the judge's
-  score, as they asked on 23 December 2026. A story of several items
-  tells its biggest event: its name, its score, its research and its
-  drafts are of that one, and the items about other news stay last on its
-  pane, as they asked the same day. Another event in it is a story of its
+  score, as they asked on 23 December 2026. A dashboard's number touches
+  nobody the judge could count, so it stands under those that happened.
+  A story of several items tells its biggest event: its name, its score,
+  its research and its drafts are of that one, and the items about other
+  news stay last on its pane, as they asked the same day. Another event in it is a story of its
   own only when it is good Ethereum news no other story tells.
   Under the fresh news stand the stories that tell again what a brief of
   the five days before ran or the user rejected there, with no mark, and

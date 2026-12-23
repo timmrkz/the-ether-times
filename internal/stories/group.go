@@ -391,11 +391,62 @@ func Headline(it store.Item) string {
 }
 
 // Joining is where grouping puts one item: into the story ID, which is
-// new when New says so.
+// new when New says so. Beside says it tells other news than the event
+// the story tells, see besideOf.
 type Joining struct {
-	Item  string
-	Story string
-	New   bool
+	Item   string
+	Story  string
+	New    bool
+	Beside bool
+}
+
+// besideOf marks the joinings into a story of b that tells one event of
+// several, see store.Story.Beside, whose item neither tells that event nor
+// links to it:
+// grouping ties to any item of a story, those beside its event too. A
+// story nobody touched is read for its event again, so there it holds
+// only until then. One in the brief or in Queued is never asked again,
+// and without this every Collect mixed other news into it.
+func besideOf(b *store.Brief, joinings []Joining, points map[string][]float32) []Joining {
+	items := Items(b)
+	out := slices.Clone(joinings)
+	var lists map[string]bool
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if len(s.Beside) == 0 {
+			continue
+		}
+		var at []int
+		var its, told []store.Item
+		for k, j := range out {
+			if it, ok := items[j.Item]; ok && j.Story == s.ID {
+				at, its = append(at, k), append(its, it)
+			}
+		}
+		if len(its) == 0 {
+			continue
+		}
+		for _, id := range s.Told() {
+			if it, ok := items[id]; ok {
+				told = append(told, it)
+			}
+		}
+		// A link to what the event is told on ties as closely as its
+		// words.
+		if lists == nil {
+			lists = listPages(b.Items)
+		}
+		event := map[string]bool{}
+		for _, it := range told {
+			for _, key := range keys(it, lists) {
+				event[key] = true
+			}
+		}
+		for k, same := range tellNewsOf(its, told, points) {
+			out[at[k]].Beside = !same && !slices.ContainsFunc(keys(its[k], lists), func(key string) bool { return event[key] })
+		}
+	}
+	return out
 }
 
 // Apply puts the joinings into b: each item still in no story into its
@@ -430,7 +481,10 @@ func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 			at[j.Story] = i
 		}
 		b.Stories[i].Items = append(b.Stories[i].Items, j.Item)
-		if it.Kind == "finding" {
+		if j.Beside {
+			b.Stories[i].Beside = append(b.Stories[i].Beside, j.Item)
+		}
+		if it.Kind == "finding" && !j.Beside {
 			followFinding(&b.Stories[i], items)
 		}
 		inStory[j.Item] = true

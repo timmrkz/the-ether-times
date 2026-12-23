@@ -125,7 +125,7 @@ func TestADraftThatSaysWhatNoSourceStatesIsWrittenAgain(t *testing.T) {
 	if m.asks[2].Think != 0 {
 		t.Errorf("the drafting asked again thinks for %d tokens, want none: it only leaves out the sentences named, issue 187", m.asks[2].Think)
 	}
-	if second := m.asks[3].User; !strings.Contains(second, "1. The headline: How devnets work") || strings.Contains(second, "Fork date set") {
+	if second := m.asks[3].User; !strings.Contains(second, ". The headline: How devnets work") || strings.Contains(second, "Fork date set") {
 		t.Errorf("the second fact check does not read the new draft alone:\n%s", second)
 	}
 }
@@ -241,7 +241,7 @@ func TestTheCheckReadsTheSourcesAndTheModelsDrafts(t *testing.T) {
 	pages := []store.Linked{{URL: "https://b.example/notes", Title: "Call notes", Text: "Clients agreed the date."}}
 	a := BackedAsk(s, []store.Draft{{Headline: "Fork date set", Blurb: "The devnet runs in March. Clients agreed."}, {Headline: "Devnet soon", Blurb: "It is close."}}, items, nil, "The date was agreed on the call.", pages)
 	for _, want := range []string{"The first devnet runs on 3 March.", "Clients agreed the date.", "Tim's note, whose facts are as good as the items': The date was agreed on the call.",
-		"Draft 1:\n1. The headline: Fork date set\n2. The devnet runs in March.\n3. Clients agreed.\nDraft 2:\n4. The headline: Devnet soon\n5. It is close.\n"} {
+		"Draft 1:\n1. The devnet runs in March.\n2. Clients agreed.\n3. The headline: Fork date set\nDraft 2:\n4. It is close.\n5. The headline: Devnet soon\n"} {
 		if !strings.Contains(a.User, want) {
 			t.Errorf("the check does not read %q:\n%s", want, a.User)
 		}
@@ -340,20 +340,29 @@ func TestYourOwnWordsAreCheckedAgainstTheSources(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	marks := func() string {
-		b, _ := st.Brief(id)
-		return b.Stories[0].HandEdit.Unstated
-	}
-	mine.Unstated = "570k"
 	edit(mine, "")
+	// check is what the app does once he leaves the field, with the
+	// review's part of it left to its own tests.
+	check := func() ([]Checked, Result) {
+		t.Helper()
+		w, ok, err := e.Words(id, story)
+		if err != nil || !ok {
+			return nil, Result{}
+		}
+		found, took, err := e.CheckWords(context.Background(), w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found, took
+	}
 	m := &backedModel{checks: []map[string]ruling{{"Q3 2027": differs("the release is in Q1 2027"), "Berlin": missing, "I like": {verdict: verdictVoice}}}}
 	e.Model = m.ask
-	took, err := e.CheckWords(context.Background(), id, story)
-	if err != nil || took.Differs != 1 || took.Sentences != 3 || took.FactChecks != 1 {
-		t.Fatalf("err %v, %+v, want his three sentences asked of and one marked", err, took)
+	found, took := check()
+	if took.Differs != 1 || took.Sentences != 3 || took.FactChecks != 1 {
+		t.Fatalf("%+v, want his three sentences asked of and one the sources say otherwise", took)
 	}
-	if got := marks(); got != "570k\nThe release comes in Q3 2027." {
-		t.Errorf("marked %q, want the sentence the sources say otherwise beside the number", got)
+	if want := []Checked{{"The release comes in Q3 2027.", true}, {"Its makers met in Berlin.", false}, {"I like where this goes.", false}}; !slices.Equal(found, want) {
+		t.Errorf("found %+v, want %+v", found, want)
 	}
 	if _, asked, _ := strings.Cut(m.asks[0].User, "The sentences to check:\n"); strings.Contains(asked, "37,045") || strings.Contains(asked, "The headline") {
 		t.Errorf("a sentence of the model's is checked again:\n%s", asked)
@@ -362,36 +371,35 @@ func TestYourOwnWordsAreCheckedAgainstTheSources(t *testing.T) {
 		t.Errorf("the check does not read his blurb whole:\n%s", m.asks[0].User)
 	}
 
-	// His note says it is Q3 now, so the sentence loses its mark.
-	mine.Unstated = marks()
-	edit(mine, "The release moved to Q3 2027, its makers told me.")
+	// A part of a model's sentence is his: cut, it may say the opposite.
+	cutOff := mine
+	cutOff.Blurb = "A devnet of 37,045 blocks."
+	edit(cutOff, "")
 	m.checks = []map[string]ruling{nil}
-	if _, err := e.CheckWords(context.Background(), id, story); err != nil || marks() != "570k" {
-		t.Errorf("marked %q, err %v, want his sentence free once his note backs it", marks(), err)
-	}
-	if !strings.Contains(m.asks[1].User, "its makers told me") {
-		t.Errorf("the check does not read his note:\n%s", m.asks[1].User)
+	if found, _ := check(); len(found) != 1 || found[0].Text != cutOff.Blurb {
+		t.Errorf("checked %+v, want the part he left of the model's sentence", found)
 	}
 
-	// A sentence he changed while the check ran is left alone.
-	changed := mine
-	changed.Blurb = strings.Replace(mine.Blurb, "Q3", "Q1", 1)
-	e.Model = func(_ context.Context, a Ask) (string, error) {
-		edit(changed, "")
-		return ruled(a, map[string]ruling{"Q3 2027": differs("the release is in Q1 2027")}), nil
+	// His note is a source, and so is a page it links to. What the check
+	// reads has its key: the same words with another note are another.
+	edit(mine, "")
+	was, _, _ := e.Words(id, story)
+	e.Pages = func(_ context.Context, link string) (store.Linked, error) {
+		return store.Linked{URL: link, Text: "Rattle ships in the third quarter."}, nil
 	}
-	if took, err := e.CheckWords(context.Background(), id, story); err != nil || took.Differs != 0 {
-		t.Errorf("err %v, %+v, want nothing marked", err, took)
+	edit(mine, "The release moved to Q3 2027, its makers told me: https://rattle.example/plan")
+	m.checks = []map[string]ruling{nil}
+	check()
+	if asked := m.asks[2].User; !strings.Contains(asked, "its makers told me") || !strings.Contains(asked, "Rattle ships in the third quarter.") {
+		t.Errorf("the check does not read his note and its page:\n%s", asked)
 	}
-	if b, _ := st.Brief(id); b.Stories[0].HandEdit.Blurb != changed.Blurb || strings.Contains(marks(), "2027") {
-		t.Errorf("his wording is %q marked %q, want it as he left it", b.Stories[0].HandEdit.Blurb, marks())
+	if now, _, _ := e.Words(id, story); was.Key == now.Key {
+		t.Error("another note makes the same check")
 	}
 
 	// Words that are all the model's ask nothing.
 	edit(mineTaken, "")
-	m = &backedModel{}
-	e.Model = m.ask
-	if _, err := e.CheckWords(context.Background(), id, story); err != nil || len(m.asks) != 0 {
-		t.Errorf("err %v, %d asks, want none for sentences of the model's drafts", err, len(m.asks))
+	if _, ok, err := e.Words(id, story); err != nil || ok {
+		t.Errorf("err %v, there is a check to make of sentences of the model's drafts", err)
 	}
 }

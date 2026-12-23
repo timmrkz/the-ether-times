@@ -22,16 +22,19 @@ type mergeMark struct {
 	// brief's stories, Index. Its headline is left out, since an item
 	// gave it, see stories.Head, and what research found, since that
 	// quotes pages, so the log keeps no words of a post, see issues 111
-	// and 467. Undo heads the story by its items again. What research found
+	// and 467. Head is the item that gave it, which heads the story again
+	// with Undo, "" when none did. What research found
 	// goes to the story that kept the items when it had none, Took, and
 	// back with Undo. Otherwise it is lost, and Research finds it again.
 	Story *store.Story `json:"story,omitempty"`
+	Head  string       `json:"head,omitempty"`
 	Index int          `json:"index,omitempty"`
 	// Items is the items the story that went gave the one that kept them.
 	Items []string `json:"items,omitempty"`
 	Took  bool     `json:"took,omitempty"`
 	// State, Done, Began, Landed, Note, Apart, Merged, Score, Reach,
-	// NoEvent, Judged and Again are the story that kept them, before.
+	// NoEvent, Judged, Parted and Again are the story that kept them,
+	// before.
 	State  string   `json:"state,omitempty"`
 	Done   bool     `json:"done,omitempty"`
 	Began  int64    `json:"began,omitempty"`
@@ -44,6 +47,8 @@ type mergeMark struct {
 
 	Reach   int  `json:"reach,omitempty"`
 	NoEvent bool `json:"no_event,omitempty"`
+
+	Parted []string `json:"parted,omitempty"`
 
 	Again *store.Again `json:"again,omitempty"`
 	// Order and Hand are the brief's order and its lists' hand orders,
@@ -130,6 +135,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		was := b.Stories[i]
 		was.Items = slices.Clone(was.Items)
+		head := headedBy(b, was)
 		was.Headline, was.Research = "", nil
 		var gave []string
 		for _, id := range was.Items {
@@ -138,8 +144,8 @@ func (r *Review) Merge(brief, keep, gone string) error {
 			}
 		}
 		before = mark{Merge: &mergeMark{
-			Gone: gone, Story: &was, Index: i, Items: gave, Took: k.Research == nil && b.Stories[i].Research != nil,
-			State: k.State, Done: k.Done, Began: k.Began, Landed: k.Landed, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Reach: k.Reach, NoEvent: k.NoEvent, Judged: k.Judged, Again: k.Again,
+			Gone: gone, Story: &was, Head: head, Index: i, Items: gave, Took: k.Research == nil && b.Stories[i].Research != nil,
+			State: k.State, Done: k.Done, Began: k.Began, Landed: k.Landed, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Reach: k.Reach, NoEvent: k.NoEvent, Judged: k.Judged, Parted: slices.Clone(k.Parted), Again: k.Again,
 			Order: slices.Clone(b.Order), Hand: cloneHands(b.Hand),
 		}}
 		return merge(b, keep, gone)
@@ -161,13 +167,18 @@ func merge(b *store.Brief, keep, gone string) error {
 	if err != nil {
 		return err
 	}
+	// An item that told other news than gone tells other news here too.
+	// One keep has already stays what it was here.
+	told := g.Told()
 	for _, id := range g.Items {
-		if !slices.Contains(k.Items, id) {
-			k.Items = append(k.Items, id)
+		if slices.Contains(k.Items, id) {
+			continue
+		}
+		k.Items = append(k.Items, id)
+		if !slices.Contains(told, id) {
+			k.Beside = append(k.Beside, id)
 		}
 	}
-	// An item that told other news than gone tells other news here too.
-	k.Beside = append(k.Beside, g.Beside...)
 	k.Parted = slices.DeleteFunc(append(k.Parted, g.Parted...), func(id string) bool { return id == keep || id == gone })
 	k.Note = bothNotes(k.Note, g.Note)
 	if k.Research == nil {
@@ -233,6 +244,16 @@ func merge(b *store.Brief, keep, gone string) error {
 	return nil
 }
 
+// headedBy is the item of s whose title heads it, "" for none.
+func headedBy(b *store.Brief, s store.Story) string {
+	for _, it := range b.Items {
+		if slices.Contains(s.Items, it.ID) && stories.Headline(it) == s.Headline {
+			return it.ID
+		}
+	}
+	return ""
+}
+
 // bothNotes is the note of a story that noted note and took in one that
 // noted more: both, or note alone when it says more already.
 func bothNotes(note, more string) string {
@@ -257,13 +278,17 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 	if err != nil {
 		return err
 	}
-	k.Items = slices.DeleteFunc(k.Items, func(id string) bool { return slices.Contains(m.Items, id) })
+	given := func(id string) bool { return slices.Contains(m.Items, id) }
+	k.Items, k.Beside = slices.DeleteFunc(k.Items, given), slices.DeleteFunc(k.Beside, given)
 	k.State, k.Done, k.Began, k.Landed, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Done || m.State == store.StateAccept, m.Began, m.Landed, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
-	k.Again, k.Reach, k.NoEvent = m.Again, m.Reach, m.NoEvent
+	k.Again, k.Reach, k.NoEvent, k.Parted = m.Again, m.Reach, m.NoEvent, slices.Clone(m.Parted)
 	g := *m.Story
 	g.Items = slices.Clone(g.Items)
 	if m.Took {
 		g.Research, k.Research = k.Research, nil
+	}
+	if at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == m.Head }); at >= 0 {
+		g.Headline = stories.Headline(b.Items[at])
 	}
 	if g.Headline == "" && len(g.Items) > 0 {
 		g.Headline = headOf(b, g)

@@ -1134,3 +1134,46 @@ func TestAStoryTypedIntoInTheEmailIsItsDraft(t *testing.T) {
 		t.Error("a story with no wording was typed into")
 	}
 }
+
+// The check of Tim's words marks the sentences the sources say otherwise
+// on every card that has them, takes the mark off one they no longer do,
+// and leaves his words, the numbers marked before and the log alone.
+func TestTheCheckOfYourWordsMarksThemOnTheCard(t *testing.T) {
+	t.Parallel()
+	r, brief := fourDrafts(t)
+	wrong := stories.Checked{Text: "Words of his own.", Differs: true}
+	marks := func() []string {
+		t.Helper()
+		b, err := r.Store.Brief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{b.Stories[0].HandEdit.Unstated}
+		for _, e := range b.Stories[0].Edits {
+			out = append(out, e.Draft.Unstated)
+		}
+		return out
+	}
+	lines := len(acts(t, r))
+	for _, c := range []struct {
+		name    string
+		found   []stories.Checked
+		changed bool
+		want    []string
+	}{
+		{"wrong", []stories.Checked{wrong, {Text: "Gone since.", Differs: true}}, true, []string{wrong.Text, wrong.Text}},
+		{"wrong again", []stories.Checked{wrong}, false, []string{wrong.Text, wrong.Text}},
+		{"right now", []stories.Checked{{Text: wrong.Text}}, true, []string{"", ""}},
+	} {
+		changed, err := r.WordsChecked(brief, "a", c.found)
+		if err != nil || changed != c.changed {
+			t.Errorf("%s: changed %v, err %v, want %v", c.name, changed, err, c.changed)
+		}
+		if got := marks(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: marked %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := len(acts(t, r)); got != lines {
+		t.Errorf("%d lines in the log, want the %d before: a mark is no act", got, lines)
+	}
+}

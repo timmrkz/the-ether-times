@@ -123,6 +123,68 @@ func (r *Review) Polished(brief, id string, p stories.Polished) error {
 	}, "")
 }
 
+// WordsChecked puts what the fact check found of Tim's own sentences on
+// his cards of the story, see stories.CheckWords, and says whether a mark
+// changed: a sentence the sources say otherwise is marked, see
+// store.Draft's Unstated, and one they no longer do, since his note says
+// more now, loses its mark. It changes no word of his and is no act, so
+// the log has no line of it, and a sentence he changed meanwhile is left
+// alone.
+func (r *Review) WordsChecked(brief, id string, found []stories.Checked) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(r.Store.Home(brief, id))
+	if err != nil {
+		return false, err
+	}
+	if s, err := story(&b, id); err != nil || !markWords(s, found) {
+		return false, err
+	}
+	return true, r.Store.UpdateWork(brief, id, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		markWords(s, found)
+		return nil
+	})
+}
+
+// markWords marks found on every wording of Tim's of s, and says whether
+// that changed a mark.
+func markWords(s *store.Story, found []stories.Checked) bool {
+	changed := false
+	mark := func(d store.Draft) store.Draft {
+		text := d.Headline + "\n" + d.Blurb
+		var marks []string
+		if d.Unstated != "" {
+			marks = strings.Split(d.Unstated, "\n")
+		}
+		for _, c := range found {
+			has := slices.Contains(marks, c.Text)
+			switch {
+			case has && !c.Differs:
+				marks = slices.DeleteFunc(marks, func(m string) bool { return m == c.Text })
+			case !has && c.Differs && strings.Contains(text, c.Text):
+				marks = append(marks, c.Text)
+			}
+		}
+		was := d.Unstated
+		d.Unstated = strings.Join(marks, "\n")
+		changed = changed || d.Unstated != was
+		return d
+	}
+	if s.HandEdit != nil {
+		d := mark(*s.HandEdit)
+		s.HandEdit = &d
+	}
+	s.Edits = slices.Clone(s.Edits)
+	for i := range s.Edits {
+		s.Edits[i].Draft = mark(s.Edits[i].Draft)
+	}
+	return changed
+}
+
 // polishedCard is the card the polish p goes on, as At in stories.Polished,
 // false when Tim changed his words on it since the polish began. Drafts
 // that landed meanwhile moved his card onto their round, see shown, where

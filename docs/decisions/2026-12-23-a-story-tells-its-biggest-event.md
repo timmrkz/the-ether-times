@@ -32,7 +32,7 @@ briefs:
   the news the wrong way round, since research's own summary did, and the
   fact check read that summary as a source. One was typed by the user.
 
-## Five simulations
+## Five simulations of what a story tells
 
 ### 1. Split every story into its events
 
@@ -70,9 +70,35 @@ by them. On 102 stories of four days it had 68 % of pairs right against
 52 %. Asked inside the judge's own answer it costs the tokens of two short
 fields.
 
-For facts there were the same five questions. The one that converged is
-like 5: the model says what the source's words say, one sentence at a time,
-and whether they agree, and Go decides what follows.
+## Five simulations of the check of the user's words
+
+The drafts' check is asked by sentence, like 5 above: the model says what
+the source's words say, and whether they agree, and Go decides what
+follows. Checking what the user typed is a new job, with a writer of its
+own, so it was worked through too.
+
+- **As they type.** The window asks after every pause. A call crosses the
+  binding for half sentences, and the model works on words that are gone.
+  The next change, a second field, would need the same timer again.
+- **As they publish.** The list of checks before Publish gets one more
+  row. It comes last, when the user is done, holds up Publish by a call to
+  the model, and is the note beside Publish they did not want.
+- **As a step of the job queue.** A job of its own, with its state on
+  screen. It would show what the user need not know, and wait behind the
+  research of other stories.
+- **Inside the stories package, start to end.** It reads, asks and marks.
+  Shortest, and it gives the user's wording a second writer, which holds
+  neither the review's lock nor its rules. The first build did this, and
+  marks were lost with Undo, since no one place knew when words came back.
+- **Read, ask and mark apart.** `stories.Words` reads what there is to
+  check and gives it a key, `stories.CheckWords` asks and writes nothing,
+  and `review.WordsChecked` puts the marks on, as `Polish` and
+  `review.Polished` share a polish. The binding, `words.go`, holds what
+  runs and what each key found. The names that cross are `WordsCheck` and
+  `Checked`. A new source of truth is one more thing the key reads.
+
+They agree that the marks stand on the card and that nothing waits. The
+last keeps one writer for the user's words, so it is the one built.
 
 ## What converges
 
@@ -94,7 +120,10 @@ drafts      BackedAsk, by sentence                  what the source says,
                                                     agrees differs missing voice
   again     differs and missing: written again once
   marked    still differs: Draft.Unstated, red
-his words   CheckWords, once the field is left      differs: red, nothing else
+his words   stories.Words, CheckWords               once a field is left, a
+                                                    polish or research landed,
+                                                    or Undo and Redo
+  marked    review.WordsChecked                     differs: red, nothing else
 ```
 
 - The lead ask takes the place of the judge's for the story, with the same
@@ -112,17 +141,29 @@ his words   CheckWords, once the field is left      differs: red, nothing else
   of is written again in the model's drafts and left alone in the user's,
   who may know more, and a line of voice is never marked.
 - The user's words are checked in the background. Nothing waits on it and
-  nothing in the decision log says it ran.
+  nothing in the decision log says it ran. Undo and Redo bring words back
+  as the log has them, without marks, so the marks are put back from what
+  the same words, note and sources were found to be.
+- An event is read only of a story nobody took up, asked once more as the
+  answer lands, which may be minutes later.
 
 ## What follows
 
 - Collect gets longer by the lead asks, which read more than the judge did,
   and by two short fields for the best stories. The log says how long each
   took, `led_ms` and `judged_ms`. The user accepted about 30 to 50 s.
-- The fact check says something of every sentence where it thought first
-  before, so it writes a little more for a round of drafts.
-- An item that joins a story later is told until the judge reads the story
-  again, which it does at the same Collect.
+- An item that joins later is told when it tells the event or links to it,
+  and else stands beside it. A story nobody took up is read for its event
+  again at the same Collect. One in the brief or in Queued never is, so a
+  big event that starts beside it that day stays on its pane, unseen in the
+  lists. That is the price of never changing a story under the user's hand.
+- An event names 12 items at most. What an event of more has no room to
+  name is told too when its words or its points tell the same news.
+- A dashboard's number has no reach, since the judge is not asked of it.
+  It stands under every event of the day's best stories, and the app
+  queues the best number by itself.
+- Write, Research and Polish take longer too, by the check of every
+  sentence, see the pull request for how long.
 - It would be wrong if the user keeps moving stories up past others in
   Rejected as often as before, if a second event comes back as a duplicate,
   or if red sentences are mostly right. The decision log and `differs` in

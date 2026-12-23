@@ -97,6 +97,64 @@ func TestTheUsersWordsAreCheckedOnceTheFieldIsLeft(t *testing.T) {
 	}
 }
 
+// Undo and Redo bring words back without the marks a check put on them,
+// since the log keeps an act as it was made, so the marks are put back,
+// and what was found before is not asked again. A note is a source, so
+// once it changed the words are checked against it.
+func TestTheMarksComeBackWithTheWords(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	s.xSign.background = func(fn func()) { fn() }
+	id := mustToday(t, s).InBrief[0].ID
+	asked, wrong := 0, "on a Tuesday"
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		return checksWords(wrong, func(context.Context, string) { asked++ })(ctx, a)
+	}
+	marked := func() bool {
+		t.Helper()
+		st, err := s.Story(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(st.Cards, func(c review.Card) bool {
+			return c.Picked && slices.Contains(c.Unstated, "The devnet starts on a Tuesday.")
+		})
+	}
+	note := func(text string) func() error {
+		return func() error {
+			brief := s.shown()
+			if err := s.Note(brief, id, text); err != nil {
+				return err
+			}
+			return s.NoteDone(brief, id)
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		do    func() error
+		mark  bool
+		asked int
+	}{
+		{"typed", func() error {
+			if err := s.EditDraft(id, 0, "Devnet date set", "The devnet starts on a Tuesday."); err != nil {
+				return err
+			}
+			return s.EditDone(id)
+		}, true, 1},
+		{"undone", func() error { _, err := s.UndoAct(); return err }, false, 1},
+		{"done again", func() error { _, err := s.RedoAct(); return err }, true, 1},
+		{"noted", func() error { wrong = "nothing"; return note("Its makers moved it to Tuesday.")() }, false, 2},
+		{"noted no more", func() error { return note("")() }, true, 2},
+	} {
+		if err := c.do(); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := marked(); got != c.mark || asked != c.asked {
+			t.Errorf("%s: marked %v after %d asks, want %v after %d", c.name, got, asked, c.mark, c.asked)
+		}
+	}
+}
+
 // A check of words the user has changed since ends, and only the check
 // of the words that stand marks them.
 func TestACheckOfWordsChangedSinceEnds(t *testing.T) {

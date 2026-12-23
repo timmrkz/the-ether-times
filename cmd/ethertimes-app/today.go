@@ -450,16 +450,20 @@ func (s *EtherTimes) NoteDone(brief, id string) error {
 		return err
 	}
 	s.storiesChanged()
+	// The user's words are checked against the note too.
+	s.checkWords(on, id)
 	return nil
 }
 
 // UndoAct takes back the last act on the brief, and RedoAct does the last
-// act undone again.
+// act undone again. Either may bring words of the user's back, which the
+// log keeps without the marks a check put on them, see checkWords.
 func (s *EtherTimes) UndoAct() (review.Today, error) {
 	st, err := s.review.Undo(s.shown())
 	if err == nil {
 		stepped("an act was undone", st)
 		s.undid(st)
+		s.checkStep(st)
 	}
 	return s.acted(err)
 }
@@ -485,8 +489,16 @@ func (s *EtherTimes) RedoAct() (review.Today, error) {
 	st, err := s.review.Redo(s.shown())
 	if err == nil {
 		stepped("an act was done again", st)
+		s.checkStep(st)
 	}
 	return s.acted(err)
+}
+
+// checkStep checks the user's words of the story of st again.
+func (s *EtherTimes) checkStep(st review.Step) {
+	if st.Did() && st.Story != "" {
+		s.checkWords(s.shown(), st.Story)
+	}
 }
 
 // stepped logs the act Undo or Redo took, by its name, step, and the ids

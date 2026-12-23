@@ -49,11 +49,18 @@ func tellsAgain(words float64, meaning float32) bool {
 	return words >= wordTie || meaning >= sameNews || words >= againWords && meaning >= againMeaning
 }
 
-// sameNewsAs says one of items tells the news of one of told, by
-// tellsAgain. points is the point of each item by its ID, empty when
-// nothing measured meaning.
+// sameNewsAs says one of items tells the news of one of told, see
+// tellNewsOf.
 func sameNewsAs(items, told []store.Item, points map[string][]float32) bool {
+	return slices.Contains(tellNewsOf(items, told, points), true)
+}
+
+// tellNewsOf says of each of items, by its place, whether it tells the
+// news of one of told, by tellsAgain. points is the point of each item by
+// its ID, empty when nothing measured meaning.
+func tellNewsOf(items, told []store.Item, points map[string][]float32) []bool {
 	n := len(items)
+	out := make([]bool, n)
 	vecs := weighed(slices.Concat(items, told))
 	for i, it := range items {
 		for j, t := range told {
@@ -62,11 +69,12 @@ func sameNewsAs(items, told []store.Item, points map[string][]float32) bool {
 				continue
 			}
 			if tellsAgain(cosine(vecs[i], vecs[n+j]), Dot(points[it.ID], points[t.ID])) {
-				return true
+				out[i] = true
+				break
 			}
 		}
 	}
-	return false
+	return out
 }
 
 // earlier is a story an earlier brief ran, or that Tim rejected in it, and

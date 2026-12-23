@@ -190,7 +190,7 @@ func leadText(ids []string, items map[string]store.Item, names map[int64]Source)
 		fmt.Fprintf(&b, "%d. %s, a %s:", i+1, cut(from, 40), it.Kind)
 		left := per
 		if it.Title != "" {
-			title := cut(it.Title, 130)
+			title := cut(it.Title, min(130, per))
 			b.WriteString(" " + title + ".")
 			left -= len([]rune(title))
 		}
@@ -207,7 +207,8 @@ func leadText(ids []string, items map[string]store.Item, names map[int64]Source)
 // leadItems items or more and nobody acted on it. The event of a story
 // Tim took up, moved or rejected by its headline is his choice, and stays
 // what it was. One that a post he bookmarked brought into the brief is
-// asked too while it has no drafts, for the event of that post.
+// asked too while it has no drafts and its research has not begun, for the
+// event of that post.
 func leads(b *store.Brief, s store.Story, items map[string]store.Item, named map[string]bool) bool {
 	if len(leadIDs(s, items)) < leadItems || len(s.Drafts) > 0 || s.Research != nil {
 		return false
@@ -215,13 +216,16 @@ func leads(b *store.Brief, s store.Story, items map[string]store.Item, named map
 	if !named[s.ID] && !b.Touched(s.ID) {
 		return true
 	}
-	return s.State == store.StateBrief && pickedIn(s, items) != "" && s.Note == "" && s.Main == "" && len(s.Apart) == 0 && len(s.Merged) == 0
+	return s.State == store.StateBrief && pickedIn(s, items) != "" && s.Began == 0 && s.Note == "" && s.Main == "" && len(s.Apart) == 0 && len(s.Merged) == 0
 }
+
+// picked says Tim bookmarked it.
+func picked(it store.Item) bool { return it.Bookmarked || it.ByBookmark }
 
 // pickedIn is the first item of s Tim bookmarked, "" for none.
 func pickedIn(s store.Story, items map[string]store.Item) string {
 	for _, id := range s.Items {
-		if it := items[id]; it.Bookmarked || it.ByBookmark {
+		if picked(items[id]) {
 			return id
 		}
 	}
@@ -230,8 +234,12 @@ func pickedIn(s store.Story, items map[string]store.Item) string {
 
 // tell makes s tell the lead l, whose places are among read: what is no
 // item of it goes beside, see store.Story.Beside, and the item whose
-// title says it best heads the story.
-func tell(s *store.Story, l Lead, read []string, items map[string]store.Item) {
+// title says it best heads the story. A post Tim bookmarked is always
+// told, since each of them goes into the brief. An event of more items
+// than the judge may name, or a story of more than it reads, has items it
+// could not name, and those that tell the event's news by their words
+// and points are told too.
+func tell(s *store.Story, l Lead, read []string, items map[string]store.Item, points map[string][]float32) {
 	s.Beside = nil
 	if len(l.Items) == 0 {
 		return
@@ -240,9 +248,12 @@ func tell(s *store.Story, l Lead, read []string, items map[string]store.Item) {
 	for i, at := range l.Items {
 		told[i] = read[at]
 	}
-	if id := pickedIn(*s, items); id != "" && !slices.Contains(told, id) {
-		told = append(told, id)
+	for _, id := range s.Items {
+		if picked(items[id]) && !slices.Contains(told, id) {
+			told = append(told, id)
+		}
 	}
+	told = append(told, unnamed(*s, l, told, read, items, points)...)
 	for _, id := range s.Items {
 		if !slices.Contains(told, id) {
 			s.Beside = append(s.Beside, id)
@@ -257,40 +268,50 @@ func tell(s *store.Story, l Lead, read []string, items map[string]store.Item) {
 	}
 }
 
+// unnamed is the items of s that tell the news of told, the items the
+// lead l names, and that the judge could not name: those it did not read,
+// and all it left out when the event names as many as it may.
+func unnamed(s store.Story, l Lead, told, read []string, items map[string]store.Item, points map[string][]float32) []string {
+	other := map[string]bool{}
+	for _, o := range l.Others {
+		for _, at := range o.Items {
+			other[read[at]] = true
+		}
+	}
+	var its, of []store.Item
+	for _, id := range s.Items {
+		it, ok := items[id]
+		switch {
+		case !ok:
+		case slices.Contains(told, id):
+			of = append(of, it)
+		case !other[id] && (len(l.Items) == leadNamed || !slices.Contains(read, id)):
+			its = append(its, it)
+		}
+	}
+	var out []string
+	for i, same := range tellNewsOf(its, of, points) {
+		if same {
+			out = append(out, its[i].ID)
+		}
+	}
+	return out
+}
+
 // part gives a further event of the story from, by its items ids, a
-// story of its own in b, and the new story's ID, "" when it got none. An
-// event that another story of the brief tells already gets none, by the
-// ties news of a recent brief is told by, see sameNewsAs, so an event
-// never stands on Today twice. The two are never grouped together again,
+// story of its own in b, and the new story's ID, "" when it got none: one
+// with an item the story tells gets none. The two are never grouped together again,
 // see store.Story.Parted, and the judge reads the new one like any other.
-func part(b *store.Brief, from string, ids []string, points map[string][]float32) string {
+func part(b *store.Brief, from string, ids []string) string {
 	k := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == from })
 	if k < 0 {
 		return ""
 	}
-	items := Items(b)
-	var its []store.Item
-	for _, id := range ids {
-		it, ok := items[id]
-		if !ok || !slices.Contains(b.Stories[k].Beside, id) {
-			return ""
-		}
-		its = append(its, it)
-	}
-	var told []store.Item
-	for i := range b.Stories {
-		if s := &b.Stories[i]; s.ID != from {
-			for _, id := range s.Told() {
-				if it, ok := items[id]; ok {
-					told = append(told, it)
-				}
-			}
-		}
-	}
-	if len(its) == 0 || sameNewsAs(its, told, points) {
+	first, ok := Items(b)[ids[0]]
+	if !ok || slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(b.Stories[k].Beside, id) }) {
 		return ""
 	}
-	fresh := store.Story{ID: FreeID(b, its[0]), Items: slices.Clone(ids), Headline: Headline(its[0]), Parted: []string{from}}
+	fresh := store.Story{ID: FreeID(b, first), Items: slices.Clone(ids), Headline: Headline(first), Parted: []string{from}}
 	s := &b.Stories[k]
 	gone := func(id string) bool { return slices.Contains(ids, id) }
 	s.Items, s.Beside = slices.DeleteFunc(slices.Clone(s.Items), gone), slices.DeleteFunc(slices.Clone(s.Beside), gone)

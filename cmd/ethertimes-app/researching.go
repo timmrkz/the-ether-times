@@ -72,6 +72,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err := s.researchable(brief, id); err != nil {
 		return review.Today{}, err
 	}
+	// What it found may back words of Tim's no source did, or say
+	// otherwise.
+	defer func() { s.checkWords(home(), id) }()
 	// Research pressed puts the story among those worked on, in the list
 	// it is in, see review.Work. Research of a story taken in, or started
 	// again after a Relaunch, does once its turn begins, with no act, see

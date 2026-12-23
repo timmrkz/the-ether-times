@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -159,13 +160,134 @@ func TestAnEventToldElsewhereGetsNoSecondStory(t *testing.T) {
 		{ID: "mix", Items: []string{"circle", "reply", "rating", "call", "cut"}, Beside: []string{"circle", "reply", "rating", "call"}},
 		{ID: "other", Items: []string{"own"}},
 	}}
-	if got := part(&b, "mix", []string{"rating"}, nil); got != "" || len(b.Stories) != 2 || len(b.Stories[0].Items) != 5 {
-		t.Errorf("the rating got the story %q beside the one that tells it", got)
+	st := openStore(t, day)
+	id := withItems(t, st, day, b.Items...)
+	e := &Editor{Store: st}
+	rated := Lead{Others: []Event{{Items: []int{2}, Score: 4}, {Items: []int{0}, Score: 3}}}
+	further := func() [][]string {
+		t.Helper()
+		if err := st.UpdateBrief(id, func(kept *store.Brief) error { kept.Stories = b.Stories; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.further(id, b.Stories[0], rated, b.Stories[0].Items, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	// The same event with no other story of it does get one.
+	if got := further(); len(got) != 0 {
+		t.Errorf("%v would get a story beside the one that tells it", got)
+	}
+	// The same event with no other story of it does get one, and an event
+	// that scores 3 none.
 	b.Stories = b.Stories[:1]
-	if got := part(&b, "mix", []string{"rating"}, nil); got == "" || len(b.Stories) != 2 || slices.Contains(b.Stories[0].Items, "rating") {
+	if got := further(); len(got) != 1 || !slices.Equal(got[0], []string{"rating"}) {
+		t.Errorf("%v would get a story, want the rating alone", got)
+	}
+	// An item the story tells is never taken out of it.
+	if got := part(&b, "mix", []string{"rating", "cut"}); got != "" || len(b.Stories[0].Items) != 5 {
+		t.Errorf("parted %q with an item the story tells", got)
+	}
+	if got := part(&b, "mix", []string{"rating"}); got == "" || len(b.Stories) != 2 || slices.Contains(b.Stories[0].Items, "rating") {
 		t.Errorf("parted %q, want a story of its own for the rating, and its item gone from the mix", got)
+	}
+}
+
+// A story in the brief is never asked for its event again, so an item
+// that ties to the other news in it goes beside too, and the next
+// Collects of the day do not mix it again.
+func TestOtherNewsStaysOutOfAStoryInTheBrief(t *testing.T) {
+	t.Parallel()
+	st := openStore(t, day)
+	id := withItems(t, st, day, mixed()...)
+	m := &model{judge: func(user string) string {
+		if strings.Contains(user, leadAsk) {
+			return leadOf(5, []int{5}, 5)
+		}
+		return judgement("protocol", 5)
+	}}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	reply := item("circle2", "https://a.example/6", "Circle answers questions on its deadline", "", "https://a.example/1")
+	link := item("more", "https://a.example/7", "Which nine proposals left", "", "https://a.example/5")
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].State = store.StateBrief
+		b.Items = append(b.Items, reply, link)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	if s := storyBy(t, b, "circle2"); s.ID != b.Stories[0].ID || !slices.Equal(s.Told(), []string{"cut", "more"}) {
+		t.Errorf("told from %v, want the event and the item that links to it", s.Told())
+	}
+}
+
+// A story taken up while the judge reads it for its event keeps the one it
+// was taken up for: the answer lands minutes later and changes nothing.
+func TestAStoryTakenUpWhileTheJudgeReadsItKeepsItsEvent(t *testing.T) {
+	t.Parallel()
+	st := openStore(t, day)
+	id := withItems(t, st, day, mixed()...)
+	var was store.Story
+	m := &model{judge: func(string) string {
+		if err := st.UpdateBrief(id, func(b *store.Brief) error {
+			b.Stories[0].State, b.Stories[0].Main = store.StateBrief, "circle"
+			was = b.Stories[0]
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+		return leadOf(5, []int{5}, 5, Event{Items: []int{3}, Score: 4})
+	}}
+	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	if s := b.Stories[0]; len(b.Stories) != 1 || s.Headline != was.Headline || len(s.Beside) != 0 || len(s.Items) != 5 || s.Judged != "" {
+		t.Errorf("%d stories, %+v, want it as Tim took it in, for the next run to judge", len(b.Stories), s)
+	}
+}
+
+// What the judge could not name is told when it tells the event: an event
+// names twelve items at most, and a hack has thirty. An item it named for
+// another event, or left out with room to name it, stays beside, and every
+// post Tim bookmarked is told.
+func TestAnEventOfManyItemsTellsAllOfThem(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{}
+	var s store.Story
+	var read []string
+	add := func(id, title string) {
+		items[id] = item(id, "https://a.example/"+id, title, "")
+		s.Items, read = append(s.Items, id), append(read, id)
+	}
+	var named []int
+	for i := range 20 {
+		if i < leadNamed {
+			named = append(named, i)
+		}
+		add(fmt.Sprintf("hack%02d", i), "Bridge Alpha drained of nine million dollars in vault exploit")
+	}
+	add("other", "Bridge Alpha drained of nine million dollars, vault exploit follows a second one")
+	add("aside", "Circle sets a deadline for its keys")
+	add("mine", "Wallets agree on a new signing screen")
+	picks := items["mine"]
+	picks.ByBookmark = true
+	items["mine"] = picks
+	l := Lead{Items: named, Title: 0, Others: []Event{{Items: []int{20}, Score: 4}}}
+	tell(&s, l, read, items, nil)
+	if want := []string{"other", "aside"}; !slices.Equal(s.Beside, want) {
+		t.Errorf("%v stand beside the hack, want %v", s.Beside, want)
+	}
+	l.Items = named[:3]
+	if tell(&s, l, read, items, nil); len(s.Told()) != 4 {
+		t.Errorf("told from %v, want the three named and the bookmark", s.Told())
 	}
 }
 

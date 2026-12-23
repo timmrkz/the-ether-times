@@ -126,7 +126,7 @@ func (h *Hacks) forward(s store.Story, items map[string]store.Item) bool {
 }
 
 // hackPrint is the print of all that headlineHack and namesChain read of
-// s: its items, in their order, and what research found. Each text goes
+// s: the items it is told from, in their order, and what research found. Each text goes
 // in after its length, so no two stories run together to one print.
 func hackPrint(s store.Story, items map[string]store.Item) (sum [32]byte) {
 	w := sha256.New()
@@ -136,7 +136,7 @@ func hackPrint(s store.Story, items map[string]store.Item) (sum [32]byte) {
 			_, _ = io.WriteString(w, t)
 		}
 	}
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		it := items[id]
 		put(string(it.Kind), it.Title, it.Text, strconv.FormatBool(it.Code))
 	}
