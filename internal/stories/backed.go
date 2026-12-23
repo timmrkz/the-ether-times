@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"ethertimes/internal/store"
@@ -211,7 +212,33 @@ func checkAsk(system, sources, context string, all []sentence, yields []yield) A
 	writeSentences(&user, all)
 	pool := amounts(sources)
 	return Ask{System: system, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all)), yields: yields,
-		offScale: func(i int) bool { return offScale(all[i].text, pool) }}
+		settle: func(i int, r ruling) string { return settled(all[i].text, r, pool) }}
+}
+
+// settled is the verdict on the sentence text the model ruled r on, with
+// what Go sees by itself: a number at another scale than in the sources,
+// whose amounts are pool, differs, see offScale, and what differs names
+// something the sources say otherwise. The model once gave a true headline
+// as what the sources say against it, word for word, on the Gala bridge
+// of 19 December 2026, which names nothing, so it is only missing.
+func settled(text string, r ruling, pool []amount) string {
+	switch {
+	case r.verdict == verdictAgrees && offScale(text, pool):
+		return verdictDiffers
+	case r.verdict == verdictDiffers && lettersOf(r.says) == lettersOf(text) && !offScale(text, pool):
+		return verdictMissing
+	}
+	return r.verdict
+}
+
+// lettersOf is the letters and digits of text, in lower case.
+func lettersOf(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, text)
 }
 
 // offScale says text states an amount the sources, whose amounts are
@@ -457,9 +484,9 @@ func (e *Editor) factCheck(ctx context.Context, r *Result, check func(drafts []s
 }
 
 // rule asks a, the fact check of n sentences, fitted here, the one door
-// a fact check goes through, and counts and times it in r. A sentence the
-// model says agrees with sources whose number it has a million times too
-// small differs, see offScale. An ask of no sentence is none.
+// a fact check goes through, and counts and times it in r. What Go
+// sees by itself comes before the model's word, see settled. An ask of no
+// sentence is none.
 func (e *Editor) rule(ctx context.Context, r *Result, a Ask, n int) ([]ruling, bool) {
 	if n == 0 {
 		return nil, true
@@ -479,9 +506,7 @@ func (e *Editor) rule(ctx context.Context, r *Result, a Ask, n int) ([]ruling, b
 		return nil, false
 	}
 	for i := range rulings {
-		if rulings[i].verdict == verdictAgrees && a.offScale(i) {
-			rulings[i].verdict = verdictDiffers
-		}
+		rulings[i].verdict = a.settle(i, rulings[i])
 	}
 	return rulings, true
 }

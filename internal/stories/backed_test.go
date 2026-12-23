@@ -426,6 +426,13 @@ func TestANumberAtAnotherScaleDiffers(t *testing.T) {
 			t.Errorf("%q is off by a scale: %v, want %v", text, got, want)
 		}
 	}
+	// What the model gives as said against a sentence has to say something
+	// else than the sentence.
+	for says, want := range map[string]string{"weak key management causes Gala breach.": verdictMissing, "The bridge was closed.": verdictDiffers} {
+		if got := settled("Weak key management causes Gala breach", ruling{says: says, verdict: verdictDiffers}, pool); got != want {
+			t.Errorf("ruled to differ from %q: %s, want %s", says, got, want)
+		}
+	}
 	e := &Editor{Store: openStore(t, day), Model: func(context.Context, Ask) (string, error) {
 		return `{"checks":[{"n":1,"says":"the cap is £40 billion","verdict":"agrees"}]}`, nil
 	}}
