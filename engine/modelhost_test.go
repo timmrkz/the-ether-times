@@ -104,9 +104,31 @@ func useStandIn(t *testing.T) *standIn {
 
 var gemma = LocalModel{Model: "gemma"}
 
-// A model loaded ahead of a search is the one the search uses, and the
+// warmKeep is a few minutes a test lets a model stay once it lets go of
+// it. No test spends them, see idleInHand.
+const warmKeep = 5 * time.Minute
+
+// holdModel is hold the way Ask takes the model: it waits for one in use
+// and takes the place of one that is free.
+func (e *Engine) holdModel(ctx context.Context, m LocalModel, size int) (string, func(keep time.Duration), error) {
+	return e.hold(ctx, m, size, false)
+}
+
+// modelReady says whether this model is loaded already, big enough for an
+// ask of size, so the ask has nothing to wait for.
+func (host *modelHost) modelReady(model string, size int) bool {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	h := host.model
+	if h == nil || h.model != model || h.size < size || !loaded(h) {
+		return false
+	}
+	return h.err == nil
+}
+
+// A model loaded ahead of an ask is the one the ask uses, and the
 // search lets go of it when it is done.
-func TestTheSearchFindsTheModelLoaded(t *testing.T) {
+func TestAnAskFindsTheModelLoaded(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
 	host := &s.machine.host
@@ -119,7 +141,7 @@ func TestTheSearchFindsTheModelLoaded(t *testing.T) {
 	}
 	release(warmKeep)
 	if !host.modelReady("gemma", 32768) {
-		t.Fatal("the model loaded ahead is not ready for a search that fits it")
+		t.Fatal("the model loaded ahead is not ready for an ask that fits it")
 	}
 	if host.modelReady("gemma", 131072) || host.modelReady("other", 32768) {
 		t.Error("a model too small, or another one, reads as ready")
@@ -129,17 +151,17 @@ func TestTheSearchFindsTheModelLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if url != "http://gemma/65536" || s.started.Load() != 1 {
-		t.Errorf("the search got %s after %d starts", url, s.started.Load())
+		t.Errorf("the ask got %s after %d starts", url, s.started.Load())
 	}
 	release(0)
 	if s.running.Load() != 0 {
-		t.Error("the model stayed loaded after the search")
+		t.Error("the model stayed loaded after the ask")
 	}
 }
 
-// A search that needs more room than the model was loaded with starts it
+// An ask that needs more room than the model was loaded with starts it
 // again, and one model runs at a time.
-func TestABiggerSearchStartsTheModelAgain(t *testing.T) {
+func TestABiggerAskStartsTheModelAgain(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
 	e := s.engine()
@@ -211,14 +233,14 @@ func TestAWarmModelNobodyUsesGoes(t *testing.T) {
 	untilHost(host, func() bool { return s.running.Load() == 0 })
 }
 
-// A search that arrives while the model is still loading waits for it
+// An ask that arrives while the model is still loading waits for it
 // rather than loading a second one. If the load it waited on fails, it
 // loads the model itself.
 func TestASearchWaitsForTheModelBeingLoaded(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
 	host := &s.machine.host
-	// The warm-up loads until it is called off, so the search finds it
+	// The warm-up loads until it is called off, so the ask finds it
 	// loading however slow the machine.
 	s.holding.Store(true)
 	e := s.engine()
@@ -241,14 +263,14 @@ func TestASearchWaitsForTheModelBeingLoaded(t *testing.T) {
 		url, release, err := e.holdModel(context.Background(), gemma, 32768)
 		answered <- answer{url, release, err}
 	}()
-	// The search waits on the load before the load is called off.
+	// The ask waits on the load before the load is called off.
 	untilHost(host, func() bool { return host.model != nil && host.model.users == 2 })
 	cancel()
 	a := <-answered
 	url, release, err := a.url, a.release, a.err
 	<-done
 	if err != nil {
-		t.Fatalf("the search failed with the warm-up it waited on: %v", err)
+		t.Fatalf("the ask failed with the warm-up it waited on: %v", err)
 	}
 	if url == "" || s.running.Load() != 1 {
 		t.Errorf("%q, %d running", url, s.running.Load())
@@ -257,8 +279,7 @@ func TestASearchWaitsForTheModelBeingLoaded(t *testing.T) {
 }
 
 // Everything the app and its jobs can do to the model at once: warm-ups,
-// searches, reads ahead, the app keeping a model and giving it up, the app
-// closing. Whatever order they come in, no more than one model is ever in
+// asks, the app keeping a model and giving it up, the app closing. Whatever order they come in, no more than one model is ever in
 // memory, none is left running once everybody has let go, and none loads
 // after the app has closed them. Each seed picks how long each hand holds
 // the model and whether it lets go with a moment to stay, on the clock of
@@ -279,28 +300,13 @@ func holdFromEverywhere(t *testing.T, seed uint64) {
 	s.loading = time.Millisecond
 	host := &s.machine.host
 	e := s.engine()
-	var hands, reads sync.WaitGroup
+	var hands sync.WaitGroup
 	for i := range 48 {
 		r := rand.New(rand.NewPCG(seed, uint64(i)))
 		size := 32768 << (i % 2)
 		m := gemma
 		if i%5 == 0 {
 			m = LocalModel{Model: "qwen"}
-		}
-		// A read ahead waits until a search calls it off, so it is waited
-		// for once every other hand is done, below.
-		if i%8 == 5 {
-			reads.Go(func() {
-				// Comes in a moment of the bubble's clock its seed picks,
-				// while a search may hold the model.
-				time.Sleep(time.Duration(r.IntN(4)) * time.Millisecond) //nolint:forbidigo // synctest bubble
-				ctx, giveWay := context.WithCancelCause(context.Background())
-				if _, release, ok := host.holdIdle(m.Model, size, giveWay); ok {
-					<-ctx.Done()
-					release(0)
-				}
-			})
-			continue
 		}
 		hands.Go(func() {
 			// Comes in a moment of the bubble's clock its seed picks.
@@ -327,19 +333,6 @@ func holdFromEverywhere(t *testing.T, seed uint64) {
 		})
 	}
 	hands.Wait()
-	// Every read ahead has come in by the latest moment its seed can
-	// pick, and once everything waits, every hand is done and every read
-	// ahead holds or has gone. A read that no search called off is let go
-	// of before the app closes.
-	time.Sleep(4 * time.Millisecond) //nolint:forbidigo // synctest bubble
-	synctest.Wait()
-	host.mu.Lock()
-	if h := host.model; h != nil && h.giveWay != nil {
-		h.giveWay(errModelBusy)
-		h.giveWay = nil
-	}
-	host.mu.Unlock()
-	reads.Wait()
 	s.machine.CloseModels()
 	if loaded, _ := e.keep(context.Background(), gemma, 0); loaded {
 		t.Error("the model was kept after the app had closed them")
@@ -371,14 +364,14 @@ func TestStopModelsStopsTheModel(t *testing.T) {
 	}
 }
 
-// A search that needs more room while a warm-up is still loading waits for
+// An ask that needs more room while a warm-up is still loading waits for
 // the warm-up and then takes its place. It used to see the model in use,
 // start a second one beside it, and hold two in memory.
-func TestABiggerSearchDuringAWarmUpNeverLoadsTwo(t *testing.T) {
+func TestABiggerAskDuringAWarmUpNeverLoadsTwo(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
 	host := &s.machine.host
-	// The warm-up loads until the search waits for it, so the search
+	// The warm-up loads until the ask waits for it, so the ask
 	// comes while it loads however slow the machine.
 	s.hold = make(chan struct{})
 	s.holding.Store(true)
@@ -391,7 +384,7 @@ func TestABiggerSearchDuringAWarmUpNeverLoadsTwo(t *testing.T) {
 		}
 	}()
 	<-s.began
-	// The load goes on once the search waits for it.
+	// The load goes on once the ask waits for it.
 	go func() {
 		defer close(s.hold)
 		untilHost(host, func() bool { return host.waiting == 1 })
@@ -407,8 +400,8 @@ func TestABiggerSearchDuringAWarmUpNeverLoadsTwo(t *testing.T) {
 	release(0)
 }
 
-// A warm-up for one episode while another episode's search holds another
-// model gives up rather than load a second one. The search it was for
+// A warm-up while an ask holds another model gives up rather than load a
+// second one. The ask it was for
 // loads the model when its turn comes.
 func TestAWarmUpGivesWayToAModelInUse(t *testing.T) {
 	t.Parallel()
@@ -455,7 +448,7 @@ func TestStopModelsStopsAModelStillLoading(t *testing.T) {
 	}
 }
 
-// A search waiting for the model in use gives up when it is stopped.
+// An ask waiting for the model in use gives up when it is stopped.
 func TestASearchWaitingForAnotherModelCanBeStopped(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
@@ -480,7 +473,7 @@ func TestASearchWaitingForAnotherModelCanBeStopped(t *testing.T) {
 	untilHost(host, func() bool { return host.waiting == 1 })
 	cancel()
 	if err := <-got; !errors.Is(err, context.Canceled) {
-		t.Errorf("a search stopped while it waited for the model in use gave %v", err)
+		t.Errorf("an ask stopped while it waited for the model in use gave %v", err)
 	}
 }
 
@@ -536,9 +529,9 @@ func untilHost(host *modelHost, ok func() bool) {
 }
 
 // The app makes an engine for every job and one to keep the model, all
-// on the program's one machine. So a kept model is the one every search
+// on the program's one machine. So a kept model is the one every ask
 // finds, however many engines ask, and closing the machine's models as
-// the app quits stops the model a search still holds.
+// the app quits stops the model an ask still holds.
 func TestEveryJobOfAProgramSharesItsModel(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
@@ -554,9 +547,9 @@ func TestEveryJobOfAProgramSharesItsModel(t *testing.T) {
 		release(0)
 	}
 	if s.started.Load() != 1 {
-		t.Errorf("two searches of a kept model, each with its own engine, loaded it %d times", s.started.Load())
+		t.Errorf("two asks of a kept model, each with its own engine, loaded it %d times", s.started.Load())
 	}
-	// A search holds the model when the app quits.
+	// An ask holds the model when the app quits.
 	_, release, err := s.engine().holdModel(ctx, gemma, warmContext)
 	if err != nil {
 		t.Fatal(err)
@@ -564,14 +557,13 @@ func TestEveryJobOfAProgramSharesItsModel(t *testing.T) {
 	defer release(0)
 	s.machine.CloseModels()
 	if s.running.Load() != 0 {
-		t.Errorf("%d models still running after the app closed them during a search", s.running.Load())
+		t.Errorf("%d models still running after the app closed them during an ask", s.running.Load())
 	}
 }
 
-// A model kept is held by nobody, so the transcript can be read into it
-// ahead of a search, and a search of another size replaces it with one
-// that is kept in turn.
-func TestAKeptModelIsFreeToReadInto(t *testing.T) {
+// A model kept is held by nobody, so an ask that needs more room replaces
+// it with one that is kept in turn.
+func TestABiggerAskReplacesTheModelKept(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
 	host := &s.machine.host
@@ -580,66 +572,19 @@ func TestAKeptModelIsFreeToReadInto(t *testing.T) {
 	if _, err := e.keep(ctx, gemma, 0); err != nil {
 		t.Fatal(err)
 	}
-	size := s.machine.warmSize("gemma", 0, 0)
-	_, release, ok := host.holdIdle("gemma", size, func(error) {})
-	if !ok {
-		t.Fatal("the kept model cannot be read into")
-	}
-	release(warmKeep)
-	_, release, err := e.holdModel(ctx, gemma, size*2)
+	size := s.machine.warmSize("gemma", 0, 0) * 2
+	_, release, err := e.holdModel(ctx, gemma, size)
 	if err != nil {
 		t.Fatal(err)
 	}
 	release(0)
-	if s.started.Load() != 2 || s.running.Load() != 1 || !host.modelReady("gemma", size*2) {
-		t.Errorf("after a bigger search: %d loads, %d running", s.started.Load(), s.running.Load())
-	}
-}
-
-// A search that needs more room than a read holds, or another model,
-// calls the read off and has the model once the read lets go of it. It
-// used to wait for the read to end by itself, which can take as long as
-// reading the whole transcript of another video again.
-func TestABiggerSearchCallsOffARead(t *testing.T) {
-	t.Parallel()
-	s := useStandIn(t)
-	host := &s.machine.host
-	e := s.engine()
-	ctx := context.Background()
-	if _, release, err := e.warmModel(ctx, gemma, 32768); err != nil {
-		t.Fatal(err)
-	} else {
-		release(warmKeep)
-	}
-	reading, giveWay := context.WithCancelCause(ctx)
-	_, release, ok := host.holdIdle("gemma", 32768, giveWay)
-	if !ok {
-		t.Fatal("the idle model cannot be read into")
-	}
-	got := make(chan error, 1)
-	go func() {
-		_, release, err := e.holdModel(ctx, gemma, 65536)
-		if err == nil {
-			release(0)
-		}
-		got <- err
-	}()
-	// The read ends when it is called off, as readHeard does.
-	<-reading.Done()
-	if !errors.Is(context.Cause(reading), errModelBusy) {
-		t.Errorf("the read was called off with %v", context.Cause(reading))
-	}
-	release(0)
-	if err := <-got; err != nil {
-		t.Fatal(err)
-	}
-	if s.started.Load() != 2 || s.peak.Load() != 1 {
-		t.Errorf("%d loads, at most %d at once, want 2 and 1", s.started.Load(), s.peak.Load())
+	if s.started.Load() != 2 || s.running.Load() != 1 || !host.modelReady("gemma", size) {
+		t.Errorf("after a bigger ask: %d loads, %d running", s.started.Load(), s.running.Load())
 	}
 }
 
 // The model kept is left as it is when the settings change, at any size,
-// so a change of the caption colour does not load it again.
+// so a change of another setting does not load it again.
 func TestKeepingTheModelLoadedSmallerLoadsNothing(t *testing.T) {
 	t.Parallel()
 	s := useStandIn(t)
@@ -685,7 +630,7 @@ func TestAModelKeptAfterItWasLetGoOfStays(t *testing.T) {
 	}
 }
 
-// Stopping the models gives up the model kept as well, so the next search
+// Stopping the models gives up the model kept as well, so the next ask
 // stops what it loads when it is done.
 func TestStopModelsGivesUpTheModelKept(t *testing.T) {
 	t.Parallel()
@@ -702,6 +647,6 @@ func TestStopModelsGivesUpTheModelKept(t *testing.T) {
 	}
 	release(0)
 	if s.running.Load() != 0 {
-		t.Error("the model stayed loaded after the models were stopped and a search was done with it")
+		t.Error("the model stayed loaded after the models were stopped and an ask was done with it")
 	}
 }

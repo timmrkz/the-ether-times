@@ -8,8 +8,8 @@ import (
 )
 
 // The log says whether the page updates at the screen's own rate, and a
-// page left at about 60 is a warning, since the video preview then cannot
-// play a video of 25 frames a second evenly on a screen of 120 Hz.
+// page left at about 60 is a warning, since everything that moves then moves in
+// steps twice as long as a screen of 120 Hz can show.
 func TestTheLogSaysWhetherThePageUpdatesAtTheScreensRate(t *testing.T) {
 	cases := []struct {
 		done  int

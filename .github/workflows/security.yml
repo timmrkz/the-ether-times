@@ -11,8 +11,8 @@
 # Dependabot moves packages this check does not read.
 #
 # Every Monday also scripts/upstream.sh, which compares llama.cpp, the
-# speech library and the checkers CI runs by a pin of their own with
-# their newest releases. While anything is behind, one issue says so and
+# speech library, osv-scanner and rcodesign with their newest
+# releases. While anything is behind, one issue says so and
 # is kept up to date, and it is closed once everything is current. An issue is
 # what reaches Tim: GitHub tells whoever watches the repository.
 # See docs/BUILD.md, Keeping up.

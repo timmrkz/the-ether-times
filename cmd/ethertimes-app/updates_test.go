@@ -983,7 +983,7 @@ func TestUpdateProblemInWords(t *testing.T) {
 }
 
 // Restart waits for work in hand: the swap happens once the app has quit,
-// and quitting now would stop a search or a render half way.
+// and quitting now would stop a Collect or a research half way.
 func TestRestartWaitsForWork(t *testing.T) {
 	cs := newChannelServer(t)
 	cs.publish(t, [3]string{"main", "0.3.0-main.5", "main"})

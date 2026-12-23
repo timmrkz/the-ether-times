@@ -6,7 +6,7 @@ package appbuild
 //
 // This is not only a packaging step. It is what make run starts, so the
 // thing run every day and the thing a customer runs are the same shape:
-// the same Info.plist, the same privacy prompts, the same ffmpeg and
+// the same Info.plist, the same privacy prompts, the same
 // llama-server inside the same folder, the same speech libraries found
 // the same way. The only thing a customer will have that this does not is
 // the signature. A bug in any of the rest then shows up on the day it is
@@ -148,7 +148,7 @@ func bundleApp(root, bin, out, version string, b bundler) (string, error) {
 		return "", fmt.Errorf("%s is not built. Run make first", exe)
 	}
 	// A bundle without one of the tools is not made: the app would have
-	// no ffmpeg or no llama-server at all, since it runs no other. It used
+	// no llama-server at all, since it runs no other. It used
 	// to be made anyway, with a line saying it would look on the search
 	// path, which on a customer's Mac has none of them.
 	for _, tool := range shippedTools {

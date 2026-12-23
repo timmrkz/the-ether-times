@@ -23,7 +23,7 @@ type Runner struct {
 	// A test stands in a stop that does not end the program.
 	Stop func(*os.Process) error
 	// Leave is the wait for a program that was asked to stop to end,
-	// LeaveAfter for ffmpeg and a grace of its own for llama-server.
+	// LeaveAfter, or a grace of its own for llama-server.
 	// Empty, it is time.After. A test hands in a wait that is up at once.
 	Leave func(time.Duration) <-chan time.Time
 	// Group starts each program in a process group of its own, and a
@@ -36,9 +36,9 @@ type Runner struct {
 
 // LeaveAfter is how long a program that was stopped has to end before it
 // is left behind. A killed program ends at once, unless it is inside the
-// system and the system will not let it go: ffmpeg in VideoToolbox on CI's
-// virtual Mac went on for eight minutes after it was killed, and the
-// search that waited for it waited for good.
+// system and the system will not let it go: in the
+// video app this one began as, one went on for eight minutes after it was
+// killed, and the work that waited for it waited for good.
 const LeaveAfter = 5 * time.Second
 
 // LeftBehind is what is said of a program that was left behind.
@@ -156,7 +156,7 @@ func (r Runner) BytesOf(ctx context.Context, cwd string, size int, name string, 
 }
 
 // Command is exec.CommandContext that stops the program with Stop once
-// ctx is done. Run, Bytes and whoever watches ffmpeg as it goes start
+// ctx is done. Run, Bytes and whoever watches a program as it goes start
 // their programs with it and wait for them with Finish.
 func (r Runner) Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)

@@ -102,6 +102,6 @@ func quietly[T any](fn func(T)) func(T) {
 // newReport makes the report window's part of the app, with its draft
 // beside the settings, see bugs.go.
 func (s *EtherTimes) newReport() {
-	s.report = newReporting(s.store.machine, filepath.Join(s.store.dir, "report"))
+	s.report = newReporting(s.store.machine.Files, filepath.Join(s.store.dir, "report"))
 	s.report.stop = s.CancelListening
 }

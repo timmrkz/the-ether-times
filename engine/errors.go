@@ -3,7 +3,6 @@ package engine
 import (
 	"errors"
 	"strconv"
-	"strings"
 
 	"ethertimes/engine/runes"
 )
@@ -15,30 +14,13 @@ import (
 type RenderError struct {
 	Msg  string
 	Said bool
-	// CommandLine is Msg as a command line would say it, where the way on
-	// differs. Empty, both say Msg.
-	CommandLine string
 }
 
 func (e *RenderError) Error() string { return e.Msg }
 
-// twoWays is a failure whose way on is the settings in the app, app, and
-// a command or a flag on the command line, commandLine. said is as for
-// RenderError.
-func twoWays(said bool, app, commandLine string) error {
-	return &RenderError{Msg: app, Said: said, CommandLine: commandLine}
-}
-
-// ForCommandLine is err the way a command line says it: a failure with
-// a way on of its own there says that one, in place of the app's.
-func ForCommandLine(err error) string {
-	said := err.Error()
-	var r *RenderError
-	if errors.As(err, &r) && r.CommandLine != "" {
-		return strings.Replace(said, r.Msg, r.CommandLine, 1)
-	}
-	return said
-}
+// inTheApp is a failure said whole in the words a person reads, with the
+// way on in the app.
+func inTheApp(said string) error { return &RenderError{Msg: said, Said: true} }
 
 func renderErr(format string, a ...any) error {
 	return &RenderError{Msg: runes.Format(format, a...)}

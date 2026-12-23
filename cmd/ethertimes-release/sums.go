@@ -21,8 +21,7 @@ import (
 // then covers the sums it carries.
 //
 // It was left out once, and every build signed with the Developer ID
-// refused all of its tools: no transcription, no video preview, no
-// search.
+// refused all of its tools, so no model ran at all.
 
 // toolSums is the SHA-256 of each program in Contents/MacOS but the
 // app's own, by name.

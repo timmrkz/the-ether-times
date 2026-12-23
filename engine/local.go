@@ -19,19 +19,18 @@ import (
 	"sync"
 	"time"
 
-	"ethertimes/engine/fileio"
 	"ethertimes/engine/num"
 	"ethertimes/engine/runes"
 	"ethertimes/engine/tool"
 )
 
 // ---------------------------------------------------------------------------
-// Planning on this machine
+// The model on this machine
 //
-// llama.cpp's server runs the model. The tool starts it as a helper program,
-// the way it runs ffmpeg, sends one request and stops it again. The answer is
-// held to a JSON schema while it is generated, so it always has the shape of
-// a plan and no repair call is ever needed.
+// llama.cpp's server runs the model. The app starts it as a helper program
+// and keeps it loaded, see modelhost.go. An answer is held to a JSON schema
+// while it is generated, so it always has the shape asked for and no repair
+// call is ever needed.
 // ---------------------------------------------------------------------------
 
 // LocalModel says how to reach a model on this machine.
@@ -56,7 +55,7 @@ type LocalModel struct {
 
 // serverToRun is the llama-server an ask runs: the one named on the command
 // line with --llm-server, which is somebody's own choice, or else the
-// program's own, decided the same way ffmpeg is: the one named in the
+// program's own: the one named in the
 // environment, or else the one beside the program, checked. See
 // tool.Finder.
 func (m *Machine) serverToRun(named string) (string, error) {
@@ -91,44 +90,19 @@ func DefaultLocalModel() (string, error) {
 		return "", err
 	}
 	dir := filepath.Join(home, ".ethertimes", "models")
-	return onlyModel(dir, LocalModelFiles(dir))
+	return onlyModel(LocalModelFiles(dir))
 }
 
-// onlyModel is the one model of models, the files in dir, and says what
+// onlyModel is the one model of models, the files found, and says what
 // is wrong when there are none or several.
-func onlyModel(dir string, models []string) (string, error) {
+func onlyModel(models []string) (string, error) {
 	switch len(models) {
 	case 1:
 		return models[0], nil
 	case 0:
-		return "", twoWays(true, "No language model is on this Mac. Download one in Settings, under Language model.",
-			runes.Format("no language model found in %s. Download one as docs/INSTALL.md "+
-				"describes, or name the file with --llm-model.", dir))
+		return "", inTheApp("No language model is on this Mac. Download one in Settings, under Language model.")
 	}
-	names := make([]string, len(models))
-	for i, m := range models {
-		names[i] = filepath.Base(m)
-	}
-	return "", twoWays(true, "Several language models are on this Mac and none is chosen. Choose one in Settings, under Language model, in Judge and draft with.",
-		runes.Format("several language models are in %s (%s). Choose one with --llm-model.",
-			dir, strings.Join(names, ", ")))
-}
-
-// LocalModelPath is the model file a name given on the command line means.
-// A file that is there as named is that file. A bare file name that is not
-// is looked for in ~/.ethertimes/models, where the models live, so the name
-// the setup shows is enough.
-func LocalModelPath(named string) string {
-	if named == "" || filepath.Base(named) != named {
-		return named
-	}
-	if _, err := os.Stat(named); err == nil {
-		return named
-	}
-	if inModels := filepath.Join(ModelsDir(), named); fileio.IsFile(disk, inModels) {
-		return inModels
-	}
-	return named
+	return "", inTheApp("Several language models are on this Mac and none is chosen. Choose one in Settings, under Language model, in Judge and draft with.")
 }
 
 // LocalModelFiles is every model in a folder, in order: each .gguf, a
@@ -201,8 +175,8 @@ func (m *Machine) localClient() *http.Client {
 // A llama-server the app starts answers only to the app. Left to itself
 // it answers anybody: any program on the machine, and any web page open
 // in a browser, because it allows every origin by default, and it lists
-// what it is working on, which is the transcript of the episode being
-// searched. Its port is on the loopback and different every time, but a
+// what it is working on, which is the stories and the notes of
+// the day. Its port is on the loopback and different every time, but a
 // page can look through every port in a few seconds.
 //
 // So each server gets a key of its own, made when it starts and handed
@@ -285,15 +259,14 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// a token.
 		"-lv", "4",
 		// Nothing reads what the server is working on, and it is the
-		// transcript, see llamaLink.keys.
+		// day's stories, see llamaLink.keys.
 		"--no-slots",
 		// The prompt is read in pieces of promptBatch.
 		"-b", itoa(promptBatch),
 		// No more copies of the window in the slot than the memory a model
 		// is judged by holds, see checkpoints in language.go. Each copy of
-		// an earlier prompt, below, keeps as many of its own. The transcript read
-		// ahead of a search, see readahead.go, makes two with every read,
-		// and llama.cpp keeps 32 of them by itself, gigabytes of them.
+		// an earlier prompt, below, keeps as many of its own.
+		// llama.cpp keeps 32 of them by itself, gigabytes of them.
 		"--ctx-checkpoints", itoa(checkpoints),
 		// Copies of the prompts it read last, in ordinary memory, at most
 		// keep MiB, see promptCacheWith, kept until that is full and then
@@ -306,9 +279,8 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// read whole again that way, 2,675 s of 14,580 s of model time.
 		// The server copies the slot, its checkpoints too, when an ask
 		// keeps less than half of what the slot holds, and takes it back
-		// for an ask that starts as it did. It was 0, written for the
-		// windows of a video searched one after another, which never came
-		// back.
+		// for an ask that starts as it did. It was 0, from the
+		// video app this one began as, whose asks never came back.
 		"--cache-ram", itoa(keep),
 		// The slot is copied when an ask would throw it away, above.
 		// Copied also each time it goes idle, it would be copied for
@@ -380,7 +352,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 				// Its own source says so beside its signal handler, and
 				// offers a second Ctrl+C to end it. It has nothing to save,
 				// so it is killed. Waiting five seconds for it was the app
-				// frozen on Cmd+Q and on removing an episode mid-search.
+				// frozen on Cmd+Q.
 				_ = cmd.Process.Kill()
 				// A killed program ends at once, unless the system will
 				// not let it go, and then it is left behind, see
@@ -419,8 +391,6 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		case <-ready:
 		case <-e.lookAgain(500 * time.Millisecond):
 		}
-		// How far the loading is, is the search's to say: it knows how long
-		// it took before.
 		if e.healthy(ctx, url) {
 			took := time.Since(started).Seconds()
 			// What loading costs is worth knowing in its parts, to know
@@ -714,8 +684,5 @@ func stoppedLoading(server string, exitErr error, last string) error {
 		return renderErr("%s", stopped+output)
 	}
 	const why = " The system stopped it, which it does when memory runs out."
-	return twoWays(false,
-		stopped+why+smallerModel+output,
-		stopped+why+" Another llama-server may be holding a model: quit the app, or find it with "+
-			"pgrep -fl llama-server."+output)
+	return renderErr("%s", stopped+why+smallerModel+output)
 }

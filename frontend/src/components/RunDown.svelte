@@ -124,9 +124,9 @@
       // Where the pointer is, is where the page last saw it, not what an
       // enter and a leave on the control said. WebKit sends the control no
       // leave when it moves out from under a pointer that stands still, as
-      // a removed clip's row does when the row above it closes, and no
+      // a removed row does when the row above it closes, and no
       // leave comes after that either, wherever the hand goes. The time
-      // stood still for good, under a hand long gone to the clip timeline,
+      // stood still for good, under a hand long gone elsewhere,
       // until the hand came back over the row and off it again. Found by
       // Tim. So every move of the pointer and everything it comes onto,
       // anywhere in the app, says whether it is on the control.
@@ -188,7 +188,7 @@
         focused = host?.contains(e.relatedTarget as Node | null) ?? false;
         settleAll();
       };
-      // A row that appears under the pointer, as a removed clip's row
+      // A row that appears under the pointer, as a removed row
       // does under the trash can just pressed, starts held, full, and its
       // time starts once the pointer leaves it. Held before the clock
       // starts, not stopped just after: finding the pointer lays the page

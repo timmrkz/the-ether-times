@@ -367,8 +367,8 @@ run in a container, the CI image, built from `docker/ci/Dockerfile`: Ubuntu
 24.04, the runners' own system, with every package the Go side compiles
 against, cmake and patchelf beside them, and Go, the version `go.mod`
 names. A second image of the same file adds the checkers,
-golangci-lint and osv-scanner, each checked against its sha256, and
-zizmor, installed from `requirements.txt` with its hashes and tagged by
+golangci-lint, out of its maker's image pinned by digest, osv-scanner,
+checked against its sha256, and zizmor, installed from `requirements.txt` with its hashes and tagged by
 that file too, for the two jobs that run them, `build` and govulncheck's. A third adds
 Chromium's headless shell, of the Playwright version
 `frontend/package-lock.json` pins, with the libraries and fonts it
@@ -484,10 +484,8 @@ scan made once is out of date the week after.
   actions for this and for the other ways a run can be taken over: text
   pasted into a shell, a dangerous event, a cooldown missing. What it
   finds fails the lint, but for what `.github/zizmor.yml` lets through,
-  or a `zizmor: ignore` comment on the line, each with why. The version
-  is pinned in the Makefile with the sha256 of each machine's archive,
-  since its release lists none, and the CI image carries the same
-  version, so raising it is a line in `docker/ci/Dockerfile` too.
+  or a `zizmor: ignore` comment on the line, each with why. It is a
+  package of `requirements.txt`, so Dependabot raises it.
 - **No install scripts.** `frontend/.npmrc` says `ignore-scripts=true`,
   so no package of the interface runs code of its own while it is
   installed, in make, in CI or by hand. A hijacked release that runs on
@@ -538,8 +536,8 @@ scan made once is out of date the week after.
   [2026-11-25-the-release-tool-keys-itself.md](decisions/2026-11-25-the-release-tool-keys-itself.md).
 - **The tools we build ourselves**, and the pins Dependabot cannot move,
   which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library,
-  and the checkers CI runs by a pin of its own, golangci-lint and
-  osv-scanner, and rcodesign, which signs every published
+  osv-scanner, whose image is on GitHub's registry alone, which does not
+  tell Dependabot when a release came out, and rcodesign, which signs every published
   build and is pinned in `cmd/ethertimes-release/rcodesign.go` by its
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
@@ -549,7 +547,9 @@ scan made once is out of date the week after.
   younger than that waits in the issue. llama.cpp makes about thirty
   builds a day, so it counts only once it is 900 builds, about a month,
   behind.
-- **One pin for each tool CI installs.** Node is the `FROM node:` line
+- **One pin for each tool CI installs.** golangci-lint is the `FROM
+  golangci/golangci-lint:` line of `docker/ci/Dockerfile`, which the
+  Makefile reads and Dependabot moves. Node is the `FROM node:` line
   of `docker/ci/Dockerfile`, which every job takes through
   `.github/actions/node`. Dependabot moves it within its major, and a
   new major is raised there by hand once it is the long-term support

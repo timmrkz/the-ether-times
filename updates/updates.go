@@ -54,8 +54,8 @@ func CommitURL(commit string) string {
 // weigh. An entry is a few hundred bytes, so this is room to spare.
 const MaxRead = 1 << 20
 
-// MaxBuild is the most a build may weigh. The app with ffmpeg, llama-server
-// and the speech libraries in it is a few hundred megabytes.
+// MaxBuild is the most a build may weigh. The app with llama-server and
+// the speech libraries in it is a few hundred megabytes.
 const MaxBuild = 2 << 30
 
 // Build is one channel's newest build, as its entry has it.

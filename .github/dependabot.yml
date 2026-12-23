@@ -14,7 +14,7 @@
 # Left out, because it moves with something Dependabot cannot change: the
 # speech library, whose native libraries the release tool pins by
 # checksum beside the Go module's version. scripts/upstream.sh watches it
-# instead, with llama.cpp.
+# instead, with llama.cpp, osv-scanner and rcodesign.
 #
 # The CI image, docker/ci/Dockerfile, starts from images pinned to
 # a digest. Dependabot moves Ubuntu's digest when the tag gets a new build,
@@ -130,11 +130,14 @@ updates:
       - dependency-name: ubuntu
         versions: [">24.04"]
     # Node comes in a pull request of its own, so a minor that breaks the
-    # interface holds back no fix of Ubuntu's or Go's beside it. A
+    # interface holds back no fix of Ubuntu's or Go's beside it. So does
+    # golangci-lint, whose newer version may find what the old did not. A
     # dependency goes to the first group that matches it.
     groups:
       node:
         patterns: ["node"]
+      golangci-lint:
+        patterns: ["golangci/golangci-lint"]
       ci-image:
         patterns: ["*"]
   # The Python packages CI installs, requirements.txt, with their hashes.

@@ -1,0 +1,112 @@
+[
+  {
+    "out": true,
+    "to": "2026-12-09T17:00:00Z",
+    "items": [
+      {
+        "id": "x:1",
+        "source": 7,
+        "at": "2026-12-09T14:00:00Z"
+      },
+      {
+        "id": "x:2",
+        "source": 7,
+        "at": "2026-12-09T15:00:00Z"
+      },
+      {
+        "id": "d:1",
+        "source": 9,
+        "at": "2026-12-09T16:00:00Z",
+        "place": "list/Base",
+        "measure": "week",
+        "moved": 0.25
+      },
+      {
+        "id": "d:2",
+        "source": 9,
+        "at": "2026-12-09T16:00:00Z",
+        "place": "chart/fees",
+        "measure": "week",
+        "moved": 0.31
+      },
+      {
+        "id": "d:3",
+        "source": 9,
+        "at": "2026-12-09T16:00:00Z",
+        "place": "share/fees",
+        "measure": "share",
+        "moved": 0.1
+      }
+    ],
+    "tagged": [
+      "base"
+    ],
+    "send_at": "2026-12-09T17:00:00Z",
+    "briefed": [
+      [
+        "x:1",
+        "x:2"
+      ],
+      [
+        "d:1"
+      ]
+    ],
+    "judged": [
+      {
+        "id": "a",
+        "items": [
+          "x:1",
+          "x:2"
+        ]
+      },
+      {
+        "id": "b",
+        "items": [
+          "d:1"
+        ],
+        "weak": true
+      },
+      {
+        "id": "c",
+        "items": [
+          "d:2"
+        ],
+        "weak": true
+      },
+      {
+        "id": "d",
+        "items": [
+          "d:3"
+        ],
+        "weak": true
+      }
+    ],
+    "words": true
+  },
+  {
+    "to": "2026-12-09T17:00:00Z",
+    "items": [
+      {
+        "id": "x:1",
+        "source": 7,
+        "at": "2026-12-09T14:00:00Z"
+      }
+    ],
+    "briefed": [
+      [
+        "x:1",
+        "x:2"
+      ]
+    ],
+    "judged": [
+      {
+        "id": "a",
+        "items": [
+          "x:1",
+          "x:2"
+        ]
+      }
+    ],
+    "words": true
+  }
+]

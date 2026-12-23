@@ -25,6 +25,12 @@ FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120
 # below for the steps that install Playwright's browser, and nowhere else.
 FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
 
+# golangci-lint, the one pin of it, which make lint runs. The Makefile
+# reads its version from this line, and Dependabot moves it. Only its one
+# program is taken, for the checkers' image below. The alpine image has
+# the same program as the release on GitHub, and is the smaller one.
+FROM golangci/golangci-lint:v2.16.0-alpine@sha256:6f57a3cf4ec1cfcfc6d7f17eaf42b139372d760baa4b4ef11323d72d0be28ad5 AS golangci
+
 FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
 
 # Every package comes from Ubuntu's archive of the day the image is
@@ -69,9 +75,10 @@ LABEL org.opencontainers.image.description="The machine ethertimes's Linux CI jo
 # them from GitHub every time, and a download that failed failed the
 # job, for nothing in the change. make lint and security.yml take them
 # from ETHERTIMES_CI_TOOLS and fail when it lacks the version they pin.
-# golangci-lint and osv-scanner are checked against the sha256 here, and
-# internal/workflows fails when the pins and this file part, so raising
-# one is a line here too. zizmor is installed from requirements.txt, with
+# golangci-lint comes out of its maker's image above, pinned by digest, so
+# Dependabot raises it. osv-scanner is checked against the sha256 here, and
+# internal/workflows fails when security.yml's version and this file part,
+# so raising it is a line here too. zizmor is installed from requirements.txt, with
 # the hashes of its files, by scripts/build-tools.sh as make does, so
 # Dependabot raises it. ci-image.yml sums both files into this image's
 # tag, so a zizmor raised builds this image anew, and only this one. An
@@ -96,17 +103,17 @@ RUN --mount=type=bind,source=requirements.txt,target=/tmp/pins/requirements.txt 
 	test -n "$version" && \
 	sh /tmp/pins/scripts/build-tools.sh "/opt/ci-tools/zizmor-$version" zizmor && \
 	rm -rf /root/.cache/pip
+RUN --mount=type=bind,from=golangci,source=/usr/bin/golangci-lint,target=/tmp/golangci-lint \
+	version=$(/tmp/golangci-lint version --short) && \
+	test -n "$version" && \
+	install -D /tmp/golangci-lint "/opt/ci-tools/golangci-lint-$version/golangci-lint"
 RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
-	fetch golangci-lint.tar.gz https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz \
-		9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758 && \
 	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 \
 		fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 && \
 	fetch sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 \
 		dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293 && \
 	install -D -m 644 sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 /opt/ci-tools/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 && \
-	tar -xzf golangci-lint.tar.gz && \
-	install -D golangci-lint-2.16.0-linux-amd64/golangci-lint /opt/ci-tools/golangci-lint-2.16.0/golangci-lint && \
 	install -D osv-scanner /opt/ci-tools/osv-scanner-2.7.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
 

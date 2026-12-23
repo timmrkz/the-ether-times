@@ -4,9 +4,9 @@
 
   // Something removed, in the place it had, saying so and offering itself
   // back for drain seconds, with the rule along its foot running down
-  // to nothing, see RunDown. Then onend, and the place closes. A clip's
-  // row in the clip list and a picture's tile in a report wear it, so the
-  // two look the same. spent is how many seconds of the time had run when
+  // to nothing, see RunDown. Then onend, and the place closes. A
+  // row of a table and a picture's tile in a report wear it, so the two
+  // look the same. spent is how many seconds of the time had run when
   // it was drawn, and onresume says how many are left when it starts
   // again, and onhold each time it stands still and runs on, see RunDown.
   // Given together, every Removed of that name tells one time, see
@@ -14,8 +14,8 @@
   //
   // It takes the place of what was removed in one frame and stands still:
   // the fill running down is its one movement. It slid in from the side
-  // once, which across a tile read as a swipe to Tim, and in the clip list
-  // slid in again every time its video was opened while it ran down,
+  // once, which across a tile read as a swipe to Tim, and in a list
+  // slid in again every time its page was opened while it ran down,
   // because an animation starts over whenever its element is shown again.
   //
   // A story that left its group on Today wears it too, saying where it
@@ -39,7 +39,7 @@
     plain?: boolean;
     back?: boolean;
     // How many seconds it shows in all: Go's time for removed work,
-    // JobAway.whole, or the window's for a clip or a picture, newsShows.
+    // JobAway.whole, or the window's for a row or a picture, newsShows.
     drain: number;
     spent?: number;
     tile?: boolean;

@@ -16,10 +16,7 @@ import (
 // Machine is what a program keeps for its whole life and shares with
 // every Engine it makes: the files, the programs it runs, the clock, the
 // network, and the one language model and the one speech model it keeps
-// loaded. Ported from Frame Fairy's engine/machine.go without everything
-// about a video: the episodes, ffmpeg, the media engine, the faces, the
-// fonts, the captions, the training records and the cloud models' keys,
-// which live in internal/keys here.
+// loaded.
 type Machine struct {
 	// Files is where files are read and written, the real disk in the
 	// app, memory in a test.

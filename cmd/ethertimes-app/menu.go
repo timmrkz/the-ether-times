@@ -7,9 +7,9 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 //
 // The stock ones hand the keys to the web view, whose undo only knows about
 // text being typed. On macOS the menu takes Cmd-Z before the page ever sees
-// it, so without this the key would never reach an edit of a clip at all.
+// it, so without this the key would never reach an act on a story at all.
 // These send the interface an event, and the interface decides: the text of
-// a field being typed in when there is one, the episode's last edit
+// a field being typed in when there is one, the last act on Today
 // otherwise.
 func appMenu(app *application.App, tell emitter, checkForUpdates func()) *application.Menu {
 	menu := application.NewMenu()

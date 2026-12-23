@@ -15,10 +15,8 @@ import (
 // The language models somebody can install, and installing one.
 //
 // No language model ships with the app. The smallest useful one is gigabytes
-// and the good ones are more, which is not an installer, so finding clips is
-// a choice made once: an Anthropic API key, which works on any machine and
-// costs per episode, or one of these, which is free per run and needs the
-// machine for it. See docs/PACKAGING.md.
+// and the good ones are more, which is not an installer, so the app fetches
+// the one somebody chooses in Settings. See docs/PACKAGING.md.
 //
 // A model runs from memory, so what decides whether a machine can have one
 // is not the download but what it takes to run. That is the whole of the
@@ -26,7 +24,7 @@ import (
 // rather than offering somebody a model that will swap for minutes an
 // answer.
 
-// LanguageModel is one model that can find clips.
+// LanguageModel is one model that can judge and draft.
 type LanguageModel struct {
 	// Name is the file it lands as, in the models folder.
 	Name string `json:"name"`
@@ -41,15 +39,14 @@ type LanguageModel struct {
 	// rather than guessed. It is said before anything starts, because a
 	// download nobody agreed to is a download nobody wanted.
 	Download int64 `json:"download"`
-	// Needs is the memory it takes to run a search, in bytes: the weights,
+	// Needs is the memory it takes to answer an ask, in bytes: the weights,
 	// the cache the context lives in, the checkpoints of the window, and
 	// llama.cpp's own working memory.
 	// Worked out by NeedsAt at judgedContext, never written by hand.
 	Needs int64 `json:"needs"`
 	// Context is the most tokens the model holds at once, read off the
 	// real file, where llama.cpp reads it too: the context_length in the
-	// GGUF header. It is what makes the longest window a search may have,
-	// see room.go.
+	// GGUF header. No ask may be longer.
 	Context int `json:"-"`
 	// Shape is what the model keeps in memory for every token of context.
 	// It decides most of the difference between models, see Shape.
@@ -66,9 +63,9 @@ type LanguageModel struct {
 	// that it is exactly the one expected.
 	SHA256 string `json:"-"`
 	// OnTrial is a model being tried against the one a machine is offered,
-	// on real videos. It can be downloaded and chosen like any other, and
-	// it is never the one recommended until a test says it finds better
-	// clips.
+	// on real stories. It can be downloaded and chosen like any other, and
+	// it is never the one recommended until a test says it judges and
+	// drafts better.
 	OnTrial bool `json:"-"`
 }
 
@@ -86,10 +83,10 @@ type LanguageModel struct {
 //
 // The reason is how each model attends. Every layer that looks back over
 // the whole context keeps a key and a value for every token in it, so its
-// cache grows with the length of the search. Gemma 4 lets most of its
-// layers look back over only the last 1024 tokens, so a longer search
+// cache grows with the length of the ask. Gemma 4 lets most of its
+// layers look back over only the last 1024 tokens, so a longer ask
 // costs it almost nothing. Qwen3 and Ministral have no such layers, and
-// every token of transcript costs them in every layer. Same file size,
+// every token of an ask costs them in every layer. Same file size,
 // very different memory.
 
 // Shape is what a model keeps in memory per token of context, read off
@@ -107,11 +104,9 @@ type Shape struct {
 }
 
 // judgedContext is the context a model is judged at when a machine is
-// asked whether it can hold it. 65536 tokens is what contextFor gives a
-// search of up to about an hour and a half of episode, which covers the
-// first window of any episode up to many hours long, half an hour for
-// four hours, with a lot to spare. A search longer than that asks for
-// more.
+// asked whether it can hold it. 65536 tokens is four times what the model
+// is kept loaded with, see warmContext, so there is a lot to spare. An ask
+// longer than that asks for more.
 const judgedContext = 65536
 
 // windowSpare is how many cells llama.cpp keeps beyond the window in a
@@ -131,17 +126,16 @@ const workingAllowance = 1 << 30
 // checkpoints is how many copies of the window llama-server keeps while it
 // reads a prompt, in ordinary memory, so a following ask that shares the
 // start of the prompt does not read it all again. It makes one where a
-// user message starts and two near the end of the prompt, and a search
-// sends one user message, so it is three however long the episode. The
+// user message starts and two near the end of the prompt, and an ask
+// sends one user message, so it is three however long the ask. The
 // measured three were 144, 200 and 200 MiB for Gemma 4 26B A4B. A model
 // with no window and no recurrent layers keeps none, because its cache
 // can be cut back instead. A checkpoint holds only what cannot: the
 // server asks for LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY, which leaves out
 // the layers that look back over everything, see llama_kv_cache::
 // state_write in llama.cpp b13177.
-// The transcript read ahead of a search makes two more with every read,
-// so the server is told to keep no more than these, --ctx-checkpoints,
-// and lets the oldest go.
+// The server is told to keep no more than these, --ctx-checkpoints, and
+// lets the oldest go, since by itself it keeps 32.
 const checkpoints = 3
 
 func perToken(layers, heads, dim int) int64 { return int64(2 * layers * heads * dim * 2) }
@@ -178,7 +172,7 @@ func (s Shape) checkpointBytes() int64 {
 		s.stateBytes())
 }
 
-// NeedsAt is the memory a search with a context of ctx tokens takes with
+// NeedsAt is the memory an ask with a context of ctx tokens takes with
 // this model loaded.
 func (m LanguageModel) NeedsAt(ctx int) int64 { return m.needsWith(ctx, 1) }
 
@@ -217,7 +211,7 @@ func LanguageModels() []LanguageModel {
 		Context:  262_144,
 		URL:      hf + "ggml-org/Qwen3.6-35B-A3B-GGUF/resolve/52f9f9b8052fb9c8b69bba4a95eda0f319ac3d2a/Qwen3.6-35B-A3B-Q4_K_M.gguf",
 		SHA256:   "f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8",
-		// Being tried against Gemma 4 26B A4B on the user's own videos.
+		// Being tried against Gemma 4 26B A4B.
 		OnTrial: true,
 		// Qwen3.6 35B A3B: 40 layers, 10 over the whole context with 2 heads
 		// of 256, and 30 Gated DeltaNet layers. Each of those keeps the last
@@ -292,7 +286,7 @@ func LanguageModels() []LanguageModel {
 // Largest means the largest model, by its file, not the one that takes the
 // most memory. Those used to be the same thing, because memory was worked
 // out from the file. They are not: Ministral 3 8B takes more memory than
-// Gemma 4 12B for a search of any length, and is the smaller model.
+// Gemma 4 12B for an ask of any length, and is the smaller model.
 //
 // A machine that will not say how much memory it has is offered the
 // smallest, because the smallest is the one most likely to run, and a
@@ -347,7 +341,7 @@ func LanguageModelByName(name string) (LanguageModel, bool) {
 
 // Installed says whether this model is on the machine and is a model. A
 // file of the right name is not enough: a download that stopped leaves one,
-// and the app would then start a search that fails on the first prompt.
+// and the app would then judge with a model that fails on the first ask.
 func (m LanguageModel) Installed(dir string) bool {
 	if dir == "" {
 		dir = ModelsDir()
