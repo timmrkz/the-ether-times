@@ -289,6 +289,9 @@ the row it adds takes its place.
   the key coming up to the app in front, so M let go of after Cmd+Tab left
   the microphone on, and the next M ended that dictation rather than start
   one, see `toTheBack` in `Today.svelte`.
+- An answer asked for before a save is older than it. A slow read of a
+  story put the note's older words back into its field, and typing on
+  saved them over the newer ones, see `noted` in `lib/today.svelte.ts`.
 
 ### Layout and pixels
 
