@@ -49,6 +49,9 @@ type SearchRow struct {
 	// the user added.
 	Found int `json:"found"`
 	Added int `json:"added"`
+	// Data says research wants a number over time no page gave, see
+	// store.Search.Data.
+	Data bool `json:"data"`
 }
 
 // ExcludedSite is one site the searches leave out, with how many stories
@@ -77,7 +80,7 @@ func (s *EtherTimes) Searches() (SearchesPage, error) {
 		Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
 	for _, r := range l.Rows {
 		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next,
-			Pages: r.Pages, Failed: r.Failed, Paused: r.Paused, Found: r.Found, Added: r.Added}
+			Pages: r.Pages, Failed: r.Failed, Paused: r.Paused, Found: r.Found, Added: r.Added, Data: r.Data}
 		if !r.Asked.IsZero() {
 			at := r.Asked
 			row.Asked = &at

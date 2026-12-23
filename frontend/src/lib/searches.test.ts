@@ -21,6 +21,7 @@ const row = (r: Partial<SearchRow>): SearchRow => ({
   paused: false,
   found: 0,
   added: 0,
+  data: false,
   ...r,
 });
 
@@ -37,6 +38,19 @@ describe("Searches", () => {
     // The own site of a maker of several stories, as the model named it.
     expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
     expect(madeSaid(row({ way: "gap", from: "Blob streaming" }))).toBe("Research on “Blob streaming” could not answer");
+  });
+
+  // A question that asks for a number over time wants a source of data,
+  // not a page, so it is listed as that, and a click on its kind shows all
+  // the data research wants.
+  test("data research wants is listed as such, alone at a click on its kind", () => {
+    const wanted = row({ key: "d", way: "gap", from: "Blob streaming", words: "How did blob fees move over a year?", data: true });
+    expect(madeSaid(wanted)).toBe("Data wanted by research on “Blob streaming”");
+    expect(kindOf(wanted)).toBe("Data");
+    const rows = [row({ key: "g", way: "gap" }), wanted, row({ key: "s" })];
+    expect(shownSearches(rows, "kind:data").map((r) => r.key)).toEqual(["d"]);
+    expect(shownSearches(rows, "kind:question").map((r) => r.key)).toEqual(["g"]);
+    expect(ownedByStory(wanted)).toBe(true);
   });
 
   // Next is in the order the run takes its searches, which a sort by when

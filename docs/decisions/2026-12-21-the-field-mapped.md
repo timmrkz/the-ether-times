@@ -176,7 +176,33 @@ are gaps. Two steps take them up, each through what is there:
 No new state: a gap is read from the story's research each run, and
 when it was asked is a note in `Data.Looked`, as every search's is.
 Research reading the page a gap's search found, and data gaps listed as
-wanted, come later: a page found is only a site suggested so far.
+wanted, came on 23 December 2026, see below.
+
+## Later: a gap's page goes back to research
+
+A gap's search found a page and suggested its site, and the page itself
+was dropped, so research run again on the story still could not answer
+the question. Since 23 December 2026:
+
+- The search keeps the links of up to `gapPages` pages, `Search.Links`:
+  the closest to the question first, by Exa's own order, each of a site
+  of its own. The earliest was taken before, as for where a story
+  started, which over a year is the oldest page and seldom the answer.
+- The next Research of the story reads them, `discover.Leads` and
+  `Run.Leads`, as leads for the question. One that was closed because its
+  pages gave nothing opens again while a page found for it is not read
+  yet. They pass the same checks as every page: read by the app's page
+  reader, about the story, a fact only in the page's own words.
+- Discover writes only its own search and research reads it, so a run of
+  Find sources never writes into a story a research is changing. Writing
+  the leads on the story's frontier at once was weighed: both would write
+  one story, and the one that ended last would win.
+- A question the model reads as asking for a number over time, a
+  dashboard, is listed on Searches as Data, "Data wanted by research on"
+  its story, in the question's own words, `Search.Data`, until research
+  answers it. A click on Data lists all of them: what a reader of data
+  would have to give next. It is searched for all the same, since a page
+  may state the number.
 
 ## Later: Find sources after each Collect
 

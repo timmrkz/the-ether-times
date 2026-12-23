@@ -80,6 +80,10 @@ func TestWhereAStoryStartedIsTheEarliestPageOfItsWindow(t *testing.T) {
 	if got[0].Text != "We are releasing v2.3.0 of the client. It changes how node operators sync." || got[1].Text != "" {
 		t.Errorf("the pages' texts %q and %q", got[0].Text, got[1].Text)
 	}
+	// Each page keeps the place Exa gave it, the closest first.
+	if got[0].Rank <= got[1].Rank {
+		t.Errorf("ranked %d and %d, want the blog post before the release, as Exa had them", got[0].Rank, got[1].Rank)
+	}
 	body := sent[0]
 	if body.StartPublishedDate != "2026-12-04T09:00:00.000Z" || body.EndPublishedDate != "2026-12-08T09:00:00.000Z" || body.NumResults != Results || body.Contents.Text.MaxCharacters != PageText {
 		t.Errorf("sent %+v", body)

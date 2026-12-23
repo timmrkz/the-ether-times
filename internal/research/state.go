@@ -199,6 +199,33 @@ func (st *state) behind(l store.Linked) {
 	st.lead(store.Lead{Link: link, Why: "what the dashboard's own numbers say behind the finding", Step: 0})
 }
 
+// found puts the pages found for questions the last run could not answer
+// on the frontier, and opens a dead question a page not read yet was
+// found for: what closed it was that the pages read for it gave nothing,
+// and this one was not among them. It may then take deadPages more. A
+// question answered or set aside stays as it is. Once its pages are read
+// nothing opens it again.
+func (st *state) found(leads []store.Lead) {
+	for _, l := range leads {
+		l.For = slices.DeleteFunc(slices.Clone(l.For), func(id int) bool {
+			q := st.question(id)
+			return q == nil || q.State != store.QuestionOpen && q.State != store.QuestionDead
+		})
+		if len(l.For) == 0 {
+			continue
+		}
+		st.lead(l)
+		if !st.onFrontier(clean(l.Link)) {
+			continue
+		}
+		for _, id := range l.For {
+			if q := st.question(id); q.State == store.QuestionDead {
+				q.State, q.Dead = store.QuestionOpen, 0
+			}
+		}
+	}
+}
+
 // archivePerQuestion is the most pages the archive gives one search, the
 // two pages a question is read for: no score tells that the archive
 // holds no answer, only reading the page does.

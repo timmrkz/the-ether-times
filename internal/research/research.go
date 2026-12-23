@@ -75,6 +75,10 @@ type Run struct {
 	// briefs, searched once a run for each open question, see
 	// state.search. nil searches nothing.
 	Archive *Archive
+	// Leads are pages found for questions of the story's last research
+	// that it could not answer, by the searches of Find sources, see
+	// discover.Leads and state.found.
+	Leads []store.Lead
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
 	// show how far it has come. The most grows when a note adds a
@@ -165,6 +169,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.earlier(r.Earlier)
 	st.numbers(ctx, r.Numbers, s, items)
+	st.found(r.Leads)
 	whole := clone(res)
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0

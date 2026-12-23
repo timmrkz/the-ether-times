@@ -40,6 +40,9 @@ type modelStandIn struct {
 	// noPage is a word of a question research could not answer that
 	// the model reads as one no page would answer, see stories.NoPage.
 	noPage string
+	// chart is a word of such a question the model reads as asking for a
+	// number over time, see stories.Dashboard.
+	chart string
 	// picks are the words of the links each page cites, by its address,
 	// for the trail question, and chains the other chain each page's
 	// news is about.
@@ -64,6 +67,9 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		m.asked = append(m.asked, "opening")
 		if m.noPage != "" && strings.Contains(a.Schema, stories.NoPage) && strings.Contains(a.User, m.noPage) {
 			return answer(map[string]string{"maker": "", "kind": stories.NoPage, "opening": ""})
+		}
+		if m.chart != "" && strings.Contains(a.Schema, stories.NoPage) && strings.Contains(a.User, m.chart) {
+			return answer(map[string]string{"maker": "", "kind": stories.Dashboard, "opening": "This chart shows the number of every day."})
 		}
 		for word, lines := range m.openings {
 			if strings.Contains(a.User, word) {

@@ -239,6 +239,83 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	}
 }
 
+// Research run again reads first what Find sources found for the
+// questions it could not answer, and a question closed because its pages
+// gave nothing opens for a page not read yet. A question answered, one
+// set aside and a page read before stay as they are, so a third run with
+// the same pages opens nothing again.
+func TestResearchAgainReadsWhatWasFoundForItsGaps(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const found, dry, past = "https://relays.example/who", "https://other.example/x", "https://read.example/before"
+	leads := []store.Lead{
+		{Link: found, Step: 1, For: []int{1}},
+		{Link: dry, Step: 1, For: []int{2, 9}},
+		{Link: past, Step: 1, For: []int{3}},
+		{Link: "https://answered.example/y", Step: 1, For: []int{4}},
+		{Link: "https://aside.example/z", Step: 1, For: []int{5}},
+	}
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{
+		{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2},
+		{ID: 2, Text: "When was devnet 2?", Own: true, State: store.QuestionUnfound},
+		{ID: 3, Text: "What broke devnet 2?", Own: true, State: store.QuestionDead, Pages: 2, Dead: 2},
+		{ID: 4, Text: "Which fork?", Own: true, State: store.QuestionAnswered},
+		{ID: 5, Text: "Why so late?", Own: true, State: store.QuestionAside},
+	}, Trail: []store.Read{{Link: past, Run: 1, Dead: true}}}
+	asked := map[string]int{}
+	read := func(_ context.Context, link string) (Page, error) {
+		asked[link]++
+		switch link {
+		case found:
+			return Page{Title: "Devnet 3", Text: "The testing team of the foundation runs devnet 3 on its own machines."}, nil
+		case dry:
+			return Page{Title: "Devnet 3 notes", Text: "Devnet 3 has notes of its own, and says nothing of the one before."}, nil
+		}
+		return Page{}, errors.New("not found")
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "testing team") {
+			return `{"facts":[{"quote":"The testing team of the foundation runs devnet 3","answers":[1]}],"links":[],"note":"who runs it"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: read, Leads: leads}
+	second, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked[found] != 1 || asked[dry] != 1 {
+		t.Errorf("asked for %v, want each page found once", asked)
+	}
+	for _, link := range []string{past, "https://answered.example/y", "https://aside.example/z"} {
+		if asked[link] != 0 {
+			t.Errorf("asked for %s, which no open question needs", link)
+		}
+	}
+	states := func(res store.Research) []string {
+		var out []string
+		for _, q := range res.Questions {
+			out = append(out, q.State)
+		}
+		return out
+	}
+	if q := second.Questions[0]; len(q.Answer) != 1 || q.State == store.QuestionDead {
+		t.Errorf("the question a page was found for is %+v, want the page's fact", q)
+	}
+	if got := states(second); got[2] != store.QuestionDead || got[3] != store.QuestionAnswered || got[4] != store.QuestionAside {
+		t.Errorf("the questions are %q, want the last three as they were", got)
+	}
+	s.Research = &second
+	before := states(second)
+	third, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked[found] != 1 || asked[dry] != 1 || c.Pages != 0 || !slices.Equal(states(third), before) {
+		t.Errorf("a third run read %d pages, %v, and left %q, want nothing read twice and %q", c.Pages, asked, states(third), before)
+	}
+}
+
 // A question the story raises must grow from a fact of the file, serve
 // a research question, and differ from every question asked before.
 func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {

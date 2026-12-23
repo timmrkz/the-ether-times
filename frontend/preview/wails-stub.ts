@@ -488,7 +488,7 @@ const stubSuggested: TagRow[] = [
 // them: what the next run asks, those asked, the newest first, those
 // waiting, then the paused.
 const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
-  key, words, way, from, next: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, ...r,
+  key, words, way, from, next: false, asked: null, pages: 0, failed: "", paused: false, found: 0, added: 0, data: false, ...r,
 });
 const askedAt = (days: number) => new Date(Date.now() - days * stubDay).toISOString();
 const searchRows: SearchRow[] = [
@@ -497,6 +497,7 @@ const searchRows: SearchRow[] = [
   searchRow("l1", "We measured how fast blobs reach every node, and publish the data", "like", "Test network checks how fast blobs spread", { next: true, asked: askedAt(24), pages: 10, found: 1 }),
   searchRow("b1", "audit reports of Ethereum protocols", "built", "Audits", { asked: askedAt(0), pages: 10, found: 3, added: 2 }),
   searchRow("g1", "how much did the bridge lose", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 4, found: 1 }),
+  searchRow("g2", "how did the fees of this bridge move over the last year", "gap", "Bridge pauses withdrawals", { asked: askedAt(1), pages: 7, data: true }),
   searchRow("h1", "official blog of Gattaca", "home", "Gattaca", { asked: askedAt(3), failed: "Exa answered 500, and it was not asked again" }),
   searchRow("b2", "posts by rollup teams on their own sites", "built", "Rollups", { asked: askedAt(5), pages: 8 }),
   searchRow("b3", "governance forums of Ethereum protocols", "built", "Forums"),

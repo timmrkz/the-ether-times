@@ -19,15 +19,17 @@ export function madeSaid(r: SearchRow): string {
     case "home":
       return `Home of ${r.from}`;
     case "gap":
-      return `Research on “${r.from}” could not answer`;
+      return r.data ? `Data wanted by research on “${r.from}”` : `Research on “${r.from}” could not answer`;
     default:
       return "Added by you";
   }
 }
 
-// The kind of a search, in a word, which a click on it shows alone.
+// The kind of a search, in a word, which a click on it shows alone. A
+// question that asks for a number over time is Data: what the app has no
+// source of yet, so a click on one lists all the data wanted.
 const kinds: Record<SearchRow["way"], string> = { story: "Story", gap: "Question", like: "Similar", home: "Home", built: "Built-in", yours: "Yours" };
-export const kindOf = (r: SearchRow): string => kinds[r.way];
+export const kindOf = (r: SearchRow): string => (r.data ? "Data" : kinds[r.way]);
 
 // Whether the pages of a search's last asking are known.
 export const answered = (r: SearchRow): boolean => !!r.asked && !r.failed;

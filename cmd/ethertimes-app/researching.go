@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/engine"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -134,7 +135,10 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer s.reads.end(brief, id)
 	tell(0)
 	var questions string
-	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
+	var leads []istore.Lead
+	s.store.data.Read(func(d *istore.Data) {
+		questions, leads = d.Text(istore.ResearchQuestions), discover.Leads(d, story)
+	})
 	numbers := sources.Client()
 	run := research.Run{
 		Model: e.Model,
@@ -148,6 +152,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			return data.Breakdown(ctx, numbers, finding)
 		},
 		Questions: research.Questions(questions),
+		// What Find sources found for what the last run could not answer.
+		Leads: leads,
 		Note: func() string {
 			now, _, err := s.storyOf(brief, id)
 			if err != nil {
@@ -192,7 +198,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
-		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
+		Int("leads", len(leads)).Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).

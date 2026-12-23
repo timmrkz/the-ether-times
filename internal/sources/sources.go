@@ -195,6 +195,10 @@ type Origin struct {
 	// Text is the first letters of the page's text, plain, which the
 	// local model judges the page by, empty when the search gave none.
 	Text string
+	// Rank is the page's place in the search's own order, from 0, the
+	// closest to what was asked first, which a search that gives its pages
+	// by when they were published would lose.
+	Rank int
 }
 
 // NotAsked is a source its reader did not ask, for something only Tim

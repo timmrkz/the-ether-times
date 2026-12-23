@@ -19,22 +19,20 @@ import (
 
 // opening is what a's search asks Exa with: for a story, the opening
 // of the page that would have told it first, as the model writes it,
-// with who the model says made it, and otherwise, or with no model, a's
-// words and no maker. It is "" for a gap the model says no page would
-// answer, see stories.NoPage, which is asked no more.
-func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *Result) (string, string) {
+// with who the model says made it and the kind of page it is, and
+// otherwise, or with no model, a's words alone. It has no lines for a gap
+// the model says no page would answer, see stories.NoPage, which is asked
+// no more.
+func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *Result) stories.Opening {
 	if *m == nil || a.opening == nil {
-		return a.words, ""
+		return stories.Opening{Lines: a.words}
 	}
 	o, err := stories.WriteOpening(ctx, *m, *a.opening)
 	if err != nil {
 		f.gone(m, err, res)
-		return a.words, ""
+		return stories.Opening{Lines: a.words}
 	}
-	if o.Kind == stories.NoPage {
-		return "", ""
-	}
-	return o.Lines, o.Maker
+	return o
 }
 
 // home is the pages of got the model reads as maker's own site, the

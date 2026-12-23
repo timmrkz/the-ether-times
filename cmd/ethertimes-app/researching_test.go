@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"sync"
@@ -2426,5 +2427,55 @@ func TestOnlyARelaunchStartsResearchAgain(t *testing.T) {
 				t.Errorf("after Today research was told %d times, want some only after a Relaunch", told)
 			}
 		})
+	}
+}
+
+// Research pressed again on a story reads the page Find sources found for
+// the question the run before could not answer, and the log counts it.
+func TestResearchAgainReadsThePageFoundForItsQuestion(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := before.LeftOut[0].ID
+	const question, page = "Who pays for the rollup?", "https://foundation.example/who-pays"
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == out {
+				b.Stories[i].Research = &istore.Research{Runs: 1, Questions: []istore.Question{{ID: 1, Text: question, Own: true, State: istore.QuestionDead, Pages: 2, Dead: 2}}}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The key discover gives the search of the question, see gapKey there.
+	h := fnv.New32a()
+	h.Write([]byte(question))
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.Asked(istore.Search{Key: fmt.Sprintf("gap %s %08x", out, h.Sum32()), Way: istore.SearchGap, Pages: 1, Links: []string{page}}, testNow)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	asked := 0
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		if link == page {
+			mu.Lock()
+			asked++
+			mu.Unlock()
+		}
+		return istore.Linked{}, errors.New("not found")
+	}
+	if _, err := s.Research(out); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if asked != 1 {
+		t.Errorf("research asked for the page found %d times, want once", asked)
 	}
 }

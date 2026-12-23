@@ -29,12 +29,15 @@ type Opening struct {
 	Lines string
 }
 
+// Dashboard is the kind of a page that states a number over time.
+const Dashboard = "dashboard"
+
 // PageKinds are the kinds of page that tell news first, the opening's
 // Kind.
 var PageKinds = []string{
 	"release notes", "blog post", "forum post", "proposal", "EIP",
 	"paper", "security advisory", "governance vote", "audit report",
-	"announcement", "repository", "dashboard",
+	"announcement", "repository", Dashboard,
 }
 
 // NoPage is the kind of a question no page would answer: an opinion,
