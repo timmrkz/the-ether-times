@@ -22,12 +22,12 @@ import (
 //
 // A job no runner took is no failure of ours: GitHub had no arm64 Mac
 // for it on 4 of 16 nights in December 2026, and called it cancelled.
-// When that is all that went wrong, the first try of the run says so in
-// its log, and again.yml runs it once more when the run ends, see again
-// below. A
-// second try that finds no runner either is told, and so is one beside a
-// job that failed, with the commit the workflow last passed on, since
-// nothing has tested that job after it.
+// When that is all that went wrong, GitHub skips the job tell of the run,
+// so again.yml, which runs when the run has ended, does the rest, see
+// again below: it runs the jobs once more, and a second try that finds no
+// runner either it tells. One beside a job that failed is told with it.
+// Either way with the commit the workflow last passed on, since nothing
+// has tested that job after it.
 
 // failedLabels are the labels the issue opens with: a failing test is
 // critical, see Priority and size in docs/WORKFLOW.md, and one pull
@@ -105,12 +105,15 @@ func unrunOf(jobs []job) []job {
 	return unrun
 }
 
-// failed tells of a run of workflow that failed, on its try attempt: it
-// opens the issue for the workflow, or adds the run to the one that is
-// open. The first try of a run on the schedule whose only trouble was
-// jobs no runner took is left to again, which runs only those. A run
-// started by hand is told at once.
-func failed(gh gitHub, workflow, runURL, commit string, scheduled bool, attempt int, now time.Time, log io.Writer) error {
+// onlyUnrun says whether all that went wrong with jobs is that no runner
+// took them.
+func onlyUnrun(jobs []job) bool { return len(jobs) > 0 && len(unrunOf(jobs)) == len(jobs) }
+
+// failed tells of a run of workflow that failed, for the job tell of the
+// run. A run on the schedule whose only trouble was jobs no runner took
+// is left to again, on every try of it, so that one of the two tells. A
+// run started by hand is told at once.
+func failed(gh gitHub, workflow, runURL, commit string, scheduled bool, now time.Time, log io.Writer) error {
 	run, err := runNumber(runURL)
 	if err != nil {
 		return err
@@ -119,12 +122,19 @@ func failed(gh gitHub, workflow, runURL, commit string, scheduled bool, attempt 
 	if err != nil {
 		return err
 	}
+	if scheduled && onlyUnrun(jobs) {
+		fmt.Fprintf(log, "::notice::No runner took %s, which again.yml sees to when the run ends.\n", names(jobs))
+		return nil
+	}
+	return tell(gh, workflow, runURL, commit, run, jobs, now, log)
+}
+
+// tell opens the issue for the workflow, with the run and its jobs that
+// failed, or adds the run to the one that is open.
+func tell(gh gitHub, workflow, runURL, commit string, run int64, jobs []job, now time.Time, log io.Writer) error {
 	since := ""
-	if unrun := unrunOf(jobs); len(unrun) > 0 {
-		if scheduled && attempt <= 1 && len(unrun) == len(jobs) {
-			fmt.Fprintf(log, "::notice::No runner took %s, so again.yml runs the run's failed jobs once more when it ends.\n", names(unrun))
-			return nil
-		}
+	if len(unrunOf(jobs)) > 0 {
+		var err error
 		if since, err = gh.lastGreen(run); err != nil {
 			return err
 		}
@@ -163,7 +173,6 @@ func failedCommand(args []string, gh gitHub, now time.Time, log io.Writer) error
 	workflow := fs.String("workflow", "", "the workflow's name, as GitHub shows it")
 	run := fs.String("run", "", "the address of the run that failed")
 	commit := fs.String("commit", "", "the commit it ran on")
-	attempt := fs.Int("attempt", 1, "which try of the run this is, github.run_attempt")
 	event := fs.String("event", "", "what started the run, github.event_name")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -171,38 +180,37 @@ func failedCommand(args []string, gh gitHub, now time.Time, log io.Writer) error
 	if *workflow == "" || *run == "" || *commit == "" {
 		return errors.New("failed needs -workflow, -run and -commit")
 	}
-	return failed(gh, *workflow, *run, *commit, *event == "schedule", *attempt, now, log)
+	return failed(gh, *workflow, *run, *commit, *event == "schedule", now, log)
 }
 
-// again runs once more the failed jobs of a scheduled run on main whose
-// only trouble was jobs no runner took, when the run has ended, see
-// again.yml. Only after its first try: a second that finds no runner
-// either is told, see failed, and so is a job that failed of itself. When
-// GitHub does not run them again, the run is told at once, since nothing
-// else will tell of it.
+// again sees to a scheduled run on main whose only trouble was jobs no
+// runner took, when the run has ended, see again.yml. After its first try
+// it runs those jobs once more. After its second it tells of them, since
+// GitHub skips the job tell of such a run: on 18, 22 and 23 December 2026
+// a nightly found no Mac twice and nobody heard. A job that failed of
+// itself is told by tell, see failed. When GitHub does not run the jobs
+// again, the run is told at once, since nothing else will tell of it.
 func again(gh gitHub, workflow, runURL, commit string, attempt int, now time.Time, log io.Writer) error {
 	run, err := runNumber(runURL)
 	if err != nil {
 		return err
 	}
-	if attempt > 1 {
-		fmt.Fprintf(log, "This was try %d of the run, so it is not run again.\n", attempt)
-		return nil
-	}
 	jobs, err := gh.failedJobs(run)
 	if err != nil {
 		return err
 	}
-	unrun := unrunOf(jobs)
-	if len(unrun) == 0 || len(unrun) != len(jobs) {
+	if !onlyUnrun(jobs) {
 		fmt.Fprintln(log, "A job of the run failed of itself, or none failed, so nothing is run again.")
 		return nil
 	}
-	if err := gh.rerunFailed(run); err != nil {
-		fmt.Fprintf(log, "::error::GitHub did not run %s again: %v\n", names(unrun), err)
-		return errors.Join(err, failed(gh, workflow, runURL, commit, true, attempt+1, now, log))
+	if attempt > 1 {
+		return tell(gh, workflow, runURL, commit, run, jobs, now, log)
 	}
-	fmt.Fprintf(log, "::notice::No runner took %s, so the run's failed jobs run once more.\n", names(unrun))
+	if err := gh.rerunFailed(run); err != nil {
+		fmt.Fprintf(log, "::error::GitHub did not run %s again: %v\n", names(jobs), err)
+		return errors.Join(err, tell(gh, workflow, runURL, commit, run, jobs, now, log))
+	}
+	fmt.Fprintf(log, "::notice::No runner took %s, so the run's failed jobs run once more.\n", names(jobs))
 	return nil
 }
 

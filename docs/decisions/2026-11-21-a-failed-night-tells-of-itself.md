@@ -173,6 +173,14 @@ failed of itself, told as out of time: that night the fuzzing ran out of
 time beside a Mac no runner took, so both were run again, the fuzzing ran
 out of time again, and the issue named no job.
 
+Since 23 December 2026 `again` tells of the second try, not `tell`. GitHub
+skips `tell` whenever a job no runner took is all that went wrong, also
+with the condition above, so on 18, 22 and 23 December a nightly found no
+Mac twice and nobody heard. `ethertimes-release failed` now leaves such a
+run on the schedule to `again` on every try, so one of the two tells. A
+run started by hand on main is not told then, and is its starter's to
+read.
+
 It was wrong if a run whose Mac was missing passes neither try nor
 reaches an issue, or if such issues come more than twice a month, when
 the Mac jobs want a runner GitHub has more of.
