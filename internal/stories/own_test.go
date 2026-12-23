@@ -2,6 +2,7 @@ package stories
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -135,17 +136,73 @@ func TestAStoryOfYourOwnIsNoVerdict(t *testing.T) {
 	}
 }
 
-// A story a brief ran is one Tim took, once, also when a later brief says
-// he rejected it: he does that since it was told already. The judge read 6
-// of the stories he published on 17 and 18 December 2026 as ones he had
-// left out.
+// A story a brief ran is one Tim took, in the words that brief ran it
+// with, also when he never pressed Done on it, and also when he rejected
+// it in the next brief because it was told. The same news under another
+// ID, rejected since it was told, is no example.
 func TestAStoryABriefRanIsOneTimTook(t *testing.T) {
 	t.Parallel()
-	newer := store.Brief{Stories: []store.Story{{ID: "a", State: store.StateReject, Headline: "The fork has a date"}}}
-	ran := store.Brief{Order: []string{"a"}, Stories: []store.Story{{ID: "a", State: store.StateAccept, Headline: "The fork has a date"}}}
-	got := Decisions([]store.Brief{newer, ran})
-	if strings.Count(got, "The fork has a date") != 1 || !strings.Contains(got, "- accepted: The fork has a date\n") {
-		t.Errorf("decisions %q, want the story once, accepted as the brief that ran it says", got)
+	newer := store.Brief{Stories: []store.Story{
+		{ID: "a", State: store.StateReject, Headline: "The fork, once more"},
+		{ID: "b", State: store.StateReject, Headline: "The vault, once more"},
+		{ID: "c", State: store.StateReject, Headline: "The fork from a third source", Again: &store.Again{Story: "a"}},
+	}}
+	ran := store.Brief{Step: store.StepSent, Order: []string{"a", "b"}, Stories: []store.Story{
+		{ID: "a", State: store.StateAccept, Headline: "The fork has a date"},
+		{ID: "b", State: store.StateBrief, Headline: "A vault opens"},
+	}}
+	want := "- accepted: The fork has a date\n- accepted: A vault opens\n"
+	if got := Decisions([]store.Brief{newer, ran}); !strings.HasSuffix(got, ":\n"+want) {
+		t.Errorf("decisions %q, want them to end with %q", got, want)
+	}
+}
+
+// The stories the app took into a brief that never went out are not ones
+// Tim took.
+func TestAStoryOnlyTheAppTookInIsNoExample(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{Order: []string{"a"}, Stories: []store.Story{{ID: "a", State: store.StateBrief, Headline: "Taken in"}}}
+	if got := Decisions([]store.Brief{b}); got != "" {
+		t.Errorf("decisions %q, want none", got)
+	}
+}
+
+// A story told by numbers in one brief and by a post in another, on one
+// ID, is a data story in both.
+func TestAStoryOfNumbersIsNoExampleInAnyBrief(t *testing.T) {
+	t.Parallel()
+	numbers := store.Brief{
+		Items:   []store.Item{{ID: "number", Kind: "finding"}},
+		Stories: []store.Story{{ID: "a", Items: []string{"number"}, Headline: "Linea up 95 %"}},
+	}
+	post := store.Brief{
+		Items:   []store.Item{{ID: "post", Kind: "post"}},
+		Stories: []store.Story{{ID: "a", Items: []string{"post"}, State: store.StateAccept, Headline: "World Chain down 25 %"}},
+	}
+	if got := Decisions([]store.Brief{numbers, post}); got != "" {
+		t.Errorf("decisions %q, want none", got)
+	}
+}
+
+// Tim's reasons take half of the places, so what he rejected last reaches
+// the judge without one.
+func TestTheNewestRejectedStoriesReachTheJudge(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{}
+	for i := range 2 * Examples {
+		b.Stories = append(b.Stories, store.Story{ID: fmt.Sprint("new", i), State: store.StateReject, Headline: fmt.Sprintf("New %d.", i)})
+	}
+	for i := range 2 * Examples {
+		b.Stories = append(b.Stories, store.Story{ID: fmt.Sprint("old", i), State: store.StateReject, Headline: fmt.Sprintf("Old %d.", i), Note: "Why"})
+	}
+	got := Decisions([]store.Brief{b})
+	if n := strings.Count(got, "- rejected: "); n != Examples {
+		t.Errorf("%d rejected, want %d", n, Examples)
+	}
+	for _, want := range []string{"Old 0.", fmt.Sprintf("Old %d.", Examples/2-1), "New 0.", fmt.Sprintf("New %d.", Examples/2-1)} {
+		if !strings.Contains(got, want) {
+			t.Errorf("decisions %q, want %q among them", got, want)
+		}
 	}
 }
 
