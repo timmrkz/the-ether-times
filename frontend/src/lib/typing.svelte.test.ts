@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+// What the Go side is asked, in order, each answered when the test says.
+const go = vi.hoisted(() => ({
+  window: ((globalThis as { window?: unknown }).window ??= globalThis),
+  asked: [] as string[],
+  answers: [] as ((e?: Error) => void)[],
+  ask: (what: string) => {
+    go.asked.push(what);
+    return new Promise<void>((ok, no) => go.answers.push((e) => (e ? no(e) : ok())));
+  },
+  today: { notes: Promise.resolve() as Promise<unknown>, story: null, stood: [] as string[], stand: (id: string) => void go.today.stood.push(id), seen: () => {}, load: () => void go.asked.push("today") },
+  toasts: [] as string[],
+}));
+vi.mock("./api", () => ({
+  api: {
+    editEmail: (id: string, before: { blurb: string }, now: { blurb: string }) => go.ask(`${id}: ${before.blurb} > ${now.blurb}`),
+    editDone: (id: string) => go.ask(`done ${id}`),
+  },
+  errorText: (e: unknown) => String(e),
+}));
+vi.mock("./preview.svelte", () => ({ preview: { load: () => go.ask("preview") } }));
+vi.mock("./today.svelte", () => ({ today: go.today }));
+vi.mock("./toast.svelte", () => ({ toasts: { say: (_: string, words: string) => go.toasts.push(words) } }));
+
+import { mailTyping } from "./typing.svelte";
+
+// answer lets the Go side answer the oldest call out, and what follows
+// from it run.
+async function answer(e?: Error) {
+  go.answers.shift()!(e);
+  await run();
+}
+const reads = (blurb: string) => ({ headline: "H", blurb });
+const run = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+describe("typing into the email", () => {
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    mailTyping.left();
+    while (go.answers.length) await answer();
+    go.asked.length = go.toasts.length = go.today.stood.length = 0;
+  });
+
+  test("the words are kept once the hand rests, logged once the story is left, and the email is held until it has them", async () => {
+    mailTyping.into("a", reads("was"));
+    expect(go.today.stood).toEqual(["a"]);
+    mailTyping.typed("a", reads("o"));
+    mailTyping.typed("a", reads("on"));
+    await run();
+    expect(go.asked).toEqual([]);
+    vi.advanceTimersByTime(300);
+    await run();
+    expect(go.asked).toEqual(["a: was > on"]);
+    mailTyping.typed("a", reads("one"));
+    mailTyping.into("");
+    // Left, but not kept yet: another email now would bring the old
+    // words back.
+    expect(mailTyping.holds).toBe(true);
+    await answer();
+    await answer();
+    await answer();
+    expect(mailTyping.holds).toBe(true);
+    await answer();
+    expect(go.asked).toEqual(["a: was > on", "a: on > one", "done a", "preview", "today"]);
+    expect(mailTyping.holds).toBe(false);
+  });
+
+  test("a story gone into and left with nothing typed asks for nothing", async () => {
+    mailTyping.into("a", reads("was"));
+    expect(mailTyping.holds).toBe(true);
+    mailTyping.into("");
+    await run();
+    expect(go.asked).toEqual([]);
+    expect(mailTyping.holds).toBe(false);
+  });
+
+  test("going on to another story keeps the first under its own name, and holds the email for the second", async () => {
+    mailTyping.into("a", reads("was"));
+    mailTyping.typed("a", reads("one"));
+    mailTyping.into("b", reads("was"));
+    // Words of the story left, on their way as it was left.
+    mailTyping.typed("a", reads("late"));
+    await run();
+    while (go.answers.length) await answer();
+    expect(go.asked).toEqual(["a: was > one", "done a", "preview", "today"]);
+    expect(mailTyping.holds).toBe(true);
+    mailTyping.left();
+    expect(mailTyping.holds).toBe(false);
+  });
+
+  test("words that could not be kept are in the next try, from what was kept before them", async () => {
+    mailTyping.into("a", reads("was"));
+    mailTyping.typed("a", reads("one"));
+    vi.advanceTimersByTime(300);
+    await run();
+    await answer(new Error("the disk is full"));
+    mailTyping.typed("a", reads("two"));
+    mailTyping.left();
+    await run();
+    while (go.answers.length) await answer();
+    expect(go.asked.slice(0, 3)).toEqual(["a: was > one", "a: was > two", "done a"]);
+  });
+
+  test("words that could not be kept are said in a toast, and the email shows what the draft holds", async () => {
+    mailTyping.into("a", reads("was"));
+    mailTyping.typed("a", reads("one"));
+    mailTyping.left();
+    await run();
+    await answer(new Error("the disk is full"));
+    while (go.answers.length) await answer();
+    expect(go.toasts).toEqual(["Error: the disk is full"]);
+    expect(go.asked.slice(-2)).toEqual(["preview", "today"]);
+    expect(mailTyping.holds).toBe(false);
+  });
+});

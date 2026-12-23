@@ -21,7 +21,7 @@ Counted in the report they made that day at 19:32:
 
 What stays: the log never holds the text of an item, a story, a note or
 a draft, only what a person meant is an act, and no press gets slower.
-There are 150 controls in 53 Svelte files, 138 calls to Go, and 11
+There are 150 controls in 53 Svelte files, 139 calls to Go, and 11
 places that write to the decision log.
 
 ## Five simulations
@@ -48,7 +48,7 @@ in its list, not by its key.
 ### 3. Where state lives: only the Go side writes
 
 Every binding on `*EtherTimes` logs itself, so the truth is written where
-it is kept. Of the 138 methods called 102 do something, 42 of them an act
+it is kept. Of the 139 methods called 102 do something, 42 of them an act
 the decision log takes, and Wails gives no place round them all. The one place there is, is under
 them: `Log.Append` in the store, which every act on a story, a source, a
 search and a tag passes. Kept: the store tells whoever listens of each

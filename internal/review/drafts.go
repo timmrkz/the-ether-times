@@ -308,10 +308,21 @@ func shown(s *store.Story, round int) (mark, mark, error) {
 // he is done, see EditDone, not once a letter, with the wording the
 // story had before he started.
 func (r *Review) Edit(brief, id, headline, blurb string) error {
+	return r.edit(brief, id, func(*store.Story) (store.Draft, error) {
+		return store.Draft{Headline: headline, Blurb: blurb}, nil
+	})
+}
+
+// edit is Edit with the wording worked out from the story as it is.
+func (r *Review) edit(brief, id string, wording func(*store.Story) (store.Draft, error)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		d, err := wording(s)
 		if err != nil {
 			return err
 		}
@@ -334,9 +345,24 @@ func (r *Review) Edit(brief, id, headline, blurb string) error {
 		if s.Mine && s.HandEdit != nil {
 			made = s.HandEdit.Unstated
 		}
-		s.HandEdit = &store.Draft{Headline: oneLine(headline), Blurb: thebrief.Lines(blurb), Unstated: made}
+		s.HandEdit = &store.Draft{Headline: oneLine(d.Headline), Blurb: thebrief.Lines(d.Blurb), Unstated: made}
 		s.Mine = true
 		return nil
+	})
+}
+
+// EditEmail keeps what the user typed into a story where it stands in
+// the email, as Edit keeps what is typed into its card: typed is what
+// the email reads there now and shown what it read when the story was
+// kept last, or gone into, see brief.Typed.
+func (r *Review) EditEmail(brief, id string, shown, typed thebrief.Words) error {
+	tags := thebrief.Tags(r.Store)
+	return r.edit(brief, id, func(s *store.Story) (store.Draft, error) {
+		draft, ok := s.Wording()
+		if !ok {
+			return draft, fmt.Errorf("the email has no words of the story %s to type into", id)
+		}
+		return thebrief.Typed(draft, tags, shown, typed), nil
 	})
 }
 

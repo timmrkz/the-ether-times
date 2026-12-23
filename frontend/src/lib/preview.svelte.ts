@@ -78,6 +78,10 @@ class PreviewState {
   // see the interface skill. A read is kept by its count, see older.
   private asked = 0;
 
+  // Where the email was scrolled to, and of which brief, so it is there
+  // again when the preview comes back from a story's page.
+  place = { brief: "", top: 0 };
+
   constructor() {
     if (typeof window === "undefined") return;
     // The Go side tells the preview of the newest brief when its checks
@@ -115,6 +119,8 @@ class PreviewState {
   // kept as it was copied, see internal/publish's handoff.go.
   async copy(what: "subject" | "email"): Promise<boolean> {
     try {
+      // What was typed a moment ago is in it.
+      await today.notes;
       this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
       return true;
     } catch (e) {
@@ -248,6 +254,7 @@ class PreviewState {
     if (this.testing) return;
     this.testing = true;
     try {
+      await today.notes;
       this.now = await api.testEmail();
       this.test_ = { brief: this.now.brief, at: new Date() };
     } catch (e) {

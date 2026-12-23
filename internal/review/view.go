@@ -691,6 +691,9 @@ type Preview struct {
 	// story's draft. Empty once the brief went out, since what went out
 	// stays as it went.
 	Tags []PreviewTag `json:"tags"`
+	// Fields are the stories whose words may be typed into where they
+	// stand in the email. Empty once the brief went out, as Tags is.
+	Fields []PreviewField `json:"fields"`
 	// Made counts the previews the app made for Preview to read or be
 	// told, in order, so the window keeps the newest, as Today's Made.
 	// The app sets it, and 0 is a preview another act answered with.
@@ -710,6 +713,28 @@ func previewTags(b *thebrief.Brief) []PreviewTag {
 	for _, e := range b.Stories() {
 		if e.Tag != nil {
 			out = append(out, PreviewTag{Story: e.Story, Handle: e.Tag.Handle})
+		}
+	}
+	return out
+}
+
+// PreviewField is a story of the email whose words may be typed into: At
+// is its place among the email's stories, from 0, and Headline what its
+// headline reads there, so the preview puts a field only on the story it
+// is of. A story with no wording yet has none: its drafts are still to
+// come.
+type PreviewField struct {
+	Story    string `json:"story"`
+	At       int    `json:"at"`
+	Headline string `json:"headline"`
+}
+
+// previewFields is the stories of the brief b that may be typed into.
+func previewFields(b *thebrief.Brief) []PreviewField {
+	out := []PreviewField{}
+	for i, e := range b.Stories() {
+		if e.Drafted {
+			out = append(out, PreviewField{Story: e.Story, At: i, Headline: oneLine(e.Headline)})
 		}
 	}
 	return out
@@ -833,7 +858,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}, Fields: []PreviewField{}}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -853,7 +878,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
-		Tags: previewTags(&out), CashtagsAPost: r.cashtags()}, nil
+		Tags: previewTags(&out), Fields: previewFields(&out), CashtagsAPost: r.cashtags()}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and

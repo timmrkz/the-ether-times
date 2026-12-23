@@ -492,6 +492,13 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	return is, nil
 }
 
+// Tags is the tags the user keeps, to read outside the store's lock.
+func Tags(st *store.Store) store.Tags {
+	var out store.Tags
+	st.Read(func(d *store.Data) { out = liveTags(d) })
+	return out
+}
+
 // liveTags is a copy of the tags kept, for a read outside the store's
 // lock. One copy of them all, not one each: the preview and Today read
 // them every time they are drawn.
@@ -514,7 +521,7 @@ func liveTags(d *store.Data) store.Tags {
 func Tagging(st *store.Store, b *store.Brief) (map[string]string, error) {
 	out := map[string]string{}
 	var is Issue
-	st.Read(func(d *store.Data) { is.Tags = liveTags(d) })
+	is.Tags = Tags(st)
 	if len(is.Tags) == 0 {
 		return out, nil
 	}
