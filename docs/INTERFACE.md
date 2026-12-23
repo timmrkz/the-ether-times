@@ -280,11 +280,11 @@ the row it adds takes its place.
 - A field with the keyboard in it is the hand's until it is left. A card
   typed into was made again as drafts landed, so the next letters pressed
   Today's keys, and WebKit, which tells no field it was removed, saved an
-  empty story, issue 498. Settings wrote each saved setting back over the
-  letters typed since, issue 500. What lands meanwhile goes round the
+  empty story. Settings wrote each saved setting back over the
+  letters typed since. What lands meanwhile goes round the
   field, which keeps its element and its words, see `stays` in
   `Drafts.svelte` and `holds` in `Settings.svelte`. Cmd+Z there takes back
-  the typing, in the email's frame too, issue 499.
+  the typing, in the email's frame too.
 
 ### Layout and pixels
 
