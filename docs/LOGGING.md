@@ -193,7 +193,10 @@ are written wherever the control is, so neither holds what a story,
 an item or a note says, a search made from a story included, see
 `actLabel` in `frontend/src/lib/searches.ts`. A report
 carries them beside the log, in its briefs, see What a person
-does above. Only a press on a control is an act. A
+does above. Only a press on a control is an act. The email in the
+preview is a page of its own, whose presses reach no listener of the
+window, so `BriefPreview.svelte` says those that do something: `pressed
+the words in the email of story 3fa`, a tag, and a link. A
 click on the background, on a line of text or between two cards does
 nothing, so it is not written. Nor is anything nobody did: the sidebar
 opening as the pointer passes over the rail, a list closing, or a
