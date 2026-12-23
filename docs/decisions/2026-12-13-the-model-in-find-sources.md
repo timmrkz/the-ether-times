@@ -140,7 +140,7 @@ user waits on.
 ```
 cmd/ethertimes-app   Finder.Model = the model the Editor uses, or nil
 internal/discover    Find: opening -> Exa -> each page judged -> site judged -> suggested
-internal/stories     OpeningAsk, LikeAsk, OriginAsk, FitAsk, their schemas, parsers, fuzz targets
+internal/stories     OpeningAsk, OriginAsk, FitAsk, their schemas, parsers, fuzz targets
 internal/store       FindEnd.Unjudged: a run with no model there
 ```
 

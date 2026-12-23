@@ -126,7 +126,7 @@ func TestASearchIsWorthTheStoriesItsSourcesGave(t *testing.T) {
 func TestARunWritesASearchFromAStoryAndDropsThoseWrittenForSources(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	m := &modelStandIn{openings: map[string]string{"another maker": "We are streaming blobs to every node."}, firstHand: true, origin: true}
+	m := &modelStandIn{openings: map[string]string{"x.com, a post": "We are streaming blobs to every node."}, firstHand: true, origin: true}
 	f, st, blog := judging(t, e, m)
 	const old = "like forum\x00https://ethresear.ch"
 	if err := st.Update(func(d *store.Data) error {

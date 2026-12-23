@@ -88,7 +88,7 @@ briefs        the stories he took in            kept, tookIn
               the same words, the best first    strongAsk
   new         one from each story he took in,
               once, those of a found source
-              first                             likeAsk, stories.LikeAsk
+              first                             likeAsk, stories.OpeningAsk
   weak        20 briefs and no story: dropped   weak, earns
 ```
 
@@ -99,6 +99,13 @@ briefs        the stories he took in            kept, tookIn
   own site is asked once, since one that found the site is done. His own
   searches are asked every 20 briefs whatever they brought: they are his
   to pause or remove.
+- The search asks with the opening of the page whoever made that news
+  would write, as a story's own search does. Told to think of another
+  maker, the app's model named a news site and wrote what could be
+  anybody's advert for five stories of five, where it wrote the maker's
+  own page with its names and numbers for seven of eight. Exa matches
+  pages by meaning, so the maker's page finds its site and those that
+  publish alike, three sites at most.
 - A story told from a dashboard's numbers writes none, since it names
   nobody who made news.
 - The 43 searches written for sources go with the first run.

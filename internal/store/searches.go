@@ -17,8 +17,8 @@ type SearchWay string
 const (
 	// SearchStory asks where a story started, with the story's words.
 	SearchStory SearchWay = "story"
-	// SearchLike asks for pages of makers of the same kind of news as a
-	// story the user took in, see
+	// SearchLike asks for the makers of such news as a story the user
+	// took in, see
 	// docs/decisions/2026-12-23-searches-that-learn-from-the-brief.md.
 	SearchLike SearchWay = "like"
 	// SearchYours is a search the user added on Searches.

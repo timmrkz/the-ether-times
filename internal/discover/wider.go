@@ -92,10 +92,16 @@ func strongAsk(searches []store.Search, said map[string]store.Search, looked map
 }
 
 // likeAsk is the wider search: the room a run has left of MaxOrigins goes
-// to asking Exa for the pages of makers of the same kind of news as the
-// stories the user took in, one search a story, once. Its opening is
-// written by the model from the story, see stories.LikeAsk, so the
+// to asking Exa for the makers of such news as the stories the user took
+// in, one search a story, once. It asks with the opening of the page
+// whoever made that news would write, see stories.OpeningAsk, so Exa gives
+// the maker's own site and those of others who publish alike, and the
 // searches follow what he picks by themselves.
+//
+// The model was asked to think of another maker, too. Of five stories the
+// user took in Gemma 4 26B then named the likes of a news site and wrote
+// what could be anybody's advert, where the maker's own page came out with
+// its names and numbers.
 //
 // A story a found source gave comes first, so a search that worked leads
 // to the next one, then the newest brief's. Before 23 December 2026 there
@@ -111,23 +117,28 @@ func likeAsk(ks []keptStory, have []store.Source, looked map[string]time.Time, p
 	for _, s := range have {
 		found[s.ID] = s.Search != ""
 	}
-	var from, rest []asking
+	var from, rest []keptStory
 	for _, k := range ks {
 		key := store.LikeKey(k.story.ID)
 		if _, asked := looked[originKey(key)]; asked || paused[key] || !tookIn(k) || k.first.ID == "" || stories.DataStory(*k.story, k.items) {
 			continue
 		}
-		headline, opening := headlineOf(k.story, k.first), stories.LikeAsk(*k.story, k.items)
-		a := asking{story: key, brief: k.brief, words: wordsOf(k.story, k.first), made: headline, way: store.SearchLike,
-			from: now.Add(-Pushed), to: now, out: k.out, why: likeWhy(headline), many: MaxLike, opening: &opening}
 		if slices.ContainsFunc(k.story.Items, func(id string) bool { return found[k.items[id].Source] }) {
-			from = append(from, a)
+			from = append(from, k)
 		} else {
-			rest = append(rest, a)
+			rest = append(rest, k)
 		}
 	}
-	out := append(from, rest...)
-	return out[:min(len(out), max(room, 0))]
+	// Only those there is room for are written out: a month holds a
+	// hundred stories.
+	due := append(from, rest...)
+	var out []asking
+	for _, k := range due[:min(len(due), max(room, 0))] {
+		headline, opening := headlineOf(k.story, k.first), stories.OpeningAsk(*k.story, k.items)
+		out = append(out, asking{story: store.LikeKey(k.story.ID), brief: k.brief, words: wordsOf(k.story, k.first), made: headline, way: store.SearchLike,
+			from: now.Add(-Pushed), to: now, out: k.out, why: likeWhy(headline), many: MaxLike, opening: &opening})
+	}
+	return out
 }
 
 // likesSaid is the headline of the story each wider search was written

@@ -46,8 +46,8 @@
 // ran and those still in the brief or Queued of one that did not go
 // out, by Today's groups, review.Group. How many of the stories the user
 // chose started at a source the app read itself is FindEnd.Yours. The room
-// left goes to pages of other makers of such news as those stories, one
-// search written from each, asked of the kinds that can tell,
+// left goes to the makers of such news as those stories, one search
+// written from each, asked of the kinds that can tell,
 // collect.Kinds.Origins, Exa today, with the app's one collect.Budgets.
 // A search that brought him stories is asked again and one that brought
 // none is dropped, see wider.go and

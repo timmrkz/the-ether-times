@@ -96,17 +96,8 @@ func OpeningAsk(s store.Story, items map[string]store.Item) Ask {
 	return Ask{System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil, judged), Schema: openingSchema, MaxTokens: 200}
 }
 
-// LikeAsk is the question that writes the opening of a page another maker
-// of the same kind of news as s would publish, from its items, for the
-// wider search.
-func LikeAsk(s store.Story, items map[string]store.Item) Ask {
-	ask := OpeningAsk(s, items)
-	ask.User += "\nThink of another maker of news of the same kind, not one named here, and the page they would publish next."
-	return ask
-}
-
-// ParseOpening reads the model's answer to OpeningAsk, LikeAsk or
-// GapAsk, only the last of which may say NoPage.
+// ParseOpening reads the model's answer to OpeningAsk or GapAsk, only the
+// last of which may say NoPage.
 func ParseOpening(answer string) (Opening, error) {
 	var v struct {
 		Maker   *string `json:"maker"`

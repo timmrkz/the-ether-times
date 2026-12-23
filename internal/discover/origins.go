@@ -27,8 +27,7 @@ const (
 
 // asking is a search a run asks Exa: its key, store.Search.Key, the
 // words it asks with and the window it looks in. For a story it is where
-// the story started, for a wider search other makers of such news, see
-// likeAsk,
+// the story started, for a wider search the makers of such news, see likeAsk,
 // and for one of the user's what they typed, see yoursAsk.
 type asking struct {
 	story, brief string
