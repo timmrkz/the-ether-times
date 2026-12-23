@@ -23,7 +23,7 @@
   // button. Each half stands at rest while that work runs, see
   // button:disabled in app.css.
   import type { Snippet } from "svelte";
-  import { fly } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import Rule from "./Rule.svelte";
 
@@ -55,7 +55,19 @@
 
   const now = $derived(options.find((o) => o.value === value) ?? options[0]);
   const other = $derived(options.find((o) => o !== now));
-  const roll = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
+  const rolls = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
+
+  // An icon rolls in from below its half and out above it, by top and not
+  // by a transform. On macOS 27.3 Tim saw a split button with no icon, on
+  // 23 December 2026: its icon stood a frame into the roll, below the edge
+  // of its half, for good. That WebKit moves a transform on a thread of
+  // its own, apart from the page, and no other WebKit did it, 27.2
+  // included. top is moved by the page itself.
+  const roll = (_: Element, from: number) => ({
+    duration: rolls,
+    easing: cubicOut,
+    css: (_t: number, left: number) => `top: ${left * from}px`,
+  });
 </script>
 
 <span class="split">
@@ -64,7 +76,7 @@
     <button class="flip" aria-label="{now.label}. Switch to {other.label}" {disabled} onclick={() => onpick(other.value)}>
       {#key now.icon}
         <!-- The icon now rolls up and out, and the other comes after it. -->
-        <span in:fly={{ y: 20, opacity: 1, duration: roll }} out:fly={{ y: -20, opacity: 1, duration: roll }}><Icon name={now.icon} /></span>
+        <span in:roll={20} out:roll={-20}><Icon name={now.icon} /></span>
       {/key}
     </button>
   {/if}
@@ -100,6 +112,7 @@
   }
 
   .flip > span {
+    position: relative;
     grid-area: 1 / 1;
     align-self: center;
   }

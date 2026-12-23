@@ -132,8 +132,30 @@ try {
   await until(() => document.querySelector("section .item .split > button")?.textContent.trim() === "Building");
   const stands = await iconStands(page, "section .item .split");
   expect(stands === stood, `beside Building the icon stands ${stands}, and beside Check it stood ${stood}`);
-  await way.click();
+  // Turned over again, what moves the two icons is read in the frame after
+  // the click. WebKit on macOS 27.3 moves a transform and an opacity on a
+  // thread of its own, and there the icon stopped below the edge of its
+  // half, so Tim saw none, on 23 December 2026, see Split.svelte. No
+  // engine a walk runs in does that, so what the icons move by is held.
+  const moved = await way.evaluate((half) => {
+    half.click();
+    return new Promise((done) =>
+      requestAnimationFrame(() => {
+        const moves = half.getAnimations({ subtree: true }).flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k)));
+        done([...new Set(moves)].filter((k) => !["offset", "computedOffset", "easing", "composite"].includes(k)));
+      }),
+    );
+  });
+  expect(moved.join() === "top", `the icons roll by ${moved.join() || "nothing"}, want top alone, which the page itself moves`);
   await wayIs("Update from GitHub. Switch to Build on this Mac");
+  // Once they have rolled, the arrow stands alone in the middle of its half.
+  await until(() => {
+    const half = document.querySelector("section .item .flip");
+    const icons = [...half.querySelectorAll("svg")];
+    if (icons.length !== 1 || half.getAnimations({ subtree: true }).length > 0) return false;
+    const [a, b] = [half, icons[0]].map((e) => e.getBoundingClientRect());
+    return Math.abs(a.top + a.bottom - b.top - b.bottom) <= 1 && Math.abs(a.left + a.right - b.left - b.right) <= 1;
+  });
   await standsAs("Up to date", "Check");
   await settled();
 
