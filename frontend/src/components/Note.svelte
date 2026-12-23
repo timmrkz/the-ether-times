@@ -135,12 +135,11 @@
     if (document.activeElement === field) e.preventDefault();
   }
 
-  // focus puts the keyboard in the note, and talk dictates into it while
-  // M is held on Today, see the spec's Keys on Today.
+  // focus puts the keyboard in the note, as N does on Today.
   export function focus() {
     field?.focus();
   }
-  // words is the note as it stands in the field, for Redraft to take as
+  // words is the note as it stands in the field, for Write to take as
   // what to change.
   export function words(): string {
     return field?.value ?? "";
@@ -161,12 +160,6 @@
     save();
     await saved;
     return !failed && !(spoken && cut);
-  }
-  export function talk(down: boolean) {
-    if (down && !d.listening) {
-      field?.focus({ preventScroll: true });
-      void d.press();
-    } else if (!down && d.listening) void d.keep();
   }
 </script>
 

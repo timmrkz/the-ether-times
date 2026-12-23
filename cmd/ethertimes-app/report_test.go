@@ -91,7 +91,7 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}
 	// Before there is a brief the report has none, after it holds every
 	// brief, whole: its items, Tim's notes and every draft with what its
-	// Draft was asked, as Tim chose on 14 December 2026. His report of
+	// Write was asked, as Tim chose on 14 December 2026. His report of
 	// that day had none of his notes: they were on yesterday's brief,
 	// and Today showed the one a collection had just opened.
 	b, err := st.data.NewBrief(st.data.Now(), st.data.Now().Add(-24*time.Hour))

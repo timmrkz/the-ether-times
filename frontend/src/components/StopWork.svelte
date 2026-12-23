@@ -3,7 +3,7 @@
   import { rowOf } from "../lib/today";
   import Confirm from "./Confirm.svelte";
 
-  // The box that asks before Research or Draft at work on a story is
+  // The box that asks before Research or Write at work on a story is
   // stopped, as Tim asked on 16 December 2026. It is asked for on the
   // story's pane and on its mark in a list, where the story need not be
   // the one open, so it names the story, and stands over the workspace
@@ -27,7 +27,7 @@
   <!-- It shows a story's headline, so the log names its buttons by their
        labels alone. -->
   <div class="private" data-private>
-    <Confirm title={asking.work === "research" ? "Stop the research?" : "Stop the drafting?"} oncancel={keep}>
+    <Confirm title={asking.work === "research" ? "Stop the research?" : "Stop the writing?"} oncancel={keep}>
       {#if headline}<p class="story">{headline}</p>{/if}
       {#if asking.work === "research"}
         <p>It stops at once. What it found in the rounds of reading it finished is kept, and Research goes on from there.</p>
@@ -35,9 +35,9 @@
         <p>It stops at once. The drafts being written are thrown away, and the story keeps what it had.</p>
       {/if}
       {#snippet actions()}
-        {@const work = asking.work === "research" ? "researching" : "drafting"}
+        {@const work = asking.work === "research" ? "researching" : "writing"}
         <button data-log="Keep {work}" onclick={keep}>Keep {work}</button>
-        <button class="danger" data-log={asking.work === "research" ? "Stop the research" : "Stop the drafting"} onclick={stop}>Stop</button>
+        <button class="danger" data-log={asking.work === "research" ? "Stop the research" : "Stop the writing"} onclick={stop}>Stop</button>
       {/snippet}
     </Confirm>
   </div>

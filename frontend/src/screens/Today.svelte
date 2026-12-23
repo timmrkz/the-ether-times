@@ -31,13 +31,12 @@
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
   import { hand } from "../lib/hand";
-  import { asleep, keysElsewhere } from "../lib/keys";
+  import { asking, asleep, typing } from "../lib/keys";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked, withKind } from "../lib/kindsearch";
   import { keymap } from "../lib/keymap.svelte";
-  import { isHeld } from "../lib/shortcuts";
   import { Drag, type Hand } from "../lib/drag.svelte";
-  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TABS, tabWork, takesDone, keyActName, todayKey, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
+  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
   import { keysMean, said } from "../lib/said";
@@ -152,10 +151,10 @@
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
   const working = (row: StoryRow) => workOn(t, row, today.redrafting, collecting.now, busy, today.researching);
-  // How far the turn on a story came, for its mark: Research and Draft
+  // How far the turn on a story came, for its mark: Research and Write
   // pressed on it say, the work after a collection does not, -1.
   const turnOf = (id: string, doing: string) =>
-    doing === "Researching" ? today.researchDone(id) : doing === "Drafting" && today.redrafting.includes(id) ? today.draftDone(id) : -1;
+    doing === "Researching" ? today.researchDone(id) : doing === "Writing" && today.redrafting.includes(id) ? today.draftDone(id) : -1;
 
   // How wide Collect and Preview are together, which the search grows
   // over while it has the keyboard beside an open story, see .find. It
@@ -213,37 +212,29 @@
   }
 
   // The keys of Today, when the keyboard is the workspace's, see
-  // lib/keys.ts, on the keys each act has now, see lib/shortcuts.ts. M
-  // held dictates into the story's note, and the space bar marks it done,
-  // until Settings gives them other keys.
-  let talking = false;
-  // Whether the app lost the keyboard while the key was held to dictate:
-  // the Mac tells the key coming up to the app in front, so here it may
-  // still be down as the app comes back.
-  let lost = false;
-  // The key held down to dictate, the way the event names it as it comes
-  // up, when Shift or Cmd may be let go of first.
-  const isHeldKey = (e: KeyboardEvent) => isHeld(e, keymap.now.dictate);
-
+  // lib/keys.ts, on the keys each act has now, see lib/shortcuts.ts.
+  //
   // The act a key asks for here, or null for a key that is not Today's
   // now. The app's log asks it too, so its line says the act and the
   // story open, see keysMean in lib/said.ts.
   function meant(e: KeyboardEvent): TodayKey | null {
-    // A key in a field is the field's, Escape too, which lets go of it
-    // and does not put the story away, see escapeLetsGo.
-    const on = e.target as HTMLElement | null;
-    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return null;
-    // A key held down repeating does nothing more, and a key with Cmd is
-    // Today's only when Settings gave it to an act.
-    if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return null;
+    // A key held down repeating does nothing more.
+    if (e.repeat || e.defaultPrevented || asking() || asleep(page)) return null;
     const k = todayKey(e, keymap.chosen);
+    // A key in a field is the field's, Escape too, which lets go of it
+    // and does not put the story away, see escapeLetsGo. With Cmd held it
+    // types nothing, so Cmd+N adds a story and Cmd+1 to 3 goes to a tab
+    // from a field too, as they do in every app on the Mac.
+    const on = e.target as HTMLElement | null;
+    const field = typing() || on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable;
+    if (field && !(e.metaKey && typedOver(k))) return null;
     // A brief that went out, or an earlier one, is only read: moving
     // through it and to the briefs either side, its search, preview and
     // closing are all its keys do, but for Q and X on a story the newest
     // did not send, see unsent, and Z and its redo where the Go side says
     // there is an act after Publish to take back.
     const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close", "undo", "redo"];
-    if (k && today.readOnly && !reads.includes(k) && !(["queue", "reject"].includes(k) && unsent(rowOf(t, today.open)))) return null;
+    if (k && today.readOnly && !reads.includes(k) && !tabOf(k) && !(["queue", "reject"].includes(k) && unsent(rowOf(t, today.open)))) return null;
     return k;
   }
   onMount(() =>
@@ -254,13 +245,12 @@
   );
 
   function key(e: KeyboardEvent) {
-    if (isHeldKey(e)) {
-      // Held on, it writes no letters into the note it dictated into.
-      if (talking || (lost && e.repeat)) {
-        e.preventDefault();
-        return;
-      }
-      lost = false;
+    // The space bar does nothing on Today, as Tim asked on 23 December
+    // 2026, so it does not scroll the page by a screen either. On a
+    // button Tab went to it presses that button, as on every Mac.
+    if (e.key === " " && !typing() && !(document.activeElement instanceof HTMLButtonElement) && !asleep(page)) {
+      e.preventDefault();
+      return;
     }
     // Cmd+F puts the keyboard in the search, as it does in every app on
     // the Mac, and so does the slash, below.
@@ -268,13 +258,6 @@
       e.preventDefault();
       search?.focus();
       search?.select();
-      return;
-    }
-    // Cmd+N is New in every app on the Mac, and on Today a story of
-    // Tim's own, as C is.
-    if (e.key === "n" && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && canAdd && !e.repeat) {
-      e.preventDefault();
-      add();
       return;
     }
     const k = meant(e);
@@ -310,9 +293,6 @@
       case "done": {
         const row = rowOf(t, id);
         if (!id || !row || today.previewing) return;
-        // A button with the keyboard on it would take the space bar too,
-        // as a click as it comes up, and press itself after Done.
-        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
         // A story worked on takes no Done, as its button takes none.
         // One put on before is still taken off.
         if (!row.accepted && !takesDone(working(row))) {
@@ -326,8 +306,16 @@
         if (!canAdd) return;
         add();
         break;
+      case "tabBrief":
+      case "tabQueued":
+      case "tabRejected":
+        // Cmd and 1, 2 or 3 goes to the tab of that place, as a click on
+        // it does. Tim went between them by 213 clicks in nine days.
+        if (!t?.brief) return;
+        today.tab = TAB_OF[k];
+        break;
       case "takeIn":
-        // A takes the story into the brief, done only if it was: Done is the space bar's.
+        // A takes the story into the brief, done only if it was: Done is D's.
         if (id) void today.act("takeIn", id);
         break;
       case "queue":
@@ -340,11 +328,6 @@
         if (!t?.brief) return;
         search?.focus();
         search?.select();
-        break;
-      case "dictate":
-        if (!inPane) return;
-        talking = true;
-        pane?.talk(true);
         break;
       case "reject":
         // X removes a story of Tim's own, as its pane's Remove does.
@@ -373,13 +356,9 @@
       case "link":
         if (!inPane || !pane?.fixLink()) return;
         break;
-      case "variant":
-        if (!id || today.previewing || !rowOf(t, id)?.drafted) return;
-        void today.pick(id, "next");
-        break;
       case "pickDraft":
-        // 2 picks Draft 2, with the guards of V, in the pane, which knows
-        // the cards and the one typed into.
+        // 2 picks Draft 2, in the pane, which knows the cards and the one
+        // typed into.
         if (!inPane || !rowOf(t, id)?.drafted) return;
         pane?.pickAt(Number(e.key));
         break;
@@ -403,26 +382,10 @@
     }
     e.preventDefault();
   }
-  function keyUp(e: KeyboardEvent) {
-    if (!isHeldKey(e)) return;
-    lost = false;
-    if (!talking) return;
-    talking = false;
-    e.preventDefault();
-    pane?.talk(false);
-  }
-  // The app going to the back ends a dictation the key holds, as letting
-  // go of it does, and keeps what was said: the key comes up unheard
-  // there, and the microphone would stay on, issue 501. A dictation
-  // started with the button goes on.
+  // The app going to the back leaves nothing under the pointer.
   function toTheBack() {
     onSlot = false;
     onMark = null;
-    if (!talking) return;
-    talking = false;
-    lost = true;
-    said("the app lost the keyboard, which ends the dictation its key held", { level: "info" });
-    pane?.talk(false);
   }
 
   // A story chosen by a key comes into view, the way a row does in Mail.
@@ -537,7 +500,7 @@
 
 </script>
 
-<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={toTheBack} />
+<svelte:window onkeydown={key} onpointermove={pointerMoved} onblur={toTheBack} />
 <svelte:body onpointerleave={() => (onMark = null)} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>

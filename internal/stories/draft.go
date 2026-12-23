@@ -475,7 +475,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 
 // ToDraft says the drafting after a collection drafts the story: one in
 // the brief with no drafts yet, but for a story of Tim's own, which only
-// his Draft drafts, from its note. The one rule of it, which the app
+// his Write drafts, from its note. The one rule of it, which the app
 // reads too when an act takes a story into the brief.
 func ToDraft(s store.Story) bool { return InBrief(s) && len(s.Drafts) == 0 && !s.Own() }
 
@@ -494,7 +494,7 @@ const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\"
 
 // pagesRule is what the system turn adds when the pages Tim's note
 // links to were read for the model. The first drafts after a collection
-// read none, only his Draft does, so they are not spoken of then.
+// read none, only his Write does, so they are not spoken of then.
 const pagesRule = " So are the facts of the pages his note links to, read for you."
 
 // draftTokens is the most tokens a drafting of n drafts of words words
@@ -798,9 +798,9 @@ func opensNumber(s string) bool {
 }
 
 // draft writes the first round of every story in the brief that has
-// none. A story of Tim's own is drafted only by his Draft, from his
+// none. A story of Tim's own is drafted only by his Write, from his
 // note: with no items, there is nothing else to draft it from. Nor is a
-// story his Draft writes now, see Drafting.
+// story his Write drafts now, see Drafting.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -824,9 +824,9 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			}
 			// A note Tim wrote on the story before it came into the
 			// brief steers its first drafts too: it read none, so a note
-			// written outside the brief went unheard until he pressed Draft,
+			// written outside the brief went unheard until he pressed Write,
 			// report of 13 December 2026. The pages it links to are read
-			// only by his Draft.
+			// only by his Write.
 			s := named(s, in.tags)
 			drafts, err := e.checked(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
@@ -948,9 +948,9 @@ func named(s store.Story, tags store.Tags) store.Story {
 	return s
 }
 
-// ErrNothingYet is Draft on a story of Tim's own whose note says
+// ErrNothingYet is Write on a story of Tim's own whose note says
 // nothing yet: there is nothing to draft it from.
-var ErrNothingYet = errors.New("write what the story is in its note first, then press Draft")
+var ErrNothingYet = errors.New("write what the story is in its note first, then press Write")
 
 // ErrNothingToResearch is Research on a story of Tim's own whose note
 // says nothing yet: the drafts research ends with would have nothing to
@@ -1010,7 +1010,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked
 	// Research drafts with nothing asked: its drafts are steered by the
-	// story's note, as Draft's are, and the fact check takes the note's
+	// story's note, as Write's are, and the fact check takes the note's
 	// facts as sources. Only its pages are not read again, which
 	// research read already. Turned into other words, the note never
 	// reached the drafts after research, and on Sky's vault 12 of 13
@@ -1093,7 +1093,7 @@ const echoNamed = 3
 // round asks the model for want drafts, as many as Settings asks or one
 // fewer beside Tim's own card, and asks again for those the rules left
 // out, a headline too long, a blurb cut off or a word of hype, so a
-// round has as many cards as Settings says. Draft once gave two cards
+// round has as many cards as Settings says. Write once gave two cards
 // of four, report of 11 December 2026, 17:14. A blurb's length leaves
 // nothing out, see ParseDrafts. Each ask again names the drafts the
 // round has, so the model writes others. It asks at most draftAsks
@@ -1103,7 +1103,7 @@ const echoNamed = 3
 // nothing else can fill, the least alike first. An ask again that
 // brings only copies, after the model was told of them, is the last. A
 // round with no draft at all does not fit, and the story is drafted at
-// the next run or Draft. r counts the asks, the blurbs off the band and
+// the next run or Write. r counts the asks, the blurbs off the band and
 // the copies.
 func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
 	return e.roundFrom(ctx, set, want, r, before, nil, ask)

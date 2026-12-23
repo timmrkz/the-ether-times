@@ -348,7 +348,7 @@ type EtherTimes struct {
 	substackFeed publish.Finder
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
-	// redrafts are the stories Tim's Draft is writing now, see briefing.go.
+	// redrafts are the stories Tim's Write is writing now, see briefing.go.
 	redrafts redrafts
 	// researchTurn lets as many researches run at once as the language
 	// model answers asks at once, see Research and researchRoom.
@@ -400,7 +400,7 @@ type EtherTimes struct {
 	// stories are judged without one, see editor.
 	askModel stories.Model
 	// holdBehind holds research's asks of the language model back while
-	// a run the user waits on goes, a Draft they pressed or the work
+	// a run the user waits on goes, a Write they pressed or the work
 	// after a collection, see engine.Machine.HoldBehind. Nil holds
 	// nothing back.
 	holdBehind func() (done func())

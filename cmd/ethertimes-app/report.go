@@ -28,7 +28,7 @@ import (
 // with what they say happened, the app's log and what we need to read it.
 // It holds every brief, whole, in briefs/, and about.json names the one
 // Today shows: their stories and items, Tim's notes and every draft with
-// what each Draft was asked, as he chose on 14 December 2026, since a
+// what each Write was asked, as he chose on 14 December 2026, since a
 // fault in drafting cannot be read from the log, which never holds them.
 // Every brief, since his notes were on yesterday's when today's had
 // just been opened. pages/ holds the pages research read for the

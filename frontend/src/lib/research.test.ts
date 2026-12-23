@@ -36,7 +36,7 @@ describe("the research at the foot of the pane", () => {
     expect(line(two, rest, new Date(2026, 11, 18, 9, 0))).toEqual(["Research", "2 runs", "last 17 Dec 13:34"]);
     expect(line(two, { researching: true, place: 2, drafting: false })).toEqual(["Research", "2nd in line"]);
     expect(line(two, { researching: true, place: 0, drafting: false })).toEqual(["Research", "run 3", "Starting"]);
-    expect(line(undefined, { researching: true, place: 0, drafting: true })).toEqual(["Research", "run 1", "Drafting"]);
+    expect(line(undefined, { researching: true, place: 0, drafting: true })).toEqual(["Research", "run 1", "Writing"]);
   });
 
   // Open, each run the newest first: its drafts landing, its pages each
@@ -46,7 +46,7 @@ describe("the research at the foot of the pane", () => {
   test("lists what each run did, the newest first", () => {
     const rows = history(two, undefined, today);
     expect(rows.map((r) => [r.kind, r.time, r.timed, r.words, r.more, r.up, r.down])).toEqual([
-      ["drafted", "13:34", true, "Drafted", "", false, true],
+      ["drafted", "13:34", true, "Written", "", false, true],
       ["failed", "13:33", true, "example.org/three", "could not be read", true, true],
       ["nothing", "13:32", true, "example.org/two", "nothing new", true, true],
       ["found", "13:31", true, "example.org/one", "3 facts", true, true],
@@ -72,7 +72,7 @@ describe("the research at the foot of the pane", () => {
       ["now", "14:02", "Reading example.org/next", false, true],
       ["found", "14:01", "example.org/…/new", true, true],
       ["start", "14:00", "Research run 3", true, false],
-      ["drafted", "13:34", "Drafted", false, true],
+      ["drafted", "13:34", "Written", false, true],
     ]);
     expect(rows.filter((r) => r.kind === "start")).toHaveLength(3);
     expect([rows[0].link, rows[1].link]).toEqual(["", "https://example.org/a/b/new"]);
@@ -80,7 +80,7 @@ describe("the research at the foot of the pane", () => {
     expect(now(live)).toEqual(["Research", "run 3", "Reading example.org/next"]);
     expect(now({ ...live, step: "sorting", reading: "" })).toEqual(["Research", "run 3", "Sorting the facts"]);
     expect(now({ ...live, step: "planning", reading: "" })).toEqual(["Research", "run 3", "Planning the next pages"]);
-    expect(now({ ...live, step: "drafting", reading: "" })).toEqual(["Research", "run 3", "Drafting"]);
+    expect(now({ ...live, step: "drafting", reading: "" })).toEqual(["Research", "run 3", "Writing"]);
     // Before its first step, the run is starting, since its start.
     expect(now({ ...live, step: "", since: "", reading: "" })).toEqual(["Research", "run 3", "Starting"]);
     expect(history(undefined, { ...live, step: "", since: "", reading: "" }, today)[0]).toMatchObject({ kind: "now", time: "14:00", words: "Starting" });

@@ -35,7 +35,7 @@ export function when(at: string, now: Date): string {
 export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()): string[] {
   const runs = r?.runs.length ?? 0;
   if (s.researching && s.place > 0) return ["Research", inLine(s.place)];
-  if (s.researching) return ["Research", `run ${s.live?.run.n ?? runs + 1}`, doing(s.live) || (s.drafting ? "Drafting" : "Starting")];
+  if (s.researching) return ["Research", `run ${s.live?.run.n ?? runs + 1}`, doing(s.live) || (s.drafting ? "Writing" : "Starting")];
   if (!r || runs === 0) return [];
   const at = r.at && Date.parse(r.at) > 0 ? when(r.at, now) : "";
   if (runs === 1) return ["Research", "1 run", ...(at ? [at] : [])];
@@ -54,7 +54,7 @@ export function doing(live: Live | undefined): string {
     case "planning":
       return "Planning the next pages";
     case "drafting":
-      return "Drafting";
+      return "Writing";
     default:
       return "";
   }
@@ -130,7 +130,7 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
     const row = (kind: Row["kind"], time: string, words: string, link = "", more = "") =>
       rows.push({ kind, time, timed: false, words, link, more, run: run.n, up: false, down: false });
     if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
-    if (run.drafted) row("drafted", at(run.drafted), "Drafted");
+    if (run.drafted) row("drafted", at(run.drafted), "Written");
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";
       const more = p.failed ? "could not be read" : p.facts > 0 ? (p.facts === 1 ? "1 fact" : `${p.facts} facts`) : "nothing new";

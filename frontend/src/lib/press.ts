@@ -1,5 +1,5 @@
 // onePress is the click handler of a button that starts work and stops
-// it again, Collect, Find sources, Dictate, Research, Draft and Connect,
+// it again, Collect, Find sources, Dictate, Research, Write and Connect,
 // and of Cancel where it takes the place of Download. A double
 // click is two clicks, and the second would stop, or ask to stop, what
 // the first had just started: on Tim's Mac Dictate started and stopped

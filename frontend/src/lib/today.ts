@@ -2,7 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import { actOf, NONE_CHOSEN, numbered, NUMBERED, shortcutOf, type Act } from "./shortcuts";
+import { actOf, NONE_CHOSEN, numbered, NUMBERED, SHORTCUTS, shortcutOf, type Act } from "./shortcuts";
 import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
 import { asked } from "./kindsearch";
 import { matches } from "./match";
@@ -121,7 +121,7 @@ export function rowOf(t: Today | null, id: string | null): StoryRow | undefined 
 // The story J or K goes to from id: the next or the one before in the
 // rows walked, the first or the last from nothing, and from the last on
 // round to the first and back, as Tim asked on 14 December 2026. A
-// story open that Done, Research or Draft moved up its list, or an act
+// story open that Done, Research or Write moved up its list, or an act
 // took out of it, goes on from where it stood, by stood, the list it
 // was in: J to the story that took its place and K to the one above,
 // or else the nearest still there the other way, as an act goes on.
@@ -145,12 +145,23 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: s
 
 // The keys of Today: the acts of lib/shortcuts.ts on the keys they have
 // now, chosen in Settings or the ones they came with, and Escape, which
-// closes the story or the email, as on every Mac. M held dictates into
-// the note and the slash puts the keyboard in the search, which
-// Today.svelte does itself. A number key picks the draft of its number,
+// closes the story or the email, as on every Mac. A number key picks the draft of its number,
 // which comes first, so a digit kept for an act before digits picked a
 // draft does not take one of them away.
 export type TodayKey = Act | "close" | "pickDraft";
+
+// The tab each of Cmd+1 to 3 goes to, and the tab of a key's act, or
+// undefined for one that goes to none.
+export const TAB_OF = { tabBrief: "brief", tabQueued: "queued", tabRejected: "left out" } as const satisfies Partial<Record<Act, Group>>;
+export const tabOf = (k: TodayKey | null): Group | undefined => (k ? (TAB_OF as Partial<Record<TodayKey, Group>>)[k] : undefined);
+
+// The acts whose key, once it has Cmd, works while a field is typed in
+// too, since Cmd types nothing, and the keys of theirs with Cmd as they
+// are now, without it, for the email's frame to pass on, see
+// lib/emailframe.ts.
+export const typedOver = (k: TodayKey | null) => k === "add" || !!tabOf(k);
+export const cmdKeys = (now: Record<Act, string>): string[] =>
+  SHORTCUTS.filter((s) => typedOver(s.act) && now[s.act].startsWith("cmd+")).map((s) => now[s.act].slice("cmd+".length));
 
 export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, chosen: Record<string, string> = NONE_CHOSEN): TodayKey | null {
   if (e.key === "Escape") return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? null : "close";
@@ -243,9 +254,9 @@ export function dropBefore(order: StoryRow[], id: string): string {
 // see ErrEarlier in internal/store, so an earlier one shows none, even
 // for a story queued into the next brief, which keeps its id there. Tim
 // saw the rings of the newest on an earlier day, 16 December 2026.
-export type Work = "" | "Judging" | "Drafting" | "Researching";
+export type Work = "" | "Judging" | "Writing" | "Researching";
 
-const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Drafting" };
+const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Writing" };
 
 // A story Tim marked done is passed over while it is judged, so its
 // check stays: that only ranks it, and his Done stands over any
@@ -253,7 +264,7 @@ const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Ju
 export function workOn(t: Today | null, r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Work {
   if (t?.earlier) return "";
   if (researched.includes(r.id)) return "Researching";
-  if (asked.includes(r.id)) return "Drafting";
+  if (asked.includes(r.id)) return "Writing";
   if (!c?.running || !busy.has(r.id)) return "";
   return r.accepted && c.stage !== "draft" ? "" : doing[c.stage];
 }
@@ -268,14 +279,14 @@ export function busyIn(c: Collecting | null): Set<string> {
 // Tim asked on 23 December 2026. Judging only ranks it, so a Collect
 // never holds his Done up.
 export function takesDone(work: Work): boolean {
-  return work !== "Researching" && work !== "Drafting";
+  return work !== "Researching" && work !== "Writing";
 }
 
 // What a press on the mark of a story in a list does now, as Tim asked
 // on 23 December 2026: it starts the story's research, and stops the
-// research or the Draft that runs on it, or waits its turn, or it does
+// research or the Write that runs on it, or waits its turn, or it does
 // nothing of its own, and the press opens the story as anywhere on its
-// row. running is Research or Draft on the story. stopping is Tim's stop
+// row. running is Research or Write on the story. stopping is Tim's stop
 // of it on its way, when a press does nothing at all.
 //
 // A story done has its tick there, which only Done puts on and takes
@@ -372,9 +383,9 @@ function hostOf(url: string): string {
   }
 }
 
-// heardDraft is how far each Draft running has come once the drafting
+// heardDraft is how far each Write running has come once the drafting
 // of story says it is at fraction: only forward, never past 1, and only
-// for a story whose Draft runs, so a word that comes after it ended does
+// for a story whose Write runs, so a word that comes after it ended does
 // not bring its rule back.
 export function heardDraft(done: Record<string, number>, running: readonly string[], story: string, fraction: number): Record<string, number> {
   if (!running.includes(story)) return done;

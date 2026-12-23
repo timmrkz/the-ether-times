@@ -198,7 +198,7 @@ export interface Standing {
   detail?: string;
 }
 
-// One model that can judge and draft. A model runs from memory, so what decides
+// One model that can judge and write. A model runs from memory, so what decides
 // whether a machine can have one is not the download but what it takes to
 // run.
 export interface LanguageModel {
@@ -465,7 +465,6 @@ export const api = {
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number, at: number) => call<Today>("PickDraft", id, n, at),
-  nextDraft: (id: string) => call<Today>("NextDraft", id),
   editDraft: (id: string, at: number, headline: string, blurb: string) =>
     call<void>("EditDraft", id, at, headline, blurb),
   // What the email reads where a story was typed into in Preview, and
@@ -482,7 +481,7 @@ export const api = {
   // research reads further than a story's items, then drafts it from
   // what it found, minutes on the Mac, see EtherTimes.Research.
   research: (id: string) => call<Today>("Research", id),
-  // stopStory stops the Research or the Draft running on a story at
+  // stopStory stops the Research or the Write running on a story at
   // once, and the press that started it answers, see EtherTimes.StopStory.
   stopStory: (id: string) => call<void>("StopStory", id),
   retitle: (title: string) => call<void>("Retitle", title),
@@ -1229,7 +1228,7 @@ export interface StoryView extends StoryRow {
   items: StoryItem[];
   // Its drafts as cards, Tim's own wording first.
   cards: DraftCard[];
-  // Draft polishes Tim's own card, which holds a sentence of another
+  // Write polishes Tim's own card, which holds a sentence of another
   // draft, rather than writing new drafts, so its button says Polish.
   polishes: boolean;
   // The checks of a story in the brief that failed or have not run yet.
@@ -1419,7 +1418,7 @@ export interface Researching {
   error?: string;
 }
 
-// Drafting is how far Draft has come on a story, from 0 to 1, as the
+// Drafting is how far Write has come on a story, from 0 to 1, as the
 // model answers, never full before the drafts land.
 export interface Drafting {
   brief: string;

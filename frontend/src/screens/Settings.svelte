@@ -338,7 +338,7 @@
       .filter((m) => m.installed)
       .map((m) => ({
         ...languageRow(m),
-        memory: m.inUse ? "Judges and drafts now" : languageRow(m).memory,
+        memory: m.inUse ? "Judges and writes now" : languageRow(m).memory,
         note: "",
         warn: false,
       })),
@@ -498,7 +498,7 @@
   ];
   const languageNote = $derived<Part[]>([
     {
-      text: `A language model on this Mac judges every story and drafts the brief. Nothing is sent to a paid model. It runs from memory, and this Mac has ${(known?.memory ?? 0) > 0 ? memorySize(known?.memory ?? 0) : "not said how much"}. A model is downloaded once from its source into `,
+      text: `A language model on this Mac judges every story and writes the brief. Nothing is sent to a paid model. It runs from memory, and this Mac has ${(known?.memory ?? 0) > 0 ? memorySize(known?.memory ?? 0) : "not said how much"}. A model is downloaded once from its source into `,
     },
     { text: modelsFolder, bold: true },
     { text: "." },
@@ -565,7 +565,7 @@
       rows: [
         {
           id: "model",
-          name: "Judge and draft with",
+          name: "Judge and write with",
           choices: languageOptions(language).map((o) => o.label),
           chosen: inUse?.title,
         },
@@ -858,7 +858,7 @@
       {@render head("language", "Language model", "About the language model", languageNote)}
       <ModelCard
        
-        head="Judge and draft with"
+        head="Judge and write with"
         line={languageLine}
         install={languageInstall}
         download={inUse && !inUse.installed
@@ -869,7 +869,7 @@
           value: choosing || (inUse?.name ?? ""),
           options: languageOptions(language),
           onpick: pickLanguage,
-          label: "Judge and draft with",
+          label: "Judge and write with",
           placeholder: "Choose a model",
         }}
         rows={languageRows}

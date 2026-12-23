@@ -24,7 +24,7 @@ import (
 // rather than offering somebody a model that will swap for minutes an
 // answer.
 
-// LanguageModel is one model that can judge and draft.
+// LanguageModel is one model that can judge and write.
 type LanguageModel struct {
 	// Name is the file it lands as, in the models folder.
 	Name string `json:"name"`

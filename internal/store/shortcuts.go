@@ -15,8 +15,9 @@ import (
 // shape the window writes:
 //
 //   - an act is a word of letters, like next or takeIn
-//   - a key is one character, or space, with cmd+ and then shift+ before
-//     it when they are held, like j, /, shift+z or cmd+k
+//   - a key is one character, with cmd+ and then shift+ before it when
+//     they are held, like j, /, shift+z or cmd+k. The space bar is none,
+//     as Tim asked on 23 December 2026
 //   - an empty key is none: the key that act came with went to another
 //
 // The window says which keys a Mac keeps for itself, Cmd+Q and the like,
@@ -119,9 +120,6 @@ func aKey(key string) bool {
 	}
 	rest := strings.TrimPrefix(key, "cmd+")
 	rest = strings.TrimPrefix(rest, "shift+")
-	if rest == "space" {
-		return true
-	}
 	r, n := utf8.DecodeRuneInString(rest)
 	return n == len(rest) && r != utf8.RuneError && unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.IsUpper(r)
 }

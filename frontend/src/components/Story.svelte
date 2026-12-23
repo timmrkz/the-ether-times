@@ -19,7 +19,7 @@
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
-  // bar over the list: Queue, Reject, Draft and Done on the left, in the
+  // bar over the list: Queue, Reject, Research, Write and Done on the left, in the
   // order Tim gave on the mockups of 11 and 14 December 2026, and the
   // cross on the right. Queue keeps the story for the next brief.
   // No line of what the model made of the story stands beside them, how
@@ -37,7 +37,7 @@
   // 2026, since a second row lay under the cards. Then the drafts as cards, or for a story
   // with none its headline, which links to its main source, over the
   // cards waiting for its drafts, the note with Dictate in its corner,
-  // which Draft takes as what to change, and what was done with the
+  // which Write takes as what to change, and what was done with the
   // story before. What the judge said
   // of a story is not shown: it is the model's reason for a score, and
   // the user read it as a blurb, 10 December 2026.
@@ -64,9 +64,9 @@
   const story = $derived(today.story?.id === id ? today.story : null);
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
-  // Draft is a split button on every story, as Tim asked on 21
+  // Write is a split button on every story, as Tim asked on 21
   // December 2026: with his own wording picked it shows Polish first, as
-  // he chose on 20 December 2026, on any other card Draft, and its icon
+  // he chose on 20 December 2026, on any other card Write, and its icon
   // turns it over to the other, see Split.svelte and stories.Polish.
   // Turned over, it stays so for the story while the app runs, as long as
   // the card picked is of the same kind: his own wording picked again
@@ -75,14 +75,14 @@
   let aims = $state<Record<string, string>>({});
   const aim = $derived(aims[`${id}:${polishes}`] ?? (polishes ? "polish" : "draft"));
   const polishing = $derived(aim === "polish");
-  $effect(() => shows("Draft", `turned to ${polishing ? "Polish" : "Draft"}`));
+  $effect(() => shows("Write", `turned to ${polishing ? "Polish" : "Write"}`));
   const draftAims = [
-    { value: "draft", label: "Draft", icon: "draft" },
+    { value: "draft", label: "Write", icon: "draft" },
     { value: "polish", label: "Polish", icon: "polish" },
   ];
   const redrafting = $derived(today.redrafting.includes(id));
   const researching = $derived(today.researching.includes(id));
-  // Tim stopped its Research or Draft, which has not ended yet.
+  // Tim stopped its Research or Write, which has not ended yet.
   const stopping = $derived(today.stopping.includes(id));
   // Where its research waits in the line, 1 for the next, 0 when it
   // does not wait, and whether its research ended and drafts now.
@@ -90,15 +90,15 @@
   const researchDrafts = $derived(researching && today.researchDrafts(id));
   // Drafted now, asked for, after its research or by the work after a
   // collection, as the row's mark says it, so the cards waiting say
-  // Drafting with it.
+  // Writing with it.
   const doing = $derived(row ? workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now), today.researching) : "");
-  const working = $derived(researchDrafts || doing === "Drafting");
+  const working = $derived(researchDrafts || doing === "Writing");
   // What Research says: its place while it waits its turn, then
   // Researching to the end of its turn, its drafts too, one rule, as Tim
   // asked on 17 December 2026: the line at the foot of the pane says the
-  // step at work, Drafting among them.
+  // step at work, Writing among them.
   const researchWord = $derived(!researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : "Researching");
-  const draftWord = $derived(redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Drafting") : polishing ? "Polish" : "Draft");
+  const draftWord = $derived(redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Writing") : polishing ? "Polish" : "Write");
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
@@ -239,17 +239,13 @@
   let note = $state<Note>();
   const track = (p: Promise<unknown>) => (today.notes = p);
 
-  // N on Today puts the keyboard in the note, and M held
-  // dictates into it until it is let go of, see the spec's Keys on Today.
+  // N on Today puts the keyboard in the note.
   export function focusNote() {
     note?.focus();
   }
-  export function talk(down: boolean) {
-    note?.talk(down);
-  }
 
-  // Redraft asks the model for new drafts, with the note as what to
-  // change, as R does, see the spec's Redraft.
+  // Write asks the model for new drafts, with the note as what to
+  // change, as W does, see the spec's Redraft.
   let drafts = $state<Drafts>();
   // Pressed again while it drafts, it asks whether to stop, as Tim asked
   // on 16 December 2026.
@@ -259,7 +255,7 @@
     void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing);
   }
   // Research reads further than the story's items, the questions the
-  // note asks first, then drafts the story from what it found, as S does.
+  // note asks first, then drafts the story from what it found, as R does.
   // Pressed again it stops, see pressResearch, as a press on the story's
   // mark in a list does.
   export function research() {
@@ -281,7 +277,7 @@
   // note has its last word saved, which the note does as it goes.
   const own = $derived(!!row?.own);
   // A story of Tim's own with nothing in its note has nothing to draft
-  // from yet, so Draft waits for its first words.
+  // from yet, so Write waits for its first words.
   let blank = $state(true);
   const empty = $derived(own && blank);
   const checks = $derived(paneChecks(story?.checks ?? [], own));
@@ -452,7 +448,7 @@
   {:else if story && cards.length > 0 && !readOnly}
     <Drafts bind:this={drafts} {id} {cards} />
   {:else}
-    <!-- A story of Tim's own has no headline until Draft writes one: its
+    <!-- A story of Tim's own has no headline until Write drafts one: its
          note says what it is. -->
     {#if own}{:else if items.length > 0}
       <h2 class="headline">
@@ -483,8 +479,8 @@
       bind:this={note}
       value={story ? story.note : null}
       placeholder={own
-        ? "What is the story? Paste, type or say it, with its links: Draft writes it from them"
-        : "Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"}
+        ? "What is the story? Paste, type or say it, with its links: Write drafts it from them"
+        : "Note. Say or type why, or what to change, with links to read: Write uses it, and the judge learns from it"}
       tall={own}
       bind:blank
       save={(text) => api.note(brief, id, text).then(() => today.noted(brief, id, text))}
@@ -492,8 +488,8 @@
       {track}
     />
     {#if story && story.unread.length > 0}
-      <!-- The links of the note that Draft could not read, under the
-           note, where they were written, until the next Draft. -->
+      <!-- The links of the note that Write could not read, under the
+           note, where they were written, until the next Write. -->
       <ul class="checks" aria-label="Links not read">
         {#each story.unread as u, i (i)}
           <li>Not read: {u}</li>
@@ -535,10 +531,10 @@
      icon alone, a square as high as every control, and its words stay
      for the screen reader, as Tim asked on 15 December 2026: a clock
      for Queue, for later, as Mail's Remind Me has it, eject for Reject,
-     the bin for Remove and the check for Done. Draft keeps its word, since
+     the bin for Remove and the check for Done. Write keeps its word, since
      its icon stands beside it at every width. The line is where the
      longest words of every act no longer fit, Remove, Researching and
-     Polishing with Draft's icon at once, with the cross and the room
+     Polishing with Write's icon at once, with the cross and the room
      round them, about 521 px, so the head never changes while work runs,
      see the walk of Today. No button gives up its width to the others. */
   .head > button {

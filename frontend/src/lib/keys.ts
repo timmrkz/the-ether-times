@@ -1,8 +1,8 @@
 import { said } from "./said";
 import { actOf, NONE_CHOSEN } from "./shortcuts";
 
-// Who a key belongs to. The workspace takes keys of its own, the space
-// bar, J and K, Undo from the menu, but only when nothing else has them: a
+// Who a key belongs to. The workspace takes keys of its own, D, J
+// and K, Undo from the menu, but only when nothing else has them: a
 // field being typed in has its own keys for its text, and the box over
 // the workspace asking something takes every key until it is answered.
 // Each place asks it here, so none forgets the box and changes the brief

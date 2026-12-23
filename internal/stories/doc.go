@@ -22,7 +22,7 @@
 // Collect the judge's best news is taken into the brief up to Settings'
 // least, see ToTakeIn. Then the
 // drafts of each story in the brief, added in rounds. A story of the
-// user's own is never judged, and is drafted only by Draft, from its note.
+// user's own is never judged, and is drafted only by Write, from its note.
 // Last, each story judged worth a brief is marked with whether it could
 // wait a day, Story.Wait, by its headline's meaning and its words, and
 // none is moved: Tim's acts are measured against the marks first, see

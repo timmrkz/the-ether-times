@@ -10,8 +10,8 @@ export type CollectView = {
   // runs the button says what it is doing, as every button with work in
   // hand does, and a press stops it, as Tim asked on 14 December 2026.
   // It names the step at work in a word, with no count, Collecting,
-  // Grouping, Judging or Drafting, as Tim asked on 17 December 2026.
-  button: "Collect" | "Collecting" | "Grouping" | "Judging" | "Drafting" | "Stopping" | "Continue";
+  // Grouping, Judging or Writing, as Tim asked on 17 December 2026.
+  button: "Collect" | "Collecting" | "Grouping" | "Judging" | "Writing" | "Stopping" | "Continue";
   press: "collect" | "stop" | "";
   // Running work wears the rule along Collect's foot, with how far it
   // came, -1 when not known.
@@ -47,7 +47,7 @@ const stages: Record<Collecting["stage"], { word: CollectView["button"]; says: (
   "": { word: "Collecting", says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`) },
   group: { word: "Grouping", says: () => "Grouping the stories" },
   judge: { word: "Judging", says: (c) => `Judging${of(c, "story", "stories")}` },
-  draft: { word: "Drafting", says: (c) => `Drafting${of(c, "story", "stories")}` },
+  draft: { word: "Writing", says: (c) => `Writing${of(c, "story", "stories")}` },
 };
 
 // The steps of a collection, in the order they run.
@@ -57,7 +57,7 @@ const runSteps = ["", "group", "judge", "draft"] as const;
 // for work running out of sight. Sources pulses while Find sources runs.
 // Today pulses while a collection runs, from the press on, since Collect
 // is pressed on Today and the stories it brings land there, as Tim
-// asked on 17 December 2026, and while Draft or Research runs on a
+// asked on 17 December 2026, and while Write or Research runs on a
 // story: worked is how many stories they run for. It asks less than
 // tabWork in lib/today.ts, which marks the rows and tabs: reading the
 // sources and grouping name no story yet and are still Today's work,

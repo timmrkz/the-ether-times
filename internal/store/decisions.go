@@ -107,7 +107,7 @@ const (
 	// back, but the pick is Tim's, so what learns from his decisions
 	// reads it as one, unlike the app's picks above.
 	ActBookmark = "bookmark"
-	// ActWork is Research or Draft pressed on a story, which stays in its
+	// ActWork is Research or Write pressed on a story, which stays in its
 	// list: it marks the story worked on, Story.Began, and puts it under
 	// the stories done, see review.Work, which Z
 	// takes back.

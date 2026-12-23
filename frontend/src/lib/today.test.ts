@@ -98,7 +98,7 @@ describe("Today", () => {
     expect(stepTo(rows, "b", 1)).toBe("a");
   });
 
-  test("J and K go on from where a story Done, Research or Draft moved up its list stood", () => {
+  test("J and K go on from where a story Done, Research or Write moved up its list stood", () => {
     // d moved over b and c, under a, the story done.
     const rows = walked(today([], ["a", "d", "b", "c"], []), "queued");
     const stood = ["a", "b", "c", "d"];
@@ -192,13 +192,13 @@ describe("Today", () => {
       last: null,
     });
     const judging = run("judge", ["c"]);
-    expect(workOn(null, close, ["c"], null, busyIn(null))).toBe("Drafting");
+    expect(workOn(null, close, ["c"], null, busyIn(null))).toBe("Writing");
     expect(workOn(null, close, [], judging, busyIn(judging))).toBe("Judging");
     expect(workOn(null, brief, [], judging, busyIn(judging))).toBe("");
     const judgingBoth = run("judge", ["b", "c"]);
     expect(workOn(null, brief, [], judgingBoth, busyIn(judgingBoth))).toBe("Judging");
     const drafting = run("draft", ["b"]);
-    expect(workOn(null, brief, [], drafting, busyIn(drafting))).toBe("Drafting");
+    expect(workOn(null, brief, [], drafting, busyIn(drafting))).toBe("Writing");
     // A story Tim marked done keeps its tick while it is only ranked.
     const done = { ...brief, accepted: true };
     expect(workOn(null, done, [], judgingBoth, busyIn(judgingBoth))).toBe("");
@@ -276,7 +276,7 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", "q", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "c", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
+    expect(["j", "k", "a", "q", "d", "x", "K", "J", "n", "e", "w", "r", "p", "z", "/", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
       "next",
       "previous",
       "takeIn",
@@ -288,30 +288,30 @@ describe("Today", () => {
       "note",
       "edit",
       "draft",
-      "variant",
+      "research",
       "preview",
       "undo",
-      "dictate",
       "search",
-      "add",
       "close",
     ]);
     expect(key("Z", { shiftKey: true })).toBe("redo");
     expect(key("A", { shiftKey: true })).toBeNull();
     expect(key("z", { metaKey: true })).toBeNull();
-    expect(key("w")).toBeNull();
+    expect(key("s")).toBeNull();
     expect(key("Escape", { shiftKey: true })).toBeNull();
   });
 
   // A number key on its own picks a draft, and comes before a digit an
   // act was given before digits picked a draft. With Shift a digit is
-  // another character, and Cmd or Option with one is no key of Today's.
+  // another character, with Cmd 1 to 3 go to the tabs, and Option with
+  // one is no key of Today's.
   test("a number key picks a draft", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}, chosen: Record<string, string> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more }, chosen);
     for (const k of ["1", "2", "5", "9"]) expect(key(k)).toBe("pickDraft");
     expect(key("0")).toBeNull();
-    expect(key("2", { metaKey: true })).toBeNull();
+    expect(key("2", { metaKey: true })).toBe("tabQueued");
+    expect(key("4", { metaKey: true })).toBeNull();
     expect(key("2", { altKey: true })).toBeNull();
     expect(key("\"", { shiftKey: true })).toBeNull();
     expect(key("2", {}, { reject: "2" })).toBe("pickDraft");
@@ -386,7 +386,7 @@ describe("a press on the mark of a story", () => {
     expect(markAct(row("s", "brief"), { ...rest, running: true, stopping: true })).toBe("stopping");
   });
   test("Done waits for research and drafting, and not for judging", () => {
-    expect([takesDone(""), takesDone("Judging"), takesDone("Researching"), takesDone("Drafting")]).toEqual([true, true, false, false]);
+    expect([takesDone(""), takesDone("Judging"), takesDone("Researching"), takesDone("Writing")]).toEqual([true, true, false, false]);
   });
 });
 
@@ -421,7 +421,7 @@ describe("sourceNames", () => {
 });
 
 describe("heardDraft", () => {
-  test("a Draft's rule only moves forward, stops at full, and only while it runs", () => {
+  test("a Write's rule only moves forward, stops at full, and only while it runs", () => {
     let done = heardDraft({}, ["a"], "a", 0.5);
     expect(done).toEqual({ a: 0.5 });
     done = heardDraft(done, ["a"], "a", 0.25);
@@ -508,7 +508,7 @@ describe("heardResearch", () => {
   });
 
   // The drafts after the research are told as drafting, so Research
-  // says Drafting over the same rule until the research ends.
+  // says Writing over the same rule until the research ends.
   test("knows when the research drafts", () => {
     let h: Heard = { started: [], done: {} };
     h = heardResearch(h, [], { story: "a", fraction: 0.5 });

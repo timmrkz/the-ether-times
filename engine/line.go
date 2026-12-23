@@ -19,7 +19,7 @@ import (
 // So the program keeps its own line in front of the slots, and an ask
 // marked Behind, research's, waits while any other waits, and while a run
 // the user waits on is under way, Machine.HoldBehind: a Collect's work on the
-// stories, a Draft they pressed. Such a run asks one thing after another,
+// stories, a Write they pressed. Such a run asks one thing after another,
 // and a slot freed between two of its asks would go to research again, so
 // the run holds research back for as long as it lasts, not only while one
 // of its asks waits. An ask already answering is never cut short.

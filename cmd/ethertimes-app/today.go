@@ -295,7 +295,7 @@ func (s *EtherTimes) worked(err error) (review.Today, error) {
 }
 
 // Accept marks a story done and puts it under the stories done in its
-// list, see review.Accept. While Research or Draft works on the story, or
+// list, see review.Accept. While Research or Write works on the story, or
 // waits its turn, it is not marked done, as Tim asked on 23 December 2026:
 // Done shows that it waits, and a press that came before the window heard
 // of that work changes nothing. The drafting after a Collect is held back

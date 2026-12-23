@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A button that does one of two things: Publish or Send a test, Draft or
+  // A button that does one of two things: Publish or Send a test, Write or
   // Polish, and a newer build from GitHub or made on this Mac. Its word
   // half, handed in, does what the button shows. Its icon half wears the
   // icon of that, and a click on it turns the button over to the other at

@@ -120,7 +120,7 @@ func TestANoteWithoutLinksReadsNothing(t *testing.T) {
 	}
 }
 
-// The links of a note are read at the same time, so a Draft waits for
+// The links of a note are read at the same time, so a Write waits for
 // the slowest of them and not for their sum: each read here waits until
 // all four have started, which only reads at the same time get past.
 func TestTheLinksOfANoteAreReadAtOnce(t *testing.T) {

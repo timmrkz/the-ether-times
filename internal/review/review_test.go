@@ -467,7 +467,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 				id := fmt.Sprintf("s%d", (g*3+i)%12)
 				switch i % 9 {
 				case 5:
-					_ = r.Next(brief, id)
+					_ = r.Pick(brief, id, i%2, i%2)
 				case 6:
 					_ = r.Edit(brief, id, 0, "Mine", "As typed.")
 					_ = r.EditDone(brief, id)
@@ -2375,7 +2375,7 @@ func BenchmarkTodayOfABusyDay(bm *testing.B) {
 	}
 }
 
-// Done, Research and Draft each put a story under the lowest story done
+// Done, Research and Write each put a story under the lowest story done
 // in its list, whatever else is worked on there, in Brief, Queued and
 // Rejected alike, as Tim asked on 21 December 2026, and none of them
 // moves a story out of its list, as he asked on 19 December.
@@ -2412,17 +2412,17 @@ func TestDoneAndWorkOrderEveryList(t *testing.T) {
 				}
 			}
 			step("as it came", nil, "w", "x", "y", "z")
-			step("Draft on z puts it on top, with nothing done or worked on", work("z"), "z", "w", "x", "y")
+			step("Write on z puts it on top, with nothing done or worked on", work("z"), "z", "w", "x", "y")
 			step("Done on y puts it over z, with nothing done", r.Accept(brief, "y"), "y", "z", "w", "x")
 			step("Research on x puts it under y, over z at work", work("x"), "y", "x", "z", "w")
 			step("Done on w puts it under y", r.Accept(brief, "w"), "y", "w", "x", "z")
 			step("Research on a story done leaves it", work("y"), "y", "w", "x", "z")
-			step("Draft again on z, worked on, puts it under the done", work("z"), "y", "w", "z", "x")
+			step("Write again on z, worked on, puts it under the done", work("z"), "y", "w", "z", "x")
 			if all := acts(t, r); len(all) != 5 {
 				t.Errorf("logged %d acts, want 5, the presses that changed something", len(all))
 			}
 			_, err := r.Undo(brief)
-			step("Z takes back the Draft again", err, "y", "w", "x", "z")
+			step("Z takes back the Write again", err, "y", "w", "x", "z")
 			_, err = r.Undo(brief)
 			step("Z takes back the last Done", err, "y", "x", "z", "w")
 			_, err = r.Undo(brief)
@@ -2485,14 +2485,14 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 			}
 			step("Done on d", r.Accept(brief, "d"), "d", "w", "x", "y", "z")
 			step("Research on y", work("y"), "d", "y", "w", "x", "z")
-			step("Draft on z, over y at work", work("z"), "d", "z", "y", "w", "x")
+			step("Write on z, over y at work", work("z"), "d", "z", "y", "w", "x")
 			step("y's drafts land first, over z still at work", r.ResearchDrafted(brief, "y", 1), "d", "y", "z", "w", "x")
 			step("z's land next, over y", r.Redrafted(brief, "z", 1, ""), "d", "z", "y", "w", "x")
 			step("x's drafts, never pressed, leave it", r.Redrafted(brief, "x", 1, ""), "d", "z", "y", "w", "x")
-			step("Draft again on y, finished, over z", work("y"), "d", "y", "z", "w", "x")
+			step("Write again on y, finished, over z", work("y"), "d", "y", "z", "w", "x")
 			step("y's drafts land, and it stays", r.Redrafted(brief, "y", 1, ""), "d", "y", "z", "w", "x")
 			step("Research on d, done, leaves it", work("d"), "d", "y", "z", "w", "x")
-			step("Draft on w, at the foot, takes it to the top under d", work("w"), "d", "w", "y", "z", "x")
+			step("Write on w, at the foot, takes it to the top under d", work("w"), "d", "w", "y", "z", "x")
 			step("w's drafts land, the latest, over y and z finished before", r.Redrafted(brief, "w", 1, ""), "d", "w", "y", "z", "x")
 			_, err := r.Undo(brief)
 			step("Z takes back w's drafts", err, "d", "w", "y", "z", "x")
@@ -2509,12 +2509,12 @@ func TestDraftsLandingOrderEveryList(t *testing.T) {
 				t.Errorf("after Z w running %v, y %v, z %v, want w alone", running("w"), running("y"), running("z"))
 			}
 			_, err = r.Undo(brief)
-			step("Z takes back the Draft on w", err, "d", "y", "z", "w", "x")
+			step("Z takes back the Write on w", err, "d", "y", "z", "w", "x")
 			if running("w") {
-				t.Error("w is still worked on after Z took back the Draft")
+				t.Error("w is still worked on after Z took back the Write")
 			}
 			_, err = r.Redo(brief)
-			step("Shift Z does the Draft on w again", err, "d", "w", "y", "z", "x")
+			step("Shift Z does the Write on w again", err, "d", "w", "y", "z", "x")
 		})
 	}
 }
@@ -2574,7 +2574,7 @@ func TestResearchByItselfOrdersLikeAPress(t *testing.T) {
 	c, err = r.Ended(brief, "y", true)
 	step("and its drafts land there", c, err, true, "d", "x", "z", "y", "w")
 	c, err = r.Work(brief, "w")
-	step("Draft on w goes under d", c, err, true, "d", "w", "x", "z", "y")
+	step("Write on w goes under d", c, err, true, "d", "w", "x", "z", "y")
 	if got := len(acts(t, r)); got != logged+2 {
 		t.Errorf("logged %d acts after Done, want 2, the presses on y and w", got-logged)
 	}
@@ -2626,7 +2626,7 @@ func TestDoneInRejectedLooksOnlyAtTheStoriesPutThereByHand(t *testing.T) {
 	}
 }
 
-// A story merged into another gives it its mark of Research or Draft
+// A story merged into another gives it its mark of Research or Write
 // pressed, as it gives its Done, and Z takes the mark back with the
 // merge.
 func TestAMergeKeepsWorkedOn(t *testing.T) {

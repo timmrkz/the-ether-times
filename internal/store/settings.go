@@ -157,7 +157,7 @@ var Defaults = []Default{
 	{FarcasterChannel, `"ethereum"`, "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", GroupPublish},
 	{SubstackAddress, `""`, "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", GroupPublish},
 	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
-	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
+	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and writes a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
 	{ReaderKnows, mustJSON(DefaultReaderKnows), "Words the reader knows, which a draft never explains. A draft explains only the one new idea its story turns on. Empty to have every other term explained or left out", GroupEditor},
 	{HouseWords, mustJSON(DefaultHouseWords), "How the house writes a word that is written more than one way, one a line. A word alone, like onchain, is written so however a draft split it. A word and a colon names the other ways, like L2: layer 2. Words inside quotes stay as written", GroupEditor},
