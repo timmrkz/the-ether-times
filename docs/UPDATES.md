@@ -524,7 +524,7 @@ Macs, `macos-latest`, waited 303 to 701 s before they started, at five
 and ten minutes and a few seconds, which is a Mac that never came up and
 GitHub trying again five minutes later. On the Intel Macs 1 of 22
 waited, 268 s, while Dependabot held all five of the account's Macs. So
-the build to update to in `builds.yml` runs on `macos-26-intel`, and
+the build to update to in `builds.yml` runs on `macos-15-intel`, and
 builds for Apple silicon there: `BUILD_ARCH=arm64` has make hand Go
 `GOARCH=arm64`, `scripts/build-llama.sh` hands cmake
 `CMAKE_OSX_ARCHITECTURES=arm64`, and the release tool's build steps
@@ -542,6 +542,16 @@ cmake pins change, and never for a changed comment. CI's Mac tests and the night
 `mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.
+
+It ran on `macos-26-intel` until six builds from 19 to 23 December 2026
+stood still while they were set up. GitHub ended each after 25 minutes
+and kept no log. Other projects saw that image stall and went back to
+the one with macOS 15, which has Xcode 26 as well, so the app is still built with the macOS 26 SDK. A Mac
+that goes silent leaves its mark in GitHub's record of the job: the job
+has ended and a step of it is still in progress. When that is all that
+went wrong and the commit is still the newest of main or of an open pull
+request, `again.yml` runs the build once more. A second silent Mac leaves
+the build red.
 
 The signer puts Apple's time stamp into every signature, so a library
 signed again is a new file even when its code did not change, and an
