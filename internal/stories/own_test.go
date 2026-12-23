@@ -2,7 +2,6 @@ package stories
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -181,28 +180,6 @@ func TestAStoryOfNumbersIsNoExampleInAnyBrief(t *testing.T) {
 	}
 	if got := Decisions([]store.Brief{numbers, post}); got != "" {
 		t.Errorf("decisions %q, want none", got)
-	}
-}
-
-// Tim's reasons take half of the places, so what he rejected last reaches
-// the judge without one.
-func TestTheNewestRejectedStoriesReachTheJudge(t *testing.T) {
-	t.Parallel()
-	b := store.Brief{}
-	for i := range 2 * Examples {
-		b.Stories = append(b.Stories, store.Story{ID: fmt.Sprint("new", i), State: store.StateReject, Headline: fmt.Sprintf("New %d.", i)})
-	}
-	for i := range 2 * Examples {
-		b.Stories = append(b.Stories, store.Story{ID: fmt.Sprint("old", i), State: store.StateReject, Headline: fmt.Sprintf("Old %d.", i), Note: "Why"})
-	}
-	got := Decisions([]store.Brief{b})
-	if n := strings.Count(got, "- rejected: "); n != Examples {
-		t.Errorf("%d rejected, want %d", n, Examples)
-	}
-	for _, want := range []string{"Old 0.", fmt.Sprintf("Old %d.", Examples/2-1), "New 0.", fmt.Sprintf("New %d.", Examples/2-1)} {
-		if !strings.Contains(got, want) {
-			t.Errorf("decisions %q, want %q among them", got, want)
-		}
 	}
 }
 

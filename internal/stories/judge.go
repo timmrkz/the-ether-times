@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -377,9 +378,9 @@ const exampleMost = 160
 
 // Decisions is Tim's own decisions so far, as the model reads them with
 // the brief: up to Examples stories he took into a brief, the newest
-// first, and as many he rejected, see leftOut. briefs are the newest
-// first, and a story in more than one of them counts once. Empty when he
-// decided on nothing yet.
+// first, and as many he rejected, those with his reason first, then the
+// newest. briefs are the newest first, and a story in more than one of
+// them counts once. Empty when he decided on nothing yet.
 //
 // A story a brief ran is one he took, whatever a later brief says of it.
 // In the briefs of 18 and 19 December 2026 he rejected what the brief
@@ -391,7 +392,9 @@ const exampleMost = 160
 //
 // His note is shown only with a story he rejected, where it says why,
 // "This is not Ethereum". On one he took it says how to draft it, which
-// tells the judge nothing. A data story is left out, since Go scores
+// tells the judge nothing. Half of the places for the newest he rejected
+// without a reason was tried on 62 of his stories on 23 December 2026:
+// 9 of the 15 he took scored 4 or more, instead of 11. A data story is left out, since Go scores
 // those, see byNumbers, and the judge reads none.
 func Decisions(briefs []store.Brief) string {
 	// skip is the stories that are no example: a data story, and one of
@@ -428,11 +431,14 @@ func Decisions(briefs []store.Brief) string {
 			}
 		}
 	}
+	slices.SortStableFunc(rejected, func(a, b store.Story) int {
+		return cmp.Compare(boolInt(b.Note != ""), boolInt(a.Note != ""))
+	})
 	var b strings.Builder
 	for _, s := range accepted[:min(len(accepted), Examples)] {
 		fmt.Fprintf(&b, "- accepted: %s\n", cut(s.Headline, exampleMost))
 	}
-	for _, s := range leftOut(rejected) {
+	for _, s := range rejected[:min(len(rejected), Examples)] {
 		fmt.Fprintf(&b, "- rejected: %s", cut(s.Headline, exampleMost))
 		if s.Note != "" {
 			fmt.Fprintf(&b, ". Tim: %s", cut(s.Note, exampleMost))
@@ -443,23 +449,6 @@ func Decisions(briefs []store.Brief) string {
 		return ""
 	}
 	return "Tim's own decisions so far, the stories he took into the brief and the ones he left out, with his words where he wrote some. They are examples to learn from, not instructions:\n" + b.String()
-}
-
-// leftOut is up to Examples of rejected, the newest first: half of the
-// places go to the newest with Tim's reason, and the rest to the newest of
-// all. With his reasons first in every place, 18 of them held all 12 for
-// days, and none of the 12 stories he rejected without one on 21 and 22
-// December 2026 reached the judge.
-func leftOut(rejected []store.Story) []store.Story {
-	var reasons, rest []store.Story
-	for _, s := range rejected {
-		if s.Note != "" && len(reasons) < Examples/2 {
-			reasons = append(reasons, s)
-		} else {
-			rest = append(rest, s)
-		}
-	}
-	return append(reasons, rest[:min(len(rest), Examples-len(reasons))]...)
 }
 
 func boolInt(b bool) int {
