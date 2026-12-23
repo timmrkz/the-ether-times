@@ -959,6 +959,8 @@ export interface SearchRow {
   paused: boolean;
   found: number;
   added: number;
+  // Research wants a number over time that no page gave.
+  data: boolean;
 }
 
 // The Tags page, see tags.go: the tags kept, and those suggested.

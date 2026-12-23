@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -39,7 +40,8 @@ type asking struct {
 	// out is a story of a brief that went out, not one still on Today.
 	out bool
 	// why is why what it finds is suggested, and many how many of its
-	// pages it takes, one for a story, its earliest.
+	// pages it takes, one for a story, its earliest, and one for a gap,
+	// the closest to its question.
 	why  string
 	many int
 	// opening is the question that writes what a story's search asks
@@ -212,7 +214,8 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if *m == nil {
 			break
 		}
-		words, maker := f.opening(ctx, m, a, res)
+		opening := f.opening(ctx, m, a, res)
+		words := opening.Lines
 		if ctx.Err() != nil || *m == nil {
 			break
 		}
@@ -225,12 +228,18 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		}
 		got, paid, err, goes := search(a, words)
 		kept := a.search()
+		if a.way == store.SearchGap {
+			// The answer to a question is on the page closest to it, not on
+			// the earliest of a year.
+			slices.SortStableFunc(got, func(a, b sources.Origin) int { return cmp.Compare(a.Rank, b.Rank) })
+			kept.Links, kept.Data = gapLinks(got), opening.Kind == stories.Dashboard
+		}
 		kept.Pages = len(got)
 		if words != a.words {
 			kept.Opening = words
 		}
-		if maker != "" {
-			kept.Maker = maker
+		if opening.Maker != "" {
+			kept.Maker = opening.Maker
 		}
 		if err != nil {
 			kept.Pages, kept.Failed = 0, err.Error()

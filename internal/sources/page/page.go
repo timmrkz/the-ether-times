@@ -1,5 +1,6 @@
 // Package page reads what any web page says, with no model: its title,
-// its description, its readable text and when it was published, for
+// its description, its readable text and when it was published, and
+// what a PDF says, for
 // the links Tim gives in a story's note, see the decision record
 // 2026-12-12-the-pages-a-note-links-to.md, and for the articles of a
 // site with no feed, internal/sources/site. It is the last of the
@@ -39,6 +40,9 @@ const MaxText = 3000
 // Reader reads any https page through Client.
 type Reader struct {
 	Client *http.Client
+	// PDF reads what a PDF says, Apart.Read. A reader with none does not
+	// read them.
+	PDF func(ctx context.Context, doc []byte) (store.Linked, error)
 }
 
 // Follows says whether r reads what link leads to: any page on https.
@@ -51,8 +55,8 @@ func (Reader) Follows(link string) bool {
 // or one that is only pictures.
 var ErrNoText = errors.New("the page has no text the app can read, it may be drawn by JavaScript")
 
-// Follow reads the page link leads to. A page that is not HTML or plain
-// text, a PDF or a picture, is not read. The key is not used: a page
+// Follow reads the page link leads to: HTML, plain text or, with PDF, a
+// PDF. Anything else, a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
 	l, _, err := r.Article(ctx, link)
@@ -86,7 +90,7 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 	if !r.Follows(link) {
 		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
-	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link})
+	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link, Most: r.most(link)})
 	if err != nil {
 		return store.Linked{}, Date{}, nil, err
 	}
@@ -109,6 +113,10 @@ func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Ci
 		l.Profiles = store.Profiles(l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
+	case kind == "application/pdf" && r.PDF != nil:
+		if l, err = r.PDF(ctx, ans.Body); err != nil {
+			return store.Linked{}, Date{}, nil, err
+		}
 	default:
 		return store.Linked{}, Date{}, nil, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
 	}

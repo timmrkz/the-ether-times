@@ -125,7 +125,10 @@ of its own: it is loaded into the app and kept loaded the same way,
 own, for a recording, a report, showing a file in Finder and opening a
 link in the chosen browser profile, `/usr/bin/open` in
 `internal/browser`, and git and make for Build on this Mac, in
-`updates/build`.
+`updates/build`. It starts itself a second time for each PDF it reads,
+`page.Apart`, and ends that process when it takes too much time or
+memory, since the parser is somebody else's code on a stranger's file,
+see [the decision record](decisions/2026-12-23-a-pdf-read-in-a-process-of-its-own.md).
 
 The app serves one address of its own, and only while Connect in
 Settings waits for X: `x.Callback`, port 47817 on the Mac's loopback

@@ -2,6 +2,7 @@ package discover
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -265,5 +266,109 @@ func TestTheRunAfterACollectionKeepsToTheDaysShare(t *testing.T) {
 	}
 	if len(e.asked) == 0 {
 		t.Error("the press asked nothing, want it to spend the month")
+	}
+}
+
+// What a gap's search found comes back to research: the pages closest to
+// the question, each of a site of its own, are leads for it, whatever
+// their age, and none for a question answered since or a story research
+// was set aside on. A question that asks for a number over time is
+// listed on Searches as data wanted, in its own words, until research
+// answers it.
+func TestWhatAGapsSearchFoundGoesBackToResearch(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true, chart: "over a year"}
+	f.Model = func() stories.Model { return m.ask }
+	who := store.Question{ID: 1, Text: "Who runs the relays?", State: store.QuestionUnfound, Own: true}
+	fees := store.Question{ID: 2, Text: "How did blob fees move over a year?", State: store.QuestionDead, Own: true}
+	asks := func(qs ...store.Question) {
+		t.Helper()
+		briefs, err := st.Briefs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateBrief(briefs[0], func(b *store.Brief) error {
+			for i := range b.Stories {
+				if b.Stories[i].ID == "sy0" {
+					b.Stories[i].Research = &store.Research{Questions: qs}
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asks(who, fees)
+	at := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+	e.answers[who.Text] = []sources.Origin{
+		{Link: "https://old.example.org/relays", At: at(300), Rank: 3},
+		{Link: "https://relays.example.org/a", At: at(200), Rank: 1},
+		{Link: "https://relays.example.org/b", At: at(100), Rank: 2},
+		{Link: "https://best.example.org/relays", At: at(50), Rank: 0},
+		{Link: "https://last.example.org/relays", At: at(40), Rank: 4},
+	}
+	e.answers["This chart shows the number of every day."] = []sources.Origin{{Link: "https://charts.example.org/fees", At: at(5)}}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	leads := func(qs ...store.Question) []string {
+		var out []string
+		st.Read(func(d *store.Data) {
+			for _, l := range Leads(d, store.Story{ID: "sy0", Research: &store.Research{Questions: qs}}) {
+				out = append(out, fmt.Sprint(l.For, " ", l.Link))
+			}
+		})
+		return out
+	}
+	want := []string{"[1] https://best.example.org/relays", "[1] https://relays.example.org/a", "[1] https://old.example.org/relays", "[2] https://charts.example.org/fees"}
+	if got := leads(who, fees); !slices.Equal(got, want) {
+		t.Errorf("research is given %q, want %q", got, want)
+	}
+	answered := who
+	answered.State = store.QuestionAnswered
+	if got := leads(answered, fees); !slices.Equal(got, want[3:]) {
+		t.Errorf("research is given %q with the first answered, want the other's alone", got)
+	}
+	st.Read(func(d *store.Data) {
+		if got := Leads(d, store.Story{ID: "sy0", Research: &store.Research{Questions: []store.Question{who}, Aside: true}}); got != nil {
+			t.Errorf("research set aside is given %+v", got)
+		}
+	})
+	rows := func() map[string]Row {
+		t.Helper()
+		listed, err := f.Searches()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]Row{}
+		for _, r := range listed.Rows {
+			out[r.Key] = r
+		}
+		return out
+	}
+	got := rows()
+	if r := got[gapKey("sy0", fees)]; !r.Data || r.Words != fees.Text || r.From != "Blob streaming" {
+		t.Errorf("the number over time is listed as %+v, want the data wanted, in the question's words", r)
+	}
+	if r := got[gapKey("sy0", who)]; r.Data {
+		t.Errorf("a question a page answers is listed as data wanted: %+v", r)
+	}
+	// Opened again by a run that ended before it was answered, it is still
+	// wanted, and its page is still a lead.
+	fees.State = store.QuestionOpen
+	asks(who, fees)
+	if r := rows()[gapKey("sy0", fees)]; !r.Data {
+		t.Errorf("left open, it is listed as %+v, want its data wanted still", r)
+	}
+	if got := leads(fees); !slices.Equal(got, want[3:]) {
+		t.Errorf("research is given %q for the question left open, want its page", got)
+	}
+	// Answered since, it keeps its story, and its data is wanted no more.
+	fees.State = store.QuestionAnswered
+	asks(who, fees)
+	if r := rows()[gapKey("sy0", fees)]; r.Data || r.From != "Blob streaming" {
+		t.Errorf("answered since, it is listed as %+v, want no data wanted of its story", r)
 	}
 }

@@ -66,14 +66,16 @@ func (f *Finder) Searches() (Listed, error) {
 	f.Store.Read(func(d *store.Data) {
 		yields := d.SearchYields()
 		row := func(s store.Search, next bool) Row {
+			s.Data = s.Data && said[s.Key].Data
 			if (s.Way == store.SearchStory || s.Way == store.SearchGap || s.Way == store.SearchLike) && s.Words == "" {
 				s.Words, s.From = said[s.Key].Words, said[s.Key].From
 			}
 			if b, ok := f.builtIn(s.Key); ok {
 				s.Words, s.From = b.Words, b.From
 			}
-			// What Exa was asked, the model's opening when it wrote one.
-			if s.Opening != "" {
+			// What Exa was asked, the model's opening when it wrote one, but
+			// for data wanted, whose question says which.
+			if s.Opening != "" && !s.Data {
 				s.Words = s.Opening
 			}
 			y := yields[s.Key]

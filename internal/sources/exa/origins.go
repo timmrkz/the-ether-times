@@ -125,7 +125,7 @@ func ParseOrigins(doc []byte, from, to time.Time, leave []string) ([]sources.Ori
 		results = results[:Results*3]
 	}
 	var out []sources.Origin
-	for _, r := range results {
+	for rank, r := range results {
 		link, ok := sources.Page(nil, r.URL)
 		if _, retold := sources.Retold(link, leave); !ok || retold {
 			continue
@@ -139,7 +139,7 @@ func ParseOrigins(doc []byte, from, to time.Time, leave []string) ([]sources.Ori
 		case err != nil || at.Before(from) || at.After(to):
 			continue
 		}
-		out = append(out, sources.Origin{Link: link, Title: sources.Plain(r.Title, sources.MaxTitle), At: at.UTC(), Text: sources.Plain(r.Text, PageText)})
+		out = append(out, sources.Origin{Link: link, Title: sources.Plain(r.Title, sources.MaxTitle), At: at.UTC(), Text: sources.Plain(r.Text, PageText), Rank: rank})
 	}
 	if !anyTime(from, to) {
 		slices.SortStableFunc(out, func(a, b sources.Origin) int { return a.At.Compare(b.At) })

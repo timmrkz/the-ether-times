@@ -186,3 +186,8 @@ Each uses only the ones under it.
   reader learns that site, or that kind gets a follower of its own.
 - The same reader can later read the links of items no rule knows,
   simulation 5, if stories are still judged on a line or two.
+
+## Later: a PDF is a page too
+
+Since 23 December 2026 the page reader reads a PDF as well, see
+[a PDF read in a process of its own](2026-12-23-a-pdf-read-in-a-process-of-its-own.md).

@@ -82,6 +82,10 @@ func main() {
 	if os.Getenv(envLoadCheck) == "1" {
 		os.Exit(0)
 	}
+	// Started by the app itself to read one PDF and end, see page.Apart.
+	if os.Getenv(envReadPDF) == "1" {
+		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
+	}
 	// Started again to put a new build in place once the app has quit,
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()
@@ -142,7 +146,7 @@ func main() {
 	// The links of Tim's note are read for a redraft by the kind that
 	// knows them, and any other page only on the internet, see
 	// collect.Looker.
-	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(10 * time.Second)}}.Look
+	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(10 * time.Second), PDF: readPDF}}.Look
 	svc.collecting.ager = finder
 	svc.collecting.fielder = finder
 	// The stories after each collection, and Tim's acts on them, see

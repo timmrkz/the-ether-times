@@ -75,6 +75,14 @@ type Search struct {
 	// and Failed why that asking failed, empty when it did not.
 	Pages  int    `json:"pages,omitempty"`
 	Failed string `json:"failed,omitempty"`
+	// Links are the pages a gap's search found closest to its question,
+	// the closest first, which the next research of its story reads, see
+	// discover.Leads. Every other search keeps none.
+	Links []string `json:"links,omitempty"`
+	// Data says a gap's question asks for a number over time, by the
+	// model that wrote its Opening, a chart rather than a page: data the
+	// app has no source of, which Searches lists as wanted.
+	Data bool `json:"data,omitempty"`
 	// Paused leaves it out of the runs until it is resumed, and Removed
 	// takes one of the user's away, until it is put back.
 	Paused  bool `json:"paused,omitempty"`
@@ -128,6 +136,7 @@ func (d *Data) Asked(s Search, now time.Time) {
 	s = s.kept()
 	if had := d.Search(s.Key); had != nil {
 		had.Words, had.From, had.Opening, had.Maker, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Maker, s.Pages, s.Failed
+		had.Links, had.Data = s.Links, s.Data
 		return
 	}
 	s.Added = now

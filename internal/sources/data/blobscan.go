@@ -297,6 +297,10 @@ func blobscanBoards(doc []byte) ([]board, error) {
 // blobscanName is the name Blobscan gives the rollup of its key, from
 // the rollups of its own repository, packages/rollups, of 21 December
 // 2026, where it is more than the key with its first letter upper case.
+// Three are named as growthepie names them, OP Mainnet, Unichain and
+// Worldchain, where Blobscan says Optimism, UniChain and World: a
+// finding of a rollup joins the one of the other site by its name, see
+// growthepieRollups.
 func blobscanName(key string) string {
 	if n, ok := blobscanNames[strings.ToLower(key)]; ok {
 		return n
@@ -309,6 +313,6 @@ var blobscanNames = map[string]string{
 	"hpp": "HPP", "lachain": "LaChain", "metamail": "MetaMail", "nal": "NAL", "nanonnetwork": "Nanon Network",
 	"opbnb": "opBNB", "pandasea": "PandaSea", "pgn": "PGN", "robinhood": "Robinhood Chain", "snaxchain": "Snax Chain",
 	"superseed": "SuperSeed", "swanchain": "Swan Chain", "swellchain": "Swell Chain",
-	"thebinaryholdings": "The Binary Holdings", "unichain": "UniChain", "xga": "XGA",
+	"optimism": "OP Mainnet", "thebinaryholdings": "The Binary Holdings", "unichain": "Unichain", "world": "Worldchain", "xga": "XGA",
 	"xlayer": "X Layer", "zeronetwork": "Zero Network", "zksync": "zkSync",
 }
