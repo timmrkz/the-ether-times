@@ -3196,8 +3196,9 @@ try {
   await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, byMark);
   expect((await callsOf("Research")) === settledResearches, "a press on a tick started research");
   // Researched again, a story done has its Done taken off, and then takes
-  // none until the work has ended.
-  await until((id) => document.querySelector(".pane")?.dataset.of === `story ${id}`, byMark);
+  // none until the work has ended. S reaches into the pane, so it waits
+  // for the story read into it, which the row opened alone does not say.
+  await settled();
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.keyboard.press("s");
   await until((id) => !!document.querySelector(`.today .rows .row[data-id="${id}"] .mark.working`), byMark);
