@@ -911,7 +911,8 @@ also get an issue for stablecoin DPEGs".
   day of the year before. In the year to 19 December 2026 no hour of it
   closed 0.4 % off.
 - No exchange of the three trades stETH against ETH: Coinbase's cbETH
-  against ETH grows by design. So staked ETH is left for later.
+  against ETH grows by design. So staked ETH is left for later, see
+  Later: staked ETH off its peg.
 
 ### Five simulations
 
@@ -1032,3 +1033,73 @@ take the market out, over the same days:
 - Kraken's hours are read for a few assets at a Collect. With fewer than
   ten the move of hours is held against the days it was in, today's by
   the exchange's last prices.
+
+## Later: staked ETH off its peg
+
+Built on 23 December 2026, for the half of the issue about pegs that the
+stablecoins left open: a staked ETH token like stETH that trades away
+from its peg beyond what its own history makes usual.
+
+- No exchange the app reads trades a staked ETH token against ETH.
+- One stETH is one ETH. One weETH or rETH stands for more ETH each day,
+  as the staking rewards come in, so its price in ETH alone says nothing
+  about its peg.
+- Three tokens have $500 million or more behind them and a price of
+  their own in ETH on Chainlink: stETH with $14.6 billion, weETH with
+  $3.0 billion and rETH with $0.7 billion. Binance's WBETH, with $5.6
+  billion, has no such price.
+
+### Five simulations
+
+1. **DefiLlama's price of the token over its price of ETH.** One call and
+   nothing new to read, but the two prices are given minutes apart, so
+   the ratio swings by up to 0.6 % on quiet days, more than `pegLeast`.
+2. **A pool the token trades in, asked on Ethereum.** The price itself,
+   but each pool has its own way to be asked, the largest pool moves from
+   one exchange to the next over the years, and its past is only had by
+   asking the node for the state of every day.
+3. **Its own usual price as the peg.** The median of its last months
+   needs no contract, but weETH and rETH grow, so a token at rest is
+   always a little over its median, and one that stays off becomes its
+   own peg.
+4. **An exchange's staked token in dollars over ETH in dollars.** Coinbase
+   trades cbETH in dollars, but none of the three, and the two closes of
+   an hour are not of the same second.
+5. **Chainlink's prices, read from Ethereum, over what the token's own
+   contract says is behind it.** Each price is kept on Ethereum with its
+   time, one a day at least and one for every move of 0.5 % at stETH and
+   weETH. The contract is the peg itself, now and on any day before. What is
+   new is reading contracts, which the trace of a gas spike already asks
+   the same two nodes about.
+
+### What converges
+
+- (5), as a site of its own, Chainlink, whose three places are fixed,
+  `staked.go`, and what a contract is asked and answers in `node.go`.
+  It asks the two public nodes of `trace.go`, the second when the first
+  fails, with no key.
+- A collection makes two asks: one for the ETH behind each token now,
+  190 days and 380 days ago and the newest price of each, one for the
+  last 64 prices of each. The first collection, and one after a gap,
+  reads the last 500, more than 380 days. Checked against the nodes from
+  the cloud on 23 December 2026, one read each: the first in 0.7 s, the
+  next in 0.2 s.
+- What stood behind a token on a day between is taken from the line
+  between the three. Against the contracts' own answers over the year it
+  was within 0.05 %, a tenth of `pegLeast`. So a finding is said to a
+  tenth of a percent.
+- The day's price farthest from the ETH behind the token stands by the
+  rule of the coins, `strongestOff` in `pegs.go`, `pegLeast` and rarity
+  over the year before. Run over the year to 23 December 2026 it tells
+  three things, one a token: on 4 December stETH 1.4 % and weETH 1.7 %
+  under, and on 5 December rETH 6.6 % under, the two days the market
+  fell.
+- The three are one story, `price:staked-eth`, since they leave their
+  pegs together, and apart from ETH's own fall.
+- The map keeps what one ETH staked traded at on each of 380 days, as an
+  exchange's site keeps its closes.
+- Dropped: (1), too noisy, (2), a reader for every pool, (3), a peg that
+  follows the price, and (4), not the tokens.
+- What is left open: an answer of a node is believed as it is, as the
+  trace believes it. A price that is not a number above zero, or a time
+  outside what a clock can say, fails that token alone.
