@@ -289,8 +289,9 @@ questions, and what to look for under each, are in
     check or lets a secret or a person's data out. A must fix in the same
     change, unless the user accepted the trade in words, and the
     accepted trade is written in the pull request.
-- **A hole that was there before is logged on its own,** urgent when
-  people using the product can be hurt, unless the change builds on it
+- **A hole that was there before is logged on its own,** in private when
+  the issues are public, and urgent when people using the product can be
+  hurt, unless the change builds on it
   or makes it worse, which makes it this change's must fix.
 - **A tool beats an eye.** When a scanner, a linter rule or a fuzz target
   could catch a kind of hole and none does, the missing tool is the

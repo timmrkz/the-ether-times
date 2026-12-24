@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -328,6 +329,16 @@ func publishPlan(gh gitHub, run, branch, commit string) (plan, error) {
 // alone. Any other error is GitHub's, mostly, and says nothing of the
 // build.
 type refusal struct{ error }
+
+// unreadable is an error met while the build's zip was read: a refusal
+// when what the zip holds cannot be read, and not when the runner's disk
+// failed under it.
+func unreadable(err error) error {
+	if _, disk := errors.AsType[*fs.PathError](err); disk || err == nil {
+		return err
+	}
+	return refusal{err}
+}
 
 // held says whether a build of commit belongs to its channel: main's
 // history holds it, or the history of the pull request's newest commit,
