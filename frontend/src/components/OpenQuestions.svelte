@@ -60,6 +60,7 @@
     flex-direction: column;
     gap: var(--gap);
     margin-bottom: calc(var(--edge) - var(--gap));
+    container: open / inline-size;
   }
 
   /* The head of an area, as over each list of Searches. */
@@ -73,11 +74,24 @@
     font-weight: 600;
   }
 
-  /* As many cards to a row as fit, all of one width, as on Sources. */
+  /* Four cards to a row, or two, or one, all of one width, so no row
+     ends in a strip of nothing. */
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--gap);
+  }
+
+  @container open (width < 876px) {
+    .stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container open (width < 432px) {
+    .stats {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .stat {

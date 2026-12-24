@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -438,6 +439,31 @@ func bridgeService(t *testing.T) *EtherTimes {
 	return s
 }
 
+// searchedFor is the question "Who runs it?" of each of stories searched
+// for now, and what such searches did in the week before: four, two of
+// them answered and one of those told by a draft.
+func searchedFor(d *istore.Data, stories []string, now time.Time) {
+	h := fnv.New32a()
+	h.Write([]byte("Who runs it?"))
+	if d.Looked == nil {
+		d.Looked = map[string]time.Time{}
+	}
+	for _, id := range stories {
+		// The key discover gives the search of a question, see gapKey there.
+		key := fmt.Sprintf("gap %s %08x", id, h.Sum32())
+		d.Asked(istore.Search{Key: key, Way: istore.SearchGap, Pages: 2}, now)
+		d.Looked[istore.LookedKey(key)] = now
+		d.OpenSearched(7_000, now)
+	}
+	week := now.AddDate(0, 0, -7)
+	for range 4 {
+		d.OpenSearched(7_000, week)
+	}
+	d.OpenAnswered(week)
+	d.OpenAnswered(week)
+	d.OpenDrafted(week)
+}
+
 // gate holds the stand-in model's drafting while a walk asks it to,
 // POST /model/hold, until POST /model/release. POST /model/hold-all
 // holds every call of the model, judging too.
@@ -647,19 +673,25 @@ func TestWalks(t *testing.T) {
 				ids, err := s.store.data.Briefs()
 				if err == nil && len(ids) > 1 {
 					var before istore.Brief
+					var waiting []string
 					if before, err = s.store.data.Brief(ids[len(ids)-2]); err == nil {
 						err = s.store.data.UpdateBrief(last.ID, func(b *istore.Brief) error {
 							b.Stories = before.Stories
 							// Research left a question open on what waits
-							// in Queued, which both briefs then hold, so
-							// Searches has a search of a story of two.
+							// in Queued, which both briefs then hold, and
+							// searched for it, so Searches has a search of
+							// a story of two.
 							for i := range b.Stories {
 								if st := &b.Stories[i]; review.Group(*st) == review.GroupQueued {
 									st.Research = &istore.Research{Questions: []istore.Question{{Text: "Who runs it?", Own: true, State: istore.QuestionUnfound}}}
+									waiting = append(waiting, st.ID)
 								}
 							}
 							return nil
 						})
+					}
+					if err == nil {
+						err = s.store.data.Update(func(d *istore.Data) error { searchedFor(d, waiting, s.store.data.Now()); return nil })
 					}
 				}
 				if err != nil {

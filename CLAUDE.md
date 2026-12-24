@@ -766,7 +766,12 @@ messages, pull request text, code comments and chat replies.
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
-  the story and drafts it from that.
+  the story and drafts it from that. Before its last turn it looks on the
+  web for the one question still open its drafts need most, one a story
+  until that is answered, held to a share of Exa's budget and to a few a
+  day while hardly any are answered, as the user asked on 23 December 2026.
+  Four cards over the lists of Searches say by week what that brings and
+  costs, as they chose on 24 December 2026.
   A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
