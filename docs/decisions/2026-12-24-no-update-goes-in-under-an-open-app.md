@@ -38,7 +38,7 @@ The time it takes on the user's Mac was not measured.
 2. **What changes together.** The bundle and the right to move it. Every
    copy of the app holds a lock, shared, and the step takes the same lock
    alone while it moves the bundle. Names that cross: one file,
-   `running.lock` in the app's folder, and one function handed to the
+   `open.lock` in the app's folder, and one function handed to the
    step and the undo, `alone`. An app opened while a build goes in waits
    the moment that takes, and then opens the build that went in. Cost:
    one more file, and one more thing a start does.
@@ -79,9 +79,9 @@ the next start of 4.
 Simulation 2, with the function handed in of 5.
 
 ```
-the app       holds running.lock shared, from its start until its
+the app       holds open.lock shared, from its start until its
 (running.go)  process ends
-the step      loads the new program, then takes running.lock alone,
+the step      loads the new program, then takes open.lock alone,
 (install.go)  moves the bundle, writes trial.json, lets go, and on
               Relaunch opens the new build
 the undo      takes it alone too, in the step or in the build on trial,

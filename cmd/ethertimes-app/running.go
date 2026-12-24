@@ -8,7 +8,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// Every open app holds running.lock in the app's folder, shared, from its
+// Every open app holds open.lock in the app's folder, shared, from its
 // start until its process ends, and whatever moves the app's bundle holds
 // it alone while it does. So a bundle is never moved from under a copy of
 // the app that runs, however that copy was opened. The step that puts a
@@ -17,7 +17,7 @@ import (
 // lock when a process ends, also one that crashed, so nothing has to be
 // cleared. See
 // docs/decisions/2026-12-24-no-update-goes-in-under-an-open-app.md.
-const runningName = "running.lock"
+const runningName = "open.lock"
 
 // errHeld is a lock another copy holds.
 var errHeld = errors.New("another copy of the app holds it")
