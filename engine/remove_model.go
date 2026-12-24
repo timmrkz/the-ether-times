@@ -12,11 +12,16 @@ import (
 // who tried one and went back to another should get the room back without
 // finding the folder by hand.
 
-// RemoveLanguageModel deletes an installed model and whatever a download of
-// it left behind, so nothing of it is left on the disk.
+// RemoveLanguageModel deletes an installed model, its helper and whatever a
+// download of them left behind, so nothing of it is left on the disk.
 func RemoveLanguageModel(m LanguageModel, dir string) error {
 	if dir == "" {
 		dir = ModelsDir()
+	}
+	if m.Helper != nil {
+		if err := RemoveLanguageModel(*m.Helper, HelperDir(dir)); err != nil {
+			return err
+		}
 	}
 	return removeAll(dir, m.Name, m.Name+".part")
 }

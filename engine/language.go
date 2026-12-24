@@ -67,6 +67,9 @@ type LanguageModel struct {
 	// it is never the one recommended until a test says it judges and
 	// drafts better.
 	OnTrial bool `json:"-"`
+	// Helper is a small model that guesses what this one writes next, so
+	// it answers sooner, or nil where there is none, see helper.go.
+	Helper *LanguageModel `json:"-"`
 }
 
 // What a model needs in memory is its weights, plus the cache its context
@@ -235,6 +238,19 @@ func LanguageModels() []LanguageModel {
 		// Gemma 4 26B A4B: 30 layers, 5 over the whole context with 2 heads of
 		// 512, and 25 over the last 1024 tokens with 8 heads of 256.
 		Shape: Shape{FullLayers: 5, FullKVHeads: 2, FullHeadDim: 512, WindowLayers: 25, WindowKVHeads: 8, WindowHeadDim: 256, Window: 1024},
+		// Google trained it to guess what this model writes and publishes
+		// it as gemma-4-26B-A4B-it-assistant, with no GGUF, so it is
+		// ggml-org's conversion.
+		Helper: &LanguageModel{
+			Name:     "mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+			Title:    "The helper of Gemma 4 26B A4B",
+			Maker:    "Google",
+			About:    "Guesses the next words of Gemma 4 26B A4B, so it answers sooner.",
+			Download: 461_766_784,
+			Context:  262_144,
+			URL:      hf + "ggml-org/gemma-4-26B-A4B-it-GGUF/resolve/1ca99aae748b4b01f609fa51eb23682ee5f00b85/mtp-gemma-4-26B-A4B-it-Q8_0.gguf",
+			SHA256:   "ea4f772ffb70e02127c5f142f9ed9af97add7ca0f2bcc7b277244a9771b436bd",
+		},
 	}, {
 		Name:     "Qwen3-14B-Q4_K_M.gguf",
 		Title:    "Qwen3 14B",
@@ -450,20 +466,36 @@ func meminfo(path, field string) int64 {
 }
 
 // InstallLanguageModel fetches a model through the machine's network,
-// reporting as it goes.
+// and then its helper where this machine would start it with one, see
+// HelperFor, reporting as it goes. What is there already is left alone, so
+// a model that came before there was a helper gets the helper alone. A
+// helper that fails leaves the model, which answers without it.
+func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m LanguageModel, dir string) error {
+	if dir == "" {
+		dir = ModelsDir()
+	}
+	of := span{whole: mc.Missing(m, dir)}
+	if !m.Installed(dir) {
+		if err := mc.installFile(ctx, log, m, dir, of); err != nil {
+			return err
+		}
+		of.before = m.Download
+	}
+	if helper, ok := mc.HelperFor(m); ok && !helper.Installed(HelperDir(dir)) {
+		return mc.installFile(ctx, log, helper, HelperDir(dir), of)
+	}
+	return nil
+}
+
+// installFile fetches the one file of m into dir, of saying where it
+// stands in the whole download.
 //
 // Like the speech model it is written to be interrupted: the download lands
 // under a part name and is only moved into place once it is whole, so a
 // machine that loses power or a person who presses cancel is left with no
 // model rather than half of one. Half a model is worse than none, because
 // it looks installed.
-func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m LanguageModel, dir string) error {
-	if dir == "" {
-		dir = ModelsDir()
-	}
-	if m.Installed(dir) {
-		return nil
-	}
+func (mc *Machine) installFile(ctx context.Context, log *runlog.Log, m LanguageModel, dir string, of span) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -480,7 +512,7 @@ func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m 
 	}
 
 	return log.Step("language model", func() error {
-		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title, span{})
+		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title, of)
 		if err != nil {
 			return err
 		}

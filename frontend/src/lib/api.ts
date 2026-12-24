@@ -196,7 +196,7 @@ export interface SpeechModel {
 // and detail the problem or the folder it names.
 export interface Standing {
   state: "ok" | "warn" | "err";
-  says: "cloud" | "fetch" | "ready" | "folder" | "problem";
+  says: "cloud" | "fetch" | "ready" | "helper" | "folder" | "problem";
   detail?: string;
 }
 
@@ -210,9 +210,13 @@ export interface LanguageModel {
   // and Meta's Llama are the same kind of thing from two houses.
   maker: string;
   about: string;
-  // Bytes to fetch, and bytes of memory to run.
+  // Bytes of the model, and bytes of memory to run.
   download: number;
   needs: number;
+  // Bytes still to fetch, its helper with it or its helper alone, and
+  // bytes it takes on the disk now.
+  missing: number;
+  onDisk: number;
   url: string;
   installed: boolean;
   // What this machine can do with it: "fits", "tight", "too big", or
@@ -279,6 +283,8 @@ export interface Download {
   kind: ModelKind;
   name: string;
   state: "running" | "failed" | "stopped";
+  // How much it fetches in all.
+  bytes: number;
   // How far it has come, from 0 to 1, or -1 when it cannot say.
   fraction: number;
   // Seconds left, or -1 when it cannot say.
@@ -710,8 +716,8 @@ export function languageRow(m: LanguageModel, pickable = false): ModelRow {
     title: m.title,
     maker: m.maker,
     memory: `needs ${needs} of memory`,
-    size: size(m.download),
-    room: size(m.download),
+    size: size(m.installed ? m.onDisk : m.missing),
+    room: size(m.onDisk),
     inUse: pickable ? m.inUse : undefined,
     installed: m.installed,
     warn,

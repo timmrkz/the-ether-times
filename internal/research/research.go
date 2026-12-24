@@ -1,8 +1,9 @@
 // Package research is the research loop on one story, started by hand
 // with Research or by taking the story into the brief:
-// it reads pages one at a time, keeps what they state in one file of the
-// story, asks what is still open and picks what to read next, turn after
-// turn, as the decision record of 15 December 2026 lays out, see
+// it reads pages, as many side by side as the language model answers asks,
+// keeps what they state in one file of the story, asks what is still open
+// and picks what to read next, turn after turn, as the decision record of
+// 15 December 2026 lays out, see
 // docs/decisions/2026-12-15-research-on-a-story.md.
 //
 // The app holds the cycle and the model only reads a page, sorts its

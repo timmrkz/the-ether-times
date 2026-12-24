@@ -10,6 +10,8 @@ function model(name: string, over: Partial<LanguageModel> = {}): LanguageModel {
     about: "",
     download: 9e9,
     needs: 20 * 2 ** 30,
+    missing: over.installed === false ? (over.download ?? 9e9) : 0,
+    onDisk: over.installed === false ? 0 : (over.download ?? 9e9),
     url: "",
     installed: true,
     fit: "fits",
@@ -70,6 +72,17 @@ describe("the line under the language model", () => {
     expect(languageStanding({ rest: ready, inUse: model("gemma") })).toEqual({ text: "By Google. 20 GB of memory.", tone: "", state: "ok" });
   });
 
+  test("a model whose helper is still to come works, and says what the helper takes and brings", () => {
+    const m = model("gemma", { missing: 461_766_784 });
+    expect(languageStanding({ rest: { state: "ok", says: "helper" }, inUse: m })).toEqual({
+      text: "By Google. 20 GB of memory. 462 MB more makes it faster.",
+      tone: "",
+      state: "ok",
+    });
+    const line = languageStanding({ rest: ready, inUse: m, fetching: m, progress: { bytes: 461_766_784, fraction: 0.5, remaining: 9 } });
+    expect(line.text).toMatch(/^Downloading, 231 MB of 462 MB, .+ left$/);
+  });
+
   test("a problem the Go side found is said in its words, in red", () => {
     const line = languageStanding({ rest: { state: "err", says: "problem", detail: "The file is cut short." }, inUse: model("gemma") });
     expect(line).toEqual({ text: "The file is cut short.", tone: "err", state: "err" });
@@ -77,9 +90,10 @@ describe("the line under the language model", () => {
 
   test("while it downloads the line says how far and how long", () => {
     const m = model("gemma", { installed: false });
-    const line = languageStanding({ rest: fetch, inUse: m, fetching: m, progress: { fraction: 0.5, remaining: 90 } });
+    const line = languageStanding({ rest: fetch, inUse: m, fetching: m, progress: { bytes: 9.5e9, fraction: 0.5, remaining: 90 } });
     expect(line.state).toBe("busy");
-    expect(line.text).toMatch(/^Downloading, 4\.5 GB of 9\.0 GB, .+ left$/);
+    // The model and its helper, though the model is here by now.
+    expect(line.text).toMatch(/^Downloading, 4\.8 GB of 9\.5 GB, .+ left$/);
   });
 
   test("a download that stopped says why", () => {

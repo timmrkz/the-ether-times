@@ -221,17 +221,21 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	slots := 1
 	if !m.Embeddings {
 		slots = e.slots(m.Model, contextSize)
-		if slots > 1 && e.roomWith(m.Model, contextSize, slots) != nil {
+		if slots > 1 && e.roomWith(m.Model, contextSize, slots, 0) != nil {
 			slots = 1
 		}
 	}
-	if err := e.roomWith(m.Model, contextSize, slots); err != nil {
+	if err := e.roomWith(m.Model, contextSize, slots, 0); err != nil {
 		return llamaServer{}, err
 	}
 	if !m.Embeddings {
 		e.slotsOf.Store(m.Model, slots)
 	}
-	keep := e.promptCacheWith(m.Model, contextSize, slots)
+	helper, helperNeeds := "", int64(0)
+	if !m.Embeddings {
+		helper, helperNeeds = e.helperToStart(m.Model, contextSize, slots)
+	}
+	keep := e.promptCacheWith(m.Model, contextSize, slots, helperNeeds)
 	server, err := e.serverToRun(m.Server)
 	if err != nil {
 		return llamaServer{}, err
@@ -287,6 +291,12 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// Copied also each time it goes idle, it would be copied for
 		// nothing after every ask.
 		"--no-cache-idle-slots"}
+	if helper != "" {
+		// The small model that guesses what this one writes next, all of
+		// it on the graphics chip as the model is, see helper.go.
+		args = append(args, "-md", helper, "--spec-type", "draft-mtp",
+			"--spec-draft-n-max", itoa(helperGuesses), "--spec-draft-ngl", "999")
+	}
 	if m.Embeddings {
 		// Every text is read whole in one batch, its meaning taken off
 		// its last token, as the embedding model's maker runs it. A slot

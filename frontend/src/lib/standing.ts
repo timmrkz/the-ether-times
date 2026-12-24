@@ -68,7 +68,7 @@ export type LineState = "ok" | "busy" | "warn" | "err";
 export type Line = { text: string; tone: Tone; state: LineState };
 
 // What a download on its way says of itself, see Download in models.go.
-type Progress = Pick<Download, "fraction" | "remaining">;
+type Progress = Pick<Download, "bytes" | "fraction" | "remaining">;
 
 // Everything the line under the language model depends on. How the
 // choice stands at rest is the Go side's to judge, see
@@ -88,7 +88,7 @@ export interface LanguageFacts {
 // The one line under the language model, one short line in every state,
 // so it fits beside the list and a button.
 export function languageStanding(f: LanguageFacts): Line {
-  if (f.fetching) return downloading(f.fetching.download, f.progress);
+  if (f.fetching) return downloading(f.fetching.missing, f.progress);
   if (f.failed) return { text: f.failed, tone: "err", state: "err" };
   const rest = f.rest;
   if (!rest) return { text: "Choose a model to judge and write with.", tone: "warn", state: "warn" };
@@ -98,14 +98,15 @@ export function languageStanding(f: LanguageFacts): Line {
 function languageWords(rest: Standing, m?: LanguageModel): string {
   switch (rest.says) {
     case "fetch":
-      return `Not downloaded yet. ${size(m?.download ?? 0)}.`;
+      return `Not downloaded yet. ${size(m?.missing ?? 0)}.`;
     case "problem":
       return rest.detail ?? "";
   }
   if (!m) return "";
   // Only a warning is worth the room, the way the list says it.
   const { note, warn } = fitNote(m.fit);
-  return `By ${m.maker}. ${memorySize(m.needs)} of memory.${warn ? ` ${note}.` : ""}`;
+  const helper = rest.says === "helper" ? ` ${size(m.missing)} more makes it faster.` : "";
+  return `By ${m.maker}. ${memorySize(m.needs)} of memory.${warn ? ` ${note}.` : ""}${helper}`;
 }
 
 // The one line under the speech model, like the line under the language
@@ -133,7 +134,10 @@ export function speechStanding(
 }
 
 // A download on its way, in the line of the card it was started from.
-function downloading(total: number, p?: Progress): Line {
+// asked is what there was to fetch, said until the Go side says how much
+// it fetches in all.
+function downloading(asked: number, p?: Progress): Line {
+  const total = p?.bytes ?? asked;
   const done = p && p.fraction > 0 ? `${size(p.fraction * total)} of ${size(total)}` : size(total);
   const left = p && p.remaining > 0 ? `, ${clock(p.remaining)} left` : "";
   return { text: `Downloading, ${done}${left}`, tone: "", state: "busy" };

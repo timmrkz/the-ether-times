@@ -731,6 +731,48 @@ func TestAServerThatEndedByItselfIsStartedAgain(t *testing.T) {
 	}
 }
 
+// A model whose helper arrived is started anew: at once when nobody holds
+// it, and once the ask it is answering is done otherwise, though the app
+// keeps it. Another model is left as it is.
+func TestAModelIsStartedAnewForItsHelper(t *testing.T) {
+	t.Parallel()
+	for _, held := range []bool{false, true} {
+		s := useStandIn(t)
+		host := &s.machine.host
+		host.keepOnly(gemma.Model)
+		ctx := context.Background()
+		_, release, err := s.engine().holdModel(ctx, gemma, 4096)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !held {
+			release(askKeep)
+		}
+		s.machine.RenewModel("qwen")
+		if s.running.Load() != 1 {
+			t.Fatal("another model's helper stopped this one")
+		}
+		s.machine.RenewModel(gemma.Model)
+		if held {
+			if s.running.Load() != 1 {
+				t.Fatal("the server was stopped under the ask it was answering")
+			}
+			release(askKeep)
+		}
+		if s.running.Load() != 0 {
+			t.Errorf("held %v: the server without the helper still runs", held)
+		}
+		_, release, err = s.engine().holdModel(ctx, gemma, 4096)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release(askKeep)
+		if s.started.Load() != 2 || s.running.Load() != 1 {
+			t.Errorf("held %v: %d started, %d running, want a second one, running", held, s.started.Load(), s.running.Load())
+		}
+	}
+}
+
 // A server that stops answering in the middle of an ask is replaced once
 // nobody holds it: no ask joins it, though the app keeps its model.
 func TestAServerThatStoppedAnsweringIsReplaced(t *testing.T) {
