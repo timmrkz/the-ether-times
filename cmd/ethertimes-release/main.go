@@ -16,6 +16,9 @@
 //	ethertimes-release build-plan -event E [-action A] [-pushed T] -branch B -commit X
 //	    for builds.yml: what a push or a pull request's opening is a build
 //	    of, and whether it needs one
+//	ethertimes-release still-newest -branch B -commit X
+//	    for builds.yml: whether a commit whose build waited for its
+//	    llama-server is still the newest, and still to be built
 //	ethertimes-release publish-waiting [-retry]
 //	    for publish.yml: which channels' newest finished builds are not
 //	    up yet, each published in a job of its own. A build that was
@@ -154,7 +157,7 @@ func main() {
 	switch os.Args[1] {
 	case "key":
 		err = makeKey()
-	case "build-plan", "publish-waiting", "publish-next":
+	case "build-plan", "still-newest", "publish-waiting", "publish-next":
 		err = planCommand(os.Args[1], args, github())
 	case "pack":
 		err = packCommand(args)

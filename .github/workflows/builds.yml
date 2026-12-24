@@ -62,7 +62,8 @@
 #    fits main's code: release-tool.yml builds, signs and keeps it.
 # 2. llama, on an Intel Mac, only when the cache has no llama-server for
 #    this build: it is built and kept there, before anything else. After
-#    those minutes still, on Linux, asks once more what there is to build.
+#    those minutes still, on Linux, asks whether the commit is still the
+#    newest.
 # 3. build, on an Intel Mac for Apple silicon, per channel. A second push
 #    to a pull request stops the build of the first, whose result nobody
 #    wants any more. It leaves the zip as an artifact called build, and
@@ -115,6 +116,9 @@ jobs:
     # and the release tool built from the same merge knows them. One built
     # from a branch cut before a flag came would not. Which commit is
     # built and its version are read from GitHub, never from the checkout.
+    # Only the look for llama-server goes by the checkout: when the merge
+    # holds another recipe for it than the branch, the job build may still
+    # find none and compile its own.
     steps:
       - if: github.event.action != 'closed'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,8 +176,8 @@ jobs:
   # The llama-server the app ships, built and kept before the app is, and
   # only when the cache has none. It was built in the job build and kept as
   # that job ended, so a build cut off left the next one as cold: seven of
-  # them took 882 to 1196 s on 22 and 23 December 2026, llama-server 677 to
-  # 885 s of it, under a limit of 1200 s, and a merge to main in that time
+  # them took 882 to 1196 s on 22 and 23 December 2026, most of it for
+  # llama-server, under a limit of 1200 s, and a merge to main in that time
   # stopped the one before it and kept nothing (#520). A newer push waits
   # for this job instead of stopping it, and finds what it kept. By the
   # branch, since a cache is found only by its own branch, or by all when
@@ -195,10 +199,10 @@ jobs:
         with:
           arch: ${{ env.BUILD_ARCH }}
 
-  # What which asked, asked again once llama-server is built, since the
-  # branch may have a newer commit by then. The newer push's build is of
-  # the same channel, and an older one that starts late would stop it and
-  # be published in its place, issue #9.
+  # Whether the commit is still the newest once llama-server is built, since
+  # the branch may have moved on in those minutes. The newer push's build
+  # is of the same channel, and an older one that starts late would stop
+  # it, issue #9. See stillNewest in cmd/ethertimes-release/plan.go.
   still:
     needs: [which, llama]
     runs-on: ubuntu-24.04
@@ -208,25 +212,20 @@ jobs:
       pull-requests: read
       attestations: read
     outputs:
-      build: ${{ steps.which.outputs.build }}
+      build: ${{ steps.still.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/release-tool
-      - id: which
-        name: What this is a build of
+      - id: still
+        name: Whether it is still the newest
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          ACTION: ${{ github.event.action }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
-          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PUSHED: ${{ github.event_name == 'push' && github.event.repository.pushed_at || 0 }}
-        run: >-
-          ethertimes-release build-plan -event "$EVENT" -action "$ACTION"
-          -pushed "$PUSHED" -branch "$BRANCH" -commit "$SHA"
+          SHA: ${{ needs.which.outputs.sha }}
+        run: ethertimes-release still-newest -branch "$BRANCH" -commit "$SHA"
 
   build:
     needs: [which, llama, still]

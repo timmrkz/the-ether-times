@@ -145,6 +145,33 @@ func TestWhatAPushBuilds(t *testing.T) {
 	}
 }
 
+// A commit whose build waited minutes for its llama-server is built only
+// while it is the newest. Built late, it would stop the build of the newer
+// push, and a branch rewritten since would be left with none, since the
+// older commit is refused when it is published.
+func TestABuildThatWaitedIsOnlyOfTheNewestCommit(t *testing.T) {
+	t.Parallel()
+	gh := &fakeGitHub{main: "newest", open: []pull{{number: 7, head: "head", branch: "b"}}}
+	for _, c := range []struct{ name, branch, commit, build string }{
+		{"main's newest commit", "main", "newest", "true"},
+		{"a commit main moved past", "main", "older", "false"},
+		{"a pull request's newest commit", "b", "head", "true"},
+		{"a commit its branch moved past or rewrote away", "b", "older", "false"},
+		{"a commit whose pull request closed", "closed", "head", "false"},
+	} {
+		p, err := stillNewest(gh, c.branch, c.commit)
+		if err != nil || outputs(p)["build"] != c.build {
+			t.Errorf("%s: build %q, %v, want %s", c.name, outputs(p)["build"], err, c.build)
+		}
+		if (p.notice == "") != (c.build == "true") {
+			t.Errorf("%s: build %s, and the run says %q", c.name, c.build, p.notice)
+		}
+	}
+	if p, err := stillNewest(&fakeGitHub{down: true}, "b", "head"); err == nil {
+		t.Errorf("GitHub could not be read, and it planned %v", outputs(p))
+	}
+}
+
 // A pull request with no build yet is judged against main where it
 // branched, so one that only changes code the app does not ship takes no
 // Mac, not even for its first build. Every doubt builds.
