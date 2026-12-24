@@ -279,6 +279,30 @@ func sentenceOf(text, quote string) (string, bool) {
 	return out, true
 }
 
+// before is the sentences text has right before quote, beforeMost of them
+// at most, and none that take it over sentenceMost letters: farther back
+// than that is another matter, or a menu.
+func before(text, quote string) string {
+	at := strings.Index(text, quote)
+	if at < 0 {
+		return ""
+	}
+	told := stories.Sentences(text[:at])
+	out := ""
+	for i := len(told) - 1; i >= max(0, len(told)-beforeMost); i-- {
+		more := strings.TrimSpace(told[i] + " " + out)
+		if utf8.RuneCountInString(more) > sentenceMost {
+			break
+		}
+		out = more
+	}
+	return oneLine(out, sentenceMost)
+}
+
+// beforeMost is how many sentences before a reason are kept with it, see
+// before.
+const beforeMost = 2
+
 // within says the quote starting at i of text starts within a sentence,
 // not at its start: on a small letter or a digit, or on a capital right
 // after a small letter or a mark that goes on, a comma, a colon, a

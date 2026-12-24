@@ -266,8 +266,9 @@ func TestTheReasonOfAStoryIsReadBeforeItsFacts(t *testing.T) {
 		fact(3, "Devnet 2 split on Friday", store.JoinsLed, ""),
 		fact(4, "It tests the fix of the split", store.JoinsReason, ""),
 	}}
+	res.Facts[3].Before = "Devnet 3 changes one client."
 	line := func(quote string) string { return "- \"" + quote + "\" (news, https://a.example)\n" }
-	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") +
+	want := "Core: Devnet 3 started\nWhy it happened, as its pages say it:\n" + line("It tests the fix of the split") + "  Right before it the page says: \"Devnet 3 changes one client.\"\n" +
 		"What led up to it, as its pages say it:\n" + line("Devnet 2 split on Friday") +
 		"Facts:\n" + line("It holds nine EIPs") + "Of other news, joined to the story by this: \"Devnet 3 follows it\"\n" + line("Another devnet runs")
 	if got := ResearchFile(res); got != want {

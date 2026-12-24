@@ -90,6 +90,10 @@ type Fact struct {
 	// Joins is how the fact joins the news, as its page says it, one of
 	// the kinds below, and empty for a fact of the news itself.
 	Joins string `json:"joins,omitempty"`
+	// Before is what the page says right before a fact that joins the news,
+	// word for word: "the rescue team had to outbid it" alone says of no
+	// one who they are.
+	Before string `json:"before,omitempty"`
 	// Bridge is what joins a fact of other news to the story: the page's
 	// own sentence that names what the story is about, see
 	// research.state.bridge. Empty for a fact of the story's own news.

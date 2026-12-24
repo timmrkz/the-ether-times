@@ -555,7 +555,7 @@ func (st *state) reasons(link, text string, found joined, facts []store.Fact, an
 			continue
 		}
 		// The reason itself says how it joins the news, whatever it names.
-		facts[i].Joins, facts[i].Bridge = r.Kind, ""
+		facts[i].Joins, facts[i].Bridge, facts[i].Before = r.Kind, "", before(text, quote)
 		if r.Kind == store.JoinsLed {
 			t.Led++
 			continue

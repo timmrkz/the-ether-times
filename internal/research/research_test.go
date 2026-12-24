@@ -493,6 +493,27 @@ func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 	}
 }
 
+// A reason keeps the two sentences its page has right before it, without
+// which "the rescue team had to outbid it" says of nobody who they are, the
+// post behind Titan Builder's fees of 18 December 2026. Long ones are left
+// out rather than cut, and a quote the page lacks has none.
+func TestAReasonKeepsWhatThePageSaysRightBeforeIt(t *testing.T) {
+	t.Parallel()
+	const first, second, reason = "A whitehat team competed against the attacker's bot.", "The bot pays up to 99.5% of the balance.", "The rescue team had to outbid it."
+	long := "It " + strings.Repeat("really ", 60) + "ends."
+	for _, c := range []struct{ name, text, want string }{
+		{"two sentences", "I own two validators. " + first + " " + second + " " + reason + " Titan built the block.", first + " " + second},
+		{"one sentence", first + " " + reason, first},
+		{"the first of the page", reason + " " + first, ""},
+		{"a long one", long + " " + second + " " + reason, second},
+		{"not on the page", first, ""},
+	} {
+		if got := before(c.text, reason); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestLinksAreKeptOnePerPage(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
@@ -1666,6 +1687,9 @@ func TestEveryPageIsAskedWhyTheStoryHappened(t *testing.T) {
 		joins := map[string]string{}
 		for _, f := range res.Facts {
 			joins[f.Quote] = f.Joins
+			if f.Joins == store.JoinsReason && f.Before != "Devnet 3 follows after devnet 2 split on Friday." {
+				t.Errorf("%s: kept %q before the reason, want the sentence its page has there", c.name, f.Before)
+			}
 		}
 		if !maps.Equal(joins, c.joins) {
 			t.Errorf("%s: the facts join the news as %q, want %q", c.name, joins, c.joins)

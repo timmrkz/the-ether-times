@@ -77,11 +77,14 @@ func writeFacts(w *strings.Builder, facts []store.Fact) {
 	for _, f := range facts {
 		if f.Says == "" {
 			fmt.Fprintf(w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
-			continue
+		} else {
+			fmt.Fprintf(w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
+			if f.Quote != "" {
+				fmt.Fprintf(w, "  The page: %q\n", f.Quote)
+			}
 		}
-		fmt.Fprintf(w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
-		if f.Quote != "" {
-			fmt.Fprintf(w, "  The page: %q\n", f.Quote)
+		if f.Before != "" {
+			fmt.Fprintf(w, "  Right before it the page says: %q\n", f.Before)
 		}
 	}
 }
