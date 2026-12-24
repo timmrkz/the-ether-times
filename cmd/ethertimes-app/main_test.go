@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,12 +160,15 @@ func TestTheAppsFolderIsCalledAfterTheApp(t *testing.T) {
 // program it starts on a restart, see updating.Restart.
 const updaterHelper = "WAILS_UPDATER_HELPER"
 
-// runsMain has the test binary be the app itself, and foundLock is where
-// its stand-in for macOS's open says whether the lock was held, see
-// TestTheProgramHoldsTheLock.
+// holdFolder names a folder the test binary holds as another copy of the
+// app would, and holdAs says as what, see otherCopy. runsMain has it be the
+// app itself, and foundLock is where its stand-in for macOS's open writes
+// what the lock said, see TestTheProgramUndoesItsBuild.
 const (
-	runsMain  = "ETHERTIMES_TEST_RUNS_MAIN"
-	foundLock = "found-lock.txt"
+	holdFolder = "ETHERTIMES_TEST_HOLD_FOLDER"
+	holdAs     = "ETHERTIMES_TEST_HOLD_AS"
+	runsMain   = "ETHERTIMES_TEST_RUNS_MAIN"
+	foundLock  = "found-lock.txt"
 )
 
 // On the real disk: the stand-in for open is another process, and a file
@@ -174,9 +179,10 @@ func TestMain(m *testing.M) {
 			main()
 			os.Exit(0)
 		}
-		found := "held"
-		if _, free := aloneIn(appFolder()); free {
-			found = "free"
+		found := "free"
+		if _, free := aloneIn(appFolder()); !free {
+			as, _ := whoHolds(appFolder())
+			found = string(as)
 		}
 		if err := os.WriteFile(filepath.Join(appFolder(), foundLock), []byte(found), 0o600); err != nil {
 			os.Exit(1)
@@ -194,6 +200,23 @@ func TestMain(m *testing.M) {
 	// Started to read a PDF, as main is, it reads it and ends.
 	if os.Getenv(envReadPDF) == "1" {
 		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
+	}
+	// Started to be another copy of the app, it takes the folder, says so
+	// and stays until its input is closed or it is killed. It says once more
+	// when it is called.
+	if dir := os.Getenv(holdFolder); dir != "" {
+		calls := called()
+		if _, err := lockFolder(dir, holder(os.Getenv(holdAs))); err != nil {
+			os.Exit(1)
+		}
+		fmt.Println("held")
+		go func() {
+			for range calls {
+				fmt.Println("called")
+			}
+		}()
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
 	}
 	// A test that hangs leaves what every goroutine was doing in the log.
 	flag.Parse()

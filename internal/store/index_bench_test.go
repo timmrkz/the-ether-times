@@ -48,7 +48,7 @@ func BenchmarkTheCountsAfterALaunch(b *testing.B) {
 		_, err2 := s.Bars(since)
 		_, err3 := s.PlaceCounts(since)
 		_, err4 := s.ItemIDs(since)
-		_, _, err5 := s.toForget(since)
+		_, _, _, err5 := s.toForget(since)
 		for _, err := range []error{err1, err2, err3, err4, err5} {
 			if err != nil {
 				b.Fatal(err)

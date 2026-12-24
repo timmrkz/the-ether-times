@@ -144,7 +144,7 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 	if f.store != nil {
 		m.Brief = f.shown()
 		var err error
-		if briefs, err = f.store.data.Briefs(); err != nil {
+		if briefs, err = f.store.data.EveryBrief(); err != nil {
 			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the briefs, which could not be listed")
 		}
 	}

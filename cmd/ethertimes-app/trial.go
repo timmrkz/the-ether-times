@@ -247,9 +247,14 @@ func launchApp(app string) error {
 	return exec.Command("open", "-n", app).Run()
 }
 
-// undoIfUnstarted is startTrial for main, in the app's folder.
-func undoIfUnstarted() bool {
-	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), theHold.alone, launchApp)
+// undoIfUnstarted is startTrial for main, in the app's folder, which this
+// copy holds alone already. The build before waits for this one to end.
+func undoIfUnstarted(lock *folderLock) bool {
+	alone := func() (func(), bool) { return func() {}, true }
+	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), alone, func(app string) error {
+		lock.says(leavingApp)
+		return launchApp(app)
+	})
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build on trial could not be counted or put back")
 	}

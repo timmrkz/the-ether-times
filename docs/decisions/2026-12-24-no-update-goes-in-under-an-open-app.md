@@ -1,5 +1,9 @@
 # No update goes in under an open app
 
+Replaced by
+[2026-12-24-one-copy-of-the-app-on-its-folder.md](2026-12-24-one-copy-of-the-app-on-its-folder.md)
+in how the lock is held.
+
 Builds on
 [2026-11-28-a-build-that-does-not-start-is-undone.md](2026-11-28-a-build-that-does-not-start-is-undone.md).
 

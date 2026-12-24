@@ -1463,3 +1463,9 @@ export function onResearch(fn: (r: Researching) => void): () => void {
 export function onKeys(fn: (k: KeyState[]) => void): () => void {
   return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
 }
+
+// A brief that is damaged, in the words of its toast, see
+// damaged.go.
+export function onDamaged(fn: (text: string) => void): () => void {
+  return Events.On("damaged", (ev) => fn(String(ev.data)));
+}

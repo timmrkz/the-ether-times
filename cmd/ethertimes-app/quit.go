@@ -100,6 +100,12 @@ func (l *leaving) closing() {
 // on the way out stops here, so the bridge stops it too. It says whether
 // everything stopped in time.
 func (s *EtherTimes) closeDown() bool {
+	// The app opened again from here on waits for this one to end. On
+	// Relaunch the new build is opened as this one ends, so one opened by
+	// hand meanwhile leaves the folder to it.
+	if !s.updates.relaunchingNow() {
+		s.lock.says(leavingApp)
+	}
 	// Both runs are stopped before either is waited for, so neither
 	// asks a source or pays Exa while the other writes.
 	s.collecting.stop()
