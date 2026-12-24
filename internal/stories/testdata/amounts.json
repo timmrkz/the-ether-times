@@ -5,6 +5,8 @@
     { "text": "Value secured was $122 million, a week before $98.4 million, +24 %.", "amounts": [{ "value": 122000000 }, { "value": 98400000 }, { "value": 24, "percent": true }] },
     { "text": "fees rose 318 percent to $1.2bn", "amounts": [{ "value": 318, "percent": true }, { "value": 1200000000 }] },
     { "text": "5k validators left the queue", "amounts": [{ "value": 5000 }] },
+    { "text": "$3.5T, $1.2tn, $250-million, $17bln and 5 mln", "amounts": [{ "value": 3500000000000 }, { "value": 1200000000000 }, { "value": 250000000 }, { "value": 17000000000 }, { "value": 5000000 }] },
+    { "text": "$250\u00a0million of 64-bit and 40-day terms", "amounts": [{ "value": 250000000 }, { "value": 64 }, { "value": 40 }] },
     { "text": "$3 for each swap", "amounts": [{ "value": 3 }] },
     { "text": "EIP-8483 ships in v6 on an L2 with 0x02 keys", "amounts": [] },
     { "text": "On 13 December 2026, 7 teams met", "amounts": [] },

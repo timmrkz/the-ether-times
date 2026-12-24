@@ -54,8 +54,8 @@ type Ask struct {
 }
 
 // add is a with more in its user turn, put before last, so what an ask
-// again adds, the drafts written already, the copies, echoes and claims
-// left out, never comes after Tim's note. Added after it, the note was
+// again adds, the drafts written already, the copies and echoes left out,
+// never comes after Tim's note. Added after it, the note was
 // no longer the last the model read before it wrote, issue 208.
 func (a Ask) add(more string) Ask {
 	// The last place last stands, so an ask whose note was cut or

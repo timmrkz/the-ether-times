@@ -12,8 +12,8 @@ import (
 // out on 23 December 2026, and its source says "Securitize reports that
 // tokenized assets added $16.6 billion", the whole market. The model reads
 // over who only told a number, so Go doubts that by itself, see onlyTold.
-// Everything else a number can be given to wrongly the fact check's look
-// tells, see backed.go.
+// Everything else a number can be given to wrongly the model tells, by all
+// the sources, see backed.go, and by the number's own lines, see numbersAsk.
 
 // numberLines is the sentences of sources that hold an amount of text. A
 // whole line would let what it says of another number count for this one.

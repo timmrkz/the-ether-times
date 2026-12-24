@@ -35,6 +35,7 @@ type token struct {
 // how likely each of them was there, in the order of choices and adding up
 // to 1. A choice may take several tokens, and is told from the others by
 // its first. Only a whole value is one: a "no" among other words is text.
+// None at all when the server left one's odds out.
 func odds(written []token, choices []string) [][]float64 {
 	var text strings.Builder
 	starts := make([]int, len(written))
@@ -44,8 +45,7 @@ func odds(written []token, choices []string) [][]float64 {
 	}
 	var out [][]float64
 	for _, m := range value.FindAllStringSubmatchIndex(text.String(), -1) {
-		at := slices.Index(choices, text.String()[m[2]:m[3]])
-		if at < 0 {
+		if !slices.Contains(choices, text.String()[m[2]:m[3]]) {
 			continue
 		}
 		// The last token that starts at or before the word has its start.
@@ -64,11 +64,10 @@ func odds(written []token, choices []string) [][]float64 {
 				sum += p
 			}
 		}
-		// NaN too: what the server sends is only numbers it says are
-		// logarithms.
+		// The word alone is no odds, and full certainty least of all. NaN
+		// too: what the server sends is only numbers it says are logarithms.
 		if !(sum > 0) {
-			of, sum = make([]float64, len(choices)), 1
-			of[at] = 1
+			return nil
 		}
 		for i := range of {
 			of[i] /= sum

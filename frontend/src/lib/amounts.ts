@@ -8,8 +8,8 @@
 // unit with it.
 export type Amount = { value: number; percent: boolean; start: number; end: number };
 
-const NUMBER = /(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|million\b|b\b|bn\b|billion\b|trillion\b)?/gi;
-const SIZES: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, trillion: 1e12 };
+const NUMBER = /(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s-]?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|mln\b|million\b|b\b|bn\b|bln\b|billion\b|t\b|tn\b|trn\b|trillion\b))?/gi;
+const SIZES: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, mln: 1e6, million: 1e6, b: 1e9, bn: 1e9, bln: 1e9, billion: 1e9, t: 1e12, tn: 1e12, trn: 1e12, trillion: 1e12 };
 
 export function amountsIn(text: string): Amount[] {
   const out: Amount[] = [];
@@ -22,7 +22,7 @@ export function amountsIn(text: string): Amount[] {
     const said = Number(digits.replaceAll(",", "") + point);
     const percent = unit === "%" || unit.startsWith("per");
     if (!unit && !money && (said < 32 || (said >= 1900 && said <= 2100 && !point && !digits.includes(",")))) continue;
-    out.push({ value: percent || !unit ? said : said * SIZES[unit], percent, start: m.index, end: m.index + all.trimEnd().length });
+    out.push({ value: percent || !unit ? said : said * SIZES[unit], percent, start: m.index, end: m.index + all.length });
   }
   return out;
 }

@@ -1218,9 +1218,6 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 	drafts = drafts[:min(len(drafts), want)]
 	if mark != nil {
 		for i := range drafts {
-			if drafts[i].Kept {
-				continue
-			}
 			if drafts[i].Unstated = mark(drafts[i]); drafts[i].Unstated != "" {
 				r.Made++
 			}
@@ -1253,7 +1250,7 @@ func typedInto(s store.Story) []keep {
 func carry(drafts []store.Draft, under []keep) []store.Draft {
 	for _, k := range under {
 		d := k.draft
-		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated})
+		drafts = slices.Insert(drafts, min(k.at, len(drafts)), store.Draft{Headline: d.Headline, Blurb: d.Blurb, Kept: true, Unstated: d.Unstated, Mended: d.Mended})
 	}
 	return drafts
 }

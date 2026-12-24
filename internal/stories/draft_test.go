@@ -595,8 +595,8 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 }
 
 // Every ask of a round ends on Tim's note, the asks again too: what
-// they add, the drafts written already, the copies and echoes left out
-// and the claims the fact check threw out, comes before it. Added after it, the
+// they add, the drafts written already and the copies and echoes left out,
+// comes before it. Added after it, the
 // note was no longer the last the model read before it wrote, issue
 // 208.
 func TestEveryAskAgainEndsWithTheNote(t *testing.T) {

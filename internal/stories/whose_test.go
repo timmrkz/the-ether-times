@@ -65,7 +65,7 @@ func TestTheNumbersAreAskedByTheirOwnLines(t *testing.T) {
 		t.Errorf("read %v, %v", got, err)
 	}
 	if _, err := ParseNumbers(`[[0,0,0,1]]`, 1); err == nil {
-		t.Error("four answers read as six")
+		t.Error("four answers read as two")
 	}
 }
 

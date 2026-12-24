@@ -267,29 +267,37 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 }
 
 // A number said shorter than the source has it is no other number, and one
-// of as many digits is, a year too. The same sentence is not a rounded one.
+// of as many digits is, a year too, or one further off than the 3 % every
+// comparison here allows. The first of each pair is what the user typed.
 func TestANumberSaidShorterIsTheSame(t *testing.T) {
 	t.Parallel()
 	const now = "They received 136,705 ETH in repayments."
-	for was, want := range map[string]bool{
-		"They received 137k ETH in repayments.":           true,
-		"They received 136k ETH in repayments.":           true,
-		"They received 137,000 ETH in repayments":         true,
-		"They received 136,705 ETH in repayments.":        false,
-		"They received 138k ETH in repayments.":           false,
-		"They received 136,706 ETH in repayments.":        false,
-		"They received 137k percent of ETH in repayments": false,
-		"Genesis received 137k ETH in repayments.":        false,
-		"They received ETH in repayments.":                false,
+	for _, c := range []struct {
+		was, now string
+		want     bool
+	}{
+		{"They received 137k ETH in repayments.", now, true},
+		{"They received 136k ETH in repayments.", now, true},
+		{"They received 137,000 ETH in repayments", now, true},
+		{now, now, true},
+		{"They received 138k ETH in repayments.", now, false},
+		{"They received 136,706 ETH in repayments.", now, false},
+		{"They received 137k percent of ETH in repayments", now, false},
+		{"Genesis received 137k ETH in repayments.", now, false},
+		{"They received ETH in repayments.", now, false},
+		{"It lands in 2027.", "It lands in 2026.", false},
+		{"It rose 1.6 %.", "It rose 16.2 %.", false},
+		{"It rose 1.6 million.", "It rose $1.63 million.", true},
+		{"It holds $3.5 trillion.", "It holds $3.5T.", true},
+		{"The cap is £40 billion.", "The cap is £35 billion.", false},
+		{"They hold $30 billion.", "They hold $38 billion.", false},
+		{"It fell 45 %.", "It fell 4.5 %.", false},
+		{"It costs 15 cents.", "It costs 1.5 cents.", false},
+		{"It lists 12 tokens.", "It lists 7 tokens.", false},
+		{"It is set.", "It is set.", true},
 	} {
-		if got := onlyRounded(was, now); got != want {
-			t.Errorf("%q: %v, want %v", was, got, want)
+		if got := restated(c.was, c.now); got != c.want {
+			t.Errorf("%q for %q: %v, want %v", c.was, c.now, got, c.want)
 		}
-	}
-	if onlyRounded("It lands in 2027.", "It lands in 2026.") || onlyRounded("It rose 1.6 %.", "It rose 16.2 %.") || !onlyRounded("It rose 1.6 million.", "It rose $1.63 million.") {
-		t.Error("a year or a scale is taken for another, or a rounded million is not")
-	}
-	if onlyRounded("It is set.", "It is set.") {
-		t.Error("a sentence with no number is taken for a rounded one")
 	}
 }

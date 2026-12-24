@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -42,18 +43,19 @@ func sentencesAsked(a Ask) []string {
 
 // ruled is the fact check's look at the sentences of a, or its reading of
 // their numbers: each is right, but one that has the words of a key of
-// rulings, which takes that one.
+// rulings, which takes that one. How likely it mixes a number up is only in
+// the reading of the numbers, and is there its wrong when it has none.
 func ruled(a Ask, rulings map[string]ruling) string {
 	odds := [][]float64{}
 	for _, text := range sentencesAsked(a) {
-		of := []float64{1, 0, 0, 0}
+		of, mixed := []float64{1, 0, 0, 0}, 0.0
 		for words, r := range rulings {
 			if strings.Contains(text, words) {
-				of = []float64{1 - r.wrong - r.unsaid, r.wrong, r.unsaid, 0}
+				of, mixed = []float64{1 - r.wrong - r.unsaid, r.wrong, r.unsaid, 0}, cmp.Or(r.mixed, r.wrong)
 			}
 		}
 		if ofNumbers(a) {
-			of = []float64{1 - of[1], of[1]}
+			of = []float64{1 - mixed, mixed}
 		}
 		odds = append(odds, of)
 	}
@@ -166,10 +168,10 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 		instead map[string]string
 		answer  map[string]string
 		// blurb is the one it ends with, blurb itself when "", and head
-		// the headline, marks what is red, and asks how often the model
-		// is asked.
-		blurb, head, marks string
-		asks, fails        int
+		// the headline, marks what is red, mended the sentence put right,
+		// first when "", and asks how often the model is asked.
+		blurb, head, marks, mended string
+		asks, fails                int
 	}{
 		"nothing in doubt": {checks: []map[string]ruling{nil}, asks: 2},
 		"a wrong one": {checks: []map[string]ruling{{"SEAL lost": wrong}, nil}, instead: map[string]string{"SEAL lost": "Protocols lost $7.88 million last week."},
@@ -179,24 +181,40 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 			blurb: "It was a bad week. SEAL counted 87 incidents.", asks: 4},
 		"one that then repeats another goes": {checks: []map[string]ruling{{"SEAL lost": wrong}, nil}, instead: map[string]string{"SEAL lost": "SEAL counted 87 incidents"},
 			blurb: "It was a bad week. SEAL counted 87 incidents.", asks: 4},
-		"one still surely wrong is red":     {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": first}, marks: first, asks: 4},
+		"a number mixed up by its own line": {checks: []map[string]ruling{{"SEAL lost": {mixed: 1}}, nil}, instead: map[string]string{"SEAL lost": "Protocols lost $7.88 million last week."},
+			blurb: "It was a bad week. Protocols lost $7.88 million last week. SEAL counted 87 incidents.", asks: 4},
+		"that alone takes nothing out": {checks: []map[string]ruling{{"SEAL lost": {mixed: 1}}}, instead: map[string]string{"SEAL lost": ""}, asks: 4},
+		"one still surely wrong is red": {checks: []map[string]ruling{{"$7.88 million": wrong}}, instead: map[string]string{"$7.88 million": "SEAL lost some $7.88 million last week."},
+			blurb: "It was a bad week. SEAL lost some $7.88 million last week. SEAL counted 87 incidents.", marks: "SEAL lost some $7.88 million last week.", asks: 4},
+		"one it leaves as it is is not":    {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": first}, asks: 4},
+		"one it only writes longer is not": {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": "SEAL lost $7,880,000 last week."}, asks: 4},
+		"a worse mending goes again":       {checks: []map[string]ruling{{"SEAL counted": doubt}, {"Kraken": wrong}}, instead: map[string]string{"SEAL counted": "Kraken counted 87 incidents."}, asks: 4},
+		"one a little in doubt after stays": {checks: []map[string]ruling{{"SEAL counted": doubt}, {"SEAL saw": {wrong: 0.4}}}, instead: map[string]string{"SEAL counted": "SEAL saw 87 incidents."},
+			blurb: "It was a bad week. " + first + " SEAL saw 87 incidents.", mended: "SEAL counted 87 incidents.", asks: 4},
+		"a worse headline goes again":       {checks: []map[string]ruling{{"SEAL hit": doubt}, {"Kraken": wrong}}, instead: map[string]string{"SEAL hit": "Kraken hit"}, asks: 4},
+		"two sentences are not put there":   {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": "SEAL counted. It was 87."}, asks: 4},
 		"one it can say nothing of is not":  {checks: []map[string]ruling{{"SEAL lost": wrong}}, asks: 4},
-		"one only likely wrong is never":    {checks: []map[string]ruling{{"SEAL lost": {wrong: redAt - 0.01}}}, instead: map[string]string{"SEAL lost": first}, asks: 4},
+		"one only likely wrong is never":    {checks: []map[string]ruling{{"SEAL lost": {wrong: redAt - 0.01}}}, instead: map[string]string{"SEAL lost": "Protocols lost $9 million."}, asks: 4},
 		"a number made up is not put there": {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": "Protocols lost $9 million."}, marks: first, asks: 4},
 		"a headline": {checks: []map[string]ruling{{"SEAL hit": wrong}, nil}, instead: map[string]string{"SEAL hit": "The headline: Protocols lose $7.88 million."},
 			head: "Protocols lose $7.88 million", asks: 4},
 		"a little in doubt, it does not go": {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": ""}, asks: 4},
 		"one cut off is not put there":      {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": strings.Repeat("Protocols ", 20)}, asks: 4},
 		"a headline is never empty":         {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, asks: 4},
-		"no look that reads":                {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 1, fails: 1},
-		"no mending that reads":             {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 3, fails: 1},
+		"no look that reads":                {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 2, fails: 1},
+		"no reading of the numbers": {checks: []map[string]ruling{{"SEAL lost": wrong}, nil}, instead: map[string]string{"SEAL lost": "Protocols lost $7.88 million last week."}, answer: map[string]string{"numbers": `[]`},
+			blurb: "It was a bad week. Protocols lost $7.88 million last week. SEAL counted 87 incidents.", asks: 4, fails: 1},
+		"no mending that reads": {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 3, fails: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := &checker{checks: c.checks, instead: c.instead}
 			e := backing(t, func(ctx context.Context, a Ask) (string, error) {
 				answer, err := m.ask(ctx, a)
-				if looks(a) && c.answer["look"] != "" {
+				if ofNumbers(a) && c.answer["numbers"] != "" {
+					return c.answer["numbers"], nil
+				}
+				if looks(a) && !ofNumbers(a) && c.answer["look"] != "" {
 					return c.answer["look"], nil
 				}
 				if mends(a) && c.answer["mend"] != "" {
@@ -212,7 +230,7 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 			want := store.Draft{Headline: cmp.Or(c.head, "SEAL hit"), Blurb: cmp.Or(c.blurb, blurb), Unstated: c.marks}
 			switch {
 			case c.blurb != "":
-				want.Mended = first
+				want.Mended = cmp.Or(c.mended, first)
 			case c.head != "":
 				want.Mended = "SEAL hit"
 			}
@@ -254,7 +272,7 @@ func TestAMarkGoesWithItsSentence(t *testing.T) {
 
 // The fact check reads the items, the pages of Tim's note and the note,
 // whose facts count as sources, and every sentence of the model's drafts
-// by its number, the headline first, never Tim's own wording.
+// by its number, the headline last, never Tim's own wording.
 func TestTheCheckReadsTheSourcesAndTheModelsDrafts(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{"a": {ID: "a", URL: "https://a.example/1", Kind: "post", Title: "Devnet date", Text: "The first devnet runs on 3 March."}}
@@ -462,6 +480,58 @@ func TestYourOwnWordsAreCheckedAgainstTheSources(t *testing.T) {
 	edit(mineTaken, "")
 	if _, ok, err := e.Words(id, story); err != nil || ok {
 		t.Errorf("err %v, there is a check to make of sentences of the model's drafts", err)
+	}
+}
+
+// Of his words, a number further off than rounding is red, and one the
+// model would only write out is not. One the look finds right is doubted
+// where Go says it is given to who only told it, and red only when the
+// reading of the numbers is sure of that too.
+func TestYourOwnNumberIsRedOnlyWhenItIsAnother(t *testing.T) {
+	t.Parallel()
+	const source = "The Bank caps issuance at £35 billion. The rate is 4.5 %. Coinbase reported revenue of $1.91 billion. Securitize reports that tokenized assets added $16.6 billion."
+	sure := map[string]ruling{"": wrong}
+	for _, c := range []struct {
+		typed, instead string
+		checks         map[string]ruling
+		red            bool
+		asks           int
+	}{
+		{"The Bank caps issuance at £40 billion.", "The Bank caps issuance at £35 billion.", sure, true, 2},
+		{"The rate is 45 %.", "The rate is 4.5 %.", sure, true, 2},
+		{"The Bank caps issuance at £35bn.", "The Bank caps issuance at £35 billion.", sure, false, 2},
+		{"The Bank caps issuance at £35.", "The Bank caps issuance at £35 billion.", nil, true, 2},
+		{"Coinbase made $1.91 billion.", "Coinbase had revenue of $1.91 billion.", nil, false, 2},
+		{"Securitize added $16.6 billion.", "Tokenized assets added $16.6 billion.", map[string]ruling{"": {mixed: 1}}, true, 3},
+		{"Securitize added $16.6 billion.", "Securitize added $16.6 billion.", map[string]ruling{"": {mixed: 1}}, false, 3},
+	} {
+		m := &checker{checks: []map[string]ruling{c.checks}, instead: map[string]string{"": c.instead}}
+		d := store.Draft{Blurb: c.typed}
+		s := store.Story{ID: "s", Items: []string{"a"}, HandEdit: &d}
+		w := WordsCheck{story: s, mine: typedSentences(s), in: reading{items: map[string]store.Item{"a": {ID: "a", Title: "News", Text: source}}}}
+		found, _, err := backing(t, m.ask).CheckWords(context.Background(), w)
+		if err != nil || len(found) != 1 || found[0].Differs != c.red || len(m.asks) != c.asks {
+			t.Errorf("%q: %+v after %d asks, err %v, want it red: %v after %d", c.typed, found, len(m.asks), err, c.red, c.asks)
+		}
+	}
+}
+
+// A check of his words whose mending did not answer found nothing, so it is
+// made again and no mark goes meanwhile.
+func TestAMendingThatFailsFindsNothing(t *testing.T) {
+	t.Parallel()
+	d := store.Draft{Blurb: "The cap is £40 billion."}
+	s := store.Story{ID: "s", Items: []string{"a"}, HandEdit: &d}
+	w := WordsCheck{story: s, mine: typedSentences(s), in: reading{items: map[string]store.Item{"a": {ID: "a", Title: "The cap is £35 billion."}}}}
+	m := &checker{checks: []map[string]ruling{{"": wrong}}}
+	found, took, err := backing(t, func(ctx context.Context, a Ask) (string, error) {
+		if mends(a) {
+			return "", errors.New("the model is gone")
+		}
+		return m.ask(ctx, a)
+	}).CheckWords(context.Background(), w)
+	if err != nil || found != nil || took.FactCheckFails != 1 {
+		t.Errorf("found %+v, %+v, err %v, want nothing", found, took, err)
 	}
 }
 

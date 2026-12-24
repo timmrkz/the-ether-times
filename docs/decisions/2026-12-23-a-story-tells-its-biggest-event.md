@@ -123,6 +123,7 @@ drafts      lookAsk                                 a word for each sentence,
   Go        offScale, onlyTold                      what the model reads over
   mended    mendAsk of the doubted ones             each put right in place
   again     look                                    the drafts as they are now
+            a mending likelier wrong goes again     the sentence before it
   marked    surely wrong still: Draft.Unstated, red
 his words   stories.Words, CheckWords               once a field is left, a
                                                     polish or research landed,
@@ -196,12 +197,23 @@ asking that were tried: the line under the sentence in the first reading,
 one word for the kind of mix-up, and the note. Only the note caught it alone.
 
 The reading of the numbers only ever makes a doubt. It called "over seven
-days ETH gained 7%" mixed up, 1.00, which is right, and a doubt there cost a
-second and changed nothing. So it is asked once, of the drafts before they are
-mended, and never of the user's own words, which are never mended.
+days ETH gained 7%" mixed up, 1.00, which is right. So by it alone a sentence
+is only written again, never red and never taken out. It is asked once, of
+the drafts before they are mended.
 
-Red also needs the model to say what the sources say in its place. A clumsy
-headline was called wrong twice, and it had nothing to say of it.
+Red also needs the model to change the sentence to what the sources say. A
+clumsy headline was called wrong twice, and it had nothing to say of it. The
+same number rounded, or only written out, is no change.
+
+A mending is the model's too, and may be worse than what it took the place
+of. The second look finds that: one more likely wrong than not, and more so
+than the sentence before it, goes again and that sentence comes back.
+
+Of the user's own words one kind is red though the look finds it right: a
+number given to who only told it, `onlyTold`, as in the Securitize sentence
+above. Go sees that in the words of the source, and it is also so of every
+company that reports its own revenue. So the numbers' reading is asked of
+that sentence alone, and it is red only when that is sure too.
 
 `Ask.Choices` names the words whose odds are wanted, `engine/odds.go` reads
 them from the answer, and any other question of one word can use it.

@@ -44,14 +44,14 @@ import (
 //
 // What it still gets wrong is handled as a round of drafts handles
 // it, by Tim's rules of the same day: a number of his lost is counted,
-// never asked again for, a claim his words do not make or a word of
-// hype is asked again once, and a number his words do not state is
-// marked on the card, never a reason to throw the polish away. Z brings
+// never asked again for, a word of hype is asked again once, a claim his
+// words do not make is put right in its place, see checked, and a number
+// his words do not state is marked on the card, never a reason to throw the polish away. Z brings
 // his words before back, so nothing of his is lost.
 
 // polishThink is how long the polish may think before it answers, in
-// tokens, as long as the fact check: putting sentences in order is read
-// out of them, which a glance does not do.
+// tokens: putting sentences in order is read out of them, which a glance
+// does not do.
 const polishThink = 384
 
 // polishAsks is how often a polish asks the model at most: once, and

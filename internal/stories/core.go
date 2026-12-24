@@ -54,11 +54,13 @@ type amount struct {
 }
 
 // amountPattern is a number as the sources and drafts write them: with
-// commas or not, a point, a sign of money before it and a unit after.
-var amountPattern = regexp.MustCompile(`(?i)(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|million\b|b\b|bn\b|billion\b|trillion\b)?`)
+// commas or not, a point, a sign of money before it and a unit after, with
+// a space, one that does not break, a hyphen or nothing between: $3.5T,
+// $250-million.
+var amountPattern = regexp.MustCompile(`(?i)(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s\x{a0}\x{202f}-]?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|mln\b|million\b|b\b|bn\b|bln\b|billion\b|t\b|tn\b|trn\b|trillion\b))?`)
 
 // sizes are what a word of size makes a number.
-var sizes = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9, "trillion": 1e12}
+var sizes = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mln": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "bln": 1e9, "billion": 1e9, "t": 1e12, "tn": 1e12, "trn": 1e12, "trillion": 1e12}
 
 // amounts is the amounts text states, in order. A number that names
 // something, the 8483 of EIP-8483, the 6 of v6 or the 2 of L2, is none.
@@ -110,7 +112,7 @@ func amountsIn(text string) []written {
 		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}
-		out = append(out, written{a, strings.TrimRight(text[m[0]:m[1]], " ")})
+		out = append(out, written{a, text[m[0]:m[1]]})
 	}
 	return out
 }
@@ -138,23 +140,31 @@ func same(a, b float64) bool {
 	return big > 0 && math.Abs(a-b)/big <= 0.03
 }
 
-// onlyRounded says was is now but for its numbers, some of them now's said
-// shorter, rounded or cut off, 137k for 136,705. Of 22 December 2026 the
-// fact check put that one right, and Tim rounds his numbers himself.
-func onlyRounded(was, now string) bool {
-	from, to := amounts(now), amounts(was)
-	if len(from) == 0 || len(from) != len(to) || lettersOf(amountPattern.ReplaceAllString(was, " ")) != lettersOf(amountPattern.ReplaceAllString(now, " ")) {
-		return false
-	}
-	shorter := false
-	for i, short := range to {
-		if short.percent != from[i].percent || !shorterSaid(short.value, from[i].value) {
-			return false
-		}
-		shorter = shorter || short != from[i]
-	}
-	return shorter
+// restated says now states no more than was does: the same words, with the
+// same numbers or was's said shorter, 137k for 136,705. Of 22 December 2026
+// the fact check put that one right, and Tim rounds his numbers himself. A
+// number further off than every other comparison here allows is another one,
+// see same: £40 billion for £35 billion.
+func restated(was, now string) bool {
+	to, from := amounts(was), amounts(now)
+	return wordsBeside(was) == wordsBeside(now) && slices.EqualFunc(to, from, func(short, long amount) bool {
+		return short.percent == long.percent && same(short.value, long.value) && shorterSaid(short.value, long.value)
+	})
 }
+
+// wordsBeside is the letters of text without its amounts. A point in a
+// number that is none stays, so 1.5 is not 15.
+func wordsBeside(text string) string {
+	return lettersOf(pointIn.ReplaceAllString(amountPattern.ReplaceAllStringFunc(text, func(n string) string {
+		if len(amounts(n)) == 0 {
+			return n
+		}
+		return " "
+	}), "${1}point${2}"))
+}
+
+// pointIn is a point between the digits of a number.
+var pointIn = regexp.MustCompile(`(\d)\.(\d)`)
 
 // shorterSaid says short is long with fewer of its digits, rounded or cut
 // off, or long itself.

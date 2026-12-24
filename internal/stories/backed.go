@@ -100,15 +100,21 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 
 // ruling is how likely a sentence is wrong by its sources, and how likely
 // stated by none, from 0 to 1, how likely it gives a number to something
-// else by that number's own lines, mixed, and whether it gives one to who
-// may only have told it, told, see onlyTold.
+// else by that number's own lines, mixed. The rest is what Go sees by
+// itself: a number at another scale than the sources', scaled, see offScale,
+// and one given to who may only have told it, told, see onlyTold.
 type ruling struct {
 	wrong, unsaid, mixed float64
-	told                 bool
+	scaled, told         bool
 }
 
 // off is how likely something is wrong with the sentence at all.
-func (r ruling) off() float64 { return max(r.wrong+r.unsaid, r.mixed) }
+func (r ruling) off() float64 {
+	if r.scaled {
+		return 1
+	}
+	return max(r.wrong+r.unsaid, r.mixed)
+}
 
 // doubted says the sentence is to be written as the sources have it.
 func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
@@ -116,7 +122,12 @@ func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
 // red says the sentence is marked: the sources surely say otherwise. That
 // it mixes a number up is enough for a doubt and never for red, since the
 // reading of the numbers alone is now and then sure of a right one.
-func (r ruling) red() bool { return r.wrong >= redAt }
+func (r ruling) red() bool { return r.scaled || r.wrong >= redAt }
+
+// gone says the sentence goes where the sources say nothing to put in its
+// place: by the look alone, since the reading of the numbers and Go's own
+// doubts are now and then of a right one, and nobody sees it go.
+func (r ruling) gone() bool { return r.wrong+r.unsaid >= goneAt }
 
 // sentence is one sentence the fact check reads, of the draft of that
 // place. Text stands word for word in the draft, so it can be marked
@@ -336,6 +347,13 @@ func parseChoices(answer string, n, choices int) ([][]float64, error) {
 // nothing of it.
 type mend struct{ says, instead string }
 
+// changes says the sources say otherwise than text: the model could say
+// what they say of it, and put that in its place. One it gives back as it
+// is, or only with its numbers written out, says that already.
+func (m mend) changes(text string) bool {
+	return m.says != "" && m.instead != "" && !restated(text, m.instead)
+}
+
 // ParseMends reads the answer to mendAsk for the sentences at the places
 // of at.
 func ParseMends(answer string, at []int) ([]mend, error) {
@@ -371,10 +389,7 @@ func ParseMends(answer string, at []int) ([]mend, error) {
 // sources, whose amounts are pool, is wrong, see offScale, and one that a
 // line of lines says who only told is in doubt, see onlyTold.
 func settled(text string, r ruling, pool []amount, lines []string) ruling {
-	if offScale(text, pool) {
-		r.wrong = 1
-	}
-	r.told = onlyTold(text, lines)
+	r.scaled, r.told = offScale(text, pool), onlyTold(text, lines)
 	return r
 }
 
@@ -417,24 +432,36 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 
 // lookTwice is look with the numbers read by their own lines too, see
 // numbersAsk, since each reading misses what the other sees. The numbers
-// come first, so a mending follows the reading it begins as.
+// come first, so a mending follows the reading it begins as. Where their
+// answer does not read, the look still rules.
 func (e *Editor) lookTwice(ctx context.Context, r *Result, c factCheck) ([]ruling, bool) {
-	var mixed []float64
-	numbers, at := c.numbersAsk()
-	if len(at) > 0 {
-		var ok bool
-		if mixed, ok = askChecked(ctx, e, r, numbers, func(answer string) ([]float64, error) { return ParseNumbers(answer, len(at)) }); !ok {
-			return nil, false
-		}
+	mixed := e.numbers(ctx, r, c)
+	if ctx.Err() != nil {
+		return nil, false
 	}
 	rulings, ok := e.look(ctx, r, c)
 	if !ok {
 		return nil, false
 	}
-	for k, i := range at {
-		rulings[i].mixed = mixed[k]
+	for i, p := range mixed {
+		rulings[i].mixed = p
 	}
 	return rulings, true
+}
+
+// numbers is how likely each sentence of c mixes a number up, by its place,
+// see numbersAsk. One that is not there was not asked of or not answered.
+func (e *Editor) numbers(ctx context.Context, r *Result, c factCheck) map[int]float64 {
+	a, at := c.numbersAsk()
+	if len(at) == 0 {
+		return nil
+	}
+	mixed, _ := askChecked(ctx, e, r, a, func(answer string) ([]float64, error) { return ParseNumbers(answer, len(at)) })
+	out := map[int]float64{}
+	for k, p := range mixed {
+		out[at[k]] = p
+	}
+	return out
 }
 
 // askChecked asks a, an ask of the fact check, once, fitted here, and counts and
@@ -460,10 +487,11 @@ func askChecked[T any](ctx context.Context, e *Editor, r *Result, a Ask, parse f
 // sources have it, and looked at again. Only the sentence changes, so no
 // draft is written again for one, and what Tim likes of it stays. A
 // sentence that is surely wrong after that too is marked in red, and the
-// draft kept, as he asked on 20 December 2026, but only one of which the
-// model could say what the sources say. A clumsy headline of 21 December
-// 2026 was called wrong twice, and asked what the sources say of it the
-// model had nothing. A check that does not answer, or is stopped, keeps
+// draft kept, as he asked on 20 December 2026, but only one the model
+// would change to what the sources say, see mend.changes. A clumsy headline
+// of 21 December 2026 was called wrong twice, and asked what the sources
+// say of it the model had nothing. A mending that is likelier wrong than
+// what it took the place of goes again, and that comes back. A check that does not answer, or is stopped, keeps
 // the drafts as they are and marks nothing: Tim reads the sources
 // himself.
 func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, check func(drafts []store.Draft) factCheck) []store.Draft {
@@ -486,57 +514,84 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	if !ok {
 		return drafts
 	}
-	// What the sources say of a sentence the model could tell, by the words
-	// the sentence had and the ones it has now.
-	told := map[string]bool{}
-	for k, i := range at {
-		if mends[k].says != "" && !onlyRounded(c.all[i].text, mends[k].instead) {
-			told[lettersOf(c.all[i].text)], told[lettersOf(mends[k].instead)] = true, true
-		}
-	}
-	drafts = mended(r, drafts, c, at, mends, rulings)
-	c = check(drafts)
-	if rulings, ok = e.look(ctx, r, c); !ok {
+	drafts, swaps := mended(r, drafts, c, at, mends, rulings)
+	now := check(drafts)
+	again, ok := e.look(ctx, r, now)
+	if !ok {
 		return drafts
 	}
-	for i, g := range rulings {
-		if g.red() && told[lettersOf(c.all[i].text)] {
-			drafts = marked(drafts, c.all[i])
+	for k, i := range at {
+		s := c.all[i]
+		if to, ok := swaps[i]; ok {
+			s = to
+		}
+		j := slices.Index(now.all, s)
+		if j < 0 {
+			continue
+		}
+		g := again[j]
+		if s != c.all[i] && g.gone() && g.wrong+g.unsaid > rulings[i].off() {
+			drafts = putBack(drafts, s, c.all[i])
+			r.Mended--
+			s, g = c.all[i], rulings[i]
+		}
+		if g.red() && mends[k].changes(c.all[i].text) {
+			drafts = marked(drafts, s)
 			r.Differs++
 		}
 	}
 	return drafts
 }
 
+// putBack is drafts with the sentence was again where its mending now
+// stands.
+func putBack(drafts []store.Draft, now, was sentence) []store.Draft {
+	drafts = slices.Clone(drafts)
+	d := &drafts[was.draft]
+	if was.headline {
+		d.Headline = was.text
+	} else {
+		all := Sentences(d.Blurb)
+		all[slices.Index(all, now.text)] = was.text
+		d.Blurb = strings.Join(all, " ")
+	}
+	mended := lines(d.Mended)
+	if i := slices.Index(mended, oneLine(was.text)); i >= 0 {
+		mended = slices.Delete(mended, i, i+1)
+	}
+	d.Mended = strings.Join(mended, "\n")
+	return drafts
+}
+
 // mended is drafts with the sentences of c at the places of at written as
-// mends has them. One the sources say nothing of is taken out of its
-// blurb when it is more likely wrong or unsaid than not, by its ruling of
-// rulings, and so is one that then says what another of its draft says. A
+// mends has them, and by each place what stands there now. One the sources say nothing of is taken out of its
+// blurb when its ruling of rulings says so, see ruling.gone, and so is one that then says what another of its draft says. A
 // headline stays when there is nothing to put in its place, and so does
 // the last sentence of a blurb, and one whose mending states a number no
-// source does or was cut off at the most it may have.
-func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend, rulings []ruling) []store.Draft {
-	drafts = slices.Clone(drafts)
+// source does, was cut off at the most it may have or is several sentences.
+func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend, rulings []ruling) ([]store.Draft, map[int]sentence) {
+	drafts, swaps := slices.Clone(drafts), map[int]sentence{}
 	pool := amounts(c.sources)
 	for k, i := range at {
 		s, now := c.all[i], mends[k].instead
 		d := &drafts[s.draft]
-		if now == "" && rulings[i].off() < goneAt || utf8.RuneCountInString(now) >= mendMost(s) {
+		if now == "" && !rulings[i].gone() || utf8.RuneCountInString(now) >= mendMost(s) {
 			continue
 		}
-		if now == oneLine(s.text) || onlyRounded(s.text, now) || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
+		if restated(s.text, now) || len(Sentences(now)) > 1 || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
 			continue
 		}
 		if s.headline {
 			if now != "" && wordsIn(now) <= draftHeadlineWords {
 				d.Headline, d.Mended = strings.TrimSuffix(now, "."), wrote(d.Mended, s.text)
+				swaps[i] = sentence{draft: s.draft, text: d.Headline, headline: true}
 				r.Mended++
 			}
 			continue
 		}
 		// The model often leaves out the full stop, and then the next
 		// sentence runs on from this one.
-		if now != "" && strings.HasSuffix(s.text, ".") && !strings.ContainsAny(now[len(now)-1:], ".!?") {
+		if now != "" && ends(s.text) && !ends(now) {
 			now += "."
 		}
 		var sentences []string
@@ -548,7 +603,7 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 					continue
 				}
 			}
-			if !slices.ContainsFunc(sentences, func(o string) bool { return lettersOf(o) == lettersOf(t) }) {
+			if !slices.ContainsFunc(sentences, func(o string) bool { return wordsBeside(o) == wordsBeside(t) && slices.Equal(amounts(o), amounts(t)) }) {
 				sentences = append(sentences, t)
 			}
 		}
@@ -556,6 +611,9 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 			continue
 		}
 		d.Blurb, d.Mended = strings.Join(sentences, " "), wrote(d.Mended, s.text)
+		if now != "" {
+			swaps[i] = sentence{draft: s.draft, text: now}
+		}
 		r.Mended++
 	}
 	for i := range drafts {
@@ -564,7 +622,13 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 			return !strings.Contains(drafts[i].Headline+"\n"+drafts[i].Blurb, m)
 		}), "\n")
 	}
-	return drafts
+	return drafts, swaps
+}
+
+// ends says text ends as a sentence does, in a quote or a bracket too.
+func ends(text string) bool {
+	text = strings.TrimRight(text, `"”’')`)
+	return text != "" && strings.ContainsAny(text[len(text)-1:], ".!?")
 }
 
 // wrote is was, the sentences of a draft mended so far, with text, one a
@@ -653,12 +717,13 @@ func (w WordsCheck) check(pages []store.Linked) factCheck {
 // CheckWords makes the check w and gives what it found of each sentence,
 // nil when the model gave no answer that reads, and what it took, for the
 // log. A right sentence in red is worse than none, so one is only marked
-// when two answers agree: it is surely wrong, or gives a number to who may
-// only have told it, and asked for it the model says what the sources say
-// and changes it. It writes nothing: the marks go on his
-// card through review.WordsChecked, since his wording is the review's to
-// write. The pages his note links to are read first, but not after
-// research, which read them already.
+// when two answers agree on it. It is surely wrong, or it gives a number to
+// who may only have told it and the reading of that number alone is as sure
+// of a mix-up, see numbersAsk. And asked for it, the model changes it to
+// what the sources say. It writes nothing: the marks go on his card through
+// review.WordsChecked, since his wording is the review's to write. The
+// pages his note links to are read first, but not after research, which
+// read them already.
 func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Result, error) {
 	var r Result
 	var pages []store.Linked
@@ -670,11 +735,23 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 	if !ok || ctx.Err() != nil {
 		return nil, r, ctx.Err()
 	}
+	// The sentences only Go doubts, each asked of alone with the numbers.
+	only := c
+	only.all = nil
+	var toldAt []int
+	for i, g := range rulings {
+		if g.told && !g.red() {
+			only.all, toldAt = append(only.all, c.all[i]), append(toldAt, i)
+		}
+	}
+	for k, p := range e.numbers(ctx, &r, only) {
+		rulings[toldAt[k]].mixed = p
+	}
 	out := make([]Checked, len(w.mine))
 	var at []int
 	for i, s := range w.mine {
 		out[i] = Checked{Text: s.text}
-		if rulings[i].red() || rulings[i].told {
+		if g := rulings[i]; g.red() || g.told && g.mixed >= redAt {
 			at = append(at, i)
 		}
 	}
@@ -684,12 +761,10 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 	r.Doubted += len(at)
 	mends, ok := askChecked(ctx, e, &r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
-		return out, r, ctx.Err()
+		return nil, r, ctx.Err()
 	}
 	for k, i := range at {
-		now := mends[k].instead
-		changed := now != "" && lettersOf(now) != lettersOf(c.all[i].text)
-		if out[i].Differs = mends[k].says != "" && changed && !onlyRounded(c.all[i].text, now); out[i].Differs {
+		if out[i].Differs = mends[k].changes(c.all[i].text); out[i].Differs {
 			r.Differs++
 		}
 	}

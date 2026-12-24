@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -43,7 +44,7 @@ func TestAskSaysHowSureTheModelWas(t *testing.T) {
 			sure("un", map[string]float64{"un": 0.5, "right": 0.5}),
 			sure("said", map[string]float64{"said": 1}),
 			sure(`", "`, nil),
-			sure("wrong", nil),
+			sure("wrong", map[string]float64{"wrong": 1}),
 			sure(`"]}`, nil),
 		} {
 			fmt.Fprint(w, e)
@@ -71,10 +72,19 @@ func TestAskSaysHowSureTheModelWas(t *testing.T) {
 func TestOnlyAWholeValueIsAChoice(t *testing.T) {
 	t.Parallel()
 	var written []token
-	for _, piece := range []string{`{"no":[{"lines":"`, "no", " fee", `","same":"`, "yes", `"},{"lines":"yes`, ` it is","same"`, `:"no`, `"}]}`} {
-		written = append(written, token{Token: piece})
+	for _, piece := range []string{`{"no":[{"lines":"`, "no", " fee", `","same":"`, "yes", `"},{"lines":"yes`, ` it is","same"`, `:"`, "no", `"}]}`} {
+		w := token{Token: piece}
+		if err := json.Unmarshal([]byte(`[{"token":"`+strings.ReplaceAll(piece, `"`, "")+`","logprob":0}]`), &w.Top); err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, w)
 	}
 	if got := odds(written, []string{"yes", "no"}); !slices.EqualFunc(got, [][]float64{{1, 0}, {0, 1}}, slices.Equal) {
 		t.Errorf("the odds are %v, want yes and then no", got)
+	}
+	// A server that leaves them out does not make its word a sure one.
+	written[4].Top = nil
+	if got := odds(written, []string{"yes", "no"}); got != nil {
+		t.Errorf("the odds are %v, want none", got)
 	}
 }
