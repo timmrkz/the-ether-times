@@ -108,11 +108,16 @@ waiting for the day the two disagree.
 | what Updates follows and how a build comes, the open pull requests GitHub named last, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
 | the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
 | an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
+| that a copy of the app is open on the folder, so a second one leaves it alone | `open.lock` in the app's folder, locked by the system until the copy ends, see [2026-12-24-one-copy-of-the-app-on-its-folder.md](decisions/2026-12-24-one-copy-of-the-app-on-its-folder.md) | the app as it starts, before anything else in the folder, `cmd/ethertimes-app/onecopy.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
 | what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and nothing else |
 
 ## The programs that run
+
+One copy of the app runs on the app's folder at a time. A second one
+brings the first forward and ends, `onlyCopy` in
+`cmd/ethertimes-app/onecopy.go`.
 
 One app process holds the interface in the webview, WebKit on a Mac, and
 the Go side, with the speech model in the same process. A panic on a

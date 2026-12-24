@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,6 +160,10 @@ func TestTheAppsFolderIsCalledAfterTheApp(t *testing.T) {
 // program it starts on a restart, see updating.Restart.
 const updaterHelper = "WAILS_UPDATER_HELPER"
 
+// holdFolder names a folder the test binary holds as another copy of the
+// app would, see TestACrashLetsGoOfTheFolder.
+const holdFolder = "ETHERTIMES_TEST_HOLD_FOLDER"
+
 func TestMain(m *testing.M) {
 	// A restart hands over to a copy of the app's own program started as
 	// the updater's helper. The app answers that in application.New, but
@@ -170,6 +176,18 @@ func TestMain(m *testing.M) {
 	// Started to read a PDF, as main is, it reads it and ends.
 	if os.Getenv(envReadPDF) == "1" {
 		os.Exit(page.ServePDF(os.Stdin, os.Stdout))
+	}
+	// Started to be another copy of the app, it takes the folder, says so
+	// and stays until it is killed.
+	if dir := os.Getenv(holdFolder); dir != "" {
+		lock, err := onlyCopy(dir, goneAtLast)
+		if err != nil {
+			os.Exit(1)
+		}
+		fmt.Print("held")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		lock.release()
+		os.Exit(0)
 	}
 	// A test that hangs leaves what every goroutine was doing in the log.
 	flag.Parse()

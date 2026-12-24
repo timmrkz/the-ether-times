@@ -87,23 +87,33 @@ func main() {
 	// Started again to put a new build in place once the app has quit,
 	// on quit and on Relaunch, see install.go.
 	installIfAsked()
+	// One copy at a time from here on, before anything in the app's folder
+	// is read or written, see onecopy.go.
+	lock, lockErr := onlyCopy(appFolder(), goneAtLast)
+	if errors.Is(lockErr, errOpenAlready) {
+		leaveToTheFirst()
+	}
 	theLog.started()
+	if lockErr != nil {
+		// A disk that takes no lock keeps nobody from the app.
+		theLog.line(zerolog.WarnLevel, "app").Err(lockErr).Msg("the app's folder could not be locked, so a second copy could open on it")
+	}
 	// A build on trial counts its start, and one that did not say it
 	// started twice puts the build before back and ends here, before it
 	// reads the app's files, see trial.go.
-	if undoIfUnstarted() {
+	if undoIfUnstarted(lock) {
 		os.Exit(0)
 	}
 	st, err := appStore()
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "app").Err(err).Msg("the app's folder could not be opened")
 		fmt.Fprintln(os.Stderr, err)
-		cannotOpen(err)
+		cannotOpen("The Ether Times cannot open its files", err)
 		os.Exit(1)
 	}
 
 	var app *application.App
-	svc := &EtherTimes{store: st, keeping: newKeeping()}
+	svc := &EtherTimes{store: st, lock: lock, keeping: newKeeping()}
 	svc.researchTurn.room = svc.researchRoom
 	// The models are kept loaded while the app is open, and kept again
 	// when the settings change them, see keep.go. They are first loaded
@@ -172,7 +182,15 @@ func main() {
 	// is stopped and no other is loaded. On macOS app.Run never returns:
 	// Cmd+Q ends the process from inside Cocoa once the shutdown hooks
 	// have run, so this has to be one of them.
-	quit := sync.OnceFunc(func() { svc.closeDown() })
+	quit := sync.OnceFunc(func() {
+		// The app opened again from here on waits for this one to end. On
+		// Relaunch the new build is opened as this one ends, so one opened
+		// by hand meanwhile leaves the folder to it.
+		if !svc.updates.relaunchingNow() {
+			lock.leaving()
+		}
+		svc.closeDown()
+	})
 	// What Cmd+Q does, see quit.go. The hook above stays for whatever
 	// ends the app without asking, a signal from the terminal among them.
 	leave := &leaving{
@@ -195,8 +213,9 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
-		OnShutdown: quit,
-		ShouldQuit: leave.shouldQuit,
+		SingleInstance: singleCopy(comeForward),
+		OnShutdown:     quit,
+		ShouldQuit:     leave.shouldQuit,
 		// What Wails says goes into the app's log. Its debug lines are one
 		// for every request the window makes.
 		Logger: theLog.slog("wails", zerolog.InfoLevel),
@@ -233,6 +252,7 @@ func main() {
 	// Narrow first: the window opens at the size of the mockups' desktop
 	// frame and narrows to a phone's width, see the spec's Interface.
 	svc.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             mainWindow,
 		Title:            "The Ether Times",
 		Width:            1280,
 		Height:           820,
@@ -314,6 +334,9 @@ type EtherTimes struct {
 	// The same for the report window, the one made last, see bugs.go.
 	reportChrome atomic.Pointer[chromeWatch]
 	store        *store
+	// The lock on the app's folder, held until the app has ended, see
+	// onecopy.go. nil in a test.
+	lock *folderLock
 	// Finding and installing a newer build of the app, see updates.go.
 	updates *updating
 	// What Cmd+Q does, see quit.go.

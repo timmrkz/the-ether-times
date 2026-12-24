@@ -69,7 +69,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | Command | What it does |
 | --- | --- |
 | `make` | everything above |
-| `make run` | the same, then starts the app. On macOS that is the bundle, from inside it, so the log stays in the terminal and the privacy prompts are the real ones |
+| `make run` | the same, then starts the app. On macOS that is the bundle, from inside it, so the log stays in the terminal and the privacy prompts are the real ones. While the app is open it brings that one forward and ends, so quit it first |
 | `make app` | assembles `bin/The Ether Times.app` out of what is already in `bin/`. macOS only, and `make run` does it for you |
 | `make install` | `make app`, then copies the app to `/Applications`, where it updates itself from the channel picked on Updates. macOS only. See [UPDATES.md](UPDATES.md#end-to-end) |
 | `make update-key` | makes the key the builds to update to are signed with, once, on the user's Mac: the public half into `cmd/ethertimes-app/update-key.txt`, the private half to the clipboard. See [UPDATES.md](UPDATES.md#the-keys) |
