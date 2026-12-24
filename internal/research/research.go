@@ -13,6 +13,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -114,10 +115,12 @@ type Run struct {
 // is how many leads the archive put on the frontier in the turn, Dropped
 // how many facts the model dropped from the file as it sorted the new
 // ones in, and Cut how many the app cut when it dropped too few. Other
-// is how many pages were left out as other news, see state.aboutStory.
+// is how many pages were left out as other news, see state.aboutStory,
+// and Unfit how many of Failed were read but the model's notes on them
+// did not fit.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Other, Facts, Closed, Archive, Dropped, Cut int
-	Explore                                                                bool
+	Turn, Pages, Dead, Failed, Unfit, Other, Facts, Closed, Archive, Dropped, Cut int
+	Explore                                                                       bool
 }
 
 // Counts is what a run did, and why it stopped.
@@ -341,6 +344,15 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			continue
 		}
 		note, err := r.note(ctx, st, page)
+		if errors.Is(err, ErrNoFit) {
+			// One page the model cannot note is one page lost, like one
+			// that cannot be read, never the run: on the trail it is not
+			// read again, and the run goes on with the next.
+			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Failed: "the language model could not make notes on it", Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
+			t.Failed++
+			t.Unfit++
+			continue
+		}
 		if err != nil {
 			return t, err
 		}

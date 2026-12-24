@@ -179,7 +179,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			}
 		},
 		Told: func(t research.Turn) {
-			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).Int("other", t.Other).
+			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("other", t.Other).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}

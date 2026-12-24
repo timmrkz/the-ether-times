@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -879,6 +880,77 @@ func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
 	}
 	if c.Turns != 1 || res.Turns != 1 || len(res.Facts) == 0 || len(res.Trail) == 0 {
 		t.Errorf("turns %d/%d, %d facts, %d pages read, want the first turn kept", c.Turns, res.Turns, len(res.Facts), len(res.Trail))
+	}
+}
+
+// A page the model cannot note is one page lost, never the run: the
+// pages after it are read, it stands on the trail as failed, and
+// Research again does not ask of it again. The notes on one page of a
+// client's repository ended the research of a story each time Tim
+// pressed it, reports of 24 December 2026, 18:20 and 18:48.
+func TestAPageTheModelCannotNoteIsPassedOver(t *testing.T) {
+	t.Parallel()
+	const counts, good = "https://client.example/repository", "https://blog.example/devnet"
+	s, items := story()
+	items[0].Links = []string{counts, good}
+	read := pages{counts: {Text: "The devnet client is deprecated."}, good: {Text: "The devnet runs until Friday with every client."}}
+	asked := 0
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "Page: "+counts) {
+			asked++
+			// Cut off as its tokens were spent.
+			return `{"facts":[],"links":[{"n":1,"for":[3,7,4,8,9,10,11,12,13`
+		}
+		if strings.Contains(user, "Page: "+good) {
+			return `{"facts":[{"quote":"The devnet runs until Friday","answers":[1]}],"links":[],"note":"x"}`
+		}
+		return `{"facts":[],"links":[],"note":"x"}`
+	}}
+	var told Turn
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Told: func(t Turn) { told.Failed += t.Failed; told.Unfit += t.Unfit }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatalf("one page the model could not note ended the run: %v", err)
+	}
+	if len(res.Facts) != 1 || res.Facts[0].Page != good {
+		t.Errorf("the file holds %+v, want the fact of the page after it", res.Facts)
+	}
+	i := slices.IndexFunc(res.Trail, func(r store.Read) bool { return r.Link == counts })
+	if i < 0 || res.Trail[i].Failed == "" || told.Failed != 1 || told.Unfit != 1 {
+		t.Errorf("the trail is %+v and %d failed, %d of them unfit, want the page there as failed", res.Trail, told.Failed, told.Unfit)
+	}
+	s.Research = &res
+	if _, _, err := run.Research(context.Background(), s, items); err != nil || asked != tries {
+		t.Errorf("asked %d times of the page over two runs, %v, want %d", asked, err, tries)
+	}
+}
+
+// Every list the model writes has an end, or it may count on until its
+// tokens are spent, see ask.
+func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
+	t.Parallel()
+	var walk func(name string, v any)
+	walk = func(name string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if v["type"] == "array" && v["maxItems"] == nil {
+				t.Errorf("%s is a list with no maxItems", name)
+			}
+			for k, in := range v {
+				walk(name+"."+k, in)
+			}
+		case []any:
+			for _, in := range v {
+				walk(name, in)
+			}
+		}
+	}
+	for name, schema := range map[string]string{"note": noteSchema, "narrow": narrowSchema(0, 32), "plan": askSchema, "split": splitSchema} {
+		var v any
+		if err := json.Unmarshal([]byte(schema), &v); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		walk(name, v)
 	}
 }
 
