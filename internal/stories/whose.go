@@ -242,9 +242,10 @@ var pointsBack = regexp.MustCompile(`^(?i:this|these|that|those|it|its|they|thei
 // ParseNumbers reads the answer to numbersAsk for the sentences asked, a
 // ruling for each: other differs, with what the lines say. The rest
 // agrees, unsure too: of 92 sentences of briefs that went out, the model
-// was unsure of 18, all of them right, since a line leaves out what the
-// page around it says. An answer that says of a sentence what holds none
-// of its numbers is about another sentence, so none of it counts.
+// was unsure of 18, all but one of them right, since a line leaves out
+// what the page around it says. An answer that says of a sentence what
+// holds none of its numbers is about another sentence, so none of it
+// counts.
 func ParseNumbers(answer string, asked []numberAsked) ([]ruling, error) {
 	var raw struct {
 		Checks []struct {
