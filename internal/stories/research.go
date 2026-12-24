@@ -3,6 +3,7 @@ package stories
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -32,14 +33,19 @@ func ResearchFile(res *store.Research) string {
 	// and the fact check hold to what the page said, not to the model's
 	// retelling of it. A fact noted since the user's choice of 19
 	// December 2026 is only those words.
-	for _, f := range res.Facts {
-		if f.Says == "" {
-			fmt.Fprintf(&w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
-			continue
+	for bridge, facts := range ByBridge(res.Facts) {
+		if bridge != "" {
+			fmt.Fprintf(&w, "Of other news, joined to the story by this: %q\n", bridge)
 		}
-		fmt.Fprintf(&w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
-		if f.Quote != "" {
-			fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
+		for _, f := range facts {
+			if f.Says == "" {
+				fmt.Fprintf(&w, "- %q (%s, %s)\n", f.Quote, f.Kind, f.Page)
+				continue
+			}
+			fmt.Fprintf(&w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
+			if f.Quote != "" {
+				fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
+			}
 		}
 	}
 	for _, s := range res.Sides {
@@ -51,6 +57,28 @@ func ResearchFile(res *store.Research) string {
 		}
 	}
 	return w.String()
+}
+
+// ByBridge is facts in groups, the story's own first, under no bridge,
+// then those of other news, each under the sentence that joins them to
+// the story, see store.Fact.Bridge. Every reader of a file reads them so:
+// a fact of HINC alone says nothing of Securitize, and a draft set the two
+// side by side.
+func ByBridge(facts []store.Fact) iter.Seq2[string, []store.Fact] {
+	bridges, by := []string{""}, map[string][]store.Fact{}
+	for _, f := range facts {
+		if !slices.Contains(bridges, f.Bridge) {
+			bridges = append(bridges, f.Bridge)
+		}
+		by[f.Bridge] = append(by[f.Bridge], f)
+	}
+	return func(yield func(string, []store.Fact) bool) {
+		for _, b := range bridges {
+			if len(by[b]) > 0 && !yield(b, by[b]) {
+				return
+			}
+		}
+	}
 }
 
 // ownText is what a story of Tim's own is written from and checked

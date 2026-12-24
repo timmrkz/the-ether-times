@@ -372,7 +372,7 @@ func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced,
 		return
 	}
 	why := "Research on “" + headlineOf(s.story, s.first) + "” found facts here"
-	for _, f := range s.story.Found().Facts {
+	for _, f := range s.story.Found().OwnNews().Facts {
 		if !slices.Contains(researchedKinds, f.Kind) {
 			continue
 		}

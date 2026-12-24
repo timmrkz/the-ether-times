@@ -78,7 +78,13 @@ func StoriesRan(b store.Brief) []Earlier {
 		if !ok || !slices.Contains(b.Order, st.ID) {
 			continue
 		}
-		out = append(out, Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Found())})
+		e := Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb}
+		if found := st.Found(); found != nil {
+			// A fact of other news stood beside this story, not the next.
+			own := found.OwnNews()
+			e.File = stories.ResearchFile(&own)
+		}
+		out = append(out, e)
 	}
 	return out
 }

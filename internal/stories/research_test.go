@@ -230,3 +230,37 @@ func TestADataStoryKeepsTheFindingsThatStandOutMost(t *testing.T) {
 		t.Errorf("the findings that stand out most were not kept first and the rest counted:\n%s", text)
 	}
 }
+
+// A fact of other news is read under the page's sentence that joins it to
+// the story, after the story's own, by the drafts and by the fact check,
+// so neither takes it for the story's, and the drafts can say how the two
+// belong together. An earlier build kept none, and its file reads as before.
+func TestAFactOfOtherNewsIsReadUnderItsBridge(t *testing.T) {
+	t.Parallel()
+	const joins = "Securitize's tokenized HINC fund is now collateral on Aave Horizon."
+	const page, news = "https://news.example/hinc", "https://news.example/record"
+	s := store.Story{ID: "s", Items: []string{"a"}, Research: &store.Research{Facts: []store.Fact{
+		{ID: 1, Quote: "HINC went live after a vote.", Page: page, Kind: "news", Bridge: joins},
+		{ID: 2, Quote: "Securitize added $16.6 billion.", Page: news, Kind: "news"},
+		{ID: 3, Quote: "It began in August.", Page: page, Kind: "news", Bridge: joins},
+	}}}
+	want := `- "Securitize added $16.6 billion." (news, ` + news + `)
+Of other news, joined to the story by this: "` + joins + `"
+- "HINC went live after a vote." (news, ` + page + `)
+- "It began in August." (news, ` + page + `)
+`
+	items := map[string]store.Item{"a": {ID: "a", Kind: "article", Text: "A record year."}}
+	day := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	for name, asked := range map[string]string{
+		"the drafts":     DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, day, items, nil, "", nil).User,
+		"the fact check": BackedCheck(s, nil, items, nil, "", nil).lookAsk().User,
+	} {
+		if !strings.Contains(asked, want) {
+			t.Errorf("%s read\n%s\nwant\n%s", name, asked, want)
+		}
+	}
+	own := s.Research.OwnNews()
+	if file := ResearchFile(&own); strings.Contains(file, "HINC") || !strings.Contains(file, "$16.6 billion") || len(s.Research.Facts) != 3 {
+		t.Errorf("the story's own news reads %q, and the file keeps %d facts, want 3", file, len(s.Research.Facts))
+	}
+}

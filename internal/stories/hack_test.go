@@ -149,6 +149,10 @@ func TestAHackIsChainlessWhenNothingNamesAChain(t *testing.T) {
 	if chainlessHack(s, items) {
 		t.Error("research found a chain")
 	}
+	s.Research.Facts[0].Bridge = "Like Black Check, Lido paused."
+	if !chainlessHack(s, items) {
+		t.Error("the chain of other news beside the hack counts as its own")
+	}
 }
 
 // Items are anyone's words: none stops the reading of a hack, and what
