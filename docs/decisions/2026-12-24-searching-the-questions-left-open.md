@@ -139,6 +139,15 @@ The search is a turn of research, 3, with the one place for the limits.
 - A number counts on the day of its search: asked, answered, and told by
   a draft. A draft told it when a sentence holds an amount, or two of the
   terms, that only the answer brought.
+- A news site may answer. The search leaves out the social sites,
+  `sources.Social`, and what the user added to the sites left out, and not
+  the news sites Find sources leaves out, where no news starts. Of 16 open
+  questions looked up by hand on 24 December 2026, with a web search that
+  is not Exa's, the two best pages were others for 5, and the same 9 were
+  answered either way. So it is not expected to answer many more.
+- The questions stand under the cards, those of the week shown, each with
+  its story and what became of it, and in no list of the searches for
+  sources. One Find sources asked before the counts began is not listed.
 - Searches shows the four counts by week, over the lists, in four cards,
   as the user picked on 24 December 2026. They stand there before the first
   search too and say when it comes, since hidden they looked missing.
@@ -153,7 +162,9 @@ stories used it.
 ## What follows
 
 - Research takes longer. A run that goes to its last turn asks the model
-  once more, for the question, and Exa once. A run that would have
+  once more, for the question, and Exa once. In the first collection
+  with it, eight stories, that took 1.3 to 2.6 seconds a story, 12 seconds
+  of 1786, about 1 %. A run that would have
   stopped sooner has one more turn, when a page was found.
 - It costs about 8 to 10 searches a day, about $2 a month.
 - It buys an answer in the first drafts. How often is what the cards say.

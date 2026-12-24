@@ -56,6 +56,12 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	m := &modelStandIn{gap: `{"question":2,"maker":"Blobscan","kind":"dashboard","opening":"` + opening + `"}`}
 	f, st, s := left(t, e, m, "10")
+	if err := st.Update(func(d *store.Data) error {
+		d.Excluded = store.Exclusions{Added: []string{"mirror.xyz"}, Removed: []string{"farcaster.xyz"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	at := func(days int) time.Time { return now.AddDate(0, 0, -days) }
 	e.answers[opening] = []sources.Origin{
 		{Link: "https://old.example.org/fees", At: at(300), Rank: 3},
@@ -72,8 +78,14 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	if want := []string{"https://fees.example.org/a", "https://old.example.org/fees"}; got.Question != 3 || !slices.Equal(got.Links, want) || got.Spent != 7_000 || got.Kept || got.Key != gapKey("sy0", s.Open[1]) {
 		t.Errorf("sought %+v, want question 3 with %q", got, want)
 	}
-	if len(e.asked) != 1 || !e.windows[0][0].Equal(s.News.Add(-gapBefore)) || !e.windows[0][1].Equal(now) || len(e.left) == 0 {
-		t.Errorf("Exa was asked %q in %v without %d sites, want once from a year before the news to now", e.asked, e.windows, len(e.left))
+	if len(e.asked) != 1 || !e.windows[0][0].Equal(s.News.Add(-gapBefore)) || !e.windows[0][1].Equal(now) {
+		t.Errorf("Exa was asked %q in %v, want once from a year before the news to now", e.asked, e.windows)
+	}
+	// A news site may answer, a social one and one the user added may not.
+	for site, want := range map[string]bool{"x.com": true, "mirror.xyz": true, "farcaster.xyz": false, "coindesk.com": false} {
+		if slices.Contains(e.left, site) != want {
+			t.Errorf("%s is left out: %v, want %v", site, !want, want)
+		}
 	}
 	listed, err := f.Searches()
 	if err != nil {

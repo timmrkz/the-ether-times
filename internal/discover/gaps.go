@@ -148,7 +148,7 @@ func (f *Finder) Seek(ctx context.Context, m stories.Model, s Seeking) (Sought, 
 		news = now
 	}
 	var leave []string
-	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Retellers) })
+	f.Store.Read(func(d *store.Data) { leave = d.Excluded.Leave(sources.Social) })
 	got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, false, gap.Lines, news.Add(-gapBefore), now, leave)
 	// One Exa was not paid for is no search: the next research of the
 	// story asks it again, and Searches says why it failed, unless it was
