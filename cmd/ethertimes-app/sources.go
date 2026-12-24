@@ -446,6 +446,25 @@ func (s *EtherTimes) SourceAddress(text string) string {
 	return src.Address
 }
 
+// NameSource gives the source id the name Tim typed over the one its row
+// shows, see store.Data.NameSource, and logs it.
+func (s *EtherTimes) NameSource(id int64, name string) error {
+	var before, after istore.Source
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		link := ""
+		if src := d.Source(id); src != nil {
+			link = s.kinds.Unnamed(*src)
+		}
+		before, after, err = d.NameSource(id, name, link)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.logSource(id, &before, &after, "")
+	return nil
+}
+
 // RemoveSource removes a source, see store.Data.RemoveSource, and logs
 // it.
 func (s *EtherTimes) RemoveSource(id int64) error {
@@ -510,7 +529,7 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source, asked str
 	// way of finding can be read from the log. asked is why it suggested
 	// removing a source for its cost, which the user then removed or kept.
 	// Search is the search that found it, so the share of each search
-	// can be read too.
+	// can be read too. A suggestion given a name is not answered yet.
 	type proposal struct {
 		Why    string `json:"why"`
 		By     string `json:"by,omitempty"`
@@ -518,7 +537,7 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source, asked str
 	}
 	var proposed json.RawMessage
 	switch {
-	case before != nil && before.State == istore.Suggested && before.Why != "":
+	case before != nil && before.State == istore.Suggested && before.Why != "" && (after == nil || after.State != before.State):
 		proposed, _ = json.Marshal(proposal{before.Why, before.By, before.Search})
 	case asked != "":
 		proposed, _ = json.Marshal(proposal{asked, "Cost", ""})

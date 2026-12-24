@@ -663,6 +663,21 @@ messages, pull request text, code comments and chat replies.
   that takes a paste of links is `AddField.svelte`. What one page
   needs goes into the table, never into a copy: `table.test.ts` fails on
   a `<table` in any other file but the calendar's.
+- **A name in a table is typed over where it stands,** `Typed.svelte`,
+  as the user chose on 24 December 2026 over a pencil on the row. A click
+  puts the caret in a source's name or a tag's name and handles, Return
+  or leaving saves that one field and does nothing else, and Escape puts
+  it back. A click with Cmd, or Cmd+Return in the field, opens its link,
+  and while Cmd is held the name under the pointer shows as one. No row
+  moves while one is typed in or the pointer is on its way to a button:
+  `Table.svelte` sorts again once both have left. What is typed over a suggestion
+  stays on it, and only its check adds it.
+- **The trash can takes a row away, and it stands last.** One icon in
+  every table for remove, reject and dismiss, never a cross, at the right
+  end of the row, as the user asked the same day. A check before it takes
+  a suggestion in, or keeps the source a suggestion would remove. The
+  buttons of a row show while the pointer or the keyboard is on it, every
+  one in every table, and never otherwise.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,
   a list, a menu, the rows of a pop-up, the highlight of the first row
   starts at the top edge of the panel or the line over it, and the

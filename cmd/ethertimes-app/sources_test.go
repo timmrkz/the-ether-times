@@ -284,6 +284,60 @@ func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 	}
 }
 
+// A name typed over a source's is the one its row shows, its link still
+// opens and finds it, and typing the link again, or nothing, names it by
+// its link once more. Naming a source is no act on its life, so Undo of
+// the act before still finds it.
+func TestANameTypedOverASourceStandsUntilItIsEmptied(t *testing.T) {
+	s := sourcesApp()
+	src, err := s.addSource("https://x.com/lookonchain", istore.Active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := func() SourceRow {
+		t.Helper()
+		page, err := s.Sources()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return page.Sources[0]
+	}
+	if err := s.PauseSource(src.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.NameSource(src.ID, "  Look on  chain "); err != nil {
+		t.Fatal(err)
+	}
+	if r := row(); r.Name != "Look on chain" || r.Page != src.Page || r.Address != src.Address {
+		t.Errorf("the row is %+v", r)
+	}
+	if err := s.NameSource(src.ID, strings.Repeat("é", istore.MaxSourceName+1)); err == nil || row().Name != "Look on chain" {
+		t.Errorf("a name too long gave %v and %q", err, row().Name)
+	}
+	if err := s.UndoSource(src.ID); err != nil || row().State != string(istore.Active) || row().Name != "Look on chain" {
+		t.Errorf("Undo of Pause gave %v and %+v", err, row())
+	}
+	for _, typed := range []string{"", src.Name} {
+		if err := s.NameSource(src.ID, "Look"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.NameSource(src.ID, typed); err != nil || row().Name != src.Name {
+			t.Errorf("%q typed gave %v and %q, want %q", typed, err, row().Name, src.Name)
+		}
+		s.store.data.Read(func(d *istore.Data) {
+			if d.Sources[0].Name != "" {
+				t.Errorf("%q typed kept the name %q", typed, d.Sources[0].Name)
+			}
+		})
+	}
+	if err := s.RemoveSource(src.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.NameSource(src.ID, "Gone"); err == nil {
+		t.Error("a removed source was named")
+	}
+}
+
 // A dashboard's row says how many places its map holds and how many were
 // visited, names each place whose last visit could not read it with why,
 // and the parts of the site no reader reads. Every other row has no map.

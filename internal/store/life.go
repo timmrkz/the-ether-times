@@ -261,13 +261,14 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount, sent []time.T
 // Logged is the source as the decision log keeps it for an act on it:
 // what it is and its life, never its health or cost.
 func (s Source) Logged() json.RawMessage {
-	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Since, s.Why, s.Resumes, s.Paused, s.Kept})
+	b, _ := json.Marshal(logged{s.Kind, s.Address, s.Name, s.State, s.Since, s.Why, s.Resumes, s.Paused, s.Kept})
 	return b
 }
 
 type logged struct {
 	Kind    SourceKind  `json:"kind"`
 	Address string      `json:"address"`
+	Name    string      `json:"name,omitempty"`
 	State   SourceState `json:"state"`
 	Since   time.Time   `json:"since,omitzero"`
 	Why     string      `json:"why,omitempty"`
@@ -281,13 +282,15 @@ func unlogged(raw json.RawMessage) (Source, error) {
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return Source{}, err
 	}
-	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused, Kept: l.Kept}, nil
+	return Source{Kind: l.Kind, Address: l.Address, Name: l.Name, State: l.State, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused, Kept: l.Kept}, nil
 }
 
 // UndoLife takes back the last act on the life of source id that is not
 // taken back yet, Add, Pause, Resume, Bring back, Wire or Keep, while the source is
 // still as that act left it, see Data.TakeBack, and logs the undo as a
-// line of its own. A removal is put back by PutBackSource.
+// line of its own. A removal is put back by PutBackSource, and a name
+// typed over a source is no act on its life, so it stands in the way of
+// no undo.
 func (s *Store) UndoLife(id int64) error {
 	all, err := s.log.All()
 	if err != nil {
@@ -299,20 +302,26 @@ func (s *Store) UndoLife(id int64) error {
 			undone[d.Undoes] = true
 		}
 	}
+	nothing := errors.New("there is nothing to undo on this source")
 	var last Decision
+	var was, is Source
 	for i := len(all) - 1; i >= 0; i-- {
-		if d := all[i]; d.Act == ActSource && d.Source == id && d.Before != nil && d.After != nil && !undone[d.Seq] {
+		d := all[i]
+		if d.Act != ActSource || d.Source != id || d.Before == nil || d.After == nil || undone[d.Seq] {
+			continue
+		}
+		var err1, err2 error
+		was, err1 = unlogged(d.Before)
+		is, err2 = unlogged(d.After)
+		if err1 != nil || err2 != nil {
+			return nothing
+		}
+		if was.State != is.State || !was.Kept.Equal(is.Kept) {
 			last = d
 			break
 		}
 	}
-	nothing := errors.New("there is nothing to undo on this source")
 	if last.Seq == 0 {
-		return nothing
-	}
-	was, err1 := unlogged(last.Before)
-	is, err2 := unlogged(last.After)
-	if err1 != nil || err2 != nil || (was.State == is.State && was.Kept.Equal(is.Kept)) {
 		return nothing
 	}
 	if err := s.Update(func(d *Data) error { return d.TakeBack(id, was, is) }); err != nil {

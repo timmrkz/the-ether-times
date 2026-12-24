@@ -101,16 +101,16 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
 // Bring back puts a retired one or a wire on probation, a wire by the
-// mark of a link crossed out, the other half of Wire, see wires. Keep, the
-// trash can on a source the app suggests removing for its cost, has no
-// button of its own.
+// mark of a link crossed out, the other half of Wire, see wires. Keep, on
+// a source the app suggests removing for its cost, is the check Add is on
+// any other suggestion, and the trash can removes either, since Tim asked
+// on 24 December 2026 that the trash can be the one way to take a row
+// away. So the check is always yes to the source.
 export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep" | "wire";
 export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
-  // On Suggested, one the app suggests removing for its cost offers
-  // Remove in words instead, and its trash can removes the suggestion,
-  // Keep, as on every suggestion, as Tim asked on 12 December 2026. On
-  // the other tabs it is a source like any other.
-  if (r.costly && suggesting) return null;
+  // On the other tabs one suggested for its cost is a source like any
+  // other.
+  if (r.costly && suggesting) return { act: "keep", label: "Keep" };
   switch (r.state) {
     case "suggested":
       return { act: "accept", label: "Add" };
@@ -137,24 +137,16 @@ export function wires(r: SourceRow, suggesting: boolean): boolean {
 }
 
 // The room the column of buttons keeps, whichever rows are shown: Places
-// when any source on the page has a map, the widest button in words any
-// of them offers, or else the mark of Pause, and the trash can. The
+// when any source on the page has a map, the mark of its life, Pause,
+// Resume, Bring back or the check, that of Wire, and the trash can. The
 // column is as wide as this, so narrowing the rows to a kind or a search
-// moves no column, as Tim asked on 14 December 2026. The words are
-// listed widest first.
-const widest: string[] = ["Bring back", "Remove", "Add"];
-export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean; wire: boolean } {
-  const words = new Set<string>();
-  let mark = false;
-  let wire = false;
-  for (const r of rows) {
-    if (wires(r, suggesting) || r.state === "wire") wire = true;
-    if (r.costly && suggesting) words.add("Remove");
-    const life = lifeAct(r, suggesting);
-    if (life?.act === "pause" || life?.act === "resume") mark = true;
-    else if (life && r.state !== "wire") words.add(life.label);
-  }
-  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark, wire };
+// moves no column, as Tim asked on 14 December 2026.
+export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; life: boolean; wire: boolean } {
+  return {
+    places: rows.some((r) => r.places),
+    life: rows.some((r) => r.state !== "wire" && lifeAct(r, suggesting)),
+    wire: rows.some((r) => !suggesting && (r.state === "wire" || wires(r, suggesting))),
+  };
 }
 
 // What a row that left its tab by an act says in its place, the way a
@@ -165,7 +157,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
     pause: "Paused",
     resume: "Resumed",
     "bring back": `Brought back, on probation for ${briefs} briefs`,
-    keep: `Removed from Suggested for ${briefs} briefs`,
+    keep: `Kept, not on Suggested again for ${briefs} briefs`,
     wire: "A wire, its links followed, under Wires",
   }[act];
 }
@@ -252,16 +244,6 @@ export function placesSaid(p: SourcePlaces): string {
   if (p.count === 0) return "Not mapped yet. The next collection reads the site's index";
   const places = p.count === 1 ? "1 place" : `${p.count.toLocaleString("en-GB")} places`;
   return `${places} on the site. Each collection visits some of them, ${p.seen.toLocaleString("en-GB")} so far`;
-}
-
-// What a site's walk could not read on its last visits: the places that
-// failed, each with why, and the site's index when it could not be
-// read. Empty when every place read. Places stays in sight on the row
-// while there is any. What no reader reads is said only when Places is
-// opened, since it stays the same from one day to the next.
-export function cannotRead(p: SourcePlaces | null): string[] {
-  if (!p) return [];
-  return p.failed.map((f) => `${f.name}: ${f.why}`);
 }
 
 // When Sources reads its list again: as a collection reads each source

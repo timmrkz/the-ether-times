@@ -33,6 +33,10 @@ const say = (what) => {
 const shownRows = () => page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
 const until = (fn, arg) => page.waitForFunction(fn, arg);
 const settled = () => page.evaluate(() => window.__settled());
+// The rows of a table that show a button, one for each, by where they stand.
+const buttonsOn = (name) =>
+  page.$$eval(`[aria-label="${name}"] tbody tr`, (rows) => rows.flatMap((r, i) => [...r.querySelectorAll(".act button")].filter((b) => getComputedStyle(b).visibility === "visible").map(() => i)));
+const noButtons = (name) => until((name) => [...document.querySelectorAll(`[aria-label="${name}"] tbody .act button`)].every((b) => getComputedStyle(b).visibility === "hidden"), name);
 const open = () => page.evaluate(() => document.querySelector(".pane .headline")?.textContent ?? null);
 const openIs = (headline) => until((h) => document.querySelector(".pane .headline")?.textContent === h, headline);
 const onTab = (name) => until((name) => document.querySelector(`.today .tabs [data-tab="${name}"]`)?.getAttribute("aria-pressed") === "true", name);
@@ -181,9 +185,24 @@ try {
   );
   await page.keyboard.press("Escape");
 
-  say("A source's name on Sources is a link that opens its page in the browser");
-  await page.locator(".name .link", { hasText: "example.org" }).first().click();
+  say("A source's name on Sources is typed over where it stands, and emptied it is its link again. A click with Cmd opens its page in the browser, as Tim chose on 24 December 2026");
+  const sourceName = page.locator('[aria-label="Sources"] td.name input').first();
+  const sourceLink = await sourceName.inputValue();
+  expect(sourceLink.includes("example.org"), `the first source is named ${sourceLink}`);
+  await sourceName.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("A walked source");
+  await press("Enter");
+  const renamed = page.getByLabel("Name of A walked source", { exact: true });
+  await renamed.waitFor();
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "OpenSource"))), "a click on a source's name opened its page");
+  await page.keyboard.down("Meta");
+  await renamed.click();
+  await page.keyboard.up("Meta");
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
+  await renamed.fill("");
+  await press("Enter");
+  await page.getByLabel(`Name of ${sourceLink}`, { exact: true }).waitFor();
 
   say("Collect, on Today, double-clicked, starts the run and the second click does not stop it, issue 227. It says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   // The model held, so the run waits in the work on the stories, where
@@ -3422,10 +3441,10 @@ try {
   });
   expect(Math.abs(scrolled.name) <= 1, `scrolled to its end, the name stands ${scrolled.name} px from the card's left edge`);
   expect(scrolled.past <= 0, `scrolled to its end, the row's buttons end ${scrolled.past} px past the card`);
-  // A name that opens ends in an ellipsis inside its column, never cut
-  // mid-letter past it.
-  const pastLine = await page.$$eval('[aria-label="Sources"] tbody .line > .link', (links) =>
-    Math.max(0, ...links.map((l) => l.getBoundingClientRect().right - l.parentElement.getBoundingClientRect().right)),
+  // A name ends in an ellipsis inside its column, never cut mid-letter
+  // past it.
+  const pastLine = await page.$$eval('[aria-label="Sources"] tbody td.name > .typed', (names) =>
+    Math.max(0, ...names.map((n) => n.getBoundingClientRect().right - n.parentElement.getBoundingClientRect().right)),
   );
   expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 390 px`);
   await page.setViewportSize(wide);
@@ -3459,10 +3478,10 @@ try {
   expect((await sought.getAttribute("placeholder")) === "Search, or add links as wires", `on Wires the field says ${await sought.getAttribute("placeholder")}`);
   await sought.fill("https://x.com/awire");
   await page.keyboard.press("Enter");
-  await page.locator('[aria-label="Sources"] tbody tr', { hasText: "x.com/awire" }).waitFor();
+  await page.locator('[aria-label="Sources"] tbody tr', { has: page.getByLabel("Name of x.com/awire", { exact: true }) }).waitFor();
   expect((await sourcesCount("wires")) === wiresBefore + 1, `Wires counts ${await sourcesCount("wires")} after one link was added to ${wiresBefore}`);
   expect((await sourcesCount("sources")) === readBefore, `Sources counts ${await sourcesCount("sources")}, and ${readBefore} before a wire was added`);
-  await page.locator('[aria-label="Sources"] tbody tr', { hasText: "x.com/awire" }).hover();
+  await page.locator('[aria-label="Sources"] tbody tr', { has: page.getByLabel("Name of x.com/awire", { exact: true }) }).hover();
   await page.locator('[aria-label="Sources"] tbody .bin.danger').first().click();
   await until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="wires"] .count')?.textContent) === n, wiresBefore);
 
@@ -3606,13 +3625,16 @@ try {
   expect(byWords.length === 2 && byWords.join("|") === [...byWords].sort((a, b) => a.localeCompare(b, "en")).join("|"), `sorted by their words, the searches stand ${byWords}`);
   await page.locator(`${S} th button`, { hasText: "Asked" }).first().click();
   await until((runs) => [...document.querySelectorAll('[aria-label="Searches"] .list tbody .words')].map((w) => w.textContent.trim()).join("|") === runs, runs.join("|"));
-  // Pause stands in the row without a hover, turns the row over in the
-  // frame of the click, and the paused search goes to the end of the
-  // list.
+  // Pause and Resume show while the pointer is on the row, as every button
+  // of every table does. Pause turns the row over in the frame of the click,
+  // and the paused search goes to the end of the list.
+  await row.hover();
   await row.getByRole("button", { name: /^Pause / }).click();
-  await row.getByRole("button", { name: /^Resume / }).waitFor();
+  await page.mouse.move(4, 120);
   await until(() => document.querySelector('[aria-label="Searches"] .list:last-child')?.textContent.includes("release notes of Ethereum consensus clients"));
   expect((await groupHeads()).at(-1) === "Paused", `the heads are ${await groupHeads()}`);
+  await noButtons("Searches");
+  await row.hover();
   await row.getByRole("button", { name: /^Resume / }).click();
   await until(() => document.querySelector('[aria-label="Searches"] .list tbody tr .words')?.textContent.trim() === "release notes of Ethereum consensus clients");
   await row.hover();
@@ -3648,7 +3670,7 @@ try {
   const tagsAre = (key, want) =>
     until(([key, want]) => {
       const at = { name: 0, x: 1, farcaster: 2 }[key];
-      return [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].map((r) => r.children[at].textContent.trim()).join("|") === want;
+      return [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].map((r) => r.children[at].querySelector("input").value).join("|") === want;
     }, [key, want.join("|")]);
   const tagsBefore = await page.evaluate(() => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent));
   await tagField.fill("https://x.com/walk_zulu https://farcaster.xyz/walkmike https://twitter.com/walk_alpha?s=21");
@@ -3658,7 +3680,7 @@ try {
   await undoPaste.waitFor();
   expect((await tagField.inputValue()) === "", `the field kept ${await tagField.inputValue()}`);
   const tagHead = (label) => page.locator('[aria-label="Tags"] th button', { hasText: label }).click();
-  const tagXs = () => page.$$eval('[aria-label="Tags"] tbody tr', (rows) => rows.map((r) => r.children[1].textContent.trim()));
+  const tagXs = () => page.$$eval('[aria-label="Tags"] tbody tr', (rows) => rows.map((r) => r.children[1].querySelector("input").value));
   await tagHead(/^X$/);
   await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="ascending"] .words')?.textContent === "X");
   // The ground a head shows under the pointer has room round its words
@@ -3669,12 +3691,12 @@ try {
   });
   expect(headRoom.every((r) => r >= 2) && headRoom[0] >= 4, `round the words of a head and its chevron the room is ${headRoom}`);
   const up = await tagXs();
-  const withX = (list) => list.filter((x) => x !== "—");
-  expect(up.at(-1) === "—" && up.indexOf("@walk_alpha") >= 0 && up.indexOf("@walk_alpha") < up.indexOf("@walk_zulu"), `sorted by X, the tags stand ${up}`);
+  const withX = (list) => list.filter((x) => x);
+  expect(up.at(-1) === "" && up.indexOf("@walk_alpha") >= 0 && up.indexOf("@walk_alpha") < up.indexOf("@walk_zulu"), `sorted by X, the tags stand ${up}`);
   await tagHead(/^X$/);
   await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="descending"] .words')?.textContent === "X");
   const down = await tagXs();
-  expect(down.at(-1) === "—" && withX(down).join("|") === withX(up).reverse().join("|"), `turned round, the tags stand ${down}`);
+  expect(down.at(-1) === "" && withX(down).join("|") === withX(up).reverse().join("|"), `turned round, the tags stand ${down}`);
   // Undo at the field takes back all three.
   await undoPaste.click();
   await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, tagsBefore);
@@ -3694,7 +3716,7 @@ try {
   await page.locator('[aria-label="Tags"] tbody button.kind', { hasText: "Linked" }).first().click();
   expect((await tagField.inputValue()) === "kind:linked", `a click on Linked searched ${await tagField.inputValue()}`);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
-  await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].some((r) => r.textContent.includes("@walk_zulu")));
+  await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody input')].some((i) => i.value === "@walk_zulu"));
   expect((await tagField.inputValue()) === "", `on Tags the search still says ${await tagField.inputValue()}`);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
   // The page opens as it was left.
@@ -3702,29 +3724,105 @@ try {
   await page.getByLabel("Search sources").waitFor();
   await page.locator('nav.pages button[aria-label="Tags"]').click();
   await until(() => document.querySelector('[aria-label="Tags"] .tabs [data-tab="suggested"]')?.getAttribute("aria-pressed") === "true");
-  say("A suggestion edited with a handle X does not allow says so in its row and keeps what was typed, with nothing added, and typed right Return adds it as typed, issue 475");
+  say("A name on Suggested is typed over where it stands, as Tim asked on 24 December 2026: Return saves it and adds nothing, Tab saves it too and goes on to the handles, where the keyboard stays as the list is read again, a handle X does not allow says why under the row, stays as typed and Escape puts back what was there, and the check pressed right after typing, whose row would be sorted elsewhere by then, adds the suggestion as typed, issue 475. Undo gives it back as typed");
   const tagsCount = () => page.evaluate(() => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent));
-  const suggestedOf = () => page.$$eval('[aria-label="Tags"] tbody tr .name', (names) => names.map((n) => n.textContent.trim()));
-  const keptTags = await tagsCount();
-  const suggestedWere = await suggestedOf();
-  await page.locator('[aria-label="Tags"] tbody button[aria-label^="Edit "]').first().click();
-  await page.getByLabel("Name", { exact: true }).fill("Walk Suggested");
-  await page.getByLabel("Handle on X", { exact: true }).fill("not a handle");
+  const suggestedRows = () => page.locator('[aria-label="Tags"] tbody tr:not(.under)').count();
+  const [keptTags, suggestedWere] = [await tagsCount(), await suggestedRows()];
+  // No row shows its buttons until the pointer is on it, or the keyboard in
+  // it, and then that row alone, as Tim asked on 24 December 2026.
+  await page.mouse.move(4, 120);
+  await noButtons("Tags");
+  await page.locator('[aria-label="Tags"] tbody tr').first().hover();
+  expect((await buttonsOn("Tags")).join() === "0,0", `under the pointer, the buttons of rows ${await buttonsOn("Tags")} show`);
+  const firstName = page.locator('[aria-label="Tags"] tbody td.name input').first();
+  const called = await firstName.inputValue();
+  await firstName.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Walk Suggested");
   await press("Enter");
-  await until(() => document.querySelector('[aria-label="Tags"] tbody .problem')?.textContent.includes("is no handle on X"));
-  const typedStill = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Tags"] tbody input.cell')].slice(0, 2).map((i) => i.value).join("|"));
-  expect(typedStill === "Walk Suggested|not a handle", `after a wrong handle the fields hold ${typedStill}`);
-  expect((await tagsCount()) === keptTags, "a suggestion with a wrong handle was added all the same");
-  await page.getByLabel("Handle on X", { exact: true }).fill("walk_typed");
+  // Its row by its name, since the rows are sorted by it again.
+  const typedRow = page.locator('[aria-label="Tags"] tbody tr', { has: page.getByLabel("Name of Walk Suggested", { exact: true }) });
+  await typedRow.waitFor();
+  expect((await tagsCount()) === keptTags && (await suggestedRows()) === suggestedWere, "Return on a suggestion's name took the suggestion");
+  await typedRow.getByLabel("Name of Walk Suggested").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Walk Typed");
+  await press("Tab");
+  // The name is saved and the list read again while the handle is typed.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("@walk");
+  await page.getByLabel("Name of Walk Typed", { exact: true }).waitFor();
+  await page.keyboard.type("_on");
+  const goesOn = page.getByLabel("Handle on X of Walk Typed", { exact: true });
+  expect((await goesOn.inputValue()) === "@walk_on", `the list read again left ${await goesOn.inputValue()} of a handle being typed`);
+  await press("Escape");
+  await page.getByLabel("Name of Walk Typed", { exact: true }).fill("Walk Suggested");
   await press("Enter");
+  await typedRow.waitFor();
+  await typedRow.getByLabel("Name of Walk Suggested").click();
+  await press("Tab");
+  const inX = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  expect((await inX()) === "Handle on X of Walk Suggested", `Tab from the name went to ${await inX()}`);
+  const handle = page.getByLabel("Handle on X of Walk Suggested", { exact: true });
+  const handleWas = await handle.inputValue();
+  await handle.fill("not a handle");
+  await press("Enter");
+  await until(() => document.querySelector('[aria-label="Tags"] tbody .under .bad')?.textContent.includes("is no handle on X"));
+  expect((await inX()) === "Handle on X of Walk Suggested" && (await handle.inputValue()) === "not a handle", `a wrong handle left ${await handle.inputValue()} and the keyboard in ${await inX()}`);
+  await press("Escape");
+  await until(() => !document.querySelector('[aria-label="Tags"] tbody .under'));
+  expect((await handle.inputValue()) === handleWas, `Escape left the handle at ${await handle.inputValue()}, and it was ${handleWas}`);
+  // The trash can stands last in every row, the check before it.
+  const marks = await typedRow.locator(".act button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
+  expect(marks.join("|") === "Add Walk Suggested to Tags|Never suggest Walk Suggested", `the row's buttons are ${marks.join(", ")}`);
+  // The press on the check leaves the handle, which saves it and sorts the
+  // row to the other end, and the check is still under the pointer as the
+  // press ends.
+  const rowAt = () => page.$$eval('[aria-label="Tags"] tbody tr:not(.under)', (rows) => rows.findIndex((r) => r.querySelector('[aria-label="Name of Walk Suggested"]')));
+  const way = await page.evaluate(() => {
+    const head = document.querySelector('[aria-label="Tags"] th[aria-sort]');
+    return `${head.querySelector(".words").textContent} ${head.getAttribute("aria-sort")}`;
+  });
+  expect(way === "X descending" && suggestedWere > 1, `Suggested has ${suggestedWere} rows by ${way}, so no handle moves one`);
+  const rowBefore = await rowAt();
+  const wanted = rowBefore === 0 ? "a_walk" : "zz_walk";
+  await handle.fill(wanted);
+  await typedRow.hover();
+  await typedRow.getByLabel("Add Walk Suggested to Tags").hover();
+  await page.mouse.down();
+  await page.waitForFunction((h) => window.__calls.some((c) => c.name === "EditSuggested" && !c.failed && c.args[3] === h), wanted);
+  await until((h) => document.querySelector('[aria-label="Handle on X of Walk Suggested"]')?.value === `@${h}`, wanted);
+  expect((await rowAt()) === rowBefore, "the row moved under the press on its check");
+  await page.mouse.up();
   await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, keptTags + 1);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
-  await until(() => [...document.querySelectorAll('[aria-label="Tags"] tbody tr')].some((r) => r.textContent.includes("Walk Suggested") && r.textContent.includes("@walk_typed")));
-  // Undo in its place takes it back, so it is suggested again.
+  await page.getByLabel("Handle on X of Walk Suggested", { exact: true }).waitFor();
+  expect((await page.getByLabel("Handle on X of Walk Suggested", { exact: true }).inputValue()) === `@${wanted}`, "the check added another handle than the one typed");
+  // A click with Cmd on a handle opens the account and types nothing, and
+  // while Cmd is held it shows the link it is.
+  const tagHandle = page.getByLabel("Handle on X of Walk Suggested", { exact: true });
+  await tagHandle.hover();
+  await page.keyboard.down("Meta");
+  await until(() => getComputedStyle(document.querySelector('[aria-label="Handle on X of Walk Suggested"]')).textDecorationLine === "underline");
+  await tagHandle.click();
+  await page.keyboard.up("Meta");
+  const profiles = (n) => until(([h, n]) => window.__calls.filter((c) => c.name === "OpenProfile" && c.args.join() === `x,${h}`).length === n, [wanted, n]);
+  await profiles(1);
+  expect((await inX()) !== "Handle on X of Walk Suggested", "a click with Cmd put the keyboard in the handle");
+  // Cmd+Return in the words does the same, for the keyboard.
+  await tagHandle.click();
+  await page.keyboard.press("Meta+Enter");
+  await profiles(2);
+  await press("Escape");
+  // Undo in its place takes it back, so it is suggested again, as typed.
   await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
   await page.locator('[aria-label="Tags"] tbody').getByRole("button", { name: "Undo", exact: true }).click();
   await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, keptTags);
-  await until((were) => [...document.querySelectorAll('[aria-label="Tags"] tbody tr .name')].map((n) => n.textContent.trim()).join("|") === were.join("|"), suggestedWere);
+  await typedRow.waitFor();
+  const nameBack = page.getByLabel("Name of Walk Suggested", { exact: true });
+  await nameBack.fill(called);
+  await press("Enter");
+  await typedRow.waitFor({ state: "detached" });
   await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
   await until(() => document.querySelector('[aria-label="Tags"] th[aria-sort="descending"] .words')?.textContent === "X");
   await page.locator('nav.pages button[aria-label="Sources"]').click();
@@ -3737,7 +3835,7 @@ try {
   // suggested tag's wrong handle, see the step on it.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "AddTagAs" && c.failed.includes("is no handle on X")))
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
