@@ -2,6 +2,7 @@ package sources
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -14,9 +15,7 @@ import (
 // December 2026. A post on X is the exception, where news can start,
 // see collect.Kind.Post and
 // docs/decisions/2026-12-16-posts-on-x-where-news-starts.md.
-var Retellers = []string{
-	"x.com", "twitter.com", "farcaster.xyz", "warpcast.com", "explorer.neynar.com",
-	"reddit.com", "youtube.com", "linkedin.com", "facebook.com", "t.me",
+var Retellers = append(slices.Clone(Social),
 	"theblock.co", "coindesk.com", "cointelegraph.com", "decrypt.co",
 	"blockworks.co", "thedefiant.io", "cryptoslate.com", "beincrypto.com",
 	"bitcoinist.com", "newsbtc.com", "ambcrypto.com", "u.today",
@@ -26,6 +25,15 @@ var Retellers = []string{
 	"bankless.com", "dlnews.com", "unchainedcrypto.com", "protos.com",
 	"cryptobriefing.com", "finbold.com", "investing.com", "yahoo.com",
 	"forbes.com", "bloomberg.com", "reuters.com", "fortune.com",
+)
+
+// Social are the sites where people post. A search for the answer to a
+// question leaves out these alone: a news site that tells the answer
+// tells it as well as the page it started on, as the user agreed on 24
+// December 2026.
+var Social = []string{
+	"x.com", "twitter.com", "farcaster.xyz", "warpcast.com", "explorer.neynar.com",
+	"reddit.com", "youtube.com", "linkedin.com", "facebook.com", "t.me",
 }
 
 // Retold gives the site of leave that link is a page of, or of one under

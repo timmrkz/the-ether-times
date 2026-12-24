@@ -105,7 +105,8 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 	// Each unit not yet in a cluster starts one, the unit with the
 	// earliest first item first, and the cluster takes every unit a
 	// chain of ties reaches from it, through any of their items, but a
-	// story kept apart from one the cluster has, see store.Story.Apart.
+	// story kept apart from one the cluster has, see store.Story.Apart
+	// and Parted.
 	// A chain has no length of its own: the first run on the Mac, 15
 	// December 2026, showed that a limit of 2 ties from a story's first
 	// item kept the same news apart, its other items reaching nothing,
@@ -147,7 +148,7 @@ func Plan(b *store.Brief, named map[string]bool, meant func(i, j int) float32) G
 		index[s.ID] = u
 	}
 	for u, s := range b.Stories {
-		for _, id := range s.Apart {
+		for _, id := range slices.Concat(s.Apart, s.Parted) {
 			if v, ok := index[id]; ok {
 				apart[[2]int{u, v}], apart[[2]int{v, u}] = true, true
 			}

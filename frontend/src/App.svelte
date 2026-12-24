@@ -191,9 +191,9 @@
   let xConnecting = $state(false);
   const settingsMark = $derived(settingsDot(models.state, xConnecting));
   // Work running out of sight, as Settings shows a model downloading:
-  // Sources while Find sources runs, Today while a collection runs or
+  // the page Find sources was pressed on while it runs, Today while a collection runs or
   // the stories are worked on, see pulses.
-  const pulsing = $derived(pulses(collecting.now, findShows(finding.now), today.redrafting.length + today.researching.length));
+  const pulsing = $derived(pulses(collecting.now, findShows(finding.now) ? finding.from : "", today.redrafting.length + today.researching.length));
 
   // Cmd+Q heard: the app dims at once and says what happens next. See
   // quit.go for why the first press only asks while work runs.
@@ -342,7 +342,7 @@
         >
           <span class="mark">
             <Icon name={page.name} />
-            {#if (page.name === "sources" && pulsing.sources) || (page.name === "today" && pulsing.today)}<span class="dot busy"></span>{/if}
+            {#if (page.name === "sources" || page.name === "searches" || page.name === "today") && pulsing[page.name]}<span class="dot busy"></span>{/if}
           </span>
           <span class="label">{page.label}</span>
         </button>

@@ -6,7 +6,7 @@ import { said } from "./said";
 // came of it on screen, so one that changed nothing stands out. Whoever
 // owns a part says it here in an effect, by ids and the app's own words
 // alone, see docs/LOGGING.md.
-export type Part = "page" | "brief" | "tab" | "story" | "preview" | "sources tab" | "tags tab" | "Publish" | "Write" | "sidebar" | "box" | "calendar" | "what research did" | `${string} sorted by`;
+export type Part = "page" | "brief" | "tab" | "story" | "preview" | "sources tab" | "searches tab" | "tags tab" | "Publish" | "Write" | "sidebar" | "box" | "calendar" | "open questions" | "questions searched" | "what research did" | `${string} sorted by`;
 
 const now = new Map<Part, string>();
 

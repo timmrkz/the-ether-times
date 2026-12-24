@@ -2,6 +2,7 @@ package stories
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -54,11 +55,13 @@ type amount struct {
 }
 
 // amountPattern is a number as the sources and drafts write them: with
-// commas or not, a point, a sign of money before it and a unit after.
-var amountPattern = regexp.MustCompile(`(?i)(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|million\b|b\b|bn\b|billion\b|trillion\b)?`)
+// commas or not, a point, a sign of money before it and a unit after, with
+// a space, one that does not break or nothing between, or a hyphen after a
+// sign of money: $3.5T, $250-million.
+var amountPattern = regexp.MustCompile(`(?i)(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[\s\x{a0}\x{202f}-]?(%|percent\b|per cent\b|k\b|thousand\b|m\b|mn\b|mln\b|million\b|b\b|bn\b|bln\b|billion\b|t\b|tn\b|trn\b|trillion\b))?`)
 
 // sizes are what a word of size makes a number.
-var sizes = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9, "trillion": 1e12}
+var sizes = map[string]float64{"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mln": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "bln": 1e9, "billion": 1e9, "t": 1e12, "tn": 1e12, "trn": 1e12, "trillion": 1e12}
 
 // amounts is the amounts text states, in order. A number that names
 // something, the 8483 of EIP-8483, the 6 of v6 or the 2 of L2, is none.
@@ -96,9 +99,13 @@ func amountsIn(text string) []written {
 		if err != nil {
 			continue
 		}
-		unit := ""
+		unit, end := "", m[1]
 		if m[8] >= 0 {
 			unit = strings.ToLower(text[m[8]:m[9]])
+			// The 21-million of a link's "1-21-million-loss" is 1.21 million.
+			if m[2] < 0 && text[m[8]-1] == '-' {
+				unit, end = "", m[8]-1
+			}
 		}
 		a := amount{value: v}
 		switch {
@@ -110,7 +117,7 @@ func amountsIn(text string) []written {
 		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}
-		out = append(out, written{a, strings.TrimRight(text[m[0]:m[1]], " ")})
+		out = append(out, written{a, text[m[0]:end]})
 	}
 	return out
 }
@@ -136,6 +143,51 @@ func same(a, b float64) bool {
 	}
 	big := math.Max(math.Abs(a), math.Abs(b))
 	return big > 0 && math.Abs(a-b)/big <= 0.03
+}
+
+// restated says now states no more than was does: the same words, with the
+// same numbers or was's said shorter, 137k for 136,705. Of 22 December 2026
+// the fact check put that one right, and Tim rounds his numbers himself. A
+// number further off than every other comparison here allows is another one,
+// see same: £40 billion for £35 billion.
+func restated(was, now string) bool {
+	to, from := amounts(was), amounts(now)
+	return wordsBeside(was) == wordsBeside(now) && slices.EqualFunc(to, from, func(short, long amount) bool {
+		return short.percent == long.percent && same(short.value, long.value) && shorterSaid(short.value, long.value)
+	})
+}
+
+// wordsBeside is the letters of text without its amounts. A point in a
+// number that is none stays, so 1.5 is not 15.
+func wordsBeside(text string) string {
+	return lettersOf(pointIn.ReplaceAllString(amountPattern.ReplaceAllStringFunc(text, func(n string) string {
+		if len(amounts(n)) == 0 {
+			return n
+		}
+		return " "
+	}), "${1}point${2}"))
+}
+
+// pointIn is a point between the digits of a number.
+var pointIn = regexp.MustCompile(`(\d)\.(\d)`)
+
+// shorterSaid says short is long with fewer of its digits, rounded or cut
+// off, or long itself.
+func shorterSaid(short, long float64) bool {
+	if short == long {
+		return true
+	}
+	digits := func(x float64) (string, string) {
+		m, e, _ := strings.Cut(strconv.FormatFloat(math.Abs(x), 'e', -1, 64), "e")
+		return strings.Replace(m, ".", "", 1), e
+	}
+	of, power := digits(short)
+	whole, wholePower := digits(long)
+	if len(of) >= len(whole) {
+		return false
+	}
+	return power == wholePower && strings.HasPrefix(whole, of) ||
+		strconv.FormatFloat(math.Abs(long), 'e', len(of)-1, 64) == strconv.FormatFloat(math.Abs(short), 'e', len(of)-1, 64)
 }
 
 // holds says one of pool is x, a per cent only where x is one.
@@ -265,6 +317,69 @@ func Told(drafts string) func(fact string) bool {
 	}
 }
 
+// Reached says a draft of s written in round tells the answer research
+// found, facts of its file, which neither the headline nor the other
+// facts tell too: a sentence of it states an amount the fact alone brought, or two terms of it. One
+// term is chance, "leaving" or "token". Of the 88 questions research
+// answered on the stories of 19 to 23 December 2026 their drafts told 72
+// by this rule, and the drafts of the story beside it 2 of 25. It is a
+// count for Searches, see store.Data.OpenDrafted, never a check a draft
+// is held to.
+func Reached(s store.Story, round int, answer []store.Fact) bool {
+	facts, known := []string{}, []string{s.Headline}
+	if s.Research != nil {
+		for _, f := range s.Research.Facts {
+			if slices.ContainsFunc(answer, func(a store.Fact) bool { return a.ID == f.ID }) {
+				facts = append(facts, f.Words())
+			} else {
+				known = append(known, f.Words())
+			}
+		}
+	}
+	told := strings.Join(known, "\n")
+	knownAmounts, knownTerms := amounts(told), termsIn(told)
+	for _, f := range facts {
+		var brought []amount
+		for _, a := range amounts(f) {
+			if !holds(knownAmounts, a) {
+				brought = append(brought, a)
+			}
+		}
+		terms := termsIn(f)
+		maps.DeleteFunc(terms, func(t string, _ bool) bool { return knownTerms[t] })
+		for _, d := range s.Drafts {
+			if d.Round != round || d.Kept {
+				continue
+			}
+			for _, said := range append(sentenceEnd.Split(d.Blurb, -1), d.Headline) {
+				has, n := amounts(said), 0
+				if slices.ContainsFunc(brought, func(a amount) bool { return holds(has, a) }) {
+					return true
+				}
+				for t := range termsIn(said) {
+					if terms[t] {
+						n++
+					}
+				}
+				if n >= 2 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// termsIn is the terms of text, see Terms, each once, a plural as its
+// singular.
+func termsIn(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, t := range Terms(text) {
+		out[strings.TrimSuffix(t, "s")] = true
+	}
+	return out
+}
+
 // carries says d tells every amount of need, in its headline or blurb.
 func carries(d store.Draft, need []amount) bool {
 	has := amounts(d.Headline + " " + d.Blurb)
@@ -291,7 +406,7 @@ func coreSaid(core []string) string {
 // says, which a data story's core is held to, see coreRule.
 func findingsOf(s store.Story, items map[string]store.Item) []string {
 	var out []string
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		if it, ok := items[id]; ok && it.Kind == "finding" {
 			out = append(out, it.Title+". "+it.Text)
 		}

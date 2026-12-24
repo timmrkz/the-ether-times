@@ -13,6 +13,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -75,10 +76,14 @@ type Run struct {
 	// briefs, searched once a run for each open question, see
 	// state.search. nil searches nothing.
 	Archive *Archive
-	// Leads are pages found for questions of the story's last research
-	// that it could not answer, by the searches of Find sources, see
-	// discover.Leads and state.found.
-	Leads []store.Lead
+	// Seek looks on the web for pages that answer one of open, the
+	// questions the story raised that the run could not answer, asked once
+	// a run, before its last turn, or when it would stop sooner, see
+	// Run.seek. found is the research as it stands, and fresh says a link
+	// is not read yet. It picks the question and holds the limits, see
+	// discover.Finder.Seek, and gives no leads when nothing is searched
+	// for. nil never searches.
+	Seek func(ctx context.Context, found store.Research, open []store.Question, fresh func(link string) bool) []store.Lead
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
 	// show how far it has come. The most grows when a note adds a
@@ -114,10 +119,12 @@ type Run struct {
 // is how many leads the archive put on the frontier in the turn, Dropped
 // how many facts the model dropped from the file as it sorted the new
 // ones in, and Cut how many the app cut when it dropped too few. Other
-// is how many pages were left out as other news, see state.aboutStory.
+// is how many pages were left out as other news, see state.aboutStory,
+// and Unfit how many of Failed were read but the model's notes on them
+// did not fit.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Other, Facts, Closed, Archive, Dropped, Cut int
-	Explore                                                                bool
+	Turn, Pages, Dead, Failed, Unfit, Other, Facts, Closed, Archive, Dropped, Cut int
+	Explore                                                                       bool
 }
 
 // Counts is what a run did, and why it stopped.
@@ -130,15 +137,21 @@ type Counts struct {
 	// NoteTerms how many terms of subject the model gave and Go kept,
 	// see held.
 	NoteSplits, NoteFailed, NoteQuestions, NoteTermsGiven, NoteTerms int
+	// Sought is how many pages Seek gave, and Answer the facts of them
+	// that answer their question, none while it is not answered.
+	Sought int
+	Answer []store.Fact
 }
 
 // The steps of a run, as Doing hears them: a page read and noted by
-// the model, the facts it found sorted into the file, and the questions
-// checked and the next pages planned.
+// the model, the facts it found sorted into the file, the questions
+// checked and the next pages planned, and the web searched for a question
+// left open, which who gives Run.Seek says.
 const (
-	StepReading  = "reading"
-	StepSorting  = "sorting"
-	StepPlanning = "planning"
+	StepReading   = "reading"
+	StepSorting   = "sorting"
+	StepPlanning  = "planning"
+	StepSearching = "searching"
 )
 
 // Why a run stops.
@@ -169,10 +182,28 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	st.earlier(r.Earlier)
 	st.numbers(ctx, r.Numbers, s, items)
-	st.found(r.Leads)
 	whole := clone(res)
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0
+	sought := false
+	// seek searches the web once a run for one question left open, and
+	// says whether there are pages to read for it, which the run then may
+	// read beside those it had.
+	seek := func() bool {
+		if sought {
+			return false
+		}
+		sought = true
+		n := r.seek(ctx, st)
+		c.Sought = n
+		if n > 0 {
+			// Room for them, however little the run had left.
+			budget = max(budget, c.Pages) + n
+			// One more turn that adds nothing still ends the run.
+			explore, zero = false, min(zero, 1)
+		}
+		return n > 0
+	}
 	for c.Turns < maxTurns {
 		if r.Note != nil {
 			// A note's questions bring their pages, as every question does.
@@ -184,17 +215,23 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			}
 			budget += pagesPerQuestion * opened
 		}
+		// The last turn reads what the search found, so a run takes no turn
+		// more than it did, and its drafts are written once, from all of it.
+		if c.Turns == maxTurns-1 {
+			seek()
+		}
 		if st.open() == 0 {
 			// Research again with every question answered still reads
 			// further once, from the leads left, so pressing it again
 			// always adds a turn while there is somewhere to go.
-			if c.Turns > 0 || len(st.res.Frontier) == 0 {
+			if c.Turns == 0 && len(st.res.Frontier) > 0 {
+				explore = true
+			} else if !seek() {
 				c.Stopped = StopComplete
 				break
 			}
-			explore = true
 		}
-		if c.Pages >= budget {
+		if c.Pages >= budget && !seek() {
 			c.Stopped = StopPages
 			break
 		}
@@ -207,6 +244,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			if early = st.search(r.Archive); early > 0 {
 				picks = st.pick(min(perTurn, budget-c.Pages), explore)
 			}
+		}
+		if len(picks) == 0 && seek() {
+			picks = st.pick(min(perTurn, budget-c.Pages), explore)
 		}
 		if len(picks) == 0 {
 			c.Stopped = StopNoLead
@@ -243,6 +283,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			continue
 		}
 		zero++
+		if zero == 2 && c.Turns < maxTurns && seek() {
+			continue
+		}
 		if zero == 2 {
 			c.Stopped = StopProgress
 			break
@@ -254,7 +297,22 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	res.Turns += c.Turns
 	res.At = r.now()
+	c.Answer = st.soughtAnswer()
 	return res, c, nil
+}
+
+// seek asks Seek for pages that answer one of the questions the story
+// raised that are still wanted, and puts them on the frontier, see
+// state.found. It says how many of them are there to read.
+func (r Run) seek(ctx context.Context, st *state) int {
+	open := st.wanted()
+	if r.Seek == nil || len(open) == 0 || ctx.Err() != nil {
+		return 0
+	}
+	// Who searches says StepSearching once the web is asked: until then a
+	// question is picked, and nothing may be searched for at all.
+	r.doing(StepPlanning, "")
+	return st.found(r.Seek(ctx, clone(*st.res), open, func(link string) bool { return !st.read(clean(link)) }))
 }
 
 // questionsOf is the questions of Settings, and of a hack whose items
@@ -341,6 +399,15 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			continue
 		}
 		note, err := r.note(ctx, st, page)
+		if errors.Is(err, ErrNoFit) {
+			// One page the model cannot note is one page lost, like one
+			// that cannot be read, never the run: on the trail it is not
+			// read again, and the run goes on with the next.
+			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Failed: "the language model could not make notes on it", Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
+			t.Failed++
+			t.Unfit++
+			continue
+		}
 		if err != nil {
 			return t, err
 		}

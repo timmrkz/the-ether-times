@@ -96,7 +96,7 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 		numbers, _ := numbersText(s, items, names, false)
 		return numbers, nil
 	}
-	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))) + hackText(s, items) + shareText(s), nil
+	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Told()))) + hackText(s, items) + shareText(s), nil
 }
 
 // numbersRule is what the drafting of a data story, every item a
@@ -148,7 +148,7 @@ const numbersRule = "\nThis is a data story, told from its findings above. Every
 func numbersText(s store.Story, items map[string]store.Item, names map[int64]Source, researched bool) (string, []yield) {
 	place := Finding(s, items).Place
 	var found []store.Item
-	for _, id := range s.Items {
+	for _, id := range s.Told() {
 		if it, ok := items[id]; ok && it.Kind == "finding" {
 			found = append(found, it)
 		}

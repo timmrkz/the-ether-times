@@ -265,3 +265,72 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 		t.Errorf("marks %q and %q, %d made, %d core misses, %d copies, want 40,000 and $1.2 billion marked once each on the first alone", drafts[0].Unstated, drafts[1].Unstated, r.Made, r.CoreMisses, r.Copies)
 	}
 }
+
+// An answer counts as told once one sentence of a draft says what only
+// the answer brought: a number of it, or two of its words. One word is
+// chance, and what the headline or another fact said already is no
+// answer reaching the draft.
+func TestAnAnswerReachesADraftBySomethingOnlyItSays(t *testing.T) {
+	for _, c := range []struct {
+		name, fact, headline, blurb string
+		want                        bool
+	}{
+		{"a number", "Aave V3: $74.1 million in the last 30 days", "Aave earns more", "Its revenue in 30 days reached 74.1 million dollars.", true},
+		{"two words", "Metis said its current assessment is that user assets are safe", "Metis pauses", "Nothing moves. Metis claims user assets are safe.", true},
+		{"in the headline", "Metis said its current assessment is that user assets are safe", "Metis calls user assets safe", "Nothing moves.", true},
+		{"one word", "The commissioner leaves with a majority", "The agency has a new chair", "Two seats stay empty as he leaves.", false},
+		{"two words of two sentences", "The commissioner leaves with a majority", "New chair", "He leaves. It has no majority.", false},
+		{"what was known", "Aave V3 earned more: 30 % of lending", "Aave leads", "Aave V3 earned more in December, 30 % of lending.", false},
+		{"nothing of it", "The bridge holds $5 million", "Aave earns more", "Aave V3 earned more.", false},
+	} {
+		answer := store.Fact{ID: 3, Quote: c.fact}
+		s := store.Story{Headline: "Aave revenue rises", Research: &store.Research{
+			// The file's core holds the answer too, once it is found.
+			Core:  c.fact,
+			Facts: []store.Fact{{ID: 1, Quote: "Aave V3 earned more in December."}, {ID: 2, Quote: "Aave leads lending with 30 %."}, answer},
+		}, Drafts: []store.Draft{{Headline: "Another draft", Blurb: "Of something else.", Round: 2}, {Headline: c.headline, Blurb: c.blurb, Round: 2}}}
+		if got := Reached(s, 2, []store.Fact{answer}); got != c.want {
+			t.Errorf("%s: told %v, want %v", c.name, got, c.want)
+		}
+		// Only the drafts written after the answer was found can tell it.
+		if Reached(s, 3, []store.Fact{answer}) || Reached(s, 2, nil) {
+			t.Errorf("%s: told by a draft of another round, or with no answer", c.name)
+		}
+	}
+}
+
+// A number said shorter than the source has it is no other number, and one
+// of as many digits is, a year too, or one further off than the 3 % every
+// comparison here allows. The first of each pair is what the user typed.
+func TestANumberSaidShorterIsTheSame(t *testing.T) {
+	t.Parallel()
+	const now = "They received 136,705 ETH in repayments."
+	for _, c := range []struct {
+		was, now string
+		want     bool
+	}{
+		{"They received 137k ETH in repayments.", now, true},
+		{"They received 136k ETH in repayments.", now, true},
+		{"They received 137,000 ETH in repayments", now, true},
+		{now, now, true},
+		{"They received 138k ETH in repayments.", now, false},
+		{"They received 136,706 ETH in repayments.", now, false},
+		{"They received 137k percent of ETH in repayments", now, false},
+		{"Genesis received 137k ETH in repayments.", now, false},
+		{"They received ETH in repayments.", now, false},
+		{"It lands in 2027.", "It lands in 2026.", false},
+		{"It rose 1.6 %.", "It rose 16.2 %.", false},
+		{"It rose 1.6 million.", "It rose $1.63 million.", true},
+		{"It holds $3.5 trillion.", "It holds $3.5T.", true},
+		{"The cap is £40 billion.", "The cap is £35 billion.", false},
+		{"They hold $30 billion.", "They hold $38 billion.", false},
+		{"It fell 45 %.", "It fell 4.5 %.", false},
+		{"It costs 15 cents.", "It costs 1.5 cents.", false},
+		{"It lists 12 tokens.", "It lists 7 tokens.", false},
+		{"It is set.", "It is set.", true},
+	} {
+		if got := restated(c.was, c.now); got != c.want {
+			t.Errorf("%q for %q: %v, want %v", c.was, c.now, got, c.want)
+		}
+	}
+}

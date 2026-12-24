@@ -43,8 +43,9 @@ export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()
 }
 
 // What the run going does now, in words: the page it reads, the facts
-// it found sorted into what it knows, the next pages planned, the drafts
-// written, or nothing before its first step.
+// it found sorted into what it knows, the next pages planned, the web
+// searched for a question left open, the drafts written, or nothing before
+// its first step.
 export function doing(live: Live | undefined): string {
   switch (live?.step) {
     case "reading":
@@ -53,6 +54,8 @@ export function doing(live: Live | undefined): string {
       return "Sorting the facts";
     case "planning":
       return "Planning the next pages";
+    case "searching":
+      return "Searching the web";
     case "drafting":
       return "Writing";
     default:

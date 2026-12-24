@@ -47,7 +47,9 @@
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife, Data.RemoveSource and Data.NameSource, which hold
 //     the rules.
-//   - A search as it was asked: only internal/discover, Data.Asked.
+//   - A search as it was asked, and what a question research left open
+//     cost and whether it was answered and told: only internal/discover,
+//     through Data.Asked, OpenAsked and OpenFound.
 //   - The user's acts on a search and on the sites left out: only the
 //     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
@@ -74,11 +76,13 @@
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.
-//   - What the model said of a story, Ethereum's share of what it is
-//     news of, Story.Share, whether it could wait, and its drafts: only
-//     internal/stories.
+//   - What the model said of a story, the event it tells, Story.Beside,
+//     Parted and its headline, Ethereum's share of what it is news of,
+//     Story.Share, whether it could wait, and its drafts with their marks:
+//     only internal/stories. internal/review moves them as two stories
+//     merge.
 //   - A story's state, its note, the draft picked, the user's own
-//     wording, a story of the user's own, and the brief's title, note
+//     wording and the marks on it, a story of the user's own, and the brief's title, note
 //     and order: only internal/review. After the brief went out, only
 //     of a story it did not send, and Queued's hand order: its state,
 //     and what the work running on it lands with, see UpdateWork, its

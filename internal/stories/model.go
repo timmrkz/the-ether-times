@@ -31,6 +31,11 @@ type Ask struct {
 	// is 0 and Temperature nil.
 	Seed        int64
 	Temperature *float64
+	// Choices are the words the answer is made of, when what is wanted is
+	// how likely each of them was wherever one stands, not which was
+	// written. The Model then gives those odds in place of the answer, a
+	// JSON list of a list for each place, in the order of Choices.
+	Choices []string
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.
 	yields []yield
@@ -49,8 +54,8 @@ type Ask struct {
 }
 
 // add is a with more in its user turn, put before last, so what an ask
-// again adds, the drafts written already, the copies, echoes and claims
-// left out, never comes after Tim's note. Added after it, the note was
+// again adds, the drafts written already, the copies and echoes left out,
+// never comes after Tim's note. Added after it, the note was
 // no longer the last the model read before it wrote, issue 208.
 func (a Ask) add(more string) Ask {
 	// The last place last stands, so an ask whose note was cut or

@@ -156,9 +156,25 @@ func (d *Data) SpentOn(api string, at time.Time) int64 {
 func (d *Data) Share(api string, at time.Time) int64 {
 	today := d.SpentOn(api, at)
 	left := d.BudgetOf(api) - (d.SpentIn(api, at) - today)
+	return max(left/int64(daysLeft(at))-today, 0)
+}
+
+// daysLeft is how many days the month of at has left in Berlin, the day
+// of at too.
+func daysLeft(at time.Time) int {
 	in := at.In(Berlin)
-	days := time.Date(in.Year(), in.Month()+1, 0, 0, 0, 0, 0, Berlin).Day() - in.Day() + 1
-	return max(left/int64(days)-today, 0)
+	return time.Date(in.Year(), in.Month()+1, 0, 0, 0, 0, 0, Berlin).Day() - in.Day() + 1
+}
+
+// daysBetween is how many days lie from one day to another, both as
+// DayOf names them, and a great many when either is no day.
+func daysBetween(from, to string) int {
+	a, errA := time.Parse(time.DateOnly, from)
+	b, errB := time.Parse(time.DateOnly, to)
+	if errA != nil || errB != nil {
+		return 1 << 20
+	}
+	return int(b.Sub(a) / (24 * time.Hour))
 }
 
 // OnceIn is the part of what api spent in the month of at that was paid

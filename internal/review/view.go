@@ -218,7 +218,7 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
-	for _, s := range queued(&b) {
+	for _, s := range queued(&b, &r.hacks) {
 		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	for _, s := range leftOut(&b, &r.hacks) {
@@ -228,19 +228,20 @@ func (r *Review) Today(brief string) (Today, error) {
 }
 
 // queued is the stories of Queued, in the order Today shows them: the
-// judge's score first, then Tim's own order, where he dragged the list or
-// moved a story into it, on top, under the stories done, see arrived. A
+// better first, stories.Better, then Tim's own order, where he dragged
+// the list or moved a story into it, on top, under the stories done, see
+// arrived. A
 // story his order does not hold yet, one the app queued, stands first
 // under the stories done, so what arrives is seen arriving, and the rest
 // follow in the order he gave them.
 //
 // They are the brief's own stories, not copies: a story is large, and
 // this is asked at every act.
-func queued(b *store.Brief) []*store.Story {
+func queued(b *store.Brief, hacks *stories.Hacks) []*store.Story {
 	out := inGroup(b, GroupQueued)
-	slices.SortStableFunc(out, func(a, b *store.Story) int {
-		return cmp.Compare(b.Score, a.Score)
-	})
+	if len(out) > 1 {
+		slices.SortStableFunc(out, hacks.Better(stories.Items(b)))
+	}
 	hand := b.Hand[GroupQueued]
 	if len(hand) == 0 {
 		return out
@@ -270,9 +271,10 @@ func inGroup(b *store.Brief, g string) []*store.Story {
 }
 
 // leftOut is the stories of Rejected, in the order Today shows them: the
-// stories Tim moved there, the last first, then the rest by score, from
-// the best to the worst, as Tim asked on 14 December 2026, a hack the
-// judge proposed before them all, stories.Better, which hacks remembers,
+// stories Tim moved there, the last first, then the rest from the best
+// to the worst, as Tim asked on 14 December 2026, by stories.Better,
+// which hacks remembers: a hack the judge proposed before them all, then
+// what happened before what only talks, as he asked on 23 December 2026,
 // so the stories the judge proposes head it, then those that tell the
 // news of a recent brief again, by score too, see store.Story.Again, then
 // the stories of changes to code alone, which are not judged, the largest
@@ -285,10 +287,7 @@ func inGroup(b *store.Brief, g string) []*store.Story {
 // stories, as in queued.
 func leftOut(b *store.Brief, hacks *stories.Hacks) []*store.Story {
 	out := slices.DeleteFunc(inGroup(b, GroupLeftOut), func(s *store.Story) bool { return s.Unlisted })
-	items := make(map[string]store.Item, len(b.Items))
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
+	items := stories.Items(b)
 	moved := make(map[string]int, len(b.Hand[GroupLeftOut]))
 	for i, id := range b.Hand[GroupLeftOut] {
 		moved[id] = i + 1
@@ -358,7 +357,9 @@ func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]i
 		// kept that they had one.
 		if it.Bookmarked || it.ByBookmark || srcs[it.Source].bookmarks {
 			kind = KindBookmark
-		} else if it.Kind == "finding" && kind == KindNews {
+		} else if it.Kind == "finding" && kind == KindNews && (len(s.Beside) == 0 || slices.Contains(s.Told(), it.ID)) {
+			// A number beside the event the story tells makes it no story
+			// told from a dashboard's numbers.
 			kind = KindData
 		}
 		find = append(find, it.Title, it.Author, srcs[it.Source].name, siteOf(it.URL))
@@ -570,16 +571,23 @@ func (r *Review) Story(brief, id string) (Story, error) {
 			}
 		}
 	}
-	// The main item first, the one the headline links to, see
-	// brief.Main, then the rest in the story's own order.
 	byID := map[string]store.Item{}
 	for _, it := range b.Items {
 		byID[it.ID] = it
 	}
-	ids := s.Items
+	// The main item first, the one the headline links to, see
+	// brief.Main, then the rest it is told from, then those that tell
+	// other news, each in the story's own order.
 	main := thebrief.Main(s, byID)
+	told := s.Told()
+	ids := slices.Clone(told)
+	for _, i := range s.Items {
+		if !slices.Contains(told, i) && !byID[i].Forgotten() {
+			ids = append(ids, i)
+		}
+	}
 	if main != "" {
-		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Items), func(i string) bool { return i == main })...)
+		ids = append([]string{main}, slices.DeleteFunc(ids, func(i string) bool { return i == main })...)
 	}
 	if s.Own() {
 		// Its sources are the links of the note, in Tim's order, each

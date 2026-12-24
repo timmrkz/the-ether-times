@@ -564,7 +564,12 @@ messages, pull request text, code comments and chat replies.
   hand as it moves, not when it lets go. Anything that shows the same
   thing in another place is kept up to date on the way, and what is saved
   is saved at the end. A number that only catches up when you let go is a
-  number that was wrong for as long as you were looking at it.
+  number that was wrong for as long as you were looking at it. The same
+  holds for words, as the user asked on 24 December 2026: a story typed
+  into, on a card, in the email or in its note, reads the same in its
+  row, the reading time and the preview at every key. A field that names
+  something kept, a source, a tag, a link or a key, is the exception and
+  counts once it is saved, since half a name is no name.
 - **One mark explains one thing, where that thing is.** An area that needs
   explaining carries its own info mark in its top right corner, or at
   the end of the line it explains, and the mark only appears while the
@@ -590,7 +595,8 @@ messages, pull request text, code comments and chat replies.
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
+  out of sight, Updates, Settings, Sources, Searches or Today, `.dot.busy` in
+  `app.css`,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, and
   on the step at work in the line of research at the foot of a story's
@@ -657,7 +663,9 @@ messages, pull request text, code comments and chat replies.
   gets the rest: a click on a head sorts and a second turns it round, rows
   with nothing there come last either way, the order is kept over a
   restart, a removed row offers itself back, and a narrow window scrolls
-  the table under its first column. A kind clicked, `KindPill.svelte`,
+  the table under its first column. One tab holds one list, in every page
+  with more than one, `Tabs.svelte`, never one under the other on a long
+  page, as the user asked on 24 December 2026. A kind clicked, `KindPill.svelte`,
   shows that kind alone, the keys are `lib/pagekey.ts`, a search emptied puts
   the list back where it stood, `lib/keepscroll.svelte.ts`, and the field
   that takes a paste of links is `AddField.svelte`. What one page
@@ -781,7 +789,15 @@ messages, pull request text, code comments and chat replies.
   pane, or R, reads further than the story's items, the questions the
   note asks first, each closed only by a fact that names what it is
   about where research could say what that is, keeps what it found on
-  the story and drafts it from that.
+  the story and drafts it from that. Before its last turn it looks on the
+  web for the one question still open its drafts need most, one a story
+  until that is answered, held to a share of Exa's budget and to a few a
+  day while hardly any are answered, as the user asked on 23 December 2026.
+  Four cards on the tab Questions of Searches say by week what that brings
+  and costs, as they chose on 24 December 2026, each bar with its number, and
+  under them stand the questions of the week and which were answered, the
+  same ones the cards count. That
+  search reads news sites too, as they agreed that day.
   A story taken into the brief with no drafts
   is researched and drafted the same way by itself, as the user asked on
   15 December 2026, as many at once as the model answers asks, two on
@@ -794,7 +810,16 @@ messages, pull request text, code comments and chat replies.
   they change them, and picking another never puts one back. What
   the card picked says already is grey on the others, and words selected
   on any card are marked on every other in the yellow of a search, as
-  the user chose on 22 December 2026. Write is a split button on every story, its icon
+  the user chose on 22 December 2026. The app checks each sentence of its
+  drafts against the sources and puts right in place the ones it doubts,
+  before the user sees them. A number no source states is red on its
+  card, and so is a sentence that is surely wrong still: a right one in
+  red confuses, as they said on 24 December 2026, so in doubt it is not
+  red.
+  The user's own words are checked too, once they leave the field, as
+  they asked on 23 December 2026, but only what the sources contradict
+  turns red: never a line of opinion or mood, nor what no source speaks
+  of. Write is a split button on every story, its icon
   turning it over between Write and Polish, which makes the card picked alone read as one
   piece, every fact kept and none added, as the user asked on 21 December
   2026. The polish takes the place of the card's words, washed where it
@@ -854,11 +879,19 @@ messages, pull request text, code comments and chat replies.
   done, and so does what the app puts there: the stories done stand on
   top of every list, and only a drag or Shift J and K put another over
   them, as the user asked on 21 December 2026. New story adds at the
-  end. Rejected holds under the stories moved there the rest in the
-  order of the judge's score, the best on top and the worst at the
-  foot, and takes no drag. A hack the judge proposed, whose chain
-  something names, stands before every other story there, since hacks are
-  among the most important news, as the user said on 19 December 2026.
+  end. Rejected holds under the stories moved there the rest, the
+  biggest news on top and the worst at the foot, and takes no drag. The
+  app orders every list one way, `Better` in `internal/stories`: a hack
+  the judge proposed, whose chain something names, stands before every
+  other story, since hacks are among the most important news, as the user
+  said on 19 December 2026. Then comes what happened, then what only
+  talks, each by how many people it touches and then by the judge's
+  score, as they asked on 23 December 2026. A dashboard's number touches
+  nobody the judge could count, so it stands under those that happened.
+  A story of several items tells its biggest event: its name, its score,
+  its research and its drafts are of that one, and the items about other
+  news stay last on its pane, as they asked the same day. Another event in it is a story of its
+  own only when it is good Ethereum news no other story tells.
   Under the fresh news stand the stories that tell again what a brief of
   the five days before ran or the user rejected there, with no mark, and
   the app never takes one in or queues it by itself.
@@ -869,7 +902,8 @@ messages, pull request text, code comments and chat replies.
   last those set aside as not about crypto. A story about another chain
   that only wires told, whose headline names that chain and which hardly
   speaks of Ethereum, is not on Today at all, as the user asked on 21
-  December 2026.
+  December 2026. A hack that a title puts on Ethereum is never one,
+  wherever its money went.
   News of a whole part of the industry, like stablecoins or tokenized
   stocks, counts as Ethereum's own where most of that part runs on
   Ethereum, though it never names it, and its drafts say where Ethereum
@@ -883,8 +917,8 @@ messages, pull request text, code comments and chat replies.
   pays for no author the app knows, as the user asked the same day. An
   author with two posts bookmarked is suggested on Sources, as the user
   asked that day too, and is read only once the user adds it.
-  Once all is judged the app takes the news the judge scored best into
-  the brief under them, hacks before the rest and the best first, up to
+  Once all is judged the app takes the best news the judge proposed into
+  the brief under them, in that same order, up to
   the least Settings asks for, and Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. So the first row it adds that way is the best story of that Collect, and a

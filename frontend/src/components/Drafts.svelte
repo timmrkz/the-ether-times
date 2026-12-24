@@ -369,7 +369,7 @@
   // The @ list for the handle typed at the caret, or none.
   function listAtCaret() {
     const at = caret();
-    const t = at === null || !blurb ? null : typing(blurb.textContent ?? "", at);
+    const t = at === null || !blurb ? null : typing(blurb.textContent ?? "", at, tags.kept);
     const range = t && blurb ? rangeOf(blurb, t.start, at!) : null;
     if (!t || !range) {
       pop = null;
@@ -410,12 +410,13 @@
 
   // A name picked from the @ list: its token in place of what was typed,
   // and the draft's tag before, if it had one, back to its name, since a
-  // draft tags one.
+  // draft tags one. The list closes last: each replace is typed, so the
+  // caret at the end of the handle opens it again.
   function tagWith(t: TagRow) {
     if (!pop || !blurb) return;
     const { edits, caret: at } = tagEdits(blurb.textContent ?? "", pop.start, pop.end, t, tags.kept);
-    pop = null;
     for (const e of edits) replace(e.start, e.end, e.words);
+    pop = null;
     const r = rangeOf(blurb, at, at);
     if (r) (getSelection()?.removeAllRanges(), getSelection()?.addRange(r));
   }
@@ -924,7 +925,7 @@
           bind:this={headline}
           use:text={c.headline}
           use:tagged={inHeadline(c.headline)}
-          use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:unstated={{ marks: c.unstated, text: c.headline }}
           use:yellow={{ at: alikeIn(i).headline, text: c.headline }}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
@@ -940,7 +941,7 @@
           bind:this={blurb}
           use:text={c.blurb}
           use:tagged={inBlurb(c.blurb, c.headline)}
-          use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:unstated={{ marks: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
           use:faded={{ at: heldIn(c), text: c.blurb }}
@@ -991,13 +992,13 @@
       {:else}
         <span
           class="headline selectable"
-          use:unstated={{ numbers: c.unstated, text: c.headline }}
+          use:unstated={{ marks: c.unstated, text: c.headline }}
           use:tagged={inHeadline(c.headline)}
           use:yellow={{ at: alikeIn(i).headline, text: c.headline }}>{c.headline}</span
         >
         <span
           class="blurb selectable"
-          use:unstated={{ numbers: c.unstated, text: c.blurb }}
+          use:unstated={{ marks: c.unstated, text: c.blurb }}
           use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
           use:tagged={inBlurb(c.blurb, c.headline)}
           use:grey={{ at: known[i], text: c.blurb }}

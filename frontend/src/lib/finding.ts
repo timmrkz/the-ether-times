@@ -117,6 +117,9 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, info: why.trim() };
 }
 
+// The button of view on Searches, where what it finds needs no saying.
+export const short = (view: FindView): FindView => (view.button === "Find sources" ? { ...view, button: "Find" } : view);
+
 function fraction(f: SourceFinding): number {
   return wholeRun(steps, f.step, f.done, f.total, f.last?.took);
 }

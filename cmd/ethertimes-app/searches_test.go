@@ -39,8 +39,9 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 			Rows: []discover.Row{
 				{Search: istore.Search{Key: "s9", Words: "New client", Way: istore.SearchStory, From: "New client"}, Next: true},
 				{Search: istore.Search{Key: "s1", Words: "Older", Way: istore.SearchStory, Pages: 4, Failed: "Exa said 429"}, Asked: asked, Found: 2, Added: 1},
+				{Search: istore.Search{Key: "gap s1 0", Words: "Who runs it?", Way: istore.SearchGap, From: "Older", Answered: true}, Asked: asked.Add(12 * time.Hour)},
 			},
-			All: 2, Added: 1,
+
 			Excluded: []discover.Excluded{{Site: "x.com", Left: 7}},
 		}, nil
 	}
@@ -48,7 +49,7 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(rowKeys(page), []string{"s9", "s1"}) {
+	if !slices.Equal(rowKeys(page), []string{"s9", "s1", "gap s1 0"}) {
 		t.Fatalf("rows %q, want them as listed", rowKeys(page))
 	}
 	next, older := page.Searches[0], page.Searches[1]
@@ -58,7 +59,10 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 	if older.Next || older.Asked == nil || !older.Asked.Equal(asked) || older.Pages != 4 || older.Failed != "Exa said 429" || older.Found != 2 || older.Added != 1 {
 		t.Errorf("an asked row is %+v", older)
 	}
-	if page.All != 2 || page.Added != 1 || page.Paused != 0 || len(page.Excluded) != 1 || page.Excluded[0] != (ExcludedSite{Site: "x.com", Left: 7}) {
+	if q := page.Searches[2]; q.Day != "2026-12-12" || !q.Answered || q.Told || older.Day != "" {
+		t.Errorf("a question searched for at 2 in the night in Berlin is %+v, beside %+v", q, older)
+	}
+	if len(page.Excluded) != 1 || page.Excluded[0] != (ExcludedSite{Site: "x.com", Left: 7}) {
 		t.Errorf("the page is %+v", page)
 	}
 }

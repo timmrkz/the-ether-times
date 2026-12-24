@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -1292,7 +1292,7 @@ func TestStopDuringTheFactCheckKeepsNoDrafts(t *testing.T) {
 	checking := make(chan struct{})
 	var once sync.Once
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"unbacked"`) {
+		if a.Choices != nil {
 			once.Do(func() { close(checking) })
 			<-ctx.Done()
 			return "", ctx.Err()
@@ -2469,52 +2469,110 @@ func TestOnlyARelaunchStartsResearchAgain(t *testing.T) {
 	}
 }
 
-// Research pressed again on a story reads the page Find sources found for
-// the question the run before could not answer, and the log counts it.
-func TestResearchAgainReadsThePageFoundForItsQuestion(t *testing.T) {
-	s, idle, _ := todayWith(t)
-	collected(t, s, idle)
-	before, err := s.Today()
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := before.LeftOut[0].ID
-	const question, page = "Who pays for the rollup?", "https://foundation.example/who-pays"
-	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
-		for i := range b.Stories {
-			if b.Stories[i].ID == out {
-				b.Stories[i].Research = &istore.Research{Runs: 1, Questions: []istore.Question{{ID: 1, Text: question, Own: true, State: istore.QuestionDead, Pages: 2, Dead: 2}}}
+// seekerStandIn is the search of the web for an open question, and hears
+// what a run of research asks of it, in order.
+type seekerStandIn struct {
+	seek  func(stories.Model, discover.Seeking) discover.Sought
+	heard []string
+}
+
+func (s *seekerStandIn) Seek(_ context.Context, m stories.Model, of discover.Seeking) (discover.Sought, error) {
+	s.heard = append(s.heard, "sought")
+	return s.seek(m, of), nil
+}
+
+func (s *seekerStandIn) Answered(key string) error {
+	s.heard = append(s.heard, "answered "+key)
+	return nil
+}
+
+func (s *seekerStandIn) Told(key string) error {
+	s.heard = append(s.heard, "told "+key)
+	return nil
+}
+
+// A question research leaves open is searched for on the web inside its
+// run: the page found is read in that run, the drafts are written once
+// from its answer too, the window hears the step, and the answer and the
+// draft that told it are counted for Searches.
+func TestResearchReadsWhatItsSearchFound(t *testing.T) {
+	const page = "https://github.com/foundation/grants/pull/7"
+	for _, told := range []bool{true, false} {
+		t.Run(fmt.Sprint(told), func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			collected(t, s, idle)
+			before, err := s.Today()
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// The key discover gives the search of the question, see gapKey there.
-	h := fnv.New32a()
-	h.Write([]byte(question))
-	if err := s.store.data.Update(func(d *istore.Data) error {
-		d.Asked(istore.Search{Key: fmt.Sprintf("gap %s %08x", out, h.Sum32()), Way: istore.SearchGap, Pages: 1, Links: []string{page}}, testNow)
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	var mu sync.Mutex
-	asked := 0
-	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
-		if link == page {
-			mu.Lock()
-			asked++
-			mu.Unlock()
-		}
-		return istore.Linked{}, errors.New("not found")
-	}
-	if _, err := s.Research(out); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if asked != 1 {
-		t.Errorf("research asked for the page found %d times, want once", asked)
+			out := before.LeftOut[0].ID
+			if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+				for i := range b.Stories {
+					if b.Stories[i].ID == out {
+						b.Stories[i].Research = &istore.Research{Runs: 1, Questions: []istore.Question{{ID: 1, Text: "Who pays for the rollup?", Own: true, State: istore.QuestionDead, Pages: 2, Dead: 2}}}
+					}
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			seeker := &seekerStandIn{seek: func(m stories.Model, of discover.Seeking) discover.Sought {
+				if m == nil || of.Story.ID != out || of.News.IsZero() || len(of.Open) != 1 || of.Open[0].ID != 1 {
+					t.Errorf("sought for %+v, want the one question left open", of)
+				}
+				of.Asks()
+				return discover.Sought{Question: 1, Key: "gap 1", Links: []string{page}}
+			}}
+			s.seeker = seeker
+			s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+				if link != page {
+					return istore.Linked{}, errors.New("not found")
+				}
+				return istore.Linked{Title: "Rollup grant", Text: "The foundation pays the rollup $12 million a year."}, nil
+			}
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				switch {
+				case strings.Contains(a.Schema, `"quote"`):
+					if strings.Contains(a.User, "The foundation pays") {
+						return `{"facts":[{"quote":"The foundation pays the rollup $12 million a year","answers":[1]}],"links":[],"note":"who pays"}`, nil
+					}
+					return `{"facts":[],"links":[],"note":"nothing"}`, nil
+				case strings.Contains(a.Schema, `"background"`):
+					return `{"core":"A rollup cuts its fees","background":"","drop":[],"same":[],"sides":[]}`, nil
+				case strings.Contains(a.Schema, `"answered"`):
+					return `{"answered":[],"leads":[],"own":[]}`, nil
+				case strings.Contains(a.Schema, `"drafts"`) && told:
+					return `{"drafts":[{"headline":"Rollup cuts fees","blurb":"The rollup cuts its fees for everyone who uses it, and the foundation pays $12 million a year so that it can. Users of the network see the lower fees at once, with no change to the apps they use every day on it and no step of their own."}]}`, nil
+				}
+				return standInModel(ctx, a)
+			}
+			var steps []string
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && r.Step != "" && !slices.Contains(steps, r.Step) {
+					steps = append(steps, r.Step)
+				}
+				return true
+			})
+			if _, err := s.Research(out); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(steps, research.StepSearching) {
+				t.Errorf("the window heard %q, not that the web was searched", steps)
+			}
+			story, _, err := s.storyOf(before.Brief, out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q := story.Research.Questions[0]; q.State != istore.QuestionAnswered || story.Research.Runs != 2 {
+				t.Errorf("after run %d the question is %+v, want it answered in the run that searched", story.Research.Runs, q)
+			}
+			want := []string{"sought", "answered gap 1"}
+			if told {
+				want = append(want, "told gap 1")
+			}
+			if !slices.Equal(seeker.heard, want) {
+				t.Errorf("the finder heard %q, want %q", seeker.heard, want)
+			}
+		})
 	}
 }

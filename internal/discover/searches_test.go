@@ -119,9 +119,6 @@ func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 	if !slices.Equal(words, []string{"yours true false: release notes of Ethereum consensus clients", "story true false: New client", "story false true: Blob streaming"}) {
 		t.Errorf("Searches lists %q", words)
 	}
-	if list.All != 3 || list.Paused != 1 {
-		t.Errorf("counted %d, %d paused", list.All, list.Paused)
-	}
 	if len(e.asked) != 0 {
 		t.Errorf("Searches asked %q, want nothing", e.asked)
 	}
@@ -149,10 +146,11 @@ func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 }
 
 // A story waiting in Queued is in the brief of its day, one that never
-// went out, and in the next day's. Its search and those of its gaps are
-// on Searches once and asked once, as the newest brief has the story, so
-// one rejected since is not asked. The user's report of 22 December 2026
-// showed the page empty: a list with one key twice draws nothing.
+// went out, and in the next day's. Its search and the one for its open
+// question are on Searches once, and none is asked twice, as the newest
+// brief has the story, so one rejected since is not asked. The user's
+// report of 22 December 2026 showed the page empty: a list with one key
+// twice draws nothing.
 func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
@@ -193,6 +191,17 @@ func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Research searched for the question of each.
+	err = st.Update(func(d *store.Data) error {
+		for _, id := range []string{"waits", "rejected since"} {
+			key := gapKey("s "+id, store.Question{Text: share + " " + id})
+			d.OpenAsked(store.Search{Key: key, Pages: 1}, 7_000, now)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	list, err := f.Searches()
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +218,7 @@ func TestAStoryOfTwoBriefsIsSearchedForOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Exa is paid by the search, so none is asked twice.
-	if want := []string{share + " waits", "waits", "Blob streaming", "New client"}; !slices.Equal(e.asked, want) {
+	if want := []string{"waits", "Blob streaming", "New client"}; !slices.Equal(e.asked, want) {
 		t.Errorf("the run asked %q, want %q", e.asked, want)
 	}
 }
@@ -602,5 +611,71 @@ func TestTheBuiltInSearchesAreAskedAfterTheUsers(t *testing.T) {
 	}
 	if slices.Contains(e.asked, "A proprietary AMM on Ethereum") {
 		t.Errorf("the next run asked %q, want the built-in search to wait its briefs", e.asked)
+	}
+}
+
+// A story asked about and rejected since still names its search, by its
+// headline or, when it never got one, by what Exa was asked, and one gone
+// from every brief with no words left is not listed: Searches showed
+// empty quotes and rows called a story of a past brief. Again says which
+// searches a later run asks, so which can be paused.
+func TestEverySearchListedSaysWhatItIsAbout(t *testing.T) {
+	t.Parallel()
+	f, st, _ := started(t, &exaStandIn{}, "40")
+	f.BuiltIn = []store.Search{{Key: "built prop-amms", Words: "Prop AMM volume by venue", From: "Prop AMMs", Way: store.SearchBuilt}}
+	ids, err := st.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(ids[0], func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "link", Title: "https://t.co/abc", At: now}, store.Item{ID: "post", Title: "A post", At: now})
+		b.Stories = append(b.Stories,
+			store.Story{ID: "rejected", Items: []string{"post"}, Headline: "Teams share one verifier", State: store.StateReject},
+			store.Story{ID: "unnamed", Items: []string{"link"}, State: store.StateReject})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := []store.Search{
+		{Key: "rejected", Way: store.SearchStory, Opening: "We are building a shared verifier"},
+		{Key: "unnamed", Way: store.SearchStory, Opening: "Today we are releasing V2"},
+		{Key: "gone", Way: store.SearchStory},
+		{Key: "gone since", Way: store.SearchStory, Opening: "We found a flaw"},
+		{Key: store.LikeKey("rejected"), Way: store.SearchLike, Opening: "We share a verifier"},
+		{Key: "yours zk", Way: store.SearchYours, Words: "zk proofs"},
+		{Key: "built prop-amms", Way: store.SearchBuilt},
+	}
+	err = st.Update(func(d *store.Data) error {
+		d.Looked = map[string]time.Time{}
+		for _, s := range asked {
+			d.Asked(s, now)
+			d.Looked[store.LookedKey(s.Key)] = now
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range list.Rows {
+		if !r.Next {
+			got[r.Key] = fmt.Sprintf("%s | %s | %v", r.From, r.Words, r.Again)
+		}
+	}
+	want := map[string]string{
+		"rejected":                "Teams share one verifier | We are building a shared verifier | false",
+		"unnamed":                 " | Today we are releasing V2 | false",
+		"gone since":              " | We found a flaw | false",
+		store.LikeKey("rejected"): "Teams share one verifier | We share a verifier | false",
+		"yours zk":                " | zk proofs | true",
+		"built prop-amms":         "Prop AMMs | Prop AMM volume by venue | true",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("Searches lists %q, want %q", got, want)
 	}
 }

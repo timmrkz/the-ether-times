@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceFinding, SourceFindingEnd } from "./api";
-import { ended, findShows, findView, pressed } from "./finding";
+import { ended, findShows, findView, pressed, short } from "./finding";
 
 const now = new Date(2026, 11, 12, 15, 0);
 const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
@@ -13,6 +13,13 @@ const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
 const idle = (last: SourceFindingEnd | null): SourceFinding => ({ running: false, stopping: false, step: "", done: 0, total: 0, last });
 
 describe("Find sources", () => {
+  // Tim asked for it on 24 December 2026.
+  test("says Find on Searches, and what it does while it runs as on Sources", () => {
+    expect(short(findView(null, now)).button).toBe("Find");
+    const running = findView(pressed(null, "find"), now);
+    expect(short(running)).toEqual(running);
+  });
+
   // Find sources pressed says Finding in the same frame, as Collect does,
   // pressed again says Stopping, and a run told as stopped offers
   // Continue, as CLAUDE.md's A click shows at once has it.

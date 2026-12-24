@@ -70,11 +70,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 				continue
 			}
 			k := keptStory{brief: b.ID, out: sent, chosen: slices.Contains(b.Order, id), story: st, items: items}
-			for _, iid := range st.Items {
-				if it, ok := items[iid]; ok && (k.first.ID == "" || it.At.Before(k.first.At)) {
-					k.first = it
-				}
-			}
+			k.first = firstOf(st, items)
 			if had {
 				out[i] = k
 				continue
@@ -87,6 +83,46 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 		}
 	}
 	return out
+}
+
+// besides is the stories of ids that ks holds none of, once each, as the
+// newest of briefs has them, whatever the user did with them. It takes
+// what it finds out of ids.
+func besides(briefs []store.Brief, ids map[string]bool, ks []keptStory) []keptStory {
+	for _, k := range ks {
+		delete(ids, k.story.ID)
+	}
+	var out []keptStory
+	for i := len(briefs) - 1; i >= 0 && len(ids) > 0; i-- {
+		b := briefs[i]
+		for j := range b.Stories {
+			st := &b.Stories[j]
+			if !ids[st.ID] {
+				continue
+			}
+			delete(ids, st.ID)
+			own := map[string]store.Item{}
+			for _, it := range b.Items {
+				if slices.Contains(st.Items, it.ID) {
+					own[it.ID] = it
+				}
+			}
+			out = append(out, keptStory{brief: b.ID, story: st, items: own, first: firstOf(st, own)})
+		}
+	}
+	return out
+}
+
+// firstOf is the first item st is told from in items, the earliest, none
+// when they hold none of its.
+func firstOf(st *store.Story, items map[string]store.Item) store.Item {
+	var first store.Item
+	for _, id := range st.Told() {
+		if it, ok := items[id]; ok && (first.ID == "" || it.At.Before(first.At)) {
+			first = it
+		}
+	}
+	return first
 }
 
 // keepable is the stories of b that kept may take, by ID: the brief's
@@ -173,7 +209,7 @@ func originOf(k keptStory, read func(source int64) bool, post func(link string) 
 			o.at = it.At
 		}
 	}
-	for _, id := range k.story.Items {
+	for _, id := range k.story.Told() {
 		it, ok := k.items[id]
 		if !ok {
 			continue

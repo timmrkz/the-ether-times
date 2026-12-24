@@ -198,7 +198,7 @@ func TestTheDraftsAfterResearchFollowTheNote(t *testing.T) {
 		},
 		backed: func(a Ask) string {
 			checked = a.User
-			return `{"unbacked": []}`
+			return ruled(a, nil)
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
@@ -444,9 +444,123 @@ func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 	}
 }
 
-// A model that never writes a draft that keeps the rules, every one
-// hyped, is asked draftAsks times, and the story is left undrafted
-// rather than given a draft that breaks them.
+// A story shows as many drafts as Settings asks, though every source
+// says "12 major Ethereum clients" and the model says it after them: the
+// ask again names the word, and a model that keeps writing it still
+// leaves four cards, since a word is quicker to change than a draft is to
+// write. Tim got one draft of four, report of 24 December 2026. Too long
+// a headline is the same. A blurb cut off is no draft, and no card.
+func TestARoundLosesNoCardToARule(t *testing.T) {
+	t.Parallel()
+	draft := func(headline, more string) string {
+		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline)+more)
+	}
+	round := func(drafts ...string) string { return `{"drafts":[` + strings.Join(drafts, ",") + `]}` }
+	const major = " It works with 12 major Ethereum clients."
+	long := func(n string) string { return "A headline that goes on for nine words " + n }
+	for _, c := range []struct {
+		name    string
+		first   string
+		again   string
+		told    string
+		want    string
+		asks    int
+		hyped   int
+		long    int
+		torn    int
+		missing int
+	}{
+		{"told the word, it leaves it out", round(draft("One", major), draft("Two", ""), draft("Three", major), draft("Four", major)),
+			round(draft("Five", ""), draft("Six", ""), draft("Seven", "")), "a word no draft may have: major.", "Two|Five|Six|Seven", 2, 3, 0, 0, 0},
+		{"a word it never leaves out", round(draft("One", major), draft("Two", ""), draft("Three", major), draft("Four", major)),
+			round(draft("Five", major)), "a word no draft may have: major.", "Two|One|Three|Four", 4, 6, 0, 0, 0},
+		{"no draft without one", round(draft("One", major), draft("Two", major), draft("Three", major), draft("Four", major)),
+			round(draft("One", major)), "a word no draft may have: major.", "One|Two|Three|Four", 4, 7, 0, 0, 0},
+		{"headlines too long", round(draft("One", ""), draft("Two", ""), draft(long("a"), ""), draft(long("b"), "")),
+			round(draft(long("a"), "")), "a headline of more than 8 words", "One|Two|" + long("a") + "|" + long("b"), 4, 0, 5, 0, 0},
+		{"blurbs cut off", round(draft("One", ""), draft("Two", strings.Repeat("x", blurbMost(40)))),
+			round(draft("Two", strings.Repeat("x", blurbMost(40)))), "", "One", 4, 0, 0, 4, 3},
+	} {
+		var asks []string
+		e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+			if asks = append(asks, a.User); len(asks) == 1 {
+				return c.first, nil
+			}
+			return c.again, nil
+		}}
+		r := &Result{}
+		drafts, err := e.round(context.Background(), settings{words: 40}, 4, r, nil, func([]Angle) Ask { return Ask{} })
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var got []string
+		for _, d := range drafts {
+			got = append(got, d.Headline)
+		}
+		if strings.Join(got, "|") != c.want || len(asks) != c.asks {
+			t.Errorf("%s: drafts %q after %d asks, want %q after %d", c.name, got, len(asks), c.want, c.asks)
+		}
+		if strings.Contains(asks[0], "left out") || !strings.Contains(asks[1], c.told) || (c.told == "") == strings.Contains(asks[1], "left out") {
+			t.Errorf("%s: the ask again says %q, want %q", c.name, asks[1], c.told)
+		}
+		if r.Hyped != c.hyped || r.LongHeadlines != c.long || r.Torn != c.torn || r.Short != c.missing {
+			t.Errorf("%s: counted %d hyped, %d long, %d torn and %d places short, want %d, %d, %d and %d", c.name, r.Hyped, r.LongHeadlines, r.Torn, r.Short, c.hyped, c.long, c.torn, c.missing)
+		}
+	}
+}
+
+// The clean drafts come first: one that shares phrases with another of
+// its round takes an open place before one with a word of hype does, and
+// what stands in is written as the house style has it. A draft that is
+// one of the round over again with the word put in is no choice, so the
+// model is told that it repeated itself beside the word.
+func TestAWordOfHypeStandsInLast(t *testing.T) {
+	t.Parallel()
+	draft := func(headline, blurb string) string { return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, blurb) }
+	answer := func(drafts ...string) string { return `{"drafts":[` + strings.Join(drafts, ",") + `]}` }
+	const major = " It works with 12 major on-chain clients."
+	one := told(aBlurb, "One")
+	w := strings.Fields(aBlurb)
+	echo := strings.Join(strings.Fields(one)[:len(w)/2], " ") + " " + told(strings.Join(w[len(w)/2:], " "), "Echo")
+	round := func(answer string, before ...store.Draft) (string, []string, *Result) {
+		var asks, got []string
+		e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+			asks = append(asks, a.User)
+			return answer, nil
+		}}
+		r := &Result{}
+		drafts, err := e.round(context.Background(), settings{words: 40, house: parseHouseWords(store.DefaultHouseWords)}, 3, r, before, func([]Angle) Ask { return Ask{} })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range drafts {
+			got = append(got, d.Headline)
+			if strings.Contains(d.Blurb, "on-chain") {
+				t.Errorf("%q stands in without the house style: %q", d.Headline, d.Blurb)
+			}
+		}
+		return strings.Join(got, "|"), asks, r
+	}
+	mixed := answer(draft("One", one), draft("Hyped", told(aBlurb, "Hyped")+major), draft("Echo", echo), draft("Also hyped", told(aBlurb, "Also")+major))
+	if got, _, r := round(mixed); got != "One|Echo|Hyped" || r.Short != 0 {
+		t.Errorf("the round shows %q, %d short, want One, Echo and one with a word of hype", got, r.Short)
+	}
+	// Beside the story's drafts of before, which sort what stands in.
+	if got, _, _ := round(mixed, store.Draft{Blurb: echo}); got != "One|Echo|Hyped" {
+		t.Errorf("the round after another shows %q, want One, Echo and one with a word of hype", got)
+	}
+	got, asks, r := round(answer(draft("One", one), draft("Again", one+major)))
+	if got != "One" || r.Short != 2 {
+		t.Errorf("the round shows %q, %d short, want One alone and 2", got, r.Short)
+	}
+	if !strings.Contains(asks[1], repeated) || !strings.Contains(asks[1], "no draft may have: major.") {
+		t.Errorf("the ask again says %q, want that a draft repeated another and the word", asks[1])
+	}
+}
+
+// A model that never writes a whole draft, every blurb cut off, is asked
+// draftAsks times, and the story is left undrafted.
 func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
@@ -454,7 +568,7 @@ func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {
 	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	never := &model{
 		judge:  func(string) string { return judgement("protocol", 4) },
-		drafts: func(Ask) string { return draftsOf(4, "A huge fork", aBlurb) },
+		drafts: func(Ask) string { return draftsOf(4, "A fork", "Short.") },
 	}
 	r, err := runTaking(context.Background(), &Editor{Store: st, Model: never.ask})
 	if err != nil || r.Drafted != 0 || r.Unfit != 1 || never.asked["draft"] != draftAsks {
@@ -595,8 +709,8 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 }
 
 // Every ask of a round ends on Tim's note, the asks again too: what
-// they add, the drafts written already, the copies and echoes left out
-// and the claims the fact check threw out, comes before it. Added after it, the
+// they add, the drafts written already and the copies and echoes left out,
+// comes before it. Added after it, the
 // note was no longer the last the model read before it wrote, issue
 // 208.
 func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
@@ -610,40 +724,28 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 		return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, told(aBlurb, headline))
 	}
 	// The first answer holds a copy of the draft before and an echo of
-	// its own first draft, so the second asks again, told of both. The fact check throws out the first draft,
-	// so a third asks for it again, told of its claim.
+	// its own first draft, so the second asks again, told of both.
 	answers := []string{
 		`{"drafts":[` + draft("Devnet date set") + `,` + draft("Clients test") + `,` + draft("Bugs first") + `,{"headline":"Copy","blurb":` + fmt.Sprintf("%q", before.Blurb) + `},` + draft("Devnet date set today") + `]}`,
 		`{"drafts":[` + draft("Testnet later") + `]}`,
-		`{"drafts":[` + draft("Date agreed") + `]}`,
 	}
-	checks := []string{`{"unbacked":[{"draft":1,"says":["the devnet is public"]}]}`, `{"unbacked":[]}`}
 	var asks []string
-	checked := 0
-	e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
-		if a.System == backedSystem {
-			checked++
-			return checks[min(checked, len(checks))-1], nil
-		}
+	e := backing(t, func(_ context.Context, a Ask) (string, error) {
 		asks = append(asks, a.User)
 		return answers[min(len(asks), len(answers))-1], nil
-	}}
-	drafts, err := e.checked(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
+	})
+	drafts, err := e.round(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), items, nil, note, nil)
-	}, func(drafts []store.Draft) Ask {
-		return BackedAsk(s, drafts, items, nil, note, nil)
 	})
 	if err != nil || len(drafts) != 4 {
 		t.Fatalf("%d drafts, err %v, want 4", len(drafts), err)
 	}
-	if len(asks) != 3 {
-		t.Fatalf("%d asks, want the first, one again for the copy and one for the draft the fact check threw out", len(asks))
+	if len(asks) != 2 {
+		t.Fatalf("%d asks, want the first and one again for the copy", len(asks))
 	}
-	for i, said := range map[int][]string{1: {"written already", "repeated the sentences", "shared phrases with another draft"}, 2: {"written already", "left out for saying"}} {
-		for _, w := range said {
-			if !strings.Contains(asks[i], w) {
-				t.Errorf("ask %d does not say %q:\n%s", i+1, w, asks[i])
-			}
+	for _, w := range []string{"written already", "repeated the sentences", "shared phrases with another draft"} {
+		if !strings.Contains(asks[1], w) {
+			t.Errorf("the second ask does not say %q:\n%s", w, asks[1])
 		}
 	}
 	for i, a := range asks {
@@ -938,8 +1040,8 @@ func TestADraftExplainsOnlyTheIdeaItsStoryTurnsOn(t *testing.T) {
 	if strings.Contains(draft, "Explain every term") {
 		t.Errorf("the drafting still asks to explain every term:\n%s", draft)
 	}
-	check := BackedAsk(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).System
-	if !strings.Contains(check, "But "+namedThings+" is a claim, checked like any other") {
+	check := BackedCheck(store.Story{}, []store.Draft{{Headline: "Sky vault", Blurb: aBlurb}}, nil, nil, "", nil).lookAsk().User
+	if !strings.Contains(check, "So is "+namedThings+".") {
 		t.Errorf("the fact check lets what the story's own things are through as background:\n%s", check)
 	}
 }

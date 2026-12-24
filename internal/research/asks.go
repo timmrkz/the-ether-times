@@ -21,7 +21,8 @@ const tries = 2
 var ErrNoFit = errors.New("the language model's answer did not fit")
 
 // ask asks m until its answer decodes into a T, at most tries times.
-func ask[T any](ctx context.Context, m stories.Model, a stories.Ask) (T, error) {
+// what names the ask in the error, so the log says which did not fit.
+func ask[T any](ctx context.Context, m stories.Model, what string, a stories.Ask) (T, error) {
 	var zero T
 	var last error
 	for range tries {
@@ -34,8 +35,15 @@ func ask[T any](ctx context.Context, m stories.Model, a stories.Ask) (T, error) 
 			return v, nil
 		}
 	}
-	return zero, fmt.Errorf("%w: %w", ErrNoFit, last)
+	return zero, fmt.Errorf("%w, %s: %w", ErrNoFit, what, last)
 }
+
+// Every list of an answer has an end, maxItems in its schema. The
+// numbers of the questions a link may answer had none, and for the page
+// of a client's repository the model counted on from them, 10, 11, 12,
+// to 244, until its tokens were spent and the answer was cut off. That
+// ended the research of one story each time it was pressed, reports of
+// 24 December 2026, 18:20 and 18:48, issue 551.
 
 // maxLinks is the most links of a page the model is shown.
 const maxLinks = 40
@@ -60,7 +68,7 @@ Never state anything the page does not say, nor what you know from elsewhere. A 
 Then pick up to 5 of the numbered links worth reading next, the closest to the source first: the project's own post, the repository, the specification, the forum thread, the dashboard, each with the questions it may answer.
 Note is one line on what the page is and what it gave.`
 
-const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
+const noteSchema = `{"type":"object","properties":{"facts":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"quote":{"type":"string"},"answers":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["quote","answers"]}},"links":{"type":"array","maxItems":5,"items":{"type":"object","properties":{"n":{"type":"integer"},"for":{"type":"array","maxItems":10,"items":{"type":"integer"}}},"required":["n","for"]}},"note":{"type":"string"}},"required":["facts","links","note"]}`
 
 // note asks the model what page states for the open questions, and
 // which of its links to read next. The links it is shown are kept, so
@@ -96,7 +104,7 @@ func (r Run) note(ctx context.Context, st *state, page Page) (noted, error) {
 			fmt.Fprintf(&w, "%d. %s\n", i+1, l)
 		}
 	}
-	return ask[noted](ctx, r.Model, stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200})
+	return ask[noted](ctx, r.Model, "the notes of a page", stories.Ask{System: noteSystem, User: w.String(), Schema: noteSchema, MaxTokens: 1200})
 }
 
 // narrowed is the model's answer on the file: which facts leave it,
@@ -131,9 +139,9 @@ The file holds at most 30 facts and 1200 words. Drop, old or new, what such a re
 Core is the story's news in one sentence: what its items say happened, who did it and when, never other news of the facts. It says of whom or what a number is, as the items do: what a whole market did is not one company's, and what happened on many chains is not Ethereum's. Name Ethereum in it only where the items do. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
 // narrowSchema is the answer of a sorting that has to drop at least
-// least facts to keep the file within maxFacts.
-func narrowSchema(least int) string {
-	return `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"drop":{"type":"array","minItems":` + strconv.Itoa(least) + `,"items":{"type":"integer"}},"same":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","drop","same","sides","maker"]}`
+// least of its most facts to keep the file within maxFacts.
+func narrowSchema(least, most int) string {
+	return `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"drop":{"type":"array","minItems":` + strconv.Itoa(least) + `,"maxItems":` + strconv.Itoa(most) + `,"items":{"type":"integer"}},"same":{"type":"array","maxItems":` + strconv.Itoa(most) + `,"items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","drop","same","sides","maker"]}`
 }
 
 // sorted is what a sorting did to the file: the new facts that entered
@@ -177,7 +185,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact, answers m
 	n := len(st.res.Facts) + len(pool)
 	least := max(n-maxFacts, 0)
 	fmt.Fprintf(&w, "\nThe file and the new facts hold %d facts and %d words, of at most %d and %d. Drop at least %d.\n", n, words, maxFacts, maxWords, least)
-	got, err := ask[narrowed](ctx, r.Model, stories.Ask{System: narrowSystem, User: w.String(), Schema: narrowSchema(least), MaxTokens: 1500})
+	got, err := ask[narrowed](ctx, r.Model, "the sorting of the facts", stories.Ask{System: narrowSystem, User: w.String(), Schema: narrowSchema(least, n), MaxTokens: 1500})
 	if err != nil {
 		return sorted{}, err
 	}
@@ -343,9 +351,9 @@ type asked struct {
 const askSystem = `You plan the research of a news story about Ethereum.
 From the file, say which open questions its facts now answer, by the ids of those facts.
 For each open question still unanswered, pick the numbered links most likely to answer it, the closest to the source first.
-You may raise up to 3 new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+You may raise up to 3 new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
-const askSchema = `{"type":"object","properties":{"answered":{"type":"array","items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["question","facts"]}},"leads":{"type":"array","items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
+const askSchema = `{"type":"object","properties":{"answered":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}},"required":["question","facts"]}},"leads":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"question":{"type":"integer"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["question","links"]}},"own":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer"},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}},"required":["answered","leads","own"]}`
 
 // maxShownLeads is the most links of the frontier the plan is made from.
 const maxShownLeads = 40
@@ -389,7 +397,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	for i, p := range leads {
 		fmt.Fprintf(&w, "%d. %s %s\n", i+1, p.lead.Link, reason(p.lead))
 	}
-	got, err := ask[asked](ctx, r.Model, stories.Ask{System: askSystem, User: w.String(), Schema: askSchema, MaxTokens: 1200})
+	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: askSystem, User: w.String(), Schema: askSchema, MaxTokens: 1200})
 	if err != nil {
 		return 0, err
 	}
@@ -514,7 +522,7 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 	}
 	var w strings.Builder
 	fmt.Fprintf(&w, "Headline: %s\n\nNote:\n%s\n", oneLine(st.headline, 300), key)
-	got, err := ask[split](ctx, r.Model, stories.Ask{System: splitSystem, User: w.String(), Schema: splitSchema, MaxTokens: 400})
+	got, err := ask[split](ctx, r.Model, "the questions of the note", stories.Ask{System: splitSystem, User: w.String(), Schema: splitSchema, MaxTokens: 400})
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
