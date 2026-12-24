@@ -427,8 +427,9 @@ func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
 
 // AddNamedTag is AddTag naming the tag name, the account's own name a
 // suggestion shows, see AccountName, or its handle when name is empty
-// or no name a tag may have. What Tim typed over the suggestion before
-// comes first, see EditSuggested.
+// or no name a tag may have. Only the check of a suggestion gives a name,
+// so with one what Tim typed over the suggestion before comes first, see
+// EditSuggested, and a link pasted is the account it names.
 func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, error) {
 	network, handle, err := ParseProfile(link)
 	if err != nil {
@@ -446,7 +447,7 @@ func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, e
 		t.Never = never
 		return *t, nil
 	}
-	if typed, ok := d.Edited[AccountKey(network, handle)]; ok && !never {
+	if typed, ok := d.Edited[AccountKey(network, handle)]; ok && name != "" && !never {
 		return d.AddTypedTag(typed.Name, typed.X, typed.Farcaster, now)
 	}
 	t := met(network, handle, name)
@@ -497,6 +498,9 @@ func (d *Data) EditSuggested(link, name string, field TagField, words string, no
 		return err
 	}
 	if t, err = d.checked(t); err != nil {
+		return err
+	}
+	if err := d.tokenTaken(t); err != nil {
 		return err
 	}
 	t.Added = now

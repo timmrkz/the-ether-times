@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { keptSort, nextSort, sorted, sortOn, timeOf, tracks, withGone, type Column, type Sort } from "./table";
+import { inOrder, keptSort, nextSort, sorted, sortOn, timeOf, tracks, withGone, type Column, type Sort } from "./table";
 
 type Row = { id: number; name: string; x: string; at: string | null; n: number };
 const row = (id: number, name: string, r: Partial<Row> = {}): Row => ({ id, name, x: "", at: null, n: 0, ...r });
@@ -92,4 +92,11 @@ test("every table of the app is the one table", () => {
   const files = import.meta.glob("../**/*.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const drawn = Object.keys(files).filter((f) => /<table[\s>]/.test(files[f]));
   expect(drawn.sort()).toEqual(["../components/DayStep.svelte", "../components/Table.svelte"]);
+});
+
+describe("a table being typed in", () => {
+  test("keeps its rows where they stood, and puts the new ones at the end in their order", () => {
+    const rows = [row(4, "Aave"), row(1, "Beam"), row(5, "Geth"), row(2, "Zora")];
+    expect(inOrder(rows, [2, 3, 1], (r) => r.id).map((r) => r.id)).toEqual([2, 1, 4, 5]);
+  });
 });

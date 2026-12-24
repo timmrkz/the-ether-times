@@ -103,8 +103,9 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 // Bring back puts a retired one or a wire on probation, a wire by the
 // mark of a link crossed out, the other half of Wire, see wires. Keep, on
 // a source the app suggests removing for its cost, is the check Add is on
-// any other suggestion, and the trash can removes either, as Tim asked on
-// 24 December 2026: the check is always yes to the source.
+// any other suggestion, and the trash can removes either, since Tim asked
+// on 24 December 2026 that the trash can be the one way to take a row
+// away. So the check is always yes to the source.
 export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep" | "wire";
 export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
   // On the other tabs one suggested for its cost is a source like any

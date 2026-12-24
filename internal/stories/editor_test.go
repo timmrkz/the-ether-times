@@ -731,3 +731,18 @@ func runTaking(ctx context.Context, e *Editor) (Result, error) {
 	}
 	return e.Run(ctx, nil)
 }
+
+// What Tim calls a source on Sources is his own: the model reads the
+// address, as it did before a source could be named.
+func TestTheModelReadsASourceByItsAddress(t *testing.T) {
+	st := openStore(t, time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC))
+	if err := st.Update(func(d *store.Data) error {
+		d.Sources = []*store.Source{{ID: 7, Name: "My junk pile", Address: "https://blog.example.org"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&Editor{Store: st}).sourceNames()[7].Name; got != "https://blog.example.org" {
+		t.Errorf("the model reads %q", got)
+	}
+}

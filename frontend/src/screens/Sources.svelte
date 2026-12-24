@@ -139,7 +139,9 @@
       .catch(() => {});
   });
   const typedAddress = $derived(named.text === typed.trim() ? named.address : "");
-  const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map(gone.map((g) => [g.row.id, g.tab])), typedAddress));
+  // The row being typed in stays in its tab, whatever its name says by then.
+  let typing = $state<[number, Tab] | null>(null);
+  const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map([...(typing ? [typing] : []), ...gone.map((g): [number, Tab] => [g.row.id, g.tab])]), typedAddress));
 
   // What is added on Wires is a wire, and its row shows there, as Tim
   // asked on 21 December 2026. On any other tab it is a source. Undo after
@@ -294,7 +296,7 @@
           </div>
         {/each}
       </div>
-      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more}>
+      <Table {columns} rows={visible} {keyOf} of={(r) => `source ${r.id}`} {sorting} start={sourcesShow.tab === "retired" ? "moved" : "name"} {left} tall={suggesting} says={suggesting ? "" : numbersSaid} asks={(r) => !suggesting && !!standing(r).more} ontyping={(k) => (typing = k === null ? null : [Number(k), sourcesShow.tab])}>
         {#snippet room()}
           {#if offers.places}<button class="word" tabindex="-1">Places</button>{/if}
           {#if offers.life}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
@@ -304,13 +306,13 @@
         {#snippet cells(r, wrong)}
           {@const stands = standing(r)}
           <td class="name">
-            <Typed value={r.name} label="Name of {r.name}" save={(words) => rename(r, words)} open={r.page ? () => openSource(r) : undefined} {wrong} />
+            <Typed value={r.name} field="Name" label="Name of {r.name}" save={(words) => rename(r, words)} open={r.page ? () => openSource(r) : undefined} {wrong} />
             {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
           </td>
           {#if suggesting}
             <!-- Why it is suggested, said whole over two lines, and
                  the post it last wrote, which opens to be read. -->
-            <td class="why"><span class="lines">{r.life}</span></td>
+            <td class="why"><span class="lines">{r.costly ? "Suggested to remove. " : ""}{r.life}</span></td>
             <td class="newest" data-private>
               {#if r.newest}
                 <span class="line"
@@ -357,23 +359,23 @@
           {/if}
           {#if life && r.state !== "wire"}
             <!-- Pause and Resume are the marks of a player, as
-                 Tim asked on 14 December 2026, and every act is a
-                 mark, as he asked on the 24th, with its word for the
-                 keyboard and VoiceOver. What waits on Tim is always
-                 shown. -->
-            <button class="quiet bin" class:shown={life.act !== "pause"} aria-label="{life.label} {r.name}" onclick={() => live(r, life.act)}><Icon name={lifeIcon[life.act]} /></button>
+                 Tim asked on 14 December 2026, and since he asked on
+                 the 24th for the same buttons in every table, every
+                 act is a mark, with its word for the keyboard and
+                 VoiceOver. What waits on Tim is always shown. -->
+            <button class="quiet bin" class:shown={life.act !== "pause"} data-log={life.label} aria-label="{life.label} {r.name}" onclick={() => live(r, life.act)}><Icon name={lifeIcon[life.act]} /></button>
           {:else if life}
             <!-- A wire is a source again by the other half of
                  Wire, the link crossed out, shown while the
                  pointer is on the row as Pause is. -->
-            <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
+            <button class="quiet bin" data-log="Make a source again" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
           {/if}
           {#if wires(r, suggesting)}
             <!-- Follow its links as a wire's, the hand's way to
                  what the app does with a source of weak stories. -->
-            <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
+            <button class="quiet bin" data-log="Make a wire" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
           {/if}
-          <button class="quiet danger bin" class:shown={suggesting} aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
+          <button class="quiet danger bin" class:shown={suggesting} data-log="Remove" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
         {/snippet}
         {#snippet under(r)}
           {#if mapped === r.id && r.places}

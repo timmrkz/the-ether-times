@@ -111,8 +111,8 @@ Candidate 2, in layers, each using only those under it:
 3. `cmd/ethertimes-app/tags.go`: the Tags page, its suggestions from the
    authors of the posts and casts of the stories in the open brief, and
    the acts, through `Data` alone. What the user types over a suggestion
-   is kept by its account in `Data.Edited`, 60 days, and only its check
-   adds it as a tag, since 24 December 2026.
+   is kept beside the tags since 24 December 2026, see
+   [its record](2026-12-24-what-is-typed-over-a-suggestion.md).
 4. The interface: the Tags page, `screens/Tags.svelte`, in the Sources
    table's own styles, `listing.css`, the tag in a draft and the email
    preview, `lib/tags.ts`, and its menu and the @ list, both

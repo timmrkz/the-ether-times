@@ -391,3 +391,34 @@ func TestWhatWasTypedOverASuggestionIsForgotten(t *testing.T) {
 		t.Errorf("kept %q, want %q", got, want)
 	}
 }
+
+// Only the check of a suggestion, which gives the name its row shows,
+// takes what was typed over it. A link pasted on Tags or in a draft is the
+// account it names.
+func TestALinkPastedIsItsOwnAccountWhateverWasTypedOverTheSuggestion(t *testing.T) {
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	alice := "https://x.com/alice"
+	for given, want := range map[string]string{"": "alice", "Alice": "bob"} {
+		d := &Data{}
+		if err := d.EditSuggested(alice, "Alice", PaidX, "bob", now); err != nil {
+			t.Fatal(err)
+		}
+		got, err := d.AddNamedTag(alice, given, false, now)
+		if err != nil || got.X != want {
+			t.Errorf("added with the name %q, the tag is @%s, %v, want @%s", given, got.X, err, want)
+		}
+	}
+}
+
+// What the check would refuse is refused as it is typed: a draft carries
+// only @ and the handle, so two people may not share one.
+func TestAHandleOfAnotherNetworksTagIsRefusedOverASuggestion(t *testing.T) {
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	d := &Data{}
+	if _, err := d.AddTag("https://farcaster.xyz/bob", false, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.EditSuggested("https://x.com/alice", "Alice", PaidX, "bob", now); err == nil {
+		t.Error("the handle of a tag on Farcaster was kept over a suggestion on X")
+	}
+}

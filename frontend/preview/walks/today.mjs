@@ -3439,7 +3439,7 @@ try {
   expect(scrolled.past <= 0, `scrolled to its end, the row's buttons end ${scrolled.past} px past the card`);
   // A name ends in an ellipsis inside its column, never cut mid-letter
   // past it.
-  const pastLine = await page.$$eval('[aria-label="Sources"] tbody .line > .typed', (names) =>
+  const pastLine = await page.$$eval('[aria-label="Sources"] tbody td.name > .typed', (names) =>
     Math.max(0, ...names.map((n) => n.getBoundingClientRect().right - n.parentElement.getBoundingClientRect().right)),
   );
   expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 390 px`);
@@ -3719,7 +3719,7 @@ try {
   await page.getByLabel("Search sources").waitFor();
   await page.locator('nav.pages button[aria-label="Tags"]').click();
   await until(() => document.querySelector('[aria-label="Tags"] .tabs [data-tab="suggested"]')?.getAttribute("aria-pressed") === "true");
-  say("A name on Suggested is typed over where it stands, as Tim asked on 24 December 2026: Return saves it and adds nothing, Tab goes on to the handles, a handle X does not allow says why under the row, stays as typed and Escape puts back what was there, and the check adds the suggestion as typed, issue 475. Undo gives it back as typed");
+  say("A name on Suggested is typed over where it stands, as Tim asked on 24 December 2026: Return saves it and adds nothing, Tab saves it too and goes on to the handles, where the keyboard stays as the list is read again, a handle X does not allow says why under the row, stays as typed and Escape puts back what was there, and the check pressed right after typing, whose row would be sorted elsewhere by then, adds the suggestion as typed, issue 475. Undo gives it back as typed");
   const tagsCount = () => page.evaluate(() => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent));
   const suggestedRows = () => page.locator('[aria-label="Tags"] tbody tr:not(.under)').count();
   const [keptTags, suggestedWere] = [await tagsCount(), await suggestedRows()];
@@ -3734,6 +3734,21 @@ try {
   await typedRow.waitFor();
   expect((await tagsCount()) === keptTags && (await suggestedRows()) === suggestedWere, "Return on a suggestion's name took the suggestion");
   await typedRow.getByLabel("Name of Walk Suggested").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Walk Typed");
+  await press("Tab");
+  // The name is saved and the list read again while the handle is typed.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("@walk");
+  await page.getByLabel("Name of Walk Typed", { exact: true }).waitFor();
+  await page.keyboard.type("_on");
+  const goesOn = page.getByLabel("Handle on X of Walk Typed", { exact: true });
+  expect((await goesOn.inputValue()) === "@walk_on", `the list read again left ${await goesOn.inputValue()} of a handle being typed`);
+  await press("Escape");
+  await page.getByLabel("Name of Walk Typed", { exact: true }).fill("Walk Suggested");
+  await press("Enter");
+  await typedRow.waitFor();
+  await typedRow.getByLabel("Name of Walk Suggested").click();
   await press("Tab");
   const inX = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
   expect((await inX()) === "Handle on X of Walk Suggested", `Tab from the name went to ${await inX()}`);
@@ -3746,17 +3761,31 @@ try {
   await press("Escape");
   await until(() => !document.querySelector('[aria-label="Tags"] tbody .under'));
   expect((await handle.inputValue()) === handleWas, `Escape left the handle at ${await handle.inputValue()}, and it was ${handleWas}`);
-  await handle.fill("walk_typed");
-  await press("Enter");
-  await until(() => window.__calls.filter((c) => c.name === "EditSuggested" && !c.failed).length === 2);
   // The trash can stands last in every row, the check before it.
   const marks = await typedRow.locator(".act button").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label")));
   expect(marks.join("|") === "Add Walk Suggested to Tags|Never suggest Walk Suggested", `the row's buttons are ${marks.join(", ")}`);
-  await typedRow.getByLabel("Add Walk Suggested to Tags").click();
+  // The press on the check leaves the handle, which saves it and sorts the
+  // row to the other end, and the check is still under the pointer as the
+  // press ends.
+  const rowAt = () => page.$$eval('[aria-label="Tags"] tbody tr:not(.under)', (rows) => rows.findIndex((r) => r.querySelector('[aria-label="Name of Walk Suggested"]')));
+  const way = await page.evaluate(() => {
+    const head = document.querySelector('[aria-label="Tags"] th[aria-sort]');
+    return `${head.querySelector(".words").textContent} ${head.getAttribute("aria-sort")}`;
+  });
+  expect(way === "X descending" && suggestedWere > 1, `Suggested has ${suggestedWere} rows by ${way}, so no handle moves one`);
+  const rowBefore = await rowAt();
+  const wanted = rowBefore === 0 ? "a_walk" : "zz_walk";
+  await handle.fill(wanted);
+  await typedRow.getByLabel("Add Walk Suggested to Tags").hover();
+  await page.mouse.down();
+  await page.waitForFunction((h) => window.__calls.some((c) => c.name === "EditSuggested" && !c.failed && c.args[3] === h), wanted);
+  await until((h) => document.querySelector('[aria-label="Handle on X of Walk Suggested"]')?.value === `@${h}`, wanted);
+  expect((await rowAt()) === rowBefore, "the row moved under the press on its check");
+  await page.mouse.up();
   await until((n) => Number(document.querySelector('[aria-label="Tags"] .tabs [data-tab="tags"] .count').textContent) === n, keptTags + 1);
   await page.locator('[aria-label="Tags"] .tabs [data-tab="tags"]').click();
   await page.getByLabel("Handle on X of Walk Suggested", { exact: true }).waitFor();
-  expect((await page.getByLabel("Handle on X of Walk Suggested", { exact: true }).inputValue()) === "@walk_typed", "the check added another handle than the one typed");
+  expect((await page.getByLabel("Handle on X of Walk Suggested", { exact: true }).inputValue()) === `@${wanted}`, "the check added another handle than the one typed");
   // A click with Cmd on a handle opens the account and types nothing, and
   // while Cmd is held it shows the link it is.
   const tagHandle = page.getByLabel("Handle on X of Walk Suggested", { exact: true });
@@ -3765,8 +3794,14 @@ try {
   await until(() => getComputedStyle(document.querySelector('[aria-label="Handle on X of Walk Suggested"]')).textDecorationLine === "underline");
   await tagHandle.click();
   await page.keyboard.up("Meta");
-  await until(() => window.__calls.some((c) => c.name === "OpenProfile" && c.args.join() === "x,walk_typed"));
+  const profiles = (n) => until(([h, n]) => window.__calls.filter((c) => c.name === "OpenProfile" && c.args.join() === `x,${h}`).length === n, [wanted, n]);
+  await profiles(1);
   expect((await inX()) !== "Handle on X of Walk Suggested", "a click with Cmd put the keyboard in the handle");
+  // Cmd+Return in the words does the same, for the keyboard.
+  await tagHandle.click();
+  await page.keyboard.press("Meta+Enter");
+  await profiles(2);
+  await press("Escape");
   // Undo in its place takes it back, so it is suggested again, as typed.
   await page.locator('[aria-label="Tags"] .tabs [data-tab="suggested"]').click();
   await page.locator('[aria-label="Tags"] tbody').getByRole("button", { name: "Undo", exact: true }).click();

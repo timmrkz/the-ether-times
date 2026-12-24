@@ -667,8 +667,10 @@ messages, pull request text, code comments and chat replies.
   as the user chose on 24 December 2026 over a pencil on the row. A click
   puts the caret in a source's name or a tag's name and handles, Return
   or leaving saves that one field and does nothing else, and Escape puts
-  it back. A click with Cmd opens its link, and while Cmd is held the
-  name under the pointer shows as one. What is typed over a suggestion
+  it back. A click with Cmd, or Cmd+Return in the field, opens its link,
+  and while Cmd is held the name under the pointer shows as one. No row
+  moves while one is typed in or the pointer is on its way to a button:
+  `Table.svelte` sorts again once both have left. What is typed over a suggestion
   stays on it, and only its check adds it.
 - **The trash can takes a row away, and it stands last.** One icon in
   every table for remove, reject and dismiss, never a cross, at the right

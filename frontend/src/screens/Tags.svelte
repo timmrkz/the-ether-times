@@ -67,7 +67,9 @@
   const listed = $derived(tags.now?.[tab] ?? []);
   const rows = $derived(withGone(listed, gone.filter((g) => g.tab === tab), keyOf));
   const found = $derived(shownTags(rows, typed));
-  const visible = $derived(rows.filter((r) => goneOf(r) || found.includes(r)));
+  // The row being typed in stays, whatever its name says by then.
+  let typing = $state<string | number | null>(null);
+  const visible = $derived(rows.filter((r) => goneOf(r) || keyOf(r) === typing || found.includes(r)));
 
   const sorting = new Sorting("tags", { key: "name", down: false });
   const columns = $derived(columnsOf(tab));
@@ -184,18 +186,19 @@
     {/if}
   {:else if tags.now}
     <div class="body">
-      <Table {columns} rows={visible} {keyOf} {sorting} {left}>
+      <Table {columns} rows={visible} {keyOf} {sorting} {left} ontyping={(k) => (typing = k)}>
         {#snippet room()}
           {#if tab === "suggested"}<button class="quiet bin" tabindex="-1"><Icon name="check" /></button>{/if}
           <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
         {/snippet}
         {#snippet cells(r, wrong)}
-          <td class="name"><Typed value={r.name} label="Name of {r.name}" save={(words) => give(r, "name", words)} {wrong} /></td>
+          <td class="name"><Typed value={r.name} field="Name" label="Name of {r.name}" save={(words) => give(r, "name", words)} {wrong} /></td>
           {#each networks as n (n.field)}
             {@const handle = r[n.field]}
             <td class="muted"
               ><Typed
                 value={handle && handleSaid(handle)}
+                field={n.label}
                 label="{n.label} of {r.name}"
                 placeholder={handleSaid("")}
                 save={(words) => give(r, n.field, words)}
@@ -213,10 +216,10 @@
         {/snippet}
         {#snippet acts(r)}
           {#if tab === "tags"}
-            <button class="quiet danger bin" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
+            <button class="quiet danger bin" data-log="Remove" aria-label="Remove {r.name}" onclick={() => remove(r)}><Icon name="trash" /></button>
           {:else}
-            <button class="quiet bin shown" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
-            <button class="quiet danger bin shown" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="trash" /></button>
+            <button class="quiet bin shown" data-log="Add" aria-label="Add {r.name} to Tags" onclick={() => decide(r, false)}><Icon name="check" /></button>
+            <button class="quiet danger bin shown" data-log="Never suggest" aria-label="Never suggest {r.name}" onclick={() => decide(r, true)}><Icon name="trash" /></button>
           {/if}
         {/snippet}
       </Table>
