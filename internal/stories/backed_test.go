@@ -169,9 +169,11 @@ func TestADoubtedSentenceIsPutRightInPlace(t *testing.T) {
 		"a number made up is not put there": {checks: []map[string]ruling{{"SEAL lost": wrong}}, instead: map[string]string{"SEAL lost": "Protocols lost $9 million."}, marks: first, asks: 3},
 		"a headline": {checks: []map[string]ruling{{"SEAL hit": wrong}, nil}, instead: map[string]string{"SEAL hit": "The headline: Protocols lose $7.88 million."},
 			head: "Protocols lose $7.88 million", asks: 3},
-		"a headline is never empty": {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, asks: 3},
-		"no look that reads":        {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 1, fails: 1},
-		"no mending that reads":     {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 2, fails: 1},
+		"a little in doubt, it does not go": {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": ""}, asks: 3},
+		"one cut off is not put there":      {checks: []map[string]ruling{{"SEAL counted": doubt}}, instead: map[string]string{"SEAL counted": strings.Repeat("Protocols ", 20)}, asks: 3},
+		"a headline is never empty":         {checks: []map[string]ruling{{"SEAL hit": unsaid}}, instead: map[string]string{"SEAL hit": ""}, asks: 3},
+		"no look that reads":                {checks: []map[string]ruling{nil}, answer: map[string]string{"look": `[[1,0,0,0]]`}, asks: 1, fails: 1},
+		"no mending that reads":             {checks: []map[string]ruling{{"SEAL lost": wrong, "SEAL counted": doubt}}, answer: map[string]string{"mend": `{"mends":[]}`}, asks: 2, fails: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

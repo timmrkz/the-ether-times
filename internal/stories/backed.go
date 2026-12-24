@@ -51,10 +51,12 @@ const (
 )
 
 // doubtAt is how likely wrong, or stated by no source, a sentence is that
-// is written as the sources have it, and redAt how likely wrong one is that
-// is marked in red.
+// is written as the sources have it, goneAt how likely one is that is taken
+// out when they say nothing of it, and redAt how likely wrong one is that is
+// marked in red. A line of background is often a little in doubt, and stays.
 const (
 	doubtAt = 0.2
+	goneAt  = 0.5
 	redAt   = 0.9
 )
 
@@ -156,19 +158,29 @@ func inTheirWords(res *store.Research) *store.Research {
 
 // checkSources writes what the story s is checked against into user: its
 // items as the drafting read them, or what its research found in the
-// pages' own words, the pages Tim's note links to and his note. It gives
-// what gives way when the ask is too big for the model as it is loaded,
-// see fit: the pages, and then what numbersText lets give way. Never the
+// pages' own words and then its items, the pages Tim's note links to and
+// his note. It gives what gives way when the ask is too big for the model
+// as it is loaded, see fit: the items beside a research, the pages, and
+// then what numbersText lets give way. Never the
 // rest of the sources, the note or the sentences.
 func checkSources(user *strings.Builder, s store.Story, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) []yield {
 	s.Research = inTheirWords(s.Research)
 	var numbersRead []yield
+	var itemsRead yield
 	if s.Own() {
 		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n"))
 	} else {
 		text, rest := sourcesText(s, items, names)
 		numbersRead = rest
 		user.WriteString(text)
+		// Research keeps the facts it needs of the items, and its core, left
+		// out here, has others from them. Without the items the check of 22
+		// December 2026's largest Genesis creditor took out that they still
+		// hold 72,535 ETH, which the item says.
+		if ResearchFile(s.Found()) != "" && !DataStory(s, items) {
+			itemsRead = yield{text: "\nThe story's items, whose words are as good:\n\n" + storyText(s, items, names, reach{item: drafted(len(s.Told())).item, linked: linkedWords})}
+			user.WriteString(itemsRead.text)
+		}
 	}
 	var pagesRead yield
 	if len(pages) > 0 {
@@ -187,7 +199,7 @@ func checkSources(user *strings.Builder, s store.Story, items map[string]store.I
 	if note = oneLine(note); note != "" {
 		user.WriteString("\nTim's note, whose facts are as good as the items': " + cut(note, noteMost) + "\n")
 	}
-	return append([]yield{pagesRead}, numbersRead...)
+	return append([]yield{itemsRead, pagesRead}, numbersRead...)
 }
 
 // headlineHead is what stands before a headline among the sentences.
@@ -436,7 +448,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 			told[lettersOf(c.all[i].text)], told[lettersOf(mends[k].instead)] = true, true
 		}
 	}
-	drafts = mended(r, drafts, c, at, mends)
+	drafts = mended(r, drafts, c, at, mends, rulings)
 	c = check(drafts)
 	if rulings, ok = e.look(ctx, r, c); !ok {
 		return drafts
@@ -452,16 +464,20 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 
 // mended is drafts with the sentences of c at the places of at written as
 // mends has them. One the sources say nothing of is taken out of its
-// blurb, and so is one that then says what another of its draft says. A
+// blurb when it is more likely wrong or unsaid than not, by its ruling of
+// rulings, and so is one that then says what another of its draft says. A
 // headline stays when there is nothing to put in its place, and so does
 // the last sentence of a blurb, and one whose mending states a number no
-// source does.
-func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend) []store.Draft {
+// source does or was cut off at the most it may have.
+func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend, rulings []ruling) []store.Draft {
 	drafts = slices.Clone(drafts)
 	pool := amounts(c.sources)
 	for k, i := range at {
 		s, now := c.all[i], mends[k].instead
 		d := &drafts[s.draft]
+		if now == "" && rulings[i].wrong+rulings[i].unsaid < goneAt || utf8.RuneCountInString(now) >= mendMost(s) {
+			continue
+		}
 		if now == oneLine(s.text) || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) }) {
 			continue
 		}
