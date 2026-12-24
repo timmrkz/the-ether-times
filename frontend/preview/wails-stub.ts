@@ -191,6 +191,7 @@ const editorSettings = [
   { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
+  { key: "links_profile", value: "", says: "Links open where the Mac opens them", description: "The browser profile every link opens in, so you are logged in there. In that profile of Chrome, open chrome://version, copy the path beside Profile Path and paste it here. It works the same in Brave, Edge, Vivaldi and Chromium. Empty to open links where the Mac opens them", kind: "text", group: "links" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
   {
     key: "editorial_brief",
@@ -292,24 +293,6 @@ const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days
   by,
   newest: { title: newest, at: new Date(Date.now() - days * 24 * 3600 * 1000).toISOString(), url: `${r.page}/latest` },
 });
-// Where links open: two Chrome profiles, none chosen yet, the way a Mac
-// with more than one profile starts.
-let linksWhere = {
-  app: "",
-  folder: "",
-  known: false,
-  refused: false,
-  browsers: [
-    {
-      app: "Google Chrome",
-      profiles: [
-        { folder: "Default", name: "Personal" },
-        { folder: "Profile 1", name: "Work" },
-      ],
-    },
-  ],
-};
-
 const srcRows = location.search.includes("nosources")
   ? []
   : [
@@ -939,6 +922,12 @@ const Answers = {
           const n = Number(text.trim().replace(",", "."));
           if (text.trim() === "" || !Number.isFinite(n)) throw new Error("this takes a number");
           s.value = n as never;
+        } else if (s.key === "links_profile") {
+          // Chrome alone, as internal/browser reads a Profile Path.
+          const at = /\/Library\/Application Support\/Google\/Chrome\/([^/]+)\/?$/.exec(text.trim());
+          if (text.trim() && !at) throw new Error("that is no Profile Path of Chrome, Brave, Edge, Vivaldi or Chromium. Open chrome://version in the profile you want and copy it from there");
+          s.value = (at ? `~/Library/Application Support/Google/Chrome/${at[1]}` : "") as never;
+          (s as any).says = at ? `Google Chrome · ${at[1]}` : "Links open where the Mac opens them";
         } else {
           s.value = text as never;
         }
@@ -1461,16 +1450,6 @@ const Answers = {
         if (new Set(used).size !== used.length) throw new Error("one key for two acts");
         stubShortcuts = { ...keys };
         return { ...stubShortcuts };
-      }
-      case "LinksOpen":
-        // ?refused is macOS 27 keeping the app from the browsers.
-        if (location.search.includes("refused")) return { app: "Google Chrome", folder: "Profile 1", known: false, refused: true, browsers: [] };
-        return { ...linksWhere };
-      case "SetLinksOpen": {
-        const b = linksWhere.browsers.find((x) => x.app === args[0]);
-        if (!b?.profiles.some((p) => p.folder === args[1])) throw new Error(`there is no such profile in ${args[0]}`);
-        linksWhere = { ...linksWhere, app: String(args[0]), folder: String(args[1]), known: true };
-        return { ...linksWhere };
       }
       case "Sources":
         return sourcesNow();

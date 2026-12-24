@@ -92,7 +92,7 @@
         class="small line"
         class:muted={!line.tone}
         class:warn={line.tone === "warn"}
-        class:error={line.tone === "err"}>{line.text}</span
+        class:error={line.tone === "err"}><Marked text={line.text} kind="line" /></span
       >
       <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} />
     </div>

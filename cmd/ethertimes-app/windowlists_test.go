@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/afero"
-
 	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -109,11 +107,6 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatalf("the preview of a brief that went out shows %d threads, not its one", len(threaded.Threads))
 	}
 	sent = append(sent, threaded)
-	// Where links open, with no browser and with one.
-	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
-	sent = append(sent, s.LinksOpen())
-	s.browsers = chromeWith(t, `"Default":{"name":"Personal"}`)
-	sent = append(sent, s.LinksOpen())
 	// The calendar beside the date lists every brief.
 	days, err := s.Days()
 	if err != nil {

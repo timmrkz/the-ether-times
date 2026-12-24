@@ -117,8 +117,10 @@ export interface EditorSetting {
   description: string;
   // number, text or a switch, so the field fits.
   kind: "number" | "text" | "switch";
-  group: "budgets" | "brief" | "editor" | "publish";
+  group: "budgets" | "brief" | "editor" | "publish" | "links";
   min?: number;
+  // What the value stands for, in words under the name.
+  says?: string;
   updated_at?: string;
 }
 
@@ -451,10 +453,6 @@ export const api = {
   openProfile: (network: "x" | "farcaster", handle: string) => call<void>("OpenProfile", network, handle),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
-  // The browser profile every link opens in, see links.go. The profiles
-  // are read from the browsers each time, so one made since shows up.
-  linksOpen: () => call<LinksWhere>("LinksOpen"),
-  setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
   // The keys chosen in Settings in place of the ones Today's acts came
   // with, act to key, see lib/shortcuts.ts and shortcuts.go. All of them
   // go at once, so a key that moved from one act to another moves in one
@@ -1055,18 +1053,6 @@ export interface SourcesPage {
   sources: SourceRow[];
   // How many briefs a probation lasts, which Sources says in its words.
   probation: number;
-}
-
-// Where links open: a profile of a browser on this Mac, whether it is
-// still there, and every browser with its profiles to choose from. With
-// refused, macOS kept the app from reading the profiles of the browser
-// chosen, or with none chosen of any, so one not known may still be there.
-export interface LinksWhere {
-  app: string;
-  folder: string;
-  known: boolean;
-  refused: boolean;
-  browsers: { app: string; profiles: { folder: string; name: string }[] }[];
 }
 
 // How adding a paste of links went, see AddSources in sources.go and

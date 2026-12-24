@@ -1,20 +1,20 @@
 <!--
   A text with the letters a search in Settings found marked, as Chrome
   marks them in its settings, by the rule that chose what shows, see
-  lib/settingsearch.ts and lib/sought.ts. note is for the words behind an
-  info mark. Outside a search it is the text alone.
+  lib/settingsearch.ts and lib/sought.ts. kind says what the text is where
+  it is no name: the line under one, or the words behind an info mark. Outside a search it is the text alone.
 -->
 <script lang="ts">
   import { marked } from "../lib/match";
-  import { marksOf } from "../lib/settingsearch";
+  import { marksOf, type Kind } from "../lib/settingsearch";
   import { takeSought } from "../lib/sought";
 
-  let { text, note = false }: { text: string; note?: boolean } = $props();
+  let { text, kind = "name" }: { text: string; kind?: Kind } = $props();
 
   const sought = takeSought();
   const pieces = $derived.by(() => {
     const { typed, mode } = sought();
-    const at = marksOf(text, typed, mode, note);
+    const at = marksOf(text, typed, mode, kind);
     return at === null ? [] : marked(text, at);
   });
 </script>
