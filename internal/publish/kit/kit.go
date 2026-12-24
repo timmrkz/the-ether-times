@@ -113,11 +113,22 @@ func (k *Kit) Create(ctx context.Context, p publish.Post) (string, error) {
 
 // Update makes the draft id equal to p, a draft and not public.
 func (k *Kit) Update(ctx context.Context, id string, p publish.Post) error {
+	return k.change(ctx, id, bodyOf(p, false, k.now(), nil))
+}
+
+// change writes b over the broadcast id. Kit answers 404 when it has no
+// broadcast of that ID, as after one was deleted there, and has then
+// changed and sent nothing.
+func (k *Kit) change(ctx context.Context, id string, b body) error {
 	path, err := broadcastPath(id)
 	if err != nil {
 		return err
 	}
-	return k.call(ctx, http.MethodPut, path, bodyOf(p, false, k.now(), nil), nil)
+	err = k.call(ctx, http.MethodPut, path, b, nil)
+	if errors.Is(err, errNotFound) {
+		return publish.ErrGone
+	}
+	return err
 }
 
 // Find gives the draft whose description is marker.
@@ -187,11 +198,7 @@ func stateOf(b broadcast, now time.Time) publish.State {
 
 // Send sets the broadcast id public, to go to every subscriber at at.
 func (k *Kit) Send(ctx context.Context, id string, p publish.Post, at time.Time) error {
-	path, err := broadcastPath(id)
-	if err != nil {
-		return err
-	}
-	return k.call(ctx, http.MethodPut, path, bodyOf(p, true, at, &at), nil)
+	return k.change(ctx, id, bodyOf(p, true, at, &at))
 }
 
 // ErrTestAudience is a test Kit did not take as going to the test tag
@@ -308,6 +315,9 @@ func (k *Kit) call(ctx context.Context, method, path string, send any, into any)
 	return parse(status, raw, into)
 }
 
+// errNotFound is Kit's answer that it does not have what was asked for.
+var errNotFound = errors.New("Kit does not have what the app asked for")
+
 // parse reads an answer of Kit's with status into into, or says what
 // went wrong in Kit's own words where it gave some.
 func parse(status int, raw []byte, into any) error {
@@ -316,6 +326,8 @@ func parse(status int, raw []byte, into any) error {
 		return errors.New("Kit asks to wait a minute before the next call")
 	case status == http.StatusUnauthorized:
 		return errors.New("Kit did not take the API key. Check the Kit API key in Settings")
+	case status == http.StatusNotFound:
+		return errNotFound
 	case status < 200 || status > 299:
 		var e struct {
 			Errors []string `json:"errors"`
