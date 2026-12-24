@@ -129,12 +129,18 @@ const (
 	tellerMost = 50
 )
 
+// numberAsked is a sentence numbersAsk asks of, at its place among those of
+// the fact check.
+type numberAsked struct {
+	at   int
+	text string
+}
+
 // numbersAsk is the question whose the numbers of the sentences all are by
-// the lines that hold them, and the places in all of those it asks of, in
-// the order of their numbers in the ask: those want says to ask of that a
+// the lines that hold them, and the sentences of all it asks of, in the order of their numbers in the ask: those want says to ask of that a
 // line holds a number of. Sentences of the same lines, as the drafts of a
 // round mostly have, stand together under them, so no line is read twice.
-func numbersAsk(all []sentence, held [][]string, want func(i int) bool) (Ask, []int) {
+func numbersAsk(all []sentence, held [][]string, want func(i int) bool) (Ask, []numberAsked) {
 	type group struct {
 		lines []string
 		at    []int
@@ -153,7 +159,7 @@ func numbersAsk(all []sentence, held [][]string, want func(i int) bool) (Ask, []
 		groups[g].at = append(groups[g].at, i)
 	}
 	var user strings.Builder
-	var asked []int
+	var asked []numberAsked
 	var entries []string
 	for _, g := range groups {
 		user.WriteString("The lines:\n")
@@ -162,7 +168,7 @@ func numbersAsk(all []sentence, held [][]string, want func(i int) bool) (Ask, []
 		}
 		user.WriteString("The sentences:\n")
 		for _, i := range g.at {
-			asked = append(asked, i)
+			asked = append(asked, numberAsked{i, all[i].text})
 			fmt.Fprintf(&user, "%d. %s\n", len(asked), cut(oneLine(all[i].text), sentenceRead))
 			entries = append(entries, fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["n","told_by","lines","sentence","verdict"],"properties":{"n":{"const":%d},`+
 				`"told_by":{"type":"string","maxLength":%d},"lines":{"type":"string","maxLength":%d},"sentence":{"type":"string","maxLength":%d},"verdict":{"enum":["%s","%s","%s"]}}}`,
@@ -174,10 +180,21 @@ func numbersAsk(all []sentence, held [][]string, want func(i int) bool) (Ask, []
 		Schema: `{"type":"object","additionalProperties":false,"required":["checks"],"properties":{"checks":{"type":"array","prefixItems":[` + strings.Join(entries, ",") + `]}}}`}, asked
 }
 
-// ParseNumbers reads the answer to numbersAsk for n sentences, each a
-// ruling by its place from 0: other differs, with what the lines say,
-// unsure is missing, since no line says it, and same agrees.
-func ParseNumbers(answer string, n int) ([]ruling, error) {
+// pointsBack is a sentence that starts with a word for what the sentence
+// before it named. "This is a 236 % increase" does not say alone whose
+// that is, and given the sentence before it in brackets, the model took
+// the two for two sentences and answered each of the rest for the one
+// before it.
+var pointsBack = regexp.MustCompile(`^(?i:this|these|that|those|it|its|they|their|both|such|he|his|she|her|the (?:company|firm|network|protocol|bank|fund|total|move|figure|amount|rest|former|latter))\b`)
+
+// ParseNumbers reads the answer to numbersAsk for the sentences asked, a
+// ruling for each: other differs, with what the lines say, unsure is
+// missing, since no line says it, and so is other of a sentence that
+// points back, which does not say itself whose its number is. Same agrees.
+// An answer that says of a sentence what holds none of its numbers is
+// about another sentence, so none of it counts.
+func ParseNumbers(answer string, asked []numberAsked) ([]ruling, error) {
+	n := len(asked)
 	var raw struct {
 		Checks []struct {
 			N       *int    `json:"n"`
@@ -203,12 +220,19 @@ func ParseNumbers(answer string, n int) ([]ruling, error) {
 		case out[*c.N-1].verdict != "":
 			return nil, errors.New("it checked a sentence twice")
 		}
+		text := asked[*c.N-1].text
+		if reads, own := amounts(*c.Reads), amounts(text); len(reads) > 0 && !slices.ContainsFunc(reads, func(a amount) bool { return holds(own, a) }) {
+			return nil, errors.New("it checked another sentence than the one it named")
+		}
 		r := ruling{says: cut(oneLine(*c.Lines), whoseMost)}
 		switch *c.Verdict {
 		case numberSame:
 			r.verdict = verdictAgrees
 		case numberOther:
 			r.verdict = verdictDiffers
+			if pointsBack.MatchString(text) {
+				r.verdict = verdictMissing
+			}
 		case numberUnsure:
 			r.verdict = verdictMissing
 		default:

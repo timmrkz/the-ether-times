@@ -87,7 +87,7 @@ func TestNumbersAreAskedOfUnderTheirLines(t *testing.T) {
 		held[i] = numberLines(sources, s.text)
 	}
 	ask, asked := numbersAsk(all, held, func(i int) bool { return i != 5 })
-	if want := []int{0, 4, 1}; !slices.Equal(asked, want) {
+	if want := []numberAsked{{0, all[0].text}, {4, all[4].text}, {1, all[1].text}}; !slices.Equal(asked, want) {
 		t.Fatalf("asked of %v, want %v", asked, want)
 	}
 	want := "The lines:\n- \"The platform manages more than $4 billion across its products.\"\nThe sentences:\n1. BUIDL manages $4 billion.\n2. The platform holds over $4 billion.\n\n" +
@@ -97,6 +97,31 @@ func TestNumbersAreAskedOfUnderTheirLines(t *testing.T) {
 	}
 	if !json.Valid([]byte(ask.Schema)) {
 		t.Errorf("the schema does not read: %s", ask.Schema)
+	}
+}
+
+// What the model says of a sentence has to be about it. Once it answered
+// each sentence of a story for the one before it, so an answer that
+// speaks of none of a sentence's numbers counts for nothing. A sentence
+// that points back at another does not say whose its number is, so it is
+// never wrong for sure.
+func TestAnAnswerAboutAnotherSentenceCountsForNothing(t *testing.T) {
+	t.Parallel()
+	answer := func(reads string) string {
+		return fmt.Sprintf(`{"checks":[{"n":1,"told_by":"none","lines":"protocols lost $7.88 million","sentence":%q,"verdict":"other"}]}`, reads)
+	}
+	for _, c := range []struct{ text, reads, want string }{
+		{"SEAL lost $7.88 million.", "SEAL lost $7.9M", verdictDiffers},
+		{"SEAL lost $7.88 million.", "SEAL lost it", verdictDiffers},
+		{"SEAL lost $7.88 million.", "exploits cost $5.82 million", ""},
+		{"This is a loss of $7.88 million.", "a loss of $7.88 million", verdictMissing},
+		{"The network lost $7.88 million.", "the network lost $7.88 million", verdictMissing},
+		{"Italy lost $7.88 million.", "Italy lost $7.88 million", verdictDiffers},
+	} {
+		got, err := ParseNumbers(answer(c.reads), []numberAsked{{0, c.text}})
+		if (err != nil) != (c.want == "") || err == nil && got[0].verdict != c.want {
+			t.Errorf("%q read as %q: %+v, err %v, want %q", c.text, c.reads, got, err, c.want)
+		}
 	}
 }
 
@@ -167,7 +192,7 @@ func TestADraftWithANumberOfAnotherThingIsWrittenAgain(t *testing.T) {
 func TestYourOwnNumbersAreCheckedForWhoseTheyAre(t *testing.T) {
 	t.Parallel()
 	e, st, id, story := polishing(t)
-	mine := store.Draft{Headline: "Rattle checks 570k signatures", Blurb: "Its makers lost 37,045 blocks. I would bet 570k on it."}
+	mine := store.Draft{Headline: "Rattle checks 570k signatures", Blurb: "The makers lost 37,045 blocks. I would bet 570k on it."}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		b.Stories[0].HandEdit, b.Stories[0].Note = &mine, "The Rattle tool synced a devnet of 37,045 blocks and checked 570k signatures."
 		return nil
@@ -176,7 +201,7 @@ func TestYourOwnNumbersAreCheckedForWhoseTheyAre(t *testing.T) {
 	}
 	e.Model = func(_ context.Context, a Ask) (string, error) {
 		if a.System == whoseSystem {
-			return belongs(a, map[string]string{"Its makers lost": "37,045 blocks the devnet synced", "I would bet": ""}), nil
+			return belongs(a, map[string]string{"The makers lost": "37,045 blocks the devnet synced", "I would bet": ""}), nil
 		}
 		return ruled(a, map[string]ruling{"I would bet": {verdict: verdictVoice}}), nil
 	}
@@ -188,7 +213,7 @@ func TestYourOwnNumbersAreCheckedForWhoseTheyAre(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Checked{{"Its makers lost 37,045 blocks.", true}, {"I would bet 570k on it.", false}}; !slices.Equal(found, want) {
+	if want := []Checked{{"The makers lost 37,045 blocks.", true}, {"I would bet 570k on it.", false}}; !slices.Equal(found, want) {
 		t.Errorf("found %+v, want %+v", found, want)
 	}
 }
@@ -200,11 +225,12 @@ func FuzzParseNumbers(f *testing.F) {
 	f.Add(`{"checks":[{"n":1,"told_by":"none","lines":"a","sentence":"b","verdict":"other"}]}`, 1)
 	f.Add(`{"checks":[]}`, 0)
 	f.Add(`{"checks":[{"n":2,"told_by":"","lines":"","sentence":"","verdict":"same"}]}`, 1)
+	f.Add(`{"checks":[{"n":1,"told_by":"none","lines":"a","sentence":"$5 million","verdict":"other"}]}`, 1)
 	f.Fuzz(func(t *testing.T, answer string, n int) {
 		if n < 0 || n > 100 {
 			return
 		}
-		got, err := ParseNumbers(answer, n)
+		got, err := ParseNumbers(answer, slices.Repeat([]numberAsked{{0, "It took $4 million."}}, n))
 		if err != nil {
 			return
 		}

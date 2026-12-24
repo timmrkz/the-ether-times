@@ -218,7 +218,7 @@ func checkAsk(system, sources, context string, all []sentence, yields []yield) A
 	}
 	return Ask{System: system, User: user.String(), Schema: backedSchema(all), MaxTokens: backedTokens(len(all)), yields: yields,
 		settle: func(i int, r ruling) ruling { return settled(all[i].text, r, pool, lines[i]) },
-		numbers: func(rulings []ruling) (Ask, []int) {
+		numbers: func(rulings []ruling) (Ask, []numberAsked) {
 			// A sentence that is wrong already is not asked of again.
 			return numbersAsk(all, lines, func(i int) bool { return rulings[i].verdict != verdictDiffers })
 		}}
@@ -575,18 +575,18 @@ func (e *Editor) whose(ctx context.Context, r *Result, a Ask, rulings []ruling) 
 		r.FactCheckFails++
 		return
 	}
-	found, err := ParseNumbers(text, len(asked))
+	found, err := ParseNumbers(text, asked)
 	if err != nil {
 		r.FactCheckFails++
 		return
 	}
-	for k, i := range asked {
+	for k, q := range asked {
 		switch f := found[k]; {
 		case f.verdict == verdictDiffers:
-			rulings[i] = f
+			rulings[q.at] = f
 			r.Misgiven++
-		case f.verdict == verdictMissing && rulings[i].verdict == verdictAgrees:
-			rulings[i] = f
+		case f.verdict == verdictMissing && rulings[q.at].verdict == verdictAgrees:
+			rulings[q.at] = f
 		}
 	}
 }
