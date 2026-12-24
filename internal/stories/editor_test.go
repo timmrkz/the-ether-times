@@ -151,9 +151,9 @@ func TestOrderKeepsTimsPlaceAndAddsTheBetterFirst(t *testing.T) {
 }
 
 // News a recent brief ran is a story like any other: nothing marks it a
-// repeat, the judge is not told what ran, and the editors read it, as
-// Tim had it on 14 December 2026, since every repeat mark he looked at
-// was wrong. A story sharing its very link with yesterday's brief waits
+// repeat, the judge is told what ran only as one of Tim's own decisions,
+// and the editors read it, as Tim had it on 14 December 2026, since every
+// repeat mark he looked at was wrong. A story sharing its very link with yesterday's brief waits
 // in Rejected by its score like any other, and Tim rejects it on Today
 // if it is old news.
 func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
@@ -192,8 +192,9 @@ func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
 	if len(judged) != 1 {
 		t.Fatalf("judged %d times, want once", len(judged))
 	}
-	if strings.Contains(judged[0], "Devnet goes live") || strings.Contains(judged[0], "last briefs ran") {
-		t.Errorf("the judge was told what a recent brief ran:\n%s", judged[0])
+	// As one of Tim's own decisions and nowhere else, see Decisions.
+	if strings.Count(judged[0], "Devnet goes live") != 1 || !strings.Contains(judged[0], "- accepted: Devnet goes live\n") {
+		t.Errorf("the judge was told what a recent brief ran as more than an example:\n%s", judged[0])
 	}
 	b, _ := st.Brief(id)
 	if len(b.Stories) != 1 || b.Stories[0].Score != 4 || !Proposed(b.Stories[0]) {
