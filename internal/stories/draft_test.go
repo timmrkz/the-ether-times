@@ -837,6 +837,26 @@ func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	}
 }
 
+// The second part of a blurb goes on with the first whichever way the
+// model wrote the two, as a sentence of its own or the rest of the one
+// before.
+func TestTheTwoPartsOfABlurbReadOnAsOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ tells, joined, want string }{
+		{"Six customers move.", "Both are part of one plan.", "Six customers move. Both are part of one plan."},
+		{"Six customers move", "Both are part of one plan.", "Six customers move. Both are part of one plan."},
+		{"Six customers move.", "as the company turns to AI.", "Six customers move as the company turns to AI."},
+		{"Six customers move", "because it closes.", "Six customers move because it closes."},
+		{"Six customers move.", "so, it closes.", "Six customers move, so, it closes."},
+		{"The fund grew.", "ether.fi holds a tenth of it.", "The fund grew. ether.fi holds a tenth of it."},
+		{"", "Both are part of one plan.", " Both are part of one plan."},
+	} {
+		if got := inOne(c.tells, c.joined); got != c.want {
+			t.Errorf("%q and %q read on as %q, want %q", c.tells, c.joined, got, c.want)
+		}
+	}
+}
+
 // A note Tim wrote on a story before it came into the brief steers its
 // first drafts, and the drafting reads each item whole, as the
 // collection kept it, where the judge reads its first lines. A note

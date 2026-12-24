@@ -163,8 +163,9 @@ func anglesAsked(angles []Angle, words int) string {
 // that six customers move to another service, though its sources name one
 // change behind both. Told in words alone to say what joins them, a small
 // model does so in one or two of four drafts. With one bridge for the
-// whole story all four said it, on Securitize in the same words. Asked for one more fact in that part, it made a cause up. See the
-// decision record of 24 December 2026, which has every try. It stands
+// whole story all four said it, on Securitize in the same words. Asked for one more fact in that part, it made a cause up. Every
+// try is in docs/decisions/2026-12-24-a-draft-says-what-joins-its-facts.md.
+// It stands
 // beside the angles: in the format, thousands of tokens before the drafts,
 // a small model listed facts as before.
 func joinRule(words int) string {
@@ -177,18 +178,22 @@ func joinRule(words int) string {
 		"News of others is told only there, for what it says about the core", joinsMany, joinsWords, words-joined, sentencesOf(words-joined), joined)
 }
 
-// partLeast is the shortest a part of words words may be, in letters, three
-// a word: told only how long each is, the drafts of Eigen Labs ran 27 to
-// 36 words of 50. Held to five a word, a draft that had said its bridge
-// went on with a loose fact.
-func partLeast(words int) int { return 3 * words }
-
 // joinsMany is how many bridges a story has at most, joinsWords how long
 // one is, in words, and joinsMost in letters.
 const (
 	joinsMany  = 4
 	joinsWords = 25
 	joinsMost  = 9*joinsWords + 40
+)
+
+// tellsLeast and joinedLeast are the shortest the two parts of a blurb may
+// be, in letters a word of theirs, five a word in English with its space.
+// Told only how long each is, the drafts of Eigen Labs ran 27 to 37 words
+// of 50. The second is held less tightly: one that has said its bridge
+// goes on with a loose fact when it has to.
+const (
+	tellsLeast  = 5
+	joinedLeast = 4
 )
 
 // joinedWords is how many of a blurb's words say what joins its facts, a
@@ -366,7 +371,7 @@ func draftSchema(angles []Angle, words int) string {
 		`"drafts":{"type":"array","minItems":%d,"maxItems":%d,`+
 		`"items":{"type":"object","additionalProperties":false,"required":["angle","headline","tells","joined"],"properties":{"angle":{"enum":[%s]},`+
 		`"headline":{"type":"string","minLength":3,"maxLength":%d},"tells":{"type":"string","minLength":%d,"maxLength":%d},"joined":{"type":"string","minLength":%d,"maxLength":%d}}}}}}`,
-		aimMost, coreFacts, coreMost, joinsMany, joinsMost, n, n, strings.Join(keys, ","), headlineMost, partLeast(words-joined), blurbMost(words-joined), partLeast(joined), blurbMost(joined))
+		aimMost, coreFacts, coreMost, joinsMany, joinsMost, n, n, strings.Join(keys, ","), headlineMost, tellsLeast*(words-joined), blurbMost(words-joined), joinedLeast*joined, blurbMost(joined))
 }
 
 // DraftsWanted is how many drafts a round has, from Settings, at least 1
@@ -647,7 +652,7 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 		case d.Headline == nil:
 			return nil, nil, leftOut{}, errPart
 		case d.Tells != nil && d.Joined != nil:
-			blurb = sentenceEnded(*d.Tells) + " " + unopened(*d.Joined)
+			blurb = inOne(unopened(*d.Tells), unopened(*d.Joined))
 			torn = utf8.RuneCountInString(*d.Tells) >= blurbMost(words-joinedWords(words)) || utf8.RuneCountInString(*d.Joined) >= blurbMost(joinedWords(words))
 		case d.Blurb != nil:
 			blurb = *d.Blurb
@@ -685,20 +690,39 @@ func parseRound(answer string, words int) ([]string, []store.Draft, leftOut, err
 // errPart is an answer with a draft that has no headline or no blurb.
 var errPart = errors.New("it left out a part of a draft")
 
-// sentenceEnded is the first part of a blurb with its sentence ended, so
-// the second starts one of its own.
-func sentenceEnded(s string) string {
-	s = unopened(s)
-	if s == "" || strings.ContainsAny(s[len(s)-1:], ".!?\"')") || strings.HasSuffix(s, "”") {
-		return s
+// closers are the marks a sentence may end on, a closing quote or bracket
+// after them too.
+const closers = ".!?\"')”"
+
+// onward are the words a second part may open on that go on with the
+// sentence before, each with what stands before it.
+var onward = map[string]string{
+	"as": " ", "because": " ", "since": " ", "after": " ", "before": " ",
+	"so": ", ", "and": ", ", "but": ", ", "while": ", ", "which": ", ", "unlike": ", ", "part": ", ", "more": ", ", "less": ", ", "up": ", ", "down": ", ",
+}
+
+// inOne is a blurb of its two parts, tells and joined. The second is
+// asked for as a sentence and often comes as the rest of the one before,
+// "as Eigen Labs moves its focus to AI", which reads better, so there the
+// full stop between them goes.
+func inOne(tells, joined string) string {
+	word, _, _ := strings.Cut(joined, " ")
+	before, on := onward[strings.TrimSuffix(word, ",")]
+	switch {
+	case on && strings.HasSuffix(tells, "."):
+		return strings.TrimSuffix(tells, ".") + before + joined
+	case tells == "" || strings.HasSuffix(tells, "”") || strings.ContainsAny(tells[len(tells)-1:], closers):
+		return tells + " " + joined
+	case on:
+		return tells + before + joined
 	}
-	return s + "."
+	return tells + ". " + joined
 }
 
 // unopened is s without a bracket opened at its very end, "to end
 // inflation. {": now and then the model begins the next part of its answer
 // within the one before.
-func unopened(s string) string { return strings.TrimRight(s, " \n\t{[(") }
+func unopened(s string) string { return strings.TrimSpace(strings.TrimRight(s, " \n\t{[(")) }
 
 // offBand says the blurb of d falls outside the Band of words, which
 // the log counts and nothing leaves out.
