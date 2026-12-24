@@ -571,15 +571,16 @@ type split struct {
 
 var splitSystem = `You read the note the editor of The Ether Times wrote on a news story about Ethereum, and say what it asks research to find out.
 Give at most 3 questions, each one thing to find out, written so it stands alone, with the names it is about spelled out.
-Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view. A note that asks research nothing gives no questions.
+Leave out what is only about how to write the story, its words, its length or its tone, and the editor's own view.
+Never make up a question the note does not ask. Many notes ask research nothing and give no questions: one that only says the story is no news, was told before or does not belong here, or that speaks of the app or of a draft.
 As subject give the one or two names or terms each question is about, copied from the note or the headline as they are written there: an answer has to name one of them. Never a number.
 As asks give what kind of question it is:
 - reason: why the headline's own news happened, what caused it, or why now. Never why something else is as it is.
 - ethereum: what the news means for Ethereum, or where Ethereum stands in it.
 - other: any other question.
-As part give the part of the industry the headline's news is about, one of these, or none: ` + stories.SubjectsSaid() + `.`
+As part give the part of the industry the headline's news is of, only where it is of that whole part, wherever it runs: its size, a rule for it, or companies going into it. News of one chain, one protocol, a hack or a token's price is of none. One of these, or none: ` + stories.SubjectsSaid() + `.`
 
-var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["reason","ethereum","other"]}},"required":["question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
+var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"question":{"type":"string"},"subject":{"type":"array","maxItems":2,"items":{"type":"string"}},"asks":{"enum":["` + asksReason + `","` + asksEthereum + `","` + asksOther + `"]}},"required":["question","subject","asks"]}},"part":{"enum":` + stories.SubjectEnum("none") + `}},"required":["questions","part"]}`
 
 // asksReason and asksEthereum are the kinds of a note's question the app
 // has more for than the pages it reads: the story's question for its
@@ -588,6 +589,7 @@ var splitSchema = `{"type":"object","properties":{"questions":{"type":"array","m
 const (
 	asksReason   = "reason"
 	asksEthereum = "ethereum"
+	asksOther    = "other"
 )
 
 // readNote makes the note text the steer of the run, see setNote, and
@@ -623,7 +625,7 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 		st.res.Note = ""
 		return opened, nil
 	}
-	qs := held(*got.Questions, key+" "+st.headline)
+	qs := held(*got.Questions, key, st.headline)
 	c.NoteSplits++
 	c.NoteQuestions = len(qs)
 	for _, q := range *got.Questions {
@@ -642,6 +644,44 @@ func (r Run) readNote(ctx context.Context, st *state, text string, c *Counts) (i
 	return st.setNote(text, qs), nil
 }
 
+// asksOfNews says that the question text, which asks why, asks it of the
+// headline's own news: it says two of the headline's words or more. The
+// model calls every why a reason, told not to or given another kind for
+// it: why a thirty-minute settlement is a selling point, on a story of
+// Codex's lowest value in a year, and why there was a deadlock, on the
+// Senate filling four seats. Only a reason for the news answers a
+// question for it, so those two had never been answered. Each says one
+// word of its headline, the name, and the four that ask why of the news
+// said two or more, on the notes of 16 to 24 December 2026.
+func asksOfNews(text, headline string) bool {
+	news := newsWords(headline)
+	said := 0
+	for w := range newsWords(text) {
+		if news[w] {
+			said++
+		}
+	}
+	return said >= 2
+}
+
+// newsWords are the words of a headline or a question that say what it is
+// about, its numbers too, each without the s it ends on, so starts is
+// start.
+func newsWords(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range stories.Terms(s) {
+		if !notSubject[w] {
+			out[strings.TrimSuffix(w, "s")] = true
+		}
+	}
+	for _, w := range words(s) {
+		if _, err := strconv.Atoi(w); err == nil {
+			out[w] = true
+		}
+	}
+	return out
+}
+
 // subjectsMost is the most terms a question of the note is about.
 const subjectsMost = 2
 
@@ -654,9 +694,12 @@ var notSubject = map[string]bool{
 
 // held is the questions of a split as Go keeps them: each on one line,
 // none twice, at most three, and of each subject at most two terms, each
-// a name the note or the headline, in, holds, see names, and no word that
+// a name the note or the headline holds, see names, and no word that
 // names nothing, so a subject the model made up asks nothing of a fact.
-func held(qs []noteQuestion, in string) []noteQuestion {
+// One that asks why of something else than the headline's news is no
+// question for the story's reason, see asksOfNews.
+func held(qs []noteQuestion, note, headline string) []noteQuestion {
+	in := note + " " + headline
 	var out []noteQuestion
 	for _, q := range qs {
 		text := oneLine(q.Question, 300)
@@ -675,7 +718,11 @@ func held(qs []noteQuestion, in string) []noteQuestion {
 				break
 			}
 		}
-		out = append(out, noteQuestion{Question: text, Subject: subject, Asks: q.Asks})
+		asks := q.Asks
+		if asks == asksReason && !asksOfNews(text, headline) {
+			asks = asksOther
+		}
+		out = append(out, noteQuestion{Question: text, Subject: subject, Asks: asks})
 		if len(out) == 3 {
 			break
 		}

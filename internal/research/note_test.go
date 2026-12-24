@@ -211,7 +211,7 @@ func TestASplitKeepsOnlyWhatTheNoteSays(t *testing.T) {
 		{Question: "Who runs Goliath?", Subject: []string{"Goliath", "Goliath"}},
 		{Question: "When?", Subject: nil},
 		{Question: "Why?", Subject: []string{"Goliath"}},
-	}, "Is Goliath a propAMM? Goliath goes live")
+	}, "Is Goliath a propAMM?", "Goliath goes live")
 	want := []noteQuestion{
 		{Question: "Is it a prop AMM?", Subject: []string{"prop-AMM"}},
 		{Question: "Who runs Goliath?", Subject: []string{"Goliath"}},
@@ -550,5 +550,24 @@ func TestTheReasonANoteAsksKeepsItsOwnRules(t *testing.T) {
 	}
 	if lead := (store.Lead{Link: "https://a.example/solana", For: []int{7}}); st.aboutStory(lead, Page{Link: lead.Link, Title: "Solana hack", Text: "Solana was hacked."}) {
 		t.Error("a page on Solana read for the reason is taken to be about Base")
+	}
+}
+
+// A note's why is the question for the story's reason only when it asks it
+// of the news. Asked of something behind the news it is a question of its
+// own, which any fact on it answers.
+func TestOnlyAWhyOfTheNewsIsTheReasons(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		headline, question, want string
+	}{
+		{"Daily active addresses on ZKsync Era, weekly average up 78 % in a week", "Why did the number of daily active addresses on ZKsync Era increase by 78% in a week?", asksReason},
+		{"USDS at $1.0140, 1.40 % over its dollar peg", "Why is USDS trading at $1.0140 instead of its dollar peg?", asksReason},
+		{"Value secured by Codex at its lowest in a year, $2.64 million", "Why is Codex's thirty-minute transaction settlement time considered a selling point?", asksOther},
+		{"50-47: Senate Fills Four SEC and CFTC Seats With Crypto on the Docket", "Why was there a deadlock in the Senate?", asksOther},
+	} {
+		if got := held([]noteQuestion{{Question: c.question, Asks: asksReason}}, "", c.headline); got[0].Asks != c.want {
+			t.Errorf("on %q, %q asks for %s, want %s", c.headline, c.question, got[0].Asks, c.want)
+		}
 	}
 }
