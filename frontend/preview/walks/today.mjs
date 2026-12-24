@@ -3563,6 +3563,22 @@ try {
   await page.mouse.move(700, 300);
   await all(1);
 
+  say("A source that was read and had nothing new for weeks is OK, in the colour of any other, is not under Failing, and says for how long only behind its mark, as Tim asked on 24 December 2026 of three X accounts that had posted nothing");
+  await fetch(new URL("/sources/quiet", url), { method: "POST" });
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.locator('[aria-label="Sources"] tbody tr').first().hover();
+  await page.locator('[aria-label="Sources"] td.health').getByRole("button", { name: /^About / }).click();
+  await page.getByText(/^Nothing new for \d+ days\.$/).waitFor();
+  await page.keyboard.press("Escape");
+  const quiet = await page.evaluate(() => {
+    const said = document.querySelector('[aria-label="Sources"] td.health .words');
+    const failing = document.querySelector('[aria-label="Sources"] .tabs [data-tab="failing"] .count');
+    return { says: said.textContent.trim(), dot: said.parentElement.querySelector(".dot").className, failing: failing?.textContent.trim() ?? "" };
+  });
+  expect(quiet.says === "OK" && /\bok\b/.test(quiet.dot) && (quiet.failing === "" || quiet.failing === "0"), `with nothing new for weeks a source shows ${JSON.stringify(quiet)}`);
+
   say("In a window 390 px wide, Sources cuts no column short but scrolls the table sideways under the source's name, which stays at the left, and the row's buttons are in the table at its end. The tabs wrap, and the search and Find sources take a row of their own under them, inside the window, as Tim chose on 19 December 2026. A click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: wide.height });

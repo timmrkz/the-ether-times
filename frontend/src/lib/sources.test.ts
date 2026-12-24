@@ -52,8 +52,8 @@ describe("Sources", () => {
     const rows = [
       row({ id: 1, name: "x.com/a", address: "https://x.com/a" }),
       row({ id: 2, name: "ethresear.ch", kind: "Forum", address: "https://ethresear.ch", health: "bad", look: true }),
-      row({ id: 3, name: "EF blog", kind: "Feed", health: "warn", look: true }),
-      row({ id: 4, name: "x.com/s", address: "https://x.com/s", state: "suggested", health: "warn" }),
+      row({ id: 3, name: "EF blog", kind: "Feed", health: "wait", look: true }),
+      row({ id: 4, name: "x.com/s", address: "https://x.com/s", state: "suggested", health: "new" }),
       row({ id: 5, name: "wire", state: "retired", moved: "2026-12-14T10:00:00Z" }),
       row({ id: 6, name: "other wire", state: "wire", moved: "2026-12-15T10:00:00Z" }),
     ];
@@ -67,7 +67,7 @@ describe("Sources", () => {
     expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
     expect(ids(shown(rows, "sources", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
-    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
+    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
     expect(counts(page)).toEqual({ sources: 3, suggested: 1, failing: 2, wires: 1, retired: 1 });
     // A row removed on Sources counts down there and on no other tab,
     // as it did on Suggested in the user's report of 16 December 2026.
@@ -120,7 +120,6 @@ describe("Sources", () => {
       read: 2,
       healthy: 1,
       failing: 1,
-      empty: 0,
       look: 1,
       suggested: 0,
       sources: [row({}), row({ health: "bad" }), row({ state: "suggested" })],
@@ -128,7 +127,7 @@ describe("Sources", () => {
     };
     expect(stats(page)).toEqual([
       { label: "Cost this month", value: "$13.40", sub: "of $50 · about $46 by month's end" },
-      { label: "Healthy", value: "1 of 2", sub: "1 failing · 0 empty" },
+      { label: "Healthy", value: "1 of 2", sub: "1 failing" },
       { label: "Suggested", value: "0", sub: "to add or remove" },
     ]);
   });
@@ -162,6 +161,9 @@ describe("Sources", () => {
       words: "New",
       more: "Linked from 2 stories in briefs. Not collected yet",
     });
+    // One with nothing new for weeks is as well as any other, and says
+    // for how long only when asked.
+    expect(standing(row({ why: "Nothing new for 14 days" }))).toEqual({ tone: "", words: "OK", more: "Nothing new for 14 days" });
     expect(standing(row({ state: "retired", life: "Retired. In none of its 20 briefs on probation" })).words).toBe("Retired");
     expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed" }))).toEqual({ tone: "off", words: "Paused", more: "" });
     expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in none of the last 20 briefs" }))).toEqual({
@@ -221,7 +223,7 @@ describe("Sources", () => {
       row({ id: 1, name: "ethresear.ch", kind: "Forum", items: 7, cost: -1, health: "good" }),
       row({ id: 2, name: "x.com/avsa", kind: "X", items: 6, cost: 40000, health: "good" }),
       row({ id: 3, name: "x.com/dannyryan", kind: "X", items: 0, cost: 10000, health: "bad" }),
-      row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "warn" }),
+      row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "wait" }),
     ];
     const names = (key: string) => {
       const columns = columnsOf("sources");

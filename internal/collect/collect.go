@@ -149,8 +149,8 @@ type Kind struct {
 	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error)
 	// Quiet says a source of this kind gives nothing most days and is
 	// well all the same: a series of numbers gives an item only when
-	// something stands out in it. A read that worked counts as found for
-	// its health, so it is never Empty for being quiet.
+	// something stands out in it. Its yield never moves it on, see
+	// store.Data.Age.
 	Quiet bool
 	// Picked says Tim picked every item of this kind himself, a post he
 	// bookmarked, so neither the cut-off nor the day's share of the
@@ -1023,9 +1023,6 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 				continue
 			}
 			s.Collected(health)
-			if w.c.Kinds[src.Kind].Quiet && r.err == nil && r.skipped == "" {
-				s.Found = r.at
-			}
 		}
 		return nil
 	})
