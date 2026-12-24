@@ -245,8 +245,8 @@ export interface ModelRow {
   // the row shows may say more, like who made it.
   label: string;
   title: string;
-  // The columns of its row: who made it, the memory it needs or what it is
-  // for, and its size, the download before it is here and the room it
+  // The columns of its row: who made it, the memory it needs where that is
+  // known, and its size, the download before it is here and the room it
   // takes once it is.
   maker: string;
   memory: string;
@@ -696,7 +696,7 @@ export function embeddingRow(m: EmbeddingModel): ModelRow {
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: "Groups by meaning",
+    memory: "",
     size: size(m.download),
     room: size(m.download),
     inUse: m.inUse,
@@ -710,7 +710,7 @@ export function speechRow(m: SpeechModel): ModelRow {
     label: m.title,
     title: m.title,
     maker: m.maker,
-    memory: m.languages,
+    memory: "",
     size: size(m.installed ? m.unpacked : m.download),
     room: size(m.unpacked),
     inUse: m.inUse,
