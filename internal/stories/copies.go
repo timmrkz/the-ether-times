@@ -138,7 +138,9 @@ const headlineEcho = 100
 // of a data story, told, echo only when they share as much from their
 // first number on: before it they all say what the thing is, in the same
 // words, as numbersRule asks, and one was left out for "Goliath AMM, a
-// market maker that".
+// market maker that". Two that share as much only with their last
+// sentences read do not echo either: there every draft of a story says
+// what joins its facts, the same in all, see joinRule.
 func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
 	for _, r := range round {
 		mine, theirs := d.Blurb, r.Blurb
@@ -147,6 +149,8 @@ func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
 			mine, theirs = introduced(mine), introduced(theirs)
 			same = min(same, alike(mine, theirs))
 		}
+		mine, theirs = lead(mine), lead(theirs)
+		same = min(same, alike(mine, theirs))
 		switch {
 		case same >= echoShare:
 			return true, sharedRun(mine, theirs)
@@ -155,6 +159,13 @@ func echoed(d store.Draft, round []store.Draft, told bool) (bool, string) {
 		}
 	}
 	return false, ""
+}
+
+// lead is blurb without its last sentence, or the whole of one with a
+// single one.
+func lead(blurb string) string {
+	all := Sentences(blurb)
+	return strings.Join(all[:max(len(all)-1, min(len(all), 1))], " ")
 }
 
 // firstNumber is where a text's first number starts, a word of its own

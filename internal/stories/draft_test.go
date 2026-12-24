@@ -773,10 +773,10 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 	// The grammar asks for the properties in the order the schema
 	// writes them.
-	if aim, core, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"core":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > core || core > drafts {
-		t.Errorf("the schema does not write aim, then core, before drafts: %s", a.Schema)
+	if aim, core, joins, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"core":`), strings.Index(a.Schema, `"joins":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > core || core > joins || joins > drafts {
+		t.Errorf("the schema does not write aim, then core, then joins, before drafts: %s", a.Schema)
 	}
-	if strings.Join(schema.Required, ",") != "aim,core,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
+	if strings.Join(schema.Required, ",") != "aim,core,joins,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
 		t.Errorf("the drafting does not ask for its aim first: %s\n%s", a.Schema, a.System)
 	}
 	with := `{"aim":"Say what 0x02 is.","drafts":[{"headline":"Fork date set","blurb":"` + aBlurb + `"}]}`
@@ -787,26 +787,53 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 }
 
-// A draft that tells several facts says what joins them: the thinking
-// and the aim look for it, and the rule stands beside the angles, the
-// last thing read. Eigen Labs' drafts of 18 December 2026 told of tokens
-// burned and of customers moved and never of the move to products for AI
-// both came from, issue 382. A link is only ever the sources' own, and
-// a fact of other news the research read is left out: a draft of 22
-// December on the costs of layer 2s ended on the price of ETH.
+// Every draft says what joins the facts it tells. The model writes the
+// story's bridge once, before the drafts, and each draft has a part of its
+// blurb for it, so it cannot leave it out. Eigen Labs' drafts of 18
+// December 2026 told of tokens burned and of customers moved, and never of
+// the plan both were part of.
 func TestADraftSaysWhatJoinsItsFacts(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	for _, want := range []string{"what joins them, and what each angle puts first", "what joins the story's facts"} {
-		if !strings.Contains(a.System, want) {
-			t.Errorf("the format does not say %q:\n%s", want, a.System)
+	var schema struct {
+		Required   []string
+		Properties struct {
+			Drafts struct{ Items struct{ Required []string } }
 		}
 	}
-	end := a.User[strings.LastIndex(a.User, "\nEvery draft tells the core's news"):]
-	for _, want := range []string{"and no other news the sources hold", "how it follows from the one before, in the words of the sources, never by a link of your own", "the decision or event of the items it comes from"} {
-		if !strings.Contains(end, want) {
-			t.Errorf("the end of the ask does not say %q:\n%s", want, end)
-		}
+	if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(schema.Required, " "); got != "aim core joins drafts" {
+		t.Errorf("the answer has %q, want what joins the facts right before the drafts", got)
+	}
+	if got := strings.Join(schema.Properties.Drafts.Items.Required, " "); got != "angle headline tells joined" {
+		t.Errorf("a draft has %q, want a part for what joins its facts", got)
+	}
+	if end := a.User[max(len(a.User)-1800, 0):]; !strings.Contains(end, "tells, about 32 words in 2 sentences") || !strings.Contains(end, "joined, about 18 words in one sentence") {
+		t.Errorf("the end of the ask does not give each part its length:\n%s", end)
+	}
+
+	const joined = "All of it is part of one plan, in which Eigen Labs leaves the protocol to run by itself."
+	answer := func(headline, tells string) string {
+		return fmt.Sprintf(`{"angle":"change","headline":%q,"tells":%q,"joined":%q}`, headline, tells, joined)
+	}
+	drafts, err := ParseDrafts(`{"aim":"a","core":["b"],"joins":"c","drafts":[`+
+		answer("Eigen Labs burns its tokens", "Eigen Labs wants to burn 60 million tokens that a committee holds")+`,`+
+		answer("EigenDA closes", "Six large customers of EigenDA move to another service next year.")+`,`+
+		answer("Cut off", strings.Repeat("word ", 90))+`]}`, 50)
+	if err != nil || len(drafts) != 2 {
+		t.Fatalf("read %+v, %v, want the two whole drafts", drafts, err)
+	}
+	if want := "Eigen Labs wants to burn 60 million tokens that a committee holds. " + joined; drafts[0].Blurb != want {
+		t.Errorf("the blurb is %q, want its two parts as one, %q", drafts[0].Blurb, want)
+	}
+	if yes, phrase := echoed(drafts[1], drafts[:1], false); yes {
+		t.Errorf("a draft echoes another for what joins the facts of both, %q", phrase)
+	}
+	again := store.Draft{Headline: "A burn", Blurb: "Eigen Labs wants to burn 60 million tokens that a committee holds now. " + joined}
+	if yes, _ := echoed(again, drafts[:1], false); !yes {
+		t.Error("a draft that says the news in the same words does not echo it")
 	}
 }
 
@@ -891,7 +918,7 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.Contains(a.User, joinRule+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
+	if !strings.Contains(a.User, joinRule(40)+".\nWrite 2 drafts from these angles, in this order:\n") || !strings.HasSuffix(a.User, ":\n1. how: how the thing works, as the items tell it and as you would explain it to a friend\n2. why: why it happens now: the cause the items state, or else what led up to it as they tell it, never a cause of your own\n") {
 		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
 	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
@@ -1065,7 +1092,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"a draft tells only facts about the core, where there are enough one no other draft has", "never one made up", "End on a fact the items state", "never a guess"} {
+	for _, rule := range []string{"a draft tells only facts about the core, where there are enough one no other draft has", "never one made up", "State a view only as Tim's note states it as his", "never a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}
