@@ -119,7 +119,9 @@ internal/publish.Call  one call, no redirect, an answer cut at a size
 - The address of a brief's page on the site is `brief-2026-12-24`, made of
   the brief's day, and a draft whose answer was lost is found by it.
 - A brief stays Sending until Ghost says the mail was handed over, where
-  Kit's Sending counted as sent.
+  Kit's Sending counted as sent. The app asks again by itself after a send,
+  after 2 seconds and then twice as long each time, for a quarter of an
+  hour, and says in a toast that Ghost stopped the mail.
 - Ghost is off until it is switched on, since a site has to be set up
   first. The setting is a new one, so what was chosen for Kit is not read.
 - The token signs a pass of five minutes for each call and is never sent.

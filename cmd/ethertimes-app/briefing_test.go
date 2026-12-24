@@ -25,9 +25,9 @@ type fakeGhost struct {
 	tests []string
 	// refuse, when set, is what the next Send answers.
 	refuse error
-	// going keeps a send on its way: Read says it is scheduled for now
-	// until going is false.
-	going bool
+	// going keeps the email of a send on its way until it is false, and
+	// stops has Ghost stop it then.
+	going, stops bool
 }
 
 type fakePost struct {
@@ -76,8 +76,11 @@ func (k *fakeGhost) Read(_ context.Context, id string) (publish.State, error) {
 	if !ok {
 		return publish.State{}, errors.New("no such post")
 	}
-	if p.status == publish.StatusScheduled && !k.going && !p.at.After(testNow.Add(time.Minute)) {
+	if p.status == publish.StatusSending && !k.going {
 		p.status = publish.StatusCompleted
+		if k.stops {
+			p.status = publish.StatusAborted
+		}
 	}
 	st := publish.State{Status: p.status, SendAt: p.at}
 	if p.status != publish.StatusDraft {
@@ -98,9 +101,12 @@ func (k *fakeGhost) Send(_ context.Context, id string, _ publish.Post, at time.T
 		return errors.New("no such post")
 	}
 	k.sends++
-	// Ghost schedules a send for now too, and has sent it once the brief
-	// is read again.
-	p.status, p.at = publish.StatusScheduled, at
+	// Ghost answers a send for now before its email is handed over, which
+	// it is once the brief is read again.
+	p.status, p.at = publish.StatusSending, at
+	if at.After(testNow.Add(time.Minute)) {
+		p.status = publish.StatusScheduled
+	}
 	return nil
 }
 
@@ -118,6 +124,8 @@ func publishingWith(t *testing.T) (*EtherTimes, *fakeGhost) {
 	s, idle, _ := todayWith(t)
 	ghost := &fakeGhost{}
 	s.service = ghost
+	// Nobody asks again how a send stands but a test that says so.
+	s.again = func(time.Duration) <-chan time.Time { return nil }
 	emailing(t, s)
 	s.getLink = func(context.Context, string) error { return nil }
 	collected(t, s, idle)
@@ -270,6 +278,55 @@ func TestDaysAreReadFromGhostAfter(t *testing.T) {
 	}
 	if ghost.sends != 1 {
 		t.Errorf("Ghost sent %d times", ghost.sends)
+	}
+}
+
+// Ghost answers a send before its email is out. Today says Sending, asks
+// again by itself, and says Sent once Ghost has, with nothing pressed. An
+// email Ghost stopped is said in a toast, once, and is not asked for again.
+func TestASendIsFollowedUntilItsEmailIsOut(t *testing.T) {
+	for name, stops := range map[string]bool{"the email goes out": false, "Ghost stops it": true} {
+		t.Run(name, func(t *testing.T) {
+			s, ghost := publishingWith(t)
+			ghost.going, ghost.stops = true, stops
+			waits, ticks := make(chan time.Duration), make(chan time.Time)
+			s.again = func(d time.Duration) <-chan time.Time { waits <- d; return ticks }
+			heard := make(chan string, 10)
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				switch today, _ := data[0].(review.Today); {
+				case name == string(sendStoppedEvent):
+					heard <- "stopped"
+				case name == string(todayEvent) && today.Step == istore.StepSent:
+					heard <- "sent"
+				}
+				return true
+			})
+			if p, err := s.Publish("", seen(t, s)); err != nil || p.Step != istore.StepSending {
+				t.Fatalf("published %q, err %v", p.Step, err)
+			}
+			first := <-waits
+			ticks <- testNow
+			if second := <-waits; second != 2*first {
+				t.Errorf("asked again after %s and then %s, want twice as long", first, second)
+			}
+			if len(heard) != 0 {
+				t.Fatalf("the window heard %q while the email was on its way", <-heard)
+			}
+			ghost.mu.Lock()
+			ghost.going = false
+			ghost.mu.Unlock()
+			ticks <- testNow
+			want := "sent"
+			if stops {
+				want = "stopped"
+			}
+			if got := <-heard; got != want {
+				t.Errorf("the window heard %q, want %q", got, want)
+			}
+			if ghost.sends != 1 {
+				t.Errorf("Ghost sent %d times", ghost.sends)
+			}
+		})
 	}
 }
 

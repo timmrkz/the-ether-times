@@ -70,6 +70,7 @@ const (
 	draftingEvent         event[Drafting]       = "drafting"
 	keysEvent             event[[]KeyState]     = "keys"
 	damagedEvent          event[string]         = "damaged"
+	sendStoppedEvent      event[string]         = "send-stopped"
 )
 
 // tellWindow hands every part of the Go side that tells the window by

@@ -837,6 +837,9 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		b, err := s.publisher().Send(ctx, id, when, version)
 		if err == nil {
 			s.shareAfter(b)
+			if b.Step == istore.StepSending {
+				go s.follow(b.ID)
+			}
 		}
 		return err
 	})
@@ -877,9 +880,31 @@ func (s *EtherTimes) settleSoon(ids []string) {
 	}
 }
 
+// follow asks Ghost how the brief id, sent just now, stands until its
+// email is out, each time after twice the wait, up to a quarter of an
+// hour: Ghost hands the email over after it answered the send, and Today
+// would say Sending until it was opened again. An email Ghost stopped is
+// said in a toast, once. After that, Today asks as it is opened.
+func (s *EtherTimes) follow(id string) {
+	again := s.again
+	if again == nil {
+		again = time.After
+	}
+	for wait := 2 * time.Second; wait < 10*time.Minute; wait *= 2 {
+		<-again(wait)
+		if s.settle([]string{id}) {
+			sendStoppedEvent.to(s.tell, "Ghost stopped sending the brief, so readers may not have it. Look at it in Ghost, which can try again.")
+			return
+		}
+		if b, err := s.store.data.Brief(id); err != nil || b.Step != istore.StepSending {
+			return
+		}
+	}
+}
+
 // settle reads how the briefs ids stand in Ghost, behind a recover, and
-// tells Today when one changed.
-func (s *EtherTimes) settle(ids []string) {
+// tells Today when one changed. stopped says Ghost stopped one.
+func (s *EtherTimes) settle(ids []string) (stopped bool) {
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("reading Ghost stopped unexpectedly: %v", v)
@@ -891,6 +916,7 @@ func (s *EtherTimes) settle(ids []string) {
 		now, err := s.publisher().Settle(context.Background(), id)
 		if errors.Is(err, publish.ErrAborted) {
 			theLog.line(zerolog.WarnLevel, "brief").Msg("Ghost stopped sending a brief, which stays as it is")
+			stopped = true
 			continue
 		}
 		if err != nil {
@@ -904,6 +930,7 @@ func (s *EtherTimes) settle(ids []string) {
 	if changed {
 		s.storiesChanged()
 	}
+	return stopped
 }
 
 // OpenBriefLink opens a brief that went out on the web, read from the

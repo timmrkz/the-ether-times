@@ -462,6 +462,9 @@ type EtherTimes struct {
 	publishOnce sync.Once
 	service     publish.Service
 	publishing  *publish.Publisher
+	// again is the wait before Ghost is asked once more how a send
+	// stands, the clock's unless a test hands in its own, see follow.
+	again func(time.Duration) <-chan time.Time
 	// budgets are the months of the paid APIs, held once for the app,
 	// and nil in a test that hands in none.
 	budgets *collect.Budgets
