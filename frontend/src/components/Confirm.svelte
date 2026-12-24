@@ -23,9 +23,9 @@
 
   let panel: HTMLDialogElement;
 
-  // While the box is open, nothing dropped on the app is added, see
-  // App.svelte. Untracked, since an effect that reads what it writes runs
-  // again on its own write, a thousand times, until Svelte throws.
+  // While the box is open, the keys are its own, see App.svelte.
+  // Untracked, since an effect that reads what it writes runs again on its
+  // own write, a thousand times, until Svelte throws.
   $effect(() => {
     untrack(() => shell.asking++);
     return () => untrack(() => shell.asking--);

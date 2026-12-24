@@ -8,6 +8,7 @@
   import { apart, linesOf, type Line } from "../lib/lines";
   import { polished } from "../lib/polished";
   import { afterRest } from "../lib/rest";
+  import type { Where, Wording } from "../lib/saves.svelte";
   import { mark, rangeOf, tagged, tagIn } from "../lib/tagmark";
   import { findCashtags, offeredIn, staysOut, tagEdits, taggingOf, tagsFull, typing, type TagSpan } from "../lib/tags";
   import { tags } from "../lib/tags.svelte";
@@ -56,12 +57,25 @@
   // data-private.
   let {
     id: given,
-    cards,
+    cards: told,
     waiting = 0,
     drafting = false,
     stopping = false,
   }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean } = $props();
   const id = untrack(() => given);
+  // The brief the cards are of, which what is typed on them is kept on
+  // though the next one opens under the hand, issue 570.
+  const brief = untrack(() => today.now?.brief ?? "");
+
+  // The cards as the Go side has them, and words typed on one that could
+  // not be saved over it, until they are, issue 571.
+  const where: Where = { brief, story: id, field: "wording" };
+  const yours = (c: DraftCard): DraftCard => ({ ...c, n: -1, edited: c.at >= 0 });
+  const lost = $derived(today.saves.lost(where) as Wording | null);
+  const lostAt = $derived(lost && (told.some((c) => c.at === lost.at) ? lost.at! : live(told, null)));
+  const cards = $derived(
+    lost ? told.map((c) => (c.at === lostAt ? { ...yours(c), headline: lost.headline, blurb: lost.blurb, seconds: seconds(lost.headline, lost.blurb) } : c)) : told,
+  );
 
   // The card typed into: the one being edited while that lasts, even
   // once Go says Tim's own wording is picked, so the field keeps its
@@ -122,7 +136,7 @@
 
   // What is typed is kept a moment after the last key, one save after
   // the other, and logged once the card is left. Every act waits for it,
-  // see today.notes.
+  // see today.saves.
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
   // The words typed and not kept yet, as the fields held them at the last
@@ -166,7 +180,7 @@
     today.typing(id, { headline: h, seconds: time });
   }
   const changing = $derived(follows?.at ?? null);
-  const asTyped = (c: DraftCard): DraftCard => (c.at === changing ? { ...c, n: -1, edited: c.at >= 0 } : c);
+  const asTyped = (c: DraftCard): DraftCard => (c.at === changing ? yours(c) : c);
   const names = $derived(cardNames(cards.map(asTyped)));
   function save() {
     if (saving) clearTimeout(saving);
@@ -177,8 +191,7 @@
     put(w.at, w.headline, w.blurb);
   }
   function put(at: number, headline: string, blurb: string) {
-    saved = saved.then(() => api.editDraft(id, at, headline, blurb)).catch((e) => toasts.say("today", errorText(e), { report: true }));
-    today.notes = saved;
+    saved = today.saves.keep(where, { at, headline, blurb } satisfies Wording, () => api.editDraft(brief, id, at, headline, blurb));
   }
   function left(e: FocusEvent) {
     const to = e.relatedTarget as Node | null;
@@ -195,11 +208,7 @@
   // log has what was typed logged, once the last of it was kept.
   function log() {
     const n = ++turn;
-    saved = saved
-      .then(() => today.logged(id, () => api.editDone(id)))
-      .catch((e) => toasts.say("today", errorText(e), { report: true }))
-      .finally(() => n === turn && (editing = null));
-    today.notes = saved;
+    saved = today.saves.done(where, () => today.logged(id, () => api.editDone(brief, id))).then(() => void (n === turn && (editing = null)));
     void saved.then(() => today.reading).then(() => n === turn && (follows = null));
   }
 
@@ -734,7 +743,7 @@
     saving = null;
     unkept = null;
     editing = null;
-    await today.pick(id, c.n, c.at);
+    if (!(await today.pick(id, c.n, c.at))) return;
     put(c.at, c.headline, b);
     log();
     await saved;
@@ -904,6 +913,7 @@
       <span class="top">
         <span class="name"><span class="dot" aria-hidden="true"></span>{names[i]}</span>
         <span class="end">
+          {#if c.at === lostAt}<span class="lost">Not saved</span>{/if}
           {#if now.edited}
             <button
               class="swap"
@@ -1161,6 +1171,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .lost {
+    color: var(--err);
   }
 
   /* The switch between Tim's words and the model's: a word in the

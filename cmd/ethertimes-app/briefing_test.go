@@ -139,7 +139,7 @@ func seen(t *testing.T, s *EtherTimes) string {
 func TestABriefThatChangedIsNotSent(t *testing.T) {
 	s, kit := publishingWith(t)
 	saw := seen(t, s)
-	if err := s.Retitle("Another title"); err != nil {
+	if err := s.Retitle(s.newest(), "Another title"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Publish("", saw); !errors.Is(err, publish.ErrChanged) {

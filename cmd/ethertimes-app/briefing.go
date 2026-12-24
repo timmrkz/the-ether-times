@@ -38,27 +38,39 @@ func (s *EtherTimes) PickDraft(id string, n, at int) (review.Today, error) {
 }
 
 // EditDraft keeps Tim's own wording of a story as it is typed into the
-// card at, see review.Card.
-func (s *EtherTimes) EditDraft(id string, at int, headline, blurb string) error {
-	return s.review.Edit(s.shown(), id, at, headline, blurb)
+// card at, see review.Card, on the brief it was typed on, see writtenOn,
+// as every word typed on Today is.
+func (s *EtherTimes) EditDraft(brief, id string, at int, headline, blurb string) error {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return err
+	}
+	return s.review.Edit(on, id, at, headline, blurb)
 }
 
 // EditEmail keeps what the user typed into a story in the email of
 // Preview, over the draft the email showed there, from what it read there
 // before, see review.EditEmail, and EditDone logs it once it is left.
-func (s *EtherTimes) EditEmail(id string, draft int, before, now brief.Words) error {
-	return s.review.EditEmail(s.shown(), id, draft, before, now)
+func (s *EtherTimes) EditEmail(brief, id string, draft int, before, now brief.Words) error {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return err
+	}
+	return s.review.EditEmail(on, id, draft, before, now)
 }
 
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and answers with
 // Today, which has an act more to undo, see logged. The words typed into a
 // story are then checked against its sources, see checkWords.
-func (s *EtherTimes) EditDone(id string) (review.Today, error) {
-	brief := s.shown()
-	t, err := s.logged(s.review.EditDone(brief, id))
+func (s *EtherTimes) EditDone(brief, id string) (review.Today, error) {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return review.Today{}, err
+	}
+	t, err := s.logged(s.review.EditDone(on, id))
 	if err == nil && id != "" {
-		s.checkWords(brief, id)
+		s.checkWords(on, id)
 	}
 	return t, err
 }
@@ -437,8 +449,12 @@ func (s *EtherTimes) stoppedToday() (review.Today, error) {
 
 // Retitle keeps the brief's title, the email's subject, as Tim types
 // it, "" for the brief's own.
-func (s *EtherTimes) Retitle(title string) error {
-	return s.review.Retitle(s.shown(), title)
+func (s *EtherTimes) Retitle(brief, title string) error {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return err
+	}
+	return s.review.Retitle(on, title)
 }
 
 // afterAct researches what an act took into the brief and drafts it

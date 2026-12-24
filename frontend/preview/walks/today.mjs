@@ -1361,6 +1361,10 @@ try {
   await settled();
   expect((await inNote()) === `${oldWords} Newer words.`, `the note went back to ${JSON.stringify(await inNote())}`);
   await page.unroute("**/call");
+  for (let n = await page.locator(".toasts .toast").count(); n > 0; n--) {
+    await page.locator(".toasts .toast").first().getByRole("button", { name: "Close" }).click();
+    await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
+  }
 
   say("J leaves the note with its story, and K finds it there again");
   const kept = await page.evaluate(() => document.querySelector(".pane textarea")?.value);
@@ -1649,6 +1653,63 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await press("z");
   await briefIs(first);
+
+  say("Words typed on a card and into a note that cannot be saved, as on a full disk, stay there and say Not saved, gone from the story and back too, no other draft takes their place, and the next key pressed saves them first, issue 571");
+  let full = true;
+  await page.route("**/call", (route) => (full && /\.(EditDraft|Note)$/.test(route.request().postDataJSON().name) ? route.fulfill({ status: 500, body: "no space left on device" }) : route.fallback()));
+  const noteHolds = () => page.locator(".pane .note textarea").inputValue();
+  const noteFirst = await noteHolds();
+  await press("e");
+  await page.keyboard.type(" kept by hand");
+  await page.keyboard.press("Escape");
+  await press("n");
+  await page.keyboard.type("because it matters");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => document.activeElement?.blur());
+  await settled();
+  const notSaved = () => page.evaluate(() => document.querySelector(".pane .card.on .lost")?.textContent ?? "");
+  const stillThere = async (when) => {
+    const says = await cardSays();
+    expect((await notSaved()) === "Not saved" && says.name === "Yours" && says.row === `${second} kept by hand`, `${when} the card says ${JSON.stringify(says)}`);
+    expect((await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent)) === `${second} kept by hand`, `${when} the card lost its words`);
+    expect((await noteHolds()) === "because it matters", `${when} the note reads ${JSON.stringify(await noteHolds())}`);
+    expect(await page.evaluate(() => [...document.querySelectorAll(".pane .said.err")].some((p) => p.textContent === "Not saved")), `${when} the note does not say Not saved`);
+  };
+  await stillThere("left,");
+  const typedOn = await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent);
+  await press("j");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent !== h, typedOn);
+  await press("k");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, typedOn);
+  await settled();
+  await stillThere("gone and back,");
+  await press("2");
+  await until(() => [...document.querySelectorAll(".toast")].some((t) => /What you typed into story \d+ of (Brief|Queued|Rejected) could not be saved, so no other draft was picked/.test(t.textContent)));
+  await stillThere("with another draft picked,");
+  // Research asks the note's questions first, so it waits for the note.
+  const beforeResearch = await page.evaluate(() => window.__calls.length);
+  await press("r");
+  await until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("so nothing was researched")));
+  expect(await page.evaluate((n) => !window.__calls.slice(n).some((c) => c.name === "Research"), beforeResearch), "Research started without the note");
+  await stillThere("with Research pressed,");
+  full = false;
+  const savedFrom = await page.evaluate(() => window.__calls.length);
+  await press("2");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await until(() => !document.querySelector(".pane .lost"));
+  const savedAs = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditDraft", "EditDone", "Note", "NoteDone", "PickDraft"].includes(c.name)).map((c) => c.name), savedFrom);
+  expect(savedAs.at(-1) === "PickDraft" && ["EditDraft", "EditDone", "Note", "NoteDone"].every((n) => savedAs.filter((s) => s === n).length === 1), `the words were saved as ${savedAs.join(", ")}`);
+  await press("z");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, typedOn);
+  await press("z");
+  await press("z");
+  await briefIs(first);
+  expect((await noteHolds()) === noteFirst, `Z left the note as ${JSON.stringify(await noteHolds())}`);
+  await page.unroute("**/call");
+  for (let n = await page.locator(".toasts .toast").count(); n > 0; n--) {
+    await page.locator(".toasts .toast").first().getByRole("button", { name: "Close" }).click();
+    await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
+  }
 
   say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Z takes each back, as Tim chose on 20 December 2026");
   await press("e");
@@ -2663,7 +2724,7 @@ try {
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${typedOver} now qed xyz`);
   expect((await cardNames()) === "Yours,Draft 1,Draft 2", `with the words kept the cards are ${await cardNames()}`);
   const keptAs = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.name === "EditDraft").map((c) => c.args), keptFrom);
-  expect(keptAs.length > 0 && keptAs.every((a) => a[2].startsWith(typedOver) && a[3] !== ""), `the card was kept as ${JSON.stringify(keptAs)}`);
+  expect(keptAs.length > 0 && keptAs.every((a) => a[3].startsWith(typedOver) && a[4] !== ""), `the card was kept as ${JSON.stringify(keptAs)}`);
   // The typing, the drafts, the place among the stories worked on, and
   // the pick.
   for (let i = 0; i < 4; i++) await press("z");
@@ -3967,7 +4028,7 @@ try {
   // suggested tag's wrong handle, see the step on it.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
+      .filter((c) => c.failed && !c.failed.includes("no space left on device") && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSources" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)) && !(c.name === "EditSuggested" && c.failed.includes("is no handle on X")))
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

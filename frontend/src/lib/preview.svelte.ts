@@ -123,9 +123,9 @@ class PreviewState {
   // for a new post on Substack, and says whether it did. The email is
   // kept as it was copied, see internal/publish's handoff.go.
   async copy(what: "subject" | "email"): Promise<boolean> {
+    // What was typed a moment ago is in it.
+    if (await today.unsaved("nothing was copied")) return false;
     try {
-      // What was typed a moment ago is in it.
-      await today.notes;
       this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
       return true;
     } catch (e) {
@@ -259,7 +259,7 @@ class PreviewState {
     if (this.testing) return;
     this.testing = true;
     try {
-      await today.notes;
+      if (await today.unsaved("nothing was sent")) return;
       this.now = await api.testEmail();
       this.test_ = { brief: this.now.brief, at: new Date() };
     } catch (e) {

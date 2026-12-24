@@ -107,9 +107,9 @@
       return;
     }
     reading = true;
-    // What was typed a moment ago is kept first.
-    await today.notes;
-    const p = await preview.load();
+    // What was typed a moment ago is kept first, and with words that
+    // could not be, the brief waits: what would go out is without them.
+    const p = (await today.unsaved("nothing was sent")) ? null : await preview.load();
     reading = false;
     if (p && !cashtagsHold(p)) asking = p;
   }

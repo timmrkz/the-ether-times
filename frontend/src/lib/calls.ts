@@ -161,7 +161,7 @@ export const CALLS = {
   PickDraft: kept(story),
   EditDraft: "typing",
   EditEmail: "typing",
-  EditDone: kept(story),
+  EditDone: kept((_brief: string, id: string) => story(id)),
   // Its answer comes once the drafts have landed, minutes on, and the
   // press on a story done is no act of the decision log's.
   Redraft: story,

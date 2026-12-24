@@ -31,7 +31,8 @@
   import { live, out, places, stepWords, SUBSTACK, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
-  import { afterRest } from "../lib/rest";
+  import type { Where, Wording } from "../lib/saves.svelte";
+  import { SubjectTyping } from "../lib/subject.svelte";
   import { act } from "../lib/said";
   import { findTags, marksIn, taggingOf, tagOf, withoutTag } from "../lib/tags";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
@@ -69,7 +70,7 @@
   onDestroy(() => (preview.left = today.now));
   $effect(() => {
     void brief;
-    untrack(() => void today.notes.then(() => preview.load()).finally(() => (old = false)));
+    untrack(() => void today.saves.settled().then(() => preview.load()).finally(() => (old = false)));
   });
   // The Go side tells the email again while it is open, see
   // preview.watch.
@@ -100,41 +101,25 @@
 
   const p = $derived(preview.now);
 
-  // The subject as Tim types it, kept a moment after the last key and
-  // logged once the field is left, the way a note is. Once it is left,
-  // the field takes the subject as saved, the one Settings makes when it
-  // was emptied: the preview read after the last key came while he was
-  // still typing, and the Go side tells it again only when it changed.
+  // The subject as Tim types it, see lib/subject.svelte.ts. Once it is
+  // left, the field takes the subject as saved, the one Settings makes
+  // when it was emptied: the preview read after the last key came while he
+  // was still typing, and the Go side tells it again only when it changed.
+  // One that could not be saved stays in the field.
   let title = $state<HTMLInputElement>();
-  let typing = $state(false);
-  let saving: number | null = null;
+  const subject = new SubjectTyping();
+  const lost = $derived(p ? subject.lost(p.brief) : null);
   $effect(() => {
-    if (!p || typing || old) return;
-    if (title && title.value !== p.title) title.value = p.title;
+    if (!p || subject.on || old) return;
+    const now = lost ?? p.title;
+    if (title && title.value !== now) title.value = now;
   });
-  function changed() {
-    typing = true;
-    if (saving) clearTimeout(saving);
-    saving = afterRest(save, 300);
-  }
-  function save() {
-    if (saving) clearTimeout(saving);
-    saving = null;
-    const t = title?.value.trim() ?? "";
-    today.notes = today.notes
-      .then(() => api.retitle(t))
-      .then(() => preview.load())
-      .catch((e) => toasts.say("today", errorText(e), { report: true }));
-  }
-  function left() {
-    if (!typing) return;
-    save();
-    today.notes = today.notes
-      .then(() => api.editDone(""))
-      .then((t) => today.take(t, true))
-      .catch(() => {})
-      .finally(() => (typing = false));
-  }
+  $effect(() => {
+    const now = p?.brief;
+    if (now) untrack(() => subject.shows(now));
+  });
+  // A pane that goes says nothing of its fields in WebKit.
+  onDestroy(() => subject.left());
   function key(e: KeyboardEvent) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -185,10 +170,17 @@
   // How often the frame's page was made, each time to be told the email.
   let made = $state(0);
   const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
+  // What stories of the brief read whose words could not be saved, typed
+  // here or on a card, which the email shown holds until they are.
+  const lostIn = (brief: string) =>
+    today.saves.places.filter((s) => s.brief === brief && s.field === "wording").map((s) => {
+      const { headline, blurb } = today.saves.lost(s) as Wording;
+      return { story: s.story, headline, blurb };
+    });
   $effect(() => {
     if (!made || !p || old) return;
     if (mailTyping.holds) return tell({ kind: "ethertimes-line", html: p.html });
-    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)] });
+    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)], lost: lostIn(p.brief) });
   });
   // A press in the frame reaches no listener of the window, so it is said
   // to the log here, before what it does, or that would be read as done by
@@ -206,7 +198,7 @@
       case "ethertimes-typing":
         tagMenu = null;
         if (m.story && !today.readOnly) hand("the words", m.story);
-        mailTyping.into(today.readOnly ? "" : m.story, m.draft, m.words);
+        mailTyping.into(p?.brief ?? "", today.readOnly ? "" : m.story, m.draft, m.words);
         if (!m.story) letGo();
         break;
       case "ethertimes-typed":
@@ -300,7 +292,7 @@
   // 2 px of the ink, and nothing round it moves. Its place is said in the
   // frame's pixels, which the zoom makes 0.8 of the app's. The colours of
   // a tag lie over its words, see dress in lib/emailframe.ts.
-  const fields = `[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}[data-field]:empty{min-height:1lh}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
+  const fields = `[data-lost]{position:relative}[data-lost]::before{content:'Not saved';position:absolute;left:0;bottom:100%;font:400 15px/18px Inter,sans-serif}[data-field]{outline:none;cursor:text;white-space:pre-wrap;overflow-wrap:break-word}[data-field]:focus{box-shadow:0 2.5px currentColor}[data-field] a[data-tag]{color:inherit!important;cursor:pointer}[data-field]:empty{min-height:1lh}.cmd [data-link]:not(a):hover{cursor:pointer;text-decoration:underline}::highlight(tag){color:#1d9bf0}`;
   const fit = (paper: string, ink: string, faces: string, edge: string) =>
     `<style>${faces}html,body{background:${paper}!important;color:${ink}}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}${fields}</style>`;
   // The email names no colour of its own, see internal/brief. A brief that
@@ -341,15 +333,19 @@
   // in the brief, as Remove tag on its card does, and Z takes it back.
   async function untagStory(story: string, handle: string) {
     tagMenu = null;
+    const brief = p?.brief ?? "";
+    if (await today.unsaved("the tag stays", story)) return;
     try {
-      await today.notes;
       const s = await api.story(story);
       const at = live(s.cards, null);
       const c = s.cards.find((c) => c.at === at);
       const span = c && findTags(c.blurb, tags.kept).find((t) => handleKey(t.tag.handle) === handleKey(handle));
       if (!c || !span) return;
-      await api.editDraft(story, c.at, c.headline, withoutTag(c.blurb, span));
-      await api.editDone(story);
+      const { at: card, headline } = c;
+      const blurb = withoutTag(c.blurb, span);
+      const where: Where = { brief, story, field: "wording" };
+      void today.saves.keep(where, { at: card, headline, blurb } satisfies Wording, () => api.editDraft(brief, story, card, headline, blurb));
+      await today.saves.done(where, () => api.editDone(brief, story));
       today.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -378,7 +374,7 @@
   // at every read: a page made again loses the caret and the words typed.
   const most = $derived(p?.cashtags_a_post ?? 0);
   const page = $derived.by(() => {
-    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}<style>::highlight(tag-out){color:${err}}</style>`;
+    const worn = `${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}${over(most, err)}<style>::highlight(tag-out),[data-lost]::before{color:${err}}</style>`;
     return untrack(() => {
       const { brief, top } = preview.place;
       return `<!doctype html><html data-brief="${p?.brief ?? ""}" data-top="${brief === p?.brief ? top : 0}"><head><meta charset="utf-8">${policy}${script}${worn}</head><body>${old ? "" : (p?.html ?? "")}</body></html>`;
@@ -597,11 +593,12 @@
         readonly={today.readOnly}
         class:over={p?.findings.some((f) => f.kind === "cashtags" && !f.story)}
         spellcheck="true"
-        oninput={changed}
-        onblur={left}
+        oninput={(e) => subject.typed(p?.brief ?? "", e.currentTarget.value)}
+        onblur={() => subject.left()}
         onkeydown={key}
       />
     </label>
+    {#if lost !== null}<span class="lost">Not saved</span>{/if}
     {#if substack}
       <button
         class="quiet copy"
@@ -929,6 +926,12 @@
     flex: none;
     font-size: var(--size-s);
     color: var(--muted);
+  }
+
+  .lost {
+    flex: none;
+    font-size: var(--size-s);
+    color: var(--err);
   }
 
   .subject input {

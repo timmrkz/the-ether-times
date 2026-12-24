@@ -322,6 +322,21 @@ try {
   });
   expect(Math.abs(under - side) <= 1, `the email keeps ${under} px under its last words, and ${side} px at its sides`);
 
+  say("A web link let go of anywhere but in a field opens nothing in place of the app, in the window and in the email, and a field takes it, issue 569");
+  // Made by hand: Chromium opens no link dropped by a script, so what is
+  // read is whether the app took the drop from the web view.
+  const taken = (el) => {
+    const send = (kind, on) => !on.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
+    return ["dragover", "drop"].map((kind) => send(kind, el)).join();
+  };
+  const drops = {
+    list: await page.locator(".today .rows").evaluate(taken),
+    subject: await page.getByLabel("Subject").evaluate(taken),
+    email: await page.frameLocator(".pane iframe.email").locator("body").evaluate(taken),
+    words: await page.frameLocator(".pane iframe.email").locator("[data-field]").first().evaluate(taken),
+  };
+  expect(JSON.stringify(drops) === JSON.stringify({ list: "true,true", subject: "false,false", email: "true,true", words: "false,false" }), `the drops taken were ${JSON.stringify(drops)}`);
+
   say("A click on a headline with Cmd opens its source in the browser, and the preview stays");
   expect(
     /Content-Security-Policy" content="default-src 'none'; script-src 'nonce-[0-9a-f]{32}'/.test(await page.evaluate(() => document.querySelector(".pane iframe.email").srcdoc)),
@@ -580,10 +595,10 @@ try {
   expect(/^\w+day's brief · No\. \d+ · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
-  await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));
+  await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[1] === ""));
   await settled();
   const preview = await page.evaluate(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args);
-  expect(preview?.[0] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
+  expect(preview?.[1] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
 
   say("Emptied, the subject goes back to the one Settings makes");
   await page.getByLabel("Subject").fill("");
@@ -591,7 +606,7 @@ try {
   await until((s) => document.querySelector(".pane .subject input")?.value === s, subject);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
-  await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
+  await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[1] === "A title of my own");
   await settled();
 
   // The icon half of Publish, which turns it over.
@@ -747,12 +762,13 @@ try {
   await until(() => document.querySelector("dialog")?.open);
   // Work in the background changes the brief, as drafting after a
   // collection would: straight to the Go side, past the interface.
-  await page.evaluate(() =>
-    fetch("/call", {
+  await page.evaluate(
+    (brief) => fetch("/call", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: ["A title changed meanwhile"] }),
+      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: [brief, "A title changed meanwhile"] }),
     }),
+    preview[0],
   );
   await page.locator("dialog button", { hasText: "Send now" }).click();
   await until(() => document.querySelector(".toast")?.textContent.includes("changed since you looked at it"));
@@ -761,6 +777,72 @@ try {
     await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").every((c) => c.failed)),
     "a changed brief was published",
   );
+
+  say("Words typed that cannot be saved, as on a full disk, stay where they stand, in the email and on the card, and Publish sends nothing without them and says where they are, issue 571: the next press saves them and asks");
+  const toastSays = (words) => until((w) => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes(w)), words);
+  // A toast lies over the email's first words until it is closed.
+  const noToasts = async () => {
+    for (let n = await page.locator(".toasts .toast").count(); n > 0; n--) {
+      await page.locator(".toasts .toast").first().getByRole("button", { name: "Close" }).click();
+      await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
+    }
+  };
+  await noToasts();
+  let full = true;
+  await page.route("**/call", (route) =>
+    full && /\.(EditEmail|EditDraft|Retitle)$/.test(route.request().postDataJSON().name) ? route.fulfill({ status: 500, body: "no space left on device" }) : route.fallback(),
+  );
+  const mailBlurb = page.frameLocator(".pane iframe.email").locator('[data-field="blurb"]').first();
+  const mailReads = () => mailBlurb.textContent();
+  const blurbBefore = await mailReads();
+  await mailBlurb.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Put right by hand.");
+  const blurbTyped = await mailReads();
+  expect(blurbTyped !== blurbBefore, "nothing was typed into the email");
+  await page.locator(".pane .head button", { hasText: "Publish" }).click();
+  await toastSays("nothing was sent");
+  await settled();
+  expect(await page.evaluate(() => !document.querySelector("dialog")), "Publish asked to send a brief without the words typed last");
+  expect((await mailReads()) === blurbTyped, `the email reads ${JSON.stringify(await mailReads())}, not what was typed`);
+  const saidWhere = await page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" | "));
+  expect(/What you typed into story 1 of Brief could not be saved/.test(saidWhere), `the toasts say ${saidWhere}`);
+  await noToasts();
+  // On the story's page, and in the email read anew.
+  await press("p");
+  await until(() => document.querySelector(".pane .card.on .lost")?.textContent === "Not saved");
+  const cardReads = await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent);
+  expect(cardReads === blurbTyped, `the card reads ${JSON.stringify(cardReads)}, not what was typed`);
+  await press("p");
+  await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbTyped);
+  // The story in the email says it over its headline, moving no word.
+  const mailMark = () => page.frameLocator(".pane iframe.email").locator("body").evaluate(() => [...document.querySelectorAll("[data-lost]")].map((el) => getComputedStyle(el, "::before").content).join());
+  expect((await mailMark()) === '"Not saved"', `the email marks ${await mailMark()}`);
+  // The subject the same way.
+  await page.getByLabel("Subject").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(", put right");
+  const subjectTyped = await page.getByLabel("Subject").inputValue();
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .subject .lost")?.textContent === "Not saved");
+  expect((await page.getByLabel("Subject").inputValue()) === subjectTyped, "the subject typed went as it could not be saved");
+  await noToasts();
+  full = false;
+  await page.locator(".pane .head button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  await page.locator("dialog button", { hasText: "Cancel" }).click();
+  await until(() => !document.querySelector("dialog")?.open);
+  await settled();
+  await until(() => !document.querySelector(".pane .subject .lost"));
+  await mailShows(() => !document.querySelector("[data-lost]"));
+  await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbTyped);
+  expect((await page.getByLabel("Subject").inputValue()) === subjectTyped, "the subject saved is not the one typed");
+  const logged = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").slice(-2).map((c) => c.args[1] === ""));
+  expect(logged.join() === "false,true", `the story and the subject were logged as ${JSON.stringify(logged)}`);
+  // Both taken back, for the steps after.
+  await press("z");
+  await press("z");
+  await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbBefore);
 
   // X connected in Settings, the post after the first refused once.
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "1" }));
@@ -1247,9 +1329,36 @@ try {
 
   say("A brief opened after it leaves it an earlier brief that never went out: the arrow left of the date shows it read only, Not sent");
   const unsentDate = await title();
+  // With the subject typed into as it opens, issue 570: what was typed
+  // stays with the brief it was typed on, and Return, pressed once the
+  // next brief stands there, puts nothing of it on that one.
+  await press("p");
+  const subjectNow = () => page.getByLabel("Subject").inputValue();
+  await until(() => document.querySelector(".pane .subject input")?.value);
+  await page.getByLabel("Subject").click();
+  await page.keyboard.press("End");
+  const typedFrom = await page.evaluate(() => window.__calls.length);
+  await page.keyboard.type(" of the day before");
+  const typedSubject = await subjectNow();
+  await until((n) => window.__calls.slice(n).some((c) => c.name === "Retitle"), typedFrom);
+  await settled();
+  // What is typed after that cannot be saved, and never will be once the
+  // next brief is open, which is said rather than lost without a word.
+  const refuse = (route) => (/\.Retitle$/.test(route.request().postDataJSON().name) ? route.fulfill({ status: 500, body: "no space left on device" }) : route.fallback());
+  await page.route("**/call", refuse);
+  await page.keyboard.type(", and more");
+  await until(() => document.querySelector(".pane .subject .lost")?.textContent === "Not saved");
   await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
+  await toastSays("What you typed last into the subject was not kept, since the next brief had opened");
+  await page.unroute("**/call", refuse);
   await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
   const newestDate = await title();
+  await until((s) => !document.querySelector(".pane .subject input")?.value.startsWith(s), typedSubject);
+  await page.keyboard.press("Enter");
+  await settled();
+  const retitled = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.name === "Retitle").map((c) => c.args), typedFrom);
+  expect(new Set(retitled.map((a) => a[0])).size === 1 && !(await subjectNow()).includes("of the day before"), `with the next brief open the subject reads ${await subjectNow()}, after ${JSON.stringify(retitled)}`);
+  await press("p");
 
   say("Searches lists the search of a story two briefs hold once, and draws: in Tim's report of 22 December 2026 the page was empty, since a brief that never went out held the stories the next one took over");
   await page.locator('nav.pages button[aria-label="Searches"]').click();
@@ -1539,6 +1648,7 @@ try {
           c.failed &&
           !["Updates", "Chrome"].includes(c.name) &&
           !(c.name === "Publish" && c.failed.includes("changed since you looked")) &&
+          !c.failed.includes("no space left on device") &&
           !(["OpenThread", "OpenBriefLink"].includes(c.name) && c.failed === "there is no app to open it from"),
       )
       .map((c) => `${c.name}: ${c.failed}`),

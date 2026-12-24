@@ -3,8 +3,9 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type DraftCard, type Researching, type StoryRow, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, storyKey, typeOver, UNSENT, unsent, walked, type Group, type Hand, type Heard, type Live } from "./today";
+import { after, groupOf, heardDraft, heardResearch, letGoOf, merges, placeAtPress, placesTyped, rowOf, sameRow, storyKey, typeOver, UNSENT, unsent, walked, type Group, type Hand, type Heard, type Live } from "./today";
 import { polishOf } from "./polished";
+import { Saves } from "./saves.svelte";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -77,10 +78,29 @@ class TodayState {
   // stays open, see stepTo.
   stood = $state<{ id: string; rows: string[] } | null>(null);
 
-  // The note of the pane as it is saved and logged, which every act
-  // waits for, so the log has the note before the act and Z takes back
-  // the act, see Story.svelte.
-  notes: Promise<unknown> = Promise.resolve();
+  // What is typed on Today as it is saved and logged, which every act
+  // waits for, see lib/saves.svelte.ts. Words that could not be saved are
+  // tried again with every act, and let go of once nothing takes them any
+  // more.
+  readonly saves = new Saves({
+    failed: (e) => toasts.say("today", errorText(e), { report: true }),
+    over: ({ brief, story }) => !!this.now && !this.now.earlier && (this.now.brief !== brief || !!this.now.went || (!!story && !rowOf(this.now, story))),
+    dropped: (where) => {
+      this.forget(where.story);
+      toasts.say("today", letGoOf(this.now, where));
+    },
+    shown: () => this.reading,
+  });
+
+  // unsaved waits for what is typed to be saved, all of it or that of
+  // story, and says whether some could not be, in a toast that says where
+  // it stands and what was not done for it.
+  async unsaved(not: string, story?: string): Promise<boolean> {
+    if (await this.saves.settled(story)) return false;
+    const where = placesTyped(this.now, this.saves.places);
+    toasts.say("today", `What you typed into ${where} could not be saved, so ${not}. The words still stand there, and pressing again tries once more.`);
+    return true;
+  }
 
   // A ticket on every read, so an answer older than one already shown is
   // dropped, see the interface skill.
@@ -123,7 +143,7 @@ class TodayState {
   async go(id: string) {
     (document.activeElement as HTMLElement | null)?.blur?.();
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await api.showBrief(id));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -161,6 +181,9 @@ class TodayState {
     if (before?.brief !== t.brief) {
       this.last = null;
       this.follow(before, t);
+      // Words of the brief before that could not be saved never will be,
+      // which is said now rather than at the next act.
+      if (before) void this.saves.settled();
     }
     else if (this.open && !rowOf(t, this.open)) this.gone(before, this.open);
     else if (this.open && (!told || storyKey(before, this.open) !== storyKey(t, this.open))) this.read(this.open);
@@ -189,16 +212,18 @@ class TodayState {
     try {
       t = await done();
     } finally {
-      if (typed && this.hands[story] === typed) {
-        const { [story]: _, ...rest } = this.hands;
-        this.hands = rest;
-      }
+      if (typed && this.hands[story] === typed) this.forget(story);
       if (t) this.take(t, true);
       else {
         this.now = this.said;
         this.load();
       }
     }
+  }
+
+  private forget(story: string) {
+    const { [story]: _, ...rest } = this.hands;
+    this.hands = rest;
   }
 
   // again reads the story open again, for what the Go side makes of words
@@ -312,7 +337,14 @@ class TodayState {
     const id = this.open;
     if (!id || id === this.shown || !rowOf(on, id)?.own) return;
     const brief = on?.brief ?? "";
-    void this.notes.then(() => api.leaveStory(brief, id)).catch(() => {});
+    this.leftAsItCame(brief, id);
+  }
+  // A note that could not be saved is no story left as it came.
+  leftAsItCame(brief: string, id: string) {
+    void this.saves
+      .settled(id)
+      .then((kept) => (kept ? api.leaveStory(brief, id) : null))
+      .catch(() => {});
   }
 
   // The last read of a story, ended once the pane has it.
@@ -359,7 +391,7 @@ class TodayState {
       if (rows.includes(id)) this.stood = { id, rows };
     }
     try {
-      await this.notes;
+      await this.saves.settled();
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
       const from = groupOf(before, id);
       if (from && from !== groupOf(t, id) && this.open === id) this.show(after(before, t, id));
@@ -380,7 +412,7 @@ class TodayState {
     if (this.readOnly || group === "left out") return;
     (document.activeElement as HTMLElement | null)?.blur?.();
     try {
-      await this.notes;
+      await this.saves.settled();
       const id = await api.addStory(group);
       this.take(await api.today());
       this.tab = group;
@@ -395,7 +427,7 @@ class TodayState {
   async setMain(id: string, item: string) {
     if (this.readOnly) return;
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await api.setMain(id, item));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -410,7 +442,7 @@ class TodayState {
   async fixLink(id: string, link: string): Promise<string> {
     if (this.readOnly) return "";
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await api.fixLink(id, link));
       return "";
     } catch (e) {
@@ -423,7 +455,7 @@ class TodayState {
   async split(id: string, item: string) {
     if (this.readOnly) return;
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await api.split(id, item));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -438,7 +470,7 @@ class TodayState {
     const t = this.now;
     if (!merges(t, rowOf(t, keep)) || !merges(t, rowOf(t, gone))) return;
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await api.merge(keep, gone));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -451,7 +483,7 @@ class TodayState {
   async place(id: string, before: string) {
     if (this.readOnly) return;
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await api.place(id, before));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -478,7 +510,7 @@ class TodayState {
     // what was done after Publish, see review.Today's Undo.
     if (!this.now?.[how]) return;
     try {
-      await this.notes;
+      await this.saves.settled();
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -487,14 +519,17 @@ class TodayState {
 
   // pick puts a draft of a story into the brief, -1 for Tim's own
   // wording on the card at. Every card keeps his words whichever is
-  // picked.
-  async pick(id: string, n: number, at = n) {
-    if (this.readOnly) return;
+  // picked. Words of the story that could not be saved keep their card
+  // picked, since saving them later would pick it again. It says whether
+  // the draft was picked.
+  async pick(id: string, n: number, at = n): Promise<boolean> {
+    if (this.readOnly || (await this.unsaved("no other draft was picked", id))) return false;
     try {
-      await this.notes;
       this.take(await api.pickDraft(id, n, at));
+      return true;
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
+      return false;
     }
   }
 
@@ -511,9 +546,8 @@ class TodayState {
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
-      await this.notes;
-      const t = polish ? await api.polish(id) : await api.redraft(id, asked);
-      this.take(t);
+      if (await this.unsaved(polish ? "nothing was polished" : "nothing was written", id)) return;
+      this.take(polish ? await api.polish(id) : await api.redraft(id, asked));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {
@@ -545,7 +579,7 @@ class TodayState {
   // it found, minutes of the model's time. Its Research says so
   // meanwhile, and the story moves up its list at the press, as with
   // redraft. The note is read while it runs, so it waits only for
-  // the note to be saved.
+  // the note to be saved, and starts nothing on one that could not be.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
     const place = placeAtPress(this.researching, id, this.room);
@@ -554,7 +588,7 @@ class TodayState {
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
-      await this.notes;
+      if (await this.unsaved("nothing was researched", id)) return;
       this.take(await api.research(id));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
