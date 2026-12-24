@@ -27,7 +27,7 @@ type openHold struct {
 	file *os.File
 	// shared is set while it is held the way an open app holds it.
 	shared bool
-	// waits is told when share has to wait, and may be nil.
+	// waits is told when share has to wait, nil but in tests.
 	waits func()
 }
 
@@ -64,20 +64,30 @@ func (r *openHold) share() (waited bool, err error) {
 }
 
 // alone holds the lock for nobody else, to move the bundle, until free is
-// called. It does not wait: with another copy of the app open it says no,
-// and holds the lock shared if it did before. A disk that knows no locks
-// says nothing about other copies, and the bundle is moved all the same,
-// or no update would ever go in there.
+// called. An open app then holds it shared again, as before, since it may
+// go on running. alone does not wait: with another copy of the app open it
+// says no. A disk that knows no locks says nothing about other copies, and
+// the bundle is moved all the same, or no update would ever go in there.
+// nil is an app that could not open the lock, which is the same to it.
 func (r *openHold) alone() (free func(), ok bool) {
+	if r == nil {
+		return func() {}, true
+	}
+	shared := r.shared
 	if err := lockFile(r.file, true, false); errors.Is(err, errHeld) {
 		// Asking for it alone may let go of the shared hold.
-		if r.shared {
+		if shared {
 			_, _ = r.share()
 		}
 		return nil, false
 	}
-	r.shared = false
-	return func() { _ = unlockFile(r.file) }, true
+	return func() {
+		if shared {
+			_, _ = r.share()
+			return
+		}
+		_ = unlockFile(r.file)
+	}, true
 }
 
 // aloneIn is alone for the step, which holds nothing before it.
@@ -94,38 +104,32 @@ func aloneIn(folder string) (free func(), ok bool) {
 	return func() { _ = r.file.Close() }, true
 }
 
-// sayRunning holds the lock for this app. It says whether the app has to
-// end, because a build went in while it was starting: it runs from the
-// bundle moved aside then, so it has opened the one that is in its place.
-func sayRunning() (replaced bool) {
-	r, err := openLock(appFolder())
+// sayRunning holds the lock in folder for the app that starts, which runs
+// from the bundle app, empty for none. It says whether the app has to end,
+// because a build went in while it was starting: it runs from the bundle
+// moved aside then, so it has opened the one that is in its place.
+func sayRunning(folder, app string, launch func(app string) error) (hold *openHold, replaced bool) {
+	hold, err := openLock(folder)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the app could not say it is open")
-		return false
+		return nil, false
 	}
-	theHold = r
-	r.waits = func() {
-		theLog.line(zerolog.InfoLevel, "updates").Msg("a build is being put in place, so this start waits for it")
-	}
+	return hold, hold.start(app, launch)
+}
+
+// start is sayRunning once the lock is open.
+func (r *openHold) start(app string, launch func(app string) error) (replaced bool) {
 	waited, err := r.share()
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the app could not say it is open")
 	}
-	app := runningApp()
 	if !waited || app == "" {
 		return false
 	}
-	if err := launchApp(app); err != nil {
+	theLog.line(zerolog.InfoLevel, "updates").Msg("a build went in while the app started, so the app opens again")
+	if err := launch(app); err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build put in place could not be opened, so this one goes on")
 		return false
 	}
 	return true
-}
-
-// aloneHere is alone for this app, which holds the lock shared.
-func aloneHere() (free func(), ok bool) {
-	if theHold == nil {
-		return func() {}, true
-	}
-	return theHold.alone()
 }

@@ -85,20 +85,22 @@ the step      loads the new program, then takes open.lock alone,
 (install.go)  moves the bundle, writes trial.json, lets go, and on
               Relaunch opens the new build
 the undo      takes it alone too, in the step or in the build on trial,
-(trial.go)    which gives up its own hold for it
+(trial.go)    which holds it shared again after
 ```
 
 - **Held by another copy:** the step moves nothing, opens nothing and
   clears the build it was to put in. The open copy finds that build again
   and has it ready for its own quit.
 - **An undo that cannot be done** lets the build on trial start. It ended
-  every start before, and no app would have opened at all.
+  every start before, and no app would have opened at all. That app holds
+  the lock again, like any open one.
 - **A disk that knows no locks** says nothing about other copies, so the
   build goes in there as before.
 
 ## What follows
 
-- A start takes one lock more. Not timed: it is two calls to the system.
+- A start takes one lock more, 0.006 to 0.007 ms in five runs of a Go
+  benchmark on a cloud machine, not kept.
 - An app whose program macOS started just before the move, and that asks
   for the lock just after it, is not seen. That is the time a program
   needs to reach `main`, where it was the whole load before.

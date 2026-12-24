@@ -145,7 +145,8 @@ func undo(folder string, stop func(pid int), alone func() (free func(), ok bool)
 		free()
 		return false, err
 	}
-	// The build before takes the lock itself as it opens.
+	// The build before holds the lock itself as it opens, so it must not
+	// find it held alone.
 	free()
 	return true, errors.Join(writeFailed(folder, t.Version), launch(t.App))
 }
@@ -248,7 +249,7 @@ func launchApp(app string) error {
 
 // undoIfUnstarted is startTrial for main, in the app's folder.
 func undoIfUnstarted() bool {
-	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), aloneHere, launchApp)
+	undone, err := startTrial(appFolder(), runningVersion(), os.Getpid(), theHold.alone, launchApp)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "updates").Err(err).Msg("the build on trial could not be counted or put back")
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -96,8 +97,8 @@ func TestTheBuildRelaunchOpensDoesNotWait(t *testing.T) {
 	}
 }
 
-// An app opened while a build goes in waits until it is in, and says it
-// waited, so it ends and leaves the place to the build that went in.
+// An app opened while a build goes in waits until it is in, opens the
+// build that went in and ends.
 //
 // On the real disk: the lock is the system's, on a file of the app's folder.
 func TestAnAppOpenedWhileABuildGoesInWaits(t *testing.T) {
@@ -114,8 +115,12 @@ func TestAnAppOpenedWhileABuildGoesInWaits(t *testing.T) {
 	asked := 0
 	// The build is in once the app waits.
 	app.waits = func() { asked++; free() }
-	if waited, err := app.share(); !waited || err != nil || asked != 1 {
-		t.Errorf("waited %v, asked %d, %v", waited, asked, err)
+	var opened []string
+	if !app.start("/Applications/The Ether Times.app", func(app string) error { opened = append(opened, app); return nil }) {
+		t.Error("it went on from the bundle that was moved aside")
+	}
+	if asked != 1 || len(opened) != 1 || opened[0] != "/Applications/The Ether Times.app" {
+		t.Errorf("waited %d times, opened %v", asked, opened)
 	}
 	if _, ok := aloneIn(folder); ok {
 		t.Error("a build went in under the app that waited")
@@ -159,7 +164,8 @@ func TestTheBuildBeforeDoesNotGoBackUnderAnotherCopy(t *testing.T) {
 }
 
 // A build before that cannot be put back leaves the build on trial
-// starting. It ended every start once, and no app opened at all.
+// starting, with its hold on the bundle. It ended every start once, and no
+// app opened at all.
 //
 // On the real disk: an update moves a bundle.
 func TestABuildThatCannotBeUndoneStillStarts(t *testing.T) {
@@ -174,9 +180,13 @@ func TestABuildThatCannotBeUndoneStillStarts(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(s.folder, beforeDir, filepath.Base(target))); err != nil {
 		t.Fatal(err)
 	}
+	own, _ := openCopy(t, s.folder)
 	launch := func(string) error { t.Error("opened an app"); return nil }
-	if undone, err := startTrial(s.folder, s.version, 1, nobodyElse, launch); undone || err == nil {
+	if undone, err := startTrial(s.folder, s.version, 1, own.alone, launch); undone || err == nil {
 		t.Errorf("undone %v, %v", undone, err)
+	}
+	if _, ok := aloneIn(s.folder); ok {
+		t.Error("the app goes on without its hold, so the next build would go in under it")
 	}
 	if says(t, target) != "new" {
 		t.Errorf("the app says %q", says(t, target))
@@ -198,4 +208,85 @@ func TestAnAppThatEndedHoldsNothing(t *testing.T) {
 		t.Fatal("nobody is open, and the step was refused")
 	}
 	free()
+}
+
+// An app that starts holds the lock from then on, and one that finds it
+// free opens nothing.
+//
+// On the real disk: the lock is the system's, on a file of the app's folder.
+func TestAnAppThatStartsHoldsTheLock(t *testing.T) {
+	folder := t.TempDir()
+	hold, replaced := sayRunning(folder, "/Applications/The Ether Times.app", func(string) error { t.Error("opened an app"); return nil })
+	if hold == nil || replaced {
+		t.Fatalf("hold %v, replaced %v", hold, replaced)
+	}
+	defer hold.file.Close()
+	if _, ok := aloneIn(folder); ok {
+		t.Error("a build went in under the app that started")
+	}
+}
+
+// awayFromHome makes the app's folder one of the test's own.
+//
+// On the real disk: the lock and the bundles are, and they lie in it.
+func awayFromHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".state"))
+}
+
+// onItsThirdStart is an app whose build, the one the tests are, did not
+// say it started twice, with the build before kept.
+//
+// On the real disk: the build on trial and the one before are bundles.
+func onItsThirdStart(t *testing.T) (target string) {
+	t.Helper()
+	awayFromHome(t)
+	target, _ = twoBuilds(t)
+	bundle(t, filepath.Join(appFolder(), beforeDir, filepath.Base(target)), "before")
+	if err := writeTrial(appFolder(), trial{Version: runningVersion(), App: target, Starts: failedStarts}); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+// The app asks with its own hold, so its undo sees another open copy.
+//
+// Not parallel, since it changes the environment and theHold.
+func TestTheAppUndoesNothingUnderAnotherCopy(t *testing.T) {
+	target := onItsThirdStart(t)
+	openCopy(t, appFolder())
+	theHold, _ = openCopy(t, appFolder())
+	t.Cleanup(func() { theHold = nil })
+	if undoIfUnstarted() || says(t, target) != "old" {
+		t.Errorf("the app says %q", says(t, target))
+	}
+}
+
+// The program itself takes the lock as it starts. It is started here as an
+// app that undoes its build, which ends before it opens a window, and the
+// stand-in for macOS's open looks whether the lock is held, see TestMain.
+//
+// On the real disk: the program is another process, with its own folder.
+// Not parallel, since it changes the environment.
+func TestTheProgramHoldsTheLock(t *testing.T) {
+	target := onItsThirdStart(t)
+	tools := t.TempDir()
+	if err := os.Symlink(os.Args[0], filepath.Join(tools, "open")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools)
+	t.Setenv(runsMain, "1")
+	if out, err := exec.Command(os.Args[0]).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if says(t, target) != "before" {
+		t.Errorf("the app says %q", says(t, target))
+	}
+	if got, err := os.ReadFile(filepath.Join(appFolder(), foundLock)); err != nil || string(got) != "held" {
+		t.Errorf("as the program ran, the lock was %q, %v", got, err)
+	}
 }

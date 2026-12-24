@@ -91,7 +91,8 @@ func main() {
 	// An open app says so for as long as it runs, so no build goes in
 	// under it, see running.go. One opened while a build went in has
 	// opened that build and ends.
-	if sayRunning() {
+	var replaced bool
+	if theHold, replaced = sayRunning(appFolder(), runningApp(), launchApp); replaced {
 		os.Exit(0)
 	}
 	// A build on trial counts its start, and one that did not say it
