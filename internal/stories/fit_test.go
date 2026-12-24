@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -214,5 +215,27 @@ func TestAnAskGivesWayOnlyAsFarAsItMust(t *testing.T) {
 	got := fit(Ask{User: user, MaxTokens: 100, yields: []yield{{text: page}}})
 	if runes.Len(got.User) != room || !strings.HasSuffix(got.User, "…\n") {
 		t.Errorf("a page gave way to %d letters of %d, want exactly the room", runes.Len(got.User), room)
+	}
+}
+
+// A second question on a text comes as a turn of its own after it, the
+// text as the first question had it, so the server keeps what it read. An
+// ask without one is the two turns it always was. It takes its room too.
+func TestASecondQuestionLeavesTheTextAsItWasRead(t *testing.T) {
+	t.Parallel()
+	first := Ask{System: "how", User: "the page\n"}
+	then := first
+	then.Then = "And why?"
+	before, after := first.Messages(), then.Messages()
+	if len(before) != 2 || len(after) != 4 || !slices.Equal(after[:2], before) {
+		t.Fatalf("the second question changed what was read: %v, then %v", before, after)
+	}
+	if last := after[3]; last.Role != "user" || last.Content != "And why?" {
+		t.Errorf("the second question came as %v", last)
+	}
+	page := letters("p", 1000)
+	full := Ask{User: letters("x", engine.PromptRoom(100, 0)-1000) + page, Then: letters("t", 200), MaxTokens: 100, yields: []yield{{text: page}}}
+	if got := fit(full); runes.Len(got.User)+runes.Len(got.Then) > engine.PromptRoom(100, 0) {
+		t.Errorf("a second question took more than the room: %d letters", runes.Len(got.User)+runes.Len(got.Then))
 	}
 }

@@ -28,8 +28,8 @@ import (
 type model struct {
 	mu                 sync.Mutex
 	note, narrow, plan func(user string) string
-	// why says why the story happened, asked of a page after its note,
-	// nil for a model that finds no reason.
+	// why says why the story happened, asked of a page after its note, the
+	// page and the question given to it as one, nil for a model that finds no reason.
 	why func(user string) string
 	// split splits Tim's note, nil for a model whose split fails.
 	split func(user string) string
@@ -50,7 +50,7 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		if m.why == nil {
 			return `{"why":[]}`, nil
 		}
-		return m.why(a.User), nil
+		return m.why(a.User + a.Then), nil
 	}
 	switch a.System {
 	case noteSystem:

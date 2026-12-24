@@ -121,13 +121,12 @@ type joined struct {
 }
 
 // whyAsk is what asks a page why the story happened: what happened and the
-// question go in it. It comes after the page as the note read it, so the
-// server keeps what it read and reads on, and the page is not read twice.
+// question go in it. It comes after the page as the note read it, as the
+// ask's Then, so the page is not read twice.
 // Asked in the note itself, beside its facts and its links, the model
 // missed the reasons it finds when asked alone, tried on pages of the
 // report of 24 December 2026.
-const whyAsk = `
-Leave the facts and the links aside now, and find out from this page why something happened.
+const whyAsk = `Leave the facts and the links aside now, and find out from this page why something happened.
 What happened: %s
 The question: %s
 In why give the one or two sentences of the page that answer it best, each copied letter for letter, 5 to 45 words, each with its kind. A sentence answers it when its own words say one of these about this very event:
@@ -151,7 +150,7 @@ func (r Run) why(ctx context.Context, st *state, lead store.Lead, read string) (
 	if q == nil || st.settled(q.Answer) || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.cited(lead) {
 		return joined{}, nil
 	}
-	got, err := ask[joined](ctx, r.Model, "why the story happened", stories.Ask{System: noteSystem, User: read + fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500})
+	got, err := ask[joined](ctx, r.Model, "why the story happened", stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema, MaxTokens: 500})
 	if errors.Is(err, ErrNoFit) {
 		return joined{}, nil
 	}

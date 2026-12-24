@@ -73,7 +73,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 	}
 	e.Model = func(ctx context.Context, a stories.Ask) (string, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
-			Messages:  []engine.Message{{Role: "system", Content: a.System}, {Role: "user", Content: a.User}},
+			Messages:  a.Messages(),
 			Schema:    []byte(a.Schema),
 			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices,
 		})

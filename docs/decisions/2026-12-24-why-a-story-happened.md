@@ -102,8 +102,15 @@ Read from their report of that day, with the code on main at e8059ab:
 What it holds to: a reason is a sentence a page states, never the
 model's. Two things on the same day are no reason. Nothing that happened
 after can be one. With no reason found the drafts say how it moved and
-hint at nothing. A story that names nothing of its own takes its reason only
-from a page it leads to itself.
+hint at nothing. A reason is held to the story as every fact is: its
+sentence, or the two right before it, name what the story names, or it is
+kept as other news. Asked whether a sentence is about the same event, the
+model always said yes, so that is not asked. A story that names nothing of
+its own takes its reason only from a page it leads to itself.
+
+All four drafts tell the reason, in the part each draft has for what it
+joins to its news, `joins` in `internal/stories`. Asked for it in words
+alone, 1 of 4 drafts told it, on two stories tried.
 
 ## What follows
 
@@ -111,8 +118,10 @@ from a page it leads to itself.
   more, for the days, and only when it is researched. A Collect asks
   nothing more.
 - Every page read is asked once more, a short question after its facts,
-  until the reason is known. It goes on from what the model has just read,
-  so the page is not read twice.
+  until the reason is known. It is a turn of its own after the page,
+  `Then` of `stories.Ask`, so the model goes on from what it has just read.
+  At the end of the page's own turn it had the last 512 tokens of the page
+  read again, see checkpoints in `engine/language.go`.
 - The next change it makes easier is a trace of the accounts behind a
   jump, which is one more page behind a finding, `Behind.Pages`.
 - It was wrong if the drafts name reasons that are none, or if hardly any
