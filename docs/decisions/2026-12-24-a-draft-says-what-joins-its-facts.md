@@ -57,6 +57,10 @@ another way.
   email read one blurb.
 - The core is the story's own news. Research keeps facts of other news
   beside the story, and one draft in four told a competitor's.
+- A story told from a dashboard's numbers has no bridges and is drafted as
+  before. The dashboard gives no reason for its numbers, and asked for one
+  the model wrote that Pendle V2's volume "fell so sharply because it was
+  $613 million just one week earlier".
 - The check of the facts reads the bridge as it reads every sentence, since
   a bridge is where a small model makes a cause up.
 - Two drafts are compared for echoes with their last sentences and without

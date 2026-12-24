@@ -1130,7 +1130,14 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 	if !strings.Contains(data.User, introduced) || strings.Contains(news.User+news.System, introduced) {
 		t.Errorf("a data story's drafts are not asked to say what the thing is, or news is asked too:\n%s\n%s", data.User, news.User)
 	}
-	if data.Schema != news.Schema {
+	// A dashboard gives no reason for its numbers. Asked for the bridge
+	// between two of Pendle V2's, the model said its volume fell because
+	// it was higher a week before.
+	if !strings.Contains(data.User, plainRule) || strings.Contains(data.User, "write joins") || strings.Contains(data.Schema, `"joined"`) || !strings.Contains(data.Schema, `"blurb"`) {
+		t.Errorf("a data story's drafts are asked what joins its numbers:\n%s\n%s", data.User, data.Schema)
+	}
+	const keys = `"angle":{"enum":["change","how","why","fact"]}`
+	if !strings.Contains(data.Schema, keys) || !strings.Contains(news.Schema, keys) {
 		t.Errorf("a data story's drafts are answered under other angles:\n%s\n%s", data.Schema, news.Schema)
 	}
 	seen := map[string]string{}
